@@ -533,7 +533,14 @@ test('json files with line and block comments are parsed correctly', function ()
     removeGameDir($dir);
 });
 
-test('no core module in manifest skips index import with warning', function () use ($simpleGameRules): void {
+test('manifest with no core synthesizes an empty core for shared content', function () use ($simpleGameRules): void {
+    $vehicles = [
+        ['id' => '2001', 'name' => 'PzKpfw IB', 'nation' => 'german', 'type' => 'Tt'],
+    ];
+    $tables = [
+        ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => ['kind' => 'ift', 'rows' => []]],
+    ];
+
     $dir = makeGameDir(
         [
             'name' => 'No Core Game',
@@ -542,20 +549,126 @@ test('no core module in manifest skips index import with warning', function () u
                 ['type' => 'module', 'name' => 'Expansion Only', 'slug' => 'exp', 'path' => 'rules.json'],
             ],
             'index' => 'idx.json',
+            'vehicles' => 'vehicles.json',
+            'tables' => 'tables.json',
         ],
         [
             'rules.json' => $simpleGameRules,
             'idx.json' => [
                 ['term' => 'Alpha', 'definition' => 'First', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
             ],
+            'vehicles.json' => $vehicles,
+            'tables.json' => $tables,
         ]
     );
 
     artisan('import:game', ['path' => $dir])
         ->assertSuccessful()
-        ->expectsOutputToContain('No core module found');
+        ->expectsOutputToContain('No core module declared');
 
-    expect(IndexEntry::query()->count())->toBe(0);
+    $system = System::query()->where('slug', 'no-core-game')->firstOrFail();
+    $core = $system->coreModule();
+
+    expect($core)->not->toBeNull()
+        ->and($core?->slug)->toBe('core')
+        ->and($core?->name)->toBe('Core')
+        ->and($core?->is_core)->toBeTrue()
+        ->and($core?->sort_order)->toBe(0)
+        ->and($core?->rules()->count())->toBe(0)
+        ->and($system->modules()->where('is_core', true)->count())->toBe(1);
+
+    expect(IndexEntry::query()->where('module_id', $core?->id)->where('term', 'Alpha')->exists())->toBeTrue();
+    expect(GameDatum::query()->where('module_id', $core?->id)->where('type', 'vehicle')->count())->toBe(1);
+    expect(GameDatum::query()->where('module_id', $core?->id)->where('type', 'table')->count())->toBe(1);
+
+    $expansion = Module::query()->where('system_id', $system->id)->where('slug', 'exp')->firstOrFail();
+
+    expect($expansion->is_core)->toBeFalse()
+        ->and($expansion->sort_order)->toBe(1);
+
+    removeGameDir($dir);
+});
+
+test('manifest with no core but a module slugged core uses it as the core', function () use ($simpleGameRules): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Slugged Core Game',
+            'slug' => 'slugged-core-game',
+            'modules' => [
+                ['type' => 'module', 'name' => 'Manifest Core', 'slug' => 'core', 'path' => 'rules.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'slugged-core-game')->firstOrFail();
+
+    expect($system->modules()->where('is_core', true)->count())->toBe(1)
+        ->and($system->coreModule()?->name)->toBe('Manifest Core')
+        ->and($system->coreModule()?->sort_order)->toBe(0)
+        ->and(Rule::query()->where('module_id', $system->coreModule()?->id)->count())->toBe(3);
+
+    removeGameDir($dir);
+});
+
+test('a declared core with a missing rules file is created empty', function () use ($simpleGameIndex): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Empty Declared Core Game',
+            'slug' => 'empty-declared-core-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'missing.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'idx.json' => $simpleGameIndex,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('creating an empty core');
+
+    $system = System::query()->where('slug', 'empty-declared-core-game')->firstOrFail();
+
+    expect($system->modules()->where('is_core', true)->count())->toBe(1)
+        ->and($system->coreModule()?->rules()->count())->toBe(0)
+        ->and(IndexEntry::query()->where('module_id', $system->coreModule()?->id)->count())->toBe(2);
+
+    removeGameDir($dir);
+});
+
+test('manifest with duplicate cores fails without partial writes', function () use ($simpleGameRules): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Duplicate Core Game',
+            'slug' => 'duplicate-core-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core One', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core Two', 'slug' => 'core-two', 'path' => 'missing.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('more than one core');
+
+    expect(System::query()->count())->toBe(0)
+        ->and(Module::query()->count())->toBe(0)
+        ->and(Rule::query()->count())->toBe(0);
 
     removeGameDir($dir);
 });
