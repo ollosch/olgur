@@ -9,7 +9,7 @@ import { useCacheStore } from '@/stores/cacheStore'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ChevronRight, ChevronDown } from '@lucide/vue'
+import { ChevronRight, ChevronDown, Settings } from '@lucide/vue'
 import CreateModuleDialog from '@/components/systems/CreateModuleDialog.vue'
 import DeleteConfirmDialog from '@/components/systems/DeleteConfirmDialog.vue'
 import ReleaseVersionDialog from '@/components/systems/ReleaseVersionDialog.vue'
@@ -73,19 +73,36 @@ async function handleDeleteModule(moduleId: string) {
 function openSystem() {
   router.push({ name: 'system', params: { systemId: props.system.id } })
 }
+
+function openDetails() {
+  router.push({ name: 'system-details', params: { systemId: props.system.id } })
+}
+
+function onHeaderClick() {
+  if (isMember.value) {
+    openSystem()
+  } else {
+    toggle()
+  }
+}
 </script>
 
 <template>
   <div :class="cn('bg-card border border-border rounded-lg overflow-hidden', props.class)">
     <!-- Header row -->
     <div
+      data-test="system-card-header"
       class="px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-muted/30 transition-colors"
-      @click="toggle"
+      @click="onHeaderClick"
     >
-      <component
-        :is="expanded ? ChevronDown : ChevronRight"
-        class="w-4 h-4 text-muted-foreground shrink-0"
-      />
+      <button
+        type="button"
+        class="shrink-0 text-muted-foreground hover:text-foreground"
+        :aria-label="expanded ? 'Collapse modules' : 'Expand modules'"
+        @click.stop="toggle"
+      >
+        <component :is="expanded ? ChevronDown : ChevronRight" class="w-4 h-4" />
+      </button>
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-foreground font-medium">{{ system.name }}</span>
@@ -93,6 +110,18 @@ function openSystem() {
         </div>
         <div class="text-xs text-muted-foreground mt-0.5">{{ system.slug }}</div>
       </div>
+      <Button
+        v-if="isMember"
+        variant="ghost"
+        size="icon"
+        class="w-8 h-8 shrink-0"
+        title="System details"
+        aria-label="System details"
+        data-test="system-details-gear"
+        @click.stop="openDetails"
+      >
+        <Settings class="w-4 h-4" />
+      </Button>
       <Button
         v-if="canManage"
         variant="ghost"
