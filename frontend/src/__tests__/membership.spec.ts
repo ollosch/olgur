@@ -22,17 +22,44 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 import { useMembershipStore } from '@/stores/membership'
-import type { Membership, Subscription } from '@/types/domain'
+import { useSystemStore } from '@/stores/system'
+import type { DiscoverableSystem, Membership, Subscription, System } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function makeMembership(systemId: string): Membership {
   return {
-    id: 'mem1',
+    id: `mem-${systemId}`,
     system_id: systemId,
     user_id: 'user1',
     admin: false,
     config: { bookmarks: [] },
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeSystem(id: string, name: string): System {
+  return {
+    id,
+    slug: id,
+    name,
+    description: null,
+    config: null,
+    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeDiscoverable(id: string, name: string): DiscoverableSystem {
+  return {
+    id,
+    slug: id,
+    name,
+    description: null,
+    cover_image: null,
+    release_summary: { released_module_count: 1, released_modules: [] },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -80,6 +107,46 @@ describe('useMembershipStore', () => {
 
       expect(mockGet).toHaveBeenCalledWith('/me/subscriptions')
       expect(membershipStore.subscriptions['mod1']).toEqual({ id: 'sub-mod1', editor: false })
+    })
+  })
+
+  describe('home system sections', () => {
+    it('lists member systems from memberships', () => {
+      const systemStore = useSystemStore()
+      systemStore.systems = [makeSystem('sys1', 'Zebra'), makeSystem('sys2', 'Alpha')]
+
+      const membershipStore = useMembershipStore()
+      membershipStore.membershipsBySystem = {
+        sys1: makeMembership('sys1'),
+        sys2: makeMembership('sys2'),
+      }
+
+      expect(membershipStore.memberSystems.map((s) => s.name)).toEqual(['Zebra', 'Alpha'])
+    })
+
+    it('lists discoverable systems the user is not a member of', () => {
+      const systemStore = useSystemStore()
+      systemStore.systems = [makeSystem('sys1', 'Mine')]
+      systemStore.discoverableSystems = [
+        makeDiscoverable('sys1', 'Mine'),
+        makeDiscoverable('sys3', 'Public Game'),
+      ]
+
+      const membershipStore = useMembershipStore()
+      membershipStore.membershipsBySystem = { sys1: makeMembership('sys1') }
+
+      expect(membershipStore.otherSystems.map((s) => s.id)).toEqual(['sys3'])
+      expect(membershipStore.memberSystems.map((s) => s.id)).toEqual(['sys1'])
+    })
+
+    it('treats a null membership entry as not a member', () => {
+      const systemStore = useSystemStore()
+      systemStore.discoverableSystems = [makeDiscoverable('sys3', 'Public Game')]
+
+      const membershipStore = useMembershipStore()
+      membershipStore.membershipsBySystem = { sys1: null, sys3: null }
+
+      expect(membershipStore.otherSystems.map((s) => s.id)).toEqual(['sys3'])
     })
   })
 
