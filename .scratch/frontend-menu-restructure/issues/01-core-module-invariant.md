@@ -4,12 +4,16 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A system cannot hold two core modules; the API and importer reject a second core cleanly.
-- [ ] Importing a manifest with no core creates one empty core and imports the system index into it.
-- [ ] Importing a manifest with duplicate cores fails without partial writes.
-- [ ] Existing zero-core systems are backfilled with an empty core.
-- [ ] A reusable query/helper answers whether a system is publicly available (core has a released version).
-- [ ] Frontend content composition no longer falls back to the first module when no core is flagged.
-- [ ] Tests cover the invariant, synthesis, hard failure, backfill, and public-availability gate.
+- [x] A system cannot hold two core modules; the API and importer reject a second core cleanly.
+- [x] Importing a manifest with no core creates one empty core and imports the system index into it.
+- [x] Importing a manifest with duplicate cores fails without partial writes.
+- [x] Existing zero-core systems are backfilled with an empty core.
+- [x] A reusable query/helper answers whether a system is publicly available (core has a released version).
+- [x] Frontend content composition no longer falls back to the first module when no core is flagged.
+- [x] Tests cover the invariant, synthesis, hard failure, backfill, and public-availability gate.
+
+## Comments
+
+Implemented in `a5f436b` on `tickets/frontend-menu-restructure`. Adds the one-core DB constraint, importer synthesis/hard-failure paths, backfill/reconciliation, public-availability helper, and removes the frontend first-module fallback.

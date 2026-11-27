@@ -4,10 +4,14 @@
 
 **Blocked by:** 03 (System Detail view).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Edit Module saves name, description, and image for system admins and that module's editors only.
-- [ ] Edit System saves name, description, and image for system admins only, preserving unrelated config keys.
-- [ ] Module image input is validated as a URL; invalid image URLs surface clear validation errors.
-- [ ] Gears in System Detail navigate to these edit views.
-- [ ] Tests cover authorization, validation, and config preservation.
+- [x] Edit Module saves name, description, and image for system admins and that module's editors only.
+- [x] Edit System saves name, description, and image for system admins only, preserving unrelated config keys.
+- [x] Module image input is validated as a URL; invalid image URLs surface clear validation errors.
+- [x] Gears in System Detail navigate to these edit views.
+- [x] Tests cover authorization, validation, and config preservation.
+
+## Comments
+
+Implemented in `280928a` on `tickets/frontend-menu-restructure`. Adds the Edit Module and Edit System views, `config.cover_image` URL validation for modules, permission-map gating, and full-config preservation for system edits.
