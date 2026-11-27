@@ -34,6 +34,7 @@ final class UpdateModuleRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['present', 'string'],
             'config' => ['present', 'array'],
+            'config.cover_image' => ['nullable', 'string', 'url'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:65535'],
         ];
     }

@@ -13,6 +13,8 @@ import type {
   CreateSystemRequest,
   CreateModuleRequest,
   CreateVersionPayload,
+  UpdateModuleRequest,
+  UpdateSystemRequest,
   ApiResource,
   ApiCollection,
 } from '@/types/domain'
@@ -87,24 +89,41 @@ export const useSystemStore = defineStore('system', () => {
 
   async function updateSystem(
     systemId: string,
-    data: Partial<{
-      name: string
-      description: string | null
-      config: Partial<import('@/types/domain').SystemConfig>
-    }>,
+    data: UpdateSystemRequest,
   ): Promise<ApiResult<System>> {
     const system = currentSystem.value ?? systems.value.find((s) => s.id === systemId)
+    // The backend treats config as a whole-object write, so send the complete
+    // config merged over the stored one to avoid resetting omitted keys.
     const payload = {
       slug: system?.slug ?? '',
-      name: system?.name ?? '',
-      description: system?.description ?? '',
-      ...data,
+      name: data.name,
+      description: data.description,
+      config: { ...system?.config, ...data.config },
     }
     const result = await put<ApiResource<System>, typeof payload>(`/systems/${systemId}`, payload)
     if (result.ok) {
       currentSystem.value = result.data.data
       const idx = systems.value.findIndex((s) => s.id === systemId)
       if (idx !== -1) systems.value[idx] = result.data.data
+      return { ok: true, data: result.data.data }
+    }
+    return result
+  }
+
+  async function updateModule(
+    systemId: string,
+    moduleId: string,
+    data: UpdateModuleRequest,
+  ): Promise<ApiResult<Module>> {
+    const result = await put<ApiResource<Module>, UpdateModuleRequest>(
+      `/systems/${systemId}/modules/${moduleId}`,
+      data,
+    )
+    if (result.ok) {
+      const existing = modulesBySystem.value[systemId] ?? []
+      modulesBySystem.value[systemId] = existing.map((m) =>
+        m.id === moduleId ? result.data.data : m,
+      )
       return { ok: true, data: result.data.data }
     }
     return result
@@ -234,6 +253,7 @@ export const useSystemStore = defineStore('system', () => {
     // modules
     fetchModules,
     createModule,
+    updateModule,
     deleteModule,
     createVersion,
   }

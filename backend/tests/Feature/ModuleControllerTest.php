@@ -324,6 +324,132 @@ test('update allows same slug on same module', function (): void {
         ->assertSuccessful();
 });
 
+test('module editor of a different module cannot update a module', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $edited = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($other)->editor()->create();
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$edited->id, [
+        'slug' => $edited->slug,
+        'name' => 'Hijacked',
+        'description' => $edited->description,
+        'config' => $edited->config,
+        'sort_order' => $edited->sort_order,
+    ])->assertForbidden();
+});
+
+test('subscriber cannot update a module', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
+        'slug' => $module->slug,
+        'name' => 'Hijacked',
+        'description' => $module->description,
+        'config' => $module->config,
+        'sort_order' => $module->sort_order,
+    ])->assertForbidden();
+});
+
+// ── config.cover_image validation ────────────────────────────────────────────
+
+test('store accepts a valid config.cover_image url', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules', [
+        'slug' => 'expansion',
+        'name' => 'Expansion',
+        'description' => '',
+        'config' => ['cover_image' => 'https://example.com/cover.png'],
+        'is_core' => false,
+        'sort_order' => 1,
+    ])->assertCreated()
+        ->assertJsonPath('data.config.cover_image', 'https://example.com/cover.png');
+});
+
+test('store rejects an invalid config.cover_image url', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules', [
+        'slug' => 'expansion',
+        'name' => 'Expansion',
+        'description' => '',
+        'config' => ['cover_image' => 'not-a-url'],
+        'is_core' => false,
+        'sort_order' => 1,
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.cover_image']);
+});
+
+test('update accepts a valid config.cover_image url', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create(['config' => []]);
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
+        'slug' => $module->slug,
+        'name' => $module->name,
+        'description' => $module->description,
+        'config' => ['cover_image' => 'https://example.com/cover.png'],
+        'sort_order' => $module->sort_order,
+    ])->assertSuccessful()
+        ->assertJsonPath('data.config.cover_image', 'https://example.com/cover.png');
+});
+
+test('update rejects an invalid config.cover_image url', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create(['config' => []]);
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
+        'slug' => $module->slug,
+        'name' => $module->name,
+        'description' => $module->description,
+        'config' => ['cover_image' => 'not-a-url'],
+        'sort_order' => $module->sort_order,
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.cover_image']);
+});
+
+test('update preserves unrelated module config keys while setting the cover image', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create([
+        'config' => ['author_notes' => 'keep me', 'cover_image' => null],
+    ]);
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
+        'slug' => $module->slug,
+        'name' => 'Updated With Image',
+        'description' => $module->description,
+        'config' => [
+            'author_notes' => 'keep me',
+            'cover_image' => 'https://example.com/cover.png',
+        ],
+        'sort_order' => $module->sort_order,
+    ])->assertSuccessful()
+        ->assertJsonPath('data.config.cover_image', 'https://example.com/cover.png')
+        ->assertJsonPath('data.config.author_notes', 'keep me');
+
+    expect($module->fresh()->config->values)->toMatchArray([
+        'author_notes' => 'keep me',
+        'cover_image' => 'https://example.com/cover.png',
+    ]);
+});
+
 // ── destroy ───────────────────────────────────────────────────────────────────
 
 test('destroy deletes a module', function (): void {

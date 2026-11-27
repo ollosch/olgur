@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Models\Membership;
+use App\Models\Module;
+use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 
@@ -226,6 +228,87 @@ test('system admin can update their system', function (): void {
     ])
         ->assertOk()
         ->assertJsonPath('data.name', 'Admin Updated');
+});
+
+test('module editor cannot update the system', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create(['admin' => false]);
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id, [
+        'slug' => $system->slug,
+        'name' => 'Hijacked',
+        'description' => $system->description,
+        'config' => $system->config?->toArray() ?? [],
+    ])->assertForbidden();
+});
+
+test('update preserves unrelated config keys', function (): void {
+    $system = System::factory()->create([
+        'config' => [
+            'global_rule_numbers' => true,
+            'sort_rules_by' => 'number',
+            'toc_depth' => 4,
+            'proofread_threshold' => 5,
+            'cover_image' => 'https://example.com/old.png',
+        ],
+    ]);
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id, [
+        'slug' => $system->slug,
+        'name' => 'Renamed',
+        'description' => 'New description',
+        'config' => [
+            'global_rule_numbers' => true,
+            'sort_rules_by' => 'number',
+            'toc_depth' => 4,
+            'proofread_threshold' => 5,
+            'cover_image' => 'https://example.com/new.png',
+        ],
+    ])->assertSuccessful()
+        ->assertJsonPath('data.name', 'Renamed')
+        ->assertJsonPath('data.description', 'New description')
+        ->assertJsonPath('data.config.cover_image', 'https://example.com/new.png')
+        ->assertJsonPath('data.config.global_rule_numbers', true)
+        ->assertJsonPath('data.config.sort_rules_by', 'number')
+        ->assertJsonPath('data.config.toc_depth', 4)
+        ->assertJsonPath('data.config.proofread_threshold', 5);
+});
+
+test('update accepts a valid config.cover_image url', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id, [
+        'slug' => $system->slug,
+        'name' => $system->name,
+        'description' => $system->description,
+        'config' => ['cover_image' => 'https://example.com/cover.png'],
+    ])->assertSuccessful()
+        ->assertJsonPath('data.config.cover_image', 'https://example.com/cover.png');
+});
+
+test('update rejects an invalid config.cover_image url', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id, [
+        'slug' => $system->slug,
+        'name' => $system->name,
+        'description' => $system->description,
+        'config' => ['cover_image' => 'not-a-url'],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.cover_image']);
 });
 
 // ── destroy ───────────────────────────────────────────────────────────────────

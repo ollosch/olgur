@@ -27,7 +27,7 @@ vi.mock('@/stores/content', () => ({
 }))
 
 import { useSystemStore } from '@/stores/system'
-import type { DiscoverableSystem, System } from '@/types/domain'
+import type { DiscoverableSystem, Module, System, SystemConfig } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -57,6 +57,42 @@ function makeDiscoverable(id: string, name: string): DiscoverableSystem {
   }
 }
 
+function makeModule(id: string, overrides: Partial<Module> = {}): Module {
+  return {
+    id,
+    system_id: 'sys1',
+    slug: id,
+    name: id,
+    description: null,
+    config: null,
+    is_core: false,
+    sort_order: 0,
+    draft_revision: 0,
+    permissions: {
+      'module.update': false,
+      'module.delete': false,
+      'content.view_live': false,
+      'content.view_released': false,
+      'content.edit': false,
+      'content.proofread': false,
+      'version.publish': false,
+      'version.amend_latest': false,
+      'subscription.manage': false,
+    },
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+const completeConfig: SystemConfig = {
+  global_rule_numbers: true,
+  sort_rules_by: 'number',
+  toc_depth: 4,
+  proofread_threshold: 5,
+  cover_image: 'https://example.com/new.png',
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('useSystemStore', () => {
@@ -64,6 +100,7 @@ describe('useSystemStore', () => {
     setActivePinia(createPinia())
     mockGet.mockReset()
     mockPost.mockReset()
+    mockPut.mockReset()
     mockFetchManifest.mockReset()
     mockFetchManifest.mockResolvedValue(undefined)
   })
@@ -141,6 +178,108 @@ describe('useSystemStore', () => {
       await useSystemStore().createVersion('sys1', 'mod1', payload)
 
       expect(mockFetchManifest).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('updateSystem', () => {
+    it('sends the complete config object with the unchanged slug', async () => {
+      const system = makeSystem('sys1', 'Mine')
+      const updated = { ...system, name: 'Renamed', description: 'New description', config: completeConfig }
+      mockPut.mockResolvedValue({ ok: true, data: { data: updated } })
+
+      const store = useSystemStore()
+      store.currentSystem = system
+      store.systems = [system]
+
+      const result = await store.updateSystem('sys1', {
+        name: 'Renamed',
+        description: 'New description',
+        config: completeConfig,
+      })
+
+      expect(result.ok).toBe(true)
+      expect(mockPut).toHaveBeenCalledWith('/systems/sys1', {
+        slug: 'sys1',
+        name: 'Renamed',
+        description: 'New description',
+        config: completeConfig,
+      })
+      expect(store.currentSystem).toEqual(updated)
+      expect(store.systems[0]).toEqual(updated)
+    })
+
+    it('leaves local state unchanged when the update fails validation', async () => {
+      const system = makeSystem('sys1', 'Mine')
+      mockPut.mockResolvedValue({
+        ok: false,
+        errors: { 'config.cover_image': 'The cover image must be a valid URL.' },
+      })
+
+      const store = useSystemStore()
+      store.currentSystem = system
+
+      const result = await store.updateSystem('sys1', {
+        name: 'Mine',
+        description: '',
+        config: completeConfig,
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        errors: { 'config.cover_image': 'The cover image must be a valid URL.' },
+      })
+      expect(store.currentSystem).toEqual(system)
+    })
+  })
+
+  describe('updateModule', () => {
+    it('sends the full module payload and replaces the stored module', async () => {
+      const original = makeModule('mod1', { name: 'Original' })
+      const updated = { ...original, name: 'Renamed', config: { cover_image: 'https://example.com/c.png' } }
+      mockPut.mockResolvedValue({ ok: true, data: { data: updated } })
+
+      const store = useSystemStore()
+      store.modulesBySystem = { sys1: [original] }
+
+      const result = await store.updateModule('sys1', 'mod1', {
+        slug: 'mod1',
+        name: 'Renamed',
+        description: '',
+        config: { cover_image: 'https://example.com/c.png', author: 'kept' },
+        sort_order: 0,
+      })
+
+      expect(result.ok).toBe(true)
+      expect(mockPut).toHaveBeenCalledWith('/systems/sys1/modules/mod1', {
+        slug: 'mod1',
+        name: 'Renamed',
+        description: '',
+        config: { cover_image: 'https://example.com/c.png', author: 'kept' },
+        sort_order: 0,
+      })
+      expect(store.modulesBySystem['sys1']).toEqual([updated])
+    })
+
+    it('does not replace the stored module when the update fails', async () => {
+      const original = makeModule('mod1')
+      mockPut.mockResolvedValue({
+        ok: false,
+        errors: { 'config.cover_image': 'The cover image must be a valid URL.' },
+      })
+
+      const store = useSystemStore()
+      store.modulesBySystem = { sys1: [original] }
+
+      const result = await store.updateModule('sys1', 'mod1', {
+        slug: 'mod1',
+        name: 'mod1',
+        description: '',
+        config: {},
+        sort_order: 0,
+      })
+
+      expect(result.ok).toBe(false)
+      expect(store.modulesBySystem['sys1']).toEqual([original])
     })
   })
 })
