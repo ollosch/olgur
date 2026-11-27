@@ -12,7 +12,7 @@ import type {
 } from '@/types/domain'
 
 export const useMembershipStore = defineStore('membership', () => {
-  const { get, patch, loading } = useApi()
+  const { get, post, patch, loading } = useApi()
   const systemStore = useSystemStore()
 
   // ── Per-system maps ──────────────────────────────────────────────────────────
@@ -80,6 +80,24 @@ export const useMembershipStore = defineStore('membership', () => {
     }
   }
 
+  // ── Membership actions ─────────────────────────────────────────────────────────
+  /**
+   * Self-service join (stubbed payment). The backend refuses this unless
+   * stubbed payments are enabled. Joining is idempotent and always
+   * auto-subscribes the new member to the core module.
+   */
+  async function joinSystem(systemId: string): Promise<ApiResult<Membership>> {
+    const result = await post<ApiResource<Membership>, { config: Record<string, unknown> }>(
+      `/systems/${systemId}/memberships`,
+      { config: {} },
+    )
+    if (!result.ok) return result
+
+    membershipsBySystem.value[systemId] = result.data.data
+    await Promise.all([fetchMemberships(), fetchSubscriptions(), systemStore.fetchSystems()])
+    return { ok: true, data: result.data.data }
+  }
+
   // ── Subscription actions ───────────────────────────────────────────────────────
   /**
    * Subscriptions are durable entitlements granted by system administrators.
@@ -131,6 +149,7 @@ export const useMembershipStore = defineStore('membership', () => {
     fetchMemberships,
     fetchSubscriptions,
     refreshMembership,
+    joinSystem,
     updateMembership,
     setMembership,
     selectModule,

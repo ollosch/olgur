@@ -19,11 +19,19 @@ final class MembershipPolicy
     }
 
     /**
-     * System admins can add members to their system.
+     * System admins can add members to their system. When stubbed payments are
+     * enabled, a user may also add themselves (self-service join). They can
+     * never grant themselves elevated roles; the controller strips `admin`.
      */
-    public function create(User $user, System $system): bool
+    public function create(User $user, System $system, ?User $member = null): bool
     {
-        return $system->isAdmin($user);
+        if ($system->isAdmin($user)) {
+            return true;
+        }
+
+        return (bool) config('payments.stubbed')
+            && $member instanceof User
+            && $member->id === $user->id;
     }
 
     /**

@@ -150,6 +150,47 @@ describe('useMembershipStore', () => {
     })
   })
 
+  describe('joinSystem', () => {
+    it('posts a self-join and refreshes memberships, subscriptions, and systems', async () => {
+      const joined = makeMembership('sys1')
+      const coreSubscription = makeSubscription('mod-core')
+
+      mockPost.mockResolvedValue({ ok: true, data: { data: joined } })
+      mockGet.mockImplementation((url: string) => {
+        if (url === '/me/memberships') {
+          return Promise.resolve({ ok: true, data: { data: [joined] } })
+        }
+        if (url === '/me/subscriptions') {
+          return Promise.resolve({ ok: true, data: { data: [coreSubscription] } })
+        }
+        if (url === '/systems') {
+          return Promise.resolve({ ok: true, data: { data: [] } })
+        }
+        return Promise.resolve({ ok: false, errors: {} })
+      })
+
+      const membershipStore = useMembershipStore()
+      const result = await membershipStore.joinSystem('sys1')
+
+      expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
+      expect(result.ok).toBe(true)
+      expect(membershipStore.membershipsBySystem['sys1']).toEqual(joined)
+      expect(membershipStore.subscriptions['mod-core']).toEqual({
+        id: 'sub-mod-core',
+        editor: false,
+      })
+    })
+
+    it('does not refresh state when the join fails', async () => {
+      mockPost.mockRejectedValue(new Error('forbidden'))
+
+      const membershipStore = useMembershipStore()
+
+      await expect(membershipStore.joinSystem('sys1')).rejects.toThrow('forbidden')
+      expect(mockGet).not.toHaveBeenCalled()
+    })
+  })
+
   describe('updateMembership', () => {
     it('patches the membership config and updates local state', async () => {
       const updated = {

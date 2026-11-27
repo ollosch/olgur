@@ -42,21 +42,26 @@ final class MembershipController
             ? User::query()->findOrFail($validated['user_id'])
             : $request->user();
 
+        $isSelf = $member->id === $request->user()?->id;
+
         // If the user is adding themselves, they cannot self-assign admin
-        if ($member->id === $request->user()?->id) {
+        if ($isSelf) {
             unset($validated['admin']);
         }
 
-        abort_if(
-            $system->memberships()->where('user_id', $member->id)->exists(),
-            409,
-            'The user is already a member of this system.',
-        );
+        $existing = $system->memberships()->where('user_id', $member->id)->first();
+
+        if ($existing !== null) {
+            // Self-service joins are idempotent; an admin adding an existing
+            // member is still a conflict.
+            if ($isSelf && config('payments.stubbed')) {
+                return new MembershipResource($existing);
+            }
+
+            abort(409, 'The user is already a member of this system.');
+        }
 
         Gate::authorize('create', [Membership::class, $system, $member]);
-
-        // TODO: Haven't we checked this already with the exists() query above?
-        abort_if($system->isMember($member), 409, 'Already a member.');
 
         $membership = $system->memberships()->create([
             'user_id' => $member->id,
