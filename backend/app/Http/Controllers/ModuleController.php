@@ -34,7 +34,15 @@ final class ModuleController
     {
         Gate::authorize('create', [Module::class, $system]);
 
-        $module = $system->modules()->create($request->validated());
+        /** @var array<string, mixed> $validated */
+        $validated = $request->validated();
+        /** @var array<string, mixed> $config */
+        $config = $request->input('config', []);
+        // `config` is pass-through: validated() narrows it to explicitly
+        // validated keys, so restore the complete submitted object.
+        $validated['config'] = $config;
+
+        $module = $system->modules()->create($validated);
 
         /** @var User $creator */
         $creator = $request->user();
@@ -73,7 +81,15 @@ final class ModuleController
     {
         Gate::authorize('update', $module);
 
-        $module->update($request->validated());
+        /** @var array<string, mixed> $validated */
+        $validated = $request->validated();
+        /** @var array<string, mixed> $config */
+        $config = $request->input('config', []);
+        // `config` is pass-through: validated() narrows it to explicitly
+        // validated keys, so restore the complete submitted object.
+        $validated['config'] = $config;
+
+        $module->update($validated);
 
         return new ModuleResource($module);
     }

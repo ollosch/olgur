@@ -77,6 +77,20 @@ export interface Module {
   updated_at: string
 }
 
+export interface UpdateModuleRequest {
+  slug: string
+  name: string
+  description: string
+  config: Record<string, unknown>
+  sort_order: number
+}
+
+export interface UpdateSystemRequest {
+  name: string
+  description: string
+  config: SystemConfig
+}
+
 export interface ReleasedModuleSummary {
   id: string
   slug: string

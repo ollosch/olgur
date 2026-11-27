@@ -35,6 +35,7 @@ final class StoreModuleRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['present', 'string'],
             'config' => ['present', 'array'],
+            'config.cover_image' => ['nullable', 'string', 'url'],
             'is_core' => [
                 'required',
                 'boolean',
