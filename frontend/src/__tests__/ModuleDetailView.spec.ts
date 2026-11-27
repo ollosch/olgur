@@ -7,27 +7,51 @@ import { defineComponent } from 'vue'
 
 // ─── Mock useApi for all stores that import it ────────────────────────────────
 const mockGet = vi.fn()
+const mockPost = vi.fn()
+const mockDel = vi.fn()
 const mockLoading = ref(false)
 
 vi.mock('@/composables/useApi', () => ({
   useApi: vi.fn(() => ({
     get: mockGet,
-    post: vi.fn(),
+    post: mockPost,
     put: vi.fn(),
-    del: vi.fn(),
+    del: mockDel,
     patch: vi.fn(),
     loading: mockLoading,
   })),
 }))
 
+vi.mock('@/components/ui/dialog', () => {
+  const passthrough = defineComponent({ template: '<div><slot /></div>' })
+  return {
+    Dialog: passthrough,
+    DialogContent: passthrough,
+    DialogHeader: passthrough,
+    DialogTitle: passthrough,
+    DialogDescription: passthrough,
+    DialogFooter: passthrough,
+  }
+})
+
+vi.mock('vue-sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}))
+
 import ModuleDetailView from '@/views/ModuleDetailView.vue'
+import { toast } from 'vue-sonner'
 import type {
   System,
   Module,
   ModulePermissions,
   SystemPermissions,
   Subscription,
+  Membership,
   ManifestEntry,
+  PresentationSystem,
 } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -86,56 +110,108 @@ function makeSubscription(moduleId: string, editor = false): Subscription {
   return { id: `sub-${moduleId}`, module_id: moduleId, user_id: 'user1', editor }
 }
 
-function mockDetailApi(options: {
-  system?: System
-  modules?: Module[]
-  subscribedModuleIds?: string[]
-  manifest?: ManifestEntry[]
-}): void {
-  const system = options.system ?? makeSystem()
-  const modules = options.modules ?? []
-  const subscribed = options.subscribedModuleIds ?? []
-  const manifest = options.manifest ?? []
+function makeMembership(systemId = 'sys1'): Membership {
+  return {
+    id: `mem-${systemId}`,
+    system_id: systemId,
+    user_id: 'user1',
+    admin: false,
+    config: { selected_module_id: null },
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
 
+interface ApiState {
+  member: boolean
+  modules: Module[]
+  manifest: ManifestEntry[]
+  subscribed: string[]
+  presentation: PresentationSystem | null
+}
+
+function makePresentation(module: Module): PresentationSystem {
+  return {
+    id: 'sys1',
+    slug: 'sys-one',
+    name: 'System One',
+    description: 'A game.',
+    cover_image: null,
+    modules: [
+      {
+        id: module.id,
+        slug: module.slug,
+        name: module.name,
+        description: module.description,
+        cover_image: null,
+        is_core: module.is_core,
+        sort_order: module.sort_order,
+        released: true,
+        latest_released_version: '1.0.0',
+        released_at: '2024-05-01T12:00:00Z',
+      },
+    ],
+  }
+}
+
+function installMockApi(state: ApiState): void {
   mockGet.mockImplementation((url: string) => {
-    if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: system } })
-    }
-    if (url === '/systems/sys1/modules') {
-      return Promise.resolve({ ok: true, data: { data: modules } })
-    }
     if (url === '/me/memberships') {
       return Promise.resolve({
         ok: true,
-        data: {
-          data: [
-            {
-              id: 'mem1',
-              system_id: 'sys1',
-              user_id: 'user1',
-              admin: false,
-              config: { selected_module_id: null },
-              created_at: '2024-01-01T00:00:00Z',
-              updated_at: '2024-01-01T00:00:00Z',
-            },
-          ],
-        },
+        data: { data: state.member ? [makeMembership()] : [] },
       })
     }
     if (url === '/me/subscriptions') {
       return Promise.resolve({
         ok: true,
-        data: { data: subscribed.map((id) => makeSubscription(id)) },
+        data: { data: state.subscribed.map((id) => makeSubscription(id)) },
       })
+    }
+    if (url === '/systems/sys1') {
+      return Promise.resolve({ ok: true, data: { data: makeSystem() } })
+    }
+    if (url === '/systems/sys1/modules') {
+      return Promise.resolve({ ok: true, data: { data: state.modules } })
     }
     if (url === '/systems/sys1/manifest') {
       return Promise.resolve({
         ok: true,
-        data: { data: { system_id: 'sys1', modules: manifest } },
+        data: { data: { system_id: 'sys1', modules: state.manifest } },
+      })
+    }
+    if (url === '/systems/sys1/presentation') {
+      return Promise.resolve({ ok: true, data: { data: state.presentation } })
+    }
+    if (url === '/systems') {
+      return Promise.resolve({
+        ok: true,
+        data: { data: state.member ? [makeSystem()] : [] },
       })
     }
     return Promise.resolve({ ok: true, data: { data: [] } })
   })
+}
+
+function mockDetailApi(options: {
+  member?: boolean
+  modules?: Module[]
+  subscribedModuleIds?: string[]
+  manifest?: ManifestEntry[]
+}): ApiState {
+  const state: ApiState = {
+    member: options.member ?? true,
+    modules: options.modules ?? [],
+    manifest: options.manifest ?? [],
+    subscribed: options.subscribedModuleIds ?? [],
+    presentation: null,
+  }
+
+  const module = state.modules[0]
+  if (module) state.presentation = makePresentation(module)
+
+  installMockApi(state)
+  return state
 }
 
 const RouteStub = defineComponent({ name: 'RouteStub', template: '<div />' })
@@ -171,6 +247,9 @@ describe('ModuleDetailView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     mockGet.mockReset()
+    mockPost.mockReset()
+    mockDel.mockReset()
+    vi.mocked(toast.success).mockClear()
   })
 
   it('loads the system, modules, entitlements and manifest on a direct link', async () => {
@@ -245,29 +324,55 @@ describe('ModuleDetailView', () => {
     )
   })
 
-  it('shows a disabled unsubscribe placeholder for subscribed non-core modules', async () => {
-    mockDetailApi({
-      modules: [makeModule('expansion')],
-      subscribedModuleIds: ['expansion'],
+  it('subscribes through a simulated payment and refreshes the subscription state', async () => {
+    const state = mockDetailApi({ modules: [makeModule('expansion')], subscribedModuleIds: [] })
+
+    mockPost.mockImplementation(() => {
+      state.subscribed.push('expansion')
+      return Promise.resolve({ ok: true, data: { data: makeSubscription('expansion') } })
     })
 
     const { wrapper } = await mountView()
 
-    const unsubscribe = wrapper.find('[data-test="unsubscribe-placeholder"]')
-    expect(unsubscribe.exists()).toBe(true)
-    expect(unsubscribe.attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-test="subscribe-placeholder"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(true)
+
+    await wrapper.find('[data-test="subscribe-button"]').trigger('click')
+    await wrapper.find('[data-test="confirm-subscription-action"]').trigger('click')
+    await flushPromises()
+
+    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/modules/expansion/subscriptions')
+    expect(wrapper.find('[data-test="module-subscription-state"]').text()).toContain('Subscribed')
+    expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="unsubscribe-button"]').exists()).toBe(true)
+    expect(toast.success).toHaveBeenCalled()
   })
 
-  it('shows a disabled subscribe placeholder for unsubscribed non-core modules', async () => {
-    mockDetailApi({ modules: [makeModule('expansion')], subscribedModuleIds: [] })
+  it('unsubscribes through a simulated confirmation and refreshes the state', async () => {
+    const state = mockDetailApi({
+      modules: [makeModule('expansion')],
+      subscribedModuleIds: ['expansion'],
+    })
+
+    mockDel.mockImplementation(() => {
+      state.subscribed = state.subscribed.filter((id) => id !== 'expansion')
+      return Promise.resolve({ ok: true, data: undefined })
+    })
 
     const { wrapper } = await mountView()
 
-    const subscribe = wrapper.find('[data-test="subscribe-placeholder"]')
-    expect(subscribe.exists()).toBe(true)
-    expect(subscribe.attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-test="unsubscribe-placeholder"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="unsubscribe-button"]').exists()).toBe(true)
+
+    await wrapper.find('[data-test="unsubscribe-button"]').trigger('click')
+    await wrapper.find('[data-test="confirm-subscription-action"]').trigger('click')
+    await flushPromises()
+
+    expect(mockDel).toHaveBeenCalledWith('/systems/sys1/modules/expansion/subscriptions')
+    expect(wrapper.find('[data-test="module-subscription-state"]').text()).toContain(
+      'Not subscribed',
+    )
+    expect(wrapper.find('[data-test="unsubscribe-button"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(true)
+    expect(toast.success).toHaveBeenCalled()
   })
 
   it('shows the core module as non-unsubscribable', async () => {
@@ -280,8 +385,40 @@ describe('ModuleDetailView', () => {
 
     expect(wrapper.find('[data-test="core-not-unsubscribable"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('cannot be unsubscribed')
-    expect(wrapper.find('[data-test="unsubscribe-placeholder"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="subscribe-placeholder"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="unsubscribe-button"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(false)
+  })
+
+  it('routes a non-member through Join before subscribing', async () => {
+    const state = mockDetailApi({
+      member: false,
+      modules: [makeModule('expansion', { name: 'Expansion' })],
+      subscribedModuleIds: [],
+    })
+
+    mockPost.mockImplementation((url: string) => {
+      if (url === '/systems/sys1/memberships') {
+        state.member = true
+        return Promise.resolve({ ok: true, data: { data: makeMembership() } })
+      }
+      return Promise.resolve({ ok: true, data: { data: makeSubscription('expansion') } })
+    })
+
+    const { wrapper } = await mountView()
+
+    expect(mockGet).toHaveBeenCalledWith('/systems/sys1/presentation')
+    expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="module-name"]').text()).toBe('Expansion')
+
+    await wrapper.find('[data-test="join-button"]').trigger('click')
+    await wrapper.find('[data-test="join-confirm-payment"]').trigger('click')
+    await flushPromises()
+
+    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
+    expect(toast.success).toHaveBeenCalled()
+    expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(true)
   })
 
   it('renders the release status from the manifest', async () => {

@@ -191,8 +191,87 @@ describe('useMembershipStore', () => {
     })
   })
 
-  describe('updateMembership', () => {
-    it('patches the membership config and updates local state', async () => {
+  describe('subscribeToModule', () => {
+    it('posts a self-subscribe and refreshes memberships and subscriptions', async () => {
+      const subscription = makeSubscription('mod1')
+
+      mockPost.mockResolvedValue({ ok: true, data: { data: subscription } })
+      mockGet.mockImplementation((url: string) => {
+        if (url === '/me/memberships') {
+          return Promise.resolve({ ok: true, data: { data: [makeMembership('sys1')] } })
+        }
+        if (url === '/me/subscriptions') {
+          return Promise.resolve({ ok: true, data: { data: [subscription] } })
+        }
+        return Promise.resolve({ ok: false, errors: {} })
+      })
+
+      const membershipStore = useMembershipStore()
+      const result = await membershipStore.subscribeToModule('sys1', 'mod1')
+
+      expect(mockPost).toHaveBeenCalledWith('/systems/sys1/modules/mod1/subscriptions')
+      expect(result.ok).toBe(true)
+      expect(mockGet).toHaveBeenCalledWith('/me/memberships')
+      expect(mockGet).toHaveBeenCalledWith('/me/subscriptions')
+      expect(membershipStore.subscriptions['mod1']).toEqual({ id: 'sub-mod1', editor: false })
+    })
+
+    it('does not refresh state when the subscribe fails', async () => {
+      mockPost.mockRejectedValue(new Error('forbidden'))
+
+      const membershipStore = useMembershipStore()
+
+      await expect(membershipStore.subscribeToModule('sys1', 'mod1')).rejects.toThrow('forbidden')
+      expect(mockGet).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('unsubscribeFromModule', () => {
+    it('deletes the self subscription and refreshes memberships and subscriptions', async () => {
+      mockDel.mockResolvedValue({ ok: true, data: undefined })
+      mockGet.mockImplementation((url: string) => {
+        if (url === '/me/memberships') {
+          return Promise.resolve({
+            ok: true,
+            data: {
+              data: [
+                {
+                  ...makeMembership('sys1'),
+                  config: { selected_module_id: null },
+                },
+              ],
+            },
+          })
+        }
+        if (url === '/me/subscriptions') {
+          return Promise.resolve({ ok: true, data: { data: [] } })
+        }
+        return Promise.resolve({ ok: false, errors: {} })
+      })
+
+      const membershipStore = useMembershipStore()
+      const result = await membershipStore.unsubscribeFromModule('sys1', 'mod1')
+
+      expect(mockDel).toHaveBeenCalledWith('/systems/sys1/modules/mod1/subscriptions')
+      expect(result.ok).toBe(true)
+      expect(mockGet).toHaveBeenCalledWith('/me/memberships')
+      expect(mockGet).toHaveBeenCalledWith('/me/subscriptions')
+      expect(membershipStore.subscriptions['mod1']).toBeUndefined()
+    })
+
+    it('does not refresh state when the unsubscribe fails', async () => {
+      mockDel.mockRejectedValue(new Error('forbidden'))
+
+      const membershipStore = useMembershipStore()
+
+      await expect(membershipStore.unsubscribeFromModule('sys1', 'mod1')).rejects.toThrow(
+        'forbidden',
+      )
+      expect(mockGet).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('updateMembership', () => {    it('patches the membership config and updates local state', async () => {
       const updated = {
         ...makeMembership('sys1'),
         config: { bookmarks: [{ type: 'rule', id: 'r1' }] },

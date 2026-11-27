@@ -27,11 +27,20 @@ final class SubscriptionPolicy
     }
 
     /**
-     * System admins can subscribe users to modules in their system.
+     * System admins can subscribe users to modules in their system. When
+     * stubbed payments are enabled, a user may also subscribe themselves
+     * (self-service subscribe). They can never grant themselves editor; the
+     * controller and request exclude it.
      */
-    public function create(User $user, System $system): bool
+    public function create(User $user, System $system, ?User $subscriber = null): bool
     {
-        return $system->isAdmin($user);
+        if ($system->isAdmin($user)) {
+            return true;
+        }
+
+        return (bool) config('payments.stubbed')
+            && $subscriber instanceof User
+            && $subscriber->id === $user->id;
     }
 
     /**
@@ -43,11 +52,17 @@ final class SubscriptionPolicy
     }
 
     /**
-     * System admins can unsubscribe users from modules in their system.
-     * Users cannot unsubscribe themselves; subscriptions are durable entitlements.
+     * System admins can unsubscribe users from modules in their system. When
+     * stubbed payments are enabled, a user may also unsubscribe themselves
+     * (self-service unsubscribe).
      */
     public function delete(User $user, Subscription $subscription, System $system): bool
     {
-        return $system->isAdmin($user);
+        if ($system->isAdmin($user)) {
+            return true;
+        }
+
+        return (bool) config('payments.stubbed')
+            && $subscription->isSubscriber($user);
     }
 }

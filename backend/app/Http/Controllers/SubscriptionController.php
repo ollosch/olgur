@@ -48,13 +48,21 @@ final class SubscriptionController
             ? User::query()->findOrFail($validated['user_id'])
             : $request->user();
 
-        abort_if(
-            $module->subscriptions()->where('user_id', $subscriber->id)->exists(),
-            409,
-            'The user is already subscribed to this module.',
-        );
+        $isSelf = $subscriber->id === $request->user()?->id;
 
-        Gate::authorize('create', [Subscription::class, $system]);
+        Gate::authorize('create', [Subscription::class, $system, $subscriber]);
+
+        $existing = $module->subscriptions()->where('user_id', $subscriber->id)->first();
+
+        if ($existing !== null) {
+            // Self-service subscriptions are idempotent; an admin adding an
+            // existing subscriber is still a conflict.
+            if ($isSelf) {
+                return new SubscriptionResource($existing);
+            }
+
+            abort(409, 'The user is already subscribed to this module.');
+        }
 
         abort_unless($system->isMember($subscriber), 422, 'The user must be a system member.');
 
@@ -95,6 +103,27 @@ final class SubscriptionController
         $owner = $subscription->user ?? $request->user();
 
         $unsubscribeFromModule->execute($owner, $module);
+
+        return response()->noContent();
+    }
+
+    /**
+     * Unsubscribe the authenticated user from a module.
+     */
+    public function destroyOwn(
+        Request $request,
+        System $system,
+        Module $module,
+        UnsubscribeFromModule $unsubscribeFromModule,
+    ): Response {
+        /** @var User $user */
+        $user = $request->user();
+
+        $subscription = $module->subscriptions()->where('user_id', $user->id)->firstOrFail();
+
+        Gate::authorize('delete', [$subscription, $system]);
+
+        $unsubscribeFromModule->execute($user, $module);
 
         return response()->noContent();
     }
