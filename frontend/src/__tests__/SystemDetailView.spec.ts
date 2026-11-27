@@ -21,12 +21,14 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 import SystemDetailView from '@/views/SystemDetailView.vue'
+import { useSystemStore } from '@/stores/system'
 import type {
   System,
   Module,
   ModulePermissions,
   SystemPermissions,
   Subscription,
+  ManifestEntry,
 } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -92,11 +94,13 @@ function mockDetailApi(options: {
   editorsByModuleId?: Record<string, boolean>
   selectedModuleId?: string | null
   systemAdmin?: boolean
+  manifest?: ManifestEntry[]
 }): void {
   const system = options.system ?? makeSystem()
   const modules = options.modules ?? []
   const subscribed = options.subscribedModuleIds ?? []
   const editors = options.editorsByModuleId ?? {}
+  const manifest = options.manifest ?? []
 
   mockGet.mockImplementation((url: string) => {
     if (url === '/systems/sys1') {
@@ -132,7 +136,7 @@ function mockDetailApi(options: {
       })
     }
     if (url === '/systems/sys1/manifest') {
-      return Promise.resolve({ ok: true, data: { data: { system_id: 'sys1', modules: [] } } })
+      return Promise.resolve({ ok: true, data: { data: { system_id: 'sys1', modules: manifest } } })
     }
     return Promise.resolve({ ok: true, data: { data: [] } })
   })
@@ -297,6 +301,52 @@ describe('SystemDetailView', () => {
     expect(notEditableCard.find('[data-test="module-edit-gear"]').exists()).toBe(false)
     expect(coreCard.find('[data-test="module-edit-gear"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="system-edit-gear"]').exists()).toBe(false)
+  })
+
+  it('shows each module release status from the manifest', async () => {
+    const core = makeModule('core', { name: 'Core', is_core: true })
+    const expansion = makeModule('expansion', { name: 'Expansion', sort_order: 1 })
+
+    mockDetailApi({
+      modules: [core, expansion],
+      subscribedModuleIds: ['core', 'expansion'],
+      manifest: [
+        {
+          module_id: 'core',
+          version_id: 'ver1',
+          version_string: '1.0.0',
+          released_at: '2024-05-01T12:00:00Z',
+          revision: 0,
+          content: null,
+        },
+      ],
+    })
+
+    const { wrapper } = await mountView()
+
+    const coreCard = wrapper.find('[data-test="module-card"][data-module-id="core"]')
+    const expansionCard = wrapper.find('[data-test="module-card"][data-module-id="expansion"]')
+
+    expect(coreCard.find('[data-test="module-release-badge"]').text()).toContain('v1.0.0')
+    expect(expansionCard.find('[data-test="module-release-badge"]').text()).toBe('Not released')
+  })
+
+  it('does not render a previously loaded system while the route system is loading', async () => {
+    useSystemStore().currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/systems/sys1' || url === '/systems/sys1/modules') {
+        return new Promise(() => {})
+      }
+      return Promise.resolve({ ok: true, data: { data: [] } })
+    })
+
+    const router = makeRouter()
+    await router.push('/systems/sys1/details')
+    const wrapper = mount(SystemDetailView, { global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Old System')
   })
 
   it('navigates to the module detail, edit module and edit system views', async () => {

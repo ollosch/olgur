@@ -122,6 +122,11 @@ function makeRouter() {
         name: 'system-presentation',
         component: passthrough,
       },
+      {
+        path: '/systems/:systemId/modules/:moduleId',
+        name: 'system-module',
+        component: passthrough,
+      },
     ],
   })
 }
@@ -173,6 +178,7 @@ describe('SystemPresentationView', () => {
     mockGet.mockReset()
     mockPost.mockReset()
     vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
   })
 
   it('renders system metadata, cover image, and modules with release status', async () => {
@@ -245,6 +251,33 @@ describe('SystemPresentationView', () => {
     expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Payment simulated'))
     expect(wrapper.find('[data-test="start-reading"]').exists()).toBe(true)
+  })
+
+  it('lets a non-member open a module detail from the module list', async () => {
+    mockEntitlementEndpoints({ joined: false })
+
+    const { wrapper, router } = await mountView()
+
+    await wrapper.find('[data-test="presentation-module"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('system-module')
+    expect(router.currentRoute.value.params.systemId).toBe('sys1')
+    expect(router.currentRoute.value.params.moduleId).toBe('mod1')
+  })
+
+  it('shows an error when joining is refused', async () => {
+    mockEntitlementEndpoints({ joined: false })
+    mockPost.mockRejectedValue({ type: 'forbidden' })
+
+    const { wrapper } = await mountView()
+
+    await wrapper.find('[data-test="join-button"]').trigger('click')
+    await wrapper.find('[data-test="confirm-payment"]').trigger('click')
+    await flushPromises()
+
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Could not join'))
+    expect(wrapper.find('[data-test="join-button"]').exists()).toBe(true)
   })
 
   it('shows a not-found message when the presentation cannot be loaded', async () => {

@@ -57,14 +57,14 @@ async function load(): Promise<void> {
 }
 
 async function refreshEntitlements(): Promise<void> {
-  try {
-    await Promise.all([
-      membershipStore.fetchMemberships(),
-      membershipStore.fetchSubscriptions(),
-    ])
-  } catch {
-    // Entitlement state is best-effort; the presentation can still render.
-  }
+  await Promise.all([
+    membershipStore.fetchMemberships(),
+    membershipStore.fetchSubscriptions(),
+  ]).catch(() => undefined)
+}
+
+function openModule(moduleId: string): void {
+  void router.push({ name: 'system-module', params: { systemId: systemId.value, moduleId } })
 }
 
 onMounted(async () => {
@@ -78,10 +78,14 @@ async function confirmJoin(): Promise<void> {
   joining.value = true
   try {
     const result = await membershipStore.joinSystem(systemId.value)
-    if (result.ok) {
-      joinOpen.value = false
-      toast.success('Payment simulated. You now have access to this system.')
+    if (!result.ok) {
+      toast.error('Could not join this system. Please try again.')
+      return
     }
+    joinOpen.value = false
+    toast.success('Payment simulated. You now have access to this system.')
+  } catch {
+    toast.error('Could not join this system. Self-service joining may be disabled.')
   } finally {
     joining.value = false
   }
@@ -163,7 +167,12 @@ function goBack(): void {
               v-for="module in orderedModules"
               :key="module.id"
               data-test="presentation-module"
-              class="flex items-center gap-3 px-4 py-3 rounded-lg border border-border bg-card"
+              class="flex items-center gap-3 px-4 py-3 rounded-lg border border-border bg-card cursor-pointer hover:bg-muted/30 transition-colors"
+              role="button"
+              tabindex="0"
+              @click="openModule(module.id)"
+              @keydown.enter.prevent="openModule(module.id)"
+              @keydown.space.prevent="openModule(module.id)"
             >
               <img
                 v-if="module.cover_image"

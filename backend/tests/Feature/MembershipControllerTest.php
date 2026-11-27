@@ -240,11 +240,25 @@ test('regular user cannot add another user to the system', function (): void {
         ->assertForbidden();
 });
 
-test('store returns 409 when user is already a member', function (): void {
+test('flag-off self re-join is forbidden even when already a member', function (): void {
+    Config::set('payments.stubbed', false);
+
     $user = User::factory()->create();
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+        ->assertForbidden();
+});
+
+test('flag-off admin self duplicate still conflicts', function (): void {
+    Config::set('payments.stubbed', false);
+
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
 
     postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
         ->assertConflict();

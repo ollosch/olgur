@@ -162,6 +162,29 @@ final class Module extends Model
     }
 
     /**
+     * The most recently released version, using the eager-loaded relation when
+     * available so resources avoid an N+1 query.
+     */
+    public function latestReleasedVersion(): ?ModuleVersion
+    {
+        if ($this->relationLoaded('versions')) {
+            /** @var Collection<int, ModuleVersion> $versions */
+            $versions = $this->versions;
+        } else {
+            /** @var Collection<int, ModuleVersion> $versions */
+            $versions = $this->versions()->whereNotNull('released_at')->get();
+        }
+
+        /** @var ModuleVersion|null $latest */
+        $latest = $versions
+            ->filter(fn (ModuleVersion $version): bool => $version->released_at !== null)
+            ->sortByDesc(fn (ModuleVersion $version): int => $version->released_at?->getTimestamp() ?? 0)
+            ->first();
+
+        return $latest;
+    }
+
+    /**
      * @return HasMany<ModuleDraftChange, $this>
      */
     public function draftChanges(): HasMany

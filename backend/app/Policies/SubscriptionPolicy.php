@@ -8,6 +8,7 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Support\StubbedPayments;
 
 final class SubscriptionPolicy
 {
@@ -38,7 +39,7 @@ final class SubscriptionPolicy
             return true;
         }
 
-        return (bool) config('payments.stubbed')
+        return StubbedPayments::enabled()
             && $subscriber instanceof User
             && $subscriber->id === $user->id;
     }
@@ -62,7 +63,7 @@ final class SubscriptionPolicy
             return true;
         }
 
-        return (bool) config('payments.stubbed')
+        return StubbedPayments::enabled()
             && $subscription->isSubscriber($user);
     }
 }
