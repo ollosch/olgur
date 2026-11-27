@@ -1,20 +1,35 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
 import { useSystemStore } from '@/stores/system'
+import { useMembershipStore } from '@/stores/membership'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { ArrowLeft } from '@lucide/vue'
 import type { PresentationSystem } from '@/types/domain'
 
 const route = useRoute()
 const router = useRouter()
 const systemStore = useSystemStore()
+const membershipStore = useMembershipStore()
 
 const systemId = computed(() => route.params.systemId as string)
 const presentation = ref<PresentationSystem | null>(null)
 const loading = ref(true)
 const unavailable = ref(false)
+const joinOpen = ref(false)
+const joining = ref(false)
+
+const isMember = computed(() => !!membershipStore.membershipsBySystem[systemId.value])
 
 const orderedModules = computed(() =>
   [...(presentation.value?.modules ?? [])].sort(
@@ -41,8 +56,40 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
-watch(systemId, load)
+async function refreshEntitlements(): Promise<void> {
+  try {
+    await Promise.all([
+      membershipStore.fetchMemberships(),
+      membershipStore.fetchSubscriptions(),
+    ])
+  } catch {
+    // Entitlement state is best-effort; the presentation can still render.
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([load(), refreshEntitlements()])
+})
+watch(systemId, async () => {
+  await Promise.all([load(), refreshEntitlements()])
+})
+
+async function confirmJoin(): Promise<void> {
+  joining.value = true
+  try {
+    const result = await membershipStore.joinSystem(systemId.value)
+    if (result.ok) {
+      joinOpen.value = false
+      toast.success('Payment simulated. You now have access to this system.')
+    }
+  } finally {
+    joining.value = false
+  }
+}
+
+function startReading(): void {
+  router.push({ name: 'system', params: { systemId: systemId.value } })
+}
 
 function goBack(): void {
   if (window.history.length > 1) {
@@ -80,7 +127,7 @@ function goBack(): void {
             :alt="presentation.name"
             class="w-full sm:w-48 h-48 object-cover rounded-lg border border-border shrink-0"
           />
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <h1 class="text-foreground text-2xl font-semibold">{{ presentation.name }}</h1>
             <div class="text-xs text-muted-foreground mt-1">{{ presentation.slug }}</div>
             <p
@@ -89,6 +136,20 @@ function goBack(): void {
             >
               {{ presentation.description }}
             </p>
+            <div class="mt-4 flex items-center gap-2">
+              <Button
+                v-if="!isMember"
+                data-test="join-button"
+                :disabled="joining"
+                @click="joinOpen = true"
+              >
+                Join
+              </Button>
+              <template v-else>
+                <Badge variant="secondary" data-test="member-badge">Member</Badge>
+                <Button data-test="start-reading" @click="startReading()">Start reading</Button>
+              </template>
+            </div>
           </div>
         </header>
 
@@ -136,5 +197,23 @@ function goBack(): void {
         </section>
       </article>
     </main>
+
+    <Dialog v-model:open="joinOpen">
+      <DialogContent data-test="payment-dialog">
+        <DialogHeader>
+          <DialogTitle>Simulated payment</DialogTitle>
+          <DialogDescription>
+            This is a simulated payment. No money will be charged, but joining grants real access
+            to {{ presentation?.name ?? 'this system' }}.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" :disabled="joining" @click="joinOpen = false">Cancel</Button>
+          <Button data-test="confirm-payment" :disabled="joining" @click="confirmJoin()">
+            Confirm payment
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

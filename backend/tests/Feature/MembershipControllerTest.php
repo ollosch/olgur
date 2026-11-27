@@ -7,6 +7,7 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Support\Facades\Config;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -124,6 +125,93 @@ test('system admin can add another user as admin', function (): void {
     ])->assertCreated();
 
     $response->assertJsonPath('data.admin', true);
+});
+
+test('self-join is refused when stubbed payments are disabled', function (): void {
+    Config::set('payments.stubbed', false);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])->assertForbidden();
+
+    assertDatabaseMissing('memberships', ['user_id' => $user->id, 'system_id' => $system->id]);
+});
+
+test('self-join creates a membership and subscribes to core when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    $user = User::factory()->create();
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+        ->assertCreated()
+        ->assertJsonPath('data.user_id', $user->id)
+        ->assertJsonPath('data.admin', false);
+
+    assertDatabaseHas('memberships', [
+        'user_id' => $user->id,
+        'system_id' => $system->id,
+        'admin' => false,
+    ]);
+    assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $core->id]);
+});
+
+test('self-join is idempotent when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    $user = User::factory()->create();
+    actingAs($user);
+
+    $first = postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])->assertCreated();
+    $membershipId = $first->json('data.id');
+
+    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+        ->assertSuccessful()
+        ->assertJsonPath('data.id', $membershipId);
+
+    expect(Membership::query()->where('user_id', $user->id)->count())->toBe(1);
+    expect(Subscription::query()->where('user_id', $user->id)->where('module_id', $core->id)->count())->toBe(1);
+});
+
+test('self-join cannot grant admin when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $system = System::factory()->create();
+    $user = User::factory()->create();
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/memberships', [
+        'admin' => true,
+        'config' => [],
+    ])->assertCreated()->assertJsonPath('data.admin', false);
+
+    assertDatabaseHas('memberships', [
+        'user_id' => $user->id,
+        'system_id' => $system->id,
+        'admin' => false,
+    ]);
+});
+
+test('admin adding another user still conflicts on duplicates when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $user = User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($admin);
+
+    postJson('/api/systems/'.$system->id.'/memberships', [
+        'user_id' => $user->id,
+        'config' => [],
+    ])->assertConflict();
 });
 
 test('store auto-subscribes the new member to the core module', function (): void {

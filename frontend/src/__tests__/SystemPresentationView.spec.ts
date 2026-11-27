@@ -5,12 +5,13 @@ import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
 const mockGet = vi.fn()
+const mockPost = vi.fn()
 const mockLoading = ref(false)
 
 vi.mock('@/composables/useApi', () => ({
   useApi: vi.fn(() => ({
     get: mockGet,
-    post: vi.fn(),
+    post: mockPost,
     put: vi.fn(),
     del: vi.fn(),
     patch: vi.fn(),
@@ -21,12 +22,34 @@ vi.mock('@/composables/useApi', () => ({
 vi.mock('@/components/ui/button', () => ({
   Button: defineComponent({
     name: 'ButtonStub',
-    template: '<button v-bind="$attrs"><slot /></button>',
+    inheritAttrs: false,
+    emits: ['click'],
+    template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
   }),
 }))
 
+vi.mock('@/components/ui/dialog', () => {
+  const passthrough = defineComponent({ template: '<div><slot /></div>' })
+  return {
+    Dialog: passthrough,
+    DialogContent: passthrough,
+    DialogHeader: passthrough,
+    DialogTitle: passthrough,
+    DialogDescription: passthrough,
+    DialogFooter: passthrough,
+  }
+})
+
+vi.mock('vue-sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}))
+
 import SystemPresentationView from '@/views/SystemPresentationView.vue'
-import type { PresentationSystem } from '@/types/domain'
+import { toast } from 'vue-sonner'
+import type { Membership, PresentationSystem, Subscription } from '@/types/domain'
 
 const passthrough = defineComponent({ template: '<div><slot /></div>' })
 
@@ -67,11 +90,33 @@ function makePresentation(overrides: Partial<PresentationSystem> = {}): Presenta
   }
 }
 
+function makeMembership(systemId: string): Membership {
+  return {
+    id: `mem-${systemId}`,
+    system_id: systemId,
+    user_id: 'user1',
+    admin: false,
+    config: null,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeSubscription(moduleId: string): Subscription {
+  return {
+    id: `sub-${moduleId}`,
+    module_id: moduleId,
+    user_id: 'user1',
+    editor: false,
+  }
+}
+
 function makeRouter() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'home', component: passthrough },
+      { path: '/systems/:systemId', name: 'system', component: passthrough },
       {
         path: '/systems/:systemId/presentation',
         name: 'system-presentation',
@@ -99,13 +144,39 @@ async function mountView() {
   return { wrapper, router }
 }
 
+function mockEntitlementEndpoints(options: { joined: boolean }): void {
+  mockGet.mockImplementation((url: string) => {
+    if (url === '/systems/sys1/presentation') {
+      return Promise.resolve({ ok: true, data: { data: makePresentation() } })
+    }
+    if (url === '/me/memberships') {
+      return Promise.resolve({
+        ok: true,
+        data: { data: options.joined ? [makeMembership('sys1')] : [] },
+      })
+    }
+    if (url === '/me/subscriptions') {
+      return Promise.resolve({
+        ok: true,
+        data: { data: options.joined ? [makeSubscription('mod1')] : [] },
+      })
+    }
+    if (url === '/systems') {
+      return Promise.resolve({ ok: true, data: { data: [] } })
+    }
+    return Promise.resolve({ ok: false, errors: {} })
+  })
+}
+
 describe('SystemPresentationView', () => {
   beforeEach(() => {
     mockGet.mockReset()
+    mockPost.mockReset()
+    vi.mocked(toast.success).mockClear()
   })
 
   it('renders system metadata, cover image, and modules with release status', async () => {
-    mockGet.mockResolvedValue({ ok: true, data: { data: makePresentation() } })
+    mockEntitlementEndpoints({ joined: false })
 
     const { wrapper } = await mountView()
 
@@ -128,7 +199,7 @@ describe('SystemPresentationView', () => {
   })
 
   it('loads for a non-member without any editing affordances', async () => {
-    mockGet.mockResolvedValue({ ok: true, data: { data: makePresentation() } })
+    mockEntitlementEndpoints({ joined: false })
 
     const { wrapper } = await mountView()
 
@@ -138,8 +209,50 @@ describe('SystemPresentationView', () => {
     expect(wrapper.find('a').exists()).toBe(false)
   })
 
+  it('shows a join action to non-members and a reading entry point to members', async () => {
+    mockEntitlementEndpoints({ joined: false })
+    const { wrapper: nonMember } = await mountView()
+
+    expect(nonMember.find('[data-test="join-button"]').exists()).toBe(true)
+    expect(nonMember.find('[data-test="start-reading"]').exists()).toBe(false)
+
+    mockGet.mockReset()
+    mockEntitlementEndpoints({ joined: true })
+    const { wrapper: member } = await mountView()
+
+    expect(member.find('[data-test="join-button"]').exists()).toBe(false)
+    expect(member.find('[data-test="start-reading"]').exists()).toBe(true)
+  })
+
+  it('simulates payment, joins the system, and reflects the resulting entitlement', async () => {
+    let joined = false
+    mockEntitlementEndpoints({ joined: false })
+    mockPost.mockImplementation(async () => {
+      joined = true
+      mockEntitlementEndpoints({ joined })
+      return { ok: true, data: { data: makeMembership('sys1') } }
+    })
+
+    const { wrapper } = await mountView()
+
+    await wrapper.find('[data-test="join-button"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Simulated payment')
+
+    await wrapper.find('[data-test="confirm-payment"]').trigger('click')
+    await flushPromises()
+
+    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
+    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Payment simulated'))
+    expect(wrapper.find('[data-test="start-reading"]').exists()).toBe(true)
+  })
+
   it('shows a not-found message when the presentation cannot be loaded', async () => {
-    mockGet.mockRejectedValue(new Error('not found'))
+    mockGet.mockImplementation((url: string) =>
+      url === '/systems/sys1/presentation'
+        ? Promise.reject(new Error('not found'))
+        : Promise.resolve({ ok: true, data: { data: [] } }),
+    )
 
     const { wrapper } = await mountView()
 
