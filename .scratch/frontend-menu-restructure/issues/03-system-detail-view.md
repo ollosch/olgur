@@ -4,12 +4,16 @@
 
 **Blocked by:** 01 (core module invariant).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] My Modules and Other Modules sections render from the viewer's subscriptions.
-- [ ] Active modules are visually highlighted consistently with the reader's composition.
-- [ ] The system gear appears only with `system.manage`; module gears only with `module.update`.
-- [ ] My System cards: clicking the card opens the reader, the gear opens System Detail.
-- [ ] Module cards open the Module Detail view.
-- [ ] Gears target the edit views (stubs are acceptable until ticket 08 lands).
-- [ ] Tests cover section rendering, active highlighting, permission-gated gears, and navigation.
+- [x] My Modules and Other Modules sections render from the viewer's subscriptions.
+- [x] Active modules are visually highlighted consistently with the reader's composition.
+- [x] The system gear appears only with `system.manage`; module gears only with `module.update`.
+- [x] My System cards: clicking the card opens the reader, the gear opens System Detail.
+- [x] Module cards open the Module Detail view.
+- [x] Gears target the edit views (stubs are acceptable until ticket 08 lands).
+- [x] Tests cover section rendering, active highlighting, permission-gated gears, and navigation.
+
+## Comments
+
+Implemented in `e2e9516` on `tickets/frontend-menu-restructure`. Adds `/systems/:systemId/details`, subscription-derived My/Other Modules, active highlighting from the reader composition, permission-map gating, and card/gear navigation.
