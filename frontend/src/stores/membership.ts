@@ -44,7 +44,9 @@ export const useMembershipStore = defineStore('membership', () => {
   )
 
   const otherSystems = computed(() =>
-    sortedSystems.value.filter((s) => !membershipsBySystem.value[s.id]),
+    systemStore.discoverableSystems
+      .filter((s) => !membershipsBySystem.value[s.id])
+      .sort((a, b) => a.name.localeCompare(b.name)),
   )
 
   // ── Membership / subscription fetchers ────────────────────────────────────────

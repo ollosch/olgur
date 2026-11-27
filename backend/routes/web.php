@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\DiscoverableSystemsController;
 use App\Http\Controllers\GameDatumController;
 use App\Http\Controllers\IndexEntryController;
 use App\Http\Controllers\MeController;
@@ -29,6 +30,11 @@ Route::prefix('api')->group(function (): void {
         Route::get('/me/memberships', [MeController::class, 'memberships']);
         Route::get('/me/subscriptions', [MeController::class, 'subscriptions']);
         Route::patch('/me/memberships/{system}', [MeController::class, 'updateMembership']);
+
+        // Registered before the resource so "discoverable" is not swallowed by
+        // systems.show's {system} route binding.
+        Route::get('/systems/discoverable', [DiscoverableSystemsController::class, 'index'])
+            ->name('systems.discoverable');
 
         Route::apiResource('systems', SystemController::class);
 

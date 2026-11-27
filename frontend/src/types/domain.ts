@@ -77,6 +77,29 @@ export interface Module {
   updated_at: string
 }
 
+export interface ReleasedModuleSummary {
+  id: string
+  slug: string
+  name: string
+  is_core: boolean
+}
+
+export interface SystemReleaseSummary {
+  released_module_count: number
+  released_modules: ReleasedModuleSummary[]
+}
+
+export interface DiscoverableSystem {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  cover_image: string | null
+  release_summary: SystemReleaseSummary
+  created_at: string
+  updated_at: string
+}
+
 export type ContentMode = 'draft' | 'release'
 
 export interface BookmarkEntry {

@@ -7,6 +7,7 @@ import { useCacheStore } from '@/stores/cacheStore'
 import type { ApiResult } from '@/lib/http'
 import type {
   System,
+  DiscoverableSystem,
   Module,
   CreateSystemRequest,
   CreateModuleRequest,
@@ -20,6 +21,9 @@ export const useSystemStore = defineStore('system', () => {
 
   // ── Systems list (home/browse view) ─────────────────────────────────────────
   const systems = ref<System[]>([])
+
+  // ── Discoverable systems (systems whose core has a released version) ────────
+  const discoverableSystems = ref<DiscoverableSystem[]>([])
 
   // ── Per-system maps (persistent across home/system views) ───────────────────
   const modulesBySystem = ref<Record<string, Module[]>>({})
@@ -37,6 +41,13 @@ export const useSystemStore = defineStore('system', () => {
     const result = await get<ApiCollection<System>>('/systems')
     if (result.ok) {
       systems.value = result.data.data
+    }
+  }
+
+  async function fetchDiscoverableSystems(): Promise<void> {
+    const result = await get<ApiCollection<DiscoverableSystem>>('/systems/discoverable')
+    if (result.ok) {
+      discoverableSystems.value = result.data.data
     }
   }
 
@@ -94,6 +105,7 @@ export const useSystemStore = defineStore('system', () => {
 
     await Promise.all([
       fetchSystems(),
+      fetchDiscoverableSystems(),
       membershipStore.fetchMemberships(),
       membershipStore.fetchSubscriptions(),
     ])
@@ -183,6 +195,7 @@ export const useSystemStore = defineStore('system', () => {
   return {
     // state
     systems,
+    discoverableSystems,
     modulesBySystem,
     currentSystem,
     // computed
@@ -191,6 +204,7 @@ export const useSystemStore = defineStore('system', () => {
     loading,
     // systems
     fetchSystems,
+    fetchDiscoverableSystems,
     createSystem,
     deleteSystem,
     updateSystem,

@@ -9,6 +9,7 @@ import { useOnline } from '@/composables/useOnline'
 
 import { Button } from '@/components/ui/button'
 import SystemCard from '@/components/systems/SystemCard.vue'
+import DiscoverableSystemCard from '@/components/systems/DiscoverableSystemCard.vue'
 import CreateSystemDialog from '@/components/systems/CreateSystemDialog.vue'
 import CachedSystemsScreen from '@/components/systems/CachedSystemsScreen.vue'
 
@@ -80,10 +81,10 @@ async function logout() {
           <Button size="sm" @click="showCreateDialog = true">+ New System</Button>
         </div>
 
-        <!-- Your Systems -->
+        <!-- My Systems -->
         <div v-if="membershipStore.memberSystems.length > 0">
           <div class="text-xs text-muted-foreground uppercase tracking-widest mb-3">
-            Your Systems
+            My Systems
           </div>
           <div class="space-y-2">
             <SystemCard
@@ -101,17 +102,18 @@ async function logout() {
             Other Systems
           </div>
           <div class="space-y-2">
-            <SystemCard
+            <DiscoverableSystemCard
               v-for="system in membershipStore.otherSystems"
               :key="system.id"
               :system="system"
-              :membership="membershipStore.membershipsBySystem[system.id]"
             />
           </div>
         </div>
 
         <div
-          v-if="systemStore.systems.length === 0"
+          v-if="
+            membershipStore.memberSystems.length === 0 && membershipStore.otherSystems.length === 0
+          "
           class="text-muted-foreground text-sm text-center py-12"
         >
           No systems yet. Create one to get started.
