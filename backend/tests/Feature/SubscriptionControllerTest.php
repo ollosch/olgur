@@ -7,6 +7,7 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Support\Facades\Config;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -495,4 +496,239 @@ test('unsubscribing from another module preserves selected_module_id', function 
         ->first();
 
     expect($membership?->config?->selectedModuleId)->toBe($selected->id);
+});
+
+// ── self-service subscribe (stubbed payments) ────────────────────────────────
+
+test('self-subscribe is refused when stubbed payments are disabled', function (): void {
+    Config::set('payments.stubbed', false);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    postJson(subscriptionUrl($system, $module))->assertForbidden();
+
+    assertDatabaseMissing('subscriptions', ['user_id' => $user->id, 'module_id' => $module->id]);
+});
+
+test('self-subscribe is refused when stubbed payments are disabled even for an existing subscription', function (): void {
+    Config::set('payments.stubbed', false);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    actingAs($user);
+
+    postJson(subscriptionUrl($system, $module))->assertForbidden();
+});
+
+test('self-subscribe grants a subscription when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    postJson(subscriptionUrl($system, $module))
+        ->assertSuccessful()
+        ->assertJsonPath('data.user_id', $user->id)
+        ->assertJsonPath('data.module_id', $module->id);
+
+    assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $module->id]);
+});
+
+test('self-subscribe auto-subscribes core for expansions when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    $expansion = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    postJson(subscriptionUrl($system, $expansion))->assertSuccessful();
+
+    assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $expansion->id]);
+    assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $core->id]);
+});
+
+test('self-subscribe is idempotent when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    $first = postJson(subscriptionUrl($system, $module))->assertSuccessful();
+    $subscriptionId = $first->json('data.id');
+
+    postJson(subscriptionUrl($system, $module))
+        ->assertSuccessful()
+        ->assertJsonPath('data.id', $subscriptionId);
+
+    expect(Subscription::query()
+        ->where('user_id', $user->id)
+        ->where('module_id', $module->id)
+        ->count())->toBe(1);
+});
+
+test('self-subscribe is rejected for non-members when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    actingAs($user);
+
+    postJson(subscriptionUrl($system, $module))->assertUnprocessable();
+
+    assertDatabaseMissing('subscriptions', ['user_id' => $user->id, 'module_id' => $module->id]);
+});
+
+test('self-subscribe cannot grant editor when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    $response = postJson(subscriptionUrl($system, $module), ['editor' => true])
+        ->assertSuccessful();
+
+    expect($response->json('data.editor'))->toBeFalsy();
+
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $user->id,
+        'module_id' => $module->id,
+        'editor' => false,
+    ]);
+});
+
+test('admin adding an existing subscriber still conflicts when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $member = User::factory()->create();
+    Membership::factory()->for($member)->for($system)->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($member)->for($module)->create();
+    actingAs($admin);
+
+    postJson(subscriptionUrl($system, $module), ['user_id' => $member->id])->assertConflict();
+});
+
+// ── self-service unsubscribe (stubbed payments) ──────────────────────────────
+
+test('self-unsubscribe removes a non-core subscription when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $expansion = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($expansion)->create();
+    Membership::factory()->for($user)->for($system)->create([
+        'config' => ['selected_module_id' => $expansion->id],
+    ]);
+    actingAs($user);
+
+    deleteJson(subscriptionUrl($system, $expansion))->assertNoContent();
+
+    assertDatabaseMissing('subscriptions', ['user_id' => $user->id, 'module_id' => $expansion->id]);
+
+    $membership = Membership::query()
+        ->where('user_id', $user->id)
+        ->where('system_id', $system->id)
+        ->first();
+
+    expect($membership?->config?->selectedModuleId)->toBeNull();
+});
+
+test('self-unsubscribe refuses core subscriptions when stubbed payments are enabled', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    Subscription::factory()->for($user)->for($core)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    deleteJson(subscriptionUrl($system, $core))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['module_id']);
+
+    assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $core->id]);
+});
+
+test('self-unsubscribe is refused when stubbed payments are disabled', function (): void {
+    Config::set('payments.stubbed', false);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $expansion = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($expansion)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    deleteJson(subscriptionUrl($system, $expansion))->assertForbidden();
+
+    assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $expansion->id]);
+});
+
+test('self-unsubscribe returns 404 when the user has no subscription', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $expansion = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    deleteJson(subscriptionUrl($system, $expansion))->assertNotFound();
+});
+
+test('self-unsubscribe cannot remove another users subscription', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $system = System::factory()->create();
+    $expansion = Module::factory()->for($system)->create();
+    Subscription::factory()->for($other)->for($expansion)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    deleteJson(subscriptionUrl($system, $expansion))->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['user_id' => $other->id, 'module_id' => $expansion->id]);
+});
+
+test('self-unsubscribe route is scoped to the system', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $foreignModule = Module::factory()->for($otherSystem)->create();
+    Subscription::factory()->for($user)->for($foreignModule)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    deleteJson(subscriptionUrl($system, $foreignModule))->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $foreignModule->id]);
 });

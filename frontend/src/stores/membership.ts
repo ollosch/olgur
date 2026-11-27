@@ -12,7 +12,7 @@ import type {
 } from '@/types/domain'
 
 export const useMembershipStore = defineStore('membership', () => {
-  const { get, post, patch, loading } = useApi()
+  const { get, post, patch, del, loading } = useApi()
   const systemStore = useSystemStore()
 
   // ── Per-system maps ──────────────────────────────────────────────────────────
@@ -100,9 +100,36 @@ export const useMembershipStore = defineStore('membership', () => {
 
   // ── Subscription actions ───────────────────────────────────────────────────────
   /**
-   * Subscriptions are durable entitlements granted by system administrators.
-   * Users cannot self-subscribe or self-revoke.
+   * Self-service subscribe (stubbed payment). The backend refuses this unless
+   * stubbed payments are enabled. It is idempotent and auto-subscribes core.
    */
+  async function subscribeToModule(
+    systemId: string,
+    moduleId: string,
+  ): Promise<ApiResult<Subscription>> {
+    const result = await post<ApiResource<Subscription>>(
+      `/systems/${systemId}/modules/${moduleId}/subscriptions`,
+    )
+    if (!result.ok) return result
+
+    await Promise.all([fetchMemberships(), fetchSubscriptions()])
+    return { ok: true, data: result.data.data }
+  }
+
+  /**
+   * Self-service unsubscribe (stubbed payment). The backend prunes the
+   * membership's selected module when it was the one removed.
+   */
+  async function unsubscribeFromModule(
+    systemId: string,
+    moduleId: string,
+  ): Promise<ApiResult<void>> {
+    const result = await del<void>(`/systems/${systemId}/modules/${moduleId}/subscriptions`)
+    if (!result.ok) return result
+
+    await Promise.all([fetchMemberships(), fetchSubscriptions()])
+    return { ok: true, data: undefined }
+  }
 
   async function updateMembership(
     systemId: string,
@@ -150,6 +177,8 @@ export const useMembershipStore = defineStore('membership', () => {
     fetchSubscriptions,
     refreshMembership,
     joinSystem,
+    subscribeToModule,
+    unsubscribeFromModule,
     updateMembership,
     setMembership,
     selectModule,
