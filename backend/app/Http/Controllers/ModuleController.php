@@ -34,15 +34,7 @@ final class ModuleController
     {
         Gate::authorize('create', [Module::class, $system]);
 
-        /** @var array<string, mixed> $validated */
-        $validated = $request->validated();
-        /** @var array<string, mixed> $config */
-        $config = $request->input('config', []);
-        // `config` is pass-through: validated() narrows it to explicitly
-        // validated keys, so restore the complete submitted object.
-        $validated['config'] = $config;
-
-        $module = $system->modules()->create($validated);
+        $module = $system->modules()->create($this->validatedWithCompleteConfig($request));
 
         /** @var User $creator */
         $creator = $request->user();
@@ -81,15 +73,7 @@ final class ModuleController
     {
         Gate::authorize('update', $module);
 
-        /** @var array<string, mixed> $validated */
-        $validated = $request->validated();
-        /** @var array<string, mixed> $config */
-        $config = $request->input('config', []);
-        // `config` is pass-through: validated() narrows it to explicitly
-        // validated keys, so restore the complete submitted object.
-        $validated['config'] = $config;
-
-        $module->update($validated);
+        $module->update($this->validatedWithCompleteConfig($request));
 
         return new ModuleResource($module);
     }
@@ -106,5 +90,21 @@ final class ModuleController
         $module->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedWithCompleteConfig(StoreModuleRequest|UpdateModuleRequest $request): array
+    {
+        /** @var array<string, mixed> $validated */
+        $validated = $request->validated();
+
+        /** @var array<string, mixed> $config */
+        $config = $request->input('config', []);
+
+        $validated['config'] = $config;
+
+        return $validated;
     }
 }

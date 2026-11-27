@@ -7,6 +7,7 @@ namespace App\Policies;
 use App\Models\Membership;
 use App\Models\System;
 use App\Models\User;
+use App\Support\StubbedPayments;
 
 final class MembershipPolicy
 {
@@ -29,7 +30,7 @@ final class MembershipPolicy
             return true;
         }
 
-        return (bool) config('payments.stubbed')
+        return StubbedPayments::enabled()
             && $member instanceof User
             && $member->id === $user->id;
     }

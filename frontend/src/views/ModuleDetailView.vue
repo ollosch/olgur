@@ -5,7 +5,6 @@ import { toast } from 'vue-sonner'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useContentStore } from '@/stores/content'
-import { useVersionStatus } from '@/composables/useVersionStatus'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -127,9 +126,6 @@ const metadataEntries = computed((): MetadataEntry[] => {
     }))
 })
 
-const { displayVersion, hasReleasedVersion, releasedAt } = useVersionStatus(() => moduleId.value)
-const releasedDate = computed(() => (releasedAt.value ? releasedAt.value.slice(0, 10) : null))
-
 const subscriptionStateLabel = computed(() => {
   if (isCore.value) return 'Included with membership'
   return isSubscribed.value ? 'Subscribed' : 'Not subscribed'
@@ -173,15 +169,27 @@ async function confirmAction(): Promise<void> {
         ? await membershipStore.subscribeToModule(systemId.value, moduleId.value)
         : await membershipStore.unsubscribeFromModule(systemId.value, moduleId.value)
 
-    if (result.ok) {
-      actionOpen.value = false
-      action.value = null
-      toast.success(
+    if (!result.ok) {
+      toast.error(
         current === 'subscribe'
-          ? 'Payment simulated. You are now subscribed.'
-          : 'Unsubscribed from this module.',
+          ? 'Could not subscribe to this module. Please try again.'
+          : 'Could not unsubscribe from this module. Please try again.',
       )
+      return
     }
+    actionOpen.value = false
+    action.value = null
+    toast.success(
+      current === 'subscribe'
+        ? 'Payment simulated. You are now subscribed.'
+        : 'Unsubscribed from this module.',
+    )
+  } catch {
+    toast.error(
+      current === 'subscribe'
+        ? 'Could not subscribe to this module. Self-service subscriptions may be disabled.'
+        : 'Could not unsubscribe from this module. Self-service subscriptions may be disabled.',
+    )
   } finally {
     submitting.value = false
   }
@@ -191,11 +199,15 @@ async function confirmJoin(): Promise<void> {
   joining.value = true
   try {
     const result = await membershipStore.joinSystem(systemId.value)
-    if (result.ok) {
-      joinOpen.value = false
-      toast.success('Payment simulated. You now have access to this system.')
-      await load()
+    if (!result.ok) {
+      toast.error('Could not join this system. Please try again.')
+      return
     }
+    joinOpen.value = false
+    toast.success('Payment simulated. You now have access to this system.')
+    await load()
+  } catch {
+    toast.error('Could not join this system. Self-service joining may be disabled.')
   } finally {
     joining.value = false
   }
@@ -313,59 +325,43 @@ function goToDetails(): void {
         </section>
 
         <template v-else>
-          <section class="grid gap-4 sm:grid-cols-2">
-            <div
-              data-test="module-subscription-state"
-              class="rounded-lg border border-border bg-card p-4"
-            >
-              <h2 class="text-xs text-muted-foreground uppercase tracking-widest mb-2">
-                Subscription
-              </h2>
-              <p class="text-sm text-foreground">{{ subscriptionStateLabel }}</p>
+          <section
+            data-test="module-subscription-state"
+            class="rounded-lg border border-border bg-card p-4"
+          >
+            <h2 class="text-xs text-muted-foreground uppercase tracking-widest mb-2">
+              Subscription
+            </h2>
+            <p class="text-sm text-foreground">{{ subscriptionStateLabel }}</p>
 
-              <template v-if="isCore">
-                <p data-test="core-not-unsubscribable" class="text-xs text-muted-foreground mt-2">
-                  The core module is included with your membership and cannot be unsubscribed.
-                </p>
-              </template>
-
-              <template v-else-if="isSubscribed">
-                <Button
-                  data-test="unsubscribe-button"
-                  variant="outline"
-                  size="sm"
-                  class="mt-3"
-                  @click="startAction('unsubscribe')"
-                >
-                  Unsubscribe
-                </Button>
-              </template>
-
-              <template v-else>
-                <Button
-                  data-test="subscribe-button"
-                  size="sm"
-                  class="mt-3"
-                  @click="startAction('subscribe')"
-                >
-                  Subscribe
-                </Button>
-              </template>
-            </div>
-
-            <div
-              data-test="module-release-status"
-              class="rounded-lg border border-border bg-card p-4"
-            >
-              <h2 class="text-xs text-muted-foreground uppercase tracking-widest mb-2">Release</h2>
-              <p class="text-sm text-foreground flex items-center gap-2">
-                {{ displayVersion }}
-                <VersionStatusBadge :module-id="displayModule.id" />
+            <template v-if="isCore">
+              <p data-test="core-not-unsubscribable" class="text-xs text-muted-foreground mt-2">
+                The core module is included with your membership and cannot be unsubscribed.
               </p>
-              <p v-if="hasReleasedVersion && releasedDate" class="text-xs text-muted-foreground mt-1">
-                Released {{ releasedDate }}
-              </p>
-            </div>
+            </template>
+
+            <template v-else-if="isSubscribed">
+              <Button
+                data-test="unsubscribe-button"
+                variant="outline"
+                size="sm"
+                class="mt-3"
+                @click="startAction('unsubscribe')"
+              >
+                Unsubscribe
+              </Button>
+            </template>
+
+            <template v-else>
+              <Button
+                data-test="subscribe-button"
+                size="sm"
+                class="mt-3"
+                @click="startAction('subscribe')"
+              >
+                Subscribe
+              </Button>
+            </template>
           </section>
 
           <section

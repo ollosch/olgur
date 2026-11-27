@@ -250,6 +250,7 @@ describe('ModuleDetailView', () => {
     mockPost.mockReset()
     mockDel.mockReset()
     vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
   })
 
   it('loads the system, modules, entitlements and manifest on a direct link', async () => {
@@ -421,37 +422,38 @@ describe('ModuleDetailView', () => {
     expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(true)
   })
 
-  it('renders the release status from the manifest', async () => {
-    mockDetailApi({
-      modules: [makeModule('expansion')],
-      subscribedModuleIds: ['expansion'],
-      manifest: [
-        {
-          module_id: 'expansion',
-          version_id: 'ver1',
-          version_string: '1.2.0',
-          released_at: '2024-05-01T12:00:00Z',
-          revision: 0,
-          content: null,
-        },
-      ],
-    })
+  it('shows an error when subscribing is refused', async () => {
+    mockDetailApi({ modules: [makeModule('expansion')], subscribedModuleIds: [] })
+    mockPost.mockRejectedValue({ type: 'forbidden' })
 
     const { wrapper } = await mountView()
 
-    const release = wrapper.find('[data-test="module-release-status"]')
-    expect(release.text()).toContain('v1.2.0')
-    expect(release.text()).toContain('2024-05-01')
+    await wrapper.find('[data-test="subscribe-button"]').trigger('click')
+    await wrapper.find('[data-test="confirm-subscription-action"]').trigger('click')
+    await flushPromises()
+
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Could not subscribe'))
+    expect(wrapper.find('[data-test="module-subscription-state"]').text()).toContain(
+      'Not subscribed',
+    )
   })
 
-  it('reports an unreleased module', async () => {
-    mockDetailApi({ modules: [makeModule('expansion')], subscribedModuleIds: ['expansion'] })
+  it('shows an error when joining is refused', async () => {
+    mockDetailApi({
+      member: false,
+      modules: [makeModule('expansion')],
+      subscribedModuleIds: [],
+    })
+    mockPost.mockRejectedValue({ type: 'forbidden' })
 
     const { wrapper } = await mountView()
 
-    expect(wrapper.find('[data-test="module-release-status"]').text()).toContain(
-      'No released version',
-    )
+    await wrapper.find('[data-test="join-button"]').trigger('click')
+    await wrapper.find('[data-test="join-confirm-payment"]').trigger('click')
+    await flushPromises()
+
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Could not join'))
+    expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
   })
 
   it('shows a not-found message when the module is not in the system', async () => {

@@ -11,6 +11,7 @@ use App\Models\Membership;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Support\StubbedPayments;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -44,38 +45,28 @@ final class MembershipController
 
         $isSelf = $member->id === $request->user()?->id;
 
-        // If the user is adding themselves, they cannot self-assign admin
         if ($isSelf) {
             unset($validated['admin']);
         }
 
+        Gate::authorize('create', [Membership::class, $system, $member]);
+
         $existing = $system->memberships()->where('user_id', $member->id)->first();
 
         if ($existing !== null) {
-            // Self-service joins are idempotent; an admin adding an existing
-            // member is still a conflict.
-            if ($isSelf && config('payments.stubbed')) {
+            if ($isSelf && StubbedPayments::enabled()) {
                 return new MembershipResource($existing);
             }
 
             abort(409, 'The user is already a member of this system.');
         }
 
-        Gate::authorize('create', [Membership::class, $system, $member]);
-
         $membership = $system->memberships()->create([
             'user_id' => $member->id,
             'admin' => $validated['admin'] ?? false,
         ]);
 
-        // Every member is always subscribed to the system's core module.
-        $coreModule = $system->modules()->where('is_core', true)->first();
-
-        // TODO: What if coreModule IS null? That shouldn't happen, but we might want to handle it explicitly.
-        //       Otherwise, we return a Membership resource without subscribing to the core module.
-        if ($coreModule !== null) {
-            $coreModule->subscriptions()->firstOrCreate(['user_id' => $member->id]);
-        }
+        $system->coreModule()?->subscriptions()->firstOrCreate(['user_id' => $member->id]);
 
         return new MembershipResource($membership);
     }

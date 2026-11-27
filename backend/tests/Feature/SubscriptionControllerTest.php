@@ -189,6 +189,7 @@ test('subscribing twice returns 409', function (): void {
     $admin = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->core()->create();
+    Membership::factory()->for($user)->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
     actingAs($admin);
@@ -629,6 +630,19 @@ test('admin adding an existing subscriber still conflicts when stubbed payments 
     actingAs($admin);
 
     postJson(subscriptionUrl($system, $module), ['user_id' => $member->id])->assertConflict();
+});
+
+test('admin self-subscribe duplicate still conflicts when stubbed payments are disabled', function (): void {
+    Config::set('payments.stubbed', false);
+
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($admin)->for($module)->create();
+    actingAs($admin);
+
+    postJson(subscriptionUrl($system, $module))->assertConflict();
 });
 
 // ── self-service unsubscribe (stubbed payments) ──────────────────────────────

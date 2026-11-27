@@ -13,6 +13,7 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Support\StubbedPayments;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -52,19 +53,17 @@ final class SubscriptionController
 
         Gate::authorize('create', [Subscription::class, $system, $subscriber]);
 
+        abort_unless($system->isMember($subscriber), 422, 'The user must be a system member.');
+
         $existing = $module->subscriptions()->where('user_id', $subscriber->id)->first();
 
         if ($existing !== null) {
-            // Self-service subscriptions are idempotent; an admin adding an
-            // existing subscriber is still a conflict.
-            if ($isSelf) {
+            if ($isSelf && StubbedPayments::enabled()) {
                 return new SubscriptionResource($existing);
             }
 
             abort(409, 'The user is already subscribed to this module.');
         }
-
-        abort_unless($system->isMember($subscriber), 422, 'The user must be a system member.');
 
         $subscription = $subscribeToModule->execute($subscriber, $module);
 

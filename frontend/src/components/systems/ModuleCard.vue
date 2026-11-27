@@ -2,6 +2,7 @@
 import type { Module } from '@/types/domain'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { useVersionStatus } from '@/composables/useVersionStatus'
 import { Settings } from '@lucide/vue'
 
 const props = defineProps<{
@@ -14,6 +15,8 @@ const emit = defineEmits<{
   select: [moduleId: string]
   edit: [moduleId: string]
 }>()
+
+const { hasReleasedVersion, displayVersion } = useVersionStatus(() => props.module.id)
 </script>
 
 <template>
@@ -41,6 +44,17 @@ const emit = defineEmits<{
         {{ module.description }}
       </div>
     </div>
+    <Badge
+      v-if="hasReleasedVersion"
+      variant="secondary"
+      class="text-xs shrink-0"
+      data-test="module-release-badge"
+    >
+      {{ displayVersion }}
+    </Badge>
+    <Badge v-else variant="outline" class="text-xs shrink-0" data-test="module-release-badge">
+      Not released
+    </Badge>
     <Button
       v-if="canEdit"
       variant="ghost"

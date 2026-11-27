@@ -27,8 +27,7 @@ final class DiscoverableSystemResource extends JsonResource
     {
         /** @var array<int, Module> $releasedModules */
         $releasedModules = $this->modules
-            ->filter(fn (Module $module): bool => $module->versions
-                ->contains(fn (ModuleVersion $version): bool => $version->released_at !== null))
+            ->filter(fn (Module $module): bool => $module->latestReleasedVersion() instanceof ModuleVersion)
             ->values()
             ->all();
 

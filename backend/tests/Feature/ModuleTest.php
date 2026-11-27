@@ -6,6 +6,7 @@ use App\Data\ModuleConfig;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
@@ -219,4 +220,58 @@ test('isEditor returns false when user is not an editor', function (): void {
     $module = Module::factory()->for($system)->create();
 
     expect($module->isEditor($user))->toBeFalse();
+});
+
+// ── Module::latestReleasedVersion ────────────────────────────────────────────
+
+test('latestReleasedVersion returns the most recently released version', function (): void {
+    $module = Module::factory()->create();
+    ModuleVersion::factory()->for($module)->create([
+        'version_string' => '0.9.0',
+        'released_at' => now()->subDay(),
+    ]);
+    $latest = ModuleVersion::factory()->for($module)->create([
+        'version_string' => '1.1.0',
+        'released_at' => now(),
+    ]);
+    ModuleVersion::factory()->for($module)->create([
+        'version_string' => '2.0.0',
+        'released_at' => null,
+    ]);
+
+    expect($module->latestReleasedVersion()?->id)->toBe($latest->id);
+});
+
+test('latestReleasedVersion reads the eager-loaded relation when present', function (): void {
+    $module = Module::factory()->create();
+    $released = ModuleVersion::factory()->for($module)->released()->create();
+
+    $module->load('versions');
+
+    expect($module->latestReleasedVersion()?->id)->toBe($released->id);
+});
+
+test('latestReleasedVersion returns null when nothing is released', function (): void {
+    $module = Module::factory()->create();
+    ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+
+    expect($module->latestReleasedVersion())->toBeNull();
+});
+
+// ── ModuleConfig::coverImage ─────────────────────────────────────────────────
+
+test('coverImage returns the configured url', function (): void {
+    $module = Module::factory()->create([
+        'config' => ['cover_image' => 'https://example.com/cover.png'],
+    ]);
+
+    expect($module->config->coverImage())->toBe('https://example.com/cover.png');
+});
+
+test('coverImage ignores non-string values', function (): void {
+    $module = Module::factory()->create([
+        'config' => ['cover_image' => ['not-a-url']],
+    ]);
+
+    expect($module->config->coverImage())->toBeNull();
 });

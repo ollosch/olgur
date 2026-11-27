@@ -18,11 +18,15 @@ const contentStore = useContentStore()
 const systemId = computed(() => route.params.systemId as string)
 const loading = ref(true)
 
-const system = computed(() => systemStore.currentSystem)
+const system = computed(() =>
+  systemStore.currentSystem?.id === systemId.value ? systemStore.currentSystem : null,
+)
 const canManageSystem = computed(() => system.value?.permissions?.['system.manage'] ?? false)
 
+const modules = computed(() => (system.value ? systemStore.modules : []))
+
 const orderedModules = computed(() =>
-  [...systemStore.modules].sort(
+  [...modules.value].sort(
     (a, b) => Number(b.is_core) - Number(a.is_core) || a.sort_order - b.sort_order,
   ),
 )

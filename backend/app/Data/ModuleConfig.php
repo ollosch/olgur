@@ -79,4 +79,14 @@ final readonly class ModuleConfig implements Castable
     {
         return $this->values;
     }
+
+    /**
+     * The configured cover image URL, if present.
+     */
+    public function coverImage(): ?string
+    {
+        $image = $this->values['cover_image'] ?? null;
+
+        return is_string($image) ? $image : null;
+    }
 }
