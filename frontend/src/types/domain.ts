@@ -100,6 +100,28 @@ export interface DiscoverableSystem {
   updated_at: string
 }
 
+export interface PresentationModule {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  cover_image: string | null
+  is_core: boolean
+  sort_order: number
+  released: boolean
+  latest_released_version: string | null
+  released_at: string | null
+}
+
+export interface PresentationSystem {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  cover_image: string | null
+  modules: PresentationModule[]
+}
+
 export type ContentMode = 'draft' | 'release'
 
 export interface BookmarkEntry {

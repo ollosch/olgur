@@ -8,6 +8,7 @@ import type { ApiResult } from '@/lib/http'
 import type {
   System,
   DiscoverableSystem,
+  PresentationSystem,
   Module,
   CreateSystemRequest,
   CreateModuleRequest,
@@ -24,6 +25,9 @@ export const useSystemStore = defineStore('system', () => {
 
   // ── Discoverable systems (systems whose core has a released version) ────────
   const discoverableSystems = ref<DiscoverableSystem[]>([])
+
+  // ── Redacted presentation views, keyed by system id ────────────────────────
+  const presentations = ref<Record<string, PresentationSystem | null>>({})
 
   // ── Per-system maps (persistent across home/system views) ───────────────────
   const modulesBySystem = ref<Record<string, Module[]>>({})
@@ -49,6 +53,17 @@ export const useSystemStore = defineStore('system', () => {
     if (result.ok) {
       discoverableSystems.value = result.data.data
     }
+  }
+
+  async function fetchPresentation(
+    systemId: string,
+  ): Promise<ApiResult<PresentationSystem>> {
+    const result = await get<ApiResource<PresentationSystem>>(
+      `/systems/${systemId}/presentation`,
+    )
+    if (!result.ok) return result
+    presentations.value[systemId] = result.data.data
+    return { ok: true, data: result.data.data }
   }
 
   async function createSystem(data: CreateSystemRequest): Promise<ApiResult<System>> {
@@ -196,6 +211,7 @@ export const useSystemStore = defineStore('system', () => {
     // state
     systems,
     discoverableSystems,
+    presentations,
     modulesBySystem,
     currentSystem,
     // computed
@@ -205,6 +221,7 @@ export const useSystemStore = defineStore('system', () => {
     // systems
     fetchSystems,
     fetchDiscoverableSystems,
+    fetchPresentation,
     createSystem,
     deleteSystem,
     updateSystem,

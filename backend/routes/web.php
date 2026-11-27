@@ -18,6 +18,7 @@ use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SystemController;
 use App\Http\Controllers\SystemLintController;
 use App\Http\Controllers\SystemManifestController;
+use App\Http\Controllers\SystemPresentationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->group(function (): void {
@@ -51,6 +52,9 @@ Route::prefix('api')->group(function (): void {
                 ->only(['index', 'store', 'show']);
 
             Route::get('/systems/{system}/manifest', SystemManifestController::class);
+
+            Route::get('/systems/{system}/presentation', [SystemPresentationController::class, 'show'])
+                ->name('systems.presentation');
 
             Route::get('/systems/{system}/lint', SystemLintController::class)
                 ->name('systems.lint');

@@ -1,7 +1,14 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import DiscoverableSystemCard from '@/components/systems/DiscoverableSystemCard.vue'
 import type { DiscoverableSystem } from '@/types/domain'
+
+const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }))
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mockPush }),
+}))
+
+import DiscoverableSystemCard from '@/components/systems/DiscoverableSystemCard.vue'
 
 function makeDiscoverable(overrides: Partial<DiscoverableSystem> = {}): DiscoverableSystem {
   return {
@@ -24,6 +31,10 @@ function makeDiscoverable(overrides: Partial<DiscoverableSystem> = {}): Discover
 }
 
 describe('DiscoverableSystemCard', () => {
+  beforeEach(() => {
+    mockPush.mockReset()
+  })
+
   it('renders the name, description, image, and release summary', () => {
     const wrapper = mount(DiscoverableSystemCard, {
       props: { system: makeDiscoverable() },
@@ -49,5 +60,18 @@ describe('DiscoverableSystemCard', () => {
 
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.text()).toContain('1 module released')
+  })
+
+  it('navigates to the system presentation when clicked', async () => {
+    const wrapper = mount(DiscoverableSystemCard, {
+      props: { system: makeDiscoverable() },
+    })
+
+    await wrapper.trigger('click')
+
+    expect(mockPush).toHaveBeenCalledWith({
+      name: 'system-presentation',
+      params: { systemId: 'sys1' },
+    })
   })
 })
