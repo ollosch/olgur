@@ -60,14 +60,14 @@ const router = createRouter({
       meta: { requiresAuth: true },
       component: () => import('@/views/SystemPresentationView.vue'),
     },
-    // Reserved destinations for System Detail actions. Ticket 06 owns the
-    // module detail view and ticket 08 owns the edit views; until then these
-    // routes keep the links resolvable instead of throwing on navigation.
+    // Reserved destinations for System Detail actions. Ticket 08 owns the edit
+    // views; until then these routes keep the links resolvable instead of
+    // throwing on navigation.
     {
       name: 'system-module',
       path: '/systems/:systemId/modules/:moduleId',
       meta: { requiresAuth: true },
-      component: () => import('@/views/ReservedView.vue'),
+      component: () => import('@/views/ModuleDetailView.vue'),
     },
     {
       name: 'system-module-edit',
