@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Data\SystemConfig;
 use Database\Factories\SystemFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +44,22 @@ final class System extends Model
     }
 
     /**
+     * Limit the query to systems whose core module has a released version.
+     *
+     * @param  Builder<System>  $query
+     * @return Builder<System>
+     */
+    protected function scopePubliclyAvailable(Builder $query): Builder
+    {
+        return $query->whereHas('modules', function (Builder $modules): void {
+            $modules->where('is_core', true)
+                ->whereHas('versions', function (Builder $versions): void {
+                    $versions->whereNotNull('released_at');
+                });
+        });
+    }
+
+    /**
      * @return HasMany<Module, $this>
      */
     public function modules(): HasMany
@@ -66,6 +83,17 @@ final class System extends Model
         return $this->modules()
             ->where('is_core', true)
             ->first();
+    }
+
+    /**
+     * A system is publicly available once its core module has a released
+     * version. Expanded releases alone do not make a system discoverable.
+     */
+    public function isPubliclyAvailable(): bool
+    {
+        $core = $this->coreModule();
+
+        return $core instanceof Module && $core->hasReleasedVersion();
     }
 
     public function isMember(User $user): bool

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Data\SystemConfig;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
 
@@ -108,6 +109,59 @@ test('coreModule returns null when there is no core module', function (): void {
     $system = System::factory()->create();
 
     expect($system->coreModule())->toBeNull();
+});
+
+// ── System::isPubliclyAvailable ────────────────────────────────────────────
+
+test('isPubliclyAvailable returns true when the core has a released version', function (): void {
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    ModuleVersion::factory()->for($core)->released()->create();
+
+    expect($system->isPubliclyAvailable())->toBeTrue();
+});
+
+test('isPubliclyAvailable returns false when the core has no released version', function (): void {
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    ModuleVersion::factory()->for($core)->create();
+
+    expect($system->isPubliclyAvailable())->toBeFalse();
+});
+
+test('isPubliclyAvailable returns false when only an expansion is released', function (): void {
+    $system = System::factory()->create();
+    Module::factory()->for($system)->core()->create();
+    $expansion = Module::factory()->for($system)->create();
+    ModuleVersion::factory()->for($expansion)->released()->create();
+
+    expect($system->isPubliclyAvailable())->toBeFalse();
+});
+
+test('isPubliclyAvailable returns false when the system has no core', function (): void {
+    $system = System::factory()->create();
+
+    expect($system->isPubliclyAvailable())->toBeFalse();
+});
+
+test('publiclyAvailable scope returns only systems whose core is released', function (): void {
+    $released = System::factory()->create();
+    $releasedCore = Module::factory()->for($released)->core()->create();
+    ModuleVersion::factory()->for($releasedCore)->released()->create();
+
+    $unreleased = System::factory()->create();
+    $unreleasedCore = Module::factory()->for($unreleased)->core()->create();
+    ModuleVersion::factory()->for($unreleasedCore)->create();
+
+    $expansionOnly = System::factory()->create();
+    Module::factory()->for($expansionOnly)->core()->create();
+    $expansion = Module::factory()->for($expansionOnly)->create();
+    ModuleVersion::factory()->for($expansion)->released()->create();
+
+    $ids = System::query()->publiclyAvailable()->pluck('id');
+
+    expect($ids)->toHaveCount(1)
+        ->and($ids->first())->toBe($released->id);
 });
 
 // ── SystemConfig ──────────────────────────────────────────────────────────

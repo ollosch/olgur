@@ -79,6 +79,24 @@ final class ImportGame extends Command
         /** @var array<int, array<string, mixed>> $modules */
         $modules = is_array($manifest['modules'] ?? null) ? $manifest['modules'] : [];
 
+        // Count manifest cores from the raw definitions: a core whose rules
+        // file is missing still counts towards the duplicate-core guard.
+        $manifestCoreCount = 0;
+
+        foreach ($modules as $moduleDef) {
+            if (($moduleDef['type'] ?? null) === 'core') {
+                $manifestCoreCount++;
+            }
+        }
+
+        if ($manifestCoreCount > 1) {
+            $this->error('index.json declares more than one core module; aborting import.');
+
+            return self::FAILURE;
+        }
+
+        $synthesizeCore = $manifestCoreCount === 0;
+
         DB::transaction(function () use (
             $systemSlug,
             $systemName,
@@ -87,6 +105,7 @@ final class ImportGame extends Command
             $manifest,
             $gameDir,
             $fresh,
+            $synthesizeCore,
         ): void {
             $system = System::query()->firstOrCreate(
                 ['slug' => $systemSlug],
@@ -100,6 +119,27 @@ final class ImportGame extends Command
 
             $coreModule = null;
 
+            if ($synthesizeCore) {
+                $coreModule = $system->modules()->where('is_core', true)->first()
+                    ?? Module::query()->firstOrCreate(
+                        ['system_id' => $system->id, 'slug' => 'core'],
+                        ['name' => 'Core'],
+                    );
+
+                $coreModule->is_core = true;
+                $coreModule->sort_order = 0;
+                $coreModule->save();
+
+                $this->info(sprintf('No core module declared, using core module "%s".', $coreModule->slug));
+            } else {
+                // Clear existing core flags so moving the core between modules
+                // cannot transiently violate the one-core unique index.
+                Module::query()
+                    ->where('system_id', $system->id)
+                    ->where('is_core', true)
+                    ->update(['is_core' => false]);
+            }
+
             foreach ($modules as $sortOrder => $moduleDef) {
                 // Determine module slug: module.slug → fallback to module.type
                 $moduleSlug = is_string($moduleDef['slug'] ?? null) && $moduleDef['slug'] !== ''
@@ -112,32 +152,52 @@ final class ImportGame extends Command
 
                 $isCore = (is_string($moduleDef['type'] ?? null) && $moduleDef['type'] === 'core');
 
+                // When synthesizing, a manifest module already using the core
+                // slug is treated as the core so it cannot demote the synth core.
+                if ($synthesizeCore && $moduleSlug === 'core') {
+                    $isCore = true;
+                }
+
                 $rulesRelPath = is_string($moduleDef['path'] ?? null) ? $moduleDef['path'] : '';
                 $rulesPath = $gameDir.'/'.$rulesRelPath;
+                $hasRules = $rulesRelPath !== '' && file_exists($rulesPath);
 
-                if ($rulesRelPath === '' || ! file_exists($rulesPath)) {
+                if (! $hasRules && ! $isCore) {
                     $this->warn(sprintf('Rules file not found for module "%s", skipping.', $moduleSlug));
 
                     continue;
                 }
 
                 /** @var array<int, array<string, mixed>> $rulesData */
-                $rulesData = $this->readJson($rulesPath) ?? [];
+                $rulesData = $hasRules ? ($this->readJson($rulesPath) ?? []) : [];
+
+                // A synthesized core keeps sort_order 0 so it stays first.
+                $sortOrderValue = $synthesizeCore && ! $isCore ? $sortOrder + 1 : $sortOrder;
 
                 $module = Module::query()->firstOrCreate(
                     ['system_id' => $system->id, 'slug' => $moduleSlug],
                     [
                         'name' => $moduleName,
                         'is_core' => $isCore,
-                        'sort_order' => $sortOrder,
+                        'sort_order' => $sortOrderValue,
                     ]
                 );
 
                 // Always update mutable fields
                 $module->name = $moduleName;
                 $module->is_core = $isCore;
-                $module->sort_order = max(0, $sortOrder);
+                $module->sort_order = max(0, $sortOrderValue);
                 $module->save();
+
+                if ($isCore && $coreModule === null) {
+                    $coreModule = $module;
+                }
+
+                if (! $hasRules) {
+                    $this->warn(sprintf('Rules file not found for core module "%s", creating an empty core.', $moduleSlug));
+
+                    continue;
+                }
 
                 if ($fresh) {
                     $this->warn(sprintf('Deleting existing rules for module "%s"...', $moduleSlug));
@@ -147,10 +207,6 @@ final class ImportGame extends Command
                 $this->info(sprintf('Importing rules for module "%s"...', $moduleSlug));
                 $ruleCount = $this->importer->importRules($rulesData, $module->id, null, new ImportCounter());
                 $this->info(sprintf('Imported %d rules.', $ruleCount));
-
-                if ($isCore && $coreModule === null) {
-                    $coreModule = $module;
-                }
             }
 
             // Import system-level index into the core module
@@ -170,11 +226,8 @@ final class ImportGame extends Command
                 return;
             }
 
-            if ($coreModule === null) {
-                $this->warn('No core module found, skipping index import.');
-
-                return;
-            }
+            // Every path through the loop above guarantees a core exists.
+            assert($coreModule instanceof Module);
 
             /** @var array<int, array<string, mixed>> $indexData */
             $indexData = $this->readJson($indexPath) ?? [];

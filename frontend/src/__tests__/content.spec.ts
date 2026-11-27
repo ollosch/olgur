@@ -533,6 +533,21 @@ describe('useContentStore', () => {
     })
   }
 
+  describe('coreModule', () => {
+    it('does not fall back to the first module when no core is flagged', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, [
+        { ...makeModule('m1', false), sort_order: 0 },
+        { ...makeModule('m2', false), sort_order: 1 },
+      ])
+
+      expect(contentStore.coreModule).toBeUndefined()
+      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['m1', 'm2'])
+    })
+  })
+
   describe('activeModules', () => {
     it('with no selection includes core first, then all viewable non-core by sort_order', () => {
       const systemStore = useSystemStore()

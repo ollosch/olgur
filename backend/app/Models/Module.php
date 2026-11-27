@@ -154,6 +154,14 @@ final class Module extends Model
     }
 
     /**
+     * Whether this module has at least one released version.
+     */
+    public function hasReleasedVersion(): bool
+    {
+        return $this->versions()->whereNotNull('released_at')->exists();
+    }
+
+    /**
      * @return HasMany<ModuleDraftChange, $this>
      */
     public function draftChanges(): HasMany

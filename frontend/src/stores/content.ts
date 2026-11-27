@@ -113,10 +113,9 @@ export const useContentStore = defineStore('content', () => {
     (): string | null => membershipStore.membership?.config?.selected_module_id ?? null,
   )
 
-  /** The system's single core module (identified by `is_core`, else the first module). */
+  /** The system's single core module (guaranteed by the backend invariant). */
   const coreModule = computed((): Module | undefined => {
-    const modules = systemStore.modules
-    return modules.find((m) => m.is_core) ?? modules[0]
+    return systemStore.modules.find((m) => m.is_core)
   })
 
   const activeModules = computed((): Module[] => {
