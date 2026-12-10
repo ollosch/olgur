@@ -6,12 +6,16 @@ Olgur is a web application for reading and maintaining tabletop and wargame refe
 
 ### Access and roles
 
+**Olgur core**:
+The shared application that provides common capabilities across **Systems**, including the shell and Sequence of Play viewer.
+_Avoid_: Core (ambiguous with **Core module**)
+
 **System**:
 A ruleset container, for example ASL or BCS.
 _Avoid_: Game, ruleset
 
 **Module**:
-A content container inside a **System**. Exactly one module is the **Core module**; the rest are expansions.
+A content container inside a **System**. Exactly one module is the **Core module**; other modules can hold expansions or content for individual games.
 _Avoid_: Package, section
 
 **Core module**:
@@ -65,8 +69,15 @@ An append-only record of a live create, update, or delete, with its before/after
 _Avoid_: Edit, revision
 
 **Tool**:
-A frontend component chosen from a **Game data** type. The backend has no tool registry.
+A capability for working with a **System** or its **Modules**, such as the Formation Manager.
 _Avoid_: Widget, plugin
+
+**Module override**:
+A **Module**'s intentional replacement for a corresponding table or **Tool** from its **System** or **Core module** while that module is selected.
+
+**Scenario**:
+A self-contained saved game for a **Module**, containing the full game state needed to resume play.
+_Also called_: Save game
 
 ### Publishing and delivery
 

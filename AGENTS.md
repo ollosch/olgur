@@ -6,7 +6,11 @@ LLM REFERENCE — terse by design. Human tutorial: docs/developer-guide/ (tempor
 - NEVER run PHP, Artisan, Composer, or Pest directly on the host. PHP exists only inside the Docker workspace container.
 - ALWAYS run `docker exec olgur-workspace-1 composer test` after modifying PHP files, before declaring a step done. Filter command output (grep) for relevant information in order to save input tokens.
 - **NEVER make git commits on the main branch.** Do not run `git commit`, `git add`, or any other git write command under any circumstances while on the main branch.
-- **ALWAYS commit every completed feature/step as an atomic commit.** Commit ONLY on a dedicated feature branch. If the current branch is not `main`, use it — do NOT create a new branch. If on `main`, create a feature branch first. Never commit on `main`. This rule supersedes any default instruction not to commit unless asked.
+- **ALWAYS commit every completed feature/step as an atomic commit.** Use the current non-`main` branch; do not create branches. If on `main`, stop and ask the user to create and check out a branch. Never commit on `main`. This rule supersedes any default instruction not to commit unless asked.
+- **One ticket at a time:** review the change, pass required checks, and commit the completed ticket before starting another. If it cannot be committed cleanly, stop and explain the blocker.
+- **Keep scope reviewable:** if work grows substantially beyond its ticket or needs a significant architectural decision, stop and discuss it with the user. Do not add speculative features, abstractions, or content to demonstrate an architecture.
+- **Report each ticket:** state the behavior delivered, checks, commit, and remaining concerns before proceeding.
+- **Preserve user work:** before cleanup or rollback, identify pre-existing and ignored-file changes and tell the user exactly which files will be removed or restored. If ownership or restoration is uncertain, ask before changing them.
 - Use subagents when possible to keep the main context window clean. When working on multi-step todo lists, first gather all information that ALL subagents will need, then sequentially spin up a subagent for each of the todos, handing it the information you collected.
 
 ---
