@@ -46,7 +46,7 @@ A **Subscription** that may create, update, and delete that module's content.
 _Avoid_: Contributor, writer
 
 **Super admin**:
-A global operator flag that bypasses every authorization policy.
+A global operator privilege that bypasses every authorization policy, reserved for emergency operations.
 _Avoid_: Root, owner
 
 ### Content
@@ -67,7 +67,7 @@ Typed content records inside a **Module**: sequence of play, table, vehicle, or 
 _Avoid_: Game item, asset
 
 **Live content**:
-The rules, index entries, and game data that **Editors** modify directly.
+The rules, index entries, and game data that **Editors** modify directly. An ordinary **Subscription** does not by itself grant access to it.
 _Avoid_: Draft content, working copy
 
 **Draft change**:
