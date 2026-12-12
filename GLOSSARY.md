@@ -22,6 +22,9 @@ _Avoid_: Package, section
 The shared **Module** created with a **System**. Every member is subscribed to it automatically.
 _Avoid_: Main module, base module
 
+**Active Module**:
+A **Module** included in a player's current browsing and search scope. The **Core module** is always active; a readable **Module** can be inactive.
+
 **Membership**:
 A user's link to a **System**. Carries system-level **System admin** and **Proofreader** roles.
 _Avoid_: Access, account
@@ -52,6 +55,9 @@ _Avoid_: Root, owner
 A numbered node in a hierarchical rule tree inside a **Module**.
 _Avoid_: Article, section
 
+**Rule link**:
+A reference from **Module** content to a **Rule**, independent of which **Modules** are active.
+
 **Index entry**:
 A term with a definition inside a hierarchical glossary tree in a **Module**.
 _Avoid_: Glossary item
@@ -68,12 +74,21 @@ _Avoid_: Draft content, working copy
 An append-only record of a live create, update, or delete, with its before/after values and author.
 _Avoid_: Edit, revision
 
+**System resource**:
+A table or **Tool** a player can open in a **System**. Different **Modules** can supply the same resource under a slug shared within the **System**.
+
 **Tool**:
 A capability for working with a **System** or its **Modules**, such as the Formation Manager.
 _Avoid_: Widget, plugin
 
 **Module override**:
-A **Module**'s intentional replacement for a corresponding table or **Tool** from its **System** or **Core module** while that module is selected.
+A **Module**'s intentional replacement for a corresponding **System resource** from its **System** or **Core module** while that **Module** is active.
+
+**Rule bookmark**:
+A player's saved reference to a **Rule**. It does not occupy a **Bookmark slot**.
+
+**Bookmark slot**:
+A player's numbered bookmark to a **System resource**, scoped to a **System** rather than a **Module**.
 
 **Scenario**:
 A self-contained saved game for a **Module**, containing the full game state needed to resume play.
