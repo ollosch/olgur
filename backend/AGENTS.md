@@ -43,7 +43,7 @@ This project has domain-specific skills installed in `.agents/skills/`. You MUST
 
 ## Frontend Bundling
 
-- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `bun run build` or `bun run dev` in `frontend/`. Ask them.
 
 ## Documentation Files
 
@@ -143,7 +143,7 @@ This project has domain-specific skills installed in `.agents/skills/`. You MUST
 
 ## Vite Error
 
-- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
+- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, run `bun run build` or ask the user to run `bun run dev` in `frontend/`.
 
 === pint/core rules ===
 

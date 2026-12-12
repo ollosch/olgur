@@ -4,6 +4,7 @@ LLM REFERENCE — terse by design. Human tutorial: docs/developer-guide/ (tempor
 ## Critical Rules
 - ALWAYS follow these instructions. They supersede any contradicting instructions.
 - NEVER run PHP, Artisan, Composer, or Pest directly on the host. PHP exists only inside the Docker workspace container.
+- Use `bun` for frontend scripts and dependencies and `bunx` for package executables, not `npm` or `npx`. The backend Composer `setup` and `dev` scripts currently invoke npm/npx; do not use them.
 - ALWAYS run `docker exec olgur-workspace-1 composer test` after modifying PHP files, before declaring a step done. Filter command output (grep) for relevant information in order to save input tokens.
 - **NEVER make git commits on the main branch.** Do not run `git commit`, `git add`, or any other git write command under any circumstances while on the main branch.
 - **ALWAYS commit every completed feature/step as an atomic commit.** Use the current non-`main` branch; do not create branches. If on `main`, stop and ask the user to create and check out a branch. Never commit on `main`. This rule supersedes any default instruction not to commit unless asked.
