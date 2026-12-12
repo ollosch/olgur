@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { useOnline } from '@/composables/useOnline'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import RuleSearchInput from './RuleSearchInput.vue'
@@ -44,6 +45,7 @@ const emit = defineEmits<{
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
 const { loading } = storeToRefs(contentStore)
+const { offline } = useOnline()
 
 useModalShortcutGuard(() => props.open)
 
@@ -138,6 +140,8 @@ watch(
 // ---------------------------------------------------------------------------
 
 const onSubmit = handleSubmit(async (values) => {
+  if (offline.value) return
+
   const result = await contentStore.updateRule(systemStore.currentSystem?.id ?? '', props.rule, {
     number: values.number,
     title: values.title,
@@ -238,12 +242,16 @@ const onSubmit = handleSubmit(async (values) => {
             />
             <div v-if="errors.content" class="text-destructive text-sm">{{ errors.content }}</div>
           </Field>
-
         </FieldGroup>
+
+        <p v-if="offline" class="rounded-md bg-amber-500/15 px-3 py-2 text-xs text-amber-400">
+          You are offline. Your changes are kept in this window and have not been saved. Reconnect,
+          then save.
+        </p>
 
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="loading">Save</Button>
+          <Button type="submit" :disabled="loading || offline">Save</Button>
         </DialogFooter>
       </form>
     </DialogContent>

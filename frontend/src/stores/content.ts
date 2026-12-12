@@ -1,4 +1,4 @@
-import { ref, computed, markRaw, type ComputedRef } from 'vue'
+import { ref, computed, markRaw, watch, type ComputedRef } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
@@ -7,7 +7,12 @@ import type { ApiResult } from '@/lib/http'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useCacheStore } from '@/stores/cacheStore'
-import { parseRuleRange, parseRuleReference } from '@/lib/ruleReferences'
+import {
+  parseRuleRange,
+  parseRuleReference,
+  type RuleLinkContext,
+  type RuleLinkState,
+} from '@/lib/ruleReferences'
 import type {
   Rule,
   IndexEntry,
@@ -86,6 +91,11 @@ export const useContentStore = defineStore('content', () => {
   const gameDataByModule = ref<Record<string, GameDatum[]>>({})
   const manifestByModule = ref<Record<string, ManifestEntry>>({})
   const viewMode = ref<ContentMode>('draft')
+  const liveSessionActive = ref(false)
+
+  type ContentKind = 'rules' | 'index' | 'game-data'
+  const contentLoadFailures = ref<Record<string, Partial<Record<ContentKind, true>>>>({})
+  const manifestLoadFailed = ref(false)
 
   // Session-scoped source caches. Both live draft and released snapshots are
   // kept in memory so toggling Draft/Release does not re-download them.
@@ -126,13 +136,21 @@ export const useContentStore = defineStore('content', () => {
     if (selectedId) {
       const selected = systemStore.modules.find((m) => m.id === selectedId)
       if (selected && selected.id !== core?.id) rest.push(selected)
-    } else {
-      for (const m of systemStore.modules) {
-        if (m.id !== core?.id && !isUnavailable(m.id)) rest.push(m)
-      }
     }
     rest.sort((a, b) => a.sort_order - b.sort_order)
 
+    return core ? [core, ...rest] : []
+  })
+
+  /**
+   * Every module with content the current user can read in the current source
+   * mode, active or not. Loading all of them keeps cross-module Rule links
+   * resolvable without changing the browsing selection.
+   */
+  const readableModules = computed((): Module[] => {
+    const modules = systemStore.modules.filter((m) => canReadInCurrentMode(m.id))
+    const core = modules.find((m) => m.is_core)
+    const rest = modules.filter((m) => !m.is_core).sort((a, b) => a.sort_order - b.sort_order)
     return core ? [core, ...rest] : rest
   })
 
@@ -174,8 +192,7 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Whether the current user reads this module's live draft content.
-   * Editors and system admins read live; everyone else reads released content.
+   * Whether the API permission map grants Live reading for this Module.
    */
   function canViewLive(moduleId: string): boolean {
     return permissionsFor(moduleId)?.['content.view_live'] ?? false
@@ -190,11 +207,11 @@ export const useContentStore = defineStore('content', () => {
 
   /**
    * Whether this module's content is currently served from the live draft
-   * source (as opposed to a released snapshot). Mirrors the fetch ladder:
-   * offline always serves pinned released content, never live drafts.
+   * source (as opposed to a released snapshot). A Live session remains in
+   * memory through a temporary disconnect; cold offline entry uses Release.
    */
   function usesLiveContent(moduleId: string): boolean {
-    return !offline.value && viewMode.value === 'draft' && canViewLive(moduleId)
+    return effectiveViewMode.value === 'draft' && canViewLive(moduleId)
   }
 
   /** The source a module's content is currently served from. */
@@ -213,6 +230,43 @@ export const useContentStore = defineStore('content', () => {
   function isUnavailable(moduleId: string): boolean {
     return !canViewLive(moduleId) && !canViewReleased(moduleId)
   }
+
+  /**
+   * Whether the module is readable in the one source mode the user is in.
+   * Draft reads only Live-capable modules; Release reads only released modules.
+   * The main viewer never mixes the two sources.
+   */
+  function canReadInCurrentMode(moduleId: string): boolean {
+    return effectiveViewMode.value === 'draft' ? canViewLive(moduleId) : canViewReleased(moduleId)
+  }
+
+  function recordLoadFailure(moduleId: string, kind: ContentKind): void {
+    const failures = contentLoadFailures.value[moduleId] ?? {}
+    contentLoadFailures.value[moduleId] = { ...failures, [kind]: true }
+  }
+
+  function clearLoadFailure(moduleId: string, kind: ContentKind): void {
+    const failures = contentLoadFailures.value[moduleId]
+    if (!failures?.[kind]) return
+    const next = { ...failures }
+    delete next[kind]
+    if (Object.keys(next).length === 0) delete contentLoadFailures.value[moduleId]
+    else contentLoadFailures.value[moduleId] = next
+  }
+
+  function clearIrrelevantLoadFailures(): void {
+    for (const moduleId of Object.keys(contentLoadFailures.value)) {
+      if (!canReadInCurrentMode(moduleId)) delete contentLoadFailures.value[moduleId]
+    }
+  }
+
+  function hasRuleLoadFailure(moduleId: string): boolean {
+    return manifestLoadFailed.value || contentLoadFailures.value[moduleId]?.rules === true
+  }
+
+  const hasContentLoadFailures = computed(
+    (): boolean => manifestLoadFailed.value || Object.keys(contentLoadFailures.value).length > 0,
+  )
 
   function isRuleAvailable(ruleId: string): boolean {
     return rulesById.value.has(ruleId)
@@ -256,13 +310,11 @@ export const useContentStore = defineStore('content', () => {
       // active maps are swapped.
       refreshSeq++
       clearPerModuleContent()
+      clearIrrelevantLoadFailures()
       if (mode === 'draft') restoreDraftContent()
       else restoreReleaseContent()
 
-      await hydrateActiveContent(systemId)
-      if (globalRuleNumbers.value) {
-        await fetchMissingModules(systemId, systemStore.modules)
-      }
+      await fetchMissingModules(systemId, readableModules.value)
     } finally {
       if (switchSeq === viewSwitchSeq) viewSwitching.value = false
     }
@@ -277,18 +329,32 @@ export const useContentStore = defineStore('content', () => {
 
   /**
    * Whether the current user can switch between draft and released views for
-   * this system — true when at least one active module is readable live.
+   * this system — true when any module grants Live access. Ordinary subscribers
+   * therefore remain in Release mode even while `viewMode` defaults to draft.
    */
-  const canSwitchView = computed(() => activeModules.value.some((m) => canViewLive(m.id)))
+  const canSwitchView = computed(() => systemStore.modules.some((m) => canViewLive(m.id)))
 
   /**
-   * The mode the reader is effectively in. Players and offline sessions always
-   * read released content even though `viewMode` defaults to draft.
+   * The mode the reader is effectively in. A Draft session that was opened
+   * online survives a temporary disconnect in memory; a cold offline entry
+   * without a Live session uses Released cache.
    */
   const effectiveViewMode = computed((): ContentMode => {
-    if (offline.value) return 'release'
-    return viewMode.value === 'draft' && canSwitchView.value ? 'draft' : 'release'
+    const draft = viewMode.value === 'draft' && canSwitchView.value
+    return draft && (!offline.value || liveSessionActive.value) ? 'draft' : 'release'
   })
+
+  watch(
+    [offline, viewMode, canSwitchView],
+    ([isOffline, mode, canSwitch]): void => {
+      if (!canSwitch || mode === 'release') {
+        liveSessionActive.value = false
+      } else if (!isOffline) {
+        liveSessionActive.value = true
+      }
+    },
+    { immediate: true },
+  )
 
   const releaseViewEmpty = computed(
     (): boolean =>
@@ -308,17 +374,65 @@ export const useContentStore = defineStore('content', () => {
    */
   const allLoadedRules = computed((): Rule[] => Object.values(rulesByModule.value).flat())
 
-  /** O(1) lookup by rule.id */
+  /**
+   * O(1) lookup by rule.id across every loaded module. Reading, bookmarks, and
+   * history can therefore open an inactive module's Rule without activating it.
+   */
   const rulesById = computed((): Map<string, Rule> => {
     const m = new Map<string, Rule>()
-    for (const r of allRules.value) m.set(r.id, r)
+    for (const r of allLoadedRules.value) m.set(r.id, r)
     return m
   })
 
-  /** O(1) lookup by rule.number across all loaded modules — used by delegation hover/click */
+  /**
+   * Global Rule-number identity for frontend ambiguity checks. MariaDB's
+   * utf8mb4_unicode_ci treats case variants as equal; this mirrors the case
+   * folding we can reproduce reliably in the browser. It does not promise full
+   * accent-insensitive collation equivalence.
+   */
+  function globalRuleNumberKey(number: string): string {
+    return number.toLowerCase()
+  }
+
+  /** Number of loaded modules claiming each global Rule-number key. */
+  const ruleNumberCounts = computed((): Map<string, number> => {
+    const counts = new Map<string, number>()
+    for (const rule of allLoadedRules.value) {
+      const key = globalRuleNumberKey(rule.number)
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return counts
+  })
+
+  /** Global Rule-number keys that cannot resolve safely because more than one loaded Rule owns them. */
+  const ambiguousRuleNumbers = computed(
+    (): Set<string> =>
+      new Set(
+        [...ruleNumberCounts.value.entries()].filter(([, count]) => count > 1).map(([key]) => key),
+      ),
+  )
+
+  /**
+   * O(1) lookup by exact rule.number for unambiguous global numbers. Ambiguous
+   * numbers are deliberately absent so bare global references cannot pick an
+   * arbitrary winner.
+   */
   const rulesByNumber = computed((): Map<string, Rule> => {
     const m = new Map<string, Rule>()
-    for (const r of allLoadedRules.value) m.set(r.number, r)
+    for (const r of allLoadedRules.value) {
+      if (ruleNumberCounts.value.get(globalRuleNumberKey(r.number)) === 1) {
+        m.set(r.number, r)
+      }
+    }
+    return m
+  })
+
+  /** O(1) global lookup keyed by case-folded Rule number. */
+  const rulesByGlobalNumberKey = computed((): Map<string, Rule> => {
+    const m = new Map<string, Rule>()
+    for (const rule of rulesByNumber.value.values()) {
+      m.set(globalRuleNumberKey(rule.number), rule)
+    }
     return m
   })
 
@@ -375,12 +489,64 @@ export const useContentStore = defineStore('content', () => {
     }
 
     if (globalRuleNumbers.value) {
-      return rulesByNumber.value.get(parsed.number) ?? null
+      return rulesByGlobalNumberKey.value.get(globalRuleNumberKey(parsed.number)) ?? null
     }
 
     const moduleId = opts?.moduleId
     if (!moduleId) return null
     return rulesByModuleNumber.value.get(moduleId)?.get(parsed.number) ?? null
+  }
+
+  function moduleState(moduleId: string): RuleLinkState {
+    return activeModules.value.some((m) => m.id === moduleId) ? 'active' : 'inactive'
+  }
+
+  /**
+   * Classify a rendered Rule link. An inactive Rule belongs to a readable but
+   * unselected module and remains clickable; an unavailable Rule does not
+   * resolve, and an error means a readable module's rules failed to load so the
+   * target cannot be known.
+   */
+  function ruleReferenceState(ref: string, opts?: RuleLinkContext): RuleLinkState {
+    const range = parseRuleRange(ref)
+    const endpoints = range ? [range.from, range.to] : [ref]
+    const states = endpoints.map((endpoint): RuleLinkState => {
+      const parsed = parseRuleReference(endpoint)
+      const moduleSlug = parsed.moduleSlug ?? opts?.moduleSlug
+
+      if (moduleSlug) {
+        const mod = moduleBySlug.value.get(moduleSlug)
+        if (!mod) return 'unavailable'
+        const rule = rulesByModuleNumber.value.get(mod.id)?.get(parsed.number)
+        if (rule) return moduleState(rule.module_id)
+        return hasRuleLoadFailure(mod.id) ? 'error' : 'unavailable'
+      }
+
+      if (globalRuleNumbers.value) {
+        const key = globalRuleNumberKey(parsed.number)
+        if (ambiguousRuleNumbers.value.has(key)) return 'ambiguous'
+        const rule = rulesByGlobalNumberKey.value.get(key)
+        if (rule) return moduleState(rule.module_id)
+        const anyFailure = readableModules.value.some((m) => hasRuleLoadFailure(m.id))
+        return anyFailure ? 'error' : 'unavailable'
+      }
+
+      const moduleId = opts?.moduleId
+      if (!moduleId) return 'unavailable'
+      const rule = rulesByModuleNumber.value.get(moduleId)?.get(parsed.number)
+      if (rule) return moduleState(rule.module_id)
+      return hasRuleLoadFailure(moduleId) ? 'error' : 'unavailable'
+    })
+
+    if (states.includes('error')) return 'error'
+    if (states.includes('unavailable')) return 'unavailable'
+    if (states.includes('ambiguous')) return 'ambiguous'
+    if (range) {
+      const from = resolveRuleReference(range.from, opts)
+      const to = resolveRuleReference(range.to, opts)
+      if (!from || !to || from.module_id !== to.module_id) return 'unavailable'
+    }
+    return states.every((state) => state === 'inactive') ? 'inactive' : 'active'
   }
 
   function hasSingleRuleReference(ref: string, moduleId: string): boolean {
@@ -392,7 +558,10 @@ export const useContentStore = defineStore('content', () => {
       return rulesByModuleNumber.value.get(mod.id)?.has(parsed.number) ?? false
     }
 
-    if (globalRuleNumbers.value) return rulesByNumber.value.has(parsed.number)
+    if (globalRuleNumbers.value) {
+      return rulesByGlobalNumberKey.value.has(globalRuleNumberKey(parsed.number))
+    }
+
     return rulesByModuleNumber.value.get(moduleId)?.has(parsed.number) ?? false
   }
 
@@ -415,7 +584,7 @@ export const useContentStore = defineStore('content', () => {
   /** Pre-sorted children lookup: parent_id (or null for roots) → Rule[] */
   const childrenMap = computed((): Map<string | null, Rule[]> => {
     const m = new Map<string | null, Rule[]>()
-    for (const r of allRules.value) {
+    for (const r of allLoadedRules.value) {
       const key = r.parent_id
       const bucket = m.get(key)
       if (bucket) {
@@ -455,8 +624,7 @@ export const useContentStore = defineStore('content', () => {
     const result = new Map<string, Rule[]>()
     const children = childrenMap.value
 
-    for (const module of activeModules.value) {
-      const moduleRules = rulesByModule.value[module.id] ?? []
+    for (const [moduleId, moduleRules] of Object.entries(rulesByModule.value)) {
       const roots = moduleRules.filter((r) => r.parent_id === null)
       const flattened: Rule[] = []
 
@@ -469,7 +637,7 @@ export const useContentStore = defineStore('content', () => {
       }
 
       traverse(roots)
-      result.set(module.id, flattened)
+      result.set(moduleId, flattened)
     }
 
     return result
@@ -544,11 +712,10 @@ export const useContentStore = defineStore('content', () => {
   /**
    * Set of index entry IDs that should be shown to the user.
    *
-   * An entry is hidden when it has no meaningful content after filtering
-   * rule_refs down to active-module rules only:
+   * An entry is hidden when it has no meaningful content:
    *   – definition is blank
    *   – notes is blank/null
-   *   – rule_refs (filtered to active rules) is empty
+   *   – rule_refs is empty, including broken references
    *   – see_also is empty/null
    *
    * The check cascades upward: a parent that would otherwise be empty is kept
@@ -559,11 +726,11 @@ export const useContentStore = defineStore('content', () => {
     const memo = new Map<string, boolean>()
 
     function hasContent(entry: IndexEntry): boolean {
-      const filteredRefs = (entry.relations?.rule_refs ?? []).filter((r) =>
-        hasRuleReference(r, entry.module_id),
-      )
+      // Broken references stay visible as disabled links; hiding them would
+      // silently make damaged index content disappear.
+      const ruleRefs = entry.relations?.rule_refs ?? []
       const seeAlso = entry.relations?.see_also ?? []
-      return !!(entry.definition || entry.notes || filteredRefs.length > 0 || seeAlso.length > 0)
+      return !!(entry.definition || entry.notes || ruleRefs.length > 0 || seeAlso.length > 0)
     }
 
     function isVisible(entry: IndexEntry): boolean {
@@ -594,26 +761,32 @@ export const useContentStore = defineStore('content', () => {
    * before any content fetches.
    */
   async function fetchManifest(systemId: string): Promise<void> {
-    if (offline.value) {
-      const cached = await cacheStore.getCachedSystem(systemId)
-      if (cached) {
-        const map: Record<string, ManifestEntry> = {}
-        for (const module of cached.modules) {
-          const entry = await cacheStore.getCachedManifest(systemId, module.id)
-          if (entry) map[module.id] = entry
+    try {
+      if (offline.value) {
+        const cached = await cacheStore.getCachedSystem(systemId)
+        if (cached) {
+          const map: Record<string, ManifestEntry> = {}
+          for (const module of cached.modules) {
+            const entry = await cacheStore.getCachedManifest(systemId, module.id)
+            if (entry) map[module.id] = entry
+          }
+          manifestByModule.value = map
         }
-        manifestByModule.value = map
+        manifestLoadFailed.value = false
+        return
       }
-      return
-    }
 
-    // The backend returns { data: { system_id, name, modules: ManifestEntry[] } }
-    // `useApi()` returns `res.data` as `result.data`, so modules live at
-    // result.data.data.modules.
-    const result = await get<
-      ApiResource<{ system_id: string; name?: string; modules?: ManifestEntry[] }>
-    >(`/systems/${systemId}/manifest`)
-    if (result.ok) {
+      // The backend returns { data: { system_id, name, modules: ManifestEntry[] } }
+      // `useApi()` returns `res.data` as `result.data`, so modules live at
+      // result.data.data.modules.
+      const result = await get<
+        ApiResource<{ system_id: string; name?: string; modules?: ManifestEntry[] }>
+      >(`/systems/${systemId}/manifest`)
+      if (!result.ok) {
+        manifestLoadFailed.value = true
+        return
+      }
+
       const map: Record<string, ManifestEntry> = {}
       // Support two response shapes used in tests and different backends:
       //  - { data: { modules: ManifestEntry[] } }
@@ -624,6 +797,9 @@ export const useContentStore = defineStore('content', () => {
         map[entry.module_id] = entry
       }
       manifestByModule.value = map
+      manifestLoadFailed.value = false
+    } catch {
+      manifestLoadFailed.value = true
     }
   }
 
@@ -644,57 +820,76 @@ export const useContentStore = defineStore('content', () => {
 
   /**
    * Fetch a JSON collection from an absolute URL using the authenticated axios
-   * instance.  Cookies and XSRF token are sent automatically.
-   * Returns null on any error so callers can skip gracefully.
+   * instance. Cookies and XSRF token are sent automatically. Throws on fetch
+   * failure so the caller can report it instead of treating the content as
+   * merely unavailable.
    */
   async function fetchAuthenticatedCollection<T>(url: string): Promise<T[] | null> {
-    try {
-      const json = await request<T[]>({ method: 'GET', url })
-      return Array.isArray(json) ? json : null
-    } catch {
-      return null
-    }
+    const json = await request<T[]>({ method: 'GET', url })
+    return Array.isArray(json) ? json : null
   }
 
   async function fetchRules(systemId: string, moduleId: string): Promise<void> {
     const seq = refreshSeq
 
-    if (offline.value) {
-      const cached = await cacheStore.getCachedContent<Rule>(systemId, moduleId, 'rules')
-      if (seq !== refreshSeq) return
-      if (cached) {
-        rulesByModule.value[moduleId] = normalizeRules(cached.items)
-      }
-      return
-    }
+    if (!canReadInCurrentMode(moduleId)) return
 
-    if (viewMode.value === 'draft' && canViewLive(moduleId)) {
-      const result = await get<ApiCollection<Rule>>(
-        `/systems/${systemId}/modules/${moduleId}/rules`,
-      )
-      if (seq !== refreshSeq) return
-      if (result.ok) {
-        rulesByModule.value[moduleId] = result.data.data.map((r) =>
-          markRaw({ ...r, content: r.content.split('<br>').join('\n') }),
-        )
-      }
-      return
-    }
+    try {
+      if (offline.value) {
+        if (usesLiveContent(moduleId)) {
+          recordLoadFailure(moduleId, 'rules')
+          return
+        }
 
-    if (canViewReleased(moduleId)) {
-      const manifestEntry = manifestByModule.value[moduleId]
-      if (!manifestEntry?.content) return
-      const cached = await cacheStore.getCachedContent<Rule>(systemId, moduleId, 'rules')
-      if (seq !== refreshSeq) return
-      if (cached && cached.version_id === manifestEntry.version_id) {
-        rulesByModule.value[moduleId] = normalizeRules(cached.items)
+        const cached = await cacheStore.getCachedContent<Rule>(systemId, moduleId, 'rules')
+        if (seq !== refreshSeq) return
+        if (cached) {
+          rulesByModule.value[moduleId] = normalizeRules(cached.items)
+        }
+        clearLoadFailure(moduleId, 'rules')
         return
       }
-      const data = await fetchAuthenticatedCollection<Rule>(manifestEntry.content.rules)
-      if (seq !== refreshSeq) return
-      if (data !== null) {
-        rulesByModule.value[moduleId] = normalizeRules(data)
+
+      if (usesLiveContent(moduleId)) {
+        const result = await get<ApiCollection<Rule>>(
+          `/systems/${systemId}/modules/${moduleId}/rules`,
+        )
+        if (seq !== refreshSeq) return
+        if (result.ok) {
+          rulesByModule.value[moduleId] = result.data.data.map((r) =>
+            markRaw({ ...r, content: r.content.split('<br>').join('\n') }),
+          )
+          clearLoadFailure(moduleId, 'rules')
+        } else {
+          recordLoadFailure(moduleId, 'rules')
+        }
+        return
       }
+
+      if (canViewReleased(moduleId)) {
+        const manifestEntry = manifestByModule.value[moduleId]
+        if (!manifestEntry?.content) {
+          clearLoadFailure(moduleId, 'rules')
+          return
+        }
+        const cached = await cacheStore.getCachedContent<Rule>(systemId, moduleId, 'rules')
+        if (seq !== refreshSeq) return
+        if (cached && cached.version_id === manifestEntry.version_id) {
+          rulesByModule.value[moduleId] = normalizeRules(cached.items)
+          clearLoadFailure(moduleId, 'rules')
+          return
+        }
+        const data = await fetchAuthenticatedCollection<Rule>(manifestEntry.content.rules)
+        if (seq !== refreshSeq) return
+        if (data !== null) {
+          rulesByModule.value[moduleId] = normalizeRules(data)
+          clearLoadFailure(moduleId, 'rules')
+        } else {
+          recordLoadFailure(moduleId, 'rules')
+        }
+      }
+    } catch {
+      if (seq === refreshSeq) recordLoadFailure(moduleId, 'rules')
     }
   }
 
@@ -750,112 +945,153 @@ export const useContentStore = defineStore('content', () => {
   async function fetchIndexEntries(systemId: string, moduleId: string): Promise<void> {
     const seq = refreshSeq
 
-    if (offline.value) {
-      const cached = await cacheStore.getCachedContent<IndexEntry>(systemId, moduleId, 'index')
-      if (seq !== refreshSeq) return
-      if (cached) {
-        indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached.items)
-      }
-      return
-    }
+    if (!canReadInCurrentMode(moduleId)) return
 
-    if (viewMode.value === 'draft' && canViewLive(moduleId)) {
-      const result = await get<ApiCollection<IndexEntry>>(
-        `/systems/${systemId}/modules/${moduleId}/index-entries`,
-      )
-      if (seq !== refreshSeq) return
-      if (result.ok) {
-        indexEntriesByModule.value[moduleId] = result.data.data.map((e) => markRaw(e))
-      }
-      return
-    }
+    try {
+      if (offline.value) {
+        if (usesLiveContent(moduleId)) {
+          recordLoadFailure(moduleId, 'index')
+          return
+        }
 
-    if (canViewReleased(moduleId)) {
-      const manifestEntry = manifestByModule.value[moduleId]
-      if (!manifestEntry?.content) return
-      const cached = await cacheStore.getCachedContent<IndexEntry>(systemId, moduleId, 'index')
-      if (seq !== refreshSeq) return
-      if (cached && cached.version_id === manifestEntry.version_id) {
-        indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached.items)
+        const cached = await cacheStore.getCachedContent<IndexEntry>(systemId, moduleId, 'index')
+        if (seq !== refreshSeq) return
+        if (cached) {
+          indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached.items)
+        }
+        clearLoadFailure(moduleId, 'index')
         return
       }
-      const data = await fetchAuthenticatedCollection<IndexEntry>(manifestEntry.content.index)
-      if (seq !== refreshSeq) return
-      if (data !== null) {
-        indexEntriesByModule.value[moduleId] = normalizeIndexEntries(data)
+
+      if (usesLiveContent(moduleId)) {
+        const result = await get<ApiCollection<IndexEntry>>(
+          `/systems/${systemId}/modules/${moduleId}/index-entries`,
+        )
+        if (seq !== refreshSeq) return
+        if (result.ok) {
+          indexEntriesByModule.value[moduleId] = result.data.data.map((e) => markRaw(e))
+          clearLoadFailure(moduleId, 'index')
+        } else {
+          recordLoadFailure(moduleId, 'index')
+        }
+        return
       }
+
+      if (canViewReleased(moduleId)) {
+        const manifestEntry = manifestByModule.value[moduleId]
+        if (!manifestEntry?.content) {
+          clearLoadFailure(moduleId, 'index')
+          return
+        }
+        const cached = await cacheStore.getCachedContent<IndexEntry>(systemId, moduleId, 'index')
+        if (seq !== refreshSeq) return
+        if (cached && cached.version_id === manifestEntry.version_id) {
+          indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached.items)
+          clearLoadFailure(moduleId, 'index')
+          return
+        }
+        const data = await fetchAuthenticatedCollection<IndexEntry>(manifestEntry.content.index)
+        if (seq !== refreshSeq) return
+        if (data !== null) {
+          indexEntriesByModule.value[moduleId] = normalizeIndexEntries(data)
+          clearLoadFailure(moduleId, 'index')
+        } else {
+          recordLoadFailure(moduleId, 'index')
+        }
+      }
+    } catch {
+      if (seq === refreshSeq) recordLoadFailure(moduleId, 'index')
     }
   }
 
   async function fetchGameData(systemId: string, moduleId: string): Promise<void> {
     const seq = refreshSeq
 
-    if (offline.value) {
-      const cached = await cacheStore.getCachedContent<GameDatum>(systemId, moduleId, 'game-data')
-      if (seq !== refreshSeq) return
-      if (cached) {
-        gameDataByModule.value[moduleId] = normalizeGameData(cached.items)
-      }
-      return
-    }
+    if (!canReadInCurrentMode(moduleId)) return
 
-    if (viewMode.value === 'draft' && canViewLive(moduleId)) {
-      const result = await get<ApiCollection<GameDatum>>(
-        `/systems/${systemId}/modules/${moduleId}/game-data`,
-      )
-      if (seq !== refreshSeq) return
-      if (result.ok) {
-        gameDataByModule.value[moduleId] = result.data.data.map((d) => markRaw(d))
-      }
-      return
-    }
+    try {
+      if (offline.value) {
+        if (usesLiveContent(moduleId)) {
+          recordLoadFailure(moduleId, 'game-data')
+          return
+        }
 
-    if (canViewReleased(moduleId)) {
-      const manifestEntry = manifestByModule.value[moduleId]
-      if (!manifestEntry?.content) return
-      const cached = await cacheStore.getCachedContent<GameDatum>(systemId, moduleId, 'game-data')
-      if (seq !== refreshSeq) return
-      if (cached && cached.version_id === manifestEntry.version_id) {
-        gameDataByModule.value[moduleId] = normalizeGameData(cached.items)
+        const cached = await cacheStore.getCachedContent<GameDatum>(systemId, moduleId, 'game-data')
+        if (seq !== refreshSeq) return
+        if (cached) {
+          gameDataByModule.value[moduleId] = normalizeGameData(cached.items)
+        }
+        clearLoadFailure(moduleId, 'game-data')
         return
       }
-      const data = await fetchAuthenticatedCollection<GameDatum>(manifestEntry.content['game-data'])
-      if (seq !== refreshSeq) return
-      if (data !== null) {
-        gameDataByModule.value[moduleId] = normalizeGameData(data)
+
+      if (usesLiveContent(moduleId)) {
+        const result = await get<ApiCollection<GameDatum>>(
+          `/systems/${systemId}/modules/${moduleId}/game-data`,
+        )
+        if (seq !== refreshSeq) return
+        if (result.ok) {
+          gameDataByModule.value[moduleId] = result.data.data.map((d) => markRaw(d))
+          clearLoadFailure(moduleId, 'game-data')
+        } else {
+          recordLoadFailure(moduleId, 'game-data')
+        }
+        return
       }
+
+      if (canViewReleased(moduleId)) {
+        const manifestEntry = manifestByModule.value[moduleId]
+        if (!manifestEntry?.content) {
+          clearLoadFailure(moduleId, 'game-data')
+          return
+        }
+        const cached = await cacheStore.getCachedContent<GameDatum>(systemId, moduleId, 'game-data')
+        if (seq !== refreshSeq) return
+        if (cached && cached.version_id === manifestEntry.version_id) {
+          gameDataByModule.value[moduleId] = normalizeGameData(cached.items)
+          clearLoadFailure(moduleId, 'game-data')
+          return
+        }
+        const data = await fetchAuthenticatedCollection<GameDatum>(
+          manifestEntry.content['game-data'],
+        )
+        if (seq !== refreshSeq) return
+        if (data !== null) {
+          gameDataByModule.value[moduleId] = normalizeGameData(data)
+          clearLoadFailure(moduleId, 'game-data')
+        } else {
+          recordLoadFailure(moduleId, 'game-data')
+        }
+      }
+    } catch {
+      if (seq === refreshSeq) recordLoadFailure(moduleId, 'game-data')
     }
   }
 
   /**
-   * Fetch rules + index entries for any active non-core modules not yet loaded.
-   * Returns the modules that were fetched so callers can react (e.g. expand panel).
+   * Fetch every missing content kind for readable modules. A Module can have
+   * rules loaded while its Index or game data is still missing or failed, so
+   * each kind is tracked and retried independently.
    */
   async function fetchMissingModules(systemId: string, modules: Module[]): Promise<Module[]> {
-    const toLoad = modules.filter((m) => !isUnavailable(m.id) && !rulesByModule.value[m.id])
+    const readable = modules.filter((m) => canReadInCurrentMode(m.id))
+    const needRules = readable.filter((m) => !(m.id in rulesByModule.value))
+    const needIndex = readable.filter((m) => !(m.id in indexEntriesByModule.value))
+    const needGameData = readable.filter((m) => !(m.id in gameDataByModule.value))
+    const toLoadIds = new Set([
+      ...needRules.map((m) => m.id),
+      ...needIndex.map((m) => m.id),
+      ...needGameData.map((m) => m.id),
+    ])
+    const toLoad = readable.filter((m) => toLoadIds.has(m.id))
     if (toLoad.length === 0) return []
+
     await Promise.allSettled([
-      ...toLoad.map((m) => fetchRules(systemId, m.id)),
-      ...toLoad.map((m) => fetchIndexEntries(systemId, m.id)),
-      ...toLoad.map((m) => fetchGameData(systemId, m.id)),
+      ...needRules.map((m) => fetchRules(systemId, m.id)),
+      ...needIndex.map((m) => fetchIndexEntries(systemId, m.id)),
+      ...needGameData.map((m) => fetchGameData(systemId, m.id)),
     ])
     return toLoad
-  }
-
-  /** Fetch any content kind that is not yet loaded for the active modules. */
-  async function hydrateActiveContent(systemId: string): Promise<void> {
-    const modules = activeModules.value
-    await Promise.allSettled([
-      ...modules
-        .filter((m) => !(m.id in rulesByModule.value))
-        .map((m) => fetchRules(systemId, m.id)),
-      ...modules
-        .filter((m) => !(m.id in indexEntriesByModule.value))
-        .map((m) => fetchIndexEntries(systemId, m.id)),
-      ...modules
-        .filter((m) => !(m.id in gameDataByModule.value))
-        .map((m) => fetchGameData(systemId, m.id)),
-    ])
   }
 
   // ---------------------------------------------------------------------------
@@ -906,7 +1142,7 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Re-fetch rules, index entries and game data for every active module.
+   * Re-fetch rules, index entries and game data for every readable module.
    * Clears the per-module maps first and bumps the refresh token so any
    * in-flight fetch from a previous mode is discarded on resolution.
    */
@@ -914,7 +1150,8 @@ export const useContentStore = defineStore('content', () => {
     refreshSeq++
     clearPerModuleContent()
     clearSourceCaches()
-    const modules = activeModules.value
+    contentLoadFailures.value = {}
+    const modules = readableModules.value
     await Promise.allSettled([
       ...modules.map((m) => fetchRules(systemId, m.id)),
       ...modules.map((m) => fetchIndexEntries(systemId, m.id)),
@@ -1042,8 +1279,11 @@ export const useContentStore = defineStore('content', () => {
     refreshSeq++
     clearPerModuleContent()
     clearSourceCaches()
+    contentLoadFailures.value = {}
+    manifestLoadFailed.value = false
     manifestByModule.value = {}
     viewMode.value = 'draft'
+    liveSessionActive.value = false
   }
 
   return {
@@ -1056,6 +1296,7 @@ export const useContentStore = defineStore('content', () => {
     selectedModuleId,
     coreModule,
     activeModules,
+    readableModules,
     singularModule,
     flatRootRules,
     globalRuleNumbers,
@@ -1065,8 +1306,11 @@ export const useContentStore = defineStore('content', () => {
     usesLiveContent,
     contentModeFor,
     effectiveViewMode,
+    liveSessionActive,
     hasReleasedContent,
     isUnavailable,
+    canReadInCurrentMode,
+    hasContentLoadFailures,
     isRuleAvailable,
     isGameDatumAvailable,
     isBookmarkTargetAvailable,
@@ -1084,6 +1328,7 @@ export const useContentStore = defineStore('content', () => {
     moduleBySlug,
     rulesByModuleNumber,
     resolveRuleReference,
+    ruleReferenceState,
     hasRuleReference,
     childrenMap,
     ruleDepths,

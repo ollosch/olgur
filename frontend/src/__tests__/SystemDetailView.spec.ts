@@ -232,12 +232,20 @@ describe('SystemDetailView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(wrapper.find('[data-test="module-card"][data-module-id="core"]').attributes('data-active')).toBe('true')
-    expect(wrapper.find('[data-test="module-card"][data-module-id="expansion"]').attributes('data-active')).toBe('true')
-    expect(wrapper.find('[data-test="module-card"][data-module-id="other"]').attributes('data-active')).toBe('false')
+    expect(
+      wrapper.find('[data-test="module-card"][data-module-id="core"]').attributes('data-active'),
+    ).toBe('true')
+    expect(
+      wrapper
+        .find('[data-test="module-card"][data-module-id="expansion"]')
+        .attributes('data-active'),
+    ).toBe('true')
+    expect(
+      wrapper.find('[data-test="module-card"][data-module-id="other"]').attributes('data-active'),
+    ).toBe('false')
   })
 
-  it('highlights every viewable non-core module when no module is selected', async () => {
+  it('highlights only the core module when no module is selected', async () => {
     const core = makeModule('core', { name: 'Core', is_core: true })
     const viewable = makeModule('viewable', { name: 'Viewable', sort_order: 1 })
     viewable.permissions = { ...noModulePermissions, 'content.view_released': true }
@@ -251,9 +259,17 @@ describe('SystemDetailView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(wrapper.find('[data-test="module-card"][data-module-id="core"]').attributes('data-active')).toBe('true')
-    expect(wrapper.find('[data-test="module-card"][data-module-id="viewable"]').attributes('data-active')).toBe('true')
-    expect(wrapper.find('[data-test="module-card"][data-module-id="hidden"]').attributes('data-active')).toBe('false')
+    expect(
+      wrapper.find('[data-test="module-card"][data-module-id="core"]').attributes('data-active'),
+    ).toBe('true')
+    expect(
+      wrapper
+        .find('[data-test="module-card"][data-module-id="viewable"]')
+        .attributes('data-active'),
+    ).toBe('false')
+    expect(
+      wrapper.find('[data-test="module-card"][data-module-id="hidden"]').attributes('data-active'),
+    ).toBe('false')
   })
 
   it('hides the system gear without system.manage', async () => {

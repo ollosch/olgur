@@ -6,6 +6,7 @@ import { useContentStore } from '@/stores/content'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useBookmarkStore } from '@/stores/bookmarks'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { provideRuleRenderContext } from '@/composables/useRuleContentRenderer'
 import { FEATURES, isTableVisible } from '@/lib/features'
 import MatrixTable from '@/components/game-data/MatrixTable.vue'
 import AttributeTable from '@/components/game-data/AttributeTable.vue'
@@ -63,6 +64,8 @@ const selectedTable = computed(
   (): GameDatum | null =>
     tables.value.find((t) => t.id === gameDataModalStore.selectedTableId) ?? null,
 )
+
+provideRuleRenderContext(() => selectedTable.value?.module_id)
 
 function tableContent(item: GameDatum): TableContent | null {
   return item.content as unknown as TableContent

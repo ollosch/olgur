@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { useTableHighlight } from '@/composables/useTableHighlight'
 import AnnotationMarker from '@/components/game-data/AnnotationMarker.vue'
 import type { CaseD, GunEntry, AfValue, UnarmoredBand } from '@/lib/toKill'
@@ -45,6 +45,8 @@ export interface ToKillContent {
   modifiers?: ModifierEntry[]
   armor_factor?: ArmorFactor
 }
+
+const { render } = useRuleContentRenderer()
 
 const props = defineProps<{ content: ToKillContent }>()
 
@@ -168,10 +170,7 @@ const unarmoredView = computed<UnarmoredView | null>(() => {
     </div>
 
     <template v-if="activeTab">
-      <h3
-        class="text-base font-semibold text-foreground mb-4"
-        data-test="to-kill-title"
-      >
+      <h3 class="text-base font-semibold text-foreground mb-4" data-test="to-kill-title">
         {{ activeTab.table.title }}
       </h3>
 
@@ -295,9 +294,7 @@ const unarmoredView = computed<UnarmoredView | null>(() => {
           <li v-for="band in unarmoredView.bands" :key="band.band" class="font-mono">
             {{ band.band }}: {{ band.final_tk }}
           </li>
-          <li v-if="unarmoredView.doubles" class="text-muted-foreground">
-            Double if Critical Hit
-          </li>
+          <li v-if="unarmoredView.doubles" class="text-muted-foreground">Double if Critical Hit</li>
         </ul>
         <p v-else class="text-xs text-foreground">
           Final TK#: {{ unarmoredView.finalTk }}
@@ -311,7 +308,7 @@ const unarmoredView = computed<UnarmoredView | null>(() => {
       <dl v-if="activeTab.table.notes && activeTab.table.notes.length > 0" class="mt-3 space-y-1">
         <div v-for="(note, i) in activeTab.table.notes" :key="i" class="flex gap-1.5 text-xs">
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <dd class="text-muted-foreground" v-html="renderContent(note)" />
+          <dd class="text-muted-foreground" v-html="render(note)" />
         </div>
       </dl>
     </template>
@@ -340,7 +337,7 @@ const unarmoredView = computed<UnarmoredView | null>(() => {
           >
             <td class="border border-border px-3 py-1.5 text-foreground">
               <!-- eslint-disable-next-line vue/no-v-html -->
-              <span v-html="renderContent(entry.label)" />
+              <span v-html="render(entry.label)" />
               <AnnotationMarker v-for="m in entry.markers" :key="m" :marker="m" />
             </td>
             <td
@@ -404,7 +401,7 @@ const unarmoredView = computed<UnarmoredView | null>(() => {
           class="flex gap-1.5 text-xs"
         >
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <dd class="text-muted-foreground" v-html="renderContent(note)" />
+          <dd class="text-muted-foreground" v-html="render(note)" />
         </div>
       </dl>
     </section>

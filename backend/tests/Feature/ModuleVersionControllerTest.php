@@ -11,6 +11,7 @@ use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -190,6 +191,197 @@ test('store snapshots index entries including parent-child relationships', funct
         ->and($childSnapshot)->not->toBeNull()
         ->and($childSnapshot->term)->toBe('Alpha sub')
         ->and($childSnapshot->parent_id)->toBe($parentSnapshot->id);
+});
+
+test('store rejects a proposed global rule number that conflicts with another module latest release', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    Rule::factory()->for($module)->create(['number' => 'A.1']);
+
+    $otherVersion = ModuleVersion::factory()->for($other)->released()->create();
+    RuleVersion::factory()->create([
+        'rule_id' => null,
+        'module_version_id' => $otherVersion->id,
+        'number' => 'A.1',
+    ]);
+
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Conflict release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertStatus(422);
+
+    expect($response->json('message'))->toContain('A.1')
+        ->and(ModuleVersion::query()->where('module_id', $module->id)->count())->toBe(0);
+});
+
+test('store release conflicts follow the database collation for case variants', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    Rule::factory()->for($module)->create(['number' => 'a.1']);
+
+    $otherVersion = ModuleVersion::factory()->for($other)->released()->create();
+    RuleVersion::factory()->create([
+        'rule_id' => null,
+        'module_version_id' => $otherVersion->id,
+        'number' => 'A.1',
+    ]);
+
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Case-variant conflict.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertStatus(422);
+
+    expect($response->json('message'))->toContain('A.1')
+        ->and(ModuleVersion::query()->where('module_id', $module->id)->count())->toBe(0);
+});
+
+test('store publishes a large rule set without hitting compound-select limits', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+
+    Rule::factory()
+        ->for($module)
+        ->count(501)
+        ->sequence(fn (Sequence $sequence): array => ['number' => 'R.'.$sequence->index])
+        ->create();
+
+    $otherVersion = ModuleVersion::factory()->for($other)->released()->create();
+    RuleVersion::factory()->create([
+        'rule_id' => null,
+        'module_version_id' => $otherVersion->id,
+        'number' => 'OTHER.1',
+    ]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Large release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertCreated();
+});
+
+test('store rejects a conflict inside a large rule set', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+
+    Rule::factory()
+        ->for($module)
+        ->count(501)
+        ->sequence(fn (Sequence $sequence): array => ['number' => 'R.'.$sequence->index])
+        ->create();
+
+    $otherVersion = ModuleVersion::factory()->for($other)->released()->create();
+    RuleVersion::factory()->create([
+        'rule_id' => null,
+        'module_version_id' => $otherVersion->id,
+        'number' => 'r.250',
+    ]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Large conflicting release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertStatus(422);
+});
+
+test('store ignores superseded releases from another module when checking global rule numbers', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    Rule::factory()->for($module)->create(['number' => 'A.1']);
+
+    $oldVersion = ModuleVersion::factory()->for($other)->released()->create(['released_at' => now()->subDay()]);
+    RuleVersion::factory()->create([
+        'rule_id' => null,
+        'module_version_id' => $oldVersion->id,
+        'number' => 'A.1',
+    ]);
+    $latestVersion = ModuleVersion::factory()->for($other)->released()->create(['released_at' => now()]);
+    RuleVersion::factory()->create([
+        'rule_id' => null,
+        'module_version_id' => $latestVersion->id,
+        'number' => 'B.1',
+    ]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'No conflict with superseded release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertCreated();
+});
+
+test('store ignores another module live draft when checking released global rule numbers', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    Rule::factory()->for($module)->create(['number' => 'A.1']);
+    Rule::factory()->for($other)->create(['number' => 'A.1']);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Other module is unreleased.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertCreated();
+});
+
+test('store allows global duplicates across latest releases for a local-number system', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->withoutGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    Rule::factory()->for($module)->create(['number' => '1.1']);
+
+    $otherVersion = ModuleVersion::factory()->for($other)->released()->create();
+    RuleVersion::factory()->create([
+        'rule_id' => null,
+        'module_version_id' => $otherVersion->id,
+        'number' => '1.1',
+    ]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Local numbers may repeat.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertCreated();
 });
 
 test('store requires version_string', function (): void {

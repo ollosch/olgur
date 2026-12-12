@@ -95,13 +95,10 @@ export const useInteractionStore = defineStore('interaction', () => {
     const fromRule = resolveRuleRef?.(range.from, opts) ?? null
     const toRule = resolveRuleRef?.(range.to, opts) ?? null
 
-    if (fromRule && toRule) {
-      popupState.value.visible = false
-      navigateRangeHandler?.(fromRule, toRule)
-    } else if (fromRule) {
-      popupState.value.visible = false
-      navigateHandler?.(fromRule)
-    }
+    if (!fromRule || !toRule || fromRule.module_id !== toRule.module_id) return
+
+    popupState.value.visible = false
+    navigateRangeHandler?.(fromRule, toRule)
   }
 
   function getIndexEntriesMap(): Map<string, IndexEntry> {

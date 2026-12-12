@@ -110,7 +110,12 @@ function select(rule: Rule): void {
         <span
           class="text-foreground/80 min-w-0 truncate"
           :data-rule-context="result.module_id"
-          v-html="renderContent(result.title)"
+          v-html="
+            renderContent(result.title, {
+              ruleLinkState: contentStore.ruleReferenceState,
+              ruleContext: result.module_id,
+            })
+          "
         />
       </button>
     </div>

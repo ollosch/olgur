@@ -152,12 +152,9 @@ export const useMembershipStore = defineStore('membership', () => {
 
   /**
    * Persist the single module currently being played for this system. `null`
-   * clears the selection (all subscribed modules become active).
+   * clears the selection (browsing is Core-only).
    */
-  async function selectModule(
-    systemId: string,
-    moduleId: string | null,
-  ): Promise<ApiResult<void>> {
+  async function selectModule(systemId: string, moduleId: string | null): Promise<ApiResult<void>> {
     return updateMembership(systemId, { selected_module_id: moduleId })
   }
 

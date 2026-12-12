@@ -14,11 +14,13 @@ use App\Models\Module;
 use App\Models\Rule;
 use App\Models\System;
 use App\Models\User;
+use App\Services\RuleNumberIntegrity;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 final class RuleController
 {
@@ -37,8 +39,13 @@ final class RuleController
     /**
      * Store a newly created rule within the given module.
      */
-    public function store(StoreRuleRequest $request, System $system, Module $module, RecordDraftChange $recordDraftChange): RuleResource
-    {
+    public function store(
+        StoreRuleRequest $request,
+        System $system,
+        Module $module,
+        RecordDraftChange $recordDraftChange,
+        RuleNumberIntegrity $ruleNumberIntegrity,
+    ): RuleResource {
         Gate::authorize('create', [Rule::class, $system, $module]);
 
         $validated = $request->validated();
@@ -47,10 +54,21 @@ final class RuleController
 
         unset($validated['classification']);
 
+        /** @var string $number */
+        $number = $validated['number'];
+
         /** @var User $user */
         $user = Auth::user();
 
-        $rule = DB::transaction(function () use ($module, $validated, $recordDraftChange, $user, $classification): Rule {
+        $rule = DB::transaction(function () use ($system, $module, $validated, $number, $recordDraftChange, $user, $classification, $ruleNumberIntegrity): Rule {
+            $system = $ruleNumberIntegrity->lockSystem($system);
+
+            if ($ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number)) {
+                throw ValidationException::withMessages([
+                    'number' => 'This rule number already exists in another module of this system.',
+                ]);
+            }
+
             $rule = $module->rules()->create($validated);
 
             $recordDraftChange->execute(
@@ -85,8 +103,14 @@ final class RuleController
     /**
      * Update the specified rule.
      */
-    public function update(UpdateRuleRequest $request, System $system, Module $module, Rule $rule, RecordDraftChange $recordDraftChange): RuleResource
-    {
+    public function update(
+        UpdateRuleRequest $request,
+        System $system,
+        Module $module,
+        Rule $rule,
+        RecordDraftChange $recordDraftChange,
+        RuleNumberIntegrity $ruleNumberIntegrity,
+    ): RuleResource {
         Gate::authorize('update', [Rule::class, $system, $module]);
 
         $validated = $request->validated();
@@ -95,10 +119,21 @@ final class RuleController
 
         unset($validated['classification']);
 
+        /** @var string $number */
+        $number = $validated['number'];
+
         /** @var User $user */
         $user = Auth::user();
 
-        DB::transaction(function () use ($module, $validated, $recordDraftChange, $user, $classification, $rule): void {
+        DB::transaction(function () use ($system, $module, $validated, $number, $recordDraftChange, $user, $classification, $rule, $ruleNumberIntegrity): void {
+            $system = $ruleNumberIntegrity->lockSystem($system);
+
+            if ($ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number, $rule)) {
+                throw ValidationException::withMessages([
+                    'number' => 'This rule number already exists in another module of this system.',
+                ]);
+            }
+
             $before = $recordDraftChange->snapshotRule($rule);
 
             $rule->update($validated);

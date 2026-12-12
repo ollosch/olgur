@@ -47,7 +47,7 @@ Key behaviors:
 
 - `fetchMemberships()` / `fetchSubscriptions()` / `refreshMembership(systemId)` load the current user's memberships and subscriptions.
 - `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response.
-- `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (all subscribed modules become active). Drives `contentStore`'s composition model.
+- `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model.
 
 ## `contentStore`
 
@@ -64,24 +64,29 @@ Owns:
 Derived state (composition model):
 
 - `selectedModuleId` — the `selected_module_id` from the current membership config, or `null`.
-- `coreModule` — the system's single core module (`is_core`), falling back to the first module.
-- `activeModules` — the composed "active set": core first, then the selected module if `selected_module_id` is set (even if unavailable), else every viewable non-core module (`content.view_live` or `content.view_released`) sorted by `sort_order`. Core is always first.
+- `coreModule` — the system's single core module (`is_core`), or undefined if none exists.
+- `activeModules` — the browsing/search scope: core first, then the selected module if `selected_module_id` is set (even if unavailable). With no selection the reader is **Core-only**. Core is always first.
+- `readableModules` — every module the current user can read in the current source mode, including inactive modules. System entry loads all of them so cross-module Rule links resolve without changing the selection.
+- `fetchMissingModules()` tracks missing Rules, Index, and game data independently, so a Module whose Rules loaded but Index/game data failed is retried and never treated as complete.
 - `singularModule` — the ONE module whose singular surfaces come from: the selected module if set, else core. Singular surfaces are never merged across modules.
 - `globalRuleNumbers` — the system's `config.global_rule_numbers` flag; drives both link resolution and flat (header-less) tree rendering.
 - `flatRootRules` — top-level rules across the active modules, ordered module-first (core, then non-core by `sort_order`) then by `sort_order`; used only by `global_rule_numbers` systems to render one flat tree.
 - `allRules`, `allGameData` — flattened over `activeModules`.
 - `allIndexEntries` — core plus the singular module (deduped), so the system index stays visible when an expansion module is selected. `singularGameData` — from `singularModule` only (SOP is a single-module surface).
-- `allLoadedRules`, `rulesById`, `rulesByNumber`, `rulesByModuleNumber`, `moduleById`, `moduleBySlug`, `gameDataById`, `indexEntriesById`, `indexEntriesByTerm` power navigation, popup lookup, and search. Lookups cover every loaded module, not just the active reading set.
+- `allLoadedRules`, `rulesById`, `rulesByNumber`, and `rulesByModuleNumber` cover all loaded Rules, including inactive Modules. `moduleBySlug` covers System metadata; `moduleById`, `gameDataById`, `indexEntriesById`, and `indexEntriesByTerm` cover the active reading scope.
 - `resolveRuleReference(number, { moduleSlug?, moduleId? })` resolves bare links in the owning module (or system-wide when `globalRuleNumbers`) and qualified `slug:number` / `{{L:slug:n}}` links in the named module. `hasRuleReference` checks both endpoints of a range.
+- `ruleReferenceState(ref, { moduleSlug?, moduleId? })` classifies a rendered link as `active`, `inactive` (readable but unselected module), `unavailable` (does not resolve), `error` (a readable module's rules failed to load), or `ambiguous` (a global number has multiple targets). Global numbers are matched case-insensitively for ambiguity/navigation, mirroring the backend's case handling; the frontend does not claim to reproduce MariaDB's full accent-insensitive collation. `renderContent` uses it for link styling and disablement.
+- `hasContentLoadFailures` reports modules whose content failed to load. System entry shows a visible warning instead of presenting failed targets as unavailable Rules.
 - `usesLiveContent(moduleId)`, `contentModeFor(moduleId)`, `effectiveViewMode`, `hasReleasedContent(moduleId)`, `isRuleAvailable` / `isGameDatumAvailable` / `isBookmarkTargetAvailable` decide whether the current source is live draft or released and whether a bookmark target is resolvable.
-- `switchViewMode(mode)` is the UI-facing async mode switch: it sets `viewMode`, restores the cached draft or released source, and (for global-rule-number systems) loads the remaining modules. `setViewMode(mode)` only sets the flag and is used by tests. Both sources are cached per system session; release cache entries are invalidated when the manifest version/revision changes, and both caches are dropped by `refreshContent` (reconnect) or `clear` (system exit). `viewSwitching` exposes the in-flight state so the rule view can show a loading state instead of "not found".
+- `switchViewMode(mode)` is the UI-facing async mode switch: it sets `viewMode`, restores the cached source, and loads missing content for all readable modules. `setViewMode(mode)` only sets the flag and is used by tests. Both sources are cached per system session; release cache entries are invalidated when the manifest version/revision changes, and `refreshContent` or system exit clears both caches. `viewSwitching` exposes the in-flight state so the rule view can show a loading state instead of "not found".
 - `childrenMap` / `ruleDepths` compute `rule.depth` client-side; `flattenedRulesByModule` provides depth-first order per module.
-- `visibleIndexEntryIds` hides empty index branches unless they or their descendants still have visible content after filtering rule refs to resolvable rules.
-- `canSwitchView` — true when at least one active module has `content.view_live`; gates the Draft/Release toggle (players never see it). `releaseViewEmpty` — true on the Release view when no active module has manifest content.
+- `visibleIndexEntryIds` hides empty index branches unless they or their descendants have content; broken Rule references remain visible as disabled links.
+- `canSwitchView` — true when any System module has `content.view_live`; gates the Draft/Release toggle. Ordinary subscribers stay in Release mode. `releaseViewEmpty` — true on the Release view when no active module has manifest content.
+- `liveSessionActive` — records that the current Draft/Live session was opened online. A temporary disconnect keeps it active in memory; a cold offline entry without one falls back to Released cache. `SystemView.reconnect()` retries missing content without clearing that Live session, preserving open editor state.
 
 Content source and mode switching:
 
-- `setViewMode(mode)` flips between draft and release. In `draft` mode, modules the user can edit live (`content.view_live`) fetch from the standard REST endpoints; other modules fetch released content from the manifest's versioned content URLs.
+- `setViewMode(mode)` flips between draft and release. In `draft` mode, only modules with `content.view_live` are readable and fetch from the standard REST endpoints; in `release` mode, only modules with `content.view_released` are readable and fetch released content from manifest URLs. The main reader never mixes sources in one mode.
 - Released reads are cache-first and version-aware: the cached `version_id` is compared against the manifest's current `version_id`, serving IndexedDB on a match and the network otherwise. Released reads also null-guard `manifestEntry.content` before fetching.
 - Released content is re-keyed by stable live ids via shared `normalizeRules` / `normalizeIndexEntries` / `normalizeGameData` helpers, which map each snapshot `id` to its `rule_id` / `index_entry_id` / `game_datum_id` and remap `parent_id` from snapshot ids to live ids — keeping bookmarks, history, proofreads, and the `*ById` lookups consistent across draft/release/offline.
 - `refreshContent()` clears per-module content, bumps a monotonic `refreshSeq` token (discarding in-flight fetches from an earlier mode), then fans out re-fetches via `Promise.allSettled`.

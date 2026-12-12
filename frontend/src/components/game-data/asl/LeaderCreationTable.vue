@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { useTableHighlight } from '@/composables/useTableHighlight'
 import AnnotationMarker from '@/components/game-data/AnnotationMarker.vue'
 
@@ -28,10 +28,11 @@ export interface LeaderCreationContent {
   modifiers?: ModifierEntry[]
 }
 
+const { render } = useRuleContentRenderer()
+
 const props = defineProps<{ content: LeaderCreationContent }>()
 
-const { onCellEnter, onCellLeave, onCellClick, cellClasses, rowHeaderClasses } =
-  useTableHighlight()
+const { onCellEnter, onCellLeave, onCellClick, cellClasses, rowHeaderClasses } = useTableHighlight()
 
 const leaderColId = 'leader'
 </script>
@@ -44,7 +45,7 @@ const leaderColId = 'leader'
       data-test="leader-creation-note"
     >
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <span v-html="renderContent(props.content.note)" />
+      <span v-html="render(props.content.note)" />
     </p>
 
     <table class="text-xs border-collapse min-w-max font-mono">
@@ -108,7 +109,7 @@ const leaderColId = 'leader'
           >
             <td class="border border-border px-3 py-1.5 text-foreground">
               <!-- eslint-disable-next-line vue/no-v-html -->
-              <span v-html="renderContent(entry.label)" />
+              <span v-html="render(entry.label)" />
               <AnnotationMarker v-for="m in entry.markers" :key="m" :marker="m" />
             </td>
             <td

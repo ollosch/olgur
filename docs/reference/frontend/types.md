@@ -33,6 +33,7 @@ The API supplies a computed current-user permission map for each module. The fro
 - Backend policies resolve permissions from the existing role facts and remain authoritative for every request.
 - No role or permission database tables are needed.
 - Permission vocabulary: `system.manage`, `membership.manage`, `module.create`, `module.update`, `module.delete`, `content.view_live`, `content.view_released`, `content.edit`, `content.proofread`, `version.publish`, `version.amend_latest`, `subscription.manage`.
+- `content.view_live` projects read access to Live content. An Editor in a System may read Live content for every Module they subscribe to there (Core is auto-subscribed), but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain true only for Modules they edit. Ordinary subscribers receive no Live projection.
 - Module permission maps may be absent/null (e.g. before a module's permissions load); consumers null-guard `module.permissions` (`module.permissions?.['content.view_released']`) rather than assuming the object exists.
 
 The backend remains the source of truth for actual authorization. The frontend only mirrors or smooths some flows.

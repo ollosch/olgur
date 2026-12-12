@@ -8,6 +8,7 @@ import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { provideRuleRenderContext } from '@/composables/useRuleContentRenderer'
 import SopViewer from '@/components/game-data/SopViewer.vue'
 import type { GameDatum, SopContent } from '@/types/domain'
 
@@ -32,6 +33,8 @@ const activeSop = computed((): string => {
   return sops.value[0]?.id ?? ''
 })
 
+provideRuleRenderContext(() => sops.value.find((sop) => sop.id === activeSop.value)?.module_id)
+
 function sopContent(item: GameDatum): SopContent | null {
   return item.content as unknown as SopContent
 }
@@ -44,11 +47,7 @@ function onOpenChange(open: boolean): void {
 <template>
   <!-- Keep content mounted while hidden so the active SOP tab and its store-backed
        expand/search state survive open → close → open. -->
-  <Dialog
-    :open="gameDataModalStore.sopOpen"
-    :unmount-on-hide="false"
-    @update:open="onOpenChange"
-  >
+  <Dialog :open="gameDataModalStore.sopOpen" :unmount-on-hide="false" @update:open="onOpenChange">
     <DialogContent
       :show-close-button="false"
       class="max-w-none sm:max-w-none w-full h-full top-0 left-0 translate-x-0 translate-y-0 rounded-none border-0 p-0 gap-0 flex flex-col shadow-none"

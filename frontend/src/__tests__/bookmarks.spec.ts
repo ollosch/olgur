@@ -265,6 +265,35 @@ describe('useBookmarkStore', () => {
     expect(missing?.label).not.toBe('missing')
   })
 
+  it('keeps a bookmark to a loaded inactive module available', () => {
+    const { bookmarkStore } = setup([{ type: 'rule', id: 'exp-1', mode: 'release' }])
+    const systemStore = useSystemStore()
+    systemStore.modulesBySystem['sys1'] = [
+      makeModule('core'),
+      { ...makeModule('exp'), is_core: false, sort_order: 1 },
+    ]
+    const membershipStore = useMembershipStore()
+    membershipStore.setMembership('sys1', {
+      ...makeMembershipWithBookmarks('sys1', [{ type: 'rule', id: 'exp-1', mode: 'release' }]),
+      config: {
+        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
+        selected_module_id: 'core',
+      },
+    })
+    const contentStore = useContentStore()
+    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core')]
+    contentStore.rulesByModule['exp'] = [
+      { ...makeRule('exp-1', 'exp'), number: 'E.1', title: 'Expansion Rule' },
+    ]
+
+    const resolved = bookmarkStore.resolvedBookmarks[0]
+
+    expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
+    expect(resolved?.available).toBe(true)
+    expect(resolved?.label).toBe('E.1 Expansion Rule')
+    expect(contentStore.isRuleAvailable('exp-1')).toBe(true)
+  })
+
   it('treats draft targets present in the live source as available', () => {
     const { bookmarkStore } = setup([{ type: 'rule', id: 'r1', mode: 'draft' }])
     seedResolvedContent(true)

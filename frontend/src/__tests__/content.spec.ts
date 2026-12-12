@@ -272,18 +272,18 @@ describe('useContentStore', () => {
       expect(contentStore.visibleIndexEntryIds.has('e1')).toBe(true)
     })
 
-    it('hides an entry whose only rule_refs all point to inactive (unknown) rule numbers', () => {
+    it('keeps an entry visible when its only content is broken Rule references', () => {
       const systemStore = useSystemStore()
       const contentStore = useContentStore()
 
       seedCoreModule(systemStore)
-      // No rules loaded → rulesByNumber is empty
+      // No rules loaded → the references are broken but must stay visibly disabled.
       contentStore.rulesByModule['mod1'] = []
       contentStore.indexEntriesByModule['mod1'] = [
         makeIndexEntry({ id: 'e1', module_id: 'mod1', relations: { rule_refs: ['9.9'] } }),
       ]
 
-      expect(contentStore.visibleIndexEntryIds.has('e1')).toBe(false)
+      expect(contentStore.visibleIndexEntryIds.has('e1')).toBe(true)
     })
 
     it('keeps a parent entry visible when at least one of its children is visible', () => {
@@ -383,10 +383,7 @@ describe('useContentStore', () => {
       const membershipStore = useMembershipStore()
       const contentStore = useContentStore()
 
-      seedModules(systemStore, true, [
-        makeModule('core', true),
-        makeModule('exp', false),
-      ])
+      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
       membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
         selected_module_id: 'core',
       })
@@ -401,25 +398,211 @@ describe('useContentStore', () => {
       expect(contentStore.resolveRuleReference('O.5.1')?.id).toBe('r2')
     })
 
+    it('does not pick a winner for an ambiguous bare global number', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('a', true), makeModule('b', false)])
+      contentStore.rulesByModule['a'] = [makeRule({ id: 'rA', module_id: 'a', number: 'X.1' })]
+      contentStore.rulesByModule['b'] = [makeRule({ id: 'rB', module_id: 'b', number: 'X.1' })]
+
+      expect(contentStore.resolveRuleReference('X.1')).toBeNull()
+      expect(contentStore.resolveRuleReference('a:X.1')?.id).toBe('rA')
+      expect(contentStore.resolveRuleReference('b:X.1')?.id).toBe('rB')
+    })
+
+    it('does not change a link target when the selected module changes', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'rCore', module_id: 'core', number: '1.1' }),
+      ]
+      contentStore.rulesByModule['exp'] = [
+        makeRule({ id: 'rExp', module_id: 'exp', number: 'E.1' }),
+      ]
+
+      membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
+        selected_module_id: 'core',
+      })
+      expect(contentStore.resolveRuleReference('exp:E.1', { moduleId: 'core' })?.id).toBe('rExp')
+
+      membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
+        selected_module_id: 'exp',
+      })
+      expect(contentStore.resolveRuleReference('exp:E.1', { moduleId: 'core' })?.id).toBe('rExp')
+    })
+
     it('honours a slug prefix stored on the reference itself (non-global)', () => {
       const systemStore = useSystemStore()
       const contentStore = useContentStore()
 
-      seedModules(systemStore, false, [
-        makeModule('core', true),
-        makeModule('o', false),
-      ])
+      seedModules(systemStore, false, [makeModule('core', true), makeModule('o', false)])
       contentStore.rulesByModule['core'] = [
         makeRule({ id: 'rCore', module_id: 'core', number: '1.2' }),
       ]
-      contentStore.rulesByModule['o'] = [
-        makeRule({ id: 'rO', module_id: 'o', number: 'O.5.1' }),
-      ]
+      contentStore.rulesByModule['o'] = [makeRule({ id: 'rO', module_id: 'o', number: 'O.5.1' })]
 
       // The prefix on the reference wins over link-context opts.
       expect(contentStore.resolveRuleReference('o:O.5.1', { moduleId: 'core' })?.id).toBe('rO')
       expect(contentStore.resolveRuleReference('o:O.5.1', { moduleSlug: 'core' })?.id).toBe('rO')
       expect(contentStore.resolveRuleReference('o:O.5.2', { moduleId: 'core' })).toBeNull()
+    })
+  })
+
+  // ── ruleReferenceState ───────────────────────────────────────────────────────
+
+  describe('ruleReferenceState', () => {
+    function seedModules(
+      systemStore: ReturnType<typeof useSystemStore>,
+      globalRuleNumbers: boolean,
+      modules: Module[],
+    ): void {
+      const system = makeSystem('sys1')
+      system.config!.global_rule_numbers = globalRuleNumbers
+      systemStore.currentSystem = system
+      systemStore.modulesBySystem['sys1'] = modules
+    }
+
+    it('distinguishes active, inactive and broken targets', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
+      select(membershipStore, 'core')
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'rCore', module_id: 'core', number: '1.1' }),
+      ]
+      contentStore.rulesByModule['exp'] = [
+        makeRule({ id: 'rExp', module_id: 'exp', number: 'E.1' }),
+      ]
+
+      expect(contentStore.ruleReferenceState('1.1')).toBe('active')
+      expect(contentStore.ruleReferenceState('E.1')).toBe('inactive')
+      expect(contentStore.ruleReferenceState('9.9')).toBe('unavailable')
+    })
+
+    it('resolves bare local references in the source module and qualified references in the named module', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
+      select(membershipStore, 'core')
+      contentStore.rulesByModule['exp'] = [
+        makeRule({ id: 'rExp', module_id: 'exp', number: 'E.1' }),
+      ]
+
+      expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('inactive')
+      expect(contentStore.ruleReferenceState('E.1', { moduleId: 'core' })).toBe('unavailable')
+      expect(contentStore.ruleReferenceState('exp:E.1', { moduleId: 'core' })).toBe('inactive')
+    })
+
+    it('requires every endpoint of a range to resolve in the same module', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
+      select(membershipStore, 'core')
+      contentStore.rulesByModule['exp'] = [
+        makeRule({ id: 'rExp1', module_id: 'exp', number: 'E.1' }),
+        makeRule({ id: 'rExp2', module_id: 'exp', number: 'E.2' }),
+      ]
+
+      expect(contentStore.ruleReferenceState('E.1-E.2', { moduleId: 'exp' })).toBe('inactive')
+      expect(contentStore.ruleReferenceState('E.1-E.9', { moduleId: 'exp' })).toBe('unavailable')
+    })
+
+    it('marks an ambiguous bare global number as ambiguous and non-navigable', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
+      select(membershipStore, 'core')
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
+      ]
+      contentStore.rulesByModule['exp'] = [
+        makeRule({ id: 'rExp', module_id: 'exp', number: 'a.1' }),
+      ]
+
+      expect(contentStore.ruleReferenceState('A.1')).toBe('ambiguous')
+      expect(contentStore.ruleReferenceState('a.1')).toBe('ambiguous')
+      expect(contentStore.ruleReferenceState('core:A.1')).toBe('active')
+      expect(contentStore.ruleReferenceState('exp:a.1')).toBe('inactive')
+      expect(contentStore.resolveRuleReference('A.1')).toBeNull()
+      expect(contentStore.resolveRuleReference('a.1')).toBeNull()
+      expect(contentStore.resolveRuleReference('core:A.1')?.id).toBe('rCore')
+      expect(contentStore.resolveRuleReference('exp:a.1')?.id).toBe('rExp')
+    })
+
+    it('keeps module-local Rule numbers case-sensitive', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
+      ]
+      contentStore.rulesByModule['exp'] = [
+        makeRule({ id: 'rExp', module_id: 'exp', number: 'a.1' }),
+      ]
+
+      expect(contentStore.resolveRuleReference('A.1', { moduleId: 'core' })?.id).toBe('rCore')
+      expect(contentStore.resolveRuleReference('a.1', { moduleId: 'exp' })?.id).toBe('rExp')
+      expect(contentStore.resolveRuleReference('a.1', { moduleId: 'core' })).toBeNull()
+      expect(contentStore.resolveRuleReference('A.1', { moduleId: 'exp' })).toBeNull()
+    })
+
+    it('resolves a single global number case-insensitively', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true)])
+      select(membershipStore, 'core')
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
+      ]
+
+      expect(contentStore.resolveRuleReference('a.1')?.id).toBe('rCore')
+      expect(contentStore.ruleReferenceState('a.1')).toBe('active')
+    })
+
+    it('reports a manifest load failure instead of treating its rules as unavailable', async () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, false, [makeModule('core', true)])
+      select(membershipStore, 'core')
+      mockGet.mockRejectedValue({ type: 'network' })
+
+      await contentStore.fetchManifest('sys1')
+
+      expect(contentStore.hasContentLoadFailures).toBe(true)
+      expect(contentStore.ruleReferenceState('1.1', { moduleId: 'core' })).toBe('error')
+    })
+
+    it('reports a load failure distinctly from an unavailable rule', async () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
+      select(membershipStore, 'core')
+      mockGet.mockRejectedValue({ type: 'network' })
+
+      await contentStore.fetchRules('sys1', 'exp')
+
+      expect(contentStore.hasContentLoadFailures).toBe(true)
+      expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('error')
+      expect(contentStore.ruleReferenceState('9.9', { moduleId: 'exp' })).toBe('error')
     })
   })
 
@@ -445,9 +628,7 @@ describe('useContentStore', () => {
       contentStore.rulesByModule['core'] = [
         makeRule({ id: 'rCore', module_id: 'core', number: '1.2' }),
       ]
-      contentStore.rulesByModule['o'] = [
-        makeRule({ id: 'rO', module_id: 'o', number: 'O.5.1' }),
-      ]
+      contentStore.rulesByModule['o'] = [makeRule({ id: 'rO', module_id: 'o', number: 'O.5.1' })]
 
       expect(contentStore.hasRuleReference('1.2', 'core')).toBe(true)
       expect(contentStore.hasRuleReference('1.2', 'o')).toBe(false)
@@ -493,10 +674,7 @@ describe('useContentStore', () => {
       const contentStore = useContentStore()
 
       systemStore.currentSystem = makeSystem('sys1')
-      systemStore.modulesBySystem['sys1'] = [
-        makeModule('core', true),
-        makeModule('exp', false),
-      ]
+      systemStore.modulesBySystem['sys1'] = [makeModule('core', true), makeModule('exp', false)]
       membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
         selected_module_id: 'core',
       })
@@ -516,10 +694,7 @@ describe('useContentStore', () => {
 
   // ── activeModules / singularModule / allIndexEntries (composition) ──────────
 
-  function seedModules(
-    systemStore: ReturnType<typeof useSystemStore>,
-    modules: Module[],
-  ): void {
+  function seedModules(systemStore: ReturnType<typeof useSystemStore>, modules: Module[]): void {
     systemStore.currentSystem = makeSystem('sys1')
     systemStore.modulesBySystem['sys1'] = modules
   }
@@ -544,12 +719,12 @@ describe('useContentStore', () => {
       ])
 
       expect(contentStore.coreModule).toBeUndefined()
-      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['m1', 'm2'])
+      expect(contentStore.activeModules).toEqual([])
     })
   })
 
   describe('activeModules', () => {
-    it('with no selection includes core first, then all viewable non-core by sort_order', () => {
+    it('with no selection includes only the core module', () => {
       const systemStore = useSystemStore()
       const contentStore = useContentStore()
 
@@ -559,7 +734,7 @@ describe('useContentStore', () => {
         { ...makeModule('m1', false), sort_order: 1 },
       ])
 
-      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core', 'm1', 'm2'])
+      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
     })
 
     it('with a selection includes core and the selected module only', () => {
@@ -577,6 +752,20 @@ describe('useContentStore', () => {
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core', 'm2'])
     })
 
+    it('keeps every readable module loadable while only core is active', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, [
+        { ...makeModule('core', true), sort_order: 0 },
+        { ...makeModule('m2', false), sort_order: 5 },
+        { ...makeModule('m1', false), sort_order: 1 },
+      ])
+
+      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
+      expect(contentStore.readableModules.map((m) => m.id)).toEqual(['core', 'm1', 'm2'])
+    })
+
     it('yields only core when the selection points at core', () => {
       const systemStore = useSystemStore()
       const membershipStore = useMembershipStore()
@@ -589,6 +778,46 @@ describe('useContentStore', () => {
       select(membershipStore, 'core')
 
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
+    })
+  })
+
+  describe('loaded-module navigation', () => {
+    it('resolves an inactive rule by id and includes its children and ranges', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, [
+        { ...makeModule('core', true), sort_order: 0 },
+        { ...makeModule('exp', false), sort_order: 1 },
+      ])
+      select(membershipStore, 'core')
+      systemStore.currentSystem!.config!.global_rule_numbers = false
+
+      const parent = makeRule({
+        id: 'exp-parent',
+        module_id: 'exp',
+        number: 'E.1',
+        sort_order: 1,
+      })
+      const child = makeRule({
+        id: 'exp-child',
+        module_id: 'exp',
+        parent_id: 'exp-parent',
+        number: 'E.1.1',
+        sort_order: 0,
+      })
+      contentStore.rulesByModule['core'] = []
+      contentStore.rulesByModule['exp'] = [parent, child]
+
+      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
+      expect(contentStore.rulesById.get('exp-parent')).toEqual(parent)
+      expect(contentStore.isRuleAvailable('exp-child')).toBe(true)
+      expect(contentStore.childrenMap.get('exp-parent')?.map((r) => r.id)).toEqual(['exp-child'])
+      expect(contentStore.flattenedRulesByModule.get('exp')?.map((r) => r.id)).toEqual([
+        'exp-parent',
+        'exp-child',
+      ])
     })
   })
 
@@ -621,8 +850,9 @@ describe('useContentStore', () => {
   })
 
   describe('flatRootRules', () => {
-    it('merges roots across modules in module order, then rule sort_order', () => {
+    it('merges roots across the active modules in module order, then rule sort_order', () => {
       const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
       const contentStore = useContentStore()
 
       seedModules(systemStore, [
@@ -630,6 +860,7 @@ describe('useContentStore', () => {
         { ...makeModule('m2', false), sort_order: 5 },
         { ...makeModule('m1', false), sort_order: 1 },
       ])
+      select(membershipStore, 'm1')
 
       contentStore.rulesByModule['core'] = [
         makeRule({ id: 'c2', module_id: 'core', sort_order: 2 }),
@@ -639,7 +870,7 @@ describe('useContentStore', () => {
       contentStore.rulesByModule['m1'] = [makeRule({ id: 'm1a', module_id: 'm1' })]
       contentStore.rulesByModule['m2'] = [makeRule({ id: 'm2a', module_id: 'm2' })]
 
-      expect(contentStore.flatRootRules.map((r) => r.id)).toEqual(['c1', 'c2', 'm1a', 'm2a'])
+      expect(contentStore.flatRootRules.map((r) => r.id)).toEqual(['c1', 'c2', 'm1a'])
     })
   })
 
@@ -669,9 +900,7 @@ describe('useContentStore', () => {
       contentStore.indexEntriesByModule['core'] = [
         makeIndexEntry({ id: 'e-core', module_id: 'core' }),
       ]
-      contentStore.indexEntriesByModule['m1'] = [
-        makeIndexEntry({ id: 'e-m1', module_id: 'm1' }),
-      ]
+      contentStore.indexEntriesByModule['m1'] = [makeIndexEntry({ id: 'e-m1', module_id: 'm1' })]
 
       expect(contentStore.allIndexEntries.map((e) => e.id)).toEqual(['e-core'])
 

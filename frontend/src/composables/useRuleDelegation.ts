@@ -86,6 +86,17 @@ export function useRuleDelegation(
       return
     }
 
+    // Broken or unreadable targets must not respond to hover.
+    if (trigger.dataset['ruleDisabled'] !== undefined) {
+      if (showTimer) {
+        clearTimeout(showTimer)
+        showTimer = null
+      }
+      activeEl = null
+      interactionStore.hide()
+      return
+    }
+
     // Trigger found — cancel any pending hide before doing anything else
     interactionStore.keepOpen()
 
@@ -175,12 +186,24 @@ export function useRuleDelegation(
     }
   }
 
+  function onDocClickCapture(e: MouseEvent) {
+    if (!(e.target instanceof HTMLElement)) return
+
+    const disabled = e.target.closest<HTMLElement>('[data-rule-disabled]')
+    if (!disabled) return
+
+    e.preventDefault()
+    e.stopPropagation()
+    interactionStore.hide()
+  }
+
   function onDocClick(e: MouseEvent) {
     if (!(e.target instanceof HTMLElement)) return
 
     const rangeAnchor = e.target.closest<HTMLElement>('[data-rule-range]')
     if (rangeAnchor && !rangeAnchor.closest('[data-popup-overlay]')) {
       e.preventDefault()
+      if (rangeAnchor.dataset['ruleDisabled'] !== undefined) return
       interactionStore.navigateToRange(
         rangeAnchor.dataset['ruleRange'] ?? '',
         linkModifiers(rangeAnchor),
@@ -193,6 +216,7 @@ export function useRuleDelegation(
     // Don't navigate clicks inside the popup — those are handled by the overlay
     if (anchor.closest('[data-popup-overlay]')) return
     e.preventDefault()
+    if (anchor.dataset['ruleDisabled'] !== undefined) return
     const rule = contentStore.resolveRuleReference(
       anchor.dataset['ruleNumber'] ?? '',
       linkModifiers(anchor),
@@ -202,11 +226,13 @@ export function useRuleDelegation(
 
   onMounted(() => {
     document.addEventListener('mouseover', onDocMouseOver)
+    document.addEventListener('click', onDocClickCapture, true)
     document.addEventListener('click', onDocClick)
   })
 
   onUnmounted(() => {
     document.removeEventListener('mouseover', onDocMouseOver)
+    document.removeEventListener('click', onDocClickCapture, true)
     document.removeEventListener('click', onDocClick)
   })
 }

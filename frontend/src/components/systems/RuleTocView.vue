@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Rule } from '@/types/domain'
 import { renderContent } from '@/lib/renderContent'
+import { useContentStore } from '@/stores/content'
 
 interface Props {
   rule: Rule
@@ -10,6 +11,7 @@ interface Props {
 
 const props = defineProps<Props>()
 const emit = defineEmits<{ select: [rule: Rule] }>()
+const contentStore = useContentStore()
 
 const children = computed(() => props.childrenMap.get(props.rule.id) ?? [])
 </script>
@@ -30,7 +32,12 @@ const children = computed(() => props.childrenMap.get(props.rule.id) ?? [])
         <span
           class="text-foreground/90 text-sm group-hover:text-foreground transition-colors"
           :data-rule-context="child.module_id"
-          v-html="renderContent(child.title)"
+          v-html="
+            renderContent(child.title, {
+              ruleLinkState: contentStore.ruleReferenceState,
+              ruleContext: child.module_id,
+            })
+          "
         />
       </button>
     </div>

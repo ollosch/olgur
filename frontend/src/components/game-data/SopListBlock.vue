@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import type { SopList } from '@/types/domain'
 
 const props = defineProps<{
@@ -7,6 +7,8 @@ const props = defineProps<{
   ignoredTags: string[]
   boldTags: string[]
 }>()
+
+const { render } = useRuleContentRenderer()
 
 function runVisible(tags: string[]): boolean {
   if (tags.length === 0) return true
@@ -28,9 +30,9 @@ function runBold(tags: string[]): boolean {
       <template v-for="(run, ri) in item.runs" :key="ri">
         <template v-if="runVisible(run.tags)">
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <strong v-if="runBold(run.tags)" v-html="renderContent(run.text)" />
+          <strong v-if="runBold(run.tags)" v-html="render(run.text)" />
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <span v-else v-html="renderContent(run.text)" />
+          <span v-else v-html="render(run.text)" />
         </template>
       </template>
       <SopListBlock

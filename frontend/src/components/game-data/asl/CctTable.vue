@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { useTableHighlight } from '@/composables/useTableHighlight'
 import AnnotationMarker from '@/components/game-data/AnnotationMarker.vue'
 
@@ -33,10 +33,11 @@ export interface CctContent {
   modifiers?: ModifierEntry[]
 }
 
+const { render } = useRuleContentRenderer()
+
 const props = defineProps<{ content: CctContent }>()
 
-const { onCellEnter, onCellLeave, onCellClick, cellClasses, colHeaderClasses } =
-  useTableHighlight()
+const { onCellEnter, onCellLeave, onCellClick, cellClasses, colHeaderClasses } = useTableHighlight()
 
 const killRowId = 'kill'
 </script>
@@ -105,7 +106,7 @@ const killRowId = 'kill'
           >
             <td class="border border-border px-3 py-1.5 text-foreground">
               <!-- eslint-disable-next-line vue/no-v-html -->
-              <span v-html="renderContent(entry.label)" />
+              <span v-html="render(entry.label)" />
               <AnnotationMarker v-for="m in entry.markers" :key="m" :marker="m" />
             </td>
             <td
@@ -118,13 +119,10 @@ const killRowId = 'kill'
       </table>
     </section>
 
-    <dl
-      v-if="props.content.notes && props.content.notes.length > 0"
-      class="mt-3 space-y-1"
-    >
+    <dl v-if="props.content.notes && props.content.notes.length > 0" class="mt-3 space-y-1">
       <div v-for="(note, i) in props.content.notes" :key="i" class="flex gap-1.5 text-xs">
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <dd class="text-muted-foreground" v-html="renderContent(note)" />
+        <dd class="text-muted-foreground" v-html="render(note)" />
       </div>
     </dl>
   </div>

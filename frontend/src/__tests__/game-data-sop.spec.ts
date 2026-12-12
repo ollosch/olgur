@@ -284,6 +284,52 @@ describe('SopModal — SOP rendering', () => {
     expect(wrapper.text()).not.toContain('Select an SOP to view.')
   })
 
+  it('resolves SOP Rule links against the source module availability', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    seedSopProviders()
+    const contentStore = useContentStore()
+    const content = makeSopContent()
+    content.pre_game.blocks[0] = {
+      type: 'paragraph',
+      runs: [{ text: 'See {{L:mod2:E.1}}', tags: [] }],
+    }
+    contentStore.gameDataByModule['mod1']![0]!.content = content as unknown as Record<
+      string,
+      unknown
+    >
+    contentStore.rulesByModule['mod2'] = [
+      {
+        id: 'exp-1',
+        module_id: 'mod2',
+        parent_id: null,
+        number: 'E.1',
+        title: 'Expansion Rule',
+        content: '',
+        sort_order: 0,
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      },
+    ]
+    useGameDataPanelStore().getSopState('sop1').preGameExpanded = true
+
+    const wrapper = mount(SopModal, {
+      global: {
+        plugins: [pinia],
+        stubs: {
+          ...dialogStubs(),
+          Tabs: passthrough('Tabs'),
+          TabsList: passthrough('TabsList'),
+          TabsTrigger: passthrough('TabsTrigger'),
+          TabsContent: passthrough('TabsContent'),
+        },
+      },
+    })
+
+    const link = wrapper.find('a[data-rule-number="E.1"]')
+    expect(link.attributes('data-rule-state')).toBe('inactive')
+  })
+
   it('shows the empty state when no module provides an SOP', () => {
     const pinia = createPinia()
     setActivePinia(pinia)

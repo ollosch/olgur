@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { useTableHighlight } from '@/composables/useTableHighlight'
 import AnnotationMarker from '@/components/game-data/AnnotationMarker.vue'
 
@@ -47,6 +47,8 @@ export interface IftContent {
   modifiers?: ModifierEntry[]
   footnotes?: Record<string, ModifierFootnote>
 }
+
+const { render } = useRuleContentRenderer()
 
 const props = defineProps<{ content: IftContent }>()
 
@@ -138,9 +140,7 @@ function footnoteClass(fn: ModifierFootnote): string {
         </tr>
 
         <tr>
-          <th class="border border-border px-2 py-1 text-center text-muted-foreground">
-            ★Vehicle
-          </th>
+          <th class="border border-border px-2 py-1 text-center text-muted-foreground">★Vehicle</th>
           <th
             v-for="col in props.content.columns"
             :key="col.id"
@@ -176,13 +176,10 @@ function footnoteClass(fn: ModifierFootnote): string {
       </tbody>
     </table>
 
-    <dl
-      v-if="props.content.notes && props.content.notes.length > 0"
-      class="mt-3 space-y-1"
-    >
+    <dl v-if="props.content.notes && props.content.notes.length > 0" class="mt-3 space-y-1">
       <div v-for="(note, i) in props.content.notes" :key="i" class="flex gap-1.5 text-xs">
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <dd class="text-muted-foreground" v-html="renderContent(note)" />
+        <dd class="text-muted-foreground" v-html="render(note)" />
       </div>
     </dl>
 
@@ -210,7 +207,7 @@ function footnoteClass(fn: ModifierFootnote): string {
           >
             <td class="border border-border px-3 py-1.5 text-foreground">
               <!-- eslint-disable-next-line vue/no-v-html -->
-              <span v-html="renderContent(entry.label)" />
+              <span v-html="render(entry.label)" />
               <AnnotationMarker
                 v-for="m in entry.markers"
                 :key="m"
@@ -236,7 +233,7 @@ function footnoteClass(fn: ModifierFootnote): string {
       <div v-for="(fn, key) in props.content.footnotes" :key="key" class="flex gap-1.5 text-xs">
         <dt class="font-semibold text-primary shrink-0">[{{ key }}]</dt>
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <dd :class="footnoteClass(fn)" v-html="renderContent(fn.text)" />
+        <dd :class="footnoteClass(fn)" v-html="render(fn.text)" />
       </div>
     </dl>
   </div>

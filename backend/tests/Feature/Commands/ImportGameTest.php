@@ -673,6 +673,295 @@ test('manifest with duplicate cores fails without partial writes', function () u
     removeGameDir($dir);
 });
 
+test('global rule numbers reject cross-module duplicates without partial writes', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Global Duplicate Game',
+            'slug' => 'global-duplicate-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => 'A.1', 'title' => 'Core', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'A.1', 'title' => 'Expansion', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('A.1');
+
+    expect(System::query()->count())->toBe(0)
+        ->and(Module::query()->count())->toBe(0)
+        ->and(Rule::query()->count())->toBe(0);
+
+    removeGameDir($dir);
+});
+
+test('global duplicate validation still runs when no index path is defined', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'No Index Duplicate Game',
+            'slug' => 'no-index-duplicate-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+        ],
+        [
+            'core.json' => [['number' => 'A.1', 'title' => 'Core', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'A.1', 'title' => 'Expansion', 'content' => null, 'children' => []]],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertFailed();
+
+    expect(System::query()->count())->toBe(0)
+        ->and(Rule::query()->count())->toBe(0);
+
+    removeGameDir($dir);
+});
+
+test('global duplicate validation still runs when the index file is missing and preserves prior data', function (): void {
+    $system = System::factory()->withGlobalRuleNumbers()->create(['slug' => 'missing-index-duplicate-game']);
+    $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
+    $exp = Module::factory()->for($system)->create(['slug' => 'exp', 'sort_order' => 1]);
+    Rule::factory()->for($core)->create(['number' => 'A.1']);
+    Rule::factory()->for($exp)->create(['number' => 'B.1']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Missing Index Duplicate Game',
+            'slug' => 'missing-index-duplicate-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'missing_idx.json',
+        ],
+        [
+            'core.json' => [['number' => 'A.1', 'title' => 'Core New', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'A.1', 'title' => 'Expansion New', 'content' => null, 'children' => []]],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertFailed();
+
+    expect(Rule::query()->whereBelongsTo($core)->pluck('number')->all())->toBe(['A.1'])
+        ->and(Rule::query()->whereBelongsTo($exp)->pluck('number')->all())->toBe(['B.1']);
+
+    removeGameDir($dir);
+});
+
+test('global import validation skips module definitions without a readable rules file', function () use ($simpleGameRules): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Global Skipped Files Game',
+            'slug' => 'global-skipped-files-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'No Path', 'slug' => 'no-path'],
+                ['type' => 'module', 'name' => 'Missing', 'slug' => 'missing', 'path' => 'missing.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => $simpleGameRules,
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    expect(Rule::query()->count())->toBe(3);
+
+    removeGameDir($dir);
+});
+
+test('global rule number conflicts follow the database collation for case variants', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Global Case Game',
+            'slug' => 'global-case-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => 'A.1', 'title' => 'Core', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'a.1', 'title' => 'Expansion', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('Global rule number conflict');
+
+    expect(Rule::query()->count())->toBe(0);
+
+    removeGameDir($dir);
+});
+
+test('local rule numbers allow cross-module duplicates on import', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Local Duplicate Game',
+            'slug' => 'local-duplicate-game',
+            'global_rule_numbers' => false,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1.1', 'title' => 'Core', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => '1.1', 'title' => 'Expansion', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    expect(Rule::query()->where('number', '1.1')->count())->toBe(2);
+
+    removeGameDir($dir);
+});
+
+test('an existing system config overrides the manifest for global number checks', function (): void {
+    System::factory()->withGlobalRuleNumbers()->create(['slug' => 'existing-global-game']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Existing Global Game',
+            'slug' => 'existing-global-game',
+            'global_rule_numbers' => false,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => 'A.1', 'title' => 'Core', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'A.1', 'title' => 'Expansion', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('A.1');
+
+    removeGameDir($dir);
+});
+
+test('an existing local-number config allows duplicates even when the manifest says global', function (): void {
+    System::factory()->withoutGlobalRuleNumbers()->create(['slug' => 'existing-local-game']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Existing Local Game',
+            'slug' => 'existing-local-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1.1', 'title' => 'Core', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => '1.1', 'title' => 'Expansion', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    expect(Rule::query()->where('number', '1.1')->count())->toBe(2);
+
+    removeGameDir($dir);
+});
+
+test('a failed global duplicate import preserves prior system data', function (): void {
+    $system = System::factory()->withGlobalRuleNumbers()->create(['slug' => 'preserve-global-game']);
+    $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
+    $exp = Module::factory()->for($system)->create(['slug' => 'exp', 'sort_order' => 1]);
+    Rule::factory()->for($core)->create(['number' => 'A.1']);
+    Rule::factory()->for($exp)->create(['number' => 'B.1']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Preserve Global Game',
+            'slug' => 'preserve-global-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => 'A.1', 'title' => 'Core New', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'A.1', 'title' => 'Expansion New', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertFailed();
+
+    expect(Rule::query()->whereBelongsTo($core)->pluck('number')->all())->toBe(['A.1'])
+        ->and(Rule::query()->whereBelongsTo($exp)->pluck('number')->all())->toBe(['B.1']);
+
+    removeGameDir($dir);
+});
+
+test('a fresh reimport validates numbers against the final replacement state', function (): void {
+    $system = System::factory()->withGlobalRuleNumbers()->create(['slug' => 'swap-global-game']);
+    $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
+    $exp = Module::factory()->for($system)->create(['slug' => 'exp', 'sort_order' => 1]);
+    Rule::factory()->for($core)->create(['number' => 'A.1']);
+    Rule::factory()->for($exp)->create(['number' => 'B.1']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Swap Global Game',
+            'slug' => 'swap-global-game',
+            'global_rule_numbers' => true,
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => 'B.1', 'title' => 'Core Swapped', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'A.1', 'title' => 'Expansion Swapped', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
+
+    expect(Rule::query()->whereBelongsTo($core)->pluck('number')->all())->toBe(['B.1'])
+        ->and(Rule::query()->whereBelongsTo($exp)->pluck('number')->all())->toBe(['A.1']);
+
+    removeGameDir($dir);
+});
+
 test('global_rule_numbers key in manifest is used for system config', function () use ($simpleGameRules): void {
     $dir = makeGameDir(
         [

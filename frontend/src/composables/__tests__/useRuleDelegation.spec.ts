@@ -150,6 +150,54 @@ describe('useRuleDelegation', () => {
     expect(interactionStore.popupState.visible).toBe(true)
   })
 
+  it('ignores a disabled link for both hover and click', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { onSelect, interactionStore } = mountDelegation()
+    const link = document.createElement('a')
+    link.dataset['ruleNumber'] = rule.number
+    link.dataset['ruleDisabled'] = 'true'
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.visible).toBe(false)
+  })
+
+  it('stops a disabled nested link click from activating its containing control', () => {
+    const { onSelect } = mountDelegation()
+    const rowActivate = vi.fn()
+    const row = document.createElement('button')
+    row.addEventListener('click', rowActivate)
+    const link = document.createElement('a')
+    link.dataset['ruleNumber'] = rule.number
+    link.dataset['ruleDisabled'] = 'true'
+    row.append(link)
+    document.body.append(row)
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    expect(rowActivate).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('ignores a disabled range link for both hover and click', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore } = mountDelegation()
+    const link = document.createElement('a')
+    link.dataset['ruleRange'] = '1.1-1.2'
+    link.dataset['ruleDisabled'] = 'true'
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(false)
+  })
+
   it('shows an annotation popup when hovering a [data-annotation] element', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
     const { interactionStore } = mountDelegation()

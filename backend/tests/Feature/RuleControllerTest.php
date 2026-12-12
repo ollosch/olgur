@@ -297,7 +297,13 @@ test('update rejects cross-module duplicate when global_rule_numbers is true', f
 
     actingAs($user);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/rules/'.$ruleB->id, ['number' => 'A1.1'])
+    patchJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/rules/'.$ruleB->id, [
+        'parent_id' => $ruleB->parent_id,
+        'number' => 'A1.1',
+        'title' => $ruleB->title,
+        'content' => $ruleB->content,
+        'sort_order' => $ruleB->sort_order,
+    ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['number']);
 });

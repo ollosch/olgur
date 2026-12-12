@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { useTableHighlight } from '@/composables/useTableHighlight'
 import AnnotationMarker from '@/components/game-data/AnnotationMarker.vue'
 
@@ -37,6 +37,8 @@ export interface MatrixContent {
   cells: Record<string, Record<string, MatrixCell>>
   footnotes?: Record<string, MatrixFootnote>
 }
+
+const { render } = useRuleContentRenderer()
 
 const props = defineProps<{ content: MatrixContent }>()
 
@@ -188,7 +190,7 @@ function maxAnnotationRows(columns: MatrixColumn[]): number {
       <div v-for="(fn, key) in props.content.footnotes" :key="key" class="flex gap-1.5 text-xs">
         <dt class="font-semibold text-primary shrink-0">[{{ key }}]</dt>
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <dd :class="footnoteClass(fn)" v-html="renderContent(fn.text)" />
+        <dd :class="footnoteClass(fn)" v-html="render(fn.text)" />
       </div>
     </dl>
   </div>

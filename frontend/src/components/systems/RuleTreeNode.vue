@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { renderContent } from '@/lib/renderContent'
 import { ChevronRight, ChevronDown, Minus } from '@lucide/vue'
 import { useLeftPanelStore } from '@/stores/leftPanel'
+import { useContentStore } from '@/stores/content'
 
 interface Props {
   rule: Rule
@@ -17,6 +18,7 @@ const props = defineProps<Props>()
 const emit = defineEmits<{ select: [rule: Rule] }>()
 
 const panelStore = useLeftPanelStore()
+const contentStore = useContentStore()
 
 const open = computed(() => panelStore.expandedRuleIds.has(props.rule.id))
 
@@ -107,7 +109,12 @@ function onKeyDown(e: KeyboardEvent): void {
         <span
           class="truncate"
           :data-rule-context="rule.module_id"
-          v-html="renderContent(rule.title)"
+          v-html="
+            renderContent(rule.title, {
+              ruleLinkState: contentStore.ruleReferenceState,
+              ruleContext: rule.module_id,
+            })
+          "
         />
       </button>
     </div>

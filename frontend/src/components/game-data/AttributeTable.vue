@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { useTableHighlight } from '@/composables/useTableHighlight'
 import AnnotationMarker from '@/components/game-data/AnnotationMarker.vue'
 
@@ -38,6 +38,8 @@ export interface AttributeTableContent {
   visible_row_ids?: string[]
   visible_col_ids?: string[]
 }
+
+const { render } = useRuleContentRenderer()
 
 const props = defineProps<{
   content: AttributeTableContent
@@ -113,7 +115,7 @@ function footnoteClass(fn: AttributeFootnote): string {
             @click="onCellClick(row.id, col.id)"
           >
             <!-- eslint-disable-next-line vue/no-v-html -->
-            <span v-html="renderContent(row.cells[col.id]?.value ?? '')" />
+            <span v-html="render(row.cells[col.id]?.value ?? '')" />
             <AnnotationMarker
               v-for="m in row.cells[col.id]?.markers ?? []"
               :key="m"
@@ -133,7 +135,7 @@ function footnoteClass(fn: AttributeFootnote): string {
       <div v-for="(fn, key) in props.content.footnotes" :key="key" class="flex gap-1.5 text-xs">
         <dt class="font-semibold text-primary shrink-0">[{{ key }}]</dt>
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <dd :class="footnoteClass(fn)" v-html="renderContent(fn.text)" />
+        <dd :class="footnoteClass(fn)" v-html="render(fn.text)" />
       </div>
     </dl>
   </div>

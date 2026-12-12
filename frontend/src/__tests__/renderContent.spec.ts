@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { renderContent } from '@/lib/renderContent'
 
 describe('renderContent', () => {
@@ -53,6 +53,67 @@ describe('renderContent', () => {
       expect(html).toContain('data-rule-number="1.2"')
       expect(html).not.toContain('data-rule-context')
       expect(html).not.toContain('data-rule-module')
+    })
+
+    it('marks an inactive link distinctly and keeps it interactive', () => {
+      const html = renderContent('{{L:1.2}}', {
+        ruleLinkState: () => 'inactive',
+        ruleContext: 'core',
+      })
+
+      expect(html).toContain('data-rule-state="inactive"')
+      expect(html).toContain('data-rule-number="1.2"')
+      expect(html).not.toContain('data-rule-disabled')
+    })
+
+    it('disables an unavailable link and explains why', () => {
+      const html = renderContent('{{L:9.9}}', {
+        ruleLinkState: () => 'unavailable',
+        ruleContext: 'core',
+      })
+
+      expect(html).toContain('data-rule-state="unavailable"')
+      expect(html).toContain('data-rule-disabled="true"')
+      expect(html).toContain('aria-disabled="true"')
+      expect(html).toContain('title="Rule not available."')
+    })
+
+    it('disables an ambiguous global reference with a clear title', () => {
+      const html = renderContent('{{L:X.1}}', {
+        ruleLinkState: () => 'ambiguous',
+        ruleContext: 'core',
+      })
+
+      expect(html).toContain('data-rule-state="ambiguous"')
+      expect(html).toContain('data-rule-disabled="true"')
+      expect(html).toContain('title="Rule number is ambiguous across Modules."')
+    })
+
+    it('keeps a load failure distinct from a broken link', () => {
+      const html = renderContent('{{L:1.2}}', {
+        ruleLinkState: () => 'error',
+        ruleContext: 'core',
+      })
+
+      expect(html).toContain('data-rule-state="error"')
+      expect(html).toContain('data-rule-disabled="true"')
+      expect(html).toContain('title="Content failed to load."')
+    })
+
+    it('passes the owning module context and a module prefix to the resolver', () => {
+      const resolver = vi.fn(() => 'active' as const)
+
+      renderContent('{{L:1.2}} {{L:core:3.4}} {{L:1.2-1.4}}', {
+        ruleLinkState: resolver,
+        ruleContext: 'exp',
+      })
+
+      expect(resolver).toHaveBeenNthCalledWith(1, '1.2', { moduleId: 'exp' })
+      expect(resolver).toHaveBeenNthCalledWith(2, '3.4', {
+        moduleSlug: 'core',
+        moduleId: 'exp',
+      })
+      expect(resolver).toHaveBeenNthCalledWith(3, '1.2-1.4', { moduleId: 'exp' })
     })
   })
 

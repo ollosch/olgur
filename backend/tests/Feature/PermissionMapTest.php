@@ -21,6 +21,21 @@ function modulePermissions(System $system, Module $module): array
         ->json('data.0.permissions');
 }
 
+/**
+ * @return array<string, array<string, bool>>
+ */
+function modulePermissionsById(System $system): array
+{
+    $response = getJson('/api/systems/'.$system->id.'/modules')->json('data');
+    $permissions = [];
+
+    foreach ($response as $row) {
+        $permissions[$row['id']] = $row['permissions'];
+    }
+
+    return $permissions;
+}
+
 // ── Module-level permission maps ──────────────────────────────────────────────
 
 test('a super admin receives every module permission', function (): void {
@@ -83,6 +98,69 @@ test('a module editor loads live content and can publish but cannot manage subsc
         ->and($permissions['module.delete'])->toBeFalse()
         ->and($permissions['subscription.manage'])->toBeFalse()
         ->and($permissions['content.view_released'])->toBeTrue();
+});
+
+test('an editor reads live content for every subscribed module but only edits assigned modules', function (): void {
+    $system = System::factory()->create();
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+
+    $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
+    $assigned = Module::factory()->for($system)->create(['slug' => 'assigned']);
+    $subscribed = Module::factory()->for($system)->create(['slug' => 'subscribed']);
+    $unsubscribed = Module::factory()->for($system)->create(['slug' => 'unsubscribed']);
+
+    Subscription::factory()->for($editor)->for($core)->create(['editor' => false]);
+    Subscription::factory()->for($editor)->for($assigned)->editor()->create();
+    Subscription::factory()->for($editor)->for($subscribed)->create(['editor' => false]);
+
+    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->for($subscribed)->released()->create();
+
+    actingAs($editor);
+
+    $permissions = modulePermissionsById($system);
+
+    expect($permissions[$core->id]['content.view_live'])->toBeTrue()
+        ->and($permissions[$core->id]['content.edit'])->toBeFalse()
+        ->and($permissions[$core->id]['module.update'])->toBeFalse()
+        ->and($permissions[$core->id]['version.publish'])->toBeFalse()
+        ->and($permissions[$core->id]['version.amend_latest'])->toBeFalse()
+        ->and($permissions[$subscribed->id]['content.view_live'])->toBeTrue()
+        ->and($permissions[$subscribed->id]['content.edit'])->toBeFalse()
+        ->and($permissions[$subscribed->id]['module.update'])->toBeFalse()
+        ->and($permissions[$subscribed->id]['version.publish'])->toBeFalse()
+        ->and($permissions[$subscribed->id]['version.amend_latest'])->toBeFalse()
+        ->and($permissions[$assigned->id]['content.view_live'])->toBeTrue()
+        ->and($permissions[$assigned->id]['content.edit'])->toBeTrue()
+        ->and($permissions[$assigned->id]['module.update'])->toBeTrue()
+        ->and($permissions[$assigned->id]['version.publish'])->toBeTrue()
+        ->and($permissions[$assigned->id]['version.amend_latest'])->toBeTrue()
+        ->and($permissions[$assigned->id]['module.delete'])->toBeFalse()
+        ->and($permissions[$assigned->id]['subscription.manage'])->toBeFalse()
+        ->and($permissions[$unsubscribed->id]['content.view_live'])->toBeFalse()
+        ->and($permissions[$unsubscribed->id]['content.edit'])->toBeFalse();
+});
+
+test('an editor role in another system does not grant live reading here', function (): void {
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $user = User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    Membership::factory()->for($user)->for($otherSystem)->create();
+
+    $module = Module::factory()->for($system)->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
+    Subscription::factory()->for($user)->for($otherModule)->editor()->create();
+
+    actingAs($user);
+
+    $permissions = modulePermissionsById($system);
+
+    expect($permissions[$module->id]['content.view_live'])->toBeFalse()
+        ->and($permissions[$module->id]['content.edit'])->toBeFalse()
+        ->and($permissions[$module->id]['version.publish'])->toBeFalse();
 });
 
 test('a proofreader can proofread content but cannot manage it', function (): void {

@@ -1,10 +1,8 @@
 # System-specific tools and Module content
 
-**Status:** needs-info
+**Status:** in progress
 
-This is a direction-setting spec for planning, not authorization to begin implementation. The user has explicitly paused implementation: do not start implementation on a ticket until the user expressly authorizes it. Exact interfaces, data formats, and remaining questions are still open.
-
-All related tickets are marked `needs-info` during this pause. Some also list unresolved design or content questions; a clear acceptance criterion alone is not permission to start work.
+Implementation has been authorized. Some interfaces, data formats, and other design questions remain open and must be resolved as their tickets are implemented.
 
 ## Problem Statement
 
@@ -34,10 +32,13 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 ### Access, loading, and Module scope
 
 - The **Core module** is always active. At most one other Module is active; with none selected, browsing, search, index, tables, and Tools are Core-only. Supporting several active non-Core Modules is deferred.
-- Selection is a browsing preference, not an entitlement. A normal player reads Released content for accessible Modules; a Module's Editor and System admins may read its Live content. System admins retain their access without requiring a Subscription. A Super admin is an emergency operator and needs no special personal-preference storage without a Membership.
+- Selection is a browsing preference, not an entitlement. An ordinary player reads Released content for accessible Modules. An Editor may read Live content for every Module they subscribe to in the same System, but may edit, publish, and proofread only Modules where they are an Editor. System admins retain access to every Module without requiring a Subscription. A Super admin is an emergency operator and needs no special personal-preference storage without a Membership.
+- The main reader, tree, Index, and search use one source at a time: Live content in Draft mode or Released content in Release mode. Editorial comparison views, such as the Back-edit dialog, may load both sources.
+- A temporary disconnect keeps the current Live/Draft reader and any open editor's unsaved input intact in memory, including after reconnect. The interface shows the offline/unsaved state and allows an explicit retry save once connected; it does not silently switch the displayed source, discard input, claim a save succeeded, or automatically persist or synchronize across reloads. A cold offline entry with no existing Live session may use the released cache.
 - System admins and a Module's Editors may proofread that Module; ordinary players cannot. A standalone legacy Proofreader flag must not grant that ability. A general permission-system redesign and removal of existing role data are not approved here.
 - On opening a System, load all Module content the user can read in the current mode, including Modules that are not active, before entering the reader. A failed load must not silently masquerade as unavailable content. Loading does not activate a Module.
 - A Rule link uses `{{L:[MODULE:]RULE_NUMBER}}`. In a global-number System, Rule numbers are unique System-wide and links are bare. In a local-number System, a bare link targets the source content's Module and a Module prefix targets another Module. Selection does not change a link's target.
+- Imports reject duplicate global Rule numbers, and a Module release is rejected if its Rule numbers conflict with another Module's latest release. Existing ambiguous links are disabled rather than resolving to an arbitrary Rule.
 - An accessible inactive Module's Rule can be opened, including its children and supported ranges, without activating the Module. Such links look different from active links. Broken or unreadable targets share a visibly disabled state and must not respond to clicks or hover, including hover popups.
 - The Index contains Core entries plus the selected Module's entries. Matching paths are not merged: display separate entries, with a Module label when needed. Acronym popups show all matching entries in the active Index, including duplicate terms; opening an inactive Rule does not add its Module's Index to that scope.
 
@@ -65,7 +66,7 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 ## Testing Decisions
 
 - Test externally observable behavior at the highest practical existing seams, rather than mirroring implementation details. Confirm proposed seams with the user during planning.
-- Cover permission boundaries for Live versus Released content and proofreading, including ordinary Subscribers, Editors, System admins, and Super admins.
+- Cover permission boundaries for Live versus Released content and proofreading, including ordinary Subscribers, Editors reading other subscribed Modules, unsubscribed Modules, System admins, and Super admins.
 - Exercise Core-only and Core-plus-one scope, inactive Rule links and ranges, disabled links, duplicate index entries and acronym hits, and SOP fallback.
 - Exercise discovery, overrides, resource-slug slots, shortcut guards, and unavailable resources through real navigation.
 - Exercise Module-specific formation content through import, release, access, and existing offline delivery, without inventing production data.
@@ -76,7 +77,7 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 - Multiple active non-Core Modules; a general permission-system redesign; independently installed third-party plugins; a formation-data editor; alternate ASL rule formatting.
 - Authored Scenarios and Save games are postponed as a [separate topic](../scenarios-and-save-games/spec.md), including detailed save, file, online, offline, conflict, retention, and legacy-compatibility design. The earlier directions in issues 08–10 and 14 are preserved there for later discussion, not approved for implementation.
 - The frontend redesign, Matrix theme, independent content font sizing, personal index entries, and caching redesign are separate work. See the next-features list.
-- Implementation and the exact ASOP, resource, and Module-content schemas are not approved by this spec alone.
+- The exact ASOP, resource, and Module-content schemas remain to be decided.
 
 ## Further Notes
 
@@ -84,6 +85,6 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 - The authoritative ASOP PDF supplied by the user is `backend/data/asl/PDFs/asop.pdf`. The other PDFs in that directory contain tables, some of which the user may want to integrate later.
 - The current branch's frontend redesign is not desired; do not assume it is the target design or undo it without discussing the replacement.
 - The Core-plus-one direction supersedes the older frontend-menu-restructure plan for future work. Existing reference docs may still describe current code until that work is implemented.
-- Open decisions include resource registration and delivery, Module-content validation and import, global Rule-number integrity across imports and releases, and what previously cached content may do after access is lost. Resolve these against real cases rather than assuming a generic framework.
+- Open decisions include resource registration and delivery, Module-content validation and import, and what previously cached content may do after access is lost. Resolve these against real cases rather than assuming a generic framework.
 - Issues 12 and 13 record existing Live-access and proofreading mismatches; neither is fixed by this planning revision.
-- The earlier unfinished cross-Module Rule-link changes were discarded at the user's request; issue 01 remains open and paused.
+- The earlier unfinished cross-Module Rule-link changes were discarded at the user's request; issue 01 was implemented anew.

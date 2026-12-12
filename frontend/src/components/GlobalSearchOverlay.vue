@@ -6,6 +6,7 @@ import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
 import { rankMatchLower, compareIndexEntries, rankRule } from '@/lib/utils'
+import { parseRuleRange } from '@/lib/ruleReferences'
 import { renderContent } from '@/lib/renderContent'
 import { FEATURES, isTableVisible, resolveToolType } from '@/lib/features'
 import type { Rule, IndexEntry, GameDatum } from '@/types/domain'
@@ -214,15 +215,65 @@ function selectRuleByNumber(
   if (rule) selectRule(rule)
 }
 
-function handleEntryClick(e: MouseEvent): void {
-  const anchor = (e.target as HTMLElement).closest('[data-rule-number]') as HTMLElement | null
-  if (anchor?.dataset['ruleNumber']) {
-    selectRuleByNumber(anchor.dataset['ruleNumber'], {
-      moduleSlug: anchor.dataset['ruleModule'] ?? undefined,
-      moduleId:
-        anchor.closest<HTMLElement>('[data-rule-context]')?.dataset['ruleContext'] ?? undefined,
-    })
+function selectRuleRange(
+  rangeString: string,
+  opts?: { moduleSlug?: string; moduleId?: string },
+): void {
+  const range = parseRuleRange(rangeString)
+  if (!range) {
+    selectRuleByNumber(rangeString, opts)
+    return
   }
+
+  const from = contentStore.resolveRuleReference(range.from, opts)
+  const to = contentStore.resolveRuleReference(range.to, opts)
+  const systemId = route.params['systemId'] as string | undefined
+  if (!from || !to || from.module_id !== to.module_id || !systemId) return
+
+  router.push({
+    name: 'system-rule',
+    params: { systemId, ruleId: from.id },
+    query: { to: to.id },
+  })
+  shortcutStore.overlayOpen = false
+}
+
+function handleRuleLink(e: MouseEvent): boolean {
+  const target = e.target as HTMLElement
+
+  if (target.closest('[data-rule-disabled]')) {
+    e.preventDefault()
+    e.stopPropagation()
+    return true
+  }
+
+  const range = target.closest<HTMLElement>('a[data-rule-range]')
+  if (range?.dataset['ruleRange']) {
+    selectRuleRange(range.dataset['ruleRange'], {
+      moduleSlug: range.dataset['ruleModule'] ?? undefined,
+      moduleId:
+        range.closest<HTMLElement>('[data-rule-context]')?.dataset['ruleContext'] ?? undefined,
+    })
+    return true
+  }
+
+  const anchor = target.closest<HTMLElement>('a[data-rule-number]')
+  if (!anchor?.dataset['ruleNumber']) return false
+
+  selectRuleByNumber(anchor.dataset['ruleNumber'], {
+    moduleSlug: anchor.dataset['ruleModule'] ?? undefined,
+    moduleId:
+      anchor.closest<HTMLElement>('[data-rule-context]')?.dataset['ruleContext'] ?? undefined,
+  })
+  return true
+}
+
+function handleEntryClick(e: MouseEvent): void {
+  handleRuleLink(e)
+}
+
+function handleRuleResultClick(e: MouseEvent, rule: Rule): void {
+  if (!handleRuleLink(e)) selectRule(rule)
 }
 
 function selectGameDatum(item: GameDatum): void {
@@ -369,11 +420,13 @@ function onKeyDown(e: KeyboardEvent): void {
               class="mx-2 px-2 py-1.5 rounded cursor-pointer hover:bg-accent flex items-baseline gap-2 transition-colors"
               role="button"
               tabindex="0"
-              @click="selectRule(rule)"
+              @click="handleRuleResultClick($event, rule)"
               @keydown.enter="selectRule(rule)"
             >
               <span
                 :data-rule-number="rule.number"
+                :data-rule-context="rule.module_id"
+                data-rule-state="active"
                 class="font-mono text-xs text-primary font-semibold shrink-0"
                 >{{ rule.number }}</span
               >
@@ -381,7 +434,12 @@ function onKeyDown(e: KeyboardEvent): void {
               <span
                 class="text-foreground text-xs truncate"
                 :data-rule-context="rule.module_id"
-                v-html="renderContent(rule.title)"
+                v-html="
+                  renderContent(rule.title, {
+                    ruleLinkState: contentStore.ruleReferenceState,
+                    ruleContext: rule.module_id,
+                  })
+                "
               />
             </div>
 

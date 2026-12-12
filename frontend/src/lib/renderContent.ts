@@ -23,6 +23,7 @@ import MarkdownIt from 'markdown-it'
 import sup from 'markdown-it-sup'
 import DOMPurify from 'dompurify'
 import { markdownDirectives } from '@/lib/markdownDirectives'
+import type { RuleLinkContext, RuleLinkState, RuleLinkStateResolver } from '@/lib/ruleReferences'
 
 export interface RenderContentOptions {
   acronymPopups?: boolean
@@ -31,19 +32,24 @@ export interface RenderContentOptions {
    * Markdown, which is safe inside headings, table cells, and labels.
    */
   block?: boolean
+  /** Classify rendered Rule links so inactive and broken targets are visible. */
+  ruleLinkState?: RuleLinkStateResolver
+  /** Owning module id for bare local-number links in this content. */
+  ruleContext?: string
 }
 
-export interface RuleLinkModifiers {
-  moduleSlug?: string
-  /** Owning module id — provides context for bare `{{L:number}}` links. */
-  moduleId?: string
-}
+export type RuleLinkModifiers = RuleLinkContext
+export type { RuleLinkState }
 
 const apiBase: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost/api'
 
 const RULE_LINK_CLASS =
   'underline decoration-dotted cursor-pointer text-primary font-medium hover:text-primary/80 transition-colors'
+const RULE_LINK_INACTIVE_CLASS =
+  'underline decoration-dashed cursor-pointer text-primary/70 font-medium hover:text-primary transition-colors'
+const RULE_LINK_DISABLED_CLASS =
+  'underline decoration-dotted decoration-muted-foreground/40 text-muted-foreground/60 font-medium cursor-not-allowed'
 
 const markdown = new MarkdownIt({
   html: false,
@@ -134,7 +140,11 @@ const ALLOWED_ATTR = [
   'data-rule-number',
   'data-rule-range',
   'data-rule-module',
+  'data-rule-state',
+  'data-rule-disabled',
   'data-acronym-term',
+  'aria-disabled',
+  'tabindex',
 ]
 
 const SANITIZE_CONFIG = {
@@ -239,7 +249,7 @@ function extractTokens(
           `<span data-acronym-term="${escapeHtml(key)}" class="underline decoration-dotted cursor-help text-primary/80">${escapeHtml(key)}</span>`,
         )
       }
-      if (prefix === 'L') return stash(renderRuleLink(key))
+      if (prefix === 'L') return stash(renderRuleLink(key, options))
       return match
     },
   )
@@ -303,7 +313,7 @@ function restoreTokens(html: string, tokens: string[]): string {
  * (`1.2#Label`), a module-qualified number (`core:3.4`), a range
  * (`1.2-1.4`), or a module-qualified range (`core:1.2-1.4`).
  */
-function renderRuleLink(key: string): string {
+function renderRuleLink(key: string, options?: RenderContentOptions): string {
   const hashIdx = key.indexOf('#')
   const ref = hashIdx === -1 ? key : key.slice(0, hashIdx)
   const label = hashIdx === -1 ? null : key.slice(hashIdx + 1)
@@ -313,26 +323,49 @@ function renderRuleLink(key: string): string {
   if (colonIdx !== -1) {
     const slug = ref.slice(0, colonIdx)
     const numOrRange = ref.slice(colonIdx + 1)
-    return ruleLinkElement(numOrRange, display, { moduleSlug: slug })
+    return ruleLinkElement(numOrRange, display, { moduleSlug: slug }, options)
   }
 
-  return ruleLinkElement(ref, display, {})
+  return ruleLinkElement(ref, display, {}, options)
 }
 
 function ruleLinkElement(
   numOrRange: string,
   display: string,
   modifiers: RuleLinkModifiers,
+  options?: RenderContentOptions,
 ): string {
   const modAttr = modifiers.moduleSlug
     ? ` data-rule-module="${escapeHtml(modifiers.moduleSlug)}"`
     : ''
+  const context: RuleLinkContext = {
+    ...modifiers,
+    ...(options?.ruleContext ? { moduleId: options.ruleContext } : {}),
+  }
+  const state = options?.ruleLinkState?.(numOrRange, context) ?? 'active'
+  const disabled = state === 'unavailable' || state === 'error' || state === 'ambiguous'
+  const classes =
+    state === 'inactive'
+      ? RULE_LINK_INACTIVE_CLASS
+      : disabled
+        ? RULE_LINK_DISABLED_CLASS
+        : RULE_LINK_CLASS
+  const stateAttr = ` data-rule-state="${state}"`
+  const disabledAttr = disabled
+    ? ' data-rule-disabled="true" aria-disabled="true" tabindex="-1"'
+    : ''
+  const titles = {
+    unavailable: 'Rule not available.',
+    error: 'Content failed to load.',
+    ambiguous: 'Rule number is ambiguous across Modules.',
+  } as const
+  const titleAttr = disabled ? ` title="${titles[state as keyof typeof titles]}"` : ''
 
   if (numOrRange.includes('-')) {
-    return `<a data-rule-range="${escapeHtml(numOrRange)}"${modAttr} class="${RULE_LINK_CLASS}">${escapeHtml(display)}</a>`
+    return `<a data-rule-range="${escapeHtml(numOrRange)}"${modAttr}${stateAttr}${disabledAttr}${titleAttr} class="${classes}">${escapeHtml(display)}</a>`
   }
 
-  return `<a data-rule-number="${escapeHtml(numOrRange)}"${modAttr} class="${RULE_LINK_CLASS}">${escapeHtml(display)}</a>`
+  return `<a data-rule-number="${escapeHtml(numOrRange)}"${modAttr}${stateAttr}${disabledAttr}${titleAttr} class="${classes}">${escapeHtml(display)}</a>`
 }
 
 function escapeHtml(s: string): string {

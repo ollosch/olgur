@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { useTableHighlight } from '@/composables/useTableHighlight'
 import AnnotationMarker from '@/components/game-data/AnnotationMarker.vue'
 
@@ -45,6 +45,8 @@ export interface DestructionContent {
   title?: string
   tabs: DestructionTab[]
 }
+
+const { render } = useRuleContentRenderer()
 
 const props = defineProps<{ content: DestructionContent }>()
 
@@ -117,10 +119,7 @@ function cellView(cell: CellValue | undefined): CellView {
     </div>
 
     <template v-if="activeTab">
-      <h3
-        class="text-base font-semibold text-foreground mb-4"
-        data-test="destruction-title"
-      >
+      <h3 class="text-base font-semibold text-foreground mb-4" data-test="destruction-title">
         {{ activeTab.table.title }}
       </h3>
 
@@ -176,7 +175,11 @@ function cellView(cell: CellValue | undefined): CellView {
                 :key="view.value"
               >
                 {{ view.value }}
-                <AnnotationMarker v-if="view.hull" :marker="view.hull" :text="noteText(view.hull)" />
+                <AnnotationMarker
+                  v-if="view.hull"
+                  :marker="view.hull"
+                  :text="noteText(view.hull)"
+                />
                 <AnnotationMarker
                   v-if="view.turret"
                   :marker="view.turret"
@@ -191,7 +194,7 @@ function cellView(cell: CellValue | undefined): CellView {
       <dl v-if="activeTab.table.notes.length > 0" class="mt-3 space-y-1">
         <div v-for="(note, i) in activeTab.table.notes" :key="i" class="flex gap-1.5 text-xs">
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <dd class="text-muted-foreground" v-html="renderContent(note)" />
+          <dd class="text-muted-foreground" v-html="render(note)" />
         </div>
       </dl>
     </template>

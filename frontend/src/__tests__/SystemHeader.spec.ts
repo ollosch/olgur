@@ -308,7 +308,10 @@ describe('SystemHeader — draft/release switch', () => {
       contentStore.rulesByModule['mod1'] = []
       contentStore.indexEntriesByModule['mod1'] = []
       contentStore.gameDataByModule['mod1'] = [makeTable('t1', 'mod1', 'Firepower Table')]
-      useMembershipStore().setMembership('sys1', makeMembership({ bookmarks: [{ type: 'table', id: 't1' }] }))
+      useMembershipStore().setMembership(
+        'sys1',
+        makeMembership({ bookmarks: [{ type: 'table', id: 't1' }] }),
+      )
       const wrapper = mountHeader()
 
       const button = wrapper.find('[data-test="inline-bookmark"]')
@@ -400,12 +403,13 @@ describe('SystemHeader — draft/release switch', () => {
       useMembershipStore().setMembership('sys1', makeMembership({}))
     }
 
-    it('renders no module items when only one non-core module exists', () => {
+    it('renders the sole non-core module so Core-only browsing can reach it', () => {
       seedSelectableModules(['exp1'])
       const wrapper = mountHeader()
 
       expect(wrapper.find('[data-test="system-menu"]').exists()).toBe(true)
-      expect(wrapper.find('[data-module-id]').exists()).toBe(false)
+      expect(wrapper.find('[data-module-id="all"]').exists()).toBe(true)
+      expect(wrapper.find('[data-module-id="exp1"]').exists()).toBe(true)
     })
 
     it('renders module items in the system menu when multiple non-core modules exist', () => {
@@ -425,6 +429,15 @@ describe('SystemHeader — draft/release switch', () => {
       expect(wrapper.text()).toContain('Active module: Module exp2')
     })
 
+    it('labels an empty selection as Core only', () => {
+      seedSelectableModules(['exp1', 'exp2'])
+      useMembershipStore().setMembership('sys1', makeMembership({ selected_module_id: null }))
+      const wrapper = mountHeader()
+
+      expect(wrapper.text()).toContain('Active module: Core only')
+      expect(wrapper.text()).toContain('Core only')
+    })
+
     it('selecting a module persists the choice and re-scopes the active modules', async () => {
       seedSelectableModules(['exp1', 'exp2'])
       mockPatch.mockResolvedValue({
@@ -435,7 +448,7 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mountHeader()
       const contentStore = useContentStore()
 
-      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core', 'exp1', 'exp2'])
+      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
 
       await wrapper.find('[data-module-id="exp1"]').trigger('click')
       await flushPromises()
@@ -446,7 +459,7 @@ describe('SystemHeader — draft/release switch', () => {
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core', 'exp1'])
     })
 
-    it('selecting "all modules" clears the selection', async () => {
+    it('selecting "Core only" clears the module selection', async () => {
       seedSelectableModules(['exp1', 'exp2'])
       useMembershipStore().setMembership('sys1', makeMembership({ selected_module_id: 'exp1' }))
       mockPatch.mockResolvedValue({
@@ -463,7 +476,7 @@ describe('SystemHeader — draft/release switch', () => {
       expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
         config: { selected_module_id: null },
       })
-      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core', 'exp1', 'exp2'])
+      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
     })
   })
 

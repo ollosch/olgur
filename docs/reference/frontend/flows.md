@@ -73,14 +73,14 @@ Main shell: `frontend/src/views/SystemView.vue`
 When a system is opened:
 
 - `systemStore.enterSystem(systemId)` loads the system and its modules.
-- `contentStore` loads rules, index entries, and game data for every active module.
+- `contentStore` waits for rules, index entries, and game data from **every readable module**, including inactive ones, so cross-module Rule links resolve without changing the selection. A failed module load is shown as a load error, not as unavailable content.
 - Active modules are expanded in the left panel.
 - The shell stays mounted while child routes change between rule detail and game-data detail.
 
 While inside a system:
 
 - Opening a rule records it in `historyStore`, tagged with the content source (`draft` or `release`) it was read from.
-- Live draft and released content are cached per system session, so toggling Draft/Release does not re-request them. Released entries are invalidated when the manifest version/revision changes; reconnect or leaving the system clears both caches.
+- Live draft and released content are cached per system session, so toggling Draft/Release does not re-request them. Released entries are invalidated when the manifest version/revision changes. Reconnect preserves a Live session and retries missing content; leaving the system clears both caches.
 - The selected rule drives left-panel highlighting and focus behavior.
 
 ## Content Tiers And Offline Caching
@@ -88,7 +88,7 @@ While inside a system:
 Content splits into two tiers:
 
 - **Released content** — snapshot-based per module-version, served from versioned manifest URLs (`manifestByModule[moduleId].content.{rules,index,game-data}`). The latest snapshot can be back-edited; a back-edit bumps `revision` and changes the manifest `?rev` URL. IndexedDB caches are keyed by system/module/kind and validated by `version_id` only (not `revision`). This is what players read and what the offline cache pins.
-- **Live / personalized / social data** — drafts, bookmarks, memberships, permissions, proofreads, and comments. Always online-only; never cached.
+- **Live / personalized / social data** — drafts, bookmarks, memberships, permissions, proofreads, and comments. Online-backed and not persisted in the offline cache; a Live session can remain in memory through a temporary disconnect.
 
 ### Cache Layer
 
@@ -102,8 +102,10 @@ Rule images (`/rules/images/`) are cached offline via a workbox `runtimeCaching`
 ### Offline Boot And Data-Source Fallback
 
 - `authStore.bootstrap()` detects a `network` failure during CSRF/session fetch and sets `useOnline().online = false` instead of redirecting to login.
-- `systemStore.enterSystem()` and `contentStore.fetchManifest()` / `fetchRules()` / `fetchIndexEntries()` / `fetchGameData()` check `offline` first and read from the cache, falling back to the network only when online.
-- In draft mode, `contentStore` serves live content to editors/admins for modules with `content.view_live`, and versioned released content to players (`content.view_released`); in release mode, everyone (including editors/admins) gets the latest snapshot. Offline, it serves whatever is pinned.
+- `systemStore.enterSystem()` and `contentStore.fetchManifest()` / `fetchRules()` / `fetchIndexEntries()` / `fetchGameData()` use released cache for a cold offline entry. A preserved Live session never fills missing content from the released cache.
+- A temporary disconnect preserves an existing Live/Draft reader and open editor input in memory. Reconnect does not clear that Draft session, so unsaved form state survives and can be retried. Cold offline entry without a Live session uses released cache. The UI states that unsaved input is not persisted until reconnect.
+
+- The main reader uses one source at a time. In Draft mode it serves Live content only for modules with `content.view_live`; in Release mode it serves only versioned released snapshots. An Editor may read Live content for every Module they subscribe to in the same System, but mutation permissions remain scoped to Modules they edit. Ordinary subscribers stay in Release mode.
 
 ### Connectivity Signal
 
@@ -113,7 +115,7 @@ Composable: `frontend/src/composables/useOnline.ts`
 - `probe()` performs a HEAD request (to `VITE_COOKIE_URL`) to re-check connectivity and is run on the window `online` event before flipping online.
 - `setOnline(value)` sets the flag and notifies reconnect callbacks when transitioning offline → online.
 - `onOnline(cb)` registers a reconnect callback and returns an unregister function; `SystemView` uses it to re-run the system load on reconnect.
-- `OfflineBanner.vue` shows a read-only cached-content banner when `offline`.
+- `OfflineBanner.vue` distinguishes a preserved in-memory Draft from cold offline browsing of cached Released content.
 
 ### PWA Shell
 
@@ -129,9 +131,9 @@ The Version action on a system card opens `ReleaseVersionDialog`, which loads pe
 
 ### Content Loading Strategy
 
-`contentStore` tracks a `viewMode` (`'draft' | 'release'`, default `'draft'`) and a `canSwitchView` flag (true when any active module has `content.view_live`):
+`contentStore` tracks a `viewMode` (`'draft' | 'release'`, default `'draft'`) and a `canSwitchView` flag (true when any System module has `content.view_live`):
 
-- **Admins / editors** (`content.view_live`) can toggle Draft vs Release via the header (`SystemHeader.vue`); in Draft they read live draft content from the standard REST endpoints, in Release they read the latest released snapshot from the manifest's versioned content URLs.
+- **Admins / Editors** (`content.view_live`) can toggle Draft vs Release via the header (`SystemHeader.vue`); in Draft, Editors read Live content for subscribed Modules and System admins can read every Module. Release uses the latest accessible snapshots from the manifest's versioned content URLs. There is no per-Module fallback between sources in the main reader.
 - **Players** have no toggle (`canSwitchView` false) and always read the latest released snapshot from the manifest content URLs.
 - `SystemView.vue` resets `viewMode` to `'draft'` on a genuine system switch (via `contentStore.clear()`) and re-fetches content whenever `viewMode` changes. The "Make available offline" toggle lives in the System ▾ menu (`PinSystemControl.vue`); it is disabled when offline or when no released version exists, and shows success/failure feedback. Pinning only caches viewable released content.
 

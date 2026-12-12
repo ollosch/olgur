@@ -4,10 +4,12 @@ import { storeToRefs } from 'pinia'
 import { useInteractionStore } from '@/stores/interaction'
 import { renderContent } from '@/lib/renderContent'
 import { useAppSettingsStore } from '@/stores/appSettings'
+import { useContentStore } from '@/stores/content'
 
 const interaction = useInteractionStore()
 const { popupState: state } = storeToRefs(interaction)
 const appSettings = useAppSettingsStore()
+const contentStore = useContentStore()
 
 const style = computed(() => {
   const base = {
@@ -27,16 +29,25 @@ function linkModifiers(el: HTMLElement) {
   }
 }
 
+function renderRuleRef(ref: string, moduleId: string): string {
+  return renderContent(`{{L:${ref}#${ref}}}`, {
+    ruleLinkState: contentStore.ruleReferenceState,
+    ruleContext: moduleId,
+  })
+}
+
 function onClick(e: MouseEvent) {
   const rangeAnchor = (e.target as HTMLElement).closest<HTMLElement>('[data-rule-range]')
   if (rangeAnchor) {
     e.preventDefault()
+    if (rangeAnchor.dataset['ruleDisabled'] !== undefined) return
     interaction.navigateToRange(rangeAnchor.dataset['ruleRange'] ?? '', linkModifiers(rangeAnchor))
     return
   }
   const anchor = (e.target as HTMLElement).closest<HTMLElement>('[data-rule-number]')
   if (!anchor) return
   e.preventDefault()
+  if (anchor.dataset['ruleDisabled'] !== undefined) return
   interaction.navigateToNumber(anchor.dataset['ruleNumber'] ?? '', linkModifiers(anchor))
 }
 </script>
@@ -71,7 +82,12 @@ function onClick(e: MouseEvent) {
           <p
             class="font-semibold text-foreground mb-1"
             :data-rule-context="state.content.rule.module_id"
-            v-html="renderContent(state.content.rule.title)"
+            v-html="
+              renderContent(state.content.rule.title, {
+                ruleLinkState: contentStore.ruleReferenceState,
+                ruleContext: state.content.rule.module_id,
+              })
+            "
           />
           <!-- eslint-disable-next-line vue/no-v-html -->
           <p
@@ -82,6 +98,8 @@ function onClick(e: MouseEvent) {
               renderContent(state.content.rule.content, {
                 acronymPopups: appSettings.acronymPopups,
                 block: true,
+                ruleLinkState: contentStore.ruleReferenceState,
+                ruleContext: state.content.rule.module_id,
               })
             "
           />
@@ -115,7 +133,15 @@ function onClick(e: MouseEvent) {
             <p class="font-semibold text-foreground mb-1">
               <span class="font-mono text-primary mr-1.5">{{ rule.number }}</span>
               <!-- eslint-disable-next-line vue/no-v-html -->
-              <span :data-rule-context="rule.module_id" v-html="renderContent(rule.title)" />
+              <span
+                :data-rule-context="rule.module_id"
+                v-html="
+                  renderContent(rule.title, {
+                    ruleLinkState: contentStore.ruleReferenceState,
+                    ruleContext: rule.module_id,
+                  })
+                "
+              />
             </p>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <p
@@ -126,6 +152,8 @@ function onClick(e: MouseEvent) {
                 renderContent(rule.content, {
                   acronymPopups: appSettings.acronymPopups,
                   block: true,
+                  ruleLinkState: contentStore.ruleReferenceState,
+                  ruleContext: rule.module_id,
                 })
               "
             />
@@ -145,18 +173,11 @@ function onClick(e: MouseEvent) {
           >
             <span class="font-medium text-foreground/80">See rules: </span>
             <template v-for="(ref, i) in state.content.entry.relations.rule_refs" :key="ref">
-              <a
-                v-if="ref.includes('-')"
-                :data-rule-range="ref"
-                class="underline decoration-dotted cursor-pointer text-primary font-medium hover:text-primary/80 transition-colors"
-                >{{ ref }}</a
-              >
-              <a
-                v-else
-                :data-rule-number="ref"
-                class="underline decoration-dotted cursor-pointer text-primary font-medium hover:text-primary/80 transition-colors"
-                >{{ ref }}</a
-              ><span v-if="i < (state.content.entry.relations.rule_refs?.length ?? 0) - 1">, </span>
+              <!-- eslint-disable-next-line vue/no-v-html -->
+              <span v-html="renderRuleRef(ref, state.content.entry.module_id)" /><span
+                v-if="i < (state.content.entry.relations.rule_refs?.length ?? 0) - 1"
+                >,
+              </span>
             </template>
           </p>
           <p v-if="state.content.entry.relations?.see_also?.length" class="text-foreground/60">
@@ -167,7 +188,10 @@ function onClick(e: MouseEvent) {
         <!-- Annotation popup -->
         <template v-else-if="state.content.type === 'annotation'">
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <p class="text-foreground/80 leading-relaxed" v-html="renderContent(state.content.text)" />
+          <p
+            class="text-foreground/80 leading-relaxed"
+            v-html="renderContent(state.content.text)"
+          />
         </template>
       </div>
     </Transition>

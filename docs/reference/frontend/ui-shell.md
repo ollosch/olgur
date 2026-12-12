@@ -68,7 +68,7 @@ Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 
 Component: `frontend/src/components/systems/SystemHeader.vue`
 
-- Module selector ("currently played") lives in the System ▾ menu, shown only when more than one non-core module exists; persists via `membershipStore.selectModule()`.
+- Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`.
 - Table Browser — opens `TableBrowserModal`.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
 - Sequence of Play — opens `SopModal`.
@@ -119,7 +119,8 @@ Files:
 Current behavior:
 
 - Uses document-level event delegation rather than per-link listeners.
-- Hovering rule-number links shows rule popup content (only on devices with hover support, per `matchMedia('(hover: hover)')`).
+- Rendered links carry `data-rule-state`: `active`, `inactive` (readable but unselected module; still clickable and visually distinct), `unavailable` (broken), `error` (module content failed to load), or `ambiguous` (multiple Rules claim a global number). Unavailable, error, and ambiguous links ignore both clicks and hover popups.
+- Hovering an enabled rule-number link shows rule popup content (only on devices with hover support, per `matchMedia('(hover: hover)')`).
 - Hovering acronym terms shows acronym popup content when enabled.
 - Popup state is shared singleton state.
 
@@ -127,7 +128,7 @@ Current behavior:
 
 Component: `frontend/src/components/GlobalSearchOverlay.vue`
 
-Searches active content only:
+Searches the active scope only — Core-only when no Module is selected, otherwise Core plus the selected Module:
 
 - rules
 - visible index entries

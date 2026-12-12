@@ -33,6 +33,7 @@ vi.mock('@/stores/cacheStore', () => ({
 }))
 
 import { useContentStore } from '@/stores/content'
+import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import type { Rule, IndexEntry, GameDatum, ManifestEntry, System, Module } from '@/types/domain'
 
@@ -139,6 +140,9 @@ function makeGameDatum(id: string): GameDatum {
 describe('useContentStore — offline cache reads', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = [makeModule('mod1')]
     mockGet.mockReset()
     mockGetCachedSystem.mockReset()
     mockGetCachedManifest.mockReset()

@@ -8,12 +8,17 @@ use App\Enums\DraftChangeClassification;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\ModuleVersion;
+use App\Models\System;
 use App\Models\User;
+use App\Services\RuleNumberIntegrity;
 use Illuminate\Support\Facades\DB;
 
 final readonly class PublishModuleVersion
 {
-    public function __construct(private SnapshotModuleVersion $snapshot) {}
+    public function __construct(
+        private SnapshotModuleVersion $snapshot,
+        private RuleNumberIntegrity $ruleNumberIntegrity,
+    ) {}
 
     /**
      * @param  array<int, array{entity_type: string, entity_id: string, note: string}>  $releaseNotes
@@ -27,6 +32,11 @@ final readonly class PublishModuleVersion
         array $releaseNotes,
     ): ModuleVersion {
         return DB::transaction(function () use ($module, $releasedBy, $version, $notes, $expectedDraftRevision, $releaseNotes): ModuleVersion {
+            System::query()
+                ->whereKey($module->system_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $module = Module::query()->whereKey($module->id)->lockForUpdate()->firstOrFail();
 
             abort_if(
@@ -36,6 +46,19 @@ final readonly class PublishModuleVersion
             );
 
             $this->validateReleaseNotesCoverage($module, $releaseNotes);
+
+            /** @var array<int, string> $proposedNumbers */
+            $proposedNumbers = $module->rules()->pluck('number')->all();
+            $conflicts = $this->ruleNumberIntegrity->conflictsWithLatestReleases(
+                $module,
+                $proposedNumbers,
+            );
+
+            abort_if(
+                $conflicts !== [],
+                422,
+                "Rule numbers conflict with another Module's latest release: ".implode(', ', $conflicts),
+            );
 
             $moduleVersion = ModuleVersion::query()->create([
                 'module_id' => $module->id,

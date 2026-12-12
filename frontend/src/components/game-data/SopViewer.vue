@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
-import { renderContent } from '@/lib/renderContent'
+import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import { toast } from 'vue-sonner'
 import ScrollArea from '@/components/ui/scroll-area/ScrollArea.vue'
 import SopListBlock from '@/components/game-data/SopListBlock.vue'
@@ -27,6 +27,7 @@ const props = defineProps<{ sopId: string; content: SopContent }>()
 const systemStore = useSystemStore()
 const membershipStore = useMembershipStore()
 const gameDataPanelStore = useGameDataPanelStore()
+const { render } = useRuleContentRenderer()
 
 // ── Topic states (persisted to membership config) ───────────────────────────
 
@@ -355,8 +356,10 @@ function playerBadge(player: SopStep['player']): string {
                       <button
                         class="text-[10px] font-semibold rounded border px-1.5 py-0.5 leading-none shrink-0"
                         :class="{
-                          'border-border text-muted-foreground': topicState(topic.slug) === 'normal',
-                          'border-primary text-primary bg-primary/10': topicState(topic.slug) === 'bold',
+                          'border-border text-muted-foreground':
+                            topicState(topic.slug) === 'normal',
+                          'border-primary text-primary bg-primary/10':
+                            topicState(topic.slug) === 'bold',
                           'border-border bg-muted text-muted-foreground line-through':
                             topicState(topic.slug) === 'hidden',
                         }"
@@ -416,9 +419,9 @@ function playerBadge(player: SopStep['player']): string {
             <template v-for="(run, ri) in block.runs" :key="ri">
               <template v-if="runVisible(run)">
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <strong v-if="runBold(run)" v-html="renderContent(run.text)" />
+                <strong v-if="runBold(run)" v-html="render(run.text)" />
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-else v-html="renderContent(run.text)" />
+                <span v-else v-html="render(run.text)" />
               </template>
             </template>
           </p>
@@ -465,9 +468,9 @@ function playerBadge(player: SopStep['player']): string {
             <template v-for="(run, ri) in phase.description" :key="ri">
               <template v-if="runVisible(run)">
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <strong v-if="runBold(run)" v-html="renderContent(run.text)" />
+                <strong v-if="runBold(run)" v-html="render(run.text)" />
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-else v-html="renderContent(run.text)" />
+                <span v-else v-html="render(run.text)" />
               </template>
             </template>
           </p>
@@ -505,9 +508,9 @@ function playerBadge(player: SopStep['player']): string {
                           <template v-for="(run, ri) in block.runs" :key="ri">
                             <template v-if="runVisible(run)">
                               <!-- eslint-disable-next-line vue/no-v-html -->
-                              <strong v-if="runBold(run)" v-html="renderContent(run.text)" />
+                              <strong v-if="runBold(run)" v-html="render(run.text)" />
                               <!-- eslint-disable-next-line vue/no-v-html -->
-                              <span v-else v-html="renderContent(run.text)" />
+                              <span v-else v-html="render(run.text)" />
                             </template>
                           </template>
                         </p>
@@ -530,8 +533,7 @@ function playerBadge(player: SopStep['player']): string {
 
     <p
       v-if="
-        props.content.phases.filter(phaseVisible).length === 0 &&
-        visiblePreGameBlocks.length === 0
+        props.content.phases.filter(phaseVisible).length === 0 && visiblePreGameBlocks.length === 0
       "
       class="text-sm text-muted-foreground italic"
     >

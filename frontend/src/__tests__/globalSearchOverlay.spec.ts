@@ -25,7 +25,8 @@ import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
-import type { GameDatum, System, Module } from '@/types/domain'
+import { useMembershipStore } from '@/stores/membership'
+import type { GameDatum, Membership, System, Module, Rule } from '@/types/domain'
 
 // ─── Fixture helpers ──────────────────────────────────────────────────────────
 
@@ -75,12 +76,7 @@ function makeModule(id: string, isCore: boolean): Module {
   }
 }
 
-function makeDatum(
-  id: string,
-  type: GameDatum['type'],
-  name: string,
-  moduleId: string,
-): GameDatum {
+function makeDatum(id: string, type: GameDatum['type'], name: string, moduleId: string): GameDatum {
   return {
     id,
     module_id: moduleId,
@@ -88,6 +84,32 @@ function makeDatum(
     slug: id,
     name,
     content: {},
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeRule(id: string, moduleId: string, number: string, title: string): Rule {
+  return {
+    id,
+    module_id: moduleId,
+    parent_id: null,
+    number,
+    title,
+    content: '',
+    sort_order: 0,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeMembership(selectedModuleId: string | null): Membership {
+  return {
+    id: 'mem1',
+    system_id: 'sys1',
+    user_id: 'user1',
+    admin: false,
+    config: { selected_module_id: selectedModuleId },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -114,6 +136,11 @@ function buildRouter() {
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/systems/:systemId', name: 'system', component: { template: '<div />' } },
+      {
+        path: '/systems/:systemId/rule/:ruleId',
+        name: 'system-rule',
+        component: { template: '<div />' },
+      },
     ],
   })
 }
@@ -153,6 +180,150 @@ describe('GlobalSearchOverlay — tables group', () => {
     expect(headings.indexOf('Tables')).toBeLessThan(headings.indexOf('SOP'))
   })
 
+  it('searches only Core rules when no module is selected', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const contentStore = useContentStore()
+
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = [
+      makeModule('core', true),
+      { ...makeModule('exp', false), sort_order: 1 },
+    ]
+    membershipStore.setMembership('sys1', makeMembership(null))
+    const coreRule = makeRule('core-1', 'core', '1.1', 'Shared Core Rule')
+    const expRule = makeRule('exp-1', 'exp', 'E.1', 'Shared Expansion Rule')
+    contentStore.rulesByModule['core'] = [coreRule]
+    contentStore.rulesByModule['exp'] = [expRule]
+
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, buildRouter()],
+        stubs: { ...dialogStubs(), IndexEntryResult: true },
+      },
+    })
+
+    await wrapper.find('input').setValue('shared')
+
+    expect(wrapper.text()).toContain('Shared Core Rule')
+    expect(wrapper.text()).not.toContain('Shared Expansion Rule')
+
+    membershipStore.setMembership('sys1', makeMembership('exp'))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Shared Core Rule')
+    expect(wrapper.text()).toContain('Shared Expansion Rule')
+  })
+
+  it('opens an inactive Rule from a search result link without changing selection', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const contentStore = useContentStore()
+
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = [
+      makeModule('core', true),
+      { ...makeModule('exp', false), sort_order: 1 },
+    ]
+    membershipStore.setMembership('sys1', makeMembership('core'))
+    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', '1.1', 'See {{L:exp:E.1}}')]
+    contentStore.rulesByModule['exp'] = [makeRule('exp-1', 'exp', 'E.1', 'Expansion rule')]
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ...dialogStubs(), IndexEntryResult: true },
+      },
+    })
+
+    await wrapper.find('input').setValue('see')
+    expect(wrapper.find('span[data-rule-number="1.1"]').attributes('data-rule-context')).toBe(
+      'core',
+    )
+    const inactive = wrapper.find('a[data-rule-number="E.1"]')
+    expect(inactive.attributes('data-rule-state')).toBe('inactive')
+
+    await inactive.trigger('click')
+
+    expect(push).toHaveBeenCalledWith({
+      name: 'system-rule',
+      params: { systemId: 'sys1', ruleId: 'exp-1' },
+    })
+    expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
+  })
+
+  it('does not activate the containing search result when a disabled link is clicked', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const contentStore = useContentStore()
+
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = [makeModule('core', true)]
+    membershipStore.setMembership('sys1', makeMembership('core'))
+    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', '1.1', 'Broken {{L:9.9}}')]
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ...dialogStubs(), IndexEntryResult: true },
+      },
+    })
+
+    await wrapper.find('input').setValue('broken')
+    const broken = wrapper.find('a[data-rule-number="9.9"]')
+    expect(broken.attributes('data-rule-disabled')).toBe('true')
+
+    await broken.trigger('click')
+
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('does not fall back to the first endpoint of an unavailable search range', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const contentStore = useContentStore()
+
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = [makeModule('core', true)]
+    membershipStore.setMembership('sys1', makeMembership('core'))
+    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', '1.1', 'Range {{L:1.1-9.9}}')]
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ...dialogStubs(), IndexEntryResult: true },
+      },
+    })
+
+    await wrapper.find('input').setValue('range')
+    const range = wrapper.find('a[data-rule-range="1.1-9.9"]')
+    expect(range.attributes('data-rule-state')).toBe('unavailable')
+
+    await range.trigger('click')
+
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it('opens the table browser when a table result is clicked', async () => {
     const wrapper = mountOverlay()
     const gameDataModalStore = useGameDataModalStore()
@@ -160,9 +331,7 @@ describe('GlobalSearchOverlay — tables group', () => {
 
     await wrapper.find('input').setValue('fire')
 
-    const tableRow = wrapper
-      .findAll('[role="button"]')
-      .find((b) => b.text().includes('Fire Table'))
+    const tableRow = wrapper.findAll('[role="button"]').find((b) => b.text().includes('Fire Table'))
     expect(tableRow).toBeTruthy()
 
     await tableRow!.trigger('click')

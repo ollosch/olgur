@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAppSettingsStore } from '@/stores/appSettings'
+import { useContentStore } from '@/stores/content'
 import { renderContent } from '@/lib/renderContent'
 import { unitTypeLabel, unitNation } from '@/lib/unitUtils'
 import type { GameDatum } from '@/types/domain'
@@ -9,6 +10,15 @@ const props = defineProps<{
 }>()
 
 const appSettings = useAppSettingsStore()
+const contentStore = useContentStore()
+
+function render(content: string, options?: Parameters<typeof renderContent>[1]): string {
+  return renderContent(content, {
+    ...options,
+    ruleLinkState: contentStore.ruleReferenceState,
+    ruleContext: props.unit.module_id,
+  })
+}
 
 // ── Field helpers ─────────────────────────────────────────────────────────────
 
@@ -86,7 +96,7 @@ function unitDates(item: GameDatum): string {
 </script>
 
 <template>
-  <div class="flex-1 overflow-y-auto px-3 py-3">
+  <div class="flex-1 overflow-y-auto px-3 py-3" :data-rule-context="props.unit.module_id">
     <!-- Header -->
     <div class="mb-3">
       <div class="flex items-start justify-between gap-2">
@@ -180,10 +190,7 @@ function unitDates(item: GameDatum): string {
           Caliber
         </p>
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <p
-          class="text-xs text-foreground"
-          v-html="renderContent(fieldStr(props.unit, 'csize'))"
-        />
+        <p class="text-xs text-foreground" v-html="render(fieldStr(props.unit, 'csize'))" />
       </div>
       <div v-if="fieldStr(props.unit, 'special')" class="mb-3">
         <p class="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-1">
@@ -211,9 +218,7 @@ function unitDates(item: GameDatum): string {
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div
         class="text-xs text-foreground leading-relaxed unit-note"
-        v-html="
-          renderContent(fieldStr(props.unit, 'note'), { acronymPopups: appSettings.acronymPopups })
-        "
+        v-html="render(fieldStr(props.unit, 'note'), { acronymPopups: appSettings.acronymPopups })"
       />
     </div>
     <div v-if="field(props.unit, 'notes')" class="mb-3">
@@ -223,9 +228,7 @@ function unitDates(item: GameDatum): string {
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div
         class="text-xs text-foreground leading-relaxed unit-note"
-        v-html="
-          renderContent(fieldStr(props.unit, 'notes'), { acronymPopups: appSettings.acronymPopups })
-        "
+        v-html="render(fieldStr(props.unit, 'notes'), { acronymPopups: appSettings.acronymPopups })"
       />
     </div>
     <div v-if="fieldStr(props.unit, 'dagger')" class="mb-3">
@@ -236,7 +239,7 @@ function unitDates(item: GameDatum): string {
       <p
         class="text-xs text-foreground"
         v-html="
-          renderContent(fieldStr(props.unit, 'dagger'), {
+          render(fieldStr(props.unit, 'dagger'), {
             acronymPopups: appSettings.acronymPopups,
           })
         "

@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import type { IndexEntry } from '@/types/domain'
 import { ChevronDown, ChevronRight, Pencil } from '@lucide/vue'
 import { renderContent } from '@/lib/renderContent'
-import { displayRuleReference, isRuleRangeReference } from '@/lib/ruleReferences'
+import { displayRuleReference } from '@/lib/ruleReferences'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
 import { useAuthorization } from '@/composables/useAuthorization'
@@ -41,10 +41,17 @@ const children = computed((): IndexEntry[] =>
 )
 const hasChildren = computed(() => children.value.length > 0)
 
-function activeRuleRefs(entry: IndexEntry): string[] {
-  return (entry.relations?.rule_refs ?? []).filter((r) =>
-    contentStore.hasRuleReference(r, entry.module_id),
-  )
+function ruleRefs(entry: IndexEntry): string[] {
+  // Keep broken references visible so the reader can see the entry is damaged;
+  // they render in the disabled state.
+  return entry.relations?.rule_refs ?? []
+}
+
+function renderRuleRef(ref: string): string {
+  return renderContent(`{{L:${ref}#${displayRuleReference(ref)}}}`, {
+    ruleLinkState: contentStore.ruleReferenceState,
+    ruleContext: props.entry.module_id,
+  })
 }
 </script>
 
@@ -59,11 +66,24 @@ function activeRuleRefs(entry: IndexEntry): string[] {
         <span v-if="depth === 0 && entry.parent_id" class="text-xs text-muted-foreground">
           <span
             :data-rule-context="entry.module_id"
-            v-html="renderContent(contentStore.indexEntriesById.get(entry.parent_id)?.term ?? '')"
+            v-html="
+              renderContent(contentStore.indexEntriesById.get(entry.parent_id)?.term ?? '', {
+                ruleLinkState: contentStore.ruleReferenceState,
+                ruleContext: entry.module_id,
+              })
+            "
           ></span>
           ›
         </span>
-        <span :data-rule-context="entry.module_id" v-html="renderContent(entry.term)"></span>
+        <span
+          :data-rule-context="entry.module_id"
+          v-html="
+            renderContent(entry.term, {
+              ruleLinkState: contentStore.ruleReferenceState,
+              ruleContext: entry.module_id,
+            })
+          "
+        ></span>
         <button
           v-if="canEdit(entry.module_id) && contentStore.viewMode === 'draft'"
           type="button"
@@ -95,6 +115,8 @@ function activeRuleRefs(entry: IndexEntry): string[] {
         renderContent(entry.definition, {
           acronymPopups: appSettings.acronymPopups,
           block: true,
+          ruleLinkState: contentStore.ruleReferenceState,
+          ruleContext: entry.module_id,
         })
       "
     />
@@ -107,28 +129,23 @@ function activeRuleRefs(entry: IndexEntry): string[] {
         renderContent(entry.notes, {
           acronymPopups: appSettings.acronymPopups,
           block: true,
+          ruleLinkState: contentStore.ruleReferenceState,
+          ruleContext: entry.module_id,
         })
       "
     />
     <div
-      v-if="activeRuleRefs(entry).length"
+      v-if="ruleRefs(entry).length"
       class="mt-1 flex flex-wrap gap-1.5 items-center"
       :data-rule-context="entry.module_id"
     >
-      <template v-for="ref in activeRuleRefs(entry)" :key="ref">
-        <a
-          v-if="isRuleRangeReference(ref)"
-          :data-rule-range="ref"
-          class="ml-2 font-mono text-xs text-primary underline decoration-dotted hover:text-primary/80 transition-colors cursor-pointer"
-          >{{ displayRuleReference(ref) }}</a
-        >
-        <a
-          v-else
-          :data-rule-number="ref"
-          class="ml-2 font-mono text-xs text-primary underline decoration-dotted hover:text-primary/80 transition-colors cursor-pointer"
-          >{{ displayRuleReference(ref) }}</a
-        >
-      </template>
+      <!-- eslint-disable-next-line vue/no-v-html -->
+      <span
+        v-for="ref in ruleRefs(entry)"
+        :key="ref"
+        class="ml-2 font-mono text-xs"
+        v-html="renderRuleRef(ref)"
+      />
     </div>
     <div v-if="entry.relations?.see_also?.length" class="mt-1 flex flex-wrap gap-1.5 items-center">
       <span class="ml-2 text-xs text-muted-foreground">See also:</span>

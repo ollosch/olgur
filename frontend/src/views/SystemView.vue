@@ -73,7 +73,7 @@ async function loadSystem(id: string): Promise<void> {
   const previousId = systemStore.currentSystem?.id
 
   if (previousId === id) {
-    loading.value = false
+    loading.value = true
     // The system context is already loaded — this happens when the user
     // navigated to HomeView and back to the same system. Its store data is
     // intentionally kept around (see history clearing below), but any module
@@ -83,11 +83,12 @@ async function loadSystem(id: string): Promise<void> {
     // then refresh a stale offline copy in the background.
     await contentStore.fetchManifest(id)
     void contentStore.autoRefreshPin(id)
-    const loaded = await contentStore.fetchMissingModules(id, systemStore.modules)
+    const loaded = await contentStore.fetchMissingModules(id, contentStore.readableModules)
     for (const m of loaded) {
       panelStore.expandedModuleIds.add(m.id)
     }
     await fetchProofreadStatus(id)
+    loading.value = false
     return
   }
 
@@ -111,17 +112,12 @@ async function loadSystem(id: string): Promise<void> {
   // Refresh a stale offline copy in the background (no-op when up to date).
   void contentStore.autoRefreshPin(id)
 
-  const activeModuleList = contentStore.activeModules
+  // Wait for every readable module, active or not, before showing the reader.
+  // Cross-module Rule links must never be mistaken for broken links just
+  // because their module was inactive at load time.
+  await contentStore.fetchMissingModules(id, contentStore.readableModules)
 
-  await Promise.allSettled([
-    ...activeModuleList.map((m) => contentStore.fetchRules(id, m.id)),
-    ...activeModuleList.map((m) => contentStore.fetchIndexEntries(id, m.id)),
-    ...activeModuleList.map((m) => contentStore.fetchGameData(id, m.id)),
-  ])
-
-  void loadGlobalModules(id)
-
-  for (const m of activeModuleList) {
+  for (const m of contentStore.activeModules) {
     panelStore.expandedModuleIds.add(m.id)
   }
 
@@ -135,16 +131,6 @@ async function fetchProofreadStatus(id: string): Promise<void> {
   await proofreadStore.fetchStatus(id)
 }
 
-/**
- * On systems with system-wide rule numbers, stored index refs can point at any
- * chapter. Load every viewable module's content in the background so bare refs
- * resolve even when only a subset is part of the active reading set.
- */
-async function loadGlobalModules(id: string): Promise<void> {
-  if (!contentStore.globalRuleNumbers) return
-  await contentStore.fetchMissingModules(id, systemStore.modules)
-}
-
 // Re-enter the live system on reconnect so permissions and content reflect
 // fresh server data instead of stale cached/snapshot content.
 async function reconnect(): Promise<void> {
@@ -152,10 +138,14 @@ async function reconnect(): Promise<void> {
   if (systemStore.currentSystem?.id !== id) return
 
   try {
+    const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
     await systemStore.enterSystem(id)
     await contentStore.fetchManifest(id)
-    await contentStore.refreshContent(id)
-    void loadGlobalModules(id)
+    if (preserveLiveDraft) {
+      await contentStore.fetchMissingModules(id, contentStore.readableModules)
+    } else {
+      await contentStore.refreshContent(id)
+    }
     void contentStore.autoRefreshPin(id)
     await fetchProofreadStatus(id)
   } catch {
@@ -191,7 +181,6 @@ watch(
     for (const m of loaded) {
       panelStore.expandedModuleIds.add(m.id)
     }
-    void loadGlobalModules(systemId.value)
   },
 )
 
@@ -375,6 +364,14 @@ function openTool(toolId: string): void {
       class="flex-1 flex flex-col overflow-hidden"
       :style="{ height: 'calc(100vh - 53px)' }"
     >
+      <div
+        v-if="contentStore.hasContentLoadFailures"
+        data-test="content-load-error"
+        class="shrink-0 flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+      >
+        <span>Some content failed to load. Links to it are disabled until you reload.</span>
+        <button class="underline hover:no-underline" @click="reconnect">Retry</button>
+      </div>
       <div class="flex flex-1 overflow-hidden relative">
         <!-- Left panel -->
         <div
@@ -433,7 +430,12 @@ function openTool(toolId: string): void {
                         <!-- eslint-disable-next-line vue/no-v-html -->
                         <span
                           :data-rule-context="rule.module_id"
-                          v-html="renderContent(rule.title)"
+                          v-html="
+                            renderContent(rule.title, {
+                              ruleLinkState: contentStore.ruleReferenceState,
+                              ruleContext: rule.module_id,
+                            })
+                          "
                         />
                       </span>
                       <VersionStatusBadge :module-id="rule.module_id" show-details />
@@ -464,7 +466,12 @@ function openTool(toolId: string): void {
                             <!-- eslint-disable-next-line vue/no-v-html -->
                             <span
                               :data-rule-context="rule.module_id"
-                              v-html="renderContent(rule.title)"
+                              v-html="
+                                renderContent(rule.title, {
+                                  ruleLinkState: contentStore.ruleReferenceState,
+                                  ruleContext: rule.module_id,
+                                })
+                              "
                             />
                           </span>
                         </button>

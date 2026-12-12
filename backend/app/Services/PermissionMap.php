@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Computes the current-user permission map exposed to the frontend.
@@ -49,18 +50,25 @@ final class PermissionMap
         $isProofreader = $system->isProofreader($user);
         $isEditor = $module->isEditor($user);
         $isSubscriber = $module->isSubscriber($user);
-        $canViewLive = $isAdmin || $isEditor;
+        $hasSystemEditorSubscription = Module::query()
+            ->where('system_id', $system->id)
+            ->whereHas('subscriptions', function (Builder $query) use ($user): void {
+                $query->where('user_id', $user->id)->where('editor', true);
+            })
+            ->exists();
+        $canReadLive = $isAdmin || ($isSubscriber && $hasSystemEditorSubscription);
+        $canMutateModule = $isAdmin || $isEditor;
         $hasReleasedSnapshot = $module->versions()->whereNotNull('released_at')->exists();
 
         return [
-            'module.update' => $canViewLive,
+            'module.update' => $canMutateModule,
             'module.delete' => $isAdmin,
-            'content.view_live' => $canViewLive,
+            'content.view_live' => $canReadLive,
             'content.view_released' => $hasReleasedSnapshot && ($isSubscriber || $isAdmin),
-            'content.edit' => $canViewLive,
+            'content.edit' => $canMutateModule,
             'content.proofread' => $isAdmin || $isProofreader,
-            'version.publish' => $canViewLive,
-            'version.amend_latest' => $canViewLive,
+            'version.publish' => $canMutateModule,
+            'version.amend_latest' => $canMutateModule,
             'subscription.manage' => $isAdmin,
         ];
     }

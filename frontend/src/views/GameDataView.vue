@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useContentStore } from '@/stores/content'
 import { useOnline } from '@/composables/useOnline'
+import { provideRuleRenderContext } from '@/composables/useRuleContentRenderer'
 import { FEATURES, isTableVisible } from '@/lib/features'
 import MatrixTable from '@/components/game-data/MatrixTable.vue'
 import AttributeTable from '@/components/game-data/AttributeTable.vue'
@@ -28,6 +29,8 @@ const gameDatum = computed(
       (d) => d.id === gameDatumId.value && isTableVisible(d, FEATURES.aslTables),
     ) ?? null,
 )
+
+provideRuleRenderContext(() => gameDatum.value?.module_id)
 
 const canProofread = computed(
   (): boolean =>

@@ -236,26 +236,211 @@ describe('useContentStore — manifest & content routing', () => {
 
   // ── per-module content source ───────────────────────────────────────────────
 
-  describe('per-module content source', () => {
-    it('an editor loads live for their module but released for a subscriber-only module', async () => {
-      seedModules({
-        mod1: { 'content.view_live': true },
-        mod2: { 'content.view_released': true },
-      })
+  describe('global content source', () => {
+    it('loads only live-readable modules in Draft, never falling back to Released content', async () => {
+      const systemStore = useSystemStore()
+      systemStore.currentSystem = makeSystem('sys1')
+      systemStore.modulesBySystem['sys1'] = [
+        makeModule(
+          'mod1',
+          true,
+          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+        ),
+        makeModule('mod2', false, makePermissions({ 'content.view_released': true })),
+      ]
       const contentStore = useContentStore()
+      systemStore.currentSystem.config!.global_rule_numbers = false
+      contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
       contentStore.manifestByModule['mod2'] = makeManifestEntry('mod2')
 
-      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('r1')] } })
-      mockRequest.mockResolvedValue([makeRule('r2')])
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('live-1')] } })
+      mockRequest.mockResolvedValue([makeRule('release-2')])
 
-      await contentStore.fetchRules('sys1', 'mod1')
+      await contentStore.fetchMissingModules('sys1', systemStore.modules)
+
+      expect(contentStore.readableModules.map((m) => m.id)).toEqual(['mod1'])
+      expect(contentStore.rulesByModule['mod2']).toBeUndefined()
+      expect(mockRequest).not.toHaveBeenCalled()
+
       await contentStore.fetchRules('sys1', 'mod2')
+      expect(contentStore.rulesByModule['mod2']).toBeUndefined()
+      expect(mockRequest).not.toHaveBeenCalled()
+    })
 
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules')
+    it('retries a missing Index or game-data kind even when rules are already loaded', async () => {
+      const systemStore = useSystemStore()
+      systemStore.currentSystem = makeSystem('sys1')
+      systemStore.modulesBySystem['sys1'] = [
+        makeModule(
+          'mod1',
+          true,
+          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+        ),
+      ]
+      const contentStore = useContentStore()
+      contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
+
+      mockGet.mockImplementation((url: string) => {
+        if (url.endsWith('/index-entries')) {
+          return Promise.reject({ type: 'network' })
+        }
+        if (url.endsWith('/game-data')) {
+          return Promise.resolve({ ok: true, data: { data: [makeGameDatum('gd1')] } })
+        }
+        return Promise.resolve({ ok: true, data: { data: [makeRule('r1')] } })
+      })
+
+      await contentStore.fetchMissingModules('sys1', systemStore.modules)
+
+      expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
+      expect(contentStore.gameDataByModule['mod1']).toHaveLength(1)
+      expect(contentStore.indexEntriesByModule['mod1']).toBeUndefined()
+      expect(contentStore.hasContentLoadFailures).toBe(true)
+
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeIndexEntry('e1')] } })
+
+      await contentStore.fetchMissingModules('sys1', systemStore.modules)
+
+      expect(contentStore.indexEntriesByModule['mod1']).toHaveLength(1)
+      expect(contentStore.hasContentLoadFailures).toBe(false)
+    })
+
+    it('retries failed Index and game-data loads when switching source modes', async () => {
+      const systemStore = useSystemStore()
+      systemStore.currentSystem = makeSystem('sys1')
+      systemStore.modulesBySystem['sys1'] = [
+        makeModule(
+          'mod1',
+          true,
+          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+        ),
+      ]
+      const contentStore = useContentStore()
+      const entry = makeManifestEntry('mod1')
+      contentStore.manifestByModule['mod1'] = entry
+
+      mockGet.mockImplementation((url: string) => {
+        if (url.endsWith('/index-entries') || url.endsWith('/game-data')) {
+          return Promise.reject({ type: 'network' })
+        }
+        return Promise.resolve({ ok: true, data: { data: [makeRule('live-1')] } })
+      })
+      mockRequest.mockImplementation(({ url }: { url: string }) => {
+        if (url === entry.content.index) return Promise.resolve([makeIndexEntry('release-e')])
+        if (url === entry.content['game-data'])
+          return Promise.resolve([makeGameDatum('release-gd')])
+        return Promise.resolve([makeRule('release-1')])
+      })
+
+      await contentStore.fetchMissingModules('sys1', systemStore.modules)
+      expect(contentStore.hasContentLoadFailures).toBe(true)
+
+      await contentStore.switchViewMode('release')
+
+      expect(contentStore.indexEntriesByModule['mod1']?.map((e) => e.id)).toEqual(['release-e'])
+      expect(contentStore.gameDataByModule['mod1']?.map((d) => d.id)).toEqual(['release-gd'])
+      expect(contentStore.hasContentLoadFailures).toBe(false)
+    })
+
+    it('hydrates all released-readable modules, including an inactive local-number module, after switching', async () => {
+      const systemStore = useSystemStore()
+      systemStore.currentSystem = makeSystem('sys1')
+      systemStore.modulesBySystem['sys1'] = [
+        makeModule(
+          'mod1',
+          true,
+          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+        ),
+        makeModule('mod2', false, makePermissions({ 'content.view_released': true })),
+      ]
+      const contentStore = useContentStore()
+      systemStore.currentSystem.config!.global_rule_numbers = false
+      contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
+      contentStore.manifestByModule['mod2'] = makeManifestEntry('mod2')
+
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('live-1')] } })
+      mockRequest.mockImplementation(({ url }: { url: string }) =>
+        Promise.resolve([
+          {
+            ...makeRule(url.includes('mod2') ? 'release-2' : 'release-1'),
+            module_id: url.includes('mod2') ? 'mod2' : 'mod1',
+          },
+        ]),
+      )
+
+      await contentStore.fetchMissingModules('sys1', systemStore.modules)
+      await contentStore.switchViewMode('release')
+
+      expect(contentStore.readableModules.map((m) => m.id)).toEqual(['mod1', 'mod2'])
+      expect(contentStore.rulesByModule['mod2']?.map((r) => r.id)).toEqual(['release-2'])
       expect(mockRequest).toHaveBeenCalledWith({
         method: 'GET',
         url: makeManifestEntry('mod2').content.rules,
       })
+
+      await contentStore.switchViewMode('draft')
+
+      expect(contentStore.readableModules.map((m) => m.id)).toEqual(['mod1'])
+      expect(contentStore.rulesByModule['mod2']).toBeUndefined()
+    })
+  })
+
+  describe('live session across connectivity', () => {
+    function seedOneLiveModule(): ReturnType<typeof useContentStore> {
+      const systemStore = useSystemStore()
+      systemStore.currentSystem = makeSystem('sys1')
+      systemStore.modulesBySystem['sys1'] = [
+        makeModule(
+          'mod1',
+          true,
+          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+        ),
+      ]
+      return useContentStore()
+    }
+
+    it('keeps an existing Draft session active through a disconnect', () => {
+      useOnline().online.value = true
+      const store = seedOneLiveModule()
+
+      expect(store.liveSessionActive).toBe(true)
+      expect(store.effectiveViewMode).toBe('draft')
+
+      useOnline().online.value = false
+
+      expect(store.liveSessionActive).toBe(true)
+      expect(store.effectiveViewMode).toBe('draft')
+      useOnline().online.value = true
+    })
+
+    it('never injects Released cache into a preserved Draft session', async () => {
+      useOnline().online.value = true
+      const store = seedOneLiveModule()
+      store.manifestByModule['mod1'] = makeManifestEntry('mod1')
+      store.rulesByModule['mod1'] = [makeRule('live-rule')]
+      mockGetCachedContent.mockResolvedValue({
+        version_id: 'v1',
+        items: [makeIndexEntry('release-entry')],
+      })
+
+      useOnline().online.value = false
+      await store.fetchIndexEntries('sys1', 'mod1')
+
+      expect(store.effectiveViewMode).toBe('draft')
+      expect(store.rulesByModule['mod1']?.map((r) => r.id)).toEqual(['live-rule'])
+      expect(store.indexEntriesByModule['mod1']).toBeUndefined()
+      expect(store.hasContentLoadFailures).toBe(true)
+      expect(mockGetCachedContent).not.toHaveBeenCalled()
+      useOnline().online.value = true
+    })
+
+    it('uses Released on a cold offline entry with no Live session', () => {
+      useOnline().online.value = false
+      const store = seedOneLiveModule()
+
+      expect(store.liveSessionActive).toBe(false)
+      expect(store.effectiveViewMode).toBe('release')
+      useOnline().online.value = true
     })
   })
 

@@ -89,16 +89,15 @@ const canProofread = computed(
 
 /**
  * The "currently played" module selector. Only the non-core modules are
- * selectable — the core module is always active. Rendering only makes sense
- * when more than one non-core module exists, otherwise there is no meaningful
- * choice between "all modules" and a single exclusive module.
+ * selectable — the core module is always active. With no selection the reader
+ * is Core-only, so even a single non-core module must be selectable.
  */
 const selectableModules = computed(() => systemStore.modules.filter((m) => !m.is_core))
 
 const currentModuleLabel = computed(() => {
   const selectedId = contentStore.selectedModuleId
-  if (!selectedId) return 'All modules'
-  return selectableModules.value.find((m) => m.id === selectedId)?.name ?? 'All modules'
+  if (!selectedId) return 'Core only'
+  return selectableModules.value.find((m) => m.id === selectedId)?.name ?? 'Core only'
 })
 
 function selectModule(moduleId: string | null): void {
@@ -354,10 +353,10 @@ async function logout(): Promise<void> {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
-          <template v-if="selectableModules.length > 1">
+          <template v-if="selectableModules.length > 0">
             <DropdownMenuLabel>Active module: {{ currentModuleLabel }}</DropdownMenuLabel>
             <DropdownMenuItem data-module-id="all" @click="selectModule(null)">
-              All modules
+              Core only
             </DropdownMenuItem>
             <DropdownMenuItem
               v-for="mod in selectableModules"

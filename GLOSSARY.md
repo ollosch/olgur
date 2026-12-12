@@ -45,7 +45,7 @@ A **System admin** or a **Module**'s **Editor** who reviews content; proofreadin
 _Avoid_: Reviewer
 
 **Editor**:
-A **Subscription** that may create, update, and delete that module's content.
+A **Subscription** that may create, update, and delete that **Module**'s content. Its holder may also read **Live content** in other **Modules** of the same **System** to which they subscribe.
 _Avoid_: Contributor, writer
 
 **Super admin**:

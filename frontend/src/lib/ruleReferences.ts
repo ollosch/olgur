@@ -5,6 +5,16 @@ export interface ParsedRuleReference {
   number: string
 }
 
+/** Module context for resolving a rendered Rule link. */
+export interface RuleLinkContext {
+  moduleSlug?: string
+  /** Owning module id — provides context for bare local-number links. */
+  moduleId?: string
+}
+
+export type RuleLinkState = 'active' | 'inactive' | 'unavailable' | 'error' | 'ambiguous'
+export type RuleLinkStateResolver = (ref: string, context: RuleLinkContext) => RuleLinkState
+
 /**
  * Split an optional `slug:` prefix off a stored rule reference.
  *
