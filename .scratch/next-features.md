@@ -5,6 +5,9 @@
 - **Frontend redesign:** Redesign the frontend again; the redesign on the current branch is not the desired direction. The replacement design and scope are to be discussed.
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
 - **Matrix theme:** Try the proposed Matrix-inspired palette, including the tactical-paper colors, on actual Olgur screens. Decide how it relates to the existing theme settings after seeing it.
+- **ASOP converter:** Update the ASOP converter.
+- **ASOP JSON:** Update the ASOP JSON.
+- **Data manifests:** Update `data/*/index.json` to a better format.
 
 ## To be discussed later
 
