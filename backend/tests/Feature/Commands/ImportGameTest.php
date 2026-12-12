@@ -14,7 +14,9 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 
+use function Pest\Laravel\actingAs;
 use function Pest\Laravel\artisan;
+use function Pest\Laravel\getJson;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -474,6 +476,309 @@ test('index entries with nested children import correctly with parent_id', funct
     $parent = IndexEntry::query()->where('term', 'Parent Term')->first();
     $child = IndexEntry::query()->where('term', 'Child Term')->first();
     expect($child->parent_id)->toBe($parent->id);
+
+    removeGameDir($dir);
+});
+
+test('module-level index entries import into their declared module and keep their scope on reimport', function () use ($simpleGameRules, $simpleGameIndex): void {
+    $moduleIndex = [
+        [
+            'term' => 'Arracourt',
+            'definition' => 'A battle in Lorraine.',
+            'notes' => null,
+            'links' => ['E.1'],
+            'references' => ['Alpha'],
+            'children' => [
+                ['term' => 'Arracourt Child', 'definition' => 'Nested entry.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+        ],
+    ];
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Module Index Game',
+            'slug' => 'module-index-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Arracourt', 'slug' => 'arracourt', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => $simpleGameRules,
+            'exp.json' => [['number' => 'E.1', 'title' => 'Expansion Rule', 'content' => null, 'children' => []]],
+            'idx.json' => $simpleGameIndex,
+            'exp_idx.json' => $moduleIndex,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'module-index-game')->firstOrFail();
+    $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+    $arracourt = Module::query()->where('system_id', $system->id)->where('slug', 'arracourt')->firstOrFail();
+
+    expect(IndexEntry::query()->where('module_id', $core->id)->count())->toBe(2);
+    expect(IndexEntry::query()->where('module_id', $arracourt->id)->count())->toBe(2);
+
+    $entry = IndexEntry::query()->where('term', 'Arracourt')->firstOrFail();
+    expect($entry->module_id)->toBe($arracourt->id)
+        ->and($entry->relations['rule_refs'])->toBe(['E.1'])
+        ->and($entry->relations['see_also'])->toBe(['Alpha']);
+
+    $child = IndexEntry::query()->where('term', 'Arracourt Child')->firstOrFail();
+    expect($child->module_id)->toBe($arracourt->id)
+        ->and($child->parent_id)->toBe($entry->id);
+
+    // A fresh reimport replaces both modules' entries without losing scope.
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
+
+    expect(IndexEntry::query()->where('module_id', $core->id)->count())->toBe(2);
+    expect(IndexEntry::query()->where('module_id', $arracourt->id)->count())->toBe(2);
+    expect(IndexEntry::query()->where('term', 'Arracourt')->firstOrFail()->module_id)->toBe($arracourt->id);
+
+    removeGameDir($dir);
+});
+
+test('a module that declares only an index is created and indexed without rules', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Index Only Game',
+            'slug' => 'index-only-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Setting Book', 'slug' => 'setting', 'index' => 'setting_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Rule', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+            'setting_idx.json' => [
+                ['term' => 'Setting Term', 'definition' => 'Only in the setting.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'index-only-game')->firstOrFail();
+    $setting = Module::query()->where('system_id', $system->id)->where('slug', 'setting')->firstOrFail();
+
+    expect(Rule::query()->where('module_id', $setting->id)->count())->toBe(0);
+    expect(IndexEntry::query()->where('module_id', $setting->id)->where('term', 'Setting Term')->exists())->toBeTrue();
+
+    removeGameDir($dir);
+});
+
+test('a declared module index that is missing warns and still imports its rules', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Missing Module Index Game',
+            'slug' => 'missing-module-index-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json', 'index' => 'missing_exp_idx.json'],
+            ],
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'E.1', 'title' => 'Expansion Rule', 'content' => null, 'children' => []]],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Index file not found for module "exp"');
+
+    $system = System::query()->where('slug', 'missing-module-index-game')->firstOrFail();
+    $exp = Module::query()->where('system_id', $system->id)->where('slug', 'exp')->firstOrFail();
+
+    expect(Rule::query()->where('module_id', $exp->id)->count())->toBe(1);
+    expect(IndexEntry::query()->where('module_id', $exp->id)->count())->toBe(0);
+
+    removeGameDir($dir);
+});
+
+test('a core module index and the system index coexist across a fresh reimport', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Core Module Index Game',
+            'slug' => 'core-module-index-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'core_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'core_idx.json' => [
+                ['term' => 'Module Index Term', 'definition' => 'From the Core module.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+            'idx.json' => [
+                ['term' => 'System Index Term', 'definition' => 'From the System index.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'core-module-index-game')->firstOrFail();
+    $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+
+    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->sort()->values()->all())
+        ->toBe(['Module Index Term', 'System Index Term']);
+
+    removeGameDir($dir);
+});
+
+test('a malformed module index fails a fresh reimport and preserves prior content', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Malformed Module Index Game',
+            'slug' => 'malformed-module-index-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'E.1', 'title' => 'Expansion Rule', 'content' => null, 'children' => []]],
+            'idx.json' => [],
+            'exp_idx.json' => [
+                ['term' => 'Expansion Term', 'definition' => 'Prior entry.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    $exp = Module::query()->where('slug', 'exp')->firstOrFail();
+    $priorEntry = IndexEntry::query()->where('module_id', $exp->id)->where('term', 'Expansion Term')->firstOrFail();
+
+    file_put_contents($dir.'/exp_idx.json', '{"term": "broken"');
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])
+        ->assertFailed()
+        ->expectsOutputToContain('Could not parse');
+
+    expect(IndexEntry::query()->where('module_id', $exp->id)->where('term', 'Expansion Term')->first()?->id)
+        ->toBe($priorEntry->id);
+    expect(Rule::query()->where('module_id', $exp->id)->where('number', 'E.1')->exists())->toBeTrue();
+
+    removeGameDir($dir);
+});
+
+test('a valid empty module index deliberately clears that module on a fresh reimport', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Empty Module Index Game',
+            'slug' => 'empty-module-index-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'E.1', 'title' => 'Expansion Rule', 'content' => null, 'children' => []]],
+            'idx.json' => [
+                ['term' => 'Core Term', 'definition' => 'Core entry.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+            'exp_idx.json' => [
+                ['term' => 'Expansion Term', 'definition' => 'Prior entry.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    file_put_contents($dir.'/exp_idx.json', '[]');
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'empty-module-index-game')->firstOrFail();
+    $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+    $exp = Module::query()->where('system_id', $system->id)->where('slug', 'exp')->firstOrFail();
+
+    expect(IndexEntry::query()->where('module_id', $exp->id)->count())->toBe(0);
+    expect(IndexEntry::query()->where('module_id', $core->id)->where('term', 'Core Term')->exists())->toBeTrue();
+
+    removeGameDir($dir);
+});
+
+test('a fresh reimport preserves the shared core index when one declared source is missing', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Missing Shared Core Index Game',
+            'slug' => 'missing-shared-core-index-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'core_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'core_idx.json' => [
+                ['term' => 'Module Index Term', 'definition' => 'From the Core module.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+            'idx.json' => [
+                ['term' => 'System Index Term', 'definition' => 'From the System index.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    unlink($dir.'/idx.json');
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Preserving existing core index');
+
+    $system = System::query()->where('slug', 'missing-shared-core-index-game')->firstOrFail();
+    $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+
+    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->sort()->values()->all())
+        ->toBe(['Module Index Term', 'System Index Term']);
+
+    removeGameDir($dir);
+});
+
+test('a malformed shared core index fails a fresh reimport and preserves prior content', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Malformed Shared Core Index Game',
+            'slug' => 'malformed-shared-core-index-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'core_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'core_idx.json' => [
+                ['term' => 'Module Index Term', 'definition' => 'From the Core module.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+            'idx.json' => [
+                ['term' => 'System Index Term', 'definition' => 'From the System index.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
+            ],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    file_put_contents($dir.'/idx.json', 'not valid json');
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])
+        ->assertFailed()
+        ->expectsOutputToContain('Could not parse');
+
+    $system = System::query()->where('slug', 'malformed-shared-core-index-game')->firstOrFail();
+    $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+
+    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->sort()->values()->all())
+        ->toBe(['Module Index Term', 'System Index Term']);
 
     removeGameDir($dir);
 });
@@ -1435,6 +1740,72 @@ test('missing tables file warns and continues without aborting', function () use
 
     expect(GameDatum::query()->where('type', 'table')->count())->toBe(0);
     expect(Rule::query()->count())->toBe(3);
+
+    removeGameDir($dir);
+});
+
+test('--create-version releases module-scoped index entries with intact Rule links', function (): void {
+    $user = User::factory()->create(['email' => 'module-index-releaser@example.com']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Module Index Release Game',
+            'slug' => 'module-index-release-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Arracourt', 'slug' => 'arracourt', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'core.json' => [['number' => 'A', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'exp.json' => [['number' => 'E.1', 'title' => 'Expansion Rule', 'content' => null, 'children' => []]],
+            'idx.json' => [
+                ['term' => 'Core Term', 'definition' => 'Core entry.', 'notes' => null, 'links' => ['A'], 'references' => [], 'children' => []],
+            ],
+            'exp_idx.json' => [
+                ['term' => 'Arracourt', 'definition' => 'A battle in Lorraine.', 'notes' => null, 'links' => ['E.1'], 'references' => [], 'children' => []],
+            ],
+        ]
+    );
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'module-index-releaser@example.com',
+        '--create-version' => '2.0',
+    ])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'module-index-release-game')->firstOrFail();
+    $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+    $arracourt = Module::query()->where('system_id', $system->id)->where('slug', 'arracourt')->firstOrFail();
+    $coreVersion = ModuleVersion::query()->where('module_id', $core->id)->firstOrFail();
+    $arracourtVersion = ModuleVersion::query()->where('module_id', $arracourt->id)->firstOrFail();
+
+    actingAs($user);
+
+    getJson(sprintf(
+        '/api/systems/%s/modules/%s/versions/%s/index',
+        $system->id,
+        $arracourt->id,
+        $arracourtVersion->id,
+    ))
+        ->assertSuccessful()
+        ->assertJsonCount(1)
+        ->assertJsonFragment([
+            'term' => 'Arracourt',
+            'module_id' => $arracourt->id,
+            'relations' => ['rule_refs' => ['E.1']],
+        ]);
+
+    getJson(sprintf(
+        '/api/systems/%s/modules/%s/versions/%s/index',
+        $system->id,
+        $core->id,
+        $coreVersion->id,
+    ))
+        ->assertSuccessful()
+        ->assertJsonCount(1)
+        ->assertJsonFragment(['term' => 'Core Term', 'module_id' => $core->id]);
 
     removeGameDir($dir);
 });

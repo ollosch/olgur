@@ -41,6 +41,17 @@ const children = computed((): IndexEntry[] =>
 )
 const hasChildren = computed(() => children.value.length > 0)
 
+/**
+ * Label the source Module when the same term appears in another Module in the
+ * active Index, so separate duplicate entries stay distinguishable.
+ */
+const moduleLabel = computed((): string | null => {
+  const matches = contentStore.indexEntriesByTerm.get(props.entry.term) ?? []
+  const moduleIds = new Set(matches.map((match) => match.module_id))
+  if (moduleIds.size < 2) return null
+  return contentStore.moduleById.get(props.entry.module_id)?.name ?? props.entry.module_id
+})
+
 function ruleRefs(entry: IndexEntry): string[] {
   // Keep broken references visible so the reader can see the entry is damaged;
   // they render in the disabled state.
@@ -84,6 +95,12 @@ function renderRuleRef(ref: string): string {
             })
           "
         ></span>
+        <span
+          v-if="moduleLabel"
+          class="ml-1 shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground"
+        >
+          {{ moduleLabel }}
+        </span>
         <button
           v-if="canEdit(entry.module_id) && contentStore.viewMode === 'draft'"
           type="button"

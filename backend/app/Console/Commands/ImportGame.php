@@ -82,6 +82,10 @@ final class ImportGame extends Command
         /** @var array<int, array<string, mixed>> $modules */
         $modules = is_array($manifest['modules'] ?? null) ? $manifest['modules'] : [];
 
+        $systemIndexRelPath = is_string($manifest['index'] ?? null) ? $manifest['index'] : '';
+        $systemIndexPath = $systemIndexRelPath !== '' ? $gameDir.'/'.$systemIndexRelPath : '';
+        $hasSystemIndex = $systemIndexRelPath !== '' && file_exists($systemIndexPath);
+
         // Count manifest cores from the raw definitions: a core whose rules
         // file is missing still counts towards the duplicate-core guard.
         $manifestCoreCount = 0;
@@ -110,6 +114,9 @@ final class ImportGame extends Command
                 $gameDir,
                 $fresh,
                 $synthesizeCore,
+                $systemIndexRelPath,
+                $systemIndexPath,
+                $hasSystemIndex,
             ): void {
                 // The first statement is a locking read. In REPEATABLE-READ a
                 // locking read sees the latest committed row, whereas an
@@ -161,6 +168,10 @@ final class ImportGame extends Command
                         ->update(['is_core' => false]);
                 }
 
+                /** @var array<string, true> $freshIndexCleared */
+                $freshIndexCleared = [];
+                $skipFreshCoreIndexReplacement = false;
+
                 foreach ($modules as $sortOrder => $moduleDef) {
                     // Determine module slug: module.slug → fallback to module.type
                     $moduleSlug = $this->moduleSlug($moduleDef);
@@ -181,7 +192,17 @@ final class ImportGame extends Command
                     $rulesPath = $gameDir.'/'.$rulesRelPath;
                     $hasRules = $rulesRelPath !== '' && file_exists($rulesPath);
 
-                    if (! $hasRules && ! $isCore) {
+                    $indexRelPath = is_string($moduleDef['index'] ?? null) ? $moduleDef['index'] : '';
+                    $indexPath = $gameDir.'/'.$indexRelPath;
+                    $hasIndex = $indexRelPath !== '' && file_exists($indexPath);
+
+                    if ($isCore && $fresh && $indexRelPath !== ''
+                        && (! $hasIndex || ($systemIndexRelPath !== '' && ! $hasSystemIndex))) {
+                        $skipFreshCoreIndexReplacement = true;
+                        $this->warn('Preserving existing core index entries because a declared core index source is unavailable.');
+                    }
+
+                    if (! $hasRules && ! $hasIndex && ! $isCore) {
                         $this->warn(sprintf('Rules file not found for module "%s", skipping.', $moduleSlug));
 
                         continue;
@@ -212,48 +233,69 @@ final class ImportGame extends Command
                         $coreModule = $module;
                     }
 
-                    if (! $hasRules) {
+                    if ($hasRules) {
+                        if ($fresh) {
+                            $this->warn(sprintf('Deleting existing rules for module "%s"...', $moduleSlug));
+                            Rule::query()->where('module_id', $module->id)->delete();
+                        }
+
+                        $this->info(sprintf('Importing rules for module "%s"...', $moduleSlug));
+                        $ruleCount = $this->importer->importRules($rulesData, $module->id, null, new ImportCounter());
+                        $this->info(sprintf('Imported %d rules.', $ruleCount));
+                    } elseif ($isCore) {
                         $this->warn(sprintf('Rules file not found for core module "%s", creating an empty core.', $moduleSlug));
-
-                        continue;
+                    } else {
+                        $this->info(sprintf('No rules file for module "%s", importing its index only.', $moduleSlug));
                     }
 
-                    if ($fresh) {
-                        $this->warn(sprintf('Deleting existing rules for module "%s"...', $moduleSlug));
-                        Rule::query()->where('module_id', $module->id)->delete();
-                    }
+                    if ($isCore && $skipFreshCoreIndexReplacement) {
+                        // A declared shared-core index source is unavailable, so
+                        // keep the existing core index untouched.
+                    } elseif ($indexRelPath !== '') {
+                        if (! $hasIndex) {
+                            $this->warn(sprintf('Index file not found for module "%s": %s, skipping.', $moduleSlug, $indexPath));
+                        } else {
+                            $moduleIndexData = $this->readIndexEntries(
+                                $indexPath,
+                                sprintf('module "%s" index', $moduleSlug),
+                            );
 
-                    $this->info(sprintf('Importing rules for module "%s"...', $moduleSlug));
-                    $ruleCount = $this->importer->importRules($rulesData, $module->id, null, new ImportCounter());
-                    $this->info(sprintf('Imported %d rules.', $ruleCount));
+                            if ($fresh) {
+                                $this->warn(sprintf('Deleting existing index entries for module "%s"...', $moduleSlug));
+                                IndexEntry::query()->where('module_id', $module->id)->delete();
+                                $freshIndexCleared[$module->id] = true;
+                            }
+
+                            $this->info(sprintf('Importing index for module "%s"...', $moduleSlug));
+                            $indexCount = $this->importer->importIndexEntries($moduleIndexData, $module->id, null);
+                            $this->info(sprintf('Imported %d index entries.', $indexCount));
+                        }
+                    }
                 }
 
                 // Every path through the module loop above guarantees a core exists.
                 assert($coreModule instanceof Module);
 
                 // Import system-level index into the core module
-                $indexRelPath = is_string($manifest['index'] ?? null) ? $manifest['index'] : '';
-
-                if ($indexRelPath === '') {
+                if ($systemIndexRelPath === '') {
                     $this->warn('No index path defined in index.json, skipping index import.');
+                } elseif (! $hasSystemIndex) {
+                    $this->warn(sprintf('Index file not found: %s, skipping.', $systemIndexPath));
+                } elseif ($skipFreshCoreIndexReplacement) {
+                    // The existing core index is preserved because another
+                    // declared core index source is unavailable.
                 } else {
-                    $indexPath = $gameDir.'/'.$indexRelPath;
+                    $indexData = $this->readIndexEntries($systemIndexPath, 'system index');
 
-                    if (! file_exists($indexPath)) {
-                        $this->warn(sprintf('Index file not found: %s, skipping.', $indexPath));
-                    } else {
-                        /** @var array<int, array<string, mixed>> $indexData */
-                        $indexData = $this->readJson($indexPath) ?? [];
-
-                        if ($fresh) {
-                            $this->warn('Deleting existing index entries for core module...');
-                            IndexEntry::query()->where('module_id', $coreModule->id)->delete();
-                        }
-
-                        $this->info('Importing system index...');
-                        $indexCount = $this->importer->importIndexEntries($indexData, $coreModule->id, null);
-                        $this->info(sprintf('Imported %d index entries.', $indexCount));
+                    if ($fresh && ! isset($freshIndexCleared[$coreModule->id])) {
+                        $this->warn('Deleting existing index entries for core module...');
+                        IndexEntry::query()->where('module_id', $coreModule->id)->delete();
+                        $freshIndexCleared[$coreModule->id] = true;
                     }
+
+                    $this->info('Importing system index...');
+                    $indexCount = $this->importer->importIndexEntries($indexData, $coreModule->id, null);
+                    $this->info(sprintf('Imported %d index entries.', $indexCount));
                 }
 
                 // Import vehicles, ordnance, and sop if present in manifest
@@ -402,6 +444,28 @@ final class ImportGame extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Read a declared Index file, failing the import when it cannot be decoded.
+     * A malformed file must not be treated as an intentional empty replacement.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function readIndexEntries(string $path, string $label): array
+    {
+        $data = $this->readJson($path);
+
+        if (! is_array($data) || ! array_is_list($data)) {
+            throw new DomainException(sprintf(
+                'Could not parse %s: %s. Existing content was not changed.',
+                $label,
+                $path,
+            ));
+        }
+
+        /** @var array<int, array<string, mixed>> $data */
+        return $data;
     }
 
     /**

@@ -5,6 +5,7 @@ import { useInteractionStore } from '@/stores/interaction'
 import { renderContent } from '@/lib/renderContent'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
+import type { IndexEntry } from '@/types/domain'
 
 const interaction = useInteractionStore()
 const { popupState: state } = storeToRefs(interaction)
@@ -34,6 +35,21 @@ function renderRuleRef(ref: string, moduleId: string): string {
     ruleLinkState: contentStore.ruleReferenceState,
     ruleContext: moduleId,
   })
+}
+
+function renderDefinition(entry: IndexEntry): string {
+  return renderContent(entry.definition, {
+    acronymPopups: appSettings.acronymPopups,
+    block: true,
+    ruleLinkState: contentStore.ruleReferenceState,
+    ruleContext: entry.module_id,
+  })
+}
+
+function moduleLabel(entry: IndexEntry, entries: IndexEntry[]): string | null {
+  const moduleIds = new Set(entries.map((candidate) => candidate.module_id))
+  if (moduleIds.size < 2) return null
+  return contentStore.moduleById.get(entry.module_id)?.name ?? entry.module_id
 }
 
 function onClick(e: MouseEvent) {
@@ -162,28 +178,46 @@ function onClick(e: MouseEvent) {
 
         <!-- Acronym popup -->
         <template v-else-if="state.content.type === 'acronym'">
-          <p class="font-semibold text-foreground mb-1">{{ state.content.entry.term }}</p>
-          <p v-if="state.content.entry.definition" class="text-foreground/70 leading-relaxed mb-2">
-            {{ state.content.entry.definition }}
-          </p>
-          <p
-            v-if="state.content.entry.relations?.rule_refs?.length"
-            class="text-foreground/60 mb-1"
-            :data-rule-context="state.content.entry.module_id"
+          <div
+            v-for="(entry, i) in state.content.entries"
+            :key="entry.id"
+            :class="i > 0 ? 'mt-3 pt-3 border-t border-border/40' : ''"
           >
-            <span class="font-medium text-foreground/80">See rules: </span>
-            <template v-for="(ref, i) in state.content.entry.relations.rule_refs" :key="ref">
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <span v-html="renderRuleRef(ref, state.content.entry.module_id)" /><span
-                v-if="i < (state.content.entry.relations.rule_refs?.length ?? 0) - 1"
-                >,
+            <div class="flex items-baseline gap-1.5 mb-1">
+              <p class="font-semibold text-foreground">{{ entry.term }}</p>
+              <span
+                v-if="moduleLabel(entry, state.content.entries)"
+                class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground"
+              >
+                {{ moduleLabel(entry, state.content.entries) }}
               </span>
-            </template>
-          </p>
-          <p v-if="state.content.entry.relations?.see_also?.length" class="text-foreground/60">
-            <span class="font-medium text-foreground/80">See also: </span>
-            {{ state.content.entry.relations.see_also.join(', ') }}
-          </p>
+            </div>
+            <!-- eslint-disable-next-line vue/no-v-html -->
+            <div
+              v-if="entry.definition"
+              class="text-foreground/70 leading-relaxed mb-2"
+              :data-rule-context="entry.module_id"
+              v-html="renderDefinition(entry)"
+            />
+            <p
+              v-if="entry.relations?.rule_refs?.length"
+              class="text-foreground/60 mb-1"
+              :data-rule-context="entry.module_id"
+            >
+              <span class="font-medium text-foreground/80">See rules: </span>
+              <template v-for="(ref, refIndex) in entry.relations.rule_refs" :key="ref">
+                <!-- eslint-disable-next-line vue/no-v-html -->
+                <span v-html="renderRuleRef(ref, entry.module_id)" /><span
+                  v-if="refIndex < (entry.relations.rule_refs?.length ?? 0) - 1"
+                  >,
+                </span>
+              </template>
+            </p>
+            <p v-if="entry.relations?.see_also?.length" class="text-foreground/60">
+              <span class="font-medium text-foreground/80">See also: </span>
+              {{ entry.relations.see_also.join(', ') }}
+            </p>
+          </div>
         </template>
         <!-- Annotation popup -->
         <template v-else-if="state.content.type === 'annotation'">

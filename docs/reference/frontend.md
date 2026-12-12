@@ -49,7 +49,7 @@ Important environment variables:
 ## Current Non-Obvious Truths
 
 - `authStore.user` is not persisted anywhere; reloads always re-bootstrap from `/me`.
-- The composed "active set" (`activeModules`) drives `allRules`, `allGameData`, rule/table/unit search, and rule popups; the singular module (`singularModule`) drives `allIndexEntries`, index/acronym search and popups, and `singularGameData`.
+- The active set (`activeModules`) scopes Rules, game data, search, and the Index to Core plus the selected Module. Index paths stay separate, and acronym popups show all matching active entries. `singularModule` selects the source for singular game-data surfaces such as the SOP.
 - Vehicles and ordnance are searchable game data, but they do not render in `GameDataView`; they open in the full-screen `ToolModal` (Unit Data / Ordnance vs Armor). Unit Data has a Details/Counter toggle; Counter is an alternate ASL-style counter preview and Details remains the canonical layout.
 - Selecting a table in the Table Browser hides the list/search panel and gives the table the full width. Top-bar table bookmarks open the same full-width view; the table header carries a Back-to-list control and a pin toggle.
 - Tools are derived from `game_data` type (see `frontend/src/lib/gameDataTools.ts`); there is no module tool registry. Bespoke system tools live in `SYSTEM_TOOL_COMPONENTS`; BCS ships the local-first Formation Manager there.

@@ -17,6 +17,7 @@ vi.mock('@/composables/useApi', () => ({
 
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
+import IndexTab from '@/components/systems/IndexTab.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
 import UnitDetailCard from '@/components/layout/UnitDetailCard.vue'
@@ -376,6 +377,178 @@ describe('rendered Rule link availability', () => {
     const broken = link(wrapper, 'data-rule-number="9.9"')
     expect(broken.exists()).toBe(true)
     expect(broken.attributes('data-rule-disabled')).toBe('true')
+  })
+
+  it('keeps Index Rule references in their source Module and disables broken ones', () => {
+    const entry: IndexEntry = {
+      id: 'idx-exp',
+      module_id: 'exp',
+      parent_id: null,
+      term: 'Arracourt',
+      definition: 'An expansion entry.',
+      notes: null,
+      relations: { rule_refs: ['E.1', '9.9'] },
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+
+    const wrapper = shallowMount(IndexEntryResult, { props: { entry } })
+
+    const local = link(wrapper, 'data-rule-number="E.1"')
+    expect(local.element.closest('[data-rule-context]')?.getAttribute('data-rule-context')).toBe(
+      'exp',
+    )
+    expect(local.attributes('data-rule-state')).toBe('inactive')
+
+    const broken = link(wrapper, 'data-rule-number="9.9"')
+    expect(broken.element.closest('[data-rule-context]')?.getAttribute('data-rule-context')).toBe(
+      'exp',
+    )
+    expect(broken.attributes('data-rule-disabled')).toBe('true')
+  })
+
+  it('shows separate Index entries with Module labels when terms match', async () => {
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const contentStore = useContentStore()
+    systemStore.modulesBySystem['sys1'] = [
+      { ...makeModule('core', true), name: 'Core Rules' },
+      { ...makeModule('exp', false), name: 'Arracourt' },
+    ]
+    membershipStore.setMembership('sys1', {
+      ...makeMembership(),
+      config: { selected_module_id: 'exp' },
+    })
+    contentStore.indexEntriesByModule['core'] = [
+      {
+        id: 'idx-core-fire',
+        module_id: 'core',
+        parent_id: null,
+        term: 'Fire',
+        definition: 'Core fire.',
+        notes: null,
+        relations: null,
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      },
+    ]
+    contentStore.indexEntriesByModule['exp'] = [
+      {
+        id: 'idx-exp-fire',
+        module_id: 'exp',
+        parent_id: null,
+        term: 'Fire',
+        definition: 'Arracourt fire.',
+        notes: null,
+        relations: null,
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      },
+    ]
+
+    const wrapper = mount(IndexTab)
+    const fireButton = wrapper.findAll('button').find((button) => button.text() === 'F')
+    expect(fireButton).toBeDefined()
+    await fireButton!.trigger('click')
+
+    const results = wrapper.findAllComponents(IndexEntryResult)
+    expect(results).toHaveLength(2)
+    expect(wrapper.text()).toContain('Core Rules')
+    expect(wrapper.text()).toContain('Arracourt')
+    expect(wrapper.text()).toContain('Core fire.')
+    expect(wrapper.text()).toContain('Arracourt fire.')
+  })
+
+  it('renders module-labelled acronym definitions with local clickable and disabled links', async () => {
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const contentStore = useContentStore()
+    const interactionStore = useInteractionStore()
+    systemStore.modulesBySystem['sys1'] = [
+      { ...makeModule('core', true), name: 'Core Rules' },
+      { ...makeModule('exp', false), name: 'Arracourt' },
+    ]
+    membershipStore.setMembership('sys1', {
+      ...makeMembership(),
+      config: { selected_module_id: 'exp' },
+    })
+    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', '1.1')]
+    contentStore.rulesByModule['exp'] = [makeRule('exp-1', 'exp', '1.1')]
+
+    interactionStore.popupState = {
+      visible: true,
+      content: {
+        type: 'acronym',
+        entries: [
+          {
+            id: 'idx-core-fire',
+            module_id: 'core',
+            parent_id: null,
+            term: 'Fire',
+            definition: 'Core fire. See {{L:1.1}} and {{L:9.9}}.',
+            notes: null,
+            relations: null,
+            created_at: '2024-01-01T00:00:00Z',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+          {
+            id: 'idx-exp-fire',
+            module_id: 'exp',
+            parent_id: null,
+            term: 'Fire',
+            definition: 'Arracourt fire. See {{L:1.1}} and {{L:9.9}}.',
+            notes: null,
+            relations: null,
+            created_at: '2024-01-01T00:00:00Z',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        ],
+      },
+      x: 0,
+      y: 0,
+      above: false,
+    }
+
+    const wrapper = mount(RulePopupOverlay, {
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Core fire.')
+    expect(wrapper.text()).toContain('Arracourt fire.')
+    expect(wrapper.text()).toContain('Core Rules')
+    expect(wrapper.text()).toContain('Arracourt')
+    expect(wrapper.text()).not.toContain('{{L:')
+
+    const localLinks = wrapper.findAll('a[data-rule-number="1.1"]')
+    expect(localLinks).toHaveLength(2)
+
+    const coreLink = localLinks.find(
+      (anchor) =>
+        anchor.element.closest('[data-rule-context]')?.getAttribute('data-rule-context') === 'core',
+    )!
+    const expLink = localLinks.find(
+      (anchor) =>
+        anchor.element.closest('[data-rule-context]')?.getAttribute('data-rule-context') === 'exp',
+    )!
+    expect(coreLink.attributes('data-rule-state')).toBe('active')
+    expect(expLink.attributes('data-rule-state')).toBe('active')
+
+    const brokenLinks = wrapper.findAll('a[data-rule-number="9.9"]')
+    expect(brokenLinks).toHaveLength(2)
+    for (const broken of brokenLinks) {
+      expect(broken.attributes('data-rule-disabled')).toBe('true')
+    }
+
+    const navigate = vi.spyOn(interactionStore, 'navigateToNumber')
+    await coreLink.trigger('click')
+    expect(navigate).toHaveBeenLastCalledWith('1.1', { moduleId: 'core' })
+    await expLink.trigger('click')
+    expect(navigate).toHaveBeenLastCalledWith('1.1', { moduleId: 'exp' })
+
+    navigate.mockClear()
+    await brokenLinks[0]!.trigger('click')
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('uses the source Module and availability state in table content', () => {

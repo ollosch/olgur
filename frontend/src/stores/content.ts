@@ -155,8 +155,8 @@ export const useContentStore = defineStore('content', () => {
   })
 
   /**
-   * The one module whose SOP and index are shown: the selected module if set,
-   * else the core module. Singular surfaces are never merged.
+   * The selected module for singular surfaces such as the SOP, or core when
+   * none is selected. The Index separately combines core and selected entries.
    */
   const singularModule = computed((): Module | undefined => {
     const selectedId = selectedModuleId.value
@@ -680,10 +680,17 @@ export const useContentStore = defineStore('content', () => {
     return singular ? (gameDataByModule.value[singular.id] ?? []) : []
   })
 
-  /** O(1) lookup by indexEntry.term — used by delegation hover */
-  const indexEntriesByTerm = computed((): Map<string, IndexEntry> => {
-    const m = new Map<string, IndexEntry>()
-    for (const e of allIndexEntries.value) m.set(e.term, e)
+  /** O(1) lookup by indexEntry.term — includes every entry in the active Index. */
+  const indexEntriesByTerm = computed((): Map<string, IndexEntry[]> => {
+    const m = new Map<string, IndexEntry[]>()
+    for (const e of allIndexEntries.value) {
+      const bucket = m.get(e.term)
+      if (bucket) {
+        bucket.push(e)
+      } else {
+        m.set(e.term, [e])
+      }
+    }
     return m
   })
 

@@ -233,6 +233,8 @@ Command: `backend/app/Console/Commands/ImportGame.php`
 - Can create or update the system and its modules.
 - Imports rules per module. In a global-number System it validates the resulting Rules under the System row lock before committing: `--fresh` replacements supersede old numbers, non-fresh imports append to them, and any duplicate rolls back the whole import.
 - Imports the system-level index into the core module.
+- A module definition may declare its own `index` file; it is imported into that module (also when the module has no rules file), and `--fresh` clears only the affected module's index entries.
+- Declared Index JSON that cannot be parsed fails the import transaction instead of becoming an empty replacement. When the Core module's `index` and the system-level `index` are both declared but one source is missing during `--fresh`, the existing Core Index entries are preserved.
 - Imports `vehicles`, `ordnance`, and `sop` into the core module when present. SOP source data must follow the standard SOP schema used by the frontend viewer.
 - Can optionally grant an existing user system-admin status and editor subscriptions to all modules.
 - `--create-version[=VALUE]` releases every module in the system after import by calling `PublishModuleVersion` (with `released_at`, `released_by` = the `--user`, and `version_string` = VALUE, or `"0.1"` when the option is passed without a value). It passes `expected_draft_revision = 0` and an empty `release_notes` array, so it only succeeds when the module has no pending draft changes. Requires a valid `--user`; warns and skips version creation otherwise.

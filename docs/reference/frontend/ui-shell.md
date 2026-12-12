@@ -121,7 +121,7 @@ Current behavior:
 - Uses document-level event delegation rather than per-link listeners.
 - Rendered links carry `data-rule-state`: `active`, `inactive` (readable but unselected module; still clickable and visually distinct), `unavailable` (broken), `error` (module content failed to load), or `ambiguous` (multiple Rules claim a global number). Unavailable, error, and ambiguous links ignore both clicks and hover popups.
 - Hovering an enabled rule-number link shows rule popup content (only on devices with hover support, per `matchMedia('(hover: hover)')`).
-- Hovering acronym terms shows acronym popup content when enabled.
+- Hovering acronym terms shows every matching entry in the active Index, including duplicate terms, when acronym popups are enabled. Definitions render through the safe content renderer with their source Module context; matching entries are labelled by Module when needed.
 - Popup state is shared singleton state.
 
 ### Global Search

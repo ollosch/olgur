@@ -27,7 +27,7 @@ import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useInteractionStore } from '@/stores/interaction'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
-import type { Rule, Module, System } from '@/types/domain'
+import type { Rule, Module, System, IndexEntry } from '@/types/domain'
 
 function makeSystem(id: string): System {
   return {
@@ -101,14 +101,14 @@ function mountDelegation(onSelect = vi.fn()) {
   mount(
     defineComponent({
       setup() {
-        useRuleDelegation(onSelect)
+        useRuleDelegation(onSelect, () => contentStore.indexEntriesByTerm)
         return () => h('div')
       },
     }),
     { attachTo: document.body, global: { plugins: [pinia] } },
   )
 
-  return { onSelect, interactionStore: useInteractionStore() }
+  return { onSelect, interactionStore: useInteractionStore(), contentStore }
 }
 
 describe('useRuleDelegation', () => {
@@ -213,5 +213,48 @@ describe('useRuleDelegation', () => {
       type: 'annotation',
       text: 'EXC: see {{L:C.1.1}}',
     })
+  })
+
+  it('shows every matching Index entry in an acronym popup', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore, contentStore } = mountDelegation()
+    const entries: IndexEntry[] = [
+      {
+        id: 'entry-1',
+        module_id: 'mod1',
+        parent_id: null,
+        term: 'FIRE',
+        definition: 'First definition.',
+        notes: null,
+        relations: null,
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      },
+      {
+        id: 'entry-2',
+        module_id: 'mod1',
+        parent_id: null,
+        term: 'FIRE',
+        definition: 'Second definition.',
+        notes: null,
+        relations: null,
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      },
+    ]
+    contentStore.indexEntriesByModule['mod1'] = entries
+
+    const el = document.createElement('span')
+    el.dataset['acronymTerm'] = 'FIRE'
+    document.body.append(el)
+
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    const content = interactionStore.popupState.content
+    expect(content?.type).toBe('acronym')
+    if (content?.type !== 'acronym') throw new Error('expected acronym popup')
+    expect(content.entries.map((entry) => entry.id)).toEqual(['entry-1', 'entry-2'])
   })
 })

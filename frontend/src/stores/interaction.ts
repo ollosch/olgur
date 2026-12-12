@@ -7,7 +7,7 @@ import { parseRuleRange } from '@/lib/ruleReferences'
 export type PopupContent =
   | { type: 'rule'; rule: Rule }
   | { type: 'range'; rules: Rule[] }
-  | { type: 'acronym'; entry: IndexEntry }
+  | { type: 'acronym'; entries: IndexEntry[] }
   | { type: 'annotation'; text: string }
 
 interface PopupState {
@@ -37,7 +37,7 @@ export const useInteractionStore = defineStore('interaction', () => {
   let navigateHandler: ((rule: Rule) => void) | null = null
   let navigateRangeHandler: ((fromRule: Rule, toRule: Rule) => void) | null = null
   let resolveRuleRef: RuleResolver | null = null
-  let indexEntriesMapRef: (() => Map<string, IndexEntry>) | null = null
+  let indexEntriesMapRef: (() => Map<string, IndexEntry[]>) | null = null
 
   function hide(): void {
     if (showTimer) {
@@ -64,7 +64,7 @@ export const useInteractionStore = defineStore('interaction', () => {
   function registerNavigate(
     fn: (rule: Rule) => void,
     resolveRule: RuleResolver,
-    indexEntriesMapGetter?: () => Map<string, IndexEntry>,
+    indexEntriesMapGetter?: () => Map<string, IndexEntry[]>,
     navigateRange?: (fromRule: Rule, toRule: Rule) => void,
   ): void {
     navigateHandler = fn
@@ -101,8 +101,8 @@ export const useInteractionStore = defineStore('interaction', () => {
     navigateRangeHandler?.(fromRule, toRule)
   }
 
-  function getIndexEntriesMap(): Map<string, IndexEntry> {
-    return indexEntriesMapRef?.() ?? new Map<string, IndexEntry>()
+  function getIndexEntriesMap(): Map<string, IndexEntry[]> {
+    return indexEntriesMapRef?.() ?? new Map<string, IndexEntry[]>()
   }
 
   return {

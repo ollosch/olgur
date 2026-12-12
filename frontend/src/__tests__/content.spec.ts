@@ -925,4 +925,63 @@ describe('useContentStore', () => {
       expect(contentStore.allIndexEntries.map((e) => e.id)).toEqual(['e-core'])
     })
   })
+
+  describe('indexEntriesByTerm', () => {
+    it('keeps every matching entry in the active Index instead of choosing one', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, [
+        { ...makeModule('core', true), sort_order: 0 },
+        { ...makeModule('m1', false), sort_order: 1 },
+      ])
+      contentStore.indexEntriesByModule['core'] = [
+        makeIndexEntry({ id: 'e-core-fire', module_id: 'core', term: 'Fire' }),
+      ]
+      contentStore.indexEntriesByModule['m1'] = [
+        makeIndexEntry({ id: 'e-m1-fire', module_id: 'm1', term: 'Fire' }),
+      ]
+
+      expect(contentStore.indexEntriesByTerm.get('Fire')?.map((e) => e.id)).toEqual(['e-core-fire'])
+
+      select(membershipStore, 'm1')
+      expect(contentStore.indexEntriesByTerm.get('Fire')?.map((e) => e.id)).toEqual([
+        'e-core-fire',
+        'e-m1-fire',
+      ])
+    })
+
+    it('does not add an inactive Module to the lookup when viewing its Rule', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, [
+        { ...makeModule('core', true), sort_order: 0 },
+        { ...makeModule('m1', false), sort_order: 1 },
+        { ...makeModule('m2', false), sort_order: 2 },
+      ])
+      select(membershipStore, 'm1')
+      contentStore.indexEntriesByModule['core'] = [
+        makeIndexEntry({ id: 'e-core-fire', module_id: 'core', term: 'Fire' }),
+      ]
+      contentStore.indexEntriesByModule['m1'] = [
+        makeIndexEntry({ id: 'e-m1-fire', module_id: 'm1', term: 'Fire' }),
+      ]
+      contentStore.indexEntriesByModule['m2'] = [
+        makeIndexEntry({ id: 'e-m2-fire', module_id: 'm2', term: 'Fire' }),
+        makeIndexEntry({ id: 'e-m2-other', module_id: 'm2', term: 'Other' }),
+      ]
+      contentStore.rulesByModule['m2'] = [
+        makeRule({ id: 'm2-rule', module_id: 'm2', number: 'X.1' }),
+      ]
+
+      expect(contentStore.indexEntriesByTerm.get('Fire')?.map((e) => e.id)).toEqual([
+        'e-core-fire',
+        'e-m1-fire',
+      ])
+      expect(contentStore.indexEntriesByTerm.has('Other')).toBe(false)
+    })
+  })
 })

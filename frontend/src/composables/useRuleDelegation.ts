@@ -25,7 +25,7 @@ import type { Rule, IndexEntry } from '@/types/domain'
  */
 export function useRuleDelegation(
   onSelect: (rule: Rule) => void,
-  getIndexEntriesMap?: () => Map<string, IndexEntry>,
+  getIndexEntriesMap?: () => Map<string, IndexEntry[]>,
 ) {
   const interactionStore = useInteractionStore()
   const { popupState: state } = storeToRefs(interactionStore)
@@ -158,12 +158,12 @@ export function useRuleDelegation(
       const term = trigger.dataset['acronymTerm'] ?? ''
       showTimer = setTimeout(() => {
         showTimer = null
-        const entry = getIndexEntriesMap?.().get(term)
-        if (entry) {
+        const entries = getIndexEntriesMap?.().get(term)
+        if (entries && entries.length > 0) {
           const { y, above } = popupY(rect)
           state.value = {
             visible: true,
-            content: { type: 'acronym', entry },
+            content: { type: 'acronym', entries },
             x: popupX(rect),
             y,
             above,

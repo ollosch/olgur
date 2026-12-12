@@ -33,11 +33,15 @@ vi.mock('@/stores/cacheStore', () => ({
 
 import SystemView from '@/views/SystemView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
+import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
+import IndexTab from '@/components/systems/IndexTab.vue'
+import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import { useContentStore } from '@/stores/content'
+import { useInteractionStore } from '@/stores/interaction'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
-import type { GameDatum, Membership, Module, Rule, System } from '@/types/domain'
+import type { GameDatum, IndexEntry, Membership, Module, Rule, System } from '@/types/domain'
 
 function makeSystem(id: string): System {
   return {
@@ -94,6 +98,26 @@ function makeRule(id: string, moduleId: string, number: string): Rule {
     title: `Rule ${number}`,
     content: '',
     sort_order: 0,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeIndexEntry(
+  id: string,
+  moduleId: string,
+  term: string,
+  parentId: string | null,
+  definition = '',
+): IndexEntry {
+  return {
+    id,
+    module_id: moduleId,
+    parent_id: parentId,
+    term,
+    definition,
+    notes: null,
+    relations: null,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -182,16 +206,90 @@ function mockSystemLoad(
   })
 }
 
-async function mountSystemView(pinia = createPinia(), path = '/systems/sys1') {
+function mockNestedIndexScopeSystemLoad(): void {
+  const core = { ...makeModule('core', true, 0), name: 'Core Rules' }
+  const selected = { ...makeModule('sel', false, 1), name: 'Selected Module' }
+  const inactive = { ...makeModule('inactive', false, 2), name: 'Inactive Module' }
+  const system = makeSystem('sys1')
+  system.config!.toc_depth = 0
+  const indexEntries: Record<string, IndexEntry[]> = {
+    core: [
+      makeIndexEntry('idx-core-combat', 'core', 'Combat', null),
+      makeIndexEntry('idx-core-fire', 'core', 'Fire', 'idx-core-combat', 'Core fire definition.'),
+    ],
+    sel: [
+      makeIndexEntry('idx-sel-combat', 'sel', 'Combat', null),
+      makeIndexEntry('idx-sel-fire', 'sel', 'Fire', 'idx-sel-combat', 'Selected fire definition.'),
+    ],
+    inactive: [
+      makeIndexEntry('idx-inactive-combat', 'inactive', 'Combat', null),
+      makeIndexEntry(
+        'idx-inactive-fire',
+        'inactive',
+        'Fire',
+        'idx-inactive-combat',
+        'Inactive fire definition.',
+      ),
+    ],
+  }
+
+  mockGet.mockImplementation((url: string) => {
+    if (url === '/systems/sys1') {
+      return Promise.resolve({ ok: true, data: { data: system } })
+    }
+    if (url === '/systems/sys1/modules') {
+      return Promise.resolve({ ok: true, data: { data: [core, selected, inactive] } })
+    }
+    if (url === '/systems/sys1/manifest') {
+      return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
+    }
+    if (url === '/systems/sys1/modules/core/rules') {
+      return Promise.resolve({ ok: true, data: { data: [makeRule('core-1', 'core', '1.1')] } })
+    }
+    if (url === '/systems/sys1/modules/sel/rules') {
+      return Promise.resolve({ ok: true, data: { data: [makeRule('sel-1', 'sel', 'S.1')] } })
+    }
+    if (url === '/systems/sys1/modules/inactive/rules') {
+      return Promise.resolve({
+        ok: true,
+        data: {
+          data: [
+            {
+              ...makeRule('inactive-1', 'inactive', 'X.1'),
+              title: 'Inactive Rule',
+              content: 'Use {{A:Fire}} now.',
+            },
+          ],
+        },
+      })
+    }
+    if (url.endsWith('/index-entries')) {
+      const moduleId = url.split('/')[4] ?? ''
+      return Promise.resolve({ ok: true, data: { data: indexEntries[moduleId] ?? [] } })
+    }
+    if (url.endsWith('/game-data')) {
+      return Promise.resolve({ ok: true, data: { data: emptyGameData } })
+    }
+    return Promise.resolve({ ok: true, data: { data: [] } })
+  })
+}
+
+async function mountSystemView(
+  pinia = createPinia(),
+  path = '/systems/sys1',
+  membership = makeMembership(),
+  attachToBody = false,
+) {
   setActivePinia(pinia)
   useOnline().online.value = true
-  useMembershipStore().setMembership('sys1', makeMembership())
+  useMembershipStore().setMembership('sys1', membership)
 
   const router = buildRouter()
   await router.push(path)
   await router.isReady()
 
   const wrapper = mount(defineComponent({ template: '<router-view />' }), {
+    attachTo: attachToBody ? document.body : undefined,
     global: {
       plugins: [pinia, router],
       stubs: {
@@ -237,6 +335,80 @@ describe('SystemView content loading', () => {
     expect(contentStore.rulesByModule['exp']?.map((r) => r.id)).toEqual(['exp-1'])
     expect(wrapper.find('[data-test="content-load-error"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Loading…')
+  })
+
+  it('opens a readable inactive Module rule and limits acronym hits to the selected Index scope', async () => {
+    mockNestedIndexScopeSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountSystemView(
+      pinia,
+      '/systems/sys1/rule/inactive-1',
+      {
+        ...makeMembership(),
+        config: { selected_module_id: 'sel' },
+      },
+      true,
+    )
+    const contentStore = useContentStore()
+
+    expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core', 'sel'])
+    expect(contentStore.readableModules.map((m) => m.id)).toEqual(['core', 'sel', 'inactive'])
+    expect(contentStore.rulesById.get('inactive-1')?.module_id).toBe('inactive')
+    expect(wrapper.text()).toContain('Inactive Rule')
+
+    const acronym = wrapper.find('[data-acronym-term="Fire"]')
+    expect(acronym.exists()).toBe(true)
+
+    vi.useFakeTimers()
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+
+    try {
+      acronym.element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      vi.advanceTimersByTime(150)
+      await nextTick()
+
+      const content = useInteractionStore().popupState.content
+      expect(content?.type).toBe('acronym')
+      if (content?.type !== 'acronym') throw new Error('expected acronym popup')
+      expect(content.entries.map((entry) => entry.id)).toEqual(['idx-core-fire', 'idx-sel-fire'])
+
+      const popup = mount(RulePopupOverlay, {
+        global: { plugins: [pinia], stubs: { Teleport: true } },
+      })
+      await nextTick()
+
+      expect(popup.text()).toContain('Core fire definition.')
+      expect(popup.text()).toContain('Selected fire definition.')
+      expect(popup.text()).not.toContain('Inactive fire definition.')
+      expect(popup.text()).toContain('Core Rules')
+      expect(popup.text()).toContain('Selected Module')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+
+    const index = mount(IndexTab, { global: { plugins: [pinia] } })
+    const cButton = index.findAll('button').find((button) => button.text() === 'C')
+    expect(cButton).toBeDefined()
+    await cButton!.trigger('click')
+
+    const roots = index.findAllComponents(IndexEntryResult)
+    expect(roots).toHaveLength(2)
+    expect(index.text()).toContain('Core Rules')
+    expect(index.text()).toContain('Selected Module')
+    expect(index.text()).not.toContain('Inactive Module')
+
+    for (const root of roots) {
+      await root.find('button').trigger('click')
+    }
+
+    expect(index.text()).toContain('Core fire definition.')
+    expect(index.text()).toContain('Selected fire definition.')
+    expect(index.text()).not.toContain('Inactive fire definition.')
+
+    index.unmount()
+    wrapper.unmount()
+    document.body.replaceChildren()
   })
 
   it('keeps an open Live editor and unsaved input through disconnect and reconnect', async () => {
