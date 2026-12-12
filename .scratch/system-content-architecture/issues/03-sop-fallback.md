@@ -4,11 +4,13 @@
 
 **Blocked by:** None.
 
-**Status:** needs-info
+**Status:** resolved
 
-**Planning:** Implementation is paused pending explicit user authorization.
+- [x] With no Module selected, the Core SOP opens when present.
+- [x] With a Module selected, its SOP takes precedence; when it has none, the Core SOP opens instead.
+- [x] When neither SOP exists, the player receives a clear empty state.
+- [x] Selection and fallback are verified through the shared SOP surface.
 
-- [ ] With no Module selected, the Core SOP opens when present.
-- [ ] With a Module selected, its SOP takes precedence; when it has none, the Core SOP opens instead.
-- [ ] When neither SOP exists, the player receives a clear empty state.
-- [ ] Selection and fallback are verified through the shared SOP surface.
+## Comments
+
+Failed source loads are reported in the SOP; previously loaded content remains visible with a warning.

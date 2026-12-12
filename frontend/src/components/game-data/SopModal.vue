@@ -10,7 +10,7 @@ import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { provideRuleRenderContext } from '@/composables/useRuleContentRenderer'
 import SopViewer from '@/components/game-data/SopViewer.vue'
-import type { GameDatum, SopContent } from '@/types/domain'
+import type { GameDatum, Module, SopContent } from '@/types/domain'
 
 const contentStore = useContentStore()
 const gameDataModalStore = useGameDataModalStore()
@@ -21,10 +21,110 @@ useModalShortcutGuard(() => gameDataModalStore.sopOpen)
 // modal being closed and reopened.
 const { activeSopId } = storeToRefs(useGameDataPanelStore())
 
-// SOP is a singular surface: only the selected (or core) module's SOPs.
-const sops = computed((): GameDatum[] =>
+// SOP is a singular surface: the selected module's SOPs take precedence. When
+// that module has none, fall back to the Core module's SOPs instead of leaving
+// the player with an empty viewer. SOPs are never merged across modules.
+const selectedSops = computed((): GameDatum[] =>
   contentStore.singularGameData.filter((d) => d.type === 'sop'),
 )
+
+const selectedGameDataFailed = computed((): boolean => {
+  const singular = contentStore.singularModule
+  return singular ? contentStore.hasGameDataLoadFailure(singular.id) : false
+})
+
+const selectedGameDataLoaded = computed((): boolean => {
+  const singular = contentStore.singularModule
+  return singular ? singular.id in contentStore.gameDataByModule : false
+})
+
+const coreSops = computed((): GameDatum[] => {
+  const core = contentStore.coreModule
+  return core ? (contentStore.gameDataByModule[core.id] ?? []).filter((d) => d.type === 'sop') : []
+})
+
+const coreGameDataFailed = computed((): boolean => {
+  const core = contentStore.coreModule
+  return core ? contentStore.hasGameDataLoadFailure(core.id) : false
+})
+
+const coreGameDataLoaded = computed((): boolean => {
+  const core = contentStore.coreModule
+  return core ? core.id in contentStore.gameDataByModule : false
+})
+
+const sops = computed((): GameDatum[] => {
+  if (selectedSops.value.length > 0) return selectedSops.value
+
+  // Only a never-loaded selected module makes its absence unknown. A retained
+  // loaded (even empty) result keeps the Core fallback available on refresh
+  // failure, with a warning that the selection may be stale.
+  const singular = contentStore.singularModule
+  if (singular && selectedGameDataFailed.value && !selectedGameDataLoaded.value) return []
+
+  const core = contentStore.coreModule
+  if (!core || core.id === singular?.id) return []
+
+  return coreSops.value
+})
+
+// The needed source could not be loaded: show a contextual failure instead of
+// claiming the Core fallback or the empty state.
+const sopLoadFailure = computed((): Module | null => {
+  // The selected module already supplies the SOP, so a Core problem is
+  // irrelevant and must not hide it.
+  if (selectedSops.value.length > 0) return null
+
+  const singular = contentStore.singularModule
+  if (singular && selectedGameDataFailed.value && !selectedGameDataLoaded.value) return singular
+
+  const core = contentStore.coreModule
+  if (
+    core &&
+    core.id !== singular?.id &&
+    coreSops.value.length === 0 &&
+    coreGameDataFailed.value &&
+    !coreGameDataLoaded.value
+  ) {
+    return core
+  }
+
+  return null
+})
+
+function refreshWarning(module: Module): string {
+  return `Could not refresh the Sequence of Play from ${module.name}. Showing the last loaded content.`
+}
+
+// Loaded SOP content and a displayed Core fallback are preserved through a
+// transient failure; warn which source may be stale instead of discarding it.
+const sopLoadWarning = computed((): string | null => {
+  if (sopLoadFailure.value) return null
+
+  const singular = contentStore.singularModule
+  const core = contentStore.coreModule
+
+  if (selectedSops.value.length > 0) {
+    return selectedGameDataFailed.value && singular ? refreshWarning(singular) : null
+  }
+
+  const coreIsDistinct = !!core && core.id !== singular?.id
+  if (coreIsDistinct && coreSops.value.length > 0) {
+    if (selectedGameDataFailed.value && selectedGameDataLoaded.value && singular) {
+      return `Could not refresh game data for ${singular.name}. Showing the last loaded Core SOP.`
+    }
+    return coreGameDataFailed.value ? refreshWarning(core) : null
+  }
+
+  if (selectedGameDataFailed.value && selectedGameDataLoaded.value && singular) {
+    return `Could not refresh game data for ${singular.name}. The last loaded content has no Sequence of Play.`
+  }
+  if (coreIsDistinct && coreGameDataFailed.value && coreGameDataLoaded.value && core) {
+    return `Could not refresh game data for ${core.name}. The last loaded content has no Sequence of Play.`
+  }
+
+  return null
+})
 
 const activeSop = computed((): string => {
   if (activeSopId.value && sops.value.some((s) => s.id === activeSopId.value)) {
@@ -66,9 +166,27 @@ function onOpenChange(open: boolean): void {
         </button>
       </div>
 
+      <div
+        v-if="sopLoadWarning"
+        role="status"
+        class="shrink-0 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground"
+      >
+        {{ sopLoadWarning }}
+      </div>
+
       <div class="flex-1 min-h-0 overflow-hidden flex flex-col">
         <div
-          v-if="sops.length === 0"
+          v-if="sopLoadFailure"
+          role="alert"
+          class="flex-1 flex flex-col items-center justify-center gap-1 px-4 text-center"
+        >
+          <p class="text-sm font-medium text-foreground">
+            Could not load the Sequence of Play from {{ sopLoadFailure.name }}.
+          </p>
+          <p class="text-xs text-muted-foreground">Check your connection and try again.</p>
+        </div>
+        <div
+          v-else-if="sops.length === 0"
           class="flex-1 flex items-center justify-center text-sm text-muted-foreground"
         >
           No sequence of play data available.

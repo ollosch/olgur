@@ -36,6 +36,7 @@ import SopViewer from '@/components/game-data/SopViewer.vue'
 import SopListBlock from '@/components/game-data/SopListBlock.vue'
 import type {
   GameDatum,
+  ManifestEntry,
   System,
   Module,
   Membership,
@@ -102,6 +103,29 @@ function makeSop(id: string, moduleId: string): GameDatum {
     content: {},
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeReleaseModules(): Module[] {
+  const permissions: Module['permissions'] = {
+    ...makeModule('mod1', true).permissions,
+    'content.view_live': false,
+    'content.view_released': true,
+  }
+  return [
+    { ...makeModule('mod1', true), permissions },
+    { ...makeModule('mod2', false), permissions },
+  ]
+}
+
+function makeManifestEntry(moduleId: string): ManifestEntry {
+  return {
+    module_id: moduleId,
+    version_id: 'v1',
+    version_string: '1.0',
+    released_at: null,
+    revision: 1,
+    content: { rules: '/rules', index: '/index', 'game-data': '/game-data' },
   }
 }
 
@@ -238,6 +262,43 @@ function mountSopModal() {
   })
 }
 
+function mountSopModalWithSelection(
+  selectedModuleId: string | null,
+  gameData: { mod1?: GameDatum[]; mod2?: GameDatum[] },
+  modules?: Module[],
+) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  seedSopProviders()
+  if (modules) useSystemStore().modulesBySystem['sys1'] = modules
+
+  useMembershipStore().setMembership(
+    'sys1',
+    makeMembership(selectedModuleId ? { selected_module_id: selectedModuleId } : {}),
+  )
+  const contentStore = useContentStore()
+  if (gameData.mod1 === undefined) delete contentStore.gameDataByModule['mod1']
+  else contentStore.gameDataByModule['mod1'] = gameData.mod1
+  if (gameData.mod2 === undefined) delete contentStore.gameDataByModule['mod2']
+  else contentStore.gameDataByModule['mod2'] = gameData.mod2
+
+  const wrapper = mount(SopModal, {
+    global: {
+      plugins: [pinia],
+      stubs: {
+        ...dialogStubs(),
+        SopViewer: true,
+        Tabs: passthrough('Tabs'),
+        TabsList: passthrough('TabsList'),
+        TabsTrigger: passthrough('TabsTrigger'),
+        TabsContent: passthrough('TabsContent'),
+      },
+    },
+  })
+
+  return { wrapper, contentStore }
+}
+
 function mountSop(
   content: SopContent,
   opts: { ignored?: string[]; bold?: string[]; expandedPhases?: string[]; preGame?: boolean } = {},
@@ -328,6 +389,280 @@ describe('SopModal — SOP rendering', () => {
 
     const link = wrapper.find('a[data-rule-number="E.1"]')
     expect(link.attributes('data-rule-state')).toBe('inactive')
+  })
+
+  it('falls back to the core SOP when the selected module provides none', () => {
+    const { wrapper } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [],
+    })
+
+    expect(wrapper.text()).toContain('SOP sop1')
+    expect(wrapper.text()).not.toContain('No sequence of play data available.')
+  })
+
+  it('reports a failed selected-module load instead of falling back to Core', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: undefined,
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod2')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Could not load the Sequence of Play from Module mod2.')
+    expect(wrapper.text()).not.toContain('SOP sop1')
+    expect(wrapper.text()).not.toContain('No sequence of play data available.')
+  })
+
+  it('reports a failed Core load when the selected module has no SOP', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: undefined,
+      mod2: [],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod1')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Could not load the Sequence of Play from Module mod1.')
+    expect(wrapper.text()).not.toContain('No sequence of play data available.')
+  })
+
+  it('keeps a loaded SOP and warns when refreshing it fails', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod2')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).toContain(
+      'Could not refresh the Sequence of Play from Module mod2. Showing the last loaded content.',
+    )
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+  })
+
+  it('retains the displayed Core SOP and warns when the selected refresh fails', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod2')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop1')
+    expect(wrapper.text()).toContain(
+      'Could not refresh game data for Module mod2. Showing the last loaded Core SOP.',
+    )
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+  })
+
+  it('ignores a game-data failure in an unrelated module', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+    useSystemStore().modulesBySystem['sys1']!.push(makeModule('mod3', false))
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod3')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+    expect(wrapper.text()).not.toContain('Could not refresh the Sequence of Play')
+  })
+
+  it('ignores a failure in an unrelated content kind', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchRules('sys1', 'mod2')
+    await contentStore.fetchIndexEntries('sys1', 'mod2')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+    expect(wrapper.text()).not.toContain('Could not refresh the Sequence of Play')
+  })
+
+  it('reports a failed manifest in Release mode instead of an empty SOP state', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection(
+      'mod2',
+      { mod1: [], mod2: undefined },
+      makeReleaseModules(),
+    )
+    contentStore.setViewMode('release')
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchManifest('sys1')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Could not load the Sequence of Play from Module mod2.')
+    expect(wrapper.text()).not.toContain('No sequence of play data available.')
+  })
+
+  it('retains the Core fallback and warns when the manifest refresh fails', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection(
+      'mod2',
+      { mod1: [makeSop('sop1', 'mod1')], mod2: [] },
+      makeReleaseModules(),
+    )
+    contentStore.setViewMode('release')
+    contentStore.manifestByModule['mod2'] = makeManifestEntry('mod2')
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchManifest('sys1')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop1')
+    expect(wrapper.text()).toContain(
+      'Could not refresh game data for Module mod2. Showing the last loaded Core SOP.',
+    )
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+    expect(wrapper.text()).not.toContain('No sequence of play data available.')
+  })
+
+  it('warns and preserves a loaded SOP when the Release manifest refresh fails', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection(
+      'mod2',
+      { mod1: [], mod2: [makeSop('sop2', 'mod2')] },
+      makeReleaseModules(),
+    )
+    contentStore.setViewMode('release')
+    contentStore.manifestByModule['mod2'] = makeManifestEntry('mod2')
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchManifest('sys1')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).toContain(
+      'Could not refresh the Sequence of Play from Module mod2. Showing the last loaded content.',
+    )
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+  })
+
+  it('keeps the selected SOP visible when an unneeded Core load fails', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod1')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+    expect(wrapper.text()).not.toContain('Could not refresh the Sequence of Play')
+  })
+
+  it('keeps the selected stale warning when an unneeded Core load fails', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod1')
+    await contentStore.fetchGameData('sys1', 'mod2')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).toContain(
+      'Could not refresh the Sequence of Play from Module mod2. Showing the last loaded content.',
+    )
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+  })
+
+  it('retains the Core fallback and warns when both refreshes fail', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchGameData('sys1', 'mod2')
+    await contentStore.fetchGameData('sys1', 'mod1')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop1')
+    expect(wrapper.text()).toContain(
+      'Could not refresh game data for Module mod2. Showing the last loaded Core SOP.',
+    )
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+  })
+
+  it('does not let a failed manifest block loaded Live SOP content', async () => {
+    const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+    mockGet.mockRejectedValue({ type: 'network' })
+
+    await contentStore.fetchManifest('sys1')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
+    expect(wrapper.text()).not.toContain('Could not refresh the Sequence of Play')
+  })
+
+  it('opens the core SOP when no module is selected', () => {
+    const { wrapper } = mountSopModalWithSelection(null, {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+
+    expect(wrapper.text()).toContain('SOP sop1')
+    expect(wrapper.text()).not.toContain('SOP sop2')
+  })
+
+  it('prefers the selected module SOP over the core SOP', () => {
+    const { wrapper } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+
+    expect(wrapper.text()).toContain('SOP sop2')
+    expect(wrapper.text()).not.toContain('SOP sop1')
+  })
+
+  it('updates the displayed SOP when the module selection changes', async () => {
+    const { wrapper } = mountSopModalWithSelection('mod2', {
+      mod1: [makeSop('sop1', 'mod1')],
+      mod2: [makeSop('sop2', 'mod2')],
+    })
+    useGameDataPanelStore().activeSopId = 'sop2'
+    await wrapper.vm.$nextTick()
+
+    const tabs = wrapper.findComponent({ name: 'Tabs' })
+    expect(tabs.attributes('model-value')).toBe('sop2')
+    expect(wrapper.text()).toContain('SOP sop2')
+
+    useMembershipStore().setMembership('sys1', makeMembership())
+    await wrapper.vm.$nextTick()
+
+    expect(tabs.attributes('model-value')).toBe('sop1')
+    expect(wrapper.text()).toContain('SOP sop1')
+    expect(wrapper.text()).not.toContain('SOP sop2')
+  })
+
+  it('shows the empty state when neither the selected module nor core provides an SOP', () => {
+    const { wrapper } = mountSopModalWithSelection('mod2', { mod1: [], mod2: [] })
+
+    expect(wrapper.text()).toContain('No sequence of play data available.')
   })
 
   it('shows the empty state when no module provides an SOP', () => {

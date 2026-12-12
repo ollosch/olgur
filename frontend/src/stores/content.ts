@@ -264,6 +264,18 @@ export const useContentStore = defineStore('content', () => {
     return manifestLoadFailed.value || contentLoadFailures.value[moduleId]?.rules === true
   }
 
+  /**
+   * Whether this Module's game data could not be loaded, so an empty list must
+   * not be read as confirmed absence. Already-loaded game data is preserved;
+   * this only reports the failure. In Release mode a failed manifest leaves the
+   * released game data unverified even when an older manifest entry is retained.
+   */
+  function hasGameDataLoadFailure(moduleId: string): boolean {
+    if (contentLoadFailures.value[moduleId]?.['game-data']) return true
+    if (!canReadInCurrentMode(moduleId)) return false
+    return !usesLiveContent(moduleId) && manifestLoadFailed.value
+  }
+
   const hasContentLoadFailures = computed(
     (): boolean => manifestLoadFailed.value || Object.keys(contentLoadFailures.value).length > 0,
   )
@@ -1318,6 +1330,7 @@ export const useContentStore = defineStore('content', () => {
     isUnavailable,
     canReadInCurrentMode,
     hasContentLoadFailures,
+    hasGameDataLoadFailure,
     isRuleAvailable,
     isGameDatumAvailable,
     isBookmarkTargetAvailable,
