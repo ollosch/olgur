@@ -1,17 +1,19 @@
-# 11: Assign keyboard quick slots to bookmarks
+# 11: Add Bookmark slots and default shortcuts
 
-**What to build:** Players assign keyboard shortcuts to existing table and Tool bookmarks as quick slots, then open bookmarked resources immediately. Rule bookmarks remain separate in their bookmark panel and cannot be assigned shortcuts.
+**What to build:** Players bookmark Tools and tables in numbered slots and open the effective resource from the System browser or keyboard. Rule bookmarks remain separate and unlimited.
 
 **Blocked by:** 06: Register and override Tools.
 
-**Status:** ready-for-agent
+**Status:** needs-info
 
-- [ ] Players can assign and remove keyboard quick slots for existing table and Tool bookmarks; Rule bookmarks remain in their separate bookmark panel and cannot be assigned a slot.
-- [ ] There are ten quick slots. Their eventual presentation is in the top button bar beside Olgur core Tool buttons, collapsing into a dropdown when space is scarce; coordinate that presentation with the separate frontend redesign.
-- [ ] Activating a slot opens the same effective resource as its bookmark, respecting the current Module selection and overrides.
-- [ ] Slot assignments are stored on the player's Subscription: ZBS uses the selected Module's Subscription; BCS and ASL use the Core module's Subscription even when other Modules are selected. With no Module selected, use the Core module's Subscription.
-- [ ] A Core-subscription slot can refer to a bookmarked Tool or table supplied by a non-Core Module. When its target is unavailable under the current selection, the slot remains assigned and is shown as unavailable; it becomes usable again when the target is available.
-- [ ] Slot assignments persist and behave predictably when their bookmark is removed.
-- [ ] Pressing an unmodified number key immediately opens its assigned bookmark: 1–9 open slots 1–9 and 0 opens slot 10. Activation follows the existing `f` shortcut's global scope and guards, including suppression while typing in an input.
-- [ ] Reassigning a slot replaces its previous bookmark assignment.
-- [ ] Tests verify the number-key mappings, typing and shortcut guards, reassignment, unavailable targets, and exclusion of Rule bookmarks.
+**Planning:** Implementation is paused pending explicit user authorization. Save-game/unsaved-state flow and real legacy-bookmark handling remain open.
+
+- [ ] Tool/table bookmarks occupy ten preliminary slots numbered `0`–`9`, scoped per user and System rather than per Subscription. Each slot is itself a bookmark of a System resource slug.
+- [ ] Each slot has a button in the System browser's button bar. An unavailable resource leaves its slot assigned and visibly disabled until the user removes or reassigns it; it becomes usable when available again.
+- [ ] Activating a slot resolves the current effective resource by slug, including selected-Module overrides of Core. Reassigning a slot replaces its previous assignment.
+- [ ] Rule bookmarks remain separate and unlimited and cannot be assigned a slot. Tools may provide their own bookmarks independently of these slots.
+- [ ] Default shortcuts are `f` for search, `t` for the table browser, `o` for the Tool browser, and unmodified `0`–`9` for the correspondingly numbered slots. `i`, `b`, and `h` are not default shortcuts; their surfaces remain accessible.
+- [ ] Number shortcuts work while another Tool or table is open, except while typing, when a control or Tool claims the key, or when an unsaved-changes safeguard intervenes. An unavailable slot does not open a resource.
+- [ ] Tests cover persistence, direct number-to-slot mapping, buttons, reassignment, overrides, unavailable targets, input and claimed-key guards, and separation from Rule bookmarks.
+
+**Open:** Confirm handling of existing real bookmarks and the detailed unsaved-changes flow; do not silently discard existing user data. Earlier direction proposed an overflow dropdown when space is scarce; coordinate responsive styling with the separate frontend redesign without deferring the agreed button-bar functionality.

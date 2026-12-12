@@ -1,14 +1,18 @@
-# 09: Save private online BCS Scenarios
+# 09: Revisit private online Save games
 
-**What to build:** Players manage private online BCS Scenarios for their selected Module while keeping online saves and JSON files independent.
+**What to build:** Deferred discussion of private online Save games. This is not approved for implementation.
 
-**Blocked by:** 08: Make BCS Scenario files Module-aware.
+**Blocked by:** 08: Revisit Module-aware Save game files.
 
-**Status:** ready-for-agent
+**Status:** needs-info
 
-- [ ] A player can save and reopen the complete current Formation Manager state online, and can list only their own Scenarios for the selected Module.
-- [ ] Scenario names are unique per user and Module; saving an opened online Scenario updates it, while Save as creates another.
-- [ ] A name conflict offers overwrite or Save as, never merge; a rejected or cancelled action preserves current work.
-- [ ] JSON import opens an independent working copy rather than silently updating an online save, and export does not synchronize copies.
-- [ ] Authorization, per-user and per-Module naming, conflict flows, full-state persistence, and copy independence are verified at meaningful API and UI boundaries.
-- [ ] ASL Scenarios and migration of legacy test data are out of scope.
+**Known direction:** A Save game may contain additional Tool configuration but never System configuration. The user has deferred persistence and save-flow design; a separate per-user, per-Module table was discussed but not specified.
+
+## Earlier proposals to revisit
+
+These are retained as discussion history, not approved acceptance criteria:
+
+- Online Save games are private, scoped to the selected Module, and contain the complete current play state.
+- Names are unique per user and Module; Save updates an opened online save and Save as creates another.
+- A name conflict offers overwrite or Save as, never merge; cancelled or rejected actions preserve current work.
+- JSON files and online saves are independent copies. ASL Save games and migration of legacy test data were previously out of scope.

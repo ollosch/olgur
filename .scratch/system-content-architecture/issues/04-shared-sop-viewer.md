@@ -2,9 +2,11 @@
 
 **What to build:** Players use one fully featured Olgur core SOP viewer for ASOP and other Systems, with filtering supplied by content rather than ASL-specific code in the viewer.
 
-**Blocked by:** None (can start immediately).
+**Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** needs-info
+
+**Planning:** Implementation is paused pending explicit user authorization; the ASOP representation remains to be chosen from the real source material.
 
 - [ ] The shared viewer displays nested SOP content, bolding and popup lists, both with topic filtering and for content without topics.
 - [ ] ASOP topic filtering preserves ordered sentence fragments, nested tagged parts, and combined-topic behavior, matching representative legacy-JS cases.

@@ -14,6 +14,9 @@ _Avoid_: Core (ambiguous with **Core module**)
 A ruleset container, for example ASL or BCS.
 _Avoid_: Game, ruleset
 
+**System configuration**:
+Shared settings that govern a **System** itself. They are never part of a **Scenario** or **Save game**.
+
 **Module**:
 A content container inside a **System**. Exactly one module is the **Core module**; other modules can hold expansions or content for individual games.
 _Avoid_: Package, section
@@ -26,7 +29,7 @@ _Avoid_: Main module, base module
 A **Module** included in a player's current browsing and search scope. The **Core module** is always active; a readable **Module** can be inactive.
 
 **Membership**:
-A user's link to a **System**. Carries system-level **System admin** and **Proofreader** roles.
+A user's link to a **System**. Carries the system-level **System admin** role.
 _Avoid_: Access, account
 
 **Subscription**:
@@ -38,7 +41,7 @@ A **Membership** that may manage the **System**, its members, modules, and conte
 _Avoid_: Owner
 
 **Proofreader**:
-A **Membership** that may mark content as proofread when they can view it.
+A **System admin** or a **Module**'s **Editor** who reviews content; proofreading is not a separate role.
 _Avoid_: Reviewer
 
 **Editor**:
@@ -82,7 +85,7 @@ A capability for working with a **System** or its **Modules**, such as the Forma
 _Avoid_: Widget, plugin
 
 **Module override**:
-A **Module**'s intentional replacement for a corresponding **System resource** from its **System** or **Core module** while that **Module** is active.
+A **Module**'s replacement for a corresponding **System resource** from its **System** or **Core module** while that **Module** is active; both use the same slug.
 
 **Rule bookmark**:
 A player's saved reference to a **Rule**. It does not occupy a **Bookmark slot**.
@@ -91,8 +94,12 @@ A player's saved reference to a **Rule**. It does not occupy a **Bookmark slot**
 A player's numbered bookmark to a **System resource**, scoped to a **System** rather than a **Module**.
 
 **Scenario**:
-A self-contained saved game for a **Module**, containing the full game state needed to resume play.
-_Also called_: Save game
+A **Module**-provided starting game state that a player can load.
+_Avoid_: Save game
+
+**Save game**:
+A player's saved game state for a **Module**, which may originate from a **Scenario** and include additional **Tool** settings.
+_Avoid_: Scenario
 
 ### Publishing and delivery
 

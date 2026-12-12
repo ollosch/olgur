@@ -2,9 +2,11 @@
 
 **What to build:** Players always reach the appropriate Sequence of Play (SOP) for their current Module selection.
 
-**Blocked by:** None (can start immediately).
+**Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** needs-info
+
+**Planning:** Implementation is paused pending explicit user authorization.
 
 - [ ] With no Module selected, the Core SOP opens when present.
 - [ ] With a Module selected, its SOP takes precedence; when it has none, the Core SOP opens instead.

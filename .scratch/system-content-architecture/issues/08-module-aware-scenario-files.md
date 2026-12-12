@@ -1,14 +1,18 @@
-# 08: Make BCS Scenario files Module-aware
+# 08: Revisit Module-aware Save game files
 
-**What to build:** Players export and import independent BCS Scenario files containing the full current Formation Manager play state for the correct System and Module.
+**What to build:** Deferred discussion of Module-aware Save game files. This is not approved for implementation.
 
 **Blocked by:** 07: Supply Formation Manager from Module content.
 
-**Status:** ready-for-agent
+**Status:** needs-info
 
-- [ ] A JSON export identifies the System and Module and captures the complete current Formation Manager play state needed to resume the Scenario.
-- [ ] Importing a matching file opens a working copy without automatically saving online; modifying or exporting it does not silently alter another copy.
-- [ ] Importing a file for a different Module leaves current work untouched, tells the player which Module to select, and does not change selection automatically.
-- [ ] Existing Scenario state remains unchanged when its Module's formation data is reimported; JSON saves work offline when the necessary Module content is available.
-- [ ] Closing the Tool or switching Modules handles unsaved Scenario changes before discarding or resetting state.
-- [ ] Tests cover complete-state round trips, mismatched Modules, reimports, independent copies, and offline use. Legacy Scenario compatibility and ASL Scenarios are out of scope.
+**Known direction:** A Module-provided Scenario and a player's Save game use the same JSON format, except a Save game may add other Tool configuration. The format can hold state for several Tools, each keyed by resource slug; neither contains System configuration. The user has deferred the save-game design and implementation, including the meaning of the envisioned personal "save folder."
+
+## Earlier proposals to revisit
+
+These are retained as discussion history, not approved acceptance criteria:
+
+- Files identify their System and Module and contain the complete Formation Manager play state.
+- Import creates an independent working copy; a wrong-Module file leaves current work and selection untouched and explains which Module is needed.
+- Reimporting Module data does not alter an existing Save game; JSON saves can work offline when required content is available.
+- Closing or switching Modules handles unsaved changes; legacy test-data compatibility and ASL Save games were previously out of scope.

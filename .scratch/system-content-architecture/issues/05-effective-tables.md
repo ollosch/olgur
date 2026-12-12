@@ -2,14 +2,17 @@
 
 **What to build:** Players discover and open Core and Module tables using the renderer supplied for the effective table, including through bookmarks.
 
-**Blocked by:** None (can start immediately).
+**Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** needs-info
 
-- [ ] With no Module selected, Core tables remain available and Module-specific tables are not shown; with a selection, the selected Module's tables are available alongside Core tables.
-- [ ] A selected Module's intentional table override replaces the corresponding Core table wherever it is discovered or opened, including via a bookmark; unrelated tables remain available.
-- [ ] Table identity is stable across content reimport and separate from the renderer identity; a replacement may supply its own content and renderer.
-- [ ] Built-in renderers and shipped dedicated tables can be registered and used by Module declarations without rebuilding the frontend for each new Module. Generic tables obtain their content from the API; a dedicated hardcoded table renders its built-in content without calling the API for table data.
-- [ ] System tables and Tools use one shared System registry; Modules, including Core, declare the resources they provide. Tool and table are semantic distinctions rather than separate registries.
-- [ ] An unavailable renderer produces an informative message and renders no table; no migration of test-data bookmarks is required.
-- [ ] Real navigation, selection, bookmark resolution, and representative rendering are verified.
+**Planning:** Implementation is paused pending explicit user authorization. The registry and delivery interfaces remain open.
+
+- [ ] With no Module selected, only Core tables are available; with a selection, Core and the selected Module supply the available tables. A separate table browser exposes the effective results.
+- [ ] A selected Module's same-slug table replaces the corresponding Core table wherever it is discovered or opened, including through a Bookmark slot; unrelated tables remain available. No separate override marker is specified.
+- [ ] The System-scoped resource slug is stable across reimport and independent of the renderer. The effective resource supplies its renderer and may use different content and rendering from Core.
+- [ ] Tools and tables share one System registry even though they have separate player-facing browsers. Modules, including Core, declare the resources they provide.
+- [ ] Generic table slugs and content come from database JSON; dedicated table registrations have hardcoded slugs. Shipped renderers can be reused by new Modules without a frontend rebuild, including a dedicated table with built-in content that needs no API table-data request.
+- [ ] An unavailable renderer produces an informative message and renders no table. Representative navigation, overrides, and rendering are verified.
+
+**Open:** Confirm how real existing bookmarks are preserved; migration of legacy test data was not required by the earlier plan.
