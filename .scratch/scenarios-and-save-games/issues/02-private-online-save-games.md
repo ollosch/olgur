@@ -1,10 +1,12 @@
-# 09: Revisit private online Save games
+# 02: Revisit private online Save games
 
 **What to build:** Deferred discussion of private online Save games. This is not approved for implementation.
 
-**Blocked by:** 08: Revisit Module-aware Save game files.
+**Blocked by:** 01: Revisit Module-aware Save game files.
 
 **Status:** needs-info
+
+**Origin:** System content architecture issue 09; postponed with Scenarios and Save games.
 
 **Known direction:** A Save game may contain additional Tool configuration but never System configuration. The user has deferred persistence and save-flow design; a separate per-user, per-Module table was discussed but not specified.
 

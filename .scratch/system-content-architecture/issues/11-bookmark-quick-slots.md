@@ -6,7 +6,7 @@
 
 **Status:** needs-info
 
-**Planning:** Implementation is paused pending explicit user authorization. Save-game/unsaved-state flow and real legacy-bookmark handling remain open.
+**Planning:** Implementation is paused pending explicit user authorization. Real legacy-bookmark handling remains open. The detailed Save game/unsaved-state flow is part of the [postponed Scenarios and Save games topic](../../scenarios-and-save-games/spec.md).
 
 - [ ] Tool/table bookmarks occupy ten preliminary slots numbered `0`–`9`, scoped per user and System rather than per Subscription. Each slot is itself a bookmark of a System resource slug.
 - [ ] Each slot has a button in the System browser's button bar. An unavailable resource leaves its slot assigned and visibly disabled until the user removes or reassigns it; it becomes usable when available again.
@@ -16,4 +16,4 @@
 - [ ] Number shortcuts work while another Tool or table is open, except while typing, when a control or Tool claims the key, or when an unsaved-changes safeguard intervenes. An unavailable slot does not open a resource.
 - [ ] Tests cover persistence, direct number-to-slot mapping, buttons, reassignment, overrides, unavailable targets, input and claimed-key guards, and separation from Rule bookmarks.
 
-**Open:** Confirm handling of existing real bookmarks and the detailed unsaved-changes flow; do not silently discard existing user data. Earlier direction proposed an overflow dropdown when space is scarce; coordinate responsive styling with the separate frontend redesign without deferring the agreed button-bar functionality.
+**Open:** Confirm handling of existing real bookmarks; do not silently discard existing user data. Earlier direction proposed an overflow dropdown when space is scarce; coordinate responsive styling with the separate frontend redesign without deferring the agreed button-bar functionality.

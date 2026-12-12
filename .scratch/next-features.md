@@ -8,7 +8,7 @@
 
 ## To be discussed later
 
-- **Save games:** Revisit player-owned Save game storage, file handling, and related workflows after the Module-provided Scenario direction is settled. See the deferred system-content tickets 08–10.
+- **Scenarios and Save games:** Revisit Module-provided starting Scenarios and, once their direction is settled, player-owned Save game storage, file handling, and related workflows. The postponed issues are in the [separate topic](scenarios-and-save-games/spec.md).
 - **Multiple active Modules:** Revisit Core plus several optional Modules when a concrete use case needs them; Core plus at most one is the current direction.
 - **Permission system:** Explore a fuller permission model beyond the current System admin and Module editor roles.
 - **ASL tables:** Consider integrating selected tables from the PDFs in `backend/data/asl/PDFs/`; the user has not yet selected which ones.

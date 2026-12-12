@@ -1,10 +1,12 @@
-# 10: Revisit offline continuation of online Save games
+# 03: Revisit offline continuation of online Save games
 
 **What to build:** Deferred discussion of continuing an online Save game offline. This is not approved for implementation.
 
-**Blocked by:** 09: Revisit private online Save games.
+**Blocked by:** 02: Revisit private online Save games.
 
 **Status:** needs-info
+
+**Origin:** System content architecture issue 10; postponed with Scenarios and Save games.
 
 **Planning:** The user has deferred Save game design and implementation.
 

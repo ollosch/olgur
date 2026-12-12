@@ -12,7 +12,7 @@ Olgur mixes shared application behavior with ASL- and BCS-specific tools, data, 
 
 ## Solution
 
-Keep shared **Olgur core** and ship System-specific implementations with the application. Modules supply their own content and may intentionally override a corresponding table or Tool. Use BCS Formation Manager, Module-supplied formation data, and authored starting Scenarios as concrete design cases, then validate the approach against ASL and ZBS.
+Keep shared **Olgur core** and ship System-specific implementations with the application. Modules supply their own content and may intentionally override a corresponding table or Tool. Use BCS Formation Manager and Module-supplied formation data as concrete design cases, then validate the approach against ASL and ZBS. Authored Scenarios and Save games are a separate postponed topic.
 
 ## User Stories
 
@@ -23,8 +23,8 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 5. As a player, I want the selected Module's SOP when present and otherwise the Core SOP.
 6. As a player, I want separate table and Tool browsers, with Module overrides replacing corresponding Core resources.
 7. As a player, I want a small set of numbered table/Tool bookmark slots that follow the effective resource, and separate unlimited Rule bookmarks.
-8. As a BCS player, I want the shared Formation Manager to use formation data and authored starting Scenarios supplied by my selected Module.
-9. As a content maintainer, I want to import and reimport Module-specific data and Scenarios without a frontend rebuild for another Module using an existing Tool.
+8. As a BCS player, I want the shared Formation Manager to use formation data supplied by my selected Module.
+9. As a content maintainer, I want to import and reimport Module-specific data without a frontend rebuild for another Module using an existing Tool.
 10. As a System developer, I want built-in or specialized table and Tool renderers to ship with Olgur without a third-party plugin system.
 11. As an Editor or System admin, I want to read and proofread Live content for Modules I can manage; ordinary Subscribers should read Released content only.
 12. As a player, I want one fully featured SOP viewer, including topic filtering when the content provides it.
@@ -51,12 +51,14 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 - Defaults are `f` for search, `t` for the table browser, `o` for the Tool browser, and `0`–`9` for the corresponding slots. The old tree, index, bookmarks, and history shortcuts are not defaults. Slot shortcuts work even while another Tool or table is open, except while typing, when a control or Tool claims the key, or when an unsaved-changes safeguard must intervene.
 - The selected Module's SOP takes precedence over Core; when neither exists, show a clear empty state. SOP is a built-in surface and need not register as a Tool.
 
-### Module content and Scenarios
+### Module content
 
-- BCS Core declares the shared Formation Manager. The selected game Module supplies formation information and authored starting Scenarios; without a game Module the Tool asks the player to select one. Arracourt has five Scenarios, describing the formations, units, and other starting state for each. Whether formation definitions are separate content or embedded in Scenario data remains open.
-- System-specific data, including formations and Scenarios, is imported, released, and delivered as Module content without a new hard-coded backend type for every data shape. Adding another Module that uses the shipped Tool must not require a frontend rebuild. Its exact format, validation, import, and release contract remain open; do not invent production Scenario data.
-- A Module-provided **Scenario** is a starting game; a **Save game** is a player's copy. They use the same JSON format, although a Save game may contain additional Tool configuration. The format can contain state for several Tools, each keyed by its resource slug. Neither contains **System configuration**. The user has deferred the save-game design and implementation, including what the envisioned personal "save folder" means for storage and workflow.
+- BCS Core declares the shared Formation Manager. The selected game Module supplies formation information; without a game Module the Tool asks the player to select one. The formation-data format remains open. Authored Scenarios and their possible relationship to formation definitions are a [separate postponed topic](../scenarios-and-save-games/spec.md), not a prerequisite for this work.
+- System-specific data, including formations, is imported, released, and delivered as Module content without a new hard-coded backend type for every data shape. Adding another Module that uses the shipped Tool must not require a frontend rebuild. Its exact format, validation, import, and release contract remain open; do not invent production content.
 - A Module-dependent Tool must not silently carry the previous Module's data into another Module or discard unsaved work. The detailed save/discard flow is deferred with Save games.
+
+### Sequence of Play
+
 - Olgur core owns one fully featured SOP viewer for nested content, topic filtering, bolding, and popup lists. ASL supplies ASOP content and filtering as data; other Systems can use the viewer without topics.
 - Preserve nested and combined ASOP filtering semantics using the real legacy JS and the authoritative ASOP PDF. Sentence fragments can contain nested tagged parts; the exact representation remains open.
 
@@ -66,13 +68,13 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 - Cover permission boundaries for Live versus Released content and proofreading, including ordinary Subscribers, Editors, System admins, and Super admins.
 - Exercise Core-only and Core-plus-one scope, inactive Rule links and ranges, disabled links, duplicate index entries and acronym hits, and SOP fallback.
 - Exercise discovery, overrides, resource-slug slots, shortcut guards, and unavailable resources through real navigation.
-- Exercise Module-specific formation and Scenario content through import, release, access, and existing offline delivery, without inventing production data.
+- Exercise Module-specific formation content through import, release, access, and existing offline delivery, without inventing production data.
 - Test the shared SOP viewer with and without topic filtering. Compare ASOP nested and combined filtering against representative legacy-JS cases and the supplied PDF.
 
 ## Out of Scope
 
 - Multiple active non-Core Modules; a general permission-system redesign; independently installed third-party plugins; a formation-data editor; alternate ASL rule formatting.
-- Save-game implementation and detailed save, file, online, offline, conflict, retention, and legacy-compatibility design are deferred. The earlier directions in tickets 08–10 are retained for later discussion, not approved for implementation.
+- Authored Scenarios and Save games are postponed as a [separate topic](../scenarios-and-save-games/spec.md), including detailed save, file, online, offline, conflict, retention, and legacy-compatibility design. The earlier directions in issues 08–10 and 14 are preserved there for later discussion, not approved for implementation.
 - The frontend redesign, Matrix theme, independent content font sizing, personal index entries, and caching redesign are separate work. See the next-features list.
 - Implementation and the exact ASOP, resource, and Module-content schemas are not approved by this spec alone.
 
@@ -82,6 +84,6 @@ Keep shared **Olgur core** and ship System-specific implementations with the app
 - The authoritative ASOP PDF supplied by the user is `backend/data/asl/PDFs/asop.pdf`. The other PDFs in that directory contain tables, some of which the user may want to integrate later.
 - The current branch's frontend redesign is not desired; do not assume it is the target design or undo it without discussing the replacement.
 - The Core-plus-one direction supersedes the older frontend-menu-restructure plan for future work. Existing reference docs may still describe current code until that work is implemented.
-- Open decisions include resource registration and delivery, Module-content validation and import, the relationship between formation definitions and Scenario data, global Rule-number integrity across imports and releases, and what previously cached content may do after access is lost. Resolve these against real cases rather than assuming a generic framework.
+- Open decisions include resource registration and delivery, Module-content validation and import, global Rule-number integrity across imports and releases, and what previously cached content may do after access is lost. Resolve these against real cases rather than assuming a generic framework.
 - Issues 12 and 13 record existing Live-access and proofreading mismatches; neither is fixed by this planning revision.
-- The existing cross-Module Rule-link changes in the working tree are uncommitted and must be reviewed against this revised direction; do not discard or commit them as part of this documentation update.
+- The earlier unfinished cross-Module Rule-link changes were discarded at the user's request; issue 01 remains open and paused.
