@@ -8,13 +8,22 @@
 
 **Blocked by:** 12: Load content kinds through one source-aware loader
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Recommendation:** Worth exploring
 
-- [ ] One resolver owns qualifier, global-number, owning-Module, ambiguity, and load-failure precedence.
-- [ ] It returns the target and link state needed by rendering, navigation, and validation; existing answer-shaped helpers become projections.
-- [ ] Rendering and validation use the same resolution result and agree on ambiguity and unavailable states.
-- [ ] The five lookup maps no longer leak the policy to callers unless a caller genuinely needs the map for another purpose.
-- [ ] One test matrix covers the precedence; per-entry-point duplicate tests are reduced to projection checks.
-- [ ] Cross-Module links, inactive Modules, global Rule numbers, ranges, and broken-link states keep their current behavior.
+- [x] One resolver owns qualifier, global-number, owning-Module, ambiguity, and load-failure precedence.
+- [x] It returns the target and link state needed by rendering, navigation, and validation; existing answer-shaped helpers become projections.
+- [x] Rendering and validation use the same resolution result and agree on ambiguity and unavailable states.
+- [x] The five lookup maps no longer leak the policy to callers unless a caller genuinely needs the map for another purpose.
+- [x] One test matrix covers the precedence; per-entry-point duplicate tests are reduced to projection checks.
+- [x] Cross-Module links, inactive Modules, global Rule numbers, ranges, and broken-link states keep their current behavior.
+
+
+## Comments
+
+Rule-reference precedence now lives in one pure resolver in `frontend/src/lib/ruleReferences.ts`: `resolveRuleReference(ref, context, lookup)` returns `{ state, rule, range }`. The lookup is a small predicate interface (`moduleBySlug`, `ruleInModule`, `ruleByGlobalNumberKey`, `isAmbiguousGlobalNumberKey`, `isActiveModule`, `hasRuleLoadFailure`, `hasReadableRuleLoadFailure`, `globalRuleNumbers`) built privately from the content store's computed maps, so the maps no longer leak the policy. The resolver owns qualifier-over-context, global-number mode, owning-Module fallback, ambiguity, load-failure-vs-absence, and range aggregation (`error > unavailable > ambiguous`, one Module, inactive only when every endpoint is inactive). Case folding moved next to the resolver.
+
+`contentStore.resolveRuleReference`, `ruleReferenceState`, and `hasRuleReference` are thin projections of that one result; validation now accepts only `active`/`inactive`, so rendering and validation agree on ambiguity, unavailable targets, and cross-Module ranges. `rulesByNumber`, `moduleBySlug`, and `rulesByModuleNumber` were removed from the public store return; `rulesById` and `moduleById` remain for genuine navigation/UI use.
+
+A new `ruleReferenceResolver.spec.ts` matrix covers qualified links, global numbers, owning-Module fallbacks, ambiguity/case folding, missing modules/entries, load failure vs absence, ranges (including cross-Module and mixed states), inactive Modules, and global-number systems. `content.spec.ts` map assertions became resolver/behavior projections, including projection agreement on ambiguous and cross-Module range targets. Frontend tests (836), type checking, oxlint, eslint, and formatting pass.

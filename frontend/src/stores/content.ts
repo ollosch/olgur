@@ -17,8 +17,10 @@ import type {
   LiveCacheOutcome,
 } from '@/stores/cacheStore'
 import {
-  parseRuleRange,
-  parseRuleReference,
+  globalRuleNumberKey,
+  resolveRuleReference as resolveRuleReferenceResolution,
+  type RuleReferenceLookup,
+  type RuleReferenceResolution,
   type RuleLinkContext,
   type RuleLinkState,
 } from '@/lib/ruleReferences'
@@ -746,16 +748,6 @@ export const useContentStore = defineStore('content', () => {
     return m
   })
 
-  /**
-   * Global Rule-number identity for frontend ambiguity checks. MariaDB's
-   * utf8mb4_unicode_ci treats case variants as equal; this mirrors the case
-   * folding we can reproduce reliably in the browser. It does not promise full
-   * accent-insensitive collation equivalence.
-   */
-  function globalRuleNumberKey(number: string): string {
-    return number.toLowerCase()
-  }
-
   /** Number of loaded modules claiming each global Rule-number key. */
   const ruleNumberCounts = computed((): Map<string, number> => {
     const counts = new Map<string, number>()
@@ -828,119 +820,52 @@ export const useContentStore = defineStore('content', () => {
   )
 
   /**
-   * Resolve a rule reference to a rule.
-   *
-   * A reference may carry its own module-slug prefix (`o:O.5.1`, from stored
-   * index refs) or receive one from the rendered link context
-   * (`{{L:core:3.4}}`). Either resolves in that module in every mode. A bare
-   * reference (`{{L:1.2}}`) resolves system-wide when rule numbers are
-   * system-wide unique (`global_rule_numbers`), otherwise it resolves in the
-   * module that owns the content being rendered.
+   * The single lookup index the Rule-reference resolver reads. Building it here
+   * keeps the internal computed maps private while giving rendering,
+   * navigation, and validation one shared precedence.
    */
-  function resolveRuleReference(
-    number: string,
-    opts?: { moduleSlug?: string; moduleId?: string },
-  ): Rule | null {
-    const parsed = parseRuleReference(number)
-    const moduleSlug = parsed.moduleSlug ?? opts?.moduleSlug
+  const ruleReferenceLookup = computed((): RuleReferenceLookup => ({
+    globalRuleNumbers: globalRuleNumbers.value,
+    moduleBySlug: (slug) => moduleBySlug.value.get(slug),
+    ruleInModule: (moduleId, number) => rulesByModuleNumber.value.get(moduleId)?.get(number),
+    ruleByGlobalNumberKey: (key) => rulesByGlobalNumberKey.value.get(key),
+    isAmbiguousGlobalNumberKey: (key) => ambiguousRuleNumbers.value.has(key),
+    isActiveModule: (moduleId) => moduleById.value.has(moduleId),
+    hasRuleLoadFailure,
+    hasReadableRuleLoadFailure: () =>
+      readableModules.value.some((module) => hasRuleLoadFailure(module.id)),
+  }))
 
-    if (moduleSlug) {
-      const mod = moduleBySlug.value.get(moduleSlug)
-      if (!mod) return null
-      return rulesByModuleNumber.value.get(mod.id)?.get(parsed.number) ?? null
-    }
-
-    if (globalRuleNumbers.value) {
-      return rulesByGlobalNumberKey.value.get(globalRuleNumberKey(parsed.number)) ?? null
-    }
-
-    const moduleId = opts?.moduleId
-    if (!moduleId) return null
-    return rulesByModuleNumber.value.get(moduleId)?.get(parsed.number) ?? null
-  }
-
-  function moduleState(moduleId: string): RuleLinkState {
-    return activeModules.value.some((m) => m.id === moduleId) ? 'active' : 'inactive'
+  function resolveReference(ref: string, opts?: RuleLinkContext): RuleReferenceResolution {
+    return resolveRuleReferenceResolution(ref, opts ?? {}, ruleReferenceLookup.value)
   }
 
   /**
-   * Classify a rendered Rule link. An inactive Rule belongs to a readable but
-   * unselected module and remains clickable; an unavailable Rule does not
-   * resolve, and an error means a readable module's rules failed to load so the
-   * target cannot be known.
+   * Projection of the shared resolution: the target of a single reference, or
+   * null when it does not resolve (including ranges).
+   */
+  function resolveRuleReference(number: string, opts?: RuleLinkContext): Rule | null {
+    return resolveReference(number, opts).rule
+  }
+
+  /**
+   * Projection of the shared resolution: the state rendering uses to classify a
+   * rendered Rule link. A range aggregates `error > unavailable > ambiguous`,
+   * requires both endpoints in one Module, and is inactive only when every
+   * endpoint is inactive.
    */
   function ruleReferenceState(ref: string, opts?: RuleLinkContext): RuleLinkState {
-    const range = parseRuleRange(ref)
-    const endpoints = range ? [range.from, range.to] : [ref]
-    const states = endpoints.map((endpoint): RuleLinkState => {
-      const parsed = parseRuleReference(endpoint)
-      const moduleSlug = parsed.moduleSlug ?? opts?.moduleSlug
-
-      if (moduleSlug) {
-        const mod = moduleBySlug.value.get(moduleSlug)
-        if (!mod) return 'unavailable'
-        const rule = rulesByModuleNumber.value.get(mod.id)?.get(parsed.number)
-        if (rule) return moduleState(rule.module_id)
-        return hasRuleLoadFailure(mod.id) ? 'error' : 'unavailable'
-      }
-
-      if (globalRuleNumbers.value) {
-        const key = globalRuleNumberKey(parsed.number)
-        if (ambiguousRuleNumbers.value.has(key)) return 'ambiguous'
-        const rule = rulesByGlobalNumberKey.value.get(key)
-        if (rule) return moduleState(rule.module_id)
-        const anyFailure = readableModules.value.some((m) => hasRuleLoadFailure(m.id))
-        return anyFailure ? 'error' : 'unavailable'
-      }
-
-      const moduleId = opts?.moduleId
-      if (!moduleId) return 'unavailable'
-      const rule = rulesByModuleNumber.value.get(moduleId)?.get(parsed.number)
-      if (rule) return moduleState(rule.module_id)
-      return hasRuleLoadFailure(moduleId) ? 'error' : 'unavailable'
-    })
-
-    if (states.includes('error')) return 'error'
-    if (states.includes('unavailable')) return 'unavailable'
-    if (states.includes('ambiguous')) return 'ambiguous'
-    if (range) {
-      const from = resolveRuleReference(range.from, opts)
-      const to = resolveRuleReference(range.to, opts)
-      if (!from || !to || from.module_id !== to.module_id) return 'unavailable'
-    }
-    return states.every((state) => state === 'inactive') ? 'inactive' : 'active'
-  }
-
-  function hasSingleRuleReference(ref: string, moduleId: string): boolean {
-    const parsed = parseRuleReference(ref)
-
-    if (parsed.moduleSlug) {
-      const mod = moduleBySlug.value.get(parsed.moduleSlug)
-      if (!mod) return false
-      return rulesByModuleNumber.value.get(mod.id)?.has(parsed.number) ?? false
-    }
-
-    if (globalRuleNumbers.value) {
-      return rulesByGlobalNumberKey.value.has(globalRuleNumberKey(parsed.number))
-    }
-
-    return rulesByModuleNumber.value.get(moduleId)?.has(parsed.number) ?? false
+    return resolveReference(ref, opts).state
   }
 
   /**
-   * Whether the given rule reference resolves for the given entry's module.
-   * Module prefixes are honoured on each endpoint of a range. A bare number
-   * must match a rule in the entry's module (or system-wide when
-   * `global_rule_numbers`).
+   * Projection of the shared resolution: validation accepts only a reference
+   * the resolver classifies as active or inactive, so it agrees with rendering
+   * on ambiguous, unavailable, and failed targets (including ranges).
    */
   function hasRuleReference(ref: string, moduleId: string): boolean {
-    const range = parseRuleRange(ref)
-    if (range) {
-      return (
-        hasSingleRuleReference(range.from, moduleId) && hasSingleRuleReference(range.to, moduleId)
-      )
-    }
-    return hasSingleRuleReference(ref, moduleId)
+    const state = resolveReference(ref, { moduleId }).state
+    return state === 'active' || state === 'inactive'
   }
 
   /** Pre-sorted children lookup: parent_id (or null for roots) → Rule[] */
@@ -2005,10 +1930,7 @@ export const useContentStore = defineStore('content', () => {
     allRules,
     allLoadedRules,
     rulesById,
-    rulesByNumber,
     moduleById,
-    moduleBySlug,
-    rulesByModuleNumber,
     resolveRuleReference,
     ruleReferenceState,
     hasRuleReference,

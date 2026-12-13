@@ -261,7 +261,7 @@ describe('useContentStore', () => {
       const contentStore = useContentStore()
 
       seedCoreModule(systemStore)
-      // Seed a rule so rulesByNumber has '1.2'
+      // Seed the Rule so the reference resolves.
       contentStore.rulesByModule['mod1'] = [
         makeRule({ id: 'r1', module_id: 'mod1', number: '1.2' }),
       ]
@@ -663,12 +663,33 @@ describe('useContentStore', () => {
       expect(contentStore.hasRuleReference('O.5.1', 'core')).toBe(true)
       expect(contentStore.hasRuleReference('O.9.9', 'core')).toBe(false)
     })
+
+    it('rejects the targets rendering disables: ambiguous and cross-Module ranges', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
+        makeRule({ id: 'rLocal', module_id: 'core', number: '1.1' }),
+      ]
+      contentStore.rulesByModule['exp'] = [
+        makeRule({ id: 'rExp', module_id: 'exp', number: 'a.1' }),
+        makeRule({ id: 'rExpLocal', module_id: 'exp', number: 'E.1' }),
+      ]
+
+      expect(contentStore.ruleReferenceState('A.1')).toBe('ambiguous')
+      expect(contentStore.hasRuleReference('A.1', 'core')).toBe(false)
+
+      expect(contentStore.ruleReferenceState('core:1.1-exp:E.1')).toBe('unavailable')
+      expect(contentStore.hasRuleReference('core:1.1-exp:E.1', 'core')).toBe(false)
+    })
   })
 
   // ── lookups across loaded modules ───────────────────────────────────────────
 
   describe('loaded-module lookups', () => {
-    it('includes non-active loaded modules in rulesByNumber and module lookups', () => {
+    it('resolves references from non-active loaded modules', () => {
       const systemStore = useSystemStore()
       const membershipStore = useMembershipStore()
       const contentStore = useContentStore()
@@ -686,9 +707,9 @@ describe('useContentStore', () => {
       ]
 
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
-      expect(contentStore.rulesByNumber.get('O.5.1')?.id).toBe('r2')
-      expect(contentStore.rulesByModuleNumber.get('exp')?.get('O.5.1')?.id).toBe('r2')
-      expect(contentStore.moduleBySlug.get('exp')?.id).toBe('exp')
+      expect(contentStore.resolveRuleReference('O.5.1')?.id).toBe('r2')
+      expect(contentStore.resolveRuleReference('exp:O.5.1')?.id).toBe('r2')
+      expect(contentStore.ruleReferenceState('O.5.1')).toBe('inactive')
     })
   })
 

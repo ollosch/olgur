@@ -16,6 +16,131 @@ export type RuleLinkState = 'active' | 'inactive' | 'unavailable' | 'error' | 'a
 export type RuleLinkStateResolver = (ref: string, context: RuleLinkContext) => RuleLinkState
 
 /**
+ * The case-folded key used for global Rule numbers. MariaDB's
+ * utf8mb4_unicode_ci treats case variants as equal; this mirrors the part of
+ * that behaviour we can reproduce reliably in the browser. It does not promise
+ * full accent-insensitive collation equivalence.
+ */
+export function globalRuleNumberKey(number: string): string {
+  return number.toLowerCase()
+}
+
+/**
+ * The lookups a Rule-reference resolution needs. The content store supplies an
+ * index over its computed maps; callers never receive those maps themselves.
+ * Global number methods receive an already case-folded key.
+ */
+export interface RuleReferenceLookup {
+  readonly globalRuleNumbers: boolean
+  moduleBySlug(slug: string): Module | undefined
+  ruleInModule(moduleId: string, number: string): Rule | undefined
+  ruleByGlobalNumberKey(key: string): Rule | undefined
+  isAmbiguousGlobalNumberKey(key: string): boolean
+  isActiveModule(moduleId: string): boolean
+  hasRuleLoadFailure(moduleId: string): boolean
+  hasReadableRuleLoadFailure(): boolean
+}
+
+/** The resolved endpoints of a range reference; either may be missing. */
+export interface RuleReferenceRangeTargets {
+  from: Rule | null
+  to: Rule | null
+}
+
+/**
+ * One reference's complete resolution: the target(s) needed for navigation and
+ * popups, plus the state rendering and validation classify it by.
+ */
+export interface RuleReferenceResolution {
+  state: RuleLinkState
+  /** The target of a single reference; null for a range or an unresolved reference. */
+  rule: Rule | null
+  /** The endpoints of a range reference; null for a single reference. */
+  range: RuleReferenceRangeTargets | null
+}
+
+interface SingleResolution {
+  state: RuleLinkState
+  rule: Rule | null
+}
+
+function stateFor(rule: Rule, lookup: RuleReferenceLookup): SingleResolution {
+  return {
+    state: lookup.isActiveModule(rule.module_id) ? 'active' : 'inactive',
+    rule,
+  }
+}
+
+/**
+ * Resolve one single reference. This is the only place the precedence of
+ * qualifier, global number, and owning-Module context is decided.
+ */
+function resolveSingle(
+  ref: string,
+  context: RuleLinkContext,
+  lookup: RuleReferenceLookup,
+): SingleResolution {
+  const parsed = parseRuleReference(ref)
+  const moduleSlug = parsed.moduleSlug ?? context.moduleSlug
+
+  if (moduleSlug) {
+    const mod = lookup.moduleBySlug(moduleSlug)
+    if (!mod) return { state: 'unavailable', rule: null }
+    const rule = lookup.ruleInModule(mod.id, parsed.number) ?? null
+    if (rule) return stateFor(rule, lookup)
+    return { state: lookup.hasRuleLoadFailure(mod.id) ? 'error' : 'unavailable', rule: null }
+  }
+
+  const key = globalRuleNumberKey(parsed.number)
+  if (lookup.globalRuleNumbers) {
+    if (lookup.isAmbiguousGlobalNumberKey(key)) return { state: 'ambiguous', rule: null }
+    const globalRule = lookup.ruleByGlobalNumberKey(key) ?? null
+    if (globalRule) return stateFor(globalRule, lookup)
+    return {
+      state: lookup.hasReadableRuleLoadFailure() ? 'error' : 'unavailable',
+      rule: null,
+    }
+  }
+
+  const moduleId = context.moduleId
+  if (!moduleId) return { state: 'unavailable', rule: null }
+  const rule = lookup.ruleInModule(moduleId, parsed.number) ?? null
+  if (rule) return stateFor(rule, lookup)
+  return { state: lookup.hasRuleLoadFailure(moduleId) ? 'error' : 'unavailable', rule: null }
+}
+
+/**
+ * Resolve a stored or rendered Rule reference against a lookup index. The
+ * returned state is the single source of truth for rendering, navigation, and
+ * reference validation; the target(s) are carried alongside it.
+ */
+export function resolveRuleReference(
+  ref: string,
+  context: RuleLinkContext,
+  lookup: RuleReferenceLookup,
+): RuleReferenceResolution {
+  const range = parseRuleRange(ref)
+  if (!range) {
+    const single = resolveSingle(ref, context, lookup)
+    return { state: single.state, rule: single.rule, range: null }
+  }
+
+  const from = resolveSingle(range.from, context, lookup)
+  const to = resolveSingle(range.to, context, lookup)
+  const states = [from.state, to.state]
+
+  let state: RuleLinkState
+  if (states.includes('error')) state = 'error'
+  else if (states.includes('unavailable')) state = 'unavailable'
+  else if (states.includes('ambiguous')) state = 'ambiguous'
+  else if (!from.rule || !to.rule || from.rule.module_id !== to.rule.module_id)
+    state = 'unavailable'
+  else state = states.every((endpoint) => endpoint === 'inactive') ? 'inactive' : 'active'
+
+  return { state, rule: null, range: { from: from.rule, to: to.rule } }
+}
+
+/**
  * Split an optional `slug:` prefix off a stored rule reference.
  *
  * Stored refs are bare (`1.2`) or module-qualified (`o:O.5.1`) on systems whose
