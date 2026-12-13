@@ -37,4 +37,4 @@ Tickets 13–15 extracted the reader entry and session stores instead of folding
 - New reader behaviour should continue to compose through `content.ts` until its seam's trigger fires.
 - Extracting a seam must move its tests and pass the deletion test; do not leave duplicate behaviour behind.
 - The detailed interface/caller/test/coupling map is maintained in `docs/reference/frontend/stores.md` (“contentStore ownership map”).
-- The original ticket set and spec are `.scratch/frontend-simplification/issues/18-content-store-seams.md` and `.scratch/frontend-simplification/spec.md`.
+- The original ticket set and spec were removed after completion; this ADR and the ownership map are the durable record. The completed commits remain in git history.
