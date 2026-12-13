@@ -44,6 +44,8 @@ import type {
   AmendVersionRequest,
   BrokenReference,
   RuleDeletionMode,
+  DraftChangeClassification,
+  ModuleDraftChange,
 } from '@/types/domain'
 
 export type { ContentKind }
@@ -2042,6 +2044,26 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
+   * Reclassify one pending draft change before publishing. The store owns the
+   * write so the review composable never builds the draft-changes request.
+   */
+  async function reclassifyDraftChange(
+    systemId: string,
+    moduleId: string,
+    changeId: string,
+    classification: DraftChangeClassification,
+  ): Promise<ApiResult<ModuleDraftChange>> {
+    const result = await patch<
+      ApiResource<ModuleDraftChange>,
+      { classification: DraftChangeClassification }
+    >(`/systems/${systemId}/modules/${moduleId}/draft-changes/${changeId}`, { classification })
+
+    if (!result.ok) return result
+
+    return { ok: true, data: result.data.data }
+  }
+
+  /**
    * Fetch the system's broken-link lint results.
    */
   async function fetchLint(systemId: string): Promise<ApiResult<BrokenReference[]>> {
@@ -2174,6 +2196,7 @@ export const useContentStore = defineStore('content', () => {
     fetchGameData,
     fetchMissingModules,
     deleteRule,
+    reclassifyDraftChange,
     fetchLint,
     refreshContent,
     syncOfflineCopy,

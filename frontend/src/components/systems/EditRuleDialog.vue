@@ -5,6 +5,7 @@ import { useForm } from 'vee-validate'
 import { isRuleComparisonIdentical, useContentStore } from '@/stores/content'
 import type { RuleComparison } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
+import { buildRuleUpdateRequest } from '@/lib/contentEditPayloads'
 import type { Rule } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
@@ -22,8 +23,10 @@ import {
 } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { useParentSelection } from '@/composables/useParentSelection'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
+import ParentPicker from './ParentPicker.vue'
 import RuleSearchInput from './RuleSearchInput.vue'
 
 interface Props {
@@ -78,41 +81,18 @@ function onConfirmDiscard(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Descendant exclusion set
-// ---------------------------------------------------------------------------
-
-function collectDescendantIds(ruleId: string): Set<string> {
-  const result = new Set<string>()
-  const queue = [ruleId]
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    result.add(current)
-    const children = contentStore.childrenMap.get(current) ?? []
-    for (const child of children) {
-      queue.push(child.id)
-    }
-  }
-  return result
-}
-
-const excludedIds = computed(() => collectDescendantIds(props.rule.id))
-
-// ---------------------------------------------------------------------------
 // Parent selection
 // ---------------------------------------------------------------------------
 
-const selectedParent = computed((): Rule | null => {
-  if (!parentId.value) return null
-  return contentStore.rulesById.get(parentId.value) ?? null
+const { excludedIds, selectedParent, selectParent, clearParent } = useParentSelection<Rule>({
+  entityId: () => props.rule.id,
+  parentId: () => parentId.value ?? null,
+  childrenOf: (id) => contentStore.childrenMap.get(id) ?? [],
+  entityById: (id) => contentStore.rulesById.get(id),
+  setParentId: (id) => {
+    void setFieldValue('parent_id', id)
+  },
 })
-
-function selectParent(rule: Rule): void {
-  setFieldValue('parent_id', rule.id)
-}
-
-function clearParent(): void {
-  setFieldValue('parent_id', null)
-}
 
 // ---------------------------------------------------------------------------
 // Released-version propagation
@@ -209,13 +189,12 @@ const onSubmit = handleSubmit(async (values) => {
     systemStore.currentSystem?.id ?? '',
     props.rule.module_id,
     props.rule.id,
-    {
+    buildRuleUpdateRequest(props.rule, {
       number: values.number,
       title: values.title,
       content: values.content,
       parent_id: values.parent_id ?? null,
-      sort_order: props.rule.sort_order,
-    },
+    }),
   )
 
   if (!result.ok) {
@@ -283,45 +262,29 @@ const onSubmit = handleSubmit(async (values) => {
             <p class="text-muted-foreground text-xs">Markdown is supported.</p>
           </Field>
 
-          <Field>
-            <FieldLabel>Parent</FieldLabel>
-
-            <!-- Selected parent display -->
-            <div
-              v-if="selectedParent"
-              class="flex items-center gap-2 rounded-md border border-input bg-muted/40 px-3 py-2 text-sm"
-            >
-              <span class="font-mono text-primary">{{ selectedParent.number }}</span>
+          <ParentPicker
+            :selected="selectedParent"
+            :error="errors.parent_id"
+            hint="Note: changing the parent does not automatically update the rule number."
+            @clear="clearParent"
+          >
+            <template #selected="{ parent }">
+              <span class="font-mono text-primary">{{ parent.number }}</span>
               <RuleContent
                 class="text-foreground/80 min-w-0 truncate"
-                :content="selectedParent.title"
-                :module-id="selectedParent.module_id"
+                :content="parent.title"
+                :module-id="parent.module_id"
               />
-              <button
-                type="button"
-                class="ml-auto text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                title="Clear parent"
-                @click="clearParent"
-              >
-                ✕
-              </button>
-            </div>
+            </template>
 
-            <!-- Search input + floating dropdown -->
-            <RuleSearchInput
-              v-else
-              :module-id="props.rule.module_id"
-              :excluded-ids="excludedIds"
-              @select="selectParent"
-            />
-
-            <div v-if="errors.parent_id" class="text-destructive text-sm">
-              {{ errors.parent_id }}
-            </div>
-            <p class="text-muted-foreground text-xs">
-              Note: changing the parent does not automatically update the rule number.
-            </p>
-          </Field>
+            <template #search>
+              <RuleSearchInput
+                :module-id="props.rule.module_id"
+                :excluded-ids="excludedIds"
+                @select="selectParent"
+              />
+            </template>
+          </ParentPicker>
 
           <Field>
             <FieldLabel for="rule-content">Content (Markdown)</FieldLabel>

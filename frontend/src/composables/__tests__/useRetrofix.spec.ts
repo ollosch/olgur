@@ -359,16 +359,13 @@ describe('useRetrofix', () => {
 
       await applyDraftFix()
 
-      expect(mockContentStore.updateRule).toHaveBeenCalledWith(
-        'sys1',
-        'mod1',
-        'rule1',
-        expect.objectContaining({
-          title: 'Draft title',
-          sort_order: 2,
-          content: 'Corrected',
-        }),
-      )
+      expect(mockContentStore.updateRule).toHaveBeenCalledWith('sys1', 'mod1', 'rule1', {
+        number: '1.1',
+        title: 'Draft title',
+        content: 'Corrected',
+        parent_id: null,
+        sort_order: 2,
+      })
     })
 
     it('does nothing when no draft Rule was captured', async () => {

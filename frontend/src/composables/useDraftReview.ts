@@ -3,6 +3,7 @@ import type { ComputedRef, Ref } from 'vue'
 
 import { useApi } from '@/composables/useApi'
 import { isApiError } from '@/lib/http'
+import { useContentStore } from '@/stores/content'
 import type { DraftChangeClassification, ModuleDraftChange } from '@/types/domain'
 
 export interface DraftChangeGroup {
@@ -73,7 +74,8 @@ export function useDraftReview(
     classification: DraftChangeClassification,
   ) => Promise<void>
 } {
-  const { get, patch } = useApi()
+  const { get } = useApi()
+  const contentStore = useContentStore()
 
   const draftRevision = ref(0)
   const changes = ref<ModuleDraftChange[]>([])
@@ -138,10 +140,7 @@ export function useDraftReview(
     try {
       const results = await Promise.all(
         group.changes.map((change) =>
-          patch<unknown, { classification: DraftChangeClassification }>(
-            `/systems/${systemId}/modules/${moduleId}/draft-changes/${change.id}`,
-            { classification },
-          ),
+          contentStore.reclassifyDraftChange(systemId, moduleId, change.id, classification),
         ),
       )
 

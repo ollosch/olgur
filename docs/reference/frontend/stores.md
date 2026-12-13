@@ -122,12 +122,15 @@ Content mutations:
   - `editIndexEntry(systemId, moduleId, entryId, { live, saved }, { source })` — used by `updateIndexEntry`.
   - `deleteRule(systemId, moduleId, ruleId, mode, { source, live })` — used by `deleteRule`.
   - `live` is supplied only when the reader displays the written source (`usesDraftContent`): a Draft write never leaks into a displayed Released snapshot. The saved copy is always patched after the write, so a source switch shows the change without a refetch.
+- Callers build the API body through one helper per entity kind (`@/lib/contentEditPayloads`): `buildRuleUpdateRequest(rule, values)` is shared by `EditRuleDialog` and `useRetrofix.applyDraftFix`, and `buildIndexEntryUpdateRequest(values)` serves `EditIndexEntryDialog`. The dialogs no longer assemble or duplicate the request fields.
+- `useParentSelection` + `ParentPicker` own the editing dialogs' parent picker: the composable walks the displayed content once to exclude the edited entity and its subtree and resolves the selected parent; the component owns the shared picker chrome and exposes `selected` / `search` slots for the entity-specific display. Neither dialog walks the tree itself.
 - `updateRule()` / `updateIndexEntry()` / `deleteRule()` keep their permission guards and API calls; `deleteRule()` deletes a Draft Rule with `re_parent` (default) or `recursive` mode.
+- `reclassifyDraftChange(systemId, moduleId, changeId, classification)` is the one PATCH path for a pending draft change, used by `useDraftReview.setGroupClassification`; the composable no longer calls `useApi().patch` directly.
 - `fetchLint()` — load the system's broken-link lint results; `refreshContent()` re-fetches rules/index after a mutation.
 
 ### contentStore ownership map
 
-Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Tickets 12 (content kinds), 16 (Rule references), and 18 (Rule tree) removed the first named seams, and ticket 08 moved the write path into `@/lib/contentMutations`. The rest stay until their trigger fires; no additional file or layer split is proposed for size alone. The decision and seam order are recorded in [ADR-0001](../../adr/0001-content-store-seams.md).
+Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Tickets 12 (content kinds), 16 (Rule references), and 18 (Rule tree) removed the first named seams, and tickets 08 and 09 moved the write path into `@/lib/contentMutations` with its callers' payloads and parent picker. The rest stay until their trigger fires; no additional file or layer split is proposed for size alone. The decision and seam order are recorded in [ADR-0001](../../adr/0001-content-store-seams.md).
 
 1. **Composition/permissions.**
    - Interface: `selectedModuleId`, `coreModule`, `activeModules`, `readableModules`, `singularModule`, `beginReaderSession`, `flatRootRules`, `allRules`, `allLoadedRules`, `rulesById`, `moduleById`, `globalRuleNumbers`, `permissionsFor`, `canViewDraft`, `canViewReleased`, `canFetchReleased`, `readOnly`, `localReader`, `setLocalReader`, and the authoring capabilities `canEditContent`, `canDeleteContent`, `canProofread`, `canProofreadAnyModule`, `canProofreadSystem`, `canAmendLatestRelease`, `canPropagateToRelease`, `canPublishRelease`, `canManageModule`, `canLint`.
@@ -155,11 +158,11 @@ Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Ticket
    - Coupling: every loaded Rule for reference lookup; `rulesByModule` for the tree; Module/slug and load-failure lookups for link states.
    - **Done (16, 18):** resolver precedence lives in `@/lib/ruleReferences`, the forest in `@/lib/ruleTree`, and `content.ts` only supplies the resolver lookup and projects the three tree views. Extract further only when a tree or link consumer outside the reader needs the same result.
 5. **Editor mutations.**
-   - Interface: `updateRule`, `updateIndexEntry`, `amendReleasedRule`, `deleteRule`, `fetchLint`, `refreshContent`, `fetchRuleComparison`. The write path itself is the extracted seam `createContentMutations` (`@/lib/contentMutations`): `editRule`, `editIndexEntry`, `deleteRule`, plus the pure `locateAndReplace` and `removeRuleSubtree` rules.
-   - Callers: `EditRuleDialog`, `EditIndexEntryDialog`, `DeleteRuleDialog`, `useRetrofix`/`RetrofixDialog`, `useBrokenLinks`, `ModuleDetailView`, `SystemDetailView`.
-   - Tests: `contentMutations.spec.ts` (the seam and both pure rules), `content-rule-actions.spec.ts`, `content-comparison.spec.ts`, `content-mutation-cache.spec.ts` (live and saved copy agree after a source switch), `ruleEditingGating.spec.ts`, `DeleteRuleDialog.spec.ts`.
+   - Interface: `updateRule`, `updateIndexEntry`, `amendReleasedRule`, `deleteRule`, `reclassifyDraftChange`, `fetchLint`, `refreshContent`, `fetchRuleComparison`. The write path itself is the extracted seam `createContentMutations` (`@/lib/contentMutations`): `editRule`, `editIndexEntry`, `deleteRule`, plus the pure `locateAndReplace` and `removeRuleSubtree` rules. Request bodies come from `buildRuleUpdateRequest` / `buildIndexEntryUpdateRequest` (`@/lib/contentEditPayloads`), and the parent picker from `useParentSelection` + `ParentPicker`.
+   - Callers: `EditRuleDialog`, `EditIndexEntryDialog`, `DeleteRuleDialog`, `useRetrofix`/`RetrofixDialog`, `useDraftReview`, `useBrokenLinks`, `ModuleDetailView`, `SystemDetailView`.
+   - Tests: `contentMutations.spec.ts` (the seam and both pure rules), `content-rule-actions.spec.ts`, `content-comparison.spec.ts`, `content-mutation-cache.spec.ts` (live and saved copy agree after a source switch), `EditRuleDialog.spec.ts` / `EditIndexEntryDialog.spec.ts` (the dialogs drive the seam and assert live content plus saved copy), `content.spec.ts` (classification PATCH), `useDraftReview.spec.ts`, `ruleEditingGating.spec.ts`, `DeleteRuleDialog.spec.ts`.
    - Coupling: `readOnly` and Draft permission, the per-Module maps, the saved-copy patch via `cacheStore.updateCachedSourceItems`, and the manifest revision for comparisons.
-   - **Done (08):** one mutation path locates the entity by stable id, applies the change, and mirrors it to the saved copy. `locateAndReplace` serves Rule and Index-entry edits; `removeRuleSubtree` is the one removal rule (reparent or recursive) for both the loaded content and the saved copy. Callers pass a Module id, an entity id, and an edit or delete mode instead of the entity. The loaded content only changes when the reader displays the written source, so a Draft write cannot leak into a displayed Released snapshot; the saved copy is always patched after the successful write. Ticket 09 moves the remaining caller work (payload builders, the shared parent picker, `useDraftReview`'s reclassification write).
+   - **Done (08, 09):** one mutation path locates the entity by stable id, applies the change, and mirrors it to the saved copy. `locateAndReplace` serves Rule and Index-entry edits; `removeRuleSubtree` is the one removal rule (reparent or recursive) for both the loaded content and the saved copy. Callers pass a Module id, an entity id, and an edit or delete mode instead of the entity. The loaded content only changes when the reader displays the written source, so a Draft write cannot leak into a displayed Released snapshot; the saved copy is always patched after the successful write. Ticket 09 moved the remaining caller work: one Rule payload builder shared by the dialogs and retrofix, a parallel Index builder, the shared parent picker, the dialog seam specs, and `useDraftReview`'s classification write.
    - Trigger: a second write path (bulk reparent/move or batch editing) or another caller updating a Rule in place.
 
 ## `cacheStore`
@@ -244,7 +247,8 @@ Retired standalone Tool stores (`toolModal`, `unitBrowser`, `unitSelection`, `fo
 - Device reader context: `frontend/src/stores/readerContext.ts`
 - Composition and content: `frontend/src/stores/content.ts`
 - Rule tree forest: `frontend/src/lib/ruleTree.ts`; Rule-reference policy: `frontend/src/lib/ruleReferences.ts`
-- Content mutation path: `frontend/src/lib/contentMutations.ts`
+- Content mutation path: `frontend/src/lib/contentMutations.ts`; update bodies: `frontend/src/lib/contentEditPayloads.ts`
+- Editing parent picker: `frontend/src/composables/useParentSelection.ts`, `frontend/src/components/systems/ParentPicker.vue`
 - Reader entry operation: `frontend/src/stores/readerEntry.ts`
 - Reader session identity: `frontend/src/stores/readerSession.ts`
 - Offline cache: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`

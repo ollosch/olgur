@@ -17,6 +17,7 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 import { useDraftReview } from '@/composables/useDraftReview'
+import { useContentStore } from '@/stores/content'
 import type { ModuleDraftChange } from '@/types/domain'
 
 function makeChange(overrides: Partial<ModuleDraftChange> = {}): ModuleDraftChange {
@@ -176,7 +177,7 @@ describe('useDraftReview', () => {
   })
 
   describe('setGroupClassification', () => {
-    it('PATCHes every change in the group and updates local state', async () => {
+    it('reclassifies every change in the group through the content store', async () => {
       mockGet.mockResolvedValue({
         ok: true,
         data: {
@@ -187,29 +188,29 @@ describe('useDraftReview', () => {
           draft_revision: 1,
         },
       })
-      mockPatch.mockResolvedValue({ ok: true, data: {} })
+      const contentStore = useContentStore()
+      const reclassify = vi
+        .spyOn(contentStore, 'reclassifyDraftChange')
+        .mockResolvedValue({ ok: true, data: makeChange({ id: 'c1', classification: 'typo' }) })
 
       const review = useDraftReview('sys1', 'mod1')
       await review.load()
 
       await review.setGroupClassification(review.groups.value[0]!, 'typo')
 
-      expect(mockPatch).toHaveBeenCalledTimes(2)
-      expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/draft-changes/c1', {
-        classification: 'typo',
-      })
-      expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/draft-changes/c2', {
-        classification: 'typo',
-      })
+      expect(reclassify).toHaveBeenCalledTimes(2)
+      expect(reclassify).toHaveBeenCalledWith('sys1', 'mod1', 'c1', 'typo')
+      expect(reclassify).toHaveBeenCalledWith('sys1', 'mod1', 'c2', 'typo')
       expect(review.groups.value[0]!.classification).toBe('typo')
     })
 
-    it('sets an error and leaves state unchanged when a PATCH fails', async () => {
+    it('sets an error and leaves state unchanged when a reclassification fails', async () => {
       mockGet.mockResolvedValue({
         ok: true,
         data: { data: [makeChange()], draft_revision: 1 },
       })
-      mockPatch.mockResolvedValue({
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'reclassifyDraftChange').mockResolvedValue({
         ok: false,
         errors: { classification: 'Invalid classification.' },
       })

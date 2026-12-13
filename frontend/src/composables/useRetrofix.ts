@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
 import { useContentStore } from '@/stores/content'
+import { buildRuleUpdateRequest } from '@/lib/contentEditPayloads'
 import type { Rule } from '@/types/domain'
 
 export function useRetrofix(
@@ -147,13 +148,17 @@ export function useRetrofix(
     const rule = draftRule.value
     if (!rule) return
 
-    const result = await contentStore.updateRule(systemId, rule.module_id, rule.id, {
-      number: rule.number,
-      title: rule.title,
-      content: draftContent.value,
-      parent_id: rule.parent_id,
-      sort_order: rule.sort_order,
-    })
+    const result = await contentStore.updateRule(
+      systemId,
+      rule.module_id,
+      rule.id,
+      buildRuleUpdateRequest(rule, {
+        number: rule.number,
+        title: rule.title,
+        content: draftContent.value,
+        parent_id: rule.parent_id,
+      }),
+    )
 
     if (!result.ok) {
       errors.value = result.errors

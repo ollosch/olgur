@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { useForm } from 'vee-validate'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
+import { buildIndexEntryUpdateRequest } from '@/lib/contentEditPayloads'
 import { formatRuleReference } from '@/lib/ruleReferences'
 import type { IndexEntry, Rule } from '@/types/domain'
 
@@ -26,9 +27,11 @@ import {
   TagsInputItemText,
 } from '@/components/ui/tags-input'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { useParentSelection } from '@/composables/useParentSelection'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import IndexEntrySearchInput from './IndexEntrySearchInput.vue'
+import ParentPicker from './ParentPicker.vue'
 import RuleSearchInput from './RuleSearchInput.vue'
 
 interface Props {
@@ -87,41 +90,23 @@ function onConfirmDiscard(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Descendant exclusion for parent selector
-// ---------------------------------------------------------------------------
-
-function collectDescendantIds(entryId: string): Set<string> {
-  const result = new Set<string>()
-  const queue = [entryId]
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    result.add(current)
-    const children = contentStore.indexEntriesByParent.get(current) ?? []
-    for (const child of children) {
-      queue.push(child.id)
-    }
-  }
-  return result
-}
-
-const excludedParentIds = computed(() => collectDescendantIds(props.entry.id))
-
-// ---------------------------------------------------------------------------
 // Parent selection
 // ---------------------------------------------------------------------------
 
-const selectedParent = computed((): IndexEntry | null => {
-  if (!parentId.value) return null
-  return contentStore.indexEntriesById.get(parentId.value) ?? null
+const {
+  excludedIds: excludedParentIds,
+  selectedParent,
+  selectParent,
+  clearParent,
+} = useParentSelection<IndexEntry>({
+  entityId: () => props.entry.id,
+  parentId: () => parentId.value ?? null,
+  childrenOf: (id) => contentStore.indexEntriesByParent.get(id) ?? [],
+  entityById: (id) => contentStore.indexEntriesById.get(id),
+  setParentId: (id) => {
+    void setFieldValue('parent_id', id)
+  },
 })
-
-function selectParent(entry: IndexEntry): void {
-  setFieldValue('parent_id', entry.id)
-}
-
-function clearParent(): void {
-  setFieldValue('parent_id', null)
-}
 
 // ---------------------------------------------------------------------------
 // rule_refs multi-chip
@@ -192,16 +177,14 @@ const onSubmit = handleSubmit(async (values) => {
     systemStore.currentSystem?.id ?? '',
     props.entry.module_id,
     props.entry.id,
-    {
+    buildIndexEntryUpdateRequest({
       term: values.term,
       definition: values.definition,
       notes: values.notes,
       parent_id: values.parent_id ?? null,
-      relations: {
-        rule_refs: values.rule_refs ?? [],
-        see_also: values.see_also ?? [],
-      },
-    },
+      rule_refs: values.rule_refs,
+      see_also: values.see_also,
+    }),
   )
 
   if (!result.ok) {
@@ -233,38 +216,24 @@ const onSubmit = handleSubmit(async (values) => {
           </Field>
 
           <!-- Parent -->
-          <Field>
-            <FieldLabel>Parent</FieldLabel>
+          <ParentPicker
+            :selected="selectedParent"
+            :error="errors.parent_id"
+            @clear="clearParent"
+          >
+            <template #selected="{ parent }">
+              <span class="text-foreground/80 min-w-0 truncate">{{ parent.term }}</span>
+            </template>
 
-            <!-- Selected parent display -->
-            <div
-              v-if="selectedParent"
-              class="flex items-center gap-2 rounded-md border border-input bg-muted/40 px-3 py-2 text-sm"
-            >
-              <span class="text-foreground/80 min-w-0 truncate">{{ selectedParent.term }}</span>
-              <button
-                type="button"
-                class="ml-auto text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                title="Clear parent"
-                @click="clearParent"
-              >
-                ✕
-              </button>
-            </div>
-
-            <!-- Search input + floating dropdown -->
-            <IndexEntrySearchInput
-              v-else
-              :module-id="props.entry.module_id"
-              :excluded-ids="excludedParentIds"
-              :root-only="true"
-              @select="selectParent"
-            />
-
-            <div v-if="errors.parent_id" class="text-destructive text-sm">
-              {{ errors.parent_id }}
-            </div>
-          </Field>
+            <template #search>
+              <IndexEntrySearchInput
+                :module-id="props.entry.module_id"
+                :excluded-ids="excludedParentIds"
+                :root-only="true"
+                @select="selectParent"
+              />
+            </template>
+          </ParentPicker>
 
           <!-- Rule refs -->
           <Field>

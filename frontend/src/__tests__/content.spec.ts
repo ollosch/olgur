@@ -966,4 +966,44 @@ describe('useContentStore', () => {
       })
     })
   })
+
+  describe('draft change reclassification', () => {
+    it('PATCHes one pending draft change through the store', async () => {
+      seedCoreModule(useSystemStore())
+      mockPatch.mockResolvedValue({
+        ok: true,
+        data: { data: { id: 'change1', classification: 'typo' } },
+      })
+
+      const result = await useContentStore().reclassifyDraftChange(
+        'sys1',
+        'mod1',
+        'change1',
+        'typo',
+      )
+
+      expect(mockPatch).toHaveBeenCalledWith(
+        '/systems/sys1/modules/mod1/draft-changes/change1',
+        { classification: 'typo' },
+      )
+      expect(result).toEqual({ ok: true, data: { id: 'change1', classification: 'typo' } })
+    })
+
+    it('returns the validation failure instead of throwing', async () => {
+      seedCoreModule(useSystemStore())
+      mockPatch.mockResolvedValue({
+        ok: false,
+        errors: { classification: 'Invalid classification.' },
+      })
+
+      const result = await useContentStore().reclassifyDraftChange(
+        'sys1',
+        'mod1',
+        'change1',
+        'typo',
+      )
+
+      expect(result).toEqual({ ok: false, errors: { classification: 'Invalid classification.' } })
+    })
+  })
 })

@@ -133,7 +133,7 @@ Configured via `vite-plugin-pwa` in `frontend/vite.config.ts` and registered in 
 
 ### Draft Review And Release
 
-The Version action on a system card opens `ReleaseVersionDialog`, which loads pending draft changes from `GET .../draft-changes?pending=1`. It shows them grouped per entity, lets the editor reclassify each group as semantic or typo, requires one release note per semantic group, and publishes with the reviewed `draft_revision`. A 409 means the draft changed after review; the dialog reloads the review. A 422 means the submitted notes do not cover exactly the pending semantic groups.
+The Version action on a system card opens `ReleaseVersionDialog`, which loads pending draft changes from `GET .../draft-changes?pending=1`. It shows them grouped per entity, lets the editor reclassify each group as semantic or typo, requires one release note per semantic group, and publishes with the reviewed `draft_revision`. Reclassification goes through `contentStore.reclassifyDraftChange` (one PATCH per change) rather than a composable-owned request. A 409 means the draft changed after review; the dialog reloads the review. A 422 means the submitted notes do not cover exactly the pending semantic groups.
 
 ### Content Loading Strategy
 

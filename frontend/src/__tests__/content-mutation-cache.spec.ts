@@ -310,14 +310,19 @@ describe('content mutations keep the saved copy current', () => {
     mockDel.mockResolvedValue({ ok: true, data: {} })
     await store.deleteRule('sys1', 'mod1', 'r1', 'recursive')
 
-    const live = store.rulesByModule['mod1']!.map(({ id, parent_id }) => ({ id, parent_id }))
+    // Read the loaded content through the public projection, not the module map.
+    const loadedRules = (): { id: string; parent_id: string | null }[] =>
+      [...store.rulesById.values()]
+        .map(({ id, parent_id }) => ({ id, parent_id }))
+        .sort((left, right) => left.id.localeCompare(right.id))
+
+    const live = loadedRules()
     expect(live).toEqual([{ id: 'r4', parent_id: null }])
 
     await store.switchViewMode('release')
     await store.switchViewMode('draft')
 
-    const saved = store.rulesByModule['mod1']!.map(({ id, parent_id }) => ({ id, parent_id }))
-    expect(saved).toEqual(live)
+    expect(loadedRules()).toEqual(live)
   })
 
   it('keeps the displayed Released Rule when a Draft delete runs from the Release view', async () => {
