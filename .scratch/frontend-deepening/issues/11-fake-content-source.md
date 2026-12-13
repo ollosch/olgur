@@ -17,3 +17,10 @@
 - [ ] View specs keep asserting user-visible outcomes and stop being the only home for reader rules.
 
 **Note:** This is the largest ticket. At claim time, split adapter-plus-core-specs from the remaining suites if one reviewable commit is not achievable.
+
+**Split at claim time:** this ticket is the parent for three reviewable commits:
+- `11a-fake-content-source-adapter.md` — adapter, shared fixtures, cache-first harness, remove the mocked-store branch.
+- `11b-migrate-store-suites.md` — remaining content-store suites.
+- `11c-migrate-view-suites.md` — view/component suites; resolving this completes ticket 11.
+
+This ticket resolves only when every acceptance box below is true across the three slices.
