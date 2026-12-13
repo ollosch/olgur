@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import authRoutes from '@/router/auth.ts'
+import { decideAccess } from '@/router/accessDecision'
 import { useAuthStore } from '@/stores/auth.ts'
 import { useCacheStore } from '@/stores/cacheStore'
 import { useOnline } from '@/composables/useOnline'
@@ -105,46 +106,29 @@ router.beforeEach(async (to) => {
     })
   }
 
-  const requiresAuth = to.meta.requiresAuth
-  const requiresGuest = to.meta.requiresGuest
-  const isOffline = useOnline().offline.value
+  const decision = decideAccess(
+    {
+      name: typeof to.name === 'string' ? to.name : null,
+      fullPath: to.fullPath,
+      requiresAuth: to.meta.requiresAuth === true,
+      requiresGuest: to.meta.requiresGuest === true,
+      requiresSystemAccess: to.meta.requiresSystemAccess === true,
+      systemId: typeof to.params.systemId === 'string' ? to.params.systemId : null,
+    },
+    {
+      offline: useOnline().offline.value,
+      signedIn: authStore.user !== null,
+      cachedSystemIds: useCacheStore().cachedSystems.map((system) => system.systemId),
+    },
+  )
 
-  // Offline is a whitelist: home plus pinned systems (including their child
-  // routes via inherited meta). Everything else — login, account screens, and
-  // uncached systems — goes back to the cached-systems landing page.
-  if (isOffline) {
-    if (to.name === 'home') return true
-
-    const requiresSystemAccess = to.meta.requiresSystemAccess === true
-    const systemId = to.params['systemId'] as string | undefined
-    if (requiresSystemAccess && systemId && useCacheStore().isCached(systemId)) {
+  switch (decision.outcome) {
+    case 'allow':
       return true
-    }
-
-    return { name: 'home' }
-  }
-
-  if (requiresAuth && !authStore.user) {
-    // Device-local reading remains available when signed out. A guest may open
-    // systems already cached on this device (and the cached-systems landing
-    // page), but cannot reach uncached systems or account screens.
-    const requiresSystemAccess = to.meta.requiresSystemAccess === true
-    const systemId = to.params['systemId'] as string | undefined
-    if (
-      (to.name === 'home' && useCacheStore().cachedSystems.length > 0) ||
-      (requiresSystemAccess && systemId && useCacheStore().isCached(systemId))
-    ) {
-      return true
-    }
-
-    return {
-      name: 'login',
-      query: { redirect: to.fullPath },
-    }
-  }
-
-  if (requiresGuest && authStore.user) {
-    return { name: 'home' }
+    case 'login':
+      return { name: 'login', query: { redirect: decision.redirect } }
+    case 'home':
+      return { name: 'home' }
   }
 })
 

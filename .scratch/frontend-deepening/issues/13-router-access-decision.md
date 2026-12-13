@@ -6,10 +6,10 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] One pure decision takes the target route and an access snapshot and returns allow, login with redirect, or home.
-- [ ] The offline and signed-out branches no longer duplicate the whitelist.
-- [ ] Behaviour is unchanged for the offline whitelist, guest routes, authenticated routes, redirect query, and the initialization gate.
-- [ ] Guard tests drive the decision directly; integration tests keep the navigation outcomes.
-- [ ] No new store or global state is introduced.
+- [x] One pure decision takes the target route and an access snapshot and returns allow, login with redirect, or home.
+- [x] The offline and signed-out branches no longer duplicate the whitelist.
+- [x] Behaviour is unchanged for the offline whitelist, guest routes, authenticated routes, redirect query, and the initialization gate.
+- [x] Guard tests drive the decision directly; integration tests keep the navigation outcomes.
+- [x] No new store or global state is introduced.

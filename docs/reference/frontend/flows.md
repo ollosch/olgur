@@ -32,7 +32,7 @@ Important implications:
 
 - Auth state lives only in memory in `authStore.user`.
 - Router guards depend on `authStore.user`.
-- The `beforeEach` guard waits for `authStore.initialized` before applying any `requiresAuth` / `requiresGuest` logic, so the initial navigation always sees the real auth state.
+- The `beforeEach` guard waits for `authStore.initialized` before applying the shared access decision (`frontend/src/router/accessDecision.ts`), so the initial navigation always sees the real auth state.
 - A network failure during bootstrap leaves `user` null but does NOT redirect to login; the app boots offline and may serve cached content.
 
 ## HTTP And Error Handling

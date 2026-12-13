@@ -27,11 +27,14 @@ Router files: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 
 ### Guard Behavior
 
-- `requiresAuth` without `authStore.user` redirects to `login?redirect=<fullPath>` (online only).
-- `requiresGuest` with `authStore.user` redirects to `home` (online only).
-- When offline, an offline-first whitelist runs regardless of `authStore.user`: only `home` and a route with `meta.requiresSystemAccess === true` whose `systemId` is pinned (`cacheStore.isCached(systemId)`) are admitted. Every other route — guest auth screens, account screens, and uncached systems — redirects to `home`, the cached-systems landing page.
+The policy is one pure decision, `decideAccess(target, snapshot)` in `frontend/src/router/accessDecision.ts`. `target` is the route name, full path, `requiresAuth` / `requiresGuest` / `requiresSystemAccess`, and `systemId`; `snapshot` is plain data: `offline`, `signedIn`, and `cachedSystemIds`. It returns `allow`, `login` with the redirect path, or `home`. The guard in `frontend/src/router/index.ts` waits for bootstrap and applies the outcome; it holds no whitelist of its own.
+
+- Offline wins over the session: only `home` and a route with `meta.requiresSystemAccess === true` whose `systemId` is cached are allowed. Every other route — guest auth screens, account screens, and uncached systems — redirects to `home`, the cached-systems landing page.
+- Signed out, `requiresAuth` allows only `home` when at least one system is cached, or a cached System route. Every other guarded route redirects to `login?redirect=<fullPath>`.
+- `requiresGuest` with a signed-in user redirects to `home`.
+- Routes with no guard meta are allowed.
 - Child routes (`system-rule`, `system-game-datum`) inherit `requiresSystemAccess` from the `system` route and read `to.params.systemId`, so cached systems remain browsable offline.
-- Both guards wait for `authStore.initialized` before executing, so deep links opened while the app is still bootstrapping are handled correctly.
+- The guard waits for `authStore.initialized` before deciding, so deep links opened while the app is still bootstrapping are handled correctly.
 - `LoginView` reads the `redirect` query after a successful login and navigates there; falls back to `home`.
 
 ## Root UI Shell
@@ -173,7 +176,7 @@ Selection behavior:
 
 ## Key Files
 
-- Routing: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
+- Routing: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`, `frontend/src/router/accessDecision.ts`
 - Root shell: `frontend/src/App.vue`
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`, `frontend/src/composables/useDialogMechanics.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
