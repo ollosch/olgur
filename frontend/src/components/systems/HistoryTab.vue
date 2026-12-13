@@ -13,14 +13,13 @@ const historyStore = useHistoryStore()
 const contentStore = useContentStore()
 
 async function open(entry: HistoryEntry): Promise<void> {
-  if (entry.mode !== contentStore.effectiveViewMode) {
-    await contentStore.switchViewMode(entry.mode)
-  }
+  const outcome = await contentStore.switchViewMode(entry.mode, {
+    openRule: { id: entry.id, number: entry.number },
+  })
+  if (!outcome.ok || !outcome.ruleId) return
 
   const systemId = route.params['systemId'] as string
-  if (entry.type === 'rule') {
-    router.push({ name: 'system-rule', params: { systemId, ruleId: entry.id } })
-  }
+  router.push({ name: 'system-rule', params: { systemId, ruleId: outcome.ruleId } })
 }
 
 function relativeTime(date: Date): string {

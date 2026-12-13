@@ -21,6 +21,26 @@ vi.mock('@/composables/useApi', () => ({
   })),
 }))
 
+// ─── Mock the cache read and manifest request seams so a switch can be held open ─
+const { mockGetCachedSourceContent } = vi.hoisted(() => ({
+  mockGetCachedSourceContent: vi.fn(),
+}))
+
+vi.mock('@/stores/cacheStore', () => ({
+  useCacheStore: vi.fn(() => ({
+    getCachedSourceContent: mockGetCachedSourceContent,
+    getCachedSystem: vi.fn().mockResolvedValue(null),
+    getCachedManifest: vi.fn().mockResolvedValue(undefined),
+  })),
+}))
+
+const { mockRequest } = vi.hoisted(() => ({ mockRequest: vi.fn() }))
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  return { ...actual, request: mockRequest }
+})
+
 function passthrough(name: string) {
   return defineComponent({ name, template: '<div><slot /></div>' })
 }
@@ -39,7 +59,7 @@ vi.mock('@/components/ui/tabs', () => ({
     name: 'TabsStub',
     props: { modelValue: { type: String, default: '' } },
     emits: ['update:modelValue'],
-    template: '<div data-test="view-switch"><slot /></div>',
+    template: '<div data-test="view-switch" :data-mode="modelValue"><slot /></div>',
   }),
   TabsList: passthrough('TabsListStub'),
   TabsTrigger: defineComponent({
@@ -89,7 +109,14 @@ import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
-import type { Module, ModulePermissions, System, Membership } from '@/types/domain'
+import type {
+  Module,
+  ModulePermissions,
+  System,
+  Membership,
+  Rule,
+  ManifestEntry,
+} from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -165,19 +192,53 @@ function buildRouter() {
       { path: '/profile', name: 'profile', component: { template: '<div />' } },
       { path: '/settings', name: 'settings', component: { template: '<div />' } },
       { path: '/systems/:systemId', name: 'system', component: { template: '<div />' } },
+      {
+        path: '/systems/:systemId/rule/:ruleId',
+        name: 'system-rule',
+        component: { template: '<div />' },
+      },
     ],
   })
 }
 
-function mountHeader() {
+function mountHeader(selectedRule: Rule | null = null) {
   return mount(SystemHeader, {
     props: {
-      selectedRule: null,
+      selectedRule,
       getModuleRules: () => [],
       buildTopLevelRules: () => [],
     },
     global: { plugins: [buildRouter()] },
   })
+}
+
+function makeRule(id: string, number: string, moduleId = 'mod1'): Rule {
+  return {
+    id,
+    module_id: moduleId,
+    parent_id: null,
+    number,
+    title: `Rule ${id}`,
+    content: '',
+    sort_order: 0,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeManifestEntry(moduleId = 'mod1'): ManifestEntry {
+  return {
+    module_id: moduleId,
+    version_id: `v-${moduleId}`,
+    version_string: '1.0',
+    released_at: '2024-01-01T00:00:00Z',
+    revision: 0,
+    content: {
+      rules: `https://cdn.example.com/${moduleId}/rules.json`,
+      index: `https://cdn.example.com/${moduleId}/index.json`,
+      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
+    },
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -186,6 +247,11 @@ describe('SystemHeader — draft/release switch', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     mockGet.mockReset()
+    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
+    mockRequest.mockReset()
+    mockRequest.mockResolvedValue([])
+    mockGetCachedSourceContent.mockReset()
+    mockGetCachedSourceContent.mockResolvedValue(undefined)
     useOnline().online.value = true
   })
 
@@ -231,6 +297,161 @@ describe('SystemHeader — draft/release switch', () => {
 
       expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('Draft')
+    })
+
+    it('keeps the outgoing label while a slow switch runs and commits the target atomically', async () => {
+      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      const store = useContentStore()
+      store.manifestByModule['mod1'] = makeManifestEntry()
+
+      let resolveReleasedRules: ((value: unknown) => void) | undefined
+      mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) => {
+        if (source === 'draft' && kind === 'rules') {
+          return Promise.resolve({
+            source: 'draft',
+            versionId: null,
+            cachedAt: null,
+            items: [makeRule('live-1', '1.1')],
+          })
+        }
+        if (source === 'release' && kind === 'rules') {
+          return new Promise((resolve) => {
+            resolveReleasedRules = resolve
+          })
+        }
+        return Promise.resolve(undefined)
+      })
+
+      store.setViewMode('draft')
+      await store.fetchRules('sys1', 'mod1')
+
+      const router = buildRouter()
+      const replace = vi.spyOn(router, 'replace')
+      const wrapper = mount(SystemHeader, {
+        props: {
+          selectedRule: makeRule('live-1', '1.1'),
+          getModuleRules: () => [],
+          buildTopLevelRules: () => [],
+        },
+        global: { plugins: [router] },
+      })
+
+      wrapper.findComponent({ name: 'TabsStub' }).vm.$emit('update:modelValue', 'release')
+      await flushPromises()
+
+      expect(wrapper.find('[data-test="view-switch"]').attributes('data-mode')).toBe('draft')
+      expect(store.rulesById.has('live-1')).toBe(true)
+      expect(replace).not.toHaveBeenCalled()
+
+      resolveReleasedRules?.({
+        source: 'release',
+        versionId: 'v-mod1',
+        cachedAt: null,
+        items: [makeRule('snap-1', '1.1')],
+      })
+      await flushPromises()
+
+      expect(wrapper.find('[data-test="view-switch"]').attributes('data-mode')).toBe('release')
+      expect(store.rulesById.has('snap-1')).toBe(true)
+      expect(replace).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'snap-1' },
+        query: {},
+      })
+    })
+
+    it('navigates with the outcome rule id without re-resolving after the switch', async () => {
+      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      const store = useContentStore()
+      const switchSpy = vi.spyOn(store, 'switchViewMode').mockResolvedValue({
+        ok: true,
+        reason: 'switched',
+        mode: 'release',
+        ruleId: 'snap-1',
+        failures: [],
+      })
+      const resolveSpy = vi.spyOn(store, 'resolveRuleReference')
+      const openRule = makeRule('live-1', '1.1')
+
+      const router = buildRouter()
+      const replace = vi.spyOn(router, 'replace')
+      const wrapper = mount(SystemHeader, {
+        props: {
+          selectedRule: openRule,
+          getModuleRules: () => [],
+          buildTopLevelRules: () => [],
+        },
+        global: { plugins: [router] },
+      })
+
+      wrapper.findComponent({ name: 'TabsStub' }).vm.$emit('update:modelValue', 'release')
+      await flushPromises()
+
+      expect(switchSpy).toHaveBeenCalledWith('release', {
+        openRule: { id: 'live-1', number: '1.1', moduleId: 'mod1' },
+      })
+      expect(replace).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'snap-1' },
+        query: {},
+      })
+      expect(resolveSpy).not.toHaveBeenCalled()
+    })
+
+    it('goes to the system TOC when the open Rule has no counterpart in the target source', async () => {
+      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      const store = useContentStore()
+      vi.spyOn(store, 'switchViewMode').mockResolvedValue({
+        ok: true,
+        reason: 'switched',
+        mode: 'release',
+        ruleId: null,
+        failures: [],
+      })
+
+      const router = buildRouter()
+      const replace = vi.spyOn(router, 'replace')
+      const wrapper = mount(SystemHeader, {
+        props: {
+          selectedRule: makeRule('live-1', '1.1'),
+          getModuleRules: () => [],
+          buildTopLevelRules: () => [],
+        },
+        global: { plugins: [router] },
+      })
+
+      wrapper.findComponent({ name: 'TabsStub' }).vm.$emit('update:modelValue', 'release')
+      await flushPromises()
+
+      expect(replace).toHaveBeenCalledWith({ name: 'system', params: { systemId: 'sys1' } })
+    })
+
+    it('does not navigate when the switch is refused', async () => {
+      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      const store = useContentStore()
+      vi.spyOn(store, 'switchViewMode').mockResolvedValue({
+        ok: false,
+        reason: 'failed',
+        mode: 'draft',
+        ruleId: null,
+        failures: [],
+      })
+
+      const router = buildRouter()
+      const replace = vi.spyOn(router, 'replace')
+      const wrapper = mount(SystemHeader, {
+        props: {
+          selectedRule: makeRule('live-1', '1.1'),
+          getModuleRules: () => [],
+          buildTopLevelRules: () => [],
+        },
+        global: { plugins: [router] },
+      })
+
+      wrapper.findComponent({ name: 'TabsStub' }).vm.$emit('update:modelValue', 'release')
+      await flushPromises()
+
+      expect(replace).not.toHaveBeenCalled()
     })
   })
 

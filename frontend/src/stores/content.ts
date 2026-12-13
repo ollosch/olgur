@@ -97,11 +97,64 @@ export interface ContentMaps {
   gameData: Record<string, GameDatum[]>
 }
 
+/** Per-Module, per-kind content-load failures for one source. */
+export type ContentLoadFailures = Record<string, Partial<Record<ContentKind, true>>>
+
 export interface LoadOptions {
   /** The reader session that owns the load. */
   session?: ReaderSessionHandle
   /** Where to write loaded content; defaults to the active reader maps. */
   maps?: ContentMaps
+  /**
+   * The source to read from; defaults to the reader's selected source. A
+   * source switch passes its target so the outgoing maps stay active.
+   */
+  source?: ContentMode
+  /** Where to record per-kind failures; defaults to the active reader's map. */
+  failures?: ContentLoadFailures
+}
+
+/** The Rule identity a source switch keeps open across the switch. */
+export interface SourceSwitchRule {
+  /** The Rule id in the outgoing source. */
+  id: string
+  /** Stable Rule number, used only when the target source carries another id. */
+  number?: string
+  moduleId?: string
+}
+
+export interface SourceSwitchOptions {
+  /** The open Rule whose identity must survive the switch. */
+  openRule?: SourceSwitchRule | null
+}
+
+export type SourceSwitchReason =
+  | 'switched'
+  | 'unchanged'
+  | 'unavailable'
+  | 'failed'
+  | 'busy'
+  | 'stale'
+
+export interface SourceSwitchFailure {
+  moduleId: string
+  kind: ContentKind
+}
+
+/**
+ * What a source switch delivered. Only `ok` outcomes moved the reader to the
+ * requested source; every reason is explicit so callers never have to infer
+ * from `viewMode` whether navigation is safe.
+ */
+export interface SourceSwitchOutcome {
+  ok: boolean
+  reason: SourceSwitchReason
+  /** The source the reader shows after the call. */
+  mode: ContentMode
+  /** The requested Rule translated into the committed source, or null. */
+  ruleId: string | null
+  /** Per-kind failures the committed target carried. */
+  failures: SourceSwitchFailure[]
 }
 
 /**
@@ -191,6 +244,8 @@ export const useContentStore = defineStore('content', () => {
 
   const contentLoadFailures = ref<Record<string, Partial<Record<ContentKind, true>>>>({})
   const manifestLoadFailed = ref(false)
+  /** A newer source switch supersedes an older preparation. */
+  let sourceSwitchRun = 0
 
   /** The active reader session for a System, opening one when none is open. */
   function sessionFor(systemId: string): ReaderSessionHandle {
@@ -407,21 +462,26 @@ export const useContentStore = defineStore('content', () => {
    * only released modules. The main viewer never mixes the two sources.
    */
   function canReadInCurrentMode(moduleId: string): boolean {
-    return effectiveViewMode.value === 'draft' ? canReadLive(moduleId) : canViewReleased(moduleId)
+    return canReadInSource(moduleId, effectiveViewMode.value)
   }
 
-  function recordLoadFailure(moduleId: string, kind: ContentKind): void {
-    const failures = contentLoadFailures.value[moduleId] ?? {}
-    contentLoadFailures.value[moduleId] = { ...failures, [kind]: true }
+  /** Whether the module is readable from the named source on this device. */
+  function canReadInSource(moduleId: string, source: ContentMode): boolean {
+    return source === 'draft' ? canReadLive(moduleId) : canViewReleased(moduleId)
   }
 
-  function clearLoadFailure(moduleId: string, kind: ContentKind): void {
-    const failures = contentLoadFailures.value[moduleId]
-    if (!failures?.[kind]) return
-    const next = { ...failures }
+  function recordFailure(failures: ContentLoadFailures, moduleId: string, kind: ContentKind): void {
+    const current = failures[moduleId] ?? {}
+    failures[moduleId] = { ...current, [kind]: true }
+  }
+
+  function clearFailure(failures: ContentLoadFailures, moduleId: string, kind: ContentKind): void {
+    const current = failures[moduleId]
+    if (!current?.[kind]) return
+    const next = { ...current }
     delete next[kind]
-    if (Object.keys(next).length === 0) delete contentLoadFailures.value[moduleId]
-    else contentLoadFailures.value[moduleId] = next
+    if (Object.keys(next).length === 0) delete failures[moduleId]
+    else failures[moduleId] = next
   }
 
   function hasRuleLoadFailure(moduleId: string): boolean {
@@ -453,38 +513,136 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Switch the global view mode and reload the active content for that source.
-   * UI callers await this so a bookmark/history target is resolvable before
-   * navigation. The target is loaded into a one-shot staging map and swapped in
-   * atomically, so the previous source is never presented as the selected one
-   * and an open Rule/editor stays mounted while a slow target loads. Nothing
-   * from the outgoing source is kept after the swap.
+   * Switch the selected content source as one transaction. The target is
+   * prepared into a one-shot staging map with its own failure map, so the
+   * outgoing source keeps rendering while a slow target loads. Availability is
+   * checked first; then content maps, the selected source, the device choice,
+   * and the open Rule identity all commit at one point. Nothing from the
+   * outgoing source is kept after the commit, and a refused or failed switch
+   * never touches the active reader.
    */
-  async function switchViewMode(mode: ContentMode): Promise<void> {
-    if (viewMode.value === mode) return
-    if (!isSourceAvailable(mode)) return
-    if (readerSession.switching) return
+  async function switchViewMode(
+    mode: ContentMode,
+    options: SourceSwitchOptions = {},
+  ): Promise<SourceSwitchOutcome> {
+    const openRule = options.openRule ?? null
+    const refused = (reason: SourceSwitchReason): SourceSwitchOutcome => ({
+      ok: false,
+      reason,
+      mode: effectiveViewMode.value,
+      ruleId: null,
+      failures: [],
+    })
 
+    if (!isSourceAvailable(mode)) return refused('unavailable')
+    if (readerSession.switching) return refused('busy')
+    if (viewMode.value === mode) {
+      return {
+        ok: true,
+        reason: 'unchanged',
+        mode: effectiveViewMode.value,
+        ruleId: translateSwitchRule(openRule, activeMaps()),
+        failures: [],
+      }
+    }
+
+    const run = ++sourceSwitchRun
     const systemId = systemStore.currentSystem?.id
     const session = systemId ? sessionFor(systemId) : null
     readerSession.switching = true
 
     try {
-      viewMode.value = mode
-      if (systemId) readerContextStore.setSourceMode(systemId, mode)
-      if (!session || !systemId) return
+      if (!systemId || !session) {
+        // No open System: there is no content to prepare, only a selection.
+        viewMode.value = mode
+        return {
+          ok: true,
+          reason: 'switched',
+          mode,
+          ruleId: openRule?.id ?? null,
+          failures: [],
+        }
+      }
 
-      contentLoadFailures.value = {}
       const target: ContentMaps = { rules: {}, index: {}, gameData: {} }
-      await loadMissingModules(systemId, readableModules.value, { session, maps: target })
-      if (!readerSession.isCurrent(session) || viewMode.value !== mode) return
+      const stagedFailures: ContentLoadFailures = {}
+      const modules = systemStore.modules.filter((module) => canReadInSource(module.id, mode))
+      await loadMissingModules(systemId, modules, {
+        session,
+        maps: target,
+        source: mode,
+        failures: stagedFailures,
+      })
 
+      if (run !== sourceSwitchRun || !readerSession.isCurrent(session)) return refused('stale')
+
+      const failures = flattenFailures(stagedFailures)
+      // Nothing loaded and at least one kind failed => the target is unusable.
+      // An empty but successfully loaded source is a valid target and commits.
+      if (!hasAnyContent(target) && failures.length > 0) return refused('failed')
+
+      // Commit point: the content maps, the selected source, the persisted
+      // device choice, and the translated open Rule identity move together.
       rulesByModule.value = target.rules
       indexEntriesByModule.value = target.index
       gameDataByModule.value = target.gameData
+      contentLoadFailures.value = stagedFailures
+      viewMode.value = mode
+      readerContextStore.setSourceMode(systemId, mode)
+
+      return {
+        ok: true,
+        reason: 'switched',
+        mode,
+        ruleId: translateSwitchRule(openRule, target),
+        failures,
+      }
     } finally {
       if (session ? readerSession.isCurrent(session) : true) readerSession.switching = false
     }
+  }
+
+  /**
+   * Translate the open Rule into the committed source once. The stable id is
+   * used when the target carries it; older released snapshots key Rules by a
+   * different id, so the Rule number (within its Module, or system-wide when
+   * unambiguous) is the fallback.
+   */
+  function translateSwitchRule(
+    openRule: SourceSwitchRule | null,
+    maps: ContentMaps,
+  ): string | null {
+    if (!openRule) return null
+
+    const rules = Object.values(maps.rules).flat()
+    if (rules.some((rule) => rule.id === openRule.id)) return openRule.id
+    if (!openRule.number) return null
+
+    if (openRule.moduleId) {
+      return (
+        (maps.rules[openRule.moduleId] ?? []).find((rule) => rule.number === openRule.number)?.id ??
+        null
+      )
+    }
+
+    const matches = rules.filter((rule) => rule.number === openRule.number)
+    return matches.length === 1 ? matches[0]!.id : null
+  }
+
+  /** Flatten staged failures for the outcome. */
+  function flattenFailures(failures: ContentLoadFailures): SourceSwitchFailure[] {
+    return Object.entries(failures).flatMap(([moduleId, kinds]) =>
+      (Object.keys(kinds) as ContentKind[]).map((kind) => ({ moduleId, kind })),
+    )
+  }
+
+  /** Whether a staged target produced any loaded kind (even an empty list). */
+  function hasAnyContent(maps: ContentMaps): boolean {
+    return (
+      Object.keys(maps.rules).length > 0 ||
+      Object.keys(maps.index).length > 0 ||
+      Object.keys(maps.gameData).length > 0
+    )
   }
 
   /**
@@ -1191,9 +1349,9 @@ export const useContentStore = defineStore('content', () => {
         }
         if (gameData) gameDataByModule.value[module.id] = normalizeGameData(gameData.items)
         if (partial) return
-        if (rules) clearLoadFailure(module.id, 'rules')
-        if (indexEntries) clearLoadFailure(module.id, 'index')
-        if (gameData) clearLoadFailure(module.id, 'game-data')
+        if (rules) clearFailure(contentLoadFailures.value, module.id, 'rules')
+        if (indexEntries) clearFailure(contentLoadFailures.value, module.id, 'index')
+        if (gameData) clearFailure(contentLoadFailures.value, module.id, 'game-data')
       }),
     )
   }
@@ -1373,24 +1531,29 @@ export const useContentStore = defineStore('content', () => {
   ): Promise<void> {
     const session = options.session ?? sessionFor(systemId)
     const maps = options.maps ?? activeMaps()
-    const source = effectiveViewMode.value
+    const failures = options.failures ?? contentLoadFailures.value
+    // Loading for the selected source must stop when the reader changes source;
+    // a staged source switch passes its target explicitly and owns its commit.
+    const followsSelection = options.source === undefined
+    const source = options.source ?? effectiveViewMode.value
     const kind = adapter.kind
     const stale = (): boolean =>
-      !readerSession.isCurrent(session) || source !== effectiveViewMode.value
+      !readerSession.isCurrent(session) || (followsSelection && source !== effectiveViewMode.value)
+    const servesLive = (): boolean => source === 'draft' && canReadLive(moduleId)
     const write = (items: T[]): void => {
       adapter.target(maps)[moduleId] = adapter.normalize(items)
-      clearLoadFailure(moduleId, kind)
+      clearFailure(failures, moduleId, kind)
     }
 
-    if (!canReadInCurrentMode(moduleId)) return
+    if (!canReadInSource(moduleId, source)) return
 
     try {
       // Live is local-first: an existing device copy renders without waiting
       // for the network, and only the background Live refresh replaces it. It
       // is never served from, or written over, Released records.
-      if (source === 'draft' && usesLiveContent(moduleId)) {
+      if (source === 'draft' && servesLive()) {
         const cached = await readCachedSource<T>(systemId, moduleId, 'draft', kind)
-        if (stale() || !usesLiveContent(moduleId)) return
+        if (stale() || !servesLive()) return
         if (cached) {
           write(cached.items)
           return
@@ -1400,16 +1563,16 @@ export const useContentStore = defineStore('content', () => {
         // server grants Live access; otherwise report the missing source rather
         // than serving Released or downloading without permission.
         if (readOnly.value || !canViewLive(moduleId)) {
-          recordLoadFailure(moduleId, kind)
+          recordFailure(failures, moduleId, kind)
           return
         }
 
         const result = await get<ApiCollection<T>>(adapter.liveUrl(systemId, moduleId), {
           signal: session.signal,
         })
-        if (stale() || readOnly.value || !usesLiveContent(moduleId)) return
+        if (stale() || readOnly.value || !servesLive()) return
         if (result.ok) write(result.data.data)
-        else recordLoadFailure(moduleId, kind)
+        else recordFailure(failures, moduleId, kind)
         return
       }
 
@@ -1422,7 +1585,7 @@ export const useContentStore = defineStore('content', () => {
         if (cached && cached.versionId === manifestByModule.value[moduleId]?.version_id) {
           write(cached.items)
         } else {
-          recordLoadFailure(moduleId, kind)
+          recordFailure(failures, moduleId, kind)
         }
         return
       }
@@ -1436,7 +1599,7 @@ export const useContentStore = defineStore('content', () => {
         } else {
           // The Module is readable on this device but its copy is missing or
           // incomplete. Report that instead of pretending the content is absent.
-          recordLoadFailure(moduleId, kind)
+          recordFailure(failures, moduleId, kind)
         }
         return
       }
@@ -1445,7 +1608,7 @@ export const useContentStore = defineStore('content', () => {
       if (canViewReleased(moduleId)) {
         const entry = manifestByModule.value[moduleId]
         if (!entry?.content) {
-          clearLoadFailure(moduleId, kind)
+          clearFailure(failures, moduleId, kind)
           return
         }
         const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
@@ -1460,10 +1623,10 @@ export const useContentStore = defineStore('content', () => {
         )
         if (stale()) return
         if (data !== null) write(data)
-        else recordLoadFailure(moduleId, kind)
+        else recordFailure(failures, moduleId, kind)
       }
     } catch (error) {
-      if (!stale() && !isCancellation(error)) recordLoadFailure(moduleId, kind)
+      if (!stale() && !isCancellation(error)) recordFailure(failures, moduleId, kind)
     }
   }
 
@@ -1572,7 +1735,8 @@ export const useContentStore = defineStore('content', () => {
     options: LoadOptions = {},
   ): Promise<Module[]> {
     const maps = options.maps ?? activeMaps()
-    const readable = modules.filter((m) => canReadInCurrentMode(m.id))
+    const source = options.source ?? effectiveViewMode.value
+    const readable = modules.filter((m) => canReadInSource(m.id, source))
     const needRules = readable.filter((m) => !(m.id in maps.rules))
     const needIndex = readable.filter((m) => !(m.id in maps.index))
     const needGameData = readable.filter((m) => !(m.id in maps.gameData))

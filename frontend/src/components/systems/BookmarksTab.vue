@@ -20,13 +20,15 @@ function displayTitle(bookmark: ResolvedBookmark): string {
 async function navigate(bookmark: ResolvedBookmark): Promise<void> {
   if (!bookmark.available) return
 
-  if (!bookmark.isCurrentMode) {
-    await contentStore.switchViewMode(bookmark.mode)
-  }
+  // The switch owns availability, preparation, and the selected source. Only
+  // its committed outcome may navigate, using the Rule id it translated.
+  const outcome = await contentStore.switchViewMode(bookmark.mode, {
+    openRule: { id: bookmark.entry.id, number: bookmark.sublabel ?? undefined },
+  })
+  if (!outcome.ok || !outcome.ruleId) return
 
   const systemId = route.params['systemId'] as string
-
-  router.push({ name: 'system-rule', params: { systemId, ruleId: bookmark.entry.id } })
+  router.push({ name: 'system-rule', params: { systemId, ruleId: outcome.ruleId } })
   panelStore.mobileOpen = false
 }
 </script>

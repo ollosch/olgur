@@ -111,29 +111,32 @@ const systemName = computed(() => {
 async function onViewModeChange(value: string | number): Promise<void> {
   const previousRule = props.selectedRule
   const mode = String(value) as 'draft' | 'release'
-  if (contentStore.viewMode === mode) return
 
-  await contentStore.switchViewMode(mode)
-
-  // A newer toggle may have superseded this one while it was loading.
-  if (contentStore.viewMode !== mode) return
-
-  // Released snapshots may not carry the live rule id (older data), so the
-  // same rule can have a different ULID in the other source. Re-resolve the
-  // open rule by its stable rule number and update the route.
-  if (!previousRule || contentStore.rulesById.has(previousRule.id)) return
-
-  const match = contentStore.resolveRuleReference(previousRule.number, {
-    moduleId: previousRule.module_id,
+  // One transaction owns availability, preparation, and the committed source.
+  // The label flips only when the outcome says the target is ready.
+  const outcome = await contentStore.switchViewMode(mode, {
+    openRule: previousRule
+      ? { id: previousRule.id, number: previousRule.number, moduleId: previousRule.module_id }
+      : null,
   })
+  if (!outcome.ok) return
+
   const systemId = systemStore.currentSystem?.id
-  if (!match || !systemId) return
+  if (!previousRule || !systemId) return
 
-  void router.replace({
-    name: 'system-rule',
-    params: { systemId, ruleId: match.id },
-    query: router.currentRoute.value.query,
-  })
+  if (outcome.ruleId) {
+    if (outcome.ruleId === previousRule.id) return
+    void router.replace({
+      name: 'system-rule',
+      params: { systemId, ruleId: outcome.ruleId },
+      query: router.currentRoute.value.query,
+    })
+    return
+  }
+
+  // The open Rule has no counterpart in the target source, so the route cannot
+  // keep pointing at it. Go to the system TOC instead of showing "not found".
+  void router.replace({ name: 'system', params: { systemId } })
 }
 
 function goToRootToc(): void {

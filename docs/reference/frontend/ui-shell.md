@@ -75,7 +75,7 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
 - Sequence of Play — opens the responsive, schema-agnostic SOP placeholder (`sopPlaceholderStore`). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower an unpinned placeholder is a full-screen modal. Pinning docks it at any width and unpinning returns it to the small-screen full-screen modal while open. The reader stays mounted and keeps its selection and scroll position.
 - System ▾ — active module (when >1 non-core), exit system, manage members, broken links, proofread, profile, settings, logout. Signed-out/offline readers see only read-only actions and the restored active-module label; the module choices and server-backed items are hidden.
-- Right side: Draft/Release tabs, only when `canSwitchView && !offline`. Switching sources keeps the open rule by re-resolving its number when snapshot and live ids differ.
+- Right side: Draft/Release tabs, only when `canSwitchView && !offline`. The header awaits `switchViewMode`'s outcome and replaces the route with the translated Rule id only when the switch committed, or opens the system TOC when the open Rule has no counterpart in the target source. It never re-resolves the Rule after the switch, and the label does not flip before the target maps are ready.
 
 ### Full-Screen Modals And Panels
 
