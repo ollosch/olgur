@@ -1,8 +1,8 @@
 # System-specific tools and Module content
 
-**Status:** in progress
+**Status:** partially superseded
 
-Implementation has been authorized. Some interfaces, data formats, and other design questions remain open and must be resolved as their tickets are implemented.
+The Tool/table registry, override, formation-content, bookmark-slot, and frontend caching directions below have been superseded by the [frontend simplification discussion](../frontend-simplification/spec.md). Superseded issues 05–07 and 11 have been removed. The behavior delivered by issues 01–03 remains required. Issues 04, 12, and 13 remain paused.
 
 ## Problem Statement
 

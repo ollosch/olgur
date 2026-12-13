@@ -2,7 +2,7 @@
 
 ## Next features
 
-- **Frontend redesign:** Redesign the frontend again; the redesign on the current branch is not the desired direction. The replacement design and scope are to be discussed.
+- **Frontend redesign:** Follow the [frontend simplification discussion](frontend-simplification/spec.md); remaining decisions are still open.
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
 - **Matrix theme:** Try the proposed Matrix-inspired palette, including the tactical-paper colors, on actual Olgur screens. Decide how it relates to the existing theme settings after seeing it.
 - **ASOP converter:** Update the ASOP converter.
@@ -16,4 +16,4 @@
 - **Permission system:** Explore a fuller permission model beyond the current System admin and Module editor roles.
 - **ASL tables:** Consider integrating selected tables from the PDFs in `backend/data/asl/PDFs/`; the user has not yet selected which ones.
 - **Personal index entries:** Explore user-defined index entries, including rule links and how they relate to shared index entries.
-- **Content caching:** Revisit caching and freshness, including whether pinned released content is refreshed after a back-edit changes its revision.
+- **Content caching:** Redesign around automatic local-first Live and Released content as described in the [frontend simplification discussion](frontend-simplification/spec.md).
