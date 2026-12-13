@@ -167,15 +167,14 @@ function selectRuleRange(
     return
   }
 
-  const from = contentStore.resolveRuleReference(range.from, opts)
-  const to = contentStore.resolveRuleReference(range.to, opts)
+  const endpoints = contentStore.resolveRuleRange(rangeString, opts)
   const systemId = route.params['systemId'] as string | undefined
-  if (!from || !to || from.module_id !== to.module_id || !systemId) return
+  if (!endpoints || !systemId) return
 
   router.push({
     name: 'system-rule',
-    params: { systemId, ruleId: from.id },
-    query: { to: to.id },
+    params: { systemId, ruleId: endpoints.from.id },
+    query: { to: endpoints.to.id },
   })
   shortcutStore.overlayOpen = false
 }

@@ -18,6 +18,10 @@ interface PopupState {
 }
 
 type RuleResolver = (number: string, opts?: RuleLinkModifiers) => Rule | null
+type RuleRangeResolver = (
+  range: string,
+  opts?: RuleLinkModifiers,
+) => { from: Rule; to: Rule } | null
 
 /**
  * Owns all shared popup state that was previously scattered as module-level
@@ -36,6 +40,7 @@ export const useInteractionStore = defineStore('interaction', () => {
   let navigateHandler: ((rule: Rule) => void) | null = null
   let navigateRangeHandler: ((fromRule: Rule, toRule: Rule) => void) | null = null
   let resolveRuleRef: RuleResolver | null = null
+  let resolveRuleRangeRef: RuleRangeResolver | null = null
   let indexEntriesMapRef: (() => Map<string, IndexEntry[]>) | null = null
 
   function hide(): void {
@@ -65,11 +70,13 @@ export const useInteractionStore = defineStore('interaction', () => {
     resolveRule: RuleResolver,
     indexEntriesMapGetter?: () => Map<string, IndexEntry[]>,
     navigateRange?: (fromRule: Rule, toRule: Rule) => void,
+    resolveRange?: RuleRangeResolver,
   ): void {
     navigateHandler = fn
     resolveRuleRef = resolveRule
     if (indexEntriesMapGetter) indexEntriesMapRef = indexEntriesMapGetter
     if (navigateRange) navigateRangeHandler = navigateRange
+    if (resolveRange) resolveRuleRangeRef = resolveRange
   }
 
   function navigateToNumber(number: string, opts?: RuleLinkModifiers): void {
@@ -91,13 +98,19 @@ export const useInteractionStore = defineStore('interaction', () => {
       return
     }
 
-    const fromRule = resolveRuleRef?.(range.from, opts) ?? null
-    const toRule = resolveRuleRef?.(range.to, opts) ?? null
-
-    if (!fromRule || !toRule || fromRule.module_id !== toRule.module_id) return
+    const endpoints = resolveRuleRangeRef
+      ? resolveRuleRangeRef(rangeString, opts)
+      : (() => {
+          const fromRule = resolveRuleRef?.(range.from, opts) ?? null
+          const toRule = resolveRuleRef?.(range.to, opts) ?? null
+          return fromRule && toRule && fromRule.module_id === toRule.module_id
+            ? { from: fromRule, to: toRule }
+            : null
+        })()
+    if (!endpoints) return
 
     popupState.value.visible = false
-    navigateRangeHandler?.(fromRule, toRule)
+    navigateRangeHandler?.(endpoints.from, endpoints.to)
   }
 
   function getIndexEntriesMap(): Map<string, IndexEntry[]> {

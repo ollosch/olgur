@@ -407,6 +407,86 @@ describe('useContentStore', () => {
     })
   })
 
+  // ── resolveRuleRange ────────────────────────────────────────────────────────
+
+  describe('resolveRuleRange', () => {
+    function seedModules(
+      systemStore: ReturnType<typeof useSystemStore>,
+      globalRuleNumbers: boolean,
+      modules: Module[],
+    ): void {
+      const system = makeSystem('sys1')
+      system.config!.global_rule_numbers = globalRuleNumbers
+      systemStore.currentSystem = system
+      systemStore.modulesBySystem['sys1'] = modules
+    }
+
+    it('returns both endpoints for a navigable range', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true)])
+      const from = makeRule({ id: 'r1', module_id: 'core', number: '1.1' })
+      const to = makeRule({ id: 'r3', module_id: 'core', number: '1.3' })
+      contentStore.rulesByModule['core'] = [from, to]
+
+      expect(contentStore.resolveRuleRange('1.1-1.3')).toEqual({ from, to })
+    })
+
+    it('returns an inactive range so its popup can still list the rules', () => {
+      const systemStore = useSystemStore()
+      const membershipStore = useMembershipStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
+      select(membershipStore, 'core')
+      const from = makeRule({ id: 'e1', module_id: 'exp', number: 'E.1' })
+      const to = makeRule({ id: 'e2', module_id: 'exp', number: 'E.2' })
+      contentStore.rulesByModule['exp'] = [from, to]
+
+      expect(contentStore.resolveRuleRange('E.1-E.2')).toEqual({ from, to })
+      expect(contentStore.ruleReferenceState('E.1-E.2')).toBe('inactive')
+    })
+
+    it('returns null for a single reference', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true)])
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'r1', module_id: 'core', number: '1.1' }),
+      ]
+
+      expect(contentStore.resolveRuleRange('1.1')).toBeNull()
+    })
+
+    it('returns null when an endpoint is missing', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true)])
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'r1', module_id: 'core', number: '1.1' }),
+      ]
+
+      expect(contentStore.resolveRuleRange('1.1-9.9')).toBeNull()
+    })
+
+    it('returns null for a range spanning Modules', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'c1', module_id: 'core', number: 'A.1' }),
+      ]
+      contentStore.rulesByModule['exp'] = [makeRule({ id: 'e2', module_id: 'exp', number: 'A.2' })]
+
+      expect(contentStore.resolveRuleRange('A.1-A.2')).toBeNull()
+      expect(contentStore.ruleReferenceState('A.1-A.2')).toBe('unavailable')
+    })
+  })
+
   // ── ruleReferenceState ───────────────────────────────────────────────────────
 
   describe('ruleReferenceState', () => {

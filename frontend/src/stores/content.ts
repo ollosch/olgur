@@ -881,6 +881,21 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
+   * Projection of the shared resolution: the endpoints of a navigable range.
+   * A single reference, a missing endpoint, a cross-Module range, and a range
+   * rendering disables (error, unavailable, or ambiguous) all resolve to null.
+   */
+  function resolveRuleRange(ref: string, opts?: RuleLinkContext): { from: Rule; to: Rule } | null {
+    const resolution = resolveReference(ref, opts)
+    if (!resolution.range || (resolution.state !== 'active' && resolution.state !== 'inactive')) {
+      return null
+    }
+    const { from, to } = resolution.range
+    if (!from || !to || from.module_id !== to.module_id) return null
+    return { from, to }
+  }
+
+  /**
    * Projection of the shared resolution: the state rendering uses to classify a
    * rendered Rule link. A range aggregates `error > unavailable > ambiguous`,
    * requires both endpoints in one Module, and is inactive only when every
@@ -1944,6 +1959,7 @@ export const useContentStore = defineStore('content', () => {
     rulesById,
     moduleById,
     resolveRuleReference,
+    resolveRuleRange,
     ruleReferenceState,
     hasRuleReference,
     childrenMap,

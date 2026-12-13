@@ -11,13 +11,15 @@ import type { ReaderRunContext } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 
 /**
- * What an entry actually delivered. `complete` means the reader has content
- * fresh from the server. `saved-copy` means a copy already saved on the device
- * (or content already loaded in this session) is shown and its refresh is still
- * pending or failed. `partial` means some content or cache work failed while
- * some content is usable. `failed` means the System was opened but no usable
- * content or Modules exist. `unavailable` means there was no saved copy and
- * nothing could be loaded at all.
+ * What an entry actually delivered. `complete` means readable content is
+ * loaded with no content or cache failure; it may be content already loaded in
+ * this session rather than a fresh server copy. `saved-copy` means a copy
+ * already saved on the device (or content already loaded this session) is
+ * shown, including while its refresh is still pending or after it failed.
+ * `partial` means some content or cache work failed while some content is
+ * usable. `failed` means the System was opened but no usable content or Modules
+ * exist. `unavailable` means there was no saved copy and nothing could be
+ * loaded at all.
  */
 export type ReaderEntryOutcome = 'complete' | 'saved-copy' | 'partial' | 'failed' | 'unavailable'
 
@@ -132,6 +134,65 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
   }
 
   /**
+   * Where the shared "enter, open a reader session, load the manifest, restore
+   * the source" sequence stopped.
+   */
+  type PrepareOutcome = 'ready' | 'read-only' | 'superseded'
+
+  /**
+   * Enter the System and open the reader session far enough to load content.
+   * `read-only` means the reader may only use its device copy; `superseded`
+   * means a newer entry run owns the session and this one must stop.
+   */
+  async function prepareReader(
+    systemId: string,
+    session: ReaderRunContext,
+    run: number,
+    options: { preserveLiveDraft?: boolean } = {},
+  ): Promise<PrepareOutcome> {
+    await systemStore.enterSystem(systemId)
+    if (!isLiveRun(session, run)) return 'superseded'
+    if (contentStore.readOnly) return 'read-only'
+
+    contentStore.beginReaderSession()
+    await contentStore.fetchManifest(systemId)
+    if (!isLiveRun(session, run)) return 'superseded'
+    if (contentStore.readOnly) return 'read-only'
+
+    // A preserved Live/Draft session keeps its source; any other entry re-reads
+    // the saved source choice before loading content.
+    if (!options.preserveLiveDraft) contentStore.initializeSourceMode()
+    return 'ready'
+  }
+
+  /** A device-copy refresh's cache outcome and whether it adopted fresh content. */
+  interface AdoptedCopy {
+    cache: CacheSyncOutcome | null
+    refreshed: boolean
+  }
+
+  /**
+   * Maintain the device copy and adopt only successfully written content.
+   * Returns null when a newer entry run superseded this one mid-sequence.
+   */
+  async function syncAndAdopt(
+    systemId: string,
+    session: ReaderRunContext,
+    run: number,
+  ): Promise<AdoptedCopy | null> {
+    const cache = await contentStore.syncOfflineCopy(systemId)
+    if (!isLiveRun(session, run)) return null
+    const refreshed = cache === 'pinned' || cache === 'up-to-date'
+    if (refreshed) {
+      await contentStore.reloadReleasedContent(systemId)
+      if (!isLiveRun(session, run)) return null
+    }
+    await fetchProofreadStatus(systemId)
+    if (!isLiveRun(session, run)) return null
+    return { cache, refreshed }
+  }
+
+  /**
    * A signed-out or offline reader only uses the copy already on the device.
    * It never downloads or updates content.
    */
@@ -156,22 +217,12 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     session: ReaderRunContext,
     run: number,
   ): Promise<ReaderEntryOutcome> {
-    await systemStore.enterSystem(systemId)
-    if (!isLiveRun(session, run)) return 'unavailable'
-    if (contentStore.readOnly) {
+    const prepared = await prepareReader(systemId, session, run)
+    if (prepared === 'superseded') return 'unavailable'
+    if (prepared === 'read-only') {
       session.ready()
       return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
     }
-
-    contentStore.beginReaderSession()
-    await contentStore.fetchManifest(systemId)
-    if (!isLiveRun(session, run)) return 'unavailable'
-    if (contentStore.readOnly) {
-      session.ready()
-      return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
-    }
-
-    contentStore.initializeSourceMode()
 
     if (systemStore.currentSystem?.id !== systemId) {
       session.ready()
@@ -208,34 +259,21 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     session: ReaderRunContext,
     run: number,
   ): Promise<void> {
-    await systemStore.enterSystem(systemId)
-    if (!isLiveRun(session, run)) return
-    if (contentStore.readOnly) {
+    const prepared = await prepareReader(systemId, session, run)
+    if (prepared === 'superseded') return
+    if (prepared === 'read-only') {
       session.ready()
       return
     }
 
-    contentStore.beginReaderSession()
-    await contentStore.fetchManifest(systemId)
-    if (!isLiveRun(session, run)) return
-    if (contentStore.readOnly) return
-
-    contentStore.initializeSourceMode()
     if (systemStore.currentSystem?.id !== systemId) {
       outcome.value = assessRefreshedCopy(systemId, true)
       return
     }
 
-    const cache = await contentStore.syncOfflineCopy(systemId)
-    if (!isLiveRun(session, run)) return
-    const refreshed = cache === 'pinned' || cache === 'up-to-date'
-    if (refreshed) {
-      await contentStore.reloadReleasedContent(systemId)
-      if (!isLiveRun(session, run)) return
-    }
-    await fetchProofreadStatus(systemId)
-    if (!isLiveRun(session, run)) return
-    outcome.value = assessRefreshedCopy(systemId, cacheRefreshFailed(cache))
+    const adopted = await syncAndAdopt(systemId, session, run)
+    if (!adopted) return
+    outcome.value = assessRefreshedCopy(systemId, cacheRefreshFailed(adopted.cache))
   }
 
   /** Open a System from scratch inside its fresh reader session. */
@@ -324,52 +362,43 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     }
 
     try {
+      // A preserved Live/Draft session keeps its source and unsaved input;
+      // every other retry re-reads the saved source choice.
       const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
 
-      await systemStore.enterSystem(systemId)
-      if (!isLiveRun(session, run)) return 'unavailable'
-      if (contentStore.readOnly) {
+      const prepared = await prepareReader(systemId, session, run, { preserveLiveDraft })
+      if (prepared === 'superseded') return 'unavailable'
+      if (prepared === 'read-only') {
         session.ready()
         return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
       }
-
-      contentStore.beginReaderSession()
-      await contentStore.fetchManifest(systemId)
-      if (!isLiveRun(session, run)) return 'unavailable'
-      if (contentStore.readOnly) {
-        session.ready()
-        return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
-      }
-
-      // A preserved Live/Draft session keeps its source; any other retry re-reads
-      // the saved source choice before retrying content.
-      if (!preserveLiveDraft) contentStore.initializeSourceMode()
 
       const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules)
       if (!isLiveRun(session, run)) return 'unavailable'
       expandModules(loaded)
 
-      const cache = await contentStore.syncOfflineCopy(systemId)
-      if (!isLiveRun(session, run)) return 'unavailable'
-      const refreshed = cache === 'pinned' || cache === 'up-to-date'
-      if (refreshed) {
-        await contentStore.reloadReleasedContent(systemId)
-        if (!isLiveRun(session, run)) return 'unavailable'
-      }
-      await fetchProofreadStatus(systemId)
-      if (!isLiveRun(session, run)) return 'unavailable'
+      const adopted = await syncAndAdopt(systemId, session, run)
+      if (!adopted) return 'unavailable'
 
       session.ready()
       return settle(
         session,
         run,
-        assessOutcome(systemId, shownDeviceCopy, cacheRefreshFailed(cache) ? 'failed' : 'ok'),
+        assessOutcome(
+          systemId,
+          shownDeviceCopy,
+          cacheRefreshFailed(adopted.cache) ? 'failed' : 'ok',
+        ),
       )
-    } catch {
+    } catch (error) {
       if (!isLiveRun(session, run)) return 'unavailable'
       // A failed retry leaves cached content and the failure banner in place.
       session.ready()
-      return settle(session, run, assessOutcome(systemId, shownDeviceCopy, 'failed'))
+      const failed = settle(session, run, assessOutcome(systemId, shownDeviceCopy, 'failed'))
+      // A cancellation belongs to the session that replaced this one; a real
+      // failure still reaches the caller after the failed outcome is settled.
+      if (!isCancellation(error)) throw error
+      return failed
     }
   }
 

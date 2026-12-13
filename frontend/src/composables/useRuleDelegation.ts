@@ -132,9 +132,9 @@ export function useRuleDelegation(
         showTimer = null
         const range = parseRuleRange(rangeString)
         if (!range) return
-        const fromRule = contentStore.resolveRuleReference(range.from, opts)
-        const toRule = contentStore.resolveRuleReference(range.to, opts)
-        if (!fromRule || !toRule) return
+        const endpoints = contentStore.resolveRuleRange(rangeString, opts)
+        if (!endpoints) return
+        const { from: fromRule, to: toRule } = endpoints
         const flattened = contentStore.flattenedRulesByModule.get(fromRule.module_id) ?? []
         const fromIdx = flattened.findIndex((r) => r.id === fromRule.id)
         const toIdx = flattened.findIndex((r) => r.id === toRule.id)

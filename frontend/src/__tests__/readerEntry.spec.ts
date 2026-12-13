@@ -246,7 +246,11 @@ describe('reader entry operation', () => {
     resetMocks()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Stop a device-copy refresh left in flight so it cannot leak into the next
+    // test's fresh Pinia.
+    useReaderSessionStore().end()
+    await flushPromises()
     vi.unstubAllGlobals()
   })
 
@@ -483,6 +487,27 @@ describe('reader entry operation', () => {
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Updated Rule')
     expect(contentStore.offlineSyncError).toBeNull()
     expect(contentStore.deviceCopyStale).toBe(false)
+  })
+
+  it('rethrows an unexpected retry failure after settling the failed outcome', async () => {
+    mockOnlineLiveSystem()
+    const entry = useReaderEntryStore()
+    const contentStore = useContentStore()
+
+    expect(await entry.enter('sys1')).toBe('complete')
+
+    const failure = { type: 'network', message: 'Offline' }
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/systems/sys1') return Promise.reject(failure)
+      return Promise.resolve({ ok: true, data: { data: [] } })
+    })
+
+    await expect(entry.enter('sys1', { retry: true })).rejects.toEqual(failure)
+
+    // The failed outcome is settled before the error reaches the caller, and
+    // the loaded content stays readable.
+    expect(entry.outcome).toBe('partial')
+    expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Network Rule')
   })
 
   it('reopens the same System with its loaded Live content instead of a cached read-only copy', async () => {

@@ -66,6 +66,9 @@ const draftChanged = computed(() => draftContent.value !== initialDraftContent.v
 const dirty = computed(() => releasedChanged.value || draftChanged.value)
 watch(dirty, (value) => emit('update:dirty', value))
 
+/** Single-editor mode: not diverged, or there is no Live draft to compare. */
+const showSingleEditor = computed(() => !isDiverged.value || !hasDraft.value)
+
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 
 onMounted(async () => {
@@ -146,7 +149,7 @@ async function handleSaveDraft(): Promise<void> {
   <!-- Editor -->
   <div v-else class="space-y-4">
     <!-- ── Single editor (not diverged, or no Live draft) ─────────────────── -->
-    <template v-if="!isDiverged || !hasDraft">
+    <template v-if="showSingleEditor">
       <div
         class="rounded-md border border-yellow-500/40 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300"
       >
@@ -198,7 +201,7 @@ async function handleSaveDraft(): Promise<void> {
     </div>
 
     <!-- ── Action buttons ─────────────────────────────────────────────────── -->
-    <template v-if="!isDiverged || !hasDraft">
+    <template v-if="showSingleEditor">
       <Button :disabled="!releasedChanged || isSaving" @click="handleSaveSingle">Save</Button>
     </template>
 

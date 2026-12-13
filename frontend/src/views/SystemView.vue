@@ -15,6 +15,7 @@ import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { useInteractionStore } from '@/stores/interaction'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
+import { isCancellation } from '@/lib/http'
 import { renderContent } from '@/lib/renderContent'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { Rule, Module } from '@/types/domain'
@@ -105,12 +106,12 @@ if (leftPanelDocked.value) panelStore.mobileOpen = false
 // proofreading status; the view keeps routing, history recording, and panels.
 // ---------------------------------------------------------------------------
 
-function openSystem(id: string): void {
-  void readerEntry.enter(id)
+async function openSystem(id: string): Promise<void> {
+  await readerEntry.enter(id)
 }
 
-onMounted(() => {
-  openSystem(systemId.value)
+onMounted(async () => {
+  await openSystem(systemId.value)
 })
 
 onBeforeUnmount(() => {
@@ -123,12 +124,20 @@ onBeforeUnmount(() => {
 })
 
 // Handle direct URL navigation between different systems
-watch(systemId, (newId) => openSystem(newId))
+watch(systemId, async (newId) => {
+  await openSystem(newId)
+})
 
 // Explicit Retry for failed content or a failed device-copy refresh re-runs the
 // same entry from the loaded reader. It never runs on reconnect by itself.
-function retryEntry(): void {
-  void readerEntry.enter(systemId.value, { retry: true })
+async function retryEntry(): Promise<void> {
+  try {
+    await readerEntry.enter(systemId.value, { retry: true })
+  } catch (error) {
+    // A deliberate abort belongs to the session that replaced this one; a real
+    // failure is reported through the view's error handling.
+    if (!isCancellation(error)) throw error
+  }
 }
 
 // Re-fetch content when the "currently played" module selection changes so the
@@ -276,6 +285,7 @@ useInteractionStore().registerNavigate(
       params: { systemId: systemId.value, ruleId: fromRule.id },
       query: { to: toRule.id },
     }),
+  (range, opts) => contentStore.resolveRuleRange(range, opts),
 )
 
 // ---------------------------------------------------------------------------

@@ -395,6 +395,7 @@ async function mountSystemView(
     realSystemHeader?: boolean
     withGlobalShortcuts?: boolean
     signedIn?: boolean
+    errorHandler?: (error: unknown) => void
   } = {},
 ) {
   setActivePinia(pinia)
@@ -417,6 +418,7 @@ async function mountSystemView(
     attachTo: attachToBody ? document.body : undefined,
     global: {
       plugins: [pinia, router],
+      config: options.errorHandler ? { errorHandler: options.errorHandler } : {},
       stubs: {
         ...dialogStubs(),
         ...(options.realSystemHeader ? {} : { SystemHeader: SystemHeaderStub }),
@@ -785,6 +787,24 @@ describe('SystemView content loading', () => {
     expect(contentStore.hasContentLoadFailures).toBe(false)
     expect(contentValue()).toBe('Keep this while retrying')
     expect(useReaderEntryStore().outcome).toBe('complete')
+  })
+
+  it('reports an unexpected retry failure to the global handler', async () => {
+    const onError = vi.fn()
+    mockSystemLoad({ failExpansionRules: true })
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      errorHandler: onError,
+    })
+    const entry = useReaderEntryStore()
+    const failure = { type: 'network', message: 'Offline' }
+    const enter = vi.spyOn(entry, 'enter').mockRejectedValueOnce(failure)
+
+    onError.mockClear()
+    await wrapper.find('[data-test="content-load-error"] button').trigger('click')
+    await flushPromises()
+
+    expect(enter).toHaveBeenCalledWith('sys1', { retry: true })
+    expect(onError).toHaveBeenCalledWith(failure, expect.anything(), expect.anything())
   })
 
   it('keeps the reader blocked while same-system re-entry loads are pending', async () => {
