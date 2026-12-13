@@ -55,7 +55,9 @@ Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 
 - Tabs: rules tree, index, bookmarks, history. Bookmarks and history each show one ordered list; Draft entries carry a badge. An entry from the other mode switches the view before opening. Unavailable targets are disabled but can still be removed.
 - Module expansion state lives in store state and local interaction.
-- Width is resizable and persisted in localStorage.
+- Width is resizable from either surface (`panel-left-width`) and persisted in localStorage; the docked panel and the overlay share the same remembered width but clamp it to separate bounds (docked leaves Rule space, including when both panels are pinned; the overlay may use most of the viewport). Narrow docked headers wrap or truncate so the pin/close controls stay reachable.
+- Above the provisional `md` breakpoint (768px) the panel is always docked and pushes the Rule area aside. Below it, an unpinned panel opens from the toolbar as an overlay over the Rule area; pinning docks it at any width. Overlay state (`panelStore.mobileOpen`) is separate from the persisted pin preference (`appSettings.sidebarPinned`).
+- The overlay has its own close and pin controls. Entering the docked layout closes the overlay; leaving it (unpinning a small-screen panel or shrinking a docked one) reopens the panel as the overlay instead of hiding it. A stale open overlay is closed when the shell mounts docked. The shell, header trigger, and `i`/`b`/`h`/`t` shortcuts share one `matchMedia` breakpoint predicate.
 - For `global_rule_numbers` systems (e.g. ASL), the rules tree renders as one flat list (`flatRootRules`) with no per-module headers; otherwise rules are nested under per-module headers.
 
 ### Center Content
@@ -70,7 +72,7 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 
 - Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
-- Sequence of Play — opens the responsive, schema-agnostic SOP placeholder (`sopPlaceholderStore`). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower it is a full-screen modal. The reader stays mounted and keeps its selection and scroll position.
+- Sequence of Play — opens the responsive, schema-agnostic SOP placeholder (`sopPlaceholderStore`). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower an unpinned placeholder is a full-screen modal. Pinning docks it at any width and unpinning returns it to the small-screen full-screen modal while open. The reader stays mounted and keeps its selection and scroll position.
 - System ▾ — active module (when >1 non-core), "Make available offline" toggle (`PinSystemControl`), exit system, manage members, broken links, proofread, profile, settings, logout.
 - Right side: Draft/Release tabs, only when `canSwitchView && !offline`. Switching sources keeps the open rule by re-resolving its number when snapshot and live ids differ.
 
@@ -78,7 +80,7 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 
 The former right game-data drawer and bottom panel are replaced by the responsive SOP placeholder:
 
-- `SopPlaceholder.vue` — schema-agnostic; it does not read SOP content, define a format, or depend on SOP loading state. Open state lives in the `sopPlaceholder` store. At 1500px or narrower the placeholder is a full-screen modal and blocks global shortcuts; above 1500px it is a docked right panel (issue 05 adds pin/resize behavior and the small-screen pinned override). Resizing across the threshold moves an open placeholder between surfaces without losing its open state.
+- `SopPlaceholder.vue` — schema-agnostic; it does not read SOP content, define a format, or depend on SOP loading state. Open state lives in the `sopPlaceholder` store and is separate from the persisted pin preference (`appSettings.sopPanelPinned`). At 1500px or narrower an unpinned placeholder is a full-screen modal and blocks global shortcuts; pinning docks it as a right panel at any width, and unpinning returns it to the modal while open. Above 1500px it always docks, with or without a pin. The docked panel is resizable (`panel-right-width`, drag the left edge; right-anchored) with viewport-clamped bounds, and a drag starts from the width actually displayed. Resizing across the threshold moves an open placeholder between surfaces without losing its open state.
 - `SopModal.vue` — the legacy Sequence of Play viewer, retained for the deferred viewer work. It is still backed by `gameDataModalStore`, prefers selected-Module content, falls back to Core, shows an empty state when neither exists, and distinguishes load failures from absence while preserving cached content with a warning. Direct SOP links (`GameDataView`) and SOP search results continue to use the current viewer unchanged.
 
 The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Formation Manager) is retired and archived under `frontend/archive/standalone-tools/`. The former `TableBrowserModal` and table renderers are retired and archived under `frontend/archive/standalone-tables/`.

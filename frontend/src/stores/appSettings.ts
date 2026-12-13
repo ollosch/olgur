@@ -22,9 +22,11 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
   const acronymPopups = ref(loadBool('settings.acronymPopups', true))
   const themeHue = ref(loadNumber('settings.themeHue', 142))
   const sidebarPinned = ref(loadBool('settings.sidebarPinned', false))
+  const sopPanelPinned = ref(loadBool('settings.sopPanelPinned', false))
 
   watch(acronymPopups, (val) => saveItem('settings.acronymPopups', String(val)))
   watch(sidebarPinned, (val) => saveItem('settings.sidebarPinned', String(val)))
+  watch(sopPanelPinned, (val) => saveItem('settings.sopPanelPinned', String(val)))
   watch(themeHue, (val) => {
     saveItem('settings.themeHue', String(val))
     applyTheme(val)
@@ -76,6 +78,7 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
     acronymPopups,
     themeHue,
     sidebarPinned,
+    sopPanelPinned,
     init,
   }
 })

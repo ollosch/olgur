@@ -1,6 +1,18 @@
 /** Tailwind `md` breakpoint in pixels — keep in sync with tailwind.config if overridden */
 export const BREAKPOINT_MD = 768
 
+/**
+ * The provisional left-panel dock breakpoint. Expressed as a CSS range so the
+ * shell, header trigger, and shortcuts all agree, including fractional widths.
+ */
+export const LEFT_PANEL_DOCK_QUERY = `(width >= ${BREAKPOINT_MD}px)`
+
+/** Non-reactive check for event handlers; components use `useMediaQuery` with the same query. */
+export function isLeftPanelViewportDocked(): boolean {
+  if (typeof window.matchMedia !== 'function') return window.innerWidth >= BREAKPOINT_MD
+  return window.matchMedia(LEFT_PANEL_DOCK_QUERY).matches
+}
+
 /** Debounce delay for search inputs in milliseconds */
 export const SEARCH_DEBOUNCE_MS = 200
 

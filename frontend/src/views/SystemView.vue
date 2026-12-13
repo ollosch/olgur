@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useMediaQuery } from '@vueuse/core'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
@@ -9,11 +10,12 @@ import { useProofreadStore } from '@/stores/proofread'
 import { useSystemStore } from '@/stores/system'
 import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
-import { useResizablePanel } from '@/composables/useResizablePanel'
+import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { useOnline } from '@/composables/useOnline'
 import { useInteractionStore } from '@/stores/interaction'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { renderContent } from '@/lib/renderContent'
+import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { Rule, Module } from '@/types/domain'
 
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
@@ -42,21 +44,39 @@ const { onOnline } = useOnline()
 // ---------------------------------------------------------------------------
 
 const {
-  size: leftPanelWidth,
+  displaySize: leftPanelWidth,
   isDragging: leftDragging,
   startResize: onLeftDragStart,
-} = useResizablePanel({
-  storageKey: 'panel-left-width',
-  defaultSize: 288,
-  min: 200,
-  max: 480,
-  direction: 'horizontal',
-})
+} = useLeftPanelResize()
 
 const leftPanelStyle = computed(() => ({
   width: `${leftPanelWidth.value}px`,
   minWidth: `${leftPanelWidth.value}px`,
 }))
+
+// ---------------------------------------------------------------------------
+// Left panel surface
+//
+// Above the (provisional) breakpoint the left panel is always docked and pushes
+// the Rules aside. Below it, an unpinned panel opens from the toolbar as an
+// overlay over the Rules, while pinning docks it. The open overlay state lives
+// in the store and stays distinct from the persisted pin preference.
+// ---------------------------------------------------------------------------
+
+const isWideLeftViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
+
+const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftViewport.value)
+
+// Preserve the visible panel across responsive changes: entering the docked
+// layout closes the overlay, while leaving it (unpinning a small-screen panel
+// or shrinking a docked one) reopens the panel as the overlay instead of
+// hiding it.
+watch(leftPanelDocked, (docked) => {
+  panelStore.mobileOpen = !docked
+})
+
+// A Sheet left open by an earlier mount must not float over a docked panel.
+if (leftPanelDocked.value) panelStore.mobileOpen = false
 
 // ---------------------------------------------------------------------------
 // System loading
@@ -362,9 +382,10 @@ function openSop(): void {
       <div class="flex flex-1 overflow-hidden relative">
         <!-- Left panel -->
         <div
+          data-test="left-panel"
           :class="[
             'border-r border-border shrink-0 h-full flex-col relative',
-            appSettings.sidebarPinned ? 'flex' : 'hidden md:flex',
+            leftPanelDocked ? 'flex' : 'hidden',
           ]"
           :style="leftPanelStyle"
         >
@@ -372,15 +393,19 @@ function openSop(): void {
             :expanded-modules="panelStore.expandedModuleIds"
             :selected-rule="selectedRule"
             :pinned="appSettings.sidebarPinned"
+            :focus-target="leftPanelDocked"
             :get-module-rules="getModuleRules"
             :build-top-level-rules="buildTopLevelRules"
             @toggle-module="toggleModule"
             @select="selectRule"
             @toggle-pin="togglePin"
           />
-          <!-- Left panel resize handle -->
+          <!-- Left panel resize handle. `touch-none` keeps the browser's touch
+               panning from taking over the horizontal drag; it is scoped to the
+               handle so content scrolling is unaffected. -->
           <div
-            class="absolute top-0 right-0 w-1 h-full cursor-ew-resize hover:bg-primary/30 transition-colors z-10"
+            data-test="left-panel-resize"
+            class="absolute top-0 right-0 w-1 h-full cursor-ew-resize touch-none hover:bg-primary/30 transition-colors z-10"
             :class="leftDragging ? 'bg-primary/40' : ''"
             @pointerdown="onLeftDragStart"
           />

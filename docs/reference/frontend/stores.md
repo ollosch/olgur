@@ -122,10 +122,10 @@ File: `frontend/src/stores/proofread.ts`
 
 - `bookmarks.ts`: persists Rule bookmarks (`rule`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number and marks Draft entries. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are mode-aware.
 - `history.ts`: in-memory per-system recent rule history in one newest-first list, with per-mode caps of 20 and a Draft marker; cleared on system exit.
-- `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, and sidebar pin state.
-- `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus; `shortcut.ts` also owns the Super-Search overlay flag.
+- `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, sidebar pin state, and SOP-panel pin state.
+- `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus, overlay open state, and the remembered `panelWidth` shared by the docked panel and overlay; `shortcut.ts` also owns the Super-Search overlay flag. Only the visible panel surface consumes a Tree focus request (the hidden docked copy ignores it while the overlay is open).
 - `gameDataModal.ts`: legacy full-screen Sequence of Play viewer state — `sopOpen`; `openSop`/`closeSop`. Retained for the deferred viewer work.
-- `sopPlaceholder.ts`: responsive, schema-agnostic Sequence of Play placeholder state — `isOpen`; `openPlaceholder`/`closePlaceholder`. The component chooses a docked right panel strictly above 1500px and a full-screen modal at 1500px or narrower.
+- `sopPlaceholder.ts`: responsive, schema-agnostic Sequence of Play placeholder open state — `isOpen`; `openPlaceholder`/`closePlaceholder`. Open state is independent of the pin preference, which lives in `appSettings.sopPanelPinned`. The component docks a right panel strictly above 1500px or whenever pinned, and otherwise shows a full-screen modal at 1500px or narrower.
 - `gameDataPanel.ts`: per-record SOP UI state (active SOP id, expand/collapse + search) so it survives a modal close/reopen.
 - `interaction.ts`: shared popup state (rule/range/acronym) and navigation handlers; see "Rule Popup System" in `ui-shell.md`.
 - `memberManagement.ts`: member management dialog state.

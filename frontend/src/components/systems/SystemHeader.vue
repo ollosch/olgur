@@ -9,6 +9,7 @@ import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useProofreadStore } from '@/stores/proofread'
 import { useOnline } from '@/composables/useOnline'
+import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
@@ -29,6 +30,8 @@ import PinSystemControl from '@/components/systems/PinSystemControl.vue'
 import { useBrokenLinks } from '@/composables/useBrokenLinks'
 import type { Rule, Module } from '@/types/domain'
 import { ref, computed } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
+import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 
 interface Props {
   selectedRule: Rule | null
@@ -58,6 +61,18 @@ const { offline } = useOnline()
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
 const proofreadOpen = ref(false)
+
+// Shares the docked panel's remembered width and viewport bounds.
+const {
+  displaySize: leftPanelWidth,
+  isDragging: leftPanelDragging,
+  startResize: onLeftPanelDragStart,
+} = useLeftPanelResize('overlay')
+
+// Same predicate as the shell and shortcuts: the trigger exists only while the
+// panel cannot be docked by the viewport.
+const isWideLeftViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
+const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftViewport.value)
 
 const { canLint } = useBrokenLinks()
 
@@ -141,23 +156,39 @@ async function logout(): Promise<void> {
       <Sheet v-model:open="panelStore.mobileOpen">
         <SheetTrigger as-child>
           <Button
+            data-test="left-panel-trigger"
             variant="ghost"
             size="icon"
-            :class="['w-8 h-8', appSettings.sidebarPinned ? 'hidden' : 'md:hidden']"
+            :class="['w-8 h-8', leftPanelDocked ? 'hidden' : '']"
           >
             <Menu class="w-4 h-4" />
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" class="w-72 p-0 flex flex-col">
+        <SheetContent
+          side="left"
+          :show-close-button="false"
+          data-test="left-panel-overlay"
+          class="w-auto gap-0 p-0 flex flex-col"
+          :style="{ width: `${leftPanelWidth}px`, maxWidth: '100vw' }"
+        >
           <LeftPanelContent
             :expanded-modules="panelStore.expandedModuleIds"
             :selected-rule="selectedRule"
             :pinned="appSettings.sidebarPinned"
+            :focus-target="panelStore.mobileOpen"
+            closable
             :get-module-rules="getModuleRules"
             :build-top-level-rules="buildTopLevelRules"
             @toggle-module="emit('toggleModule', $event)"
             @select="emit('select', $event)"
             @toggle-pin="emit('togglePin')"
+            @close="panelStore.mobileOpen = false"
+          />
+          <div
+            data-test="left-panel-overlay-resize"
+            class="absolute top-0 right-0 z-10 h-full w-1 cursor-ew-resize touch-none transition-colors"
+            :class="leftPanelDragging ? 'bg-primary/40' : 'hover:bg-primary/30'"
+            @pointerdown="onLeftPanelDragStart"
           />
         </SheetContent>
       </Sheet>

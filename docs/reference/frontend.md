@@ -11,7 +11,7 @@ The documentation is split across this index and four focused maps in `docs/refe
 - Vue 3.5.42 SPA with TypeScript 5.9.3 and Vite 8.2.2.
 - Cookie/session auth against the Laravel API. No bearer tokens.
 - Main logged-in experience is a persistent reading workspace for one system at a time.
-- Primary shell: left navigation panel, center content, and a top toolbar that opens a schema-agnostic Sequence of Play placeholder — a docked right panel strictly above 1500px and a full-screen modal at 1500px or narrower. Direct SOP links and SOP search results still open the existing SOP viewer. The former right game-data drawer, bottom unit-data panel, standalone Tools, and standalone tables are gone.
+- Primary shell: left navigation panel, center content, and a top toolbar that opens a schema-agnostic Sequence of Play placeholder — a docked right panel strictly above 1500px or whenever pinned, and a full-screen modal at 1500px or narrower only when unpinned. Both reader panels are resizable with remembered widths and pin preferences. Direct SOP links and SOP search results still open the existing SOP viewer. The former right game-data drawer, bottom unit-data panel, standalone Tools, and standalone tables are gone.
 - Pinia 4.0.3 setup stores hold almost all domain and UI state.
 
 ## Stack

@@ -1,7 +1,9 @@
-import { vi } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 
 /** Viewport width above which the SOP placeholder docks as a right panel. */
 export const SOP_PANEL_MIN_WIDTH = 1500
+
+const initialInnerWidth = window.innerWidth
 
 interface ViewportMatches {
   queries: string[]
@@ -25,7 +27,7 @@ function compare(width: number, operator: string, value: number): boolean {
  * Evaluate the media-query forms used by the app. Strict range comparisons are
  * used for fractional-width boundaries such as 1500.5px.
  */
-function evaluateMediaQuery(query: string, width: number): boolean {
+export function evaluateMediaQuery(query: string, width: number): boolean {
   const range = query.match(/\(\s*width\s*(<=|>=|<|>)\s*(-?\d+(?:\.\d+)?)px\s*\)/i)
   if (range) return compare(width, range[1]!, Number(range[2]))
 
@@ -38,13 +40,26 @@ function evaluateMediaQuery(query: string, width: number): boolean {
   return false
 }
 
+function setWindowWidth(width: number): void {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  })
+}
+
 /**
- * Install a controllable `window.matchMedia` for viewport tests. The fake
- * records each query, evaluates it against the current width, and supports the
- * `change` listener that `useMediaQuery` relies on.
+ * Install a controllable viewport for viewport tests. One width drives every
+ * viewport signal the app reads: `window.innerWidth`, the `resize` event, and
+ * `window.matchMedia`. The fake records each media query, evaluates it against
+ * the current width, and supports the `change` listener that `useMediaQuery`
+ * relies on. Driving all signals together keeps layout and shortcut tests on
+ * the same viewport instead of letting them disagree.
  */
 export function installViewportMatchMedia(initialWidth: number): ViewportMatches {
   let width = initialWidth
+  setWindowWidth(width)
+  onTestFinished(() => setWindowWidth(initialInnerWidth))
   const queries: string[] = []
   const mediaQueryLists = new Set<{
     query: string
@@ -92,6 +107,8 @@ export function installViewportMatchMedia(initialWidth: number): ViewportMatches
     queries,
     setWidth(nextWidth: number): void {
       width = nextWidth
+      setWindowWidth(width)
+      window.dispatchEvent(new Event('resize'))
       for (const entry of mediaQueryLists) {
         const event = {
           matches: evaluateMediaQuery(entry.query, width),

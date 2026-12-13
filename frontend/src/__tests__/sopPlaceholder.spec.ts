@@ -4,6 +4,7 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
 import SopPlaceholder from '@/components/game-data/SopPlaceholder.vue'
+import { useAppSettingsStore } from '@/stores/appSettings'
 import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useShortcutStore } from '@/stores/shortcut'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -27,6 +28,7 @@ function openPlaceholder() {
 
 describe('SopPlaceholder — responsive surfaces', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
   })
 
@@ -174,5 +176,167 @@ describe('SopPlaceholder — responsive surfaces', () => {
 
     second.unmount()
     expect(shortcutStore.modalCount).toBe(0)
+  })
+})
+
+describe('SopPlaceholder — pinning and resizing', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('pins a small-screen modal into a docked panel and unpins back to full-screen', async () => {
+    installViewportMatchMedia(1200)
+    const wrapper = mountPlaceholder()
+    const appSettings = useAppSettingsStore()
+    const store = openPlaceholder()
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-placeholder-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(false)
+    expect(appSettings.sopPanelPinned).toBe(false)
+
+    await wrapper.find('[data-test="sop-placeholder-pin"]').trigger('click')
+    await nextTick()
+
+    expect(appSettings.sopPanelPinned).toBe(true)
+    expect(localStorage.getItem('settings.sopPanelPinned')).toBe('true')
+    expect(store.isOpen).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-modal"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="sop-placeholder-pin"]').trigger('click')
+    await nextTick()
+
+    expect(appSettings.sopPanelPinned).toBe(false)
+    expect(store.isOpen).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(false)
+  })
+
+  it('applies the remembered pin preference the next time the placeholder opens', async () => {
+    installViewportMatchMedia(1200)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mountPlaceholder(pinia)
+    const store = useSopPlaceholderStore()
+
+    store.openPlaceholder()
+    await nextTick()
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+
+    store.closePlaceholder()
+    await nextTick()
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="sop-placeholder-modal"]').exists()).toBe(false)
+
+    store.openPlaceholder()
+    await nextTick()
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-modal"]').exists()).toBe(false)
+  })
+
+  it('leaves a wide-screen panel docked without a pin and keeps the pin preference for later', async () => {
+    const viewport = installViewportMatchMedia(1600)
+    const wrapper = mountPlaceholder()
+    const appSettings = useAppSettingsStore()
+    const store = openPlaceholder()
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+
+    await wrapper.find('[data-test="sop-placeholder-pin"]').trigger('click')
+    await nextTick()
+
+    expect(appSettings.sopPanelPinned).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+    expect(store.isOpen).toBe(true)
+
+    viewport.setWidth(1200)
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-modal"]').exists()).toBe(false)
+  })
+
+  it('does not block global shortcuts for a pinned small-screen panel', async () => {
+    installViewportMatchMedia(1200)
+    const wrapper = mountPlaceholder()
+    const shortcutStore = useShortcutStore()
+    useAppSettingsStore().sopPanelPinned = true
+
+    const store = openPlaceholder()
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+    expect(shortcutStore.modalCount).toBe(0)
+
+    await wrapper.find('[data-test="sop-placeholder-pin"]').trigger('click')
+    await nextTick()
+
+    expect(store.isOpen).toBe(true)
+    expect(wrapper.find('[data-test="sop-placeholder-modal"]').exists()).toBe(true)
+    expect(shortcutStore.modalCount).toBe(1)
+
+    wrapper.unmount()
+  })
+
+  it('resizes the docked panel and remembers its width independently', async () => {
+    installViewportMatchMedia(1600)
+    localStorage.setItem('panel-left-width', '300')
+    const wrapper = mountPlaceholder()
+    openPlaceholder()
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="sop-placeholder-panel"]')
+    expect((panel.element as HTMLElement).style.width).toBe('384px')
+
+    const handle = wrapper.find('[data-test="sop-placeholder-resize"]')
+    expect(handle.classes()).toContain('touch-none')
+    handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 900 }))
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 840 }))
+    await nextTick()
+
+    expect((panel.element as HTMLElement).style.width).toBe('444px')
+
+    document.dispatchEvent(new MouseEvent('pointerup', { clientX: 840 }))
+
+    expect(localStorage.getItem('panel-right-width')).toBe('444')
+    expect(localStorage.getItem('panel-left-width')).toBe('300')
+
+    wrapper.unmount()
+
+    const reopened = mountPlaceholder()
+    openPlaceholder()
+    await nextTick()
+    expect(
+      (reopened.find('[data-test="sop-placeholder-panel"]').element as HTMLElement).style.width,
+    ).toBe('444px')
+  })
+
+  it('clamps a remembered width on a narrow viewport and drags from the displayed width', async () => {
+    installViewportMatchMedia(320)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('panel-right-width', '500')
+    const wrapper = mountPlaceholder()
+    openPlaceholder()
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="sop-placeholder-panel"]')
+    expect((panel.element as HTMLElement).style.width).toBe('112px')
+
+    const handle = wrapper.find('[data-test="sop-placeholder-resize"]')
+    handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 220 }))
+    document.dispatchEvent(new MouseEvent('pointerup', { clientX: 220 }))
+    await nextTick()
+
+    expect((panel.element as HTMLElement).style.width).toBe('92px')
+    expect(localStorage.getItem('panel-right-width')).toBe('92')
   })
 })

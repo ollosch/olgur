@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { BREAKPOINT_MD } from '@/lib/utils'
+import { loadNumber } from '@/lib/storage'
+import { isLeftPanelViewportDocked } from '@/lib/utils'
 
 export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history' | 'proofread'
 
@@ -9,6 +10,12 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
   const appSettings = useAppSettingsStore()
   const activeTab = ref<PanelTab>('tree')
   const mobileOpen = ref(false)
+
+  /**
+   * Remembered panel width shared by the docked and overlay surfaces. The
+   * resize composable updates this ref and persists it on drag end.
+   */
+  const panelWidth = ref(loadNumber('panel-left-width', 288))
 
   /** Module accordion state — which module sections are expanded in the tree */
   const expandedModuleIds = ref<Set<string>>(new Set())
@@ -37,7 +44,7 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
 
   function openToTab(tab: PanelTab): void {
     activeTab.value = tab
-    if (!appSettings.sidebarPinned && window.innerWidth < BREAKPOINT_MD) {
+    if (!appSettings.sidebarPinned && !isLeftPanelViewportDocked()) {
       mobileOpen.value = true
     }
   }
@@ -45,6 +52,7 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
   return {
     activeTab,
     mobileOpen,
+    panelWidth,
     expandedModuleIds,
     expandedRuleIds,
     pendingFocusRuleId,
