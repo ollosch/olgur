@@ -8,7 +8,7 @@
 
 - [ ] Signed-in users who can read Live content get the same local-first opening and background refresh for Live content that Released content uses, and Live and Released copies remain separate data sources.
 - [ ] Live caching covers every readable Module, including inactive Modules, for users whose roles permit Live reading.
-- [ ] Signed out or offline, the reader has only the normal offline capabilities: it can read cached Released and Live content, but it cannot re-fetch or update Live content or perform server-backed edits.
+- [ ] Signed out or after a cold offline start, the reader uses cached Released content. An already-open Live session remains readable through a temporary disconnect, but cannot re-fetch or update content or perform server-backed edits while offline.
 - [ ] After a cold offline start the reader uses the persisted Released copy; an already-open in-memory Live session survives a temporary disconnect and reconnect.
 - [ ] An open editor's unsaved input is preserved through a disconnect, the data source is not silently switched, and a failed or unavailable save is never reported as successful.
 - [ ] There is no offline write queue or automatic synchronization of unsaved edits; saves are retried only by explicit player action when authenticated and online.
