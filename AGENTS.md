@@ -3,6 +3,7 @@ LLM REFERENCE — terse by design. Human tutorial: docs/developer-guide/ (tempor
 
 ## Critical Rules
 - ALWAYS follow these instructions. They supersede any contradicting instructions.
+- **No data-preservation code before production.** As long as the app is not in production, do not write any code just to preserve current data. The database is expendable. The cache is expendable. IndexedDB is expendable. Delete or discard stale data instead of migrating it.
 - NEVER run PHP, Artisan, Composer, or Pest directly on the host. PHP exists only inside the Docker workspace container.
 - Use `bun` for frontend scripts and dependencies and `bunx` for package executables, not `npm` or `npx`. The backend Composer `setup` and `dev` scripts currently invoke npm/npx; do not use them.
 - ALWAYS run `docker exec olgur-workspace-1 composer test` after modifying PHP files, before declaring a step done. Filter command output (grep) for relevant information in order to save input tokens.
