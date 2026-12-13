@@ -159,11 +159,7 @@ function openRange(): void {
               :content="entry.definition"
               :module-id="entry.module_id"
             />
-            <p
-              v-if="entry.relations?.rule_refs?.length"
-              class="text-foreground/60 mb-1"
-              :data-rule-context="entry.module_id"
-            >
+            <p v-if="entry.relations?.rule_refs?.length" class="text-foreground/60 mb-1">
               <span class="font-medium text-foreground/80">See rules: </span>
               <template v-for="(ref, refIndex) in entry.relations.rule_refs" :key="ref">
                 <RuleContent :content="ruleRefContent(ref)" :module-id="entry.module_id" /><span

@@ -83,6 +83,34 @@ describe('DeleteRuleDialog', () => {
     expect(wrapper.emitted('update:open')).toContainEqual([false])
   })
 
+  it('closes through the shared dialog interface on Cancel', async () => {
+    const { wrapper } = await mountDialog(rule('r1'))
+
+    const cancelButton = wrapper.findAll('button').find((b) => b.text().trim() === 'Cancel')
+    await cancelButton!.trigger('click')
+
+    expect(wrapper.emitted('update:open')).toContainEqual([false])
+  })
+
+  it('closes through the shared dialog interface on Escape', async () => {
+    const { wrapper } = await mountDialog(rule('r1'))
+
+    wrapper.findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
+
+    expect(wrapper.emitted('update:open')).toContainEqual([false])
+  })
+
+  it('keeps the dialog open when the delete fails', async () => {
+    const { wrapper, contentStore } = await mountDialog(rule('r1'))
+    vi.spyOn(contentStore, 'deleteRule').mockResolvedValue({ ok: false, errors: { base: 'Nope' } })
+
+    const deleteButton = wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')
+    await deleteButton!.trigger('click')
+
+    expect(wrapper.emitted('deleted')).toBeUndefined()
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
   it('deletes recursively when that mode is selected', async () => {
     const parent = rule('r1')
     const child = rule('r2', { parent_id: 'r1' })

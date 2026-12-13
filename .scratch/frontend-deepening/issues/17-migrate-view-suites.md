@@ -1,10 +1,10 @@
-# 11c: Migrate the view and component suites
+# 17: Migrate the view and component suites
 
 **What to build:** Every view/component spec seeds content through the shared fake content source. View specs keep asserting user-visible outcomes and stop being the only home for reader rules.
 
-**Why:** Third slice of ticket 11. After 11a and 11b the remaining direct content-map writes are in view and component specs.
+**Why:** Third slice of ticket 11. After 15 and 16 the remaining direct content-map writes are in view and component specs.
 
-**Blocked by:** 11b: Migrate the remaining content-store suites.
+**Blocked by:** 16: Migrate the remaining content-store suites.
 
 **Status:** resolved
 

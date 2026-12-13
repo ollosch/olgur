@@ -1,10 +1,10 @@
-# 11b: Migrate the remaining content-store suites
+# 16: Migrate the remaining content-store suites
 
 **What to build:** Every remaining content-store spec seeds content through the shared fake content source and asserts public projections, failures, and source instead of writing `rulesByModule` / `indexEntriesByModule` / `gameDataByModule` directly.
 
-**Why:** Second slice of ticket 11. The demo adapter is in place after 11a; this is the mechanical migration of the store suites.
+**Why:** Second slice of ticket 11. The demo adapter is in place after 15; this is the mechanical migration of the store suites.
 
-**Blocked by:** 11a: Fake content source adapter and core harness.
+**Blocked by:** 15: Fake content source adapter and core harness.
 
 **Status:** resolved
 
@@ -20,4 +20,4 @@
 - Fake extensions (all generic, no per-spec mocks): seeded GET/write responses (`respondTo`), recorded write calls, deferred saved-device reads and deferred GETs, cached System/Module seeding, cached/served System metadata routes, multi-System manifests, and seeded sync outcomes with an `onSync` hook plus call recording. `updateCachedSourceItems` now honours `expectedVersionId`, so a mutation never patches a Released copy from another version.
 - `content-mutation-cache.spec.ts` now asserts the saved copy through the fake instead of seeding IndexedDB; `content-rule-actions`, `content-comparison`, and `content` assert write calls and seam outputs. `source-switch-transaction`, `symmetric-cached-reading`, `draft-content-cache`, `automatic-released-cache`, `reader-session`, and `readerEntry` drive fetch/switch/sync through the store and assert content, failures, and answering source. `readerEntry`/`reader-session` assertions stayed on content and cache state.
 - `cacheStore.spec.ts` did not overlap: it exercises the real cache store's persistence seam and never writes a content map, so it stays as-is.
-- `contentMutationFixtures.ts` is still consumed by the four dialog specs (Create/Edit Rule, Edit Index Entry, Create Module/System); its consolidation is left for 11c.
+- `contentMutationFixtures.ts` is still consumed by the four dialog specs (Create/Edit Rule, Edit Index Entry, Create Module/System); its consolidation is left for 17.

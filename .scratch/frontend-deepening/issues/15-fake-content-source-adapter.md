@@ -1,4 +1,4 @@
-# 11a: Fake content source adapter and core harness
+# 15: Fake content source adapter and core harness
 
 **What to build:** One fake content source that serves both the network read and the saved-device read behind the existing loader, plus the shared fixtures and the parameterised cache-first harness. Prove it by migrating the three loader-focused suites off direct content-map writes.
 

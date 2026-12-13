@@ -29,7 +29,7 @@ entry, Sequence of Play, Module, System.
 `shownDeviceCopy`, and `reset()` are removed; `enter()` returns `Promise<void>`. Both production
 callers discard the return and nothing reads the reactive outcome. The `SystemView` banners carry
 strictly more information (per-kind failure, missing source, unverified Draft access, stale copy,
-sync error) with their own retry actions. Keep `hasUsableContent` private for control flow.
+sync error) with their own retry actions. The old `hasUsableContent` check fed only the removed outcome label: ticket 02 verified it had no control-flow consumer, so it was deleted with the outcome; the read-only, first-visit, retry, failure, and superseded branches keep their early exits.
 Do not replace it with a widened enum; that is a redesign without a consumer.
 
 **D2 — One spec, 14 tickets, three phases.**

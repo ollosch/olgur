@@ -19,14 +19,14 @@
 **Note:** This is the largest ticket. At claim time, split adapter-plus-core-specs from the remaining suites if one reviewable commit is not achievable.
 
 **Split at claim time:** this ticket is the parent for three reviewable commits:
-- `11a-fake-content-source-adapter.md` — adapter, shared fixtures, cache-first harness, remove the mocked-store branch.
-- `11b-migrate-store-suites.md` — remaining content-store suites.
-- `11c-migrate-view-suites.md` — view/component suites; resolving this completes ticket 11.
+- `15-fake-content-source-adapter.md` — adapter, shared fixtures, cache-first harness, remove the mocked-store branch.
+- `16-migrate-store-suites.md` — remaining content-store suites.
+- `17-migrate-view-suites.md` — view/component suites; resolving this completes ticket 11.
 
 This ticket resolves only when every acceptance box below is true across the three slices.
 
 ## Comments
 
-- 11a and 11b are resolved; 11c (view/component suites) remains.
+- 15 and 16 are resolved; 17 (view/component suites) remains.
 
-- Resolved across the three slices: 11a `20212d0` (fake adapter, shared fixtures, cache-first harness), 11b `aa908f7` (remaining content-store suites), 11c (this commit: view/component and dialog suites; duplicate fixture helper deleted). Every acceptance box is true across the three commits; direct content-map writes are gone from all specs.
+- Resolved across the three slices: 15 `20212d0` (fake adapter, shared fixtures, cache-first harness), 16 `aa908f7` (remaining content-store suites), 17 (this commit: view/component and dialog suites; duplicate fixture helper deleted). Every acceptance box is true across the three commits; direct content-map writes are gone from all specs.

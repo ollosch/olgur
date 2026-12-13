@@ -120,11 +120,7 @@ function ruleRefContent(ref: string): string {
       :content="entry.notes"
       :module-id="entry.module_id"
     />
-    <div
-      v-if="ruleRefs(entry).length"
-      class="mt-1 flex flex-wrap gap-1.5 items-center"
-      :data-rule-context="entry.module_id"
-    >
+    <div v-if="ruleRefs(entry).length" class="mt-1 flex flex-wrap gap-1.5 items-center">
       <RuleContent
         v-for="ref in ruleRefs(entry)"
         :key="ref"

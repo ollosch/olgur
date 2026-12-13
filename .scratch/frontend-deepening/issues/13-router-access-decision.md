@@ -13,3 +13,11 @@
 - [x] Behaviour is unchanged for the offline whitelist, guest routes, authenticated routes, redirect query, and the initialization gate.
 - [x] Guard tests drive the decision directly; integration tests keep the navigation outcomes.
 - [x] No new store or global state is introduced.
+
+## Comments
+
+- Behaviour delivered: `router/accessDecision.ts` now owns the pure `decideAccess(target, snapshot)` decision returning allow, login-with-redirect, or home. The navigation guard only waits for auth initialization and translates the outcome (`allow` → proceed, `login` → login route with the redirect query, `home` → home route), so the offline whitelist and the signed-out whitelist have one definition.
+- `accessDecision.spec.ts` drives the decision directly across the offline, guest, authenticated, cached-system, redirect, and home branches; the existing router integration specs keep the navigation outcomes.
+- The guard passes `systemId` only when `to.params.systemId` is a string, otherwise `null`; array-valued or missing route params are normalized before they reach the decision.
+- Checks: `bunx vitest --run` (935 passed), `bun run type-check`, `bun run lint`.
+- Commit: `da719e3` (`refactor: extract pure router access decision`).
