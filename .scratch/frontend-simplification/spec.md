@@ -1,6 +1,6 @@
 # Frontend simplification and local-first content
 
-**Status:** resolved — all active issues are complete; the deferred items below remain out of scope.
+**Status:** ready-for-agent — tickets 10–11 add symmetric device-local reading and simplify the reader content architecture.
 
 ## Direction
 
@@ -28,10 +28,10 @@ Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state
 
 - Automatically maintain a persistent local copy of content for each opened System, including every readable Module, and load the in-memory reader from that copy. Refresh it in the background while signed in and online; there is no separate “make available offline” button.
 - Live content and Released content use the same caching approach while remaining distinct data sources.
-- Local copies belong to the device. Previously downloaded Released content can be read by anyone using it, whether signed in or out, online or offline. Logging out, changing accounts, or losing server access must not erase local copies or lock readable content. Server permissions govern new downloads, updates, and changes, not access to existing local content.
+- Local copies belong to the device. Previously downloaded content, whether Live or Released, can be read by anyone using it, whether signed in or out, online or offline. Logging out, changing accounts, or losing server access must not erase local copies or lock readable content. Server permissions govern new downloads, updates, and changes, not access to existing local content.
 - While signed out, even when online, use the same capabilities as offline: no new downloads, content updates, or server-backed changes. Rule and Index editing and other server-backed changes require a signed-in, online session. Do not introduce an offline write queue. Preserve an already-open editor's unsaved input in memory through a temporary disconnect.
-- Restore the last selected Module and show previously saved Rule bookmarks read-only when using the signed-out or offline reader.
-- The initial cold offline reading target is previously downloaded Released content. An existing Live session remains in memory through a temporary disconnect; cold-offline Live access remains deferred.
+- Restore the last selected Module and content source, and show previously saved Rule bookmarks read-only when using the signed-out or offline reader.
+- Earlier Live and Released copies are equally readable from the device. A cold offline or signed-out reader can open either cached source. An open Live session also remains in memory through a temporary disconnect.
 - Future Tools may keep their own state locally and synchronize it later. Tool-state storage and synchronization are not part of this refactor.
 
 ## Deferred and open
@@ -41,6 +41,5 @@ Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state
 - Proofreading authorization from system-content issue 13 is deferred and is not part of the active list.
 - The old Tool/table registry, override, formation-content, and numbered-slot proposals in system-content issues 05–07 and 11 are superseded; those issues have been removed. Do not implement the old proposals.
 - Existing backend records and ignored source data are not to be deleted without a separate decision. Do not retain obsolete frontend state or add compatibility or migration code for retired Tool/table bookmarks or scenario data.
-- Cold-offline access to Live content is a [later discussion](../next-features.md#to-be-discussed-later), not a prerequisite for this refactor.
 - Automatically prefetching Rule images for offline use is a [later discussion](../next-features.md#to-be-discussed-later); preserve existing on-demand image caching for now.
 - Other deferred bugs are recorded in [Bugs to tackle later](../bugs-to-tackle-later.md).
