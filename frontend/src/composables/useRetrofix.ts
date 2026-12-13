@@ -14,7 +14,6 @@ export function useRetrofix(
   moduleId: string,
   versionId: string,
   ruleId: string,
-  ruleNumber?: string,
 ): {
   releasedContent: Ref<string>
   draftContent: Ref<string>
@@ -96,10 +95,8 @@ export function useRetrofix(
     isLoading.value = true
 
     try {
-      const stableNumber = ruleNumber ?? contentStore.rulesById.get(ruleId)?.number
       const comparison = await contentStore.fetchRuleComparison(systemId, moduleId, ruleId, {
         signal: requestController.signal,
-        ...(stableNumber ? { ruleNumber: stableNumber } : {}),
       })
       if (generation !== loadGeneration || requestController.signal.aborted) return
 
