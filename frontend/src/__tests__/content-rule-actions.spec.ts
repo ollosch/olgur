@@ -120,10 +120,9 @@ describe('content store rule actions', () => {
 
       const result = await contentStore.deleteRule('sys1', rule, 're_parent')
 
-      expect(mockDel).toHaveBeenCalledWith(
-        '/systems/sys1/modules/mod1/rules/r1',
-        { mode: 're_parent' },
-      )
+      expect(mockDel).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules/r1', {
+        mode: 're_parent',
+      })
       expect(result.ok).toBe(true)
       expect(contentStore.rulesByModule['mod1'].map((r) => r.id)).toEqual(['r2'])
       expect(contentStore.rulesByModule['mod1'][0]?.parent_id).toBeNull()
@@ -142,10 +141,9 @@ describe('content store rule actions', () => {
 
       await contentStore.deleteRule('sys1', rule, 'recursive')
 
-      expect(mockDel).toHaveBeenCalledWith(
-        '/systems/sys1/modules/mod1/rules/r1',
-        { mode: 'recursive' },
-      )
+      expect(mockDel).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules/r1', {
+        mode: 'recursive',
+      })
       expect(contentStore.rulesByModule['mod1']).toEqual([])
     })
   })

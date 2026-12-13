@@ -49,8 +49,8 @@ function isUnavailable(mod: Module): boolean {
 
 const hasCoreModule = computed(() => modules.value.some((m) => m.is_core))
 
-const versioningModule = computed(() =>
-  modules.value.find((m) => m.id === versioningModuleId.value) ?? null,
+const versioningModule = computed(
+  () => modules.value.find((m) => m.id === versioningModuleId.value) ?? null,
 )
 
 async function toggle() {
@@ -171,7 +171,11 @@ function onHeaderClick() {
             >
               Delete
             </Button>
-            <Badge v-if="isUnavailable(mod)" variant="outline" class="text-xs text-muted-foreground">
+            <Badge
+              v-if="isUnavailable(mod)"
+              variant="outline"
+              class="text-xs text-muted-foreground"
+            >
               Unavailable
             </Badge>
             <Button

@@ -151,7 +151,6 @@
     content: '✔  ';
     color: var(--primary);
   }
-
 }
 
 @layer utilities {

@@ -198,9 +198,7 @@ const onSubmit = handleSubmit(async (values) => {
 
           <div v-else-if="reviewError" class="space-y-2">
             <p class="text-sm text-destructive">{{ reviewError }}</p>
-            <Button type="button" variant="ghost" size="sm" @click="review.load()">
-              Retry
-            </Button>
+            <Button type="button" variant="ghost" size="sm" @click="review.load()"> Retry </Button>
           </div>
 
           <p v-else-if="groups.length === 0" class="text-sm text-muted-foreground">

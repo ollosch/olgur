@@ -72,7 +72,10 @@ function navigate(entry: NeedsProofreadingEntry): void {
           :key="`${entry.type}:${entry.id}`"
           class="flex items-center gap-1 pr-2 group"
         >
-          <button class="flex items-baseline gap-2 flex-1 min-w-0 text-left" @click="navigate(entry)">
+          <button
+            class="flex items-baseline gap-2 flex-1 min-w-0 text-left"
+            @click="navigate(entry)"
+          >
             <span
               v-if="entry.sublabel"
               class="font-mono text-xs text-primary font-semibold shrink-0 w-12 text-right"
@@ -82,7 +85,11 @@ function navigate(entry: NeedsProofreadingEntry): void {
             <!-- eslint-disable-next-line vue/no-v-html -->
             <span class="text-xs text-foreground/80 truncate" v-html="renderContent(entry.label)" />
           </button>
-          <ProofreadToggle :entity-type="entry.type" :entity-id="entry.id" action-label="Mark done" />
+          <ProofreadToggle
+            :entity-type="entry.type"
+            :entity-id="entry.id"
+            action-label="Mark done"
+          />
         </div>
       </div>
 

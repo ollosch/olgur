@@ -118,7 +118,11 @@ function goBack(): void {
     <main class="max-w-4xl mx-auto px-6 py-8">
       <div v-if="loading" class="text-muted-foreground text-sm">Loading...</div>
 
-      <div v-else-if="unavailable" data-test="presentation-unavailable" class="text-muted-foreground text-sm">
+      <div
+        v-else-if="unavailable"
+        data-test="presentation-unavailable"
+        class="text-muted-foreground text-sm"
+      >
         This system presentation is not available.
       </div>
 
@@ -212,8 +216,8 @@ function goBack(): void {
         <DialogHeader>
           <DialogTitle>Simulated payment</DialogTitle>
           <DialogDescription>
-            This is a simulated payment. No money will be charged, but joining grants real access
-            to {{ presentation?.name ?? 'this system' }}.
+            This is a simulated payment. No money will be charged, but joining grants real access to
+            {{ presentation?.name ?? 'this system' }}.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

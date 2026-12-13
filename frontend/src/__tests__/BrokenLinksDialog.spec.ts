@@ -100,7 +100,9 @@ describe('BrokenLinksDialog', () => {
     const { wrapper, contentStore } = mountDialog()
 
     const broken = makeBrokenReference()
-    const fetchLint = vi.spyOn(contentStore, 'fetchLint').mockResolvedValue({ ok: true, data: [broken] })
+    const fetchLint = vi
+      .spyOn(contentStore, 'fetchLint')
+      .mockResolvedValue({ ok: true, data: [broken] })
 
     await wrapper.setProps({ open: true })
     await flushPromises()

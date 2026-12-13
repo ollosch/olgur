@@ -17,7 +17,14 @@ export type ApiError =
 
 export type LaravelErrors = Record<string, string[] | string>
 
-const API_ERROR_TYPES = ['validation', 'auth', 'forbidden', 'conflict', 'network', 'unknown'] as const
+const API_ERROR_TYPES = [
+  'validation',
+  'auth',
+  'forbidden',
+  'conflict',
+  'network',
+  'unknown',
+] as const
 
 export function isApiError(value: unknown): value is ApiError {
   if (typeof value !== 'object' || value === null) return false

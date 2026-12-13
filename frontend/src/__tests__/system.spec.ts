@@ -158,9 +158,7 @@ describe('useSystemStore', () => {
       version_string: '1.0.0',
       notes: 'Release notes',
       expected_draft_revision: 4,
-      release_notes: [
-        { entity_type: 'rule' as const, entity_id: 'rule1', note: 'Updated rule' },
-      ],
+      release_notes: [{ entity_type: 'rule' as const, entity_id: 'rule1', note: 'Updated rule' }],
     }
 
     it('sends the provided release payload and re-fetches the manifest', async () => {
@@ -184,7 +182,12 @@ describe('useSystemStore', () => {
   describe('updateSystem', () => {
     it('sends the complete config object with the unchanged slug', async () => {
       const system = makeSystem('sys1', 'Mine')
-      const updated = { ...system, name: 'Renamed', description: 'New description', config: completeConfig }
+      const updated = {
+        ...system,
+        name: 'Renamed',
+        description: 'New description',
+        config: completeConfig,
+      }
       mockPut.mockResolvedValue({ ok: true, data: { data: updated } })
 
       const store = useSystemStore()
@@ -235,7 +238,11 @@ describe('useSystemStore', () => {
   describe('updateModule', () => {
     it('sends the full module payload and replaces the stored module', async () => {
       const original = makeModule('mod1', { name: 'Original' })
-      const updated = { ...original, name: 'Renamed', config: { cover_image: 'https://example.com/c.png' } }
+      const updated = {
+        ...original,
+        name: 'Renamed',
+        config: { cover_image: 'https://example.com/c.png' },
+      }
       mockPut.mockResolvedValue({ ok: true, data: { data: updated } })
 
       const store = useSystemStore()

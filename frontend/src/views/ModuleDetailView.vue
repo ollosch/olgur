@@ -102,9 +102,7 @@ const releasedLabel = computed((): string | null => {
 })
 
 function humanize(key: string): string {
-  return key
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (character) => character.toUpperCase())
+  return key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase())
 }
 
 const metadataEntries = computed((): MetadataEntry[] => {
@@ -221,10 +219,7 @@ async function load(): Promise<void> {
 
   presentation.value = null
 
-  await Promise.all([
-    membershipStore.fetchMemberships(),
-    membershipStore.fetchSubscriptions(),
-  ])
+  await Promise.all([membershipStore.fetchMemberships(), membershipStore.fetchSubscriptions()])
 
   if (isMember.value) {
     if (systemStore.currentSystem?.id !== id || systemStore.modules.length === 0) {
@@ -292,11 +287,7 @@ function goToDetails(): void {
                 {{ displayModule.name }}
               </h1>
               <Badge v-if="displayModule.isCore" variant="secondary" class="text-xs">core</Badge>
-              <VersionStatusBadge
-                v-if="isMember"
-                :module-id="displayModule.id"
-                show-details
-              />
+              <VersionStatusBadge v-if="isMember" :module-id="displayModule.id" show-details />
               <Badge v-else-if="releasedLabel" variant="secondary" class="text-xs">
                 {{ releasedLabel }}
               </Badge>
@@ -388,8 +379,8 @@ function goToDetails(): void {
         <DialogHeader>
           <DialogTitle>Simulated payment</DialogTitle>
           <DialogDescription>
-            This is a simulated payment. No money will be charged, but joining grants real access
-            to {{ systemName }}.
+            This is a simulated payment. No money will be charged, but joining grants real access to
+            {{ systemName }}.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

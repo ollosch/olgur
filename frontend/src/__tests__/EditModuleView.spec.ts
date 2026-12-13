@@ -158,9 +158,7 @@ describe('EditModuleView', () => {
 
     await wrapper.find('[data-test="module-name"]').setValue('Renamed')
     await wrapper.find('[data-test="module-description"]').setValue('New description')
-    await wrapper
-      .find('[data-test="module-cover-image"]')
-      .setValue('https://example.com/new.png')
+    await wrapper.find('[data-test="module-cover-image"]').setValue('https://example.com/new.png')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 

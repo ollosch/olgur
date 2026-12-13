@@ -271,7 +271,8 @@ describe('useMembershipStore', () => {
     })
   })
 
-  describe('updateMembership', () => {    it('patches the membership config and updates local state', async () => {
+  describe('updateMembership', () => {
+    it('patches the membership config and updates local state', async () => {
       const updated = {
         ...makeMembership('sys1'),
         config: { bookmarks: [{ type: 'rule', id: 'r1' }] },

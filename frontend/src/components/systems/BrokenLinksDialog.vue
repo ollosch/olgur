@@ -41,7 +41,9 @@ watch(
     <DialogContent class="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>Broken Links</DialogTitle>
-        <DialogDescription>Rule references that do not resolve to an existing rule.</DialogDescription>
+        <DialogDescription
+          >Rule references that do not resolve to an existing rule.</DialogDescription
+        >
       </DialogHeader>
 
       <p v-if="loading" class="text-sm text-muted-foreground">Scanning…</p>
@@ -51,13 +53,11 @@ watch(
       </p>
 
       <ul v-else class="space-y-2 max-h-[60vh] overflow-y-auto">
-        <li
-          v-for="(item, index) in results"
-          :key="index"
-          class="flex items-baseline gap-2 text-sm"
-        >
+        <li v-for="(item, index) in results" :key="index" class="flex items-baseline gap-2 text-sm">
           <span class="font-mono text-xs text-primary shrink-0">{{ item.kind }}</span>
-          <span class="text-muted-foreground/80 shrink-0">{{ item.module }} / {{ item.location }}</span>
+          <span class="text-muted-foreground/80 shrink-0"
+            >{{ item.module }} / {{ item.location }}</span
+          >
           <span class="font-mono text-xs text-destructive truncate">{{ item.reference }}</span>
           <span class="text-muted-foreground text-xs shrink-0">{{ item.reason }}</span>
         </li>

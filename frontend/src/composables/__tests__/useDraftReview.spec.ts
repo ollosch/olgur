@@ -53,9 +53,7 @@ describe('useDraftReview', () => {
       const review = useDraftReview('sys1', 'mod1')
       await review.load()
 
-      expect(mockGet).toHaveBeenCalledWith(
-        '/systems/sys1/modules/mod1/draft-changes?pending=1',
-      )
+      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/draft-changes?pending=1')
       expect(review.changes.value).toHaveLength(1)
       expect(review.draftRevision.value).toBe(7)
       expect(review.error.value).toBeNull()
@@ -197,14 +195,12 @@ describe('useDraftReview', () => {
       await review.setGroupClassification(review.groups.value[0]!, 'typo')
 
       expect(mockPatch).toHaveBeenCalledTimes(2)
-      expect(mockPatch).toHaveBeenCalledWith(
-        '/systems/sys1/modules/mod1/draft-changes/c1',
-        { classification: 'typo' },
-      )
-      expect(mockPatch).toHaveBeenCalledWith(
-        '/systems/sys1/modules/mod1/draft-changes/c2',
-        { classification: 'typo' },
-      )
+      expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/draft-changes/c1', {
+        classification: 'typo',
+      })
+      expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/draft-changes/c2', {
+        classification: 'typo',
+      })
       expect(review.groups.value[0]!.classification).toBe('typo')
     })
 

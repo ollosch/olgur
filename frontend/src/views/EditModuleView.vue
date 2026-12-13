@@ -28,8 +28,7 @@ const moduleId = computed(() => route.params.moduleId as string)
 const loading = ref(true)
 
 const module = computed<Module | null>(
-  () =>
-    systemStore.modulesBySystem[systemId.value]?.find((m) => m.id === moduleId.value) ?? null,
+  () => systemStore.modulesBySystem[systemId.value]?.find((m) => m.id === moduleId.value) ?? null,
 )
 
 const canEdit = computed(() => module.value?.permissions?.['module.update'] ?? false)

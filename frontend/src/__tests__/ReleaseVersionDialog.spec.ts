@@ -85,9 +85,7 @@ describe('ReleaseVersionDialog', () => {
     mountDialog()
     await flushPromises()
 
-    expect(mockGet).toHaveBeenCalledWith(
-      '/systems/sys1/modules/mod1/draft-changes?pending=1',
-    )
+    expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/draft-changes?pending=1')
   })
 
   it('releases a version with release notes covering the semantic groups', async () => {
@@ -108,9 +106,7 @@ describe('ReleaseVersionDialog', () => {
       version_string: '0.1',
       notes: '',
       expected_draft_revision: 4,
-      release_notes: [
-        { entity_type: 'rule', entity_id: 'rule1', note: 'Clarified the rule' },
-      ],
+      release_notes: [{ entity_type: 'rule', entity_id: 'rule1', note: 'Clarified the rule' }],
     })
     expect(wrapper.emitted('update:open')).toContainEqual([false])
     expect(mockToastSuccess).toHaveBeenCalled()
@@ -167,10 +163,9 @@ describe('ReleaseVersionDialog', () => {
     await typo!.trigger('click')
     await flushPromises()
 
-    expect(mockPatch).toHaveBeenCalledWith(
-      '/systems/sys1/modules/mod1/draft-changes/change1',
-      { classification: 'typo' },
-    )
+    expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/draft-changes/change1', {
+      classification: 'typo',
+    })
   })
 
   it('shows a conflict message and reloads the review on 409', async () => {
@@ -211,9 +206,7 @@ describe('ReleaseVersionDialog', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.text()).toContain(
-      'Release notes must cover exactly the semantic draft changes.',
-    )
+    expect(wrapper.text()).toContain('Release notes must cover exactly the semantic draft changes.')
   })
 
   it('shows the review error and retries', async () => {

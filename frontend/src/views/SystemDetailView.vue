@@ -39,9 +39,7 @@ const otherModules = computed(() =>
   orderedModules.value.filter((m) => !membershipStore.subscriptions[m.id]),
 )
 
-const activeModuleIds = computed(
-  () => new Set(contentStore.activeModules.map((m) => m.id)),
-)
+const activeModuleIds = computed(() => new Set(contentStore.activeModules.map((m) => m.id)))
 
 async function load(): Promise<void> {
   loading.value = true
@@ -116,9 +114,7 @@ function editSystem(): void {
       <div v-else class="space-y-8">
         <section data-test="my-modules">
           <h2 class="text-xs text-muted-foreground uppercase tracking-widest mb-3">My Modules</h2>
-          <p v-if="myModules.length === 0" class="text-sm text-muted-foreground">
-            No modules yet.
-          </p>
+          <p v-if="myModules.length === 0" class="text-sm text-muted-foreground">No modules yet.</p>
           <div v-else class="grid gap-2 sm:grid-cols-2">
             <ModuleCard
               v-for="mod in myModules"

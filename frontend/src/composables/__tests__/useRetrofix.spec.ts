@@ -294,7 +294,9 @@ describe('useRetrofix', () => {
     it('posts entity_id as the released snapshot id, not the live rule id', async () => {
       const contentStore = useContentStore()
       contentStore.rulesByModule['mod1'] = [makeRule()]
-      mockRequest.mockResolvedValue([makeReleasedRule({ id: 'snapshot-ulid-42', rule_id: 'rule1' })])
+      mockRequest.mockResolvedValue([
+        makeReleasedRule({ id: 'snapshot-ulid-42', rule_id: 'rule1' }),
+      ])
       mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
 
       const { releasedContent, loadReleasedContent, applyAmendment } = useRetrofix(

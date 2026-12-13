@@ -50,8 +50,7 @@ export function draftChangeTextFields(change: ModuleDraftChange): DraftChangeTex
   const fields = ENTITY_TEXT_FIELDS[change.entity_type]
   return fields.map((key) => ({
     key,
-    value:
-      readString(change.content_after, key) ?? readString(change.content_before, key) ?? '',
+    value: readString(change.content_after, key) ?? readString(change.content_before, key) ?? '',
   }))
 }
 
@@ -148,8 +147,7 @@ export function useDraftReview(
 
       const failed = results.find((result) => !result.ok)
       if (failed && !failed.ok) {
-        error.value =
-          Object.values(failed.errors)[0] ?? 'Failed to reclassify draft changes.'
+        error.value = Object.values(failed.errors)[0] ?? 'Failed to reclassify draft changes.'
         return
       }
 
