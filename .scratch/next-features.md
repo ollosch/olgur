@@ -3,7 +3,7 @@
 ## Next features
 These will be implemented next.
 
-- **Content store decomposition:** [Architecture tickets 12–18](frontend-simplification/issues/12-content-kind-loader.md) are complete. `content.ts`'s five responsibilities and ownership map are recorded in `docs/reference/frontend/stores.md`; content kinds (12), Rule references (16), and the Rule tree (18) are extracted seams. Remaining seams extract only when their trigger fires: editor mutations next (a second write path/bulk reparent), device-copy lifecycle after that (a storage-backed reader capability such as the deferred Rule-image prefetch), and composition/permissions last (multiple active Modules or a richer permission model).
+- **Content store decomposition:** [Architecture tickets 12–18](frontend-simplification/issues/12-content-kind-loader.md) are complete. `content.ts`'s five responsibilities and ownership map are recorded in `docs/reference/frontend/stores.md` and [ADR-0001](../docs/adr/0001-content-store-seams.md); content kinds (12), Rule references (16), and the Rule tree (18) are extracted seams. Remaining seams extract only when their trigger fires: editor mutations next (a second write path/bulk reparent), device-copy lifecycle after that (a storage-backed reader capability such as the deferred Rule-image prefetch), and composition/permissions last (multiple active Modules or a richer permission model).
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
 - **Matrix theme:** Try the proposed Matrix-inspired palette, including the tactical-paper colors, on actual Olgur screens. Decide how it relates to the existing theme settings after seeing it.
 

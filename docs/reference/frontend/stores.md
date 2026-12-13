@@ -110,7 +110,7 @@ Rule editor operations:
 
 ### contentStore ownership map
 
-Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Tickets 12 (content kinds), 16 (Rule references), and 18 (Rule tree) removed the first named seams. The rest stay until their trigger fires; no additional file or layer split is proposed for size alone.
+Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Tickets 12 (content kinds), 16 (Rule references), and 18 (Rule tree) removed the first named seams. The rest stay until their trigger fires; no additional file or layer split is proposed for size alone. The decision and seam order are recorded in [ADR-0001](../../adr/0001-content-store-seams.md).
 
 1. **Composition/permissions.**
    - Interface: `selectedModuleId`, `coreModule`, `activeModules`, `readableModules`, `singularModule`, `beginReaderSession`, `flatRootRules`, `allRules`, `allLoadedRules`, `rulesById`, `moduleById`, `globalRuleNumbers`, `permissionsFor`, `canViewLive`, `canViewReleased`, `canFetchReleased`, `canEditModule`, `readOnly`, `localReader`, `setLocalReader`.
