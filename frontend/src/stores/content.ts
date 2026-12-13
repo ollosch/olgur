@@ -1735,6 +1735,7 @@ export const useContentStore = defineStore('content', () => {
     isUnavailable,
     canReadInCurrentMode,
     hasContentLoadFailures,
+    manifestLoadFailed,
     hasGameDataLoadFailure,
     isRuleAvailable,
     setViewMode,

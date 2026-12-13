@@ -55,6 +55,7 @@ import { useInteractionStore } from '@/stores/interaction'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderSessionStore } from '@/stores/readerSession'
+import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useProofreadStore } from '@/stores/proofread'
 import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useSystemStore } from '@/stores/system'
@@ -783,6 +784,7 @@ describe('SystemView content loading', () => {
     expect(contentStore.indexEntriesByModule['core']).toEqual([])
     expect(contentStore.hasContentLoadFailures).toBe(false)
     expect(contentValue()).toBe('Keep this while retrying')
+    expect(useReaderEntryStore().outcome).toBe('complete')
   })
 
   it('keeps the reader blocked while same-system re-entry loads are pending', async () => {

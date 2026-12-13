@@ -7,16 +7,14 @@ import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
-import { useProofreadStore } from '@/stores/proofread'
-import { useReaderSessionStore, type ReaderSessionHandle } from '@/stores/readerSession'
+import { useReaderEntryStore } from '@/stores/readerEntry'
+import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
-import { useOnline } from '@/composables/useOnline'
 import { useInteractionStore } from '@/stores/interaction'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
-import { isCancellation } from '@/lib/http'
 import { renderContent } from '@/lib/renderContent'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { Rule, Module } from '@/types/domain'
@@ -35,7 +33,7 @@ const contentStore = useContentStore()
 const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
-const proofreadStore = useProofreadStore()
+const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
 const sopPlaceholderStore = useSopPlaceholderStore()
 
@@ -45,16 +43,8 @@ const systemId = computed(() => route.params['systemId'] as string)
 // can never clear or overwrite the spinner of the System that replaced it.
 const loading = computed((): boolean => readerSession.loading)
 
-const { offline } = useOnline()
-
-/** Rethrow a real failure; a deliberate abort belongs to the new session. */
-function reportUnhandledError(error: unknown): void {
-  if (!isCancellation(error)) throw error
-}
-
 /** Signed-out readers use the same device-local capabilities as offline ones. */
 const signedOutReader = computed((): boolean => !authStore.user)
-const deviceLocalReader = computed((): boolean => offline.value || signedOutReader.value)
 
 watch(
   signedOutReader,
@@ -110,191 +100,17 @@ if (leftPanelDocked.value) panelStore.mobileOpen = false
 //
 // SystemView is mounted once per /systems/:systemId and stays mounted while
 // navigating between child routes (rule/:ruleId, game-data/:gameDatumId, etc.).
-// Re-enters the system only when systemId actually changes.
+// The entry operation re-enters the system only when systemId actually changes.
+// It owns local-first content, the background refresh, source restoration, and
+// proofreading status; the view keeps routing, history recording, and panels.
 // ---------------------------------------------------------------------------
 
-async function loadSystem(id: string): Promise<void> {
-  // Opening a System aborts the previous System's in-flight requests before
-  // any new work starts. The session identity is the only load token.
-  const session = readerSession.begin(id)
-
-  const previousId = systemStore.currentSystem?.id
-  const sameSystem = previousId === id
-
-  // Genuinely switching to a different system: unload the previous one so
-  // its rule-browsing history doesn't leak into the new context. Merely
-  // passing through HomeView and back to the *same* system must not clear it.
-  if (!sameSystem && previousId) {
-    historyStore.clearSystem(previousId)
-    proofreadStore.clear()
-    contentStore.clear()
-  }
-
-  // Local-first: a complete device copy is shown before any network work.
-  // Keep an already-loaded same-system context (including a Live/Draft session)
-  // instead of replacing it with the cached read-only projection.
-  let copyAvailable = sameSystem && contentStore.hasLoadedContent()
-  let loadedFromDevice = false
-  if (!copyAvailable) {
-    copyAvailable = await contentStore.loadDeviceCopy(id, session)
-    if (!readerSession.isCurrent(session)) return
-    loadedFromDevice = copyAvailable
-  }
-
-  if (copyAvailable) {
-    contentStore.beginReaderSession()
-    for (const module of contentStore.activeModules) panelStore.expandedModuleIds.add(module.id)
-    if (loadedFromDevice) contentStore.markDeviceCopyStale()
-    readerSession.markLoaded(session)
-  }
-
-  // A signed-out or offline reader never requests new content or versions.
-  if (deviceLocalReader.value) {
-    contentStore.clearOfflineSyncError()
-    if (!copyAvailable) {
-      await contentStore.fetchManifest(id, session)
-      if (!readerSession.isCurrent(session)) return
-      readerSession.markLoaded(session)
-    }
-    return
-  }
-
-  if (copyAvailable) {
-    // The reader is already usable from the device copy; check for and apply a
-    // newer release in the background.
-    void refreshFromServer(id, true, session).catch(reportUnhandledError)
-  } else {
-    await refreshFromServer(id, false, session)
-  }
-}
-
-/**
- * Fetch server metadata and content for the open System. On a first visit the
- * caller waits for the readable Modules; when a device copy is already shown,
- * the refresh runs in the background and only adopts the new copy after it has
- * been stored successfully, so a failure leaves the open reader untouched.
- */
-async function refreshFromServer(
-  id: string,
-  hadDeviceCopy: boolean,
-  session: ReaderSessionHandle,
-): Promise<void> {
-  if (!readerSession.isCurrent(session)) return
-
-  await systemStore.enterSystem(id)
-  if (!readerSession.isCurrent(session)) return
-  if (deviceLocalReader.value) {
-    // The connection or account changed while metadata was in flight. Do not
-    // start content downloads for a signed-out or offline reader.
-    readerSession.markLoaded(session)
-    return
-  }
-  contentStore.beginReaderSession()
-  await contentStore.fetchManifest(id, session)
-  if (!readerSession.isCurrent(session)) return
-  if (deviceLocalReader.value) {
-    readerSession.markLoaded(session)
-    return
-  }
-
-  // Restore the saved source, or choose the only available one, before content
-  // is loaded. A later delayed response cannot flip an already-open source.
-  contentStore.initializeSourceMode()
-
-  // A first visit with no device copy and no server System must not leave the
-  // reader stuck on its loading state; a failed manifest already set the error.
-  if (systemStore.currentSystem?.id !== id) {
-    if (!hadDeviceCopy) readerSession.markLoaded(session)
-    return
-  }
-
-  if (!hadDeviceCopy) {
-    const loaded = await contentStore.fetchMissingModules(id, contentStore.readableModules)
-    if (!readerSession.isCurrent(session)) return
-    for (const module of loaded) panelStore.expandedModuleIds.add(module.id)
-    readerSession.markLoaded(session)
-    await fetchProofreadStatus(id)
-    if (!readerSession.isCurrent(session)) return
-    // Maintain the device copy without blocking the first read.
-    void contentStore.syncOfflineCopy(id, session)
-    return
-  }
-
-  const outcome = await contentStore.syncOfflineCopy(id, session)
-  if (!readerSession.isCurrent(session)) return
-  if (outcome === 'pinned' || outcome === 'up-to-date') {
-    await contentStore.reloadReleasedContent(id, session)
-    if (!readerSession.isCurrent(session)) return
-  }
-  await fetchProofreadStatus(id)
-}
-
-async function fetchProofreadStatus(id: string): Promise<void> {
-  if (!proofreadStore.canProofread) return
-  await proofreadStore.fetchStatus(id)
-}
-
-// Explicit Retry for a failed content load may re-enter the open System and
-// retry missing content. This never runs on reconnect by itself.
-async function retryContentLoad(): Promise<void> {
-  const id = systemId.value
-  const session = readerSession.ensure(id)
-
-  // A signed-out reader keeps the same device-local capability after retrying.
-  if (signedOutReader.value) {
-    await contentStore.fetchManifest(id, session)
-    if (!readerSession.isCurrent(session)) return
-    await contentStore.fetchMissingModules(id, contentStore.readableModules)
-    return
-  }
-
-  try {
-    const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
-    await systemStore.enterSystem(id)
-    if (!readerSession.isCurrent(session)) return
-    if (deviceLocalReader.value) return
-    contentStore.beginReaderSession()
-    await contentStore.fetchManifest(id, session)
-    if (!readerSession.isCurrent(session)) return
-    if (deviceLocalReader.value) return
-    if (!preserveLiveDraft) contentStore.initializeSourceMode()
-    if (preserveLiveDraft) {
-      await contentStore.fetchMissingModules(id, contentStore.readableModules)
-      void contentStore.syncOfflineCopy(id, session)
-    } else {
-      const outcome = await contentStore.syncOfflineCopy(id, session)
-      if (!readerSession.isCurrent(session)) return
-      if (outcome === 'pinned' || outcome === 'up-to-date') {
-        await contentStore.reloadReleasedContent(id, session)
-        if (!readerSession.isCurrent(session)) return
-      }
-    }
-    await fetchProofreadStatus(id)
-  } catch (error) {
-    // A failed retry leaves cached content and the failure banner in place.
-    if (isCancellation(error)) return
-  }
-}
-
-// Explicit Retry for a failed refresh may check and adopt a newer release.
-// Reconnect alone does not: it checks no versions, fetches no content, and keeps
-// the open reader (including a Live editor) untouched. A version check runs
-// when a System is explicitly loaded or reopened.
-async function retryOfflineSync(): Promise<void> {
-  const id = systemId.value
-  const session = readerSession.ensure(id)
-  const wasStale = contentStore.deviceCopyStale
-  contentStore.clearOfflineSyncError()
-  if (wasStale) contentStore.markDeviceCopyStale()
-  const outcome = await contentStore.syncOfflineCopy(id, session)
-  if (!readerSession.isCurrent(session)) return
-  if (outcome === 'pinned' || outcome === 'up-to-date') {
-    await contentStore.reloadReleasedContent(id, session)
-  }
+function openSystem(id: string): void {
+  void readerEntry.enter(id)
 }
 
 onMounted(() => {
-  void loadSystem(systemId.value)
+  openSystem(systemId.value)
 })
 
 onBeforeUnmount(() => {
@@ -303,10 +119,17 @@ onBeforeUnmount(() => {
   // preserved for a same-System reopen.
   readerSession.end()
   contentStore.setLocalReader(false)
+  readerEntry.reset()
 })
 
 // Handle direct URL navigation between different systems
-watch(systemId, (newId) => void loadSystem(newId))
+watch(systemId, (newId) => openSystem(newId))
+
+// Explicit Retry for failed content or a failed device-copy refresh re-runs the
+// same entry from the loaded reader. It never runs on reconnect by itself.
+function retryEntry(): void {
+  void readerEntry.enter(systemId.value, { retry: true })
+}
 
 // Re-fetch content when the "currently played" module selection changes so the
 // composed view (TOC, tree, SOP) reflects the newly scoped active modules.
@@ -331,7 +154,7 @@ watch(
 // Leaving the system for HomeView is easy to trigger by accident (repeated
 // browser "back" presses). Ask for confirmation first; the rule-browsing
 // history is intentionally NOT cleared here — it is only cleared when the
-// system is actually unloaded (see loadSystem above).
+// system is actually unloaded (see the reader entry operation above).
 // ---------------------------------------------------------------------------
 
 onBeforeRouteLeave(async (to) => {
@@ -501,7 +324,7 @@ function openSop(): void {
         class="shrink-0 flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive"
       >
         <span>Some content failed to load. Links to it are disabled until you reload.</span>
-        <button class="underline hover:no-underline" @click="retryContentLoad">Retry</button>
+        <button class="underline hover:no-underline" @click="retryEntry">Retry</button>
       </div>
       <div
         v-if="contentStore.selectedSourceMissing"
@@ -541,7 +364,7 @@ function openSop(): void {
         class="shrink-0 flex items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-400"
       >
         <span>{{ contentStore.offlineSyncError }}</span>
-        <button class="underline hover:no-underline" @click="retryOfflineSync">Retry</button>
+        <button class="underline hover:no-underline" @click="retryEntry">Retry</button>
       </div>
       <div class="flex flex-1 overflow-hidden relative">
         <!-- Left panel -->
