@@ -1,8 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Rule, IndexEntry } from '@/types/domain'
-import type { RuleLinkModifiers } from '@/lib/renderContent'
-import { parseRuleRange } from '@/lib/ruleReferences'
 
 export type PopupContent =
   | { type: 'rule'; rule: Rule }
@@ -17,11 +15,15 @@ interface PopupState {
   above: boolean
 }
 
-type RuleResolver = (number: string, opts?: RuleLinkModifiers) => Rule | null
-type RuleRangeResolver = (
-  range: string,
-  opts?: RuleLinkModifiers,
-) => { from: Rule; to: Rule } | null
+/**
+ * The navigation outcome for a resolved Rule link. The reader's Rule-link
+ * delegation registers it once; the popup uses the same registration, so a
+ * popup link can never navigate through a different path than the reader.
+ */
+export interface RuleLinkNavigation {
+  navigateRule(rule: Rule): void
+  navigateRange(from: Rule, to: Rule): void
+}
 
 /**
  * Owns all shared popup state that was previously scattered as module-level
@@ -36,12 +38,8 @@ export const useInteractionStore = defineStore('interaction', () => {
   let hideTimer: ReturnType<typeof setTimeout> | null = null
   let showTimer: ReturnType<typeof setTimeout> | null = null
 
-  // Navigation callbacks registered once by SystemView
-  let navigateHandler: ((rule: Rule) => void) | null = null
-  let navigateRangeHandler: ((fromRule: Rule, toRule: Rule) => void) | null = null
-  let resolveRuleRef: RuleResolver | null = null
-  let resolveRuleRangeRef: RuleRangeResolver | null = null
-  let indexEntriesMapRef: (() => Map<string, IndexEntry[]>) | null = null
+  // Navigation outcome registered once by the reader's Rule-link delegation
+  let navigation: RuleLinkNavigation | null = null
 
   function hide(): void {
     if (showTimer) {
@@ -65,65 +63,34 @@ export const useInteractionStore = defineStore('interaction', () => {
     }
   }
 
-  function registerNavigate(
-    fn: (rule: Rule) => void,
-    resolveRule: RuleResolver,
-    indexEntriesMapGetter?: () => Map<string, IndexEntry[]>,
-    navigateRange?: (fromRule: Rule, toRule: Rule) => void,
-    resolveRange?: RuleRangeResolver,
-  ): void {
-    navigateHandler = fn
-    resolveRuleRef = resolveRule
-    if (indexEntriesMapGetter) indexEntriesMapRef = indexEntriesMapGetter
-    if (navigateRange) navigateRangeHandler = navigateRange
-    if (resolveRange) resolveRuleRangeRef = resolveRange
-  }
-
-  function navigateToNumber(number: string, opts?: RuleLinkModifiers): void {
-    const rule = resolveRuleRef?.(number, opts)
-    if (rule) {
-      popupState.value.visible = false
-      navigateHandler?.(rule)
-    }
-  }
-
   /**
-   * Navigate to a rule range given a range string like "B.28.5-B.28.5.3".
-   * The separator is the first "-" in the string.
+   * Register the reader's navigation outcome. Returns a disposer that only
+   * clears the registration it created, so a later reader can never be
+   * unregistered by an earlier one.
    */
-  function navigateToRange(rangeString: string, opts?: RuleLinkModifiers): void {
-    const range = parseRuleRange(rangeString)
-    if (!range) {
-      navigateToNumber(rangeString, opts)
-      return
+  function registerNavigation(handlers: RuleLinkNavigation): () => void {
+    navigation = handlers
+    return () => {
+      if (navigation === handlers) navigation = null
     }
-
-    const endpoints = resolveRuleRangeRef
-      ? resolveRuleRangeRef(rangeString, opts)
-      : (() => {
-          const fromRule = resolveRuleRef?.(range.from, opts) ?? null
-          const toRule = resolveRuleRef?.(range.to, opts) ?? null
-          return fromRule && toRule && fromRule.module_id === toRule.module_id
-            ? { from: fromRule, to: toRule }
-            : null
-        })()
-    if (!endpoints) return
-
-    popupState.value.visible = false
-    navigateRangeHandler?.(endpoints.from, endpoints.to)
   }
 
-  function getIndexEntriesMap(): Map<string, IndexEntry[]> {
-    return indexEntriesMapRef?.() ?? new Map<string, IndexEntry[]>()
+  function navigateRule(rule: Rule): void {
+    popupState.value.visible = false
+    navigation?.navigateRule(rule)
+  }
+
+  function navigateRange(from: Rule, to: Rule): void {
+    popupState.value.visible = false
+    navigation?.navigateRange(from, to)
   }
 
   return {
     popupState,
     hide,
     keepOpen,
-    registerNavigate,
-    navigateToNumber,
-    navigateToRange,
-    getIndexEntriesMap,
+    registerNavigation,
+    navigateRule,
+    navigateRange,
   }
 })

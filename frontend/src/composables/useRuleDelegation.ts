@@ -1,11 +1,15 @@
 import { onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useInteractionStore } from '@/stores/interaction'
-import type { RuleLinkModifiers } from '@/lib/renderContent'
-import { parseRuleRange } from '@/lib/ruleReferences'
+import { useInteractionStore, type RuleLinkNavigation } from '@/stores/interaction'
 import { useContentStore } from '@/stores/content'
+import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import type { Rule, IndexEntry } from '@/types/domain'
+
+/** The reader's Rule-link navigation outcome plus the acronym Index lookup. */
+export interface RuleDelegationOptions extends RuleLinkNavigation {
+  getIndexEntriesMap?: () => Map<string, IndexEntry[]>
+}
 
 /**
  * Attaches a single document-level mouseover listener.
@@ -17,26 +21,27 @@ import type { Rule, IndexEntry } from '@/types/domain'
  *
  * Zero per-link Vue listeners. No container-boundary issues.
  *
- * Rule references resolve in a module context supplied by the rendered
- * container: either an explicit `data-rule-module` slug (`{{L:core:3.4}}`) or
- * the owning module carried as a container-level `data-rule-context` attribute
- * for bare `{{L:1.2}}` links.
+ * Link elements and their Module context are read through the shared
+ * `useRuleLinkTargets` interface, which is also what the popup and search use.
+ * This composable owns the one navigation registration: reader clicks and
+ * popup clicks both go through the same outcome, and the reader's duration
+ * bounds the registration.
  */
-export function useRuleDelegation(
-  onSelect: (rule: Rule) => void,
-  getIndexEntriesMap?: () => Map<string, IndexEntry[]>,
-) {
+export function useRuleDelegation(options: RuleDelegationOptions): void {
   const interactionStore = useInteractionStore()
   const { popupState: state } = storeToRefs(interactionStore)
   const appSettings = useAppSettingsStore()
   const contentStore = useContentStore()
+  const { readTarget, resolveTarget } = useRuleLinkTargets()
   let showTimer: ReturnType<typeof setTimeout> | null = null
   let activeEl: HTMLElement | null = null
 
-  function linkModifiers(el: HTMLElement): RuleLinkModifiers {
-    return {
-      moduleSlug: el.dataset['ruleModule'] ?? undefined,
-      moduleId: el.closest<HTMLElement>('[data-rule-context]')?.dataset['ruleContext'] ?? undefined,
+  const disposeNavigation = interactionStore.registerNavigation(options)
+
+  function clearShowTimer(): void {
+    if (showTimer) {
+      clearTimeout(showTimer)
+      showTimer = null
     }
   }
 
@@ -58,38 +63,38 @@ export function useRuleDelegation(
     return { y: above ? rect.top - 6 : rect.bottom + 6, above }
   }
 
+  /** Every Rule between the endpoints in the Module's depth-first order. */
+  function rangePopupRules(from: Rule, to: Rule): Rule[] {
+    const flattened = contentStore.flattenedRulesByModule.get(from.module_id) ?? []
+    const fromIdx = flattened.findIndex((candidate) => candidate.id === from.id)
+    const toIdx = flattened.findIndex((candidate) => candidate.id === to.id)
+    return fromIdx !== -1 && toIdx >= fromIdx ? flattened.slice(fromIdx, toIdx + 1) : [from, to]
+  }
+
   function onDocMouseOver(e: MouseEvent) {
     if (!window.matchMedia('(hover: hover)').matches) return
     if (!(e.target instanceof HTMLElement)) return
-    const target = e.target
 
     // Inside the popup — keep it open and do nothing else
-    if (target.closest('[data-popup-overlay]')) {
+    if (e.target.closest('[data-popup-overlay]')) {
       interactionStore.keepOpen()
       return
     }
 
-    const trigger =
-      target.closest<HTMLElement>('[data-rule-number]') ??
-      target.closest<HTMLElement>('[data-rule-range]') ??
-      target.closest<HTMLElement>('[data-acronym-term]')
+    const target = readTarget(e.target)
+    const acronym = target ? null : e.target.closest<HTMLElement>('[data-acronym-term]')
+    const trigger = target?.element ?? acronym
 
     if (!trigger) {
-      if (showTimer) {
-        clearTimeout(showTimer)
-        showTimer = null
-      }
+      clearShowTimer()
       activeEl = null
       interactionStore.hide()
       return
     }
 
     // Broken or unreadable targets must not respond to hover.
-    if (trigger.dataset['ruleDisabled'] !== undefined) {
-      if (showTimer) {
-        clearTimeout(showTimer)
-        showTimer = null
-      }
+    if (target?.disabled) {
+      clearShowTimer()
       activeEl = null
       interactionStore.hide()
       return
@@ -101,81 +106,60 @@ export function useRuleDelegation(
     if (trigger === activeEl) return // still on same trigger
 
     activeEl = trigger
-    if (showTimer) {
-      clearTimeout(showTimer)
-      showTimer = null
-    }
+    clearShowTimer()
 
     const rect = trigger.getBoundingClientRect()
 
-    if (trigger.dataset['ruleNumber'] !== undefined) {
-      const number = trigger.dataset['ruleNumber'] ?? ''
-      const opts = linkModifiers(trigger)
+    if (target) {
       showTimer = setTimeout(() => {
         showTimer = null
-        const rule = contentStore.resolveRuleReference(number, opts)
-        if (rule) {
-          const { y, above } = popupY(rect)
-          state.value = {
-            visible: true,
-            content: { type: 'rule', rule },
-            x: popupX(rect),
-            y,
-            above,
-          }
-        }
+        const resolution = resolveTarget(target)
+        if (!resolution) return
+        const { y, above } = popupY(rect)
+        state.value =
+          resolution.kind === 'rule'
+            ? {
+                visible: true,
+                content: { type: 'rule', rule: resolution.rule },
+                x: popupX(rect),
+                y,
+                above,
+              }
+            : {
+                visible: true,
+                content: {
+                  type: 'range',
+                  rules: rangePopupRules(resolution.from, resolution.to),
+                },
+                x: popupX(rect),
+                y,
+                above,
+              }
       }, 150)
-    } else if (trigger.dataset['ruleRange'] !== undefined) {
-      const rangeString = trigger.dataset['ruleRange'] ?? ''
-      const opts = linkModifiers(trigger)
-      showTimer = setTimeout(() => {
-        showTimer = null
-        const range = parseRuleRange(rangeString)
-        if (!range) return
-        const endpoints = contentStore.resolveRuleRange(rangeString, opts)
-        if (!endpoints) return
-        const { from: fromRule, to: toRule } = endpoints
-        const flattened = contentStore.flattenedRulesByModule.get(fromRule.module_id) ?? []
-        const fromIdx = flattened.findIndex((r) => r.id === fromRule.id)
-        const toIdx = flattened.findIndex((r) => r.id === toRule.id)
-        const rules =
-          fromIdx !== -1 && toIdx >= fromIdx
-            ? flattened.slice(fromIdx, toIdx + 1)
-            : [fromRule, toRule]
+      return
+    }
+
+    if (!acronym || !appSettings.acronymPopups) return
+    const term = acronym.dataset['acronymTerm'] ?? ''
+    showTimer = setTimeout(() => {
+      showTimer = null
+      const entries = options.getIndexEntriesMap?.().get(term)
+      if (entries && entries.length > 0) {
         const { y, above } = popupY(rect)
         state.value = {
           visible: true,
-          content: { type: 'range', rules },
+          content: { type: 'acronym', entries },
           x: popupX(rect),
           y,
           above,
         }
-      }, 150)
-    } else if (trigger.dataset['acronymTerm'] !== undefined) {
-      if (!appSettings.acronymPopups) return
-      const term = trigger.dataset['acronymTerm'] ?? ''
-      showTimer = setTimeout(() => {
-        showTimer = null
-        const entries = getIndexEntriesMap?.().get(term)
-        if (entries && entries.length > 0) {
-          const { y, above } = popupY(rect)
-          state.value = {
-            visible: true,
-            content: { type: 'acronym', entries },
-            x: popupX(rect),
-            y,
-            above,
-          }
-        }
-      }, 150)
-    }
+      }
+    }, 150)
   }
 
   function onDocClickCapture(e: MouseEvent) {
-    if (!(e.target instanceof HTMLElement)) return
-
-    const disabled = e.target.closest<HTMLElement>('[data-rule-disabled]')
-    if (!disabled) return
+    const target = readTarget(e.target)
+    if (!target?.disabled) return
 
     e.preventDefault()
     e.stopPropagation()
@@ -183,30 +167,19 @@ export function useRuleDelegation(
   }
 
   function onDocClick(e: MouseEvent) {
-    if (!(e.target instanceof HTMLElement)) return
-
-    const rangeAnchor = e.target.closest<HTMLElement>('[data-rule-range]')
-    if (rangeAnchor && !rangeAnchor.closest('[data-popup-overlay]')) {
-      e.preventDefault()
-      if (rangeAnchor.dataset['ruleDisabled'] !== undefined) return
-      interactionStore.navigateToRange(
-        rangeAnchor.dataset['ruleRange'] ?? '',
-        linkModifiers(rangeAnchor),
-      )
-      return
-    }
-
-    const anchor = e.target.closest<HTMLElement>('[data-rule-number]')
-    if (!anchor) return
+    const target = readTarget(e.target)
+    if (!target) return
     // Don't navigate clicks inside the popup — those are handled by the overlay
-    if (anchor.closest('[data-popup-overlay]')) return
+    if (target.element.closest('[data-popup-overlay]')) return
+
     e.preventDefault()
-    if (anchor.dataset['ruleDisabled'] !== undefined) return
-    const rule = contentStore.resolveRuleReference(
-      anchor.dataset['ruleNumber'] ?? '',
-      linkModifiers(anchor),
-    )
-    if (rule) onSelect(rule)
+    if (target.disabled) return
+
+    const resolution = resolveTarget(target)
+    if (!resolution) return
+
+    if (resolution.kind === 'rule') interactionStore.navigateRule(resolution.rule)
+    else interactionStore.navigateRange(resolution.from, resolution.to)
   }
 
   onMounted(() => {
@@ -216,6 +189,7 @@ export function useRuleDelegation(
   })
 
   onUnmounted(() => {
+    disposeNavigation()
     document.removeEventListener('mouseover', onDocMouseOver)
     document.removeEventListener('click', onDocClickCapture, true)
     document.removeEventListener('click', onDocClick)

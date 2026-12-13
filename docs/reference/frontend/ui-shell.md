@@ -116,10 +116,15 @@ Block directives use fenced `::: ...` containers and must be rendered in block m
 
 Files:
 
+- `frontend/src/composables/useRuleLinkTargets.ts` (the Rule-link delegation interface)
 - `frontend/src/composables/useRuleDelegation.ts`
 - `frontend/src/stores/interaction.ts`
 - `frontend/src/components/RulePopupOverlay.vue`
 - `frontend/src/composables/useRuleContentRenderer.ts` / `frontend/src/components/RuleContent.vue` (renders links and binds their Module context)
+
+Link resolution has one interface: `useRuleLinkTargets()` exposes `readTarget(node)` — the nearest `[data-rule-number]`/`[data-rule-range]`, its `data-rule-module` or enclosing `data-rule-context`, and its `data-rule-disabled` state — and `resolveTarget(target)`, which calls `contentStore.resolveRuleReference` for one Rule or `contentStore.resolveRuleRange` once for both endpoints. The reader, the popup, and search all use it; callers never read a context attribute, parse a range, or re-derive a target themselves.
+
+`useRuleDelegation(options)` is the one navigation registration: it receives the reader's `navigateRule`/`navigateRange` outcome, registers the same outcome with the interaction store for popup links, and disposes that registration when the reader unmounts. `SystemView` calls it once. `RulePopupOverlay` navigates links it resolves with `interaction.navigateRule`/`navigateRange`; `GlobalSearchOverlay` keeps its own route push and overlay close but uses the shared interface for every link click.
 
 Current behavior:
 
@@ -143,6 +148,7 @@ Selection behavior:
 
 - Rule result -> navigate to `system-rule`
 - SOP result -> navigate to `system-game-datum`
+- A Rule or range link inside a result resolves through `useRuleLinkTargets`; search keeps its own route push and overlay close, and only rendered anchors are treated as links (a result row's Rule-number span still selects the row).
 
 ## Forms And Validation
 
@@ -167,7 +173,7 @@ Selection behavior:
 - Root shell: `frontend/src/App.vue`
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
-- Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
+- Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleLinkTargets.ts`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
 - Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/components/game-data/SopViewer.vue`, `frontend/src/stores/sopPlaceholder.ts`
 - Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`

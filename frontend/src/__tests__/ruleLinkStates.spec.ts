@@ -333,7 +333,9 @@ describe('rendered Rule link availability', () => {
       y: 0,
       above: false,
     }
-    const navigate = vi.spyOn(interactionStore, 'navigateToNumber')
+    const navigateRule = vi.fn()
+    const navigateRange = vi.fn()
+    interactionStore.registerNavigation({ navigateRule, navigateRange })
 
     const wrapper = mount(RulePopupOverlay, {
       global: { stubs: { Teleport: true } },
@@ -347,7 +349,47 @@ describe('rendered Rule link availability', () => {
     expect(broken.attributes('data-rule-disabled')).toBe('true')
 
     await broken.trigger('click')
-    expect(navigate).not.toHaveBeenCalled()
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(navigateRange).not.toHaveBeenCalled()
+
+    await inactive.trigger('click')
+    expect(navigateRule).toHaveBeenCalledWith(expect.objectContaining({ id: 'exp-1' }))
+  })
+
+  it('navigates a range link inside a Rule popup through both endpoints', async () => {
+    const interactionStore = useInteractionStore()
+    const contentStore = useContentStore()
+    const rule = makeRule('core-1', 'core', '1.1', {
+      title: 'Range Rule',
+      content: '{{L:1.1-1.2}}',
+    })
+    contentStore.rulesByModule['core'] = [rule, makeRule('core-2', 'core', '1.2')]
+    interactionStore.popupState = {
+      visible: true,
+      content: { type: 'rule', rule },
+      x: 0,
+      y: 0,
+      above: false,
+    }
+    const navigateRule = vi.fn()
+    const navigateRange = vi.fn()
+    interactionStore.registerNavigation({ navigateRule, navigateRange })
+
+    const wrapper = mount(RulePopupOverlay, {
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    const range = link(wrapper, 'data-rule-range="1.1-1.2"')
+    expect(range.attributes('data-rule-state')).toBe('active')
+
+    await range.trigger('click')
+
+    expect(navigateRange).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'core-1' }),
+      expect.objectContaining({ id: 'core-2' }),
+    )
+    expect(navigateRule).not.toHaveBeenCalled()
   })
 
   it('renders an Index entry whose only content is a broken reference', () => {
@@ -531,15 +573,18 @@ describe('rendered Rule link availability', () => {
       expect(broken.attributes('data-rule-disabled')).toBe('true')
     }
 
-    const navigate = vi.spyOn(interactionStore, 'navigateToNumber')
+    const navigateRule = vi.fn()
+    const navigateRange = vi.fn()
+    interactionStore.registerNavigation({ navigateRule, navigateRange })
     await coreLink.trigger('click')
-    expect(navigate).toHaveBeenLastCalledWith('1.1', { moduleId: 'core' })
+    expect(navigateRule).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'core-1' }))
     await expLink.trigger('click')
-    expect(navigate).toHaveBeenLastCalledWith('1.1', { moduleId: 'exp' })
+    expect(navigateRule).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'exp-1' }))
 
-    navigate.mockClear()
+    navigateRule.mockClear()
     await brokenLinks[0]!.trigger('click')
-    expect(navigate).not.toHaveBeenCalled()
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(navigateRange).not.toHaveBeenCalled()
   })
 
   it('keeps an inactive Index rule reference clickable and disables a broken one', () => {

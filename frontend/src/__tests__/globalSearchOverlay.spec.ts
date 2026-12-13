@@ -328,6 +328,45 @@ describe('GlobalSearchOverlay — results', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  it('opens a Rule range deep link when a range link is clicked', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const contentStore = useContentStore()
+
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = [makeModule('core', true)]
+    membershipStore.setMembership('sys1', makeMembership('core'))
+    contentStore.rulesByModule['core'] = [
+      makeRule('core-1', 'core', '1.1', 'First {{L:1.1-1.2}}'),
+      makeRule('core-2', 'core', '1.2', 'Second rule'),
+    ]
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ...dialogStubs(), IndexEntryResult: true },
+      },
+    })
+
+    await wrapper.find('input').setValue('first')
+    const range = wrapper.find('a[data-rule-range="1.1-1.2"]')
+    expect(range.attributes('data-rule-state')).toBe('active')
+
+    await range.trigger('click')
+
+    expect(push).toHaveBeenCalledWith({
+      name: 'system-rule',
+      params: { systemId: 'sys1', ruleId: 'core-1' },
+      query: { to: 'core-2' },
+    })
+  })
+
   it('opens the SOP deep link when a SOP result is clicked', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)

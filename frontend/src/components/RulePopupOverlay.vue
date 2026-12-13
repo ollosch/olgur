@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { useInteractionStore } from '@/stores/interaction'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
+import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import RuleContent from '@/components/RuleContent.vue'
 import type { IndexEntry } from '@/types/domain'
 
@@ -11,6 +12,7 @@ const interaction = useInteractionStore()
 const { popupState: state } = storeToRefs(interaction)
 const appSettings = useAppSettingsStore()
 const contentStore = useContentStore()
+const { readTarget, resolveTarget } = useRuleLinkTargets()
 
 const style = computed(() => {
   const base = {
@@ -23,13 +25,6 @@ const style = computed(() => {
   return { ...base, top: `${state.value.y}px` }
 })
 
-function linkModifiers(el: HTMLElement) {
-  return {
-    moduleSlug: el.dataset['ruleModule'] ?? undefined,
-    moduleId: el.closest<HTMLElement>('[data-rule-context]')?.dataset['ruleContext'] ?? undefined,
-  }
-}
-
 function ruleRefContent(ref: string): string {
   return `{{L:${ref}#${ref}}}`
 }
@@ -40,20 +35,28 @@ function moduleLabel(entry: IndexEntry, entries: IndexEntry[]): string | null {
   return contentStore.moduleById.get(entry.module_id)?.name ?? entry.module_id
 }
 
-function onClick(e: MouseEvent) {
-  const rangeAnchor = (e.target as HTMLElement).closest<HTMLElement>('[data-rule-range]')
-  if (rangeAnchor) {
-    e.preventDefault()
-    if (rangeAnchor.dataset['ruleDisabled'] !== undefined) return
-    interaction.navigateToRange(rangeAnchor.dataset['ruleRange'] ?? '', linkModifiers(rangeAnchor))
-    return
-  }
-  const anchor = (e.target as HTMLElement).closest<HTMLElement>('[data-rule-number]')
-  if (!anchor) return
+/** The popup is open, so its own links resolve before closing and navigating. */
+function onClick(e: MouseEvent): void {
+  const target = readTarget(e.target)
+  if (!target) return
   e.preventDefault()
-  if (anchor.dataset['ruleDisabled'] !== undefined) return
-  interaction.navigateToNumber(anchor.dataset['ruleNumber'] ?? '', linkModifiers(anchor))
+  if (target.disabled) return
+
+  const resolution = resolveTarget(target)
+  if (!resolution) return
+
+  if (resolution.kind === 'rule') interaction.navigateRule(resolution.rule)
+  else interaction.navigateRange(resolution.from, resolution.to)
 }
+
+function openRange(): void {
+  const content = state.value.content
+  if (content?.type !== 'range') return
+  const from = content.rules[0]
+  const to = content.rules[content.rules.length - 1]
+  if (from && to) interaction.navigateRange(from, to)
+}
+
 </script>
 
 <template>
@@ -73,11 +76,7 @@ function onClick(e: MouseEvent) {
             <button
               type="button"
               class="text-[10px] text-primary underline decoration-dotted hover:text-primary/80 transition-colors shrink-0"
-              @click.stop="
-                interaction.navigateToNumber(state.content.rule.number, {
-                  moduleId: state.content.rule.module_id,
-                })
-              "
+              @click.stop="interaction.navigateRule(state.content.rule)"
             >
               Open
             </button>
@@ -109,12 +108,7 @@ function onClick(e: MouseEvent) {
             <button
               type="button"
               class="text-[10px] text-primary underline decoration-dotted hover:text-primary/80 transition-colors shrink-0"
-              @click.stop="
-                interaction.navigateToRange(
-                  `${state.content.rules[0]?.number}-${state.content.rules[state.content.rules.length - 1]?.number}`,
-                  { moduleId: state.content.rules[0]?.module_id },
-                )
-              "
+              @click.stop="openRange"
             >
               Open range
             </button>

@@ -6,7 +6,7 @@ import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
 import { rankMatchLower, compareIndexEntries, rankRule } from '@/lib/utils'
-import { parseRuleRange } from '@/lib/ruleReferences'
+import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import type { Rule, IndexEntry, GameDatum } from '@/types/domain'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import RuleContent from '@/components/RuleContent.vue'
@@ -16,6 +16,7 @@ const shortcutStore = useShortcutStore()
 const contentStore = useContentStore()
 const router = useRouter()
 const route = useRoute()
+const { readTarget, resolveTarget } = useRuleLinkTargets()
 
 // Persistent state — survives open/close cycles
 const query = ref('')
@@ -149,63 +150,44 @@ function selectRule(rule: Rule): void {
   shortcutStore.overlayOpen = false
 }
 
-function selectRuleByNumber(
-  number: string,
-  opts?: { moduleSlug?: string; moduleId?: string },
-): void {
-  const rule = contentStore.resolveRuleReference(number, opts)
-  if (rule) selectRule(rule)
-}
-
-function selectRuleRange(
-  rangeString: string,
-  opts?: { moduleSlug?: string; moduleId?: string },
-): void {
-  const range = parseRuleRange(rangeString)
-  if (!range) {
-    selectRuleByNumber(rangeString, opts)
-    return
-  }
-
-  const endpoints = contentStore.resolveRuleRange(rangeString, opts)
+function selectRuleRange(from: Rule, to: Rule): void {
   const systemId = route.params['systemId'] as string | undefined
-  if (!endpoints || !systemId) return
+  if (!systemId) return
 
   router.push({
     name: 'system-rule',
-    params: { systemId, ruleId: endpoints.from.id },
-    query: { to: endpoints.to.id },
+    params: { systemId, ruleId: from.id },
+    query: { to: to.id },
   })
   shortcutStore.overlayOpen = false
 }
 
+/**
+ * Search keeps its own selection outcome (close the overlay and push the
+ * route) but delegates link reading and resolution to the shared Rule-link
+ * interface. The Rule-number span of a result row stays part of the row's own
+ * selection; only rendered anchors are links.
+ */
 function handleRuleLink(e: MouseEvent): boolean {
-  const target = e.target as HTMLElement
+  if (!(e.target instanceof HTMLElement)) return false
+  const anchor = e.target.closest<HTMLElement>('a[data-rule-number], a[data-rule-range]')
+  if (!anchor) return false
 
-  if (target.closest('[data-rule-disabled]')) {
-    e.preventDefault()
+  const target = readTarget(anchor)
+  if (!target) return false
+
+  e.preventDefault()
+
+  if (target.disabled) {
     e.stopPropagation()
     return true
   }
 
-  const range = target.closest<HTMLElement>('a[data-rule-range]')
-  if (range?.dataset['ruleRange']) {
-    selectRuleRange(range.dataset['ruleRange'], {
-      moduleSlug: range.dataset['ruleModule'] ?? undefined,
-      moduleId:
-        range.closest<HTMLElement>('[data-rule-context]')?.dataset['ruleContext'] ?? undefined,
-    })
-    return true
-  }
+  const resolution = resolveTarget(target)
+  if (!resolution) return true
 
-  const anchor = target.closest<HTMLElement>('a[data-rule-number]')
-  if (!anchor?.dataset['ruleNumber']) return false
-
-  selectRuleByNumber(anchor.dataset['ruleNumber'], {
-    moduleSlug: anchor.dataset['ruleModule'] ?? undefined,
-    moduleId:
-      anchor.closest<HTMLElement>('[data-rule-context]')?.dataset['ruleContext'] ?? undefined,
-  })
+  if (resolution.kind === 'rule') selectRule(resolution.rule)
+  else selectRuleRange(resolution.from, resolution.to)
   return true
 }
 

@@ -87,7 +87,19 @@ const rule: Rule = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-function mountDelegation(onSelect = vi.fn()) {
+const secondRule: Rule = {
+  id: 'rule-2',
+  module_id: 'mod1',
+  parent_id: null,
+  number: '1.2',
+  title: 'Rule two',
+  content: 'Content',
+  sort_order: 1,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+}
+
+function mountDelegation() {
   const pinia = createPinia()
   setActivePinia(pinia)
 
@@ -96,19 +108,32 @@ function mountDelegation(onSelect = vi.fn()) {
 
   systemStore.currentSystem = makeSystem('sys1')
   systemStore.modulesBySystem['sys1'] = [makeModule('mod1')]
-  contentStore.rulesByModule['mod1'] = [rule]
+  contentStore.rulesByModule['mod1'] = [rule, secondRule]
 
-  mount(
+  const navigateRule = vi.fn()
+  const navigateRange = vi.fn()
+
+  const wrapper = mount(
     defineComponent({
       setup() {
-        useRuleDelegation(onSelect, () => contentStore.indexEntriesByTerm)
+        useRuleDelegation({
+          navigateRule,
+          navigateRange,
+          getIndexEntriesMap: () => contentStore.indexEntriesByTerm,
+        })
         return () => h('div')
       },
     }),
     { attachTo: document.body, global: { plugins: [pinia] } },
   )
 
-  return { onSelect, interactionStore: useInteractionStore(), contentStore }
+  return {
+    wrapper,
+    navigateRule,
+    navigateRange,
+    interactionStore: useInteractionStore(),
+    contentStore,
+  }
 }
 
 describe('useRuleDelegation', () => {
@@ -124,7 +149,7 @@ describe('useRuleDelegation', () => {
 
   it('does not show hover popups on devices without hover support', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
-    const { onSelect, interactionStore } = mountDelegation()
+    const { navigateRule, interactionStore } = mountDelegation()
     const link = document.createElement('a')
     link.dataset['ruleNumber'] = rule.number
     document.body.append(link)
@@ -133,7 +158,7 @@ describe('useRuleDelegation', () => {
     link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     vi.advanceTimersByTime(150)
 
-    expect(onSelect).toHaveBeenCalledWith(rule)
+    expect(navigateRule).toHaveBeenCalledWith(rule)
     expect(interactionStore.popupState.visible).toBe(false)
   })
 
@@ -152,7 +177,7 @@ describe('useRuleDelegation', () => {
 
   it('ignores a disabled link for both hover and click', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
-    const { onSelect, interactionStore } = mountDelegation()
+    const { navigateRule, interactionStore } = mountDelegation()
     const link = document.createElement('a')
     link.dataset['ruleNumber'] = rule.number
     link.dataset['ruleDisabled'] = 'true'
@@ -162,12 +187,12 @@ describe('useRuleDelegation', () => {
     link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     vi.advanceTimersByTime(150)
 
-    expect(onSelect).not.toHaveBeenCalled()
+    expect(navigateRule).not.toHaveBeenCalled()
     expect(interactionStore.popupState.visible).toBe(false)
   })
 
   it('stops a disabled nested link click from activating its containing control', () => {
-    const { onSelect } = mountDelegation()
+    const { navigateRule } = mountDelegation()
     const rowActivate = vi.fn()
     const row = document.createElement('button')
     row.addEventListener('click', rowActivate)
@@ -180,7 +205,7 @@ describe('useRuleDelegation', () => {
     link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
     expect(rowActivate).not.toHaveBeenCalled()
-    expect(onSelect).not.toHaveBeenCalled()
+    expect(navigateRule).not.toHaveBeenCalled()
   })
 
   it('ignores a disabled range link for both hover and click', () => {
@@ -196,6 +221,85 @@ describe('useRuleDelegation', () => {
     vi.advanceTimersByTime(150)
 
     expect(interactionStore.popupState.visible).toBe(false)
+  })
+
+  it('navigates a range click through the registered range outcome', () => {
+    const { navigateRange, navigateRule } = mountDelegation()
+    const link = document.createElement('a')
+    link.dataset['ruleRange'] = '1.1-1.2'
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    expect(navigateRange).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'rule-1' }),
+      expect.objectContaining({ id: 'rule-2' }),
+    )
+    expect(navigateRule).not.toHaveBeenCalled()
+  })
+
+  it('leaves clicks inside the popup to the popup', () => {
+    const { navigateRule, navigateRange } = mountDelegation()
+    const overlay = document.createElement('div')
+    overlay.dataset['popupOverlay'] = ''
+    const link = document.createElement('a')
+    link.dataset['ruleNumber'] = rule.number
+    overlay.append(link)
+    document.body.append(overlay)
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(navigateRange).not.toHaveBeenCalled()
+  })
+
+  it('keeps the popup open while hovering inside it', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore } = mountDelegation()
+    const link = document.createElement('a')
+    link.dataset['ruleNumber'] = rule.number
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+    expect(interactionStore.popupState.visible).toBe(true)
+
+    const overlay = document.createElement('div')
+    overlay.dataset['popupOverlay'] = ''
+    document.body.append(overlay)
+    overlay.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(400)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+  })
+
+  it('registers the same navigation outcome for popup links until the reader unmounts', () => {
+    const { navigateRule, interactionStore, wrapper } = mountDelegation()
+
+    interactionStore.navigateRule(rule)
+    expect(navigateRule).toHaveBeenCalledWith(rule)
+
+    wrapper.unmount()
+    navigateRule.mockClear()
+
+    interactionStore.navigateRule(rule)
+    expect(navigateRule).not.toHaveBeenCalled()
+  })
+
+  it('shows the whole range from the same Module when hovering a range link', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore } = mountDelegation()
+    const link = document.createElement('a')
+    link.dataset['ruleRange'] = '1.1-1.2'
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    const content = interactionStore.popupState.content
+    expect(content?.type).toBe('range')
+    if (content?.type !== 'range') throw new Error('expected range popup')
+    expect(content.rules.map((entry) => entry.id)).toEqual(['rule-1', 'rule-2'])
   })
 
   it('shows every matching Index entry in an acronym popup', () => {

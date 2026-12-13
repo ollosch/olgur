@@ -13,7 +13,6 @@ import { useSystemStore } from '@/stores/system'
 import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
-import { useInteractionStore } from '@/stores/interaction'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { isCancellation } from '@/lib/http'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
@@ -272,19 +271,16 @@ function getModuleRules(mod: Module): Rule[] {
   return contentStore.rulesByModule[mod.id] ?? []
 }
 
-useRuleDelegation(selectRule, () => contentStore.indexEntriesByTerm)
-useInteractionStore().registerNavigate(
-  selectRule,
-  (number, opts) => contentStore.resolveRuleReference(number, opts),
-  () => contentStore.indexEntriesByTerm,
-  (fromRule, toRule) =>
+useRuleDelegation({
+  navigateRule: selectRule,
+  navigateRange: (fromRule, toRule) =>
     router.push({
       name: 'system-rule',
       params: { systemId: systemId.value, ruleId: fromRule.id },
       query: { to: toRule.id },
     }),
-  (range, opts) => contentStore.resolveRuleRange(range, opts),
-)
+  getIndexEntriesMap: () => contentStore.indexEntriesByTerm,
+})
 
 // ---------------------------------------------------------------------------
 // Toolbar actions
