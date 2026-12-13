@@ -49,6 +49,7 @@ vi.mock('vue-sonner', () => ({
 
 import SystemPresentationView from '@/views/SystemPresentationView.vue'
 import { toast } from 'vue-sonner'
+import { useShortcutStore } from '@/stores/shortcut'
 import type { Membership, PresentationSystem, Subscription } from '@/types/domain'
 
 const passthrough = defineComponent({ template: '<div><slot /></div>' })
@@ -240,10 +241,17 @@ describe('SystemPresentationView', () => {
     })
 
     const { wrapper } = await mountView()
+    const shortcutStore = useShortcutStore()
 
+    expect(shortcutStore.modalCount).toBe(0)
     await wrapper.find('[data-test="join-button"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Simulated payment')
+    expect(shortcutStore.modalCount).toBe(1)
+
+    await wrapper.find('[data-test="confirm-payment"]').trigger('click')
+    await flushPromises()
+    expect(shortcutStore.modalCount).toBe(0)
 
     await wrapper.find('[data-test="confirm-payment"]').trigger('click')
     await flushPromises()

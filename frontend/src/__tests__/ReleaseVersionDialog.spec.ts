@@ -40,6 +40,7 @@ vi.mock('vue-sonner', () => ({
 import ReleaseVersionDialog from '@/components/systems/ReleaseVersionDialog.vue'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useSystemStore } from '@/stores/system'
+import { useShortcutStore } from '@/stores/shortcut'
 import type { ModuleDraftChange } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
 
@@ -236,7 +237,13 @@ describe('ReleaseVersionDialog', () => {
     await cancel!.trigger('click')
 
     expect(wrapper.emitted('update:open')).toBeUndefined()
-    expect(wrapper.findComponent(DiscardChangesDialog).props('open')).toBe(true)
+    const confirmation = wrapper.findComponent(DiscardChangesDialog)
+    expect(confirmation.props('open')).toBe(true)
+
+    confirmation.vm.$emit('confirm')
+    await flushPromises()
+
+    expect(wrapper.emitted('update:open')).toContainEqual([false])
   })
 
   it('closes when Cancel is clicked without unsaved changes', async () => {
@@ -247,5 +254,16 @@ describe('ReleaseVersionDialog', () => {
     await cancel!.trigger('click')
 
     expect(wrapper.emitted('update:open')).toContainEqual([false])
+  })
+
+  it('blocks global shortcuts while open', async () => {
+    const shortcutStore = useShortcutStore()
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    expect(shortcutStore.modalCount).toBe(1)
+
+    await wrapper.setProps({ open: false })
+    expect(shortcutStore.modalCount).toBe(0)
   })
 })

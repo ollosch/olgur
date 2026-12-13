@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ArrowLeft } from '@lucide/vue'
+import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import type { PresentationSystem } from '@/types/domain'
 
 const route = useRoute()
@@ -28,6 +29,8 @@ const loading = ref(true)
 const unavailable = ref(false)
 const joinOpen = ref(false)
 const joining = ref(false)
+
+useModalShortcutGuard(joinOpen)
 
 const isMember = computed(() => !!membershipStore.membershipsBySystem[systemId.value])
 

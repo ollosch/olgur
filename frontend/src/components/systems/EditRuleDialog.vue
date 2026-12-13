@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { storeToRefs } from 'pinia'
 import { useForm } from 'vee-validate'
 import { isRuleComparisonIdentical, useContentStore } from '@/stores/content'
 import type { RuleComparison } from '@/stores/content'
@@ -22,9 +21,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { useDialogMechanics } from '@/composables/useDialogMechanics'
 import { useParentSelection } from '@/composables/useParentSelection'
-import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import ParentPicker from './ParentPicker.vue'
 import RuleSearchInput from './RuleSearchInput.vue'
@@ -48,37 +46,21 @@ const emit = defineEmits<{
 
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
-const { loading } = storeToRefs(contentStore)
-
-useModalShortcutGuard(() => props.open)
 
 const { defineField, handleSubmit, errors, setErrors, setFieldValue, resetForm, meta } =
   useForm<FormValues>()
+
+const { confirmOpen, submitting, onOpenChange, onCancel, onConfirmDiscard, runSubmit } =
+  useDialogMechanics({
+    open: () => props.open,
+    dirty: () => meta.value.dirty,
+    emitOpen: (open) => emit('update:open', open),
+  })
 
 const [ruleNumber, ruleNumberAttrs] = defineField('number')
 const [title, titleAttrs] = defineField('title')
 const [content, contentAttrs] = defineField('content')
 const [parentId] = defineField('parent_id')
-
-// ---------------------------------------------------------------------------
-// Unsaved-changes guard
-// ---------------------------------------------------------------------------
-
-const { confirmOpen, requestClose } = useUnsavedChangesGuard(() => meta.value.dirty)
-
-function onOpenChange(open: boolean): void {
-  if (!open && !requestClose()) return
-  emit('update:open', open)
-}
-
-function onCancel(): void {
-  if (requestClose()) emit('update:open', false)
-}
-
-function onConfirmDiscard(): void {
-  confirmOpen.value = false
-  emit('update:open', false)
-}
 
 // ---------------------------------------------------------------------------
 // Parent selection
@@ -185,50 +167,52 @@ onUnmounted(cancelComparison)
 const onSubmit = handleSubmit(async (values) => {
   if (contentStore.readOnly) return
 
-  const result = await contentStore.updateRule(
-    systemStore.currentSystem?.id ?? '',
-    props.rule.module_id,
-    props.rule.id,
-    buildRuleUpdateRequest(props.rule, {
-      number: values.number,
-      title: values.title,
-      content: values.content,
-      parent_id: values.parent_id ?? null,
-    }),
-  )
-
-  if (!result.ok) {
-    setErrors(result.errors as Partial<Record<keyof FormValues, string>>)
-    return
-  }
-
-  if (
-    propagateToRelease.value &&
-    offerReleasePropagation.value &&
-    comparison.value &&
-    versionId.value !== ''
-  ) {
-    const amendment = await contentStore.amendReleasedRule(
+  await runSubmit(async () => {
+    const result = await contentStore.updateRule(
       systemStore.currentSystem?.id ?? '',
       props.rule.module_id,
-      versionId.value,
-      comparison.value.released.snapshotId,
-      comparison.value.expectedRevision,
-      values.content,
+      props.rule.id,
+      buildRuleUpdateRequest(props.rule, {
+        number: values.number,
+        title: values.title,
+        content: values.content,
+        parent_id: values.parent_id ?? null,
+      }),
     )
 
-    if (!amendment.ok) {
-      setErrors({
-        content:
-          amendment.errors['content'] ??
-          amendment.errors['form'] ??
-          'Failed to update the released version.',
-      })
-      return
+    if (!result.ok) {
+      setErrors(result.errors as Partial<Record<keyof FormValues, string>>)
+      return false
     }
-  }
 
-  emit('update:open', false)
+    if (
+      propagateToRelease.value &&
+      offerReleasePropagation.value &&
+      comparison.value &&
+      versionId.value !== ''
+    ) {
+      const amendment = await contentStore.amendReleasedRule(
+        systemStore.currentSystem?.id ?? '',
+        props.rule.module_id,
+        versionId.value,
+        comparison.value.released.snapshotId,
+        comparison.value.expectedRevision,
+        values.content,
+      )
+
+      if (!amendment.ok) {
+        setErrors({
+          content:
+            amendment.errors['content'] ??
+            amendment.errors['form'] ??
+            'Failed to update the released version.',
+        })
+        return false
+      }
+    }
+
+    return true
+  })
 })
 </script>
 
@@ -326,7 +310,7 @@ const onSubmit = handleSubmit(async (values) => {
 
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="loading || contentStore.readOnly">Save</Button>
+          <Button type="submit" :disabled="submitting || contentStore.readOnly">Save</Button>
         </DialogFooter>
       </form>
     </DialogContent>

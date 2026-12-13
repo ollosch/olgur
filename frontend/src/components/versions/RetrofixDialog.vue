@@ -11,8 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
-import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
+import { useDialogMechanics } from '@/composables/useDialogMechanics'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import RetrofixEditor from '@/components/versions/RetrofixEditor.vue'
 
@@ -29,20 +28,13 @@ const emit = defineEmits<{
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
 
-useModalShortcutGuard(() => props.open)
-
 const isDirty = ref(false)
-const { confirmOpen, requestClose } = useUnsavedChangesGuard(() => isDirty.value)
 
-function onOpenChange(open: boolean): void {
-  if (!open && !requestClose()) return
-  emit('update:open', open)
-}
-
-function onConfirmDiscard(): void {
-  confirmOpen.value = false
-  emit('update:open', false)
-}
+const { confirmOpen, onOpenChange, onConfirmDiscard } = useDialogMechanics({
+  open: () => props.open,
+  dirty: () => isDirty.value,
+  emitOpen: (open) => emit('update:open', open),
+})
 
 const systemId = computed(() => systemStore.currentSystem?.id ?? '')
 const moduleId = computed(() => props.rule.module_id)

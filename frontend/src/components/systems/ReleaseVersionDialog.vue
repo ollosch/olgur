@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { storeToRefs } from 'pinia'
 import { useForm } from 'vee-validate'
 import { toast } from 'vue-sonner'
 import { useSystemStore } from '@/stores/system'
 import { useDraftReview, draftChangeTextFields } from '@/composables/useDraftReview'
+import { useDialogMechanics } from '@/composables/useDialogMechanics'
 import { isApiError } from '@/lib/http'
 import type { DraftChangeGroup } from '@/composables/useDraftReview'
 import type { DraftChangeClassification, ModuleDraftChange, ReleaseNote } from '@/types/domain'
@@ -19,8 +19,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
-import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 
 interface Props {
@@ -40,15 +38,19 @@ const emit = defineEmits<{
 }>()
 
 const systemStore = useSystemStore()
-const { loading } = storeToRefs(systemStore)
 const { createVersion } = systemStore
 
 const review = useDraftReview(props.systemId, props.moduleId)
 const { draftRevision, groups, loading: reviewLoading, error: reviewError } = review
 
-useModalShortcutGuard(() => props.open)
-
 const { defineField, handleSubmit, errors, setErrors, resetForm, meta } = useForm<FormValues>()
+
+const { confirmOpen, submitting, onOpenChange, onCancel, onConfirmDiscard, runSubmit } =
+  useDialogMechanics({
+    open: () => props.open,
+    dirty: () => meta.value.dirty,
+    emitOpen: (open) => emit('update:open', open),
+  })
 
 const [versionString] = defineField('version_string')
 
@@ -64,29 +66,8 @@ const missingNotes = computed((): DraftChangeGroup[] =>
 )
 
 const canRelease = computed(
-  (): boolean =>
-    !loading.value && !reviewLoading.value && !reviewError.value && missingNotes.value.length === 0,
+  (): boolean => !reviewLoading.value && !reviewError.value && missingNotes.value.length === 0,
 )
-
-// ---------------------------------------------------------------------------
-// Unsaved-changes guard
-// ---------------------------------------------------------------------------
-
-const { confirmOpen, requestClose } = useUnsavedChangesGuard(() => meta.value.dirty)
-
-function onOpenChange(open: boolean): void {
-  if (!open && !requestClose()) return
-  emit('update:open', open)
-}
-
-function onCancel(): void {
-  if (requestClose()) emit('update:open', false)
-}
-
-function onConfirmDiscard(): void {
-  confirmOpen.value = false
-  emit('update:open', false)
-}
 
 watch(
   () => props.open,
@@ -146,27 +127,30 @@ const onSubmit = handleSubmit(async (values) => {
     note: (notesByGroup.value[group.key] ?? '').trim(),
   }))
 
-  try {
-    const result = await createVersion(props.systemId, props.moduleId, {
-      version_string: values.version_string,
-      notes: '',
-      expected_draft_revision: draftRevision.value,
-      release_notes: releaseNotes,
-    })
+  await runSubmit(async () => {
+    try {
+      const result = await createVersion(props.systemId, props.moduleId, {
+        version_string: values.version_string,
+        notes: '',
+        expected_draft_revision: draftRevision.value,
+        release_notes: releaseNotes,
+      })
 
-    if (result.ok) {
-      toast.success(`Released ${values.version_string}.`)
-      emit('update:open', false)
-      return
-    }
+      if (result.ok) {
+        toast.success(`Released ${values.version_string}.`)
+        return true
+      }
 
-    setErrors(result.errors)
-  } catch (e) {
-    submitError.value = classifyError(e)
-    if (isApiError(e) && e.type === 'conflict') {
-      await review.load()
+      setErrors(result.errors)
+      return false
+    } catch (e) {
+      submitError.value = classifyError(e)
+      if (isApiError(e) && e.type === 'conflict') {
+        await review.load()
+      }
+      return false
     }
-  }
+  })
 })
 </script>
 
@@ -303,8 +287,8 @@ const onSubmit = handleSubmit(async (values) => {
 
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="!canRelease">
-            {{ loading ? 'Releasing…' : 'Release' }}
+          <Button type="submit" :disabled="!canRelease || submitting">
+            {{ submitting ? 'Releasing…' : 'Release' }}
           </Button>
         </DialogFooter>
       </form>

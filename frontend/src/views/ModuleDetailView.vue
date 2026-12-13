@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 import { ArrowLeft } from '@lucide/vue'
+import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import type { PresentationSystem } from '@/types/domain'
 
 interface MetadataEntry {
@@ -137,6 +138,8 @@ const joining = ref(false)
 const action = ref<SubscriptionAction | null>(null)
 const actionOpen = ref(false)
 const submitting = ref(false)
+
+useModalShortcutGuard(() => joinOpen.value || actionOpen.value)
 
 const actionTitle = computed(() =>
   action.value === 'subscribe' ? 'Simulated payment' : 'Confirm unsubscribe',

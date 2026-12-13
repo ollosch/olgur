@@ -24,8 +24,10 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
+import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useContentStore } from '@/stores/content'
 import { useCacheStore } from '@/stores/cacheStore'
+import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
 import type { IndexEntry } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -153,5 +155,32 @@ describe('EditIndexEntryDialog', () => {
     await wrapper.find('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Term is required.'))
     expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('blocks global shortcuts while open', async () => {
+    const store = await loadDraftIndex([makeIndexEntry('e1', 'Term')])
+    const shortcutStore = useShortcutStore()
+
+    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
+    expect(shortcutStore.modalCount).toBe(1)
+
+    await wrapper.setProps({ open: false })
+    expect(shortcutStore.modalCount).toBe(0)
+  })
+
+  it('asks for confirmation before closing a dirty form and closes after discard', async () => {
+    const store = await loadDraftIndex([makeIndexEntry('e1', 'Term')])
+    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
+
+    await wrapper.find('#entry-term').setValue('Changed term')
+    const cancel = wrapper.findAll('button').find((button) => button.text().trim() === 'Cancel')
+    await cancel!.trigger('click')
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    const confirmation = wrapper.findComponent(DiscardChangesDialog)
+    expect(confirmation.props('open')).toBe(true)
+
+    confirmation.vm.$emit('confirm')
+    await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
   })
 })

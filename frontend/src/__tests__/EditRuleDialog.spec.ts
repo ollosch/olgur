@@ -24,8 +24,10 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 import EditRuleDialog from '@/components/systems/EditRuleDialog.vue'
+import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useContentStore } from '@/stores/content'
 import { useCacheStore } from '@/stores/cacheStore'
+import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
 import type { Rule } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -172,5 +174,32 @@ describe('EditRuleDialog', () => {
     await wrapper.find('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Title is required.'))
     expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('blocks global shortcuts while open', async () => {
+    const store = await loadDraftRules([makeRule('r1')])
+    const shortcutStore = useShortcutStore()
+
+    const wrapper = mountDialog(store.rulesById.get('r1')!)
+    expect(shortcutStore.modalCount).toBe(1)
+
+    await wrapper.setProps({ open: false })
+    expect(shortcutStore.modalCount).toBe(0)
+  })
+
+  it('asks for confirmation before closing a dirty form and closes after discard', async () => {
+    const store = await loadDraftRules([makeRule('r1')])
+    const wrapper = mountDialog(store.rulesById.get('r1')!)
+
+    await wrapper.find('#rule-title').setValue('Changed title')
+    const cancel = wrapper.findAll('button').find((button) => button.text().trim() === 'Cancel')
+    await cancel!.trigger('click')
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    const confirmation = wrapper.findComponent(DiscardChangesDialog)
+    expect(confirmation.props('open')).toBe(true)
+
+    confirmation.vm.$emit('confirm')
+    await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
   })
 })

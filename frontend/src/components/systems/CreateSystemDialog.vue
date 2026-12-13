@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { watch } from 'vue'
-import { storeToRefs } from 'pinia'
 import { useForm } from 'vee-validate'
 import { useSystemStore } from '@/stores/system'
 import { Button } from '@/components/ui/button'
@@ -23,8 +22,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { generateSlug } from '@/lib/utils'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
-import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
+import { useDialogMechanics } from '@/composables/useDialogMechanics'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 
 interface Props {
@@ -46,12 +44,16 @@ const emit = defineEmits<{
 }>()
 
 const systemStore = useSystemStore()
-const { loading } = storeToRefs(systemStore)
 const { createSystem } = systemStore
 
-useModalShortcutGuard(() => props.open)
-
 const { defineField, handleSubmit, errors, setErrors, resetForm, meta } = useForm<FormValues>()
+
+const { confirmOpen, submitting, onOpenChange, onCancel, onConfirmDiscard, runSubmit } =
+  useDialogMechanics({
+    open: () => props.open,
+    dirty: () => meta.value.dirty,
+    emitOpen: (open) => emit('update:open', open),
+  })
 
 const [name] = defineField('name')
 const [slug] = defineField('slug')
@@ -59,26 +61,6 @@ const [description] = defineField('description')
 const [globalRuleNumbers] = defineField('global_rule_numbers')
 const [tocDepth] = defineField('toc_depth')
 const [sortRulesBy] = defineField('sort_rules_by')
-
-// ---------------------------------------------------------------------------
-// Unsaved-changes guard
-// ---------------------------------------------------------------------------
-
-const { confirmOpen, requestClose } = useUnsavedChangesGuard(() => meta.value.dirty)
-
-function onOpenChange(open: boolean): void {
-  if (!open && !requestClose()) return
-  emit('update:open', open)
-}
-
-function onCancel(): void {
-  if (requestClose()) emit('update:open', false)
-}
-
-function onConfirmDiscard(): void {
-  confirmOpen.value = false
-  emit('update:open', false)
-}
 
 watch(name, (val) => {
   slug.value = generateSlug(val ?? '')
@@ -103,21 +85,25 @@ watch(
 )
 
 const onSubmit = handleSubmit(async (values) => {
-  const result = await createSystem({
-    name: values.name,
-    slug: values.slug,
-    description: values.description,
-    config: {
-      global_rule_numbers: values.global_rule_numbers,
-      toc_depth: values.toc_depth,
-      sort_rules_by: values.sort_rules_by,
-    },
+  await runSubmit(async () => {
+    const result = await createSystem({
+      name: values.name,
+      slug: values.slug,
+      description: values.description,
+      config: {
+        global_rule_numbers: values.global_rule_numbers,
+        toc_depth: values.toc_depth,
+        sort_rules_by: values.sort_rules_by,
+      },
+    })
+
+    if (!result.ok) {
+      setErrors(result.errors)
+      return false
+    }
+
+    return true
   })
-  if (result.ok) {
-    emit('update:open', false)
-  } else {
-    setErrors(result.errors)
-  }
 })
 
 function formError(key: string): string | undefined {
@@ -208,7 +194,7 @@ function formError(key: string): string | undefined {
 
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="loading">Create</Button>
+          <Button type="submit" :disabled="submitting">Create</Button>
         </DialogFooter>
       </form>
     </DialogContent>

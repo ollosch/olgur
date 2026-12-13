@@ -154,9 +154,13 @@ Selection behavior:
 
 - Forms use `vee-validate` without client-side schemas.
 - Validation is server-driven.
+- Dialog mechanics live in `frontend/src/composables/useDialogMechanics.ts`, which composes `useModalShortcutGuard` and `useUnsavedChangesGuard`. It owns the guarded `@update:open` handler (Escape and the X), the guarded Cancel handler, the discard confirmation (`confirmOpen` for the single `DiscardChangesDialog`), submit loading (`submitting`), and close-on-success (`runSubmit`). A failed or rejected submit leaves the dialog open so `setErrors(...)` can render field errors.
+- The authoring dialogs `EditRuleDialog`, `EditIndexEntryDialog`, `ReleaseVersionDialog`, `CreateModuleDialog`, `CreateSystemDialog`, and `RetrofixDialog` all use that interface. `RetrofixDialog` uses only the open/close/dirty mechanics; its editor owns saving.
+- Every modal blocks global shortcuts. Dialog components call the modal guard while open; the view-level simulated-payment/subscription dialogs in `SystemPresentationView` and `ModuleDetailView` guard their combined open state; `GlobalSearchOverlay` blocks through `shortcutStore.overlayOpen`; and the open `DiscardChangesDialog` counts as its own modal.
 - Pattern used throughout:
-  - submit through a store action
-  - if `store.errors` exists, feed it back into the form with `setErrors(...)`
+  - submit through a store action inside `runSubmit(...)`
+  - if `store.errors` exists, feed it back into the form with `setErrors(...)` and return `false`
+  - return `true` only when the write committed and the dialog may close
   - let non-validation failures bubble to the global error handler
 
 ## Theme And Persistent UI Settings
@@ -171,7 +175,7 @@ Selection behavior:
 
 - Routing: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 - Root shell: `frontend/src/App.vue`
-- UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
+- UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`, `frontend/src/composables/useDialogMechanics.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleLinkTargets.ts`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
 - Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/components/game-data/SopViewer.vue`, `frontend/src/stores/sopPlaceholder.ts`

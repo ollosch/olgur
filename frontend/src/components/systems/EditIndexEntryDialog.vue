@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { storeToRefs } from 'pinia'
 import { useForm } from 'vee-validate'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
@@ -26,9 +25,8 @@ import {
   TagsInputItemDelete,
   TagsInputItemText,
 } from '@/components/ui/tags-input'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { useDialogMechanics } from '@/composables/useDialogMechanics'
 import { useParentSelection } from '@/composables/useParentSelection'
-import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import IndexEntrySearchInput from './IndexEntrySearchInput.vue'
 import ParentPicker from './ParentPicker.vue'
@@ -55,12 +53,16 @@ const emit = defineEmits<{
 
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
-const { loading } = storeToRefs(contentStore)
-
-useModalShortcutGuard(() => props.open)
 
 const { defineField, handleSubmit, errors, setErrors, setFieldValue, resetForm, meta } =
   useForm<FormValues>()
+
+const { confirmOpen, submitting, onOpenChange, onCancel, onConfirmDiscard, runSubmit } =
+  useDialogMechanics({
+    open: () => props.open,
+    dirty: () => meta.value.dirty,
+    emitOpen: (open) => emit('update:open', open),
+  })
 
 const [term, termAttrs] = defineField('term')
 const [definition, definitionAttrs] = defineField('definition')
@@ -68,26 +70,6 @@ const [notes, notesAttrs] = defineField('notes')
 const [parentId] = defineField('parent_id')
 const [ruleRefs] = defineField('rule_refs')
 const [seeAlso] = defineField('see_also')
-
-// ---------------------------------------------------------------------------
-// Unsaved-changes guard
-// ---------------------------------------------------------------------------
-
-const { confirmOpen, requestClose } = useUnsavedChangesGuard(() => meta.value.dirty)
-
-function onOpenChange(open: boolean): void {
-  if (!open && !requestClose()) return
-  emit('update:open', open)
-}
-
-function onCancel(): void {
-  if (requestClose()) emit('update:open', false)
-}
-
-function onConfirmDiscard(): void {
-  confirmOpen.value = false
-  emit('update:open', false)
-}
 
 // ---------------------------------------------------------------------------
 // Parent selection
@@ -173,26 +155,28 @@ watch(
 // ---------------------------------------------------------------------------
 
 const onSubmit = handleSubmit(async (values) => {
-  const result = await contentStore.updateIndexEntry(
-    systemStore.currentSystem?.id ?? '',
-    props.entry.module_id,
-    props.entry.id,
-    buildIndexEntryUpdateRequest({
-      term: values.term,
-      definition: values.definition,
-      notes: values.notes,
-      parent_id: values.parent_id ?? null,
-      rule_refs: values.rule_refs,
-      see_also: values.see_also,
-    }),
-  )
+  await runSubmit(async () => {
+    const result = await contentStore.updateIndexEntry(
+      systemStore.currentSystem?.id ?? '',
+      props.entry.module_id,
+      props.entry.id,
+      buildIndexEntryUpdateRequest({
+        term: values.term,
+        definition: values.definition,
+        notes: values.notes,
+        parent_id: values.parent_id ?? null,
+        rule_refs: values.rule_refs,
+        see_also: values.see_also,
+      }),
+    )
 
-  if (!result.ok) {
-    setErrors(result.errors as Partial<Record<keyof FormValues, string>>)
-    return
-  }
+    if (!result.ok) {
+      setErrors(result.errors as Partial<Record<keyof FormValues, string>>)
+      return false
+    }
 
-  emit('update:open', false)
+    return true
+  })
 })
 </script>
 
@@ -335,7 +319,7 @@ const onSubmit = handleSubmit(async (values) => {
 
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="loading">Save</Button>
+          <Button type="submit" :disabled="submitting">Save</Button>
         </DialogFooter>
       </form>
     </DialogContent>

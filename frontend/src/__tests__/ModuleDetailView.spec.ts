@@ -43,6 +43,7 @@ vi.mock('vue-sonner', () => ({
 
 import ModuleDetailView from '@/views/ModuleDetailView.vue'
 import { toast } from 'vue-sonner'
+import { useShortcutStore } from '@/stores/shortcut'
 import type {
   System,
   Module,
@@ -343,12 +344,18 @@ describe('ModuleDetailView', () => {
     })
 
     const { wrapper } = await mountView()
+    const shortcutStore = useShortcutStore()
 
     expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(true)
+    expect(shortcutStore.modalCount).toBe(0)
 
     await wrapper.find('[data-test="subscribe-button"]').trigger('click')
+    await flushPromises()
+    expect(shortcutStore.modalCount).toBe(1)
+
     await wrapper.find('[data-test="confirm-subscription-action"]').trigger('click')
     await flushPromises()
+    expect(shortcutStore.modalCount).toBe(0)
 
     expect(mockPost).toHaveBeenCalledWith('/systems/sys1/modules/expansion/subscriptions')
     expect(wrapper.find('[data-test="module-subscription-state"]').text()).toContain('Subscribed')
@@ -415,6 +422,7 @@ describe('ModuleDetailView', () => {
     })
 
     const { wrapper } = await mountView()
+    const shortcutStore = useShortcutStore()
 
     expect(mockGet).toHaveBeenCalledWith('/systems/sys1/presentation')
     expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
@@ -422,8 +430,12 @@ describe('ModuleDetailView', () => {
     expect(wrapper.find('[data-test="module-name"]').text()).toBe('Expansion')
 
     await wrapper.find('[data-test="join-button"]').trigger('click')
+    await flushPromises()
+    expect(shortcutStore.modalCount).toBe(1)
+
     await wrapper.find('[data-test="join-confirm-payment"]').trigger('click')
     await flushPromises()
+    expect(shortcutStore.modalCount).toBe(0)
 
     expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
     expect(toast.success).toHaveBeenCalled()

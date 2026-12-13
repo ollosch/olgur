@@ -15,8 +15,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { generateSlug } from '@/lib/utils'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
-import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
+import { useDialogMechanics } from '@/composables/useDialogMechanics'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 
 interface Props {
@@ -39,36 +38,21 @@ const emit = defineEmits<{
 const showCoreCheckbox = computed(() => !props.hasCoreModule)
 
 const systemStore = useSystemStore()
-const { modulesBySystem, loading } = storeToRefs(systemStore)
+const { modulesBySystem } = storeToRefs(systemStore)
 const { createModule } = systemStore
 
-useModalShortcutGuard(() => props.open)
-
 const { defineField, handleSubmit, errors, setErrors, resetForm, meta } = useForm<FormValues>()
+
+const { confirmOpen, submitting, onOpenChange, onCancel, onConfirmDiscard, runSubmit } =
+  useDialogMechanics({
+    open: () => props.open,
+    dirty: () => meta.value.dirty,
+    emitOpen: (open) => emit('update:open', open),
+  })
 
 const [name] = defineField('name')
 const [slug] = defineField('slug')
 const [isCore] = defineField('is_core')
-
-// ---------------------------------------------------------------------------
-// Unsaved-changes guard
-// ---------------------------------------------------------------------------
-
-const { confirmOpen, requestClose } = useUnsavedChangesGuard(() => meta.value.dirty)
-
-function onOpenChange(open: boolean): void {
-  if (!open && !requestClose()) return
-  emit('update:open', open)
-}
-
-function onCancel(): void {
-  if (requestClose()) emit('update:open', false)
-}
-
-function onConfirmDiscard(): void {
-  confirmOpen.value = false
-  emit('update:open', false)
-}
 
 watch(name, (val) => {
   slug.value = generateSlug(val ?? '')
@@ -84,20 +68,24 @@ watch(
 )
 
 const onSubmit = handleSubmit(async (values) => {
-  const existingCount = modulesBySystem.value[props.systemId]?.length ?? 0
-  const result = await createModule(props.systemId, {
-    name: values.name,
-    slug: values.slug,
-    is_core: values.is_core,
-    description: '',
-    config: {},
-    sort_order: existingCount,
+  await runSubmit(async () => {
+    const existingCount = modulesBySystem.value[props.systemId]?.length ?? 0
+    const result = await createModule(props.systemId, {
+      name: values.name,
+      slug: values.slug,
+      is_core: values.is_core,
+      description: '',
+      config: {},
+      sort_order: existingCount,
+    })
+
+    if (!result.ok) {
+      setErrors(result.errors)
+      return false
+    }
+
+    return true
   })
-  if (result.ok) {
-    emit('update:open', false)
-  } else {
-    setErrors(result.errors)
-  }
 })
 </script>
 
@@ -143,7 +131,7 @@ const onSubmit = handleSubmit(async (values) => {
 
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="loading">Create</Button>
+          <Button type="submit" :disabled="submitting">Create</Button>
         </DialogFooter>
       </form>
     </DialogContent>
