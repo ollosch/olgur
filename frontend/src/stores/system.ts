@@ -4,7 +4,6 @@ import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderSessionStore } from '@/stores/readerSession'
-import type { ReaderRunContext } from '@/stores/readerSession'
 import { useCacheStore, type CachedSystem } from '@/stores/cacheStore'
 import { deviceReadModule, deviceReadSystem } from '@/lib/deviceCopy'
 import type { ApiResult } from '@/lib/http'
@@ -188,26 +187,20 @@ export const useSystemStore = defineStore('system', () => {
   /**
    * Load a System and its Modules from the device copy as a read-only
    * projection. Every cached Module becomes device-only, so stale cached
-   * permissions cannot authorize new fetches or server-backed changes.
+   * permissions cannot authorize new fetches or server-backed changes. The read
+   * runs in its own background session run; a superseded read changes nothing.
    */
-  function hydrateCachedSystem(systemId: string, session?: ReaderRunContext): Promise<boolean> {
-    if (session) return hydrateCachedSystemIn(systemId, session)
-    return useReaderSessionStore()
-      .run(systemId, 'background', (context) => hydrateCachedSystemIn(systemId, context))
-      .then((hydrated) => hydrated ?? false)
-  }
+  async function hydrateCachedSystem(systemId: string): Promise<boolean> {
+    const hydrated = await useReaderSessionStore().run(systemId, 'background', async (session) => {
+      const cached = await readCachedSystem(systemId)
+      if (!session.isCurrent() || !cached) return false
 
-  async function hydrateCachedSystemIn(
-    systemId: string,
-    session: ReaderRunContext,
-  ): Promise<boolean> {
-    const cached = await readCachedSystem(systemId)
-    if (!session.isCurrent() || !cached) return false
-
-    currentSystem.value = deviceReadSystem(cached.system)
-    modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
-    deviceOnlyModuleIds.value = new Set(cached.modules.map((module) => module.id))
-    return true
+      currentSystem.value = deviceReadSystem(cached.system)
+      modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
+      deviceOnlyModuleIds.value = new Set(cached.modules.map((module) => module.id))
+      return true
+    })
+    return hydrated ?? false
   }
 
   /**
@@ -249,48 +242,41 @@ export const useSystemStore = defineStore('system', () => {
     deviceOnlyModuleIds.value = deviceOnly
   }
 
-  function enterSystem(
-    systemId: string,
-    session?: ReaderRunContext,
-    localOnly = false,
-  ): Promise<void> {
-    if (session) return enterSystemIn(systemId, session, localOnly)
-    return useReaderSessionStore()
-      .run(systemId, 'background', (context) => enterSystemIn(systemId, context, localOnly))
-      .then(() => undefined)
-  }
+  /**
+   * Enter a System for reading. Online it reads the device copy, merges the
+   * server's System and Modules over it, and marks denied/absent Modules as
+   * device-only; offline it hydrates the read-only device projection. The entry
+   * runs in its own background session run.
+   */
+  async function enterSystem(systemId: string): Promise<void> {
+    await useReaderSessionStore().run(systemId, 'background', async (session) => {
+      if (useOnline().offline.value) {
+        await hydrateCachedSystem(systemId)
+        return
+      }
 
-  async function enterSystemIn(
-    systemId: string,
-    session: ReaderRunContext,
-    localOnly: boolean,
-  ): Promise<void> {
-    if (localOnly || useOnline().offline.value) {
-      await hydrateCachedSystem(systemId, session)
-      return
-    }
+      const cached = await readCachedSystem(systemId)
+      if (!session.isCurrent()) return
 
-    const cached = await readCachedSystem(systemId)
-    if (!session.isCurrent()) return
+      const [systemResult, modulesResult] = await Promise.all([
+        get<ApiResource<System>>(`/systems/${systemId}`, { signal: session.signal }),
+        get<ApiCollection<Module>>(`/systems/${systemId}/modules`, { signal: session.signal }),
+      ])
+      if (!session.isCurrent()) return
 
-    const [systemResult, modulesResult] = await Promise.all([
-      get<ApiResource<System>>(`/systems/${systemId}`, { signal: session.signal }),
-      get<ApiCollection<Module>>(`/systems/${systemId}/modules`, { signal: session.signal }),
-    ])
-    if (!session.isCurrent()) return
+      if (systemResult.ok) {
+        currentSystem.value = systemResult.data.data
+      } else if (cached) {
+        currentSystem.value = deviceReadSystem(cached.system)
+      }
 
-    if (systemResult.ok) {
-      currentSystem.value = systemResult.data.data
-    } else if (cached) {
-      currentSystem.value = deviceReadSystem(cached.system)
-    }
-
-    if (modulesResult.ok) {
-      mergeServerModules(systemId, modulesResult.data.data, cached)
-    } else if (cached) {
-      modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
-      deviceOnlyModuleIds.value = new Set(cached.modules.map((module) => module.id))
-    }
+      if (modulesResult.ok) {
+        mergeServerModules(systemId, modulesResult.data.data, cached)
+      } else if (cached) {
+        modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
+        deviceOnlyModuleIds.value = new Set(cached.modules.map((module) => module.id))
+      }
+    })
   }
 
   function exitSystem(): void {

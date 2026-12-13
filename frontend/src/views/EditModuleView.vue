@@ -60,6 +60,9 @@ function fillForm(mod: Module): void {
 
 async function load(): Promise<void> {
   loading.value = true
+  // This view lives outside the reader; end any session left by the previous
+  // System so its background entry cannot block this one.
+  if (systemStore.currentSystem?.id !== systemId.value) systemStore.cancelSystemEntry()
   await systemStore.enterSystem(systemId.value)
 
   const mod = module.value

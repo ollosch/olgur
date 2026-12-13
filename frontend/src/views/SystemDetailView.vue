@@ -46,6 +46,9 @@ async function load(): Promise<void> {
   const id = systemId.value
 
   if (systemStore.currentSystem?.id !== id) {
+    // These admin views live outside the reader; end any session left by the
+    // previous System so its background entry cannot block this one.
+    systemStore.cancelSystemEntry()
     await systemStore.enterSystem(id)
   }
 

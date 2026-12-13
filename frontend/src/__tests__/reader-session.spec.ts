@@ -150,13 +150,13 @@ describe('reader session protocol', () => {
 
     const first = await session.run('sys1', 'background', (context) => {
       signals.push(context.signal)
-      return context.systemId
+      return 'first'
     })
     const second = await session.run('sys1', 'background', (context) => {
       signals.push(context.signal)
     })
 
-    expect(first).toBe('sys1')
+    expect(first).toBe('first')
     expect(second).toBeUndefined()
     expect(signals[1]).toBe(signals[0])
     expect(signals[0]!.aborted).toBe(false)
@@ -169,6 +169,32 @@ describe('reader session protocol', () => {
     })
     expect(signals[2]).not.toBe(signals[0])
     expect(signals[2]!.aborted).toBe(false)
+  })
+
+  it('does not let a background run for another System steal the active session', async () => {
+    const session = useReaderSessionStore()
+    session.open('sys1')
+
+    let signal: AbortSignal | undefined
+    let release: (() => void) | undefined
+    const active = session.run('sys1', 'open', async (context) => {
+      signal = context.signal
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return 'done'
+    })
+    expect(session.loading).toBe(true)
+
+    // A stray background refresh for another System neither starts a session
+    // nor resets the visible reader's state.
+    await expect(session.run('sys2', 'background', () => 'stolen')).resolves.toBeUndefined()
+    expect(signal?.aborted).toBe(false)
+    expect(session.loading).toBe(true)
+
+    release?.()
+    await expect(active).resolves.toBe('done')
+    expect(session.loading).toBe(false)
   })
 
   it('clears loading only when the open run reports ready or finishes', async () => {

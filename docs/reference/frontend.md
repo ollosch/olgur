@@ -39,7 +39,7 @@ Important environment variables:
 | File | Covers |
 |---|---|
 | `docs/reference/frontend/types.md` | Domain types exposed to the frontend, and the authorization/permission vocabulary. |
-| `docs/reference/frontend/stores.md` | Every Pinia store — auth, system, membership, content composition, cache, proofread, bookmarks, modal/UI state. |
+| `docs/reference/frontend/stores.md` | Every Pinia store — auth, system, membership, content composition, reader entry and session, cache, proofread, bookmarks, modal/UI state. |
 | `docs/reference/frontend/flows.md` | Boot and auth flow, HTTP and error handling, system session flow, content tiers and offline caching, connectivity, PWA, and the versioning workflow. |
 | `docs/reference/frontend/ui-shell.md` | Route map and guards, root shell, left panel, top toolbar, responsive modals and panels, search/popups/content rendering, forms, and theming. |
 
@@ -60,7 +60,7 @@ Important environment variables:
 
 - Boot and auth: `frontend/src/main.ts`, `frontend/src/stores/auth.ts`, `frontend/src/lib/http.ts`, `frontend/src/lib/globalErrorHandler.ts`, `frontend/src/composables/useApi.ts`
 - Routing: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
-- System session flow: `frontend/src/views/SystemView.vue`, `frontend/src/stores/system.ts`, `frontend/src/stores/content.ts`, `frontend/src/stores/membership.ts`
+- System session flow: `frontend/src/views/SystemView.vue`, `frontend/src/stores/readerEntry.ts`, `frontend/src/stores/readerSession.ts`, `frontend/src/stores/system.ts`, `frontend/src/stores/content.ts`, `frontend/src/stores/membership.ts`
 - Domain types: `frontend/src/types/domain.ts`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`, `frontend/src/lib/ruleReferences.ts`
 - Bookmarks and history: `frontend/src/stores/bookmarks.ts`, `frontend/src/stores/history.ts`, `frontend/src/stores/readerContext.ts`

@@ -16,7 +16,6 @@ export type ReaderRunMode = 'open' | 'switch' | 'sync' | 'background'
  * staleness rule, so a late operation can never touch a newer reader.
  */
 export interface ReaderRunContext {
-  readonly systemId: string
   readonly signal: AbortSignal
   /** Whether this run still belongs to the active reader session. */
   isCurrent(): boolean
@@ -85,7 +84,6 @@ export const useReaderSessionStore = defineStore('readerSession', () => {
   function contextFor(session: ActiveSession): ReaderRunContext {
     const isCurrent = (): boolean => isCurrentSession(session)
     return {
-      systemId: session.systemId,
       signal: session.controller.signal,
       isCurrent,
       ready: (): void => {
@@ -119,17 +117,31 @@ export const useReaderSessionStore = defineStore('readerSession', () => {
     return startSession(systemId, mode === 'open')
   }
 
+  /** Whether the live session belongs to a different System than this run. */
+  function hasActiveSessionForOtherSystem(systemId: string): boolean {
+    return active !== null && !active.controller.signal.aborted && active.systemId !== systemId
+  }
+
   /**
    * Run one operation against the active session for this System, opening a
    * session when none is open. The run owns its mode's UI flag while it lives,
    * and only while its session stays current. A superseded run resolves to
    * `undefined` instead of returning a late value to its caller.
+   *
+   * Background work never takes over another System's live reader: when a
+   * session for a different System is active, a background run resolves to
+   * `undefined` without opening a session or resetting UI state. Only an
+   * explicit open, switch, or sync may replace the active session.
    */
   function run<T>(
     systemId: string,
     mode: ReaderRunMode,
     operation: (context: ReaderRunContext) => Promise<T> | T,
   ): Promise<T | undefined> {
+    if (mode === 'background' && hasActiveSessionForOtherSystem(systemId)) {
+      return Promise.resolve(undefined)
+    }
+
     const session = ensureSession(systemId, mode)
     const context = contextFor(session)
 
