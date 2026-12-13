@@ -66,7 +66,7 @@ A term with a definition inside a hierarchical glossary tree in a **Module**.
 _Avoid_: Glossary item
 
 **Game data**:
-Typed content records inside a **Module**: sequence of play, table, vehicle, or ordnance.
+A **Module**'s content other than **Rules** and **Index entries**, including the Sequence of Play and data for **Tools** and tables.
 _Avoid_: Game item, asset
 
 **Live content**:
