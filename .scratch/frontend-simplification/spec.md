@@ -1,6 +1,6 @@
 # Frontend simplification and local-first content
 
-**Status:** needs-info — Tool and standalone-table cleanup is authorized; layout and local-first details remain a discussion draft.
+**Status:** ready-for-agent — Tool and standalone-table cleanup is complete; the approved remaining work is in this feature's issue list.
 
 ## Direction
 
@@ -14,27 +14,33 @@ Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state
 
 - The complete authentication system, the main Rule reading area, and the left panel's Tree, Index, Rule bookmarks, and history.
 - Systems, Modules, Memberships, Subscriptions, search, Rule and Index editing, proofreading, broken-link checking, releases, and versioning.
-- Game data and its backend: it includes the SOP and data for Tools and tables. The SOP remains active; Tool and standalone table features do not.
-- The behavior delivered by system-content issues 01–03: cross-Module Rule links, Module-specific Index entries, and Core SOP fallback.
+- Game data and its backend: it includes the SOP and data for Tools and tables. In this phase, the SOP button will show only a placeholder; existing SOP search and direct-link viewer behavior remains unchanged. Tool and standalone table features remain inactive.
+- The behavior delivered by system-content issues 01–02: cross-Module Rule links and Module-specific Index entries. Preserve issue 03's Core SOP fallback implementation and data, although the SOP button's viewer is temporarily replaced by a placeholder.
 - Existing embedded HTML tables in Rule content. Their known rendering issue is deferred; do not remove or convert that content as part of this refactor.
 
 ## Layout
 
-- Keep the main Rule area and left-panel contents as they are for now. On smaller screens the left panel is opened over the Rule area.
-- Show SOP, and eventually Tools and tables, in the right panel on screens wider than 1500px; use a full-screen modal on smaller screens.
-- Panels can be resized, with width and pin preferences remembered on the device. When the screen is sufficiently wide, keeping a panel visible should not require an extra pin action. Exact pinning and resizing behavior and responsive thresholds are provisional and will be refined through use.
+- Keep the main Rule area and left-panel contents as they are for now. On smaller screens, a button opens the unpinned left panel as a sliding overlay over the Rule area. Pinning it docks the panel and pushes the Rule area aside.
+- The SOP button opens a placeholder in a right panel on screens wider than 1500px; at 1500px or less the unpinned panel opens a full-screen modal. On smaller screens, pinning the right panel docks it and pushes the Rule area aside. SOP format and viewer work are separate.
+- On large screens, open panels dock and push the Rule area aside without an extra pin action. Panels can be resized, with width and pin preferences remembered on the device. Exact sizes and the left-panel responsive threshold are provisional and will be refined through use.
 
 ## Content caching and offline
 
-- Automatically maintain a persistent local copy of content and load the in-memory reader from that copy. Refresh the local copy in the background when online; there is no separate “make available offline” button.
+- Automatically maintain a persistent local copy of content for each opened System, including every readable Module, and load the in-memory reader from that copy. Refresh it in the background while signed in and online; there is no separate “make available offline” button.
 - Live content and Released content use the same caching approach while remaining distinct data sources.
-- Rule and Index editing and other server-backed changes are online only. Do not introduce an offline write queue. Preserve an already-open editor's unsaved input in memory through a temporary disconnect.
-- The initial cold offline reading target is previously accessible cached Released content; access is rechecked when connectivity returns. An existing Live session remains in memory through a temporary disconnect.
+- Local copies belong to the device. Previously downloaded Released content can be read by anyone using it, whether signed in or out, online or offline. Logging out, changing accounts, or losing server access must not erase local copies or lock readable content. Server permissions govern new downloads, updates, and changes, not access to existing local content.
+- While signed out, even when online, use the same capabilities as offline: no new downloads, content updates, or server-backed changes. Rule and Index editing and other server-backed changes require a signed-in, online session. Do not introduce an offline write queue. Preserve an already-open editor's unsaved input in memory through a temporary disconnect.
+- Restore the last selected Module and show previously saved Rule bookmarks read-only when using the signed-out or offline reader.
+- The initial cold offline reading target is previously downloaded Released content. An existing Live session remains in memory through a temporary disconnect; cold-offline Live access remains deferred.
 - Future Tools may keep their own state locally and synchronize it later. Tool-state storage and synchronization are not part of this refactor.
 
 ## Deferred and open
 
-- The old Tool/table registry, override, formation-content, and numbered-slot proposals in issues 05–07 and 11 are superseded; those issues have been removed. Do not implement the old proposals.
+- This feature's issue list is the single active list for the remaining work from both plans. System-content issue 12 is carried forward as issue 03 and is authorized; the original files remain as historical records, not additional active tickets.
+- The full SOP viewer, its filtering, and the SOP JSON format and converter are deferred to a separate discussion. System-content issue 04 is not part of the active list.
+- Proofreading authorization from system-content issue 13 is deferred and is not part of the active list.
+- The old Tool/table registry, override, formation-content, and numbered-slot proposals in system-content issues 05–07 and 11 are superseded; those issues have been removed. Do not implement the old proposals.
 - Existing backend records and ignored source data are not to be deleted without a separate decision. Do not retain obsolete frontend state or add compatibility or migration code for retired Tool/table bookmarks or scenario data.
 - Cold-offline access to Live content is a [later discussion](../next-features.md#to-be-discussed-later), not a prerequisite for this refactor.
-- Deferred issues are recorded in [Bugs to tackle later](../bugs-to-tackle-later.md).
+- Automatically prefetching Rule images for offline use is a [later discussion](../next-features.md#to-be-discussed-later); preserve existing on-demand image caching for now.
+- Other deferred bugs are recorded in [Bugs to tackle later](../bugs-to-tackle-later.md).
