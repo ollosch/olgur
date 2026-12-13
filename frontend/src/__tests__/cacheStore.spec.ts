@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { closeIdb, idbPut } from '@/lib/idb'
 
@@ -1061,6 +1061,27 @@ describe('useCacheStore — Live content caching', () => {
         (rule) => rule.id,
       ),
     ).toEqual(['live1'])
+  })
+
+  it('writes reactive store metadata as plain structured-cloneable records', async () => {
+    const system = reactive(makeSystem('sys1'))
+    const module = reactive(
+      makeModule(
+        'mod1',
+        makePermissions({ 'content.view_live': true, 'content.view_released': false }),
+      ),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    seedLiveResponses([{ ...makeRule('live1'), title: 'Live Only' }])
+    await store.syncLiveSystem('sys1', ['mod1'])
+
+    await expect(
+      store.recordLiveSystemCopy('sys1', system, [module], ['mod1']),
+    ).resolves.toBeUndefined()
+
+    expect((await store.getCachedSystem('sys1'))?.system.id).toBe('sys1')
   })
 
   it('keeps earlier Live records when writing the refreshed copy fails', async () => {

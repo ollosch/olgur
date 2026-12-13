@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { isCancellation, request } from '@/lib/http'
@@ -459,15 +459,22 @@ export const useCacheStore = defineStore('cache', () => {
       liveModuleIdsFromStore(systemId),
     ])
 
+    // Callers pass Pinia/Vue reactive objects. IndexedDB structured-clones its
+    // values, which rejects proxies, so persist the raw objects instead.
+    const systemValue = toRaw(system)
+
     const modulesById = new Map<string, Module>()
     for (const module of existingSystem?.modules ?? []) modulesById.set(module.id, module)
     for (const module of modules) {
-      const existing = modulesById.get(module.id)
+      const moduleValue = toRaw(module)
+      const existing = modulesById.get(moduleValue.id)
       // A previously cached Released copy keeps its device read capability even
       // when this account's server metadata no longer grants it.
       modulesById.set(
-        module.id,
-        existing?.permissions?.['content.view_released'] ? withDeviceReleaseRead(module) : module,
+        moduleValue.id,
+        existing?.permissions?.['content.view_released']
+          ? withDeviceReleaseRead(moduleValue)
+          : moduleValue,
       )
     }
     const mergedModules = [...modulesById.values()].sort(moduleOrder)
@@ -476,17 +483,17 @@ export const useCacheStore = defineStore('cache', () => {
 
     const meta: CachedSystemMeta = {
       systemId,
-      name: system.name,
+      name: systemValue.name,
       versionString: existingMeta?.versionString ?? '',
       cachedAt: Date.now(),
-      size: existingMeta?.size ?? jsonSize(system) + jsonSize(mergedModules),
+      size: existingMeta?.size ?? jsonSize(systemValue) + jsonSize(mergedModules),
       ...(existingMeta?.cachedReleases ? { cachedReleases: existingMeta.cachedReleases } : {}),
       ...(existingMeta?.cachedRevisions ? { cachedRevisions: existingMeta.cachedRevisions } : {}),
       ...(cachedLiveModules.length > 0 ? { cachedLiveModules } : {}),
     }
 
     await writeRecords([
-      { store: 'systems', key: systemId, value: { system, modules: mergedModules } },
+      { store: 'systems', key: systemId, value: { system: systemValue, modules: mergedModules } },
       { store: 'meta', key: systemId, value: meta },
     ])
 
