@@ -29,12 +29,12 @@ Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state
 - Automatically maintain a persistent local copy of content and load the in-memory reader from that copy. Refresh the local copy in the background when online; there is no separate “make available offline” button.
 - Live content and Released content use the same caching approach while remaining distinct data sources.
 - Rule and Index editing and other server-backed changes are online only. Do not introduce an offline write queue. Preserve an already-open editor's unsaved input in memory through a temporary disconnect.
-- Previously accessible cached content may remain readable while offline; access is rechecked when connectivity returns.
+- The initial cold offline reading target is previously accessible cached Released content; access is rechecked when connectivity returns. An existing Live session remains in memory through a temporary disconnect.
 - Future Tools may keep their own state locally and synchronize it later. Tool-state storage and synchronization are not part of this refactor.
 
 ## Deferred and open
 
 - The old Tool/table registry, override, formation-content, and numbered-slot proposals in issues 05–07 and 11 are superseded; those issues have been removed. Do not implement the old proposals.
 - Existing backend records, ignored source data, and saved Tool state are not to be deleted without a separate decision.
-- Decide whether previously cached Live content can be opened read-only after a cold offline restart, or whether cold offline entry remains Released-only.
+- Cold-offline access to Live content is a [later discussion](../next-features.md#to-be-discussed-later), not a prerequisite for this refactor.
 - Deferred issues are recorded in [Bugs to tackle later](../bugs-to-tackle-later.md).

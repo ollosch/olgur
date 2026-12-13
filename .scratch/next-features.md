@@ -11,6 +11,7 @@
 
 ## To be discussed later
 
+- **Cold-offline Live content:** Revisit whether previously cached Live content should be available read-only after a cold offline restart.
 - **Scenarios and Save games:** Revisit Module-provided starting Scenarios and, once their direction is settled, player-owned Save game storage, file handling, and related workflows. The postponed issues are in the [separate topic](scenarios-and-save-games/spec.md).
 - **Multiple active Modules:** Revisit Core plus several optional Modules when a concrete use case needs them; Core plus at most one is the current direction.
 - **Permission system:** Explore a fuller permission model beyond the current System admin and Module editor roles.
