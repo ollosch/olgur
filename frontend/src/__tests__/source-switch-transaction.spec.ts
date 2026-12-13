@@ -45,6 +45,7 @@ import HistoryTab from '@/components/systems/HistoryTab.vue'
 import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
 import { useMembershipStore } from '@/stores/membership'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
@@ -154,6 +155,12 @@ function seedSystem(modules: Module[]): void {
   systemStore.modulesBySystem['sys1'] = modules
 }
 
+/** Choose the displayed content source through the saved device choice. */
+function selectSource(store: ReturnType<typeof useContentStore>, mode: 'draft' | 'release'): void {
+  useReaderContextStore().setSourceMode('sys1', mode)
+  store.initializeSourceMode()
+}
+
 describe('contentStore.switchViewMode — one source-switch transaction', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -191,7 +198,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
       },
     )
 
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     await store.fetchRules('sys1', 'mod1')
     expect(store.rulesById.get('draft-1')?.title).toBe('Draft Rule')
 
@@ -201,7 +208,6 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     await vi.waitFor(() => expect(releasedRulesRequested).toBe(true))
 
     // Nothing is presented as selected until the target maps are ready.
-    expect(store.viewMode).toBe('draft')
     expect(store.effectiveViewMode).toBe('draft')
     expect(store.rulesById.get('draft-1')?.title).toBe('Draft Rule')
     expect(store.viewSwitching).toBe(true)
@@ -217,7 +223,6 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
       mode: 'release',
       ruleId: 'snap-1',
     })
-    expect(store.viewMode).toBe('release')
     expect(store.effectiveViewMode).toBe('release')
     expect(store.rulesById.has('draft-1')).toBe(false)
     expect(store.rulesById.get('snap-1')?.title).toBe('Released Rule')
@@ -227,13 +232,13 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   it('reports an unavailable target and leaves the current reader untouched', async () => {
     seedSystem([makeModule('mod1', makePermissions({ 'content.view_draft': true }))])
     const store = useContentStore()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
 
     const outcome = await store.switchViewMode('release')
 
     expect(outcome).toMatchObject({ ok: false, reason: 'unavailable', mode: 'draft' })
-    expect(store.viewMode).toBe('draft')
+    expect(store.effectiveViewMode).toBe('draft')
     expect(store.rulesById.has('draft-1')).toBe(true)
     expect(store.hasContentLoadFailures).toBe(false)
   })
@@ -242,7 +247,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     seedSystem([makeModule('mod1', bothSources)])
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
 
     mockRequest.mockRejectedValue({ type: 'network' })
@@ -252,7 +257,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     })
 
     expect(outcome).toMatchObject({ ok: false, reason: 'failed', mode: 'draft' })
-    expect(store.viewMode).toBe('draft')
+    expect(store.effectiveViewMode).toBe('draft')
     expect(store.rulesById.get('draft-1')?.title).toBe('Draft Rule')
     // A refused switch must not pollute the active reader's failure banner.
     expect(store.hasContentLoadFailures).toBe(false)
@@ -266,7 +271,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     const outcome = await store.switchViewMode('release')
 
     expect(outcome).toMatchObject({ ok: true, reason: 'switched', mode: 'release', failures: [] })
-    expect(store.viewMode).toBe('release')
+    expect(store.effectiveViewMode).toBe('release')
     expect(store.releaseViewEmpty).toBe(true)
   })
 
@@ -274,7 +279,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     seedSystem([makeModule('mod1', bothSources)])
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
 
     mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) => {
@@ -297,7 +302,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
 
     expect(outcome).toMatchObject({ ok: true, reason: 'switched', mode: 'release' })
     expect(outcome.failures).toEqual([{ moduleId: 'mod1', kind: 'index' }])
-    expect(store.viewMode).toBe('release')
+    expect(store.effectiveViewMode).toBe('release')
     expect(store.rulesById.get('snap-1')?.title).toBe('Released Rule')
     expect(store.hasContentLoadFailures).toBe(true)
   })
@@ -306,7 +311,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     seedSystem([makeModule('mod1', bothSources)])
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
 
     let resolveReleasedRules: ((value: unknown) => void) | undefined
     mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) => {
@@ -345,7 +350,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     seedSystem([makeModule('mod1', bothSources)])
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
 
     let resolveReleasedRules: ((value: unknown) => void) | undefined
@@ -376,7 +381,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     seedSystem([makeModule('mod1', bothSources)])
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
 
     mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) =>
@@ -397,7 +402,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   it('reports unchanged for the already selected source and still translates the open Rule', async () => {
     seedSystem([makeModule('mod1', bothSources)])
     const store = useContentStore()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
 
     const outcome = await store.switchViewMode('draft', {
@@ -463,7 +468,7 @@ function seedOpenDraftRule(): ReturnType<typeof useContentStore> {
   seedSystem([makeModule('mod1', bothSources)])
   const store = useContentStore()
   store.manifestByModule['mod1'] = makeManifestEntry()
-  store.setViewMode('draft')
+  selectSource(store, 'draft')
   store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
   return store
 }
@@ -495,7 +500,7 @@ describe('source switch — bookmark and history entry points', () => {
     await wrapper.findAll('.group')[0]!.find('button').trigger('click')
     await flushPromises()
 
-    expect(store.viewMode).toBe('release')
+    expect(store.effectiveViewMode).toBe('release')
     expect(router.currentRoute.value.params['ruleId']).toBe('snap-1')
   })
 
@@ -522,7 +527,7 @@ describe('source switch — bookmark and history entry points', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.params['ruleId']).toBe('draft-1')
-    expect(store.viewMode).toBe('draft')
+    expect(store.effectiveViewMode).toBe('draft')
 
     resolveReleasedRules?.(
       cachedCopy('release', 'mod1', [makeRule('snap-1', '1.1', 'Released Rule')]),
@@ -546,7 +551,7 @@ describe('source switch — bookmark and history entry points', () => {
     await wrapper.findAll('.group')[0]!.find('button').trigger('click')
     await flushPromises()
 
-    expect(store.viewMode).toBe('draft')
+    expect(store.effectiveViewMode).toBe('draft')
     expect(store.rulesById.has('draft-1')).toBe(true)
     expect(router.currentRoute.value.params['ruleId']).toBe('draft-1')
   })
@@ -567,7 +572,7 @@ describe('source switch — bookmark and history entry points', () => {
     await wrapper.find('button').trigger('click')
     await flushPromises()
 
-    expect(store.viewMode).toBe('release')
+    expect(store.effectiveViewMode).toBe('release')
     expect(router.currentRoute.value.params['ruleId']).toBe('snap-1')
   })
 })

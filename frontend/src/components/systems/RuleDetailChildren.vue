@@ -33,7 +33,7 @@ const contentStore = useContentStore()
 const canProofread = computed(
   (): boolean =>
     !contentStore.readOnly &&
-    contentStore.viewMode === 'draft' &&
+    contentStore.usesDraftContent(props.rule.module_id) &&
     (contentStore.permissionsFor(props.rule.module_id)?.['content.proofread'] ?? false),
 )
 
@@ -50,13 +50,15 @@ const deletingRule = ref<Rule | null>(null)
 const retrofixDialogOpen = ref(false)
 const retrofixRule = ref<Rule | null>(null)
 
-const canEditDraft = computed((): boolean => !!props.canEdit && contentStore.viewMode === 'draft')
+const canEditDraft = computed(
+  (): boolean => !!props.canEdit && contentStore.usesDraftContent(props.rule.module_id),
+)
 
 const canRetrofix = computed((): boolean => {
   const manifest = contentStore.manifestByModule[props.rule.module_id]
   return (
     !contentStore.readOnly &&
-    contentStore.viewMode === 'release' &&
+    !contentStore.usesDraftContent(props.rule.module_id) &&
     !!manifest?.content &&
     (contentStore.permissionsFor(props.rule.module_id)?.['version.amend_latest'] ?? false)
   )

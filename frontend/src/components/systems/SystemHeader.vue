@@ -80,7 +80,7 @@ const canManageMembers = computed(
 )
 
 const canProofread = computed(
-  () => proofreadStore.canProofread && contentStore.viewMode === 'draft',
+  () => proofreadStore.canProofread && contentStore.effectiveViewMode === 'draft',
 )
 
 /**
@@ -294,7 +294,7 @@ async function logout(): Promise<void> {
     <!-- Right: draft/release tabs -->
     <Tabs
       v-if="contentStore.canSwitchView"
-      :model-value="contentStore.viewMode"
+      :model-value="contentStore.effectiveViewMode"
       class="shrink-0"
       @update:model-value="onViewModeChange"
     >

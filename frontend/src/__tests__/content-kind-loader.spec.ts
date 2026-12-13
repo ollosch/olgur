@@ -37,6 +37,7 @@ vi.mock('@/stores/cacheStore', () => ({
 }))
 
 import { useContentStore } from '@/stores/content'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import type {
@@ -514,7 +515,8 @@ describe.each(kinds)('content-kind loader — $label', (harness) => {
     const store = useContentStore()
     store.cachedDraftModuleIds = new Set(['mod1'])
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('release')
+    useReaderContextStore().setSourceMode('sys1', 'release')
+    store.initializeSourceMode()
 
     await harness.load(store)
 

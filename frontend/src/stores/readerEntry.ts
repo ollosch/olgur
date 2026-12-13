@@ -256,7 +256,8 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     try {
       // A preserved Draft session keeps its source and unsaved input;
       // every other retry re-reads the saved source choice.
-      const preserveDraft = contentStore.draftSessionActive && contentStore.viewMode === 'draft'
+      const preserveDraft =
+        contentStore.draftSessionActive && contentStore.effectiveViewMode === 'draft'
 
       const prepared = await prepareReader(systemId, session, run, { preserveDraft })
       if (prepared === 'superseded') return

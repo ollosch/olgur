@@ -232,7 +232,8 @@ function seedRevokedDraftWithCachedRules(): ReturnType<typeof useContentStore> {
   seedCurrentModules([makeModule('core', true, 0, releaseOnly)])
   const store = useContentStore()
   store.cachedDraftModuleIds = new Set(['core'])
-  store.setViewMode('draft')
+  useReaderContextStore().setSourceMode('sys1', 'draft')
+  store.initializeSourceMode()
   cacheMock.getCachedSourceContent.mockImplementation(
     (_systemId: string, _moduleId: string, source: string, kind: string) =>
       source === 'draft' && kind === 'rules'

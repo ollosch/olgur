@@ -230,7 +230,7 @@ export interface SourceSwitchFailure {
 /**
  * What a source switch delivered. Only `ok` outcomes moved the reader to the
  * requested source; every reason is explicit so callers never have to infer
- * from `viewMode` whether navigation is safe.
+ * from the displayed source whether navigation is safe.
  */
 export interface SourceSwitchOutcome {
   ok: boolean
@@ -511,8 +511,9 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Whether this module's content is currently served from the draft
-   * source (as opposed to a released snapshot).
+   * Whether this module's content is currently served from the draft source
+   * (as opposed to a released snapshot). This is the per-Module read authoring
+   * gates use; it follows the displayed source, not the private selection.
    */
   function usesDraftContent(moduleId: string): boolean {
     return effectiveViewMode.value === 'draft' && canReadDraft(moduleId)
@@ -585,10 +586,6 @@ export const useContentStore = defineStore('content', () => {
 
   function isRuleAvailable(ruleId: string): boolean {
     return rulesById.value.has(ruleId)
-  }
-
-  function setViewMode(mode: ContentMode): void {
-    viewMode.value = mode
   }
 
   /**
@@ -750,6 +747,10 @@ export const useContentStore = defineStore('content', () => {
   const canSwitchView = draftSourceAvailable
 
   /**
+   * The one displayed-source projection. Every authoring gate and content
+   * loader reads this instead of the private writable selection (`viewMode`),
+   * so controls can never disagree with the source on screen.
+   *
    * The mode the reader is effectively in. An explicit saved source wins, so a
    * missing Draft copy is reported instead of silently showing Released. With
    * no saved choice, Draft is used only when its source is actually available;
@@ -791,7 +792,7 @@ export const useContentStore = defineStore('content', () => {
 
   const releaseViewEmpty = computed(
     (): boolean =>
-      viewMode.value === 'release' &&
+      effectiveViewMode.value === 'release' &&
       activeModules.value.length > 0 &&
       activeModules.value.every((m) => !manifestByModule.value[m.id]?.content),
   )
@@ -2031,7 +2032,6 @@ export const useContentStore = defineStore('content', () => {
     indexEntriesByModule,
     gameDataByModule,
     manifestByModule,
-    viewMode,
     loading,
     selectedModuleId,
     coreModule,
@@ -2072,7 +2072,6 @@ export const useContentStore = defineStore('content', () => {
     manifestLoadFailed,
     hasGameDataLoadFailure,
     isRuleAvailable,
-    setViewMode,
     switchViewMode,
     viewSwitching,
     canSwitchView,

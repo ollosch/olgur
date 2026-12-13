@@ -22,8 +22,8 @@ provideRuleRenderContext(() => gameDatum.value?.module_id)
 const canProofread = computed(
   (): boolean =>
     !contentStore.readOnly &&
-    contentStore.viewMode === 'draft' &&
     gameDatum.value !== null &&
+    contentStore.usesDraftContent(gameDatum.value.module_id) &&
     (contentStore.permissionsFor(gameDatum.value.module_id)?.['content.proofread'] ?? false),
 )
 

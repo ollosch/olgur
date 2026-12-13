@@ -108,6 +108,7 @@ import SystemHeader from '@/components/systems/SystemHeader.vue'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useOnline } from '@/composables/useOnline'
 import type {
   Module,
@@ -322,7 +323,9 @@ describe('SystemHeader — draft/release switch', () => {
         return Promise.resolve(undefined)
       })
 
-      store.setViewMode('draft')
+      // Choose Draft through the saved device choice, then load its content.
+      useReaderContextStore().setSourceMode('sys1', 'draft')
+      store.initializeSourceMode()
       await store.fetchRules('sys1', 'mod1')
 
       const router = buildRouter()
@@ -463,10 +466,17 @@ describe('SystemHeader — draft/release switch', () => {
     })
 
     it('shows Proofread for a proofreader in draft view', () => {
-      seedSystem({ 'content.proofread': true })
+      seedSystem({ 'content.view_draft': true, 'content.proofread': true })
       const wrapper = mountHeader()
 
       expect(wrapper.text()).toContain('Proofread')
+    })
+
+    it('hides Proofread while the Released source is displayed', () => {
+      seedSystem({ 'content.view_released': true, 'content.proofread': true })
+      const wrapper = mountHeader()
+
+      expect(wrapper.text()).not.toContain('Proofread')
     })
 
     it('hides Proofread for a plain player', () => {

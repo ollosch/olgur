@@ -136,18 +136,18 @@ The Version action on a system card opens `ReleaseVersionDialog`, which loads pe
 
 ### Content Loading Strategy
 
-`contentStore` tracks a `viewMode` (`'draft' | 'release'`, default `'draft'`) and a `canSwitchView` flag (true when any System module has `content.view_draft`):
+`contentStore` projects the displayed source as `effectiveViewMode` (`'draft' | 'release'`) and exposes a `canSwitchView` flag (true when any System module has `content.view_draft`). The writable source selection is private to the store and changes only through `switchViewMode` or `initializeSourceMode`; every authoring gate and loader reads the projection, so the controls always match the source on screen:
 
 - **Admins / Editors** (`content.view_draft`) can toggle Draft vs Release via the header (`SystemHeader.vue`); in Draft, Editors read Draft content for subscribed Modules and System admins can read every Module, from the device's Draft copy first and the server when no copy exists. Release uses the latest accessible snapshots from the manifest's versioned content URLs. There is no per-Module fallback between sources in the main reader.
 - **Players** have no toggle (`canSwitchView` false) and always read the latest released snapshot from the manifest content URLs.
-- `SystemView.vue` resets `viewMode` to `'draft'` on a genuine system switch (via `contentStore.clear()`) and re-fetches content whenever `viewMode` changes. A local-first entry restores the device's saved source; with no saved choice it prefers Released when both sources are cached and otherwise uses the only cached source. Opening a System signed in and online maintains its device copy automatically through `contentStore.syncOfflineCopy()`; there is no manual “make available offline” toggle. Signed-out and offline readers read whichever source is cached, defaulting to Released when both are present.
+- A genuine system switch clears reader memory and resets the selection through `contentStore.clear()`; the displayed source then follows the saved device choice or, with none, the available source. A local-first entry restores the device's saved source; with no saved choice it prefers Released when both sources are cached and otherwise uses the only cached source. Opening a System signed in and online maintains its device copy automatically through `contentStore.syncOfflineCopy()`; there is no manual “make available offline” toggle. Signed-out and offline readers read whichever source is cached, defaulting to Released when both are present. A selected source with no readable copy is reported as missing instead of silently showing the other source.
 
 ### RetrofixEditor
 
 Component: `frontend/src/components/versions/RetrofixEditor.vue`
 Composable: `frontend/src/composables/useRetrofix.ts`
 
-Used when a designer applies a post-release editorial amendment to the latest released version without publishing a new version. The back-edit action is available from rule detail in both Draft and Release modes; full draft editing is restricted to Draft mode.
+Used when a designer applies a post-release editorial amendment to the latest released version without publishing a new version. The back-edit action is offered only while the Released source is displayed (the amendment targets the released snapshot); full draft editing is restricted to Draft.
 
 - Reads both sources through `contentStore.fetchRuleComparison()`: the Released snapshot (cached only when its version matches the manifest, otherwise via the permitted manifest URL) and the current draft Rule (cached Draft rules first, then a permitted Draft read). Both reads use the reader session's signal plus the editor's cancellation signal; the component no longer passes a manifest URL.
 - The snapshot is matched by stable `rule_id` and its snapshot `id` is kept for the amend endpoint; the draft Rule is matched by stable `id`. The displayed reader Rule is never used as a fallback, and a missing/unreadable Released snapshot reports a load failure.

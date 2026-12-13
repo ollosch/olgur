@@ -66,13 +66,13 @@ function makeDatum(
   }
 }
 
-async function mountView(gameDatumId: string, data: GameDatum[]) {
+async function mountView(gameDatumId: string, data: GameDatum[], module: Module = makeModule()) {
   const pinia = createPinia()
   setActivePinia(pinia)
 
   const systemStore = useSystemStore()
   systemStore.currentSystem = makeSystem()
-  systemStore.modulesBySystem['sys1'] = [makeModule()]
+  systemStore.modulesBySystem['sys1'] = [module]
 
   const contentStore = useContentStore()
   contentStore.gameDataByModule['mod1'] = data
@@ -122,5 +122,18 @@ describe('GameDataView', () => {
     expect(wrapper.text()).toContain('sop sop1')
     expect(wrapper.text()).not.toContain('Game data not found.')
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(true)
+  })
+
+  it('hides the proofread toggle while the Released source is displayed', async () => {
+    const releaseOnly = makeModule()
+    releaseOnly.permissions = {
+      ...releaseOnly.permissions,
+      'content.view_draft': false,
+      'content.view_released': true,
+    }
+
+    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')], releaseOnly)
+
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })
 })

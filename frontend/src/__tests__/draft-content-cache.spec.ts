@@ -30,6 +30,7 @@ vi.mock('@/stores/cacheStore', () => ({
 }))
 
 import { useContentStore } from '@/stores/content'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import type {
@@ -149,6 +150,12 @@ function seedModules(modules: Module[]): void {
   systemStore.modulesBySystem['sys1'] = modules
 }
 
+/** Choose the displayed content source through the saved device choice. */
+function selectSource(store: ReturnType<typeof useContentStore>, mode: 'draft' | 'release'): void {
+  useReaderContextStore().setSourceMode('sys1', mode)
+  store.initializeSourceMode()
+}
+
 const draftAndReleased = makePermissions({
   'content.view_draft': true,
   'content.view_released': true,
@@ -254,7 +261,7 @@ describe('useContentStore — local-first Draft content', () => {
   it('stores a refreshed Draft copy without switching an open Released reader', async () => {
     seedModules([makeModule('core', true, 0, draftAndReleased)])
     const store = useContentStore()
-    store.setViewMode('release')
+    selectSource(store, 'release')
     seedCachedDraftContent('core', 'Cached Draft')
     cacheMock.syncDraftSystem.mockResolvedValue('pinned')
 
@@ -275,7 +282,7 @@ describe('useContentStore — local-first Draft content', () => {
   it('opens Draft from the cached Draft copy without waiting for the network', async () => {
     seedModules([makeModule('core', true, 0, draftAndReleased)])
     const store = useContentStore()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     seedCachedDraftContent('core', 'Saved Draft')
     mockGet.mockImplementation(() => new Promise(() => {}))
 
@@ -293,7 +300,7 @@ describe('useContentStore — local-first Draft content', () => {
     seedModules([makeModule('core', true, 0, draftAndReleased)])
     useSystemStore().deviceOnlyModuleIds = new Set(['core'])
     const store = useContentStore()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     seedReleasedContent('core', 'Released Rule')
     mockGet.mockResolvedValue({
       ok: true,
@@ -319,7 +326,7 @@ describe('useContentStore — local-first Draft content', () => {
     seedModules([makeModule('core', true, 0, releaseOnly)])
     useSystemStore().deviceOnlyModuleIds = new Set(['core'])
     const store = useContentStore()
-    store.setViewMode('release')
+    selectSource(store, 'release')
     store.manifestByModule['core'] = makeManifestEntry('core')
     seedReleasedContent('core', 'Released Rule')
 
@@ -351,7 +358,7 @@ describe('useContentStore — local-first Draft content', () => {
   it('discards an in-flight Draft response after the reader signs out', async () => {
     seedModules([makeModule('core', true, 0, draftAndReleased)])
     const store = useContentStore()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     let resolveDraft: ((value: unknown) => void) | undefined
     mockGet.mockImplementation(
       () =>
@@ -367,7 +374,10 @@ describe('useContentStore — local-first Draft content', () => {
     resolveDraft?.({ ok: true, data: { data: [makeRule('core-draft', 'core', 'Late Draft')] } })
     await pending
 
-    expect(store.effectiveViewMode).toBe('release')
+    // The saved Draft choice is reported as an unavailable source rather than
+    // silently falling back to Released; the late Draft response is discarded.
+    expect(store.effectiveViewMode).toBe('draft')
+    expect(store.selectedSourceMissing).toBe(true)
     expect(store.rulesByModule['core']).toBeUndefined()
   })
 

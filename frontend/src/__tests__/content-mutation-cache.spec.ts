@@ -31,6 +31,7 @@ vi.mock('@/lib/http', async (importOriginal) => {
 })
 
 import { useContentStore } from '@/stores/content'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import type {
@@ -163,6 +164,12 @@ function seedSystem(): void {
   systemStore.modulesBySystem['sys1'] = [makeModule()]
 }
 
+/** Choose the displayed content source through the saved device choice. */
+function selectSource(store: ReturnType<typeof useContentStore>, mode: 'draft' | 'release'): void {
+  useReaderContextStore().setSourceMode('sys1', mode)
+  store.initializeSourceMode()
+}
+
 interface SeedDraft {
   rules: Rule[]
   index?: IndexEntry[]
@@ -227,7 +234,7 @@ describe('content mutations keep the saved copy current', () => {
 
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     await store.fetchRules('sys1', 'mod1')
     expect(store.rulesById.get('r1')?.title).toBe('Old title')
 
@@ -269,7 +276,7 @@ describe('content mutations keep the saved copy current', () => {
 
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     await store.fetchRules('sys1', 'mod1')
 
     mockDel.mockResolvedValue({ ok: true, data: {} })
@@ -290,7 +297,7 @@ describe('content mutations keep the saved copy current', () => {
 
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     await store.fetchIndexEntries('sys1', 'mod1')
     expect(store.indexEntriesById.get('e1')?.term).toBe('Old term')
 
@@ -321,7 +328,7 @@ describe('content mutations keep the saved copy current', () => {
 
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry('v1', 0)
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     await store.fetchRules('sys1', 'mod1')
 
     mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
@@ -352,7 +359,7 @@ describe('content mutations keep the saved copy current', () => {
 
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry('v1', 0)
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     await store.fetchRules('sys1', 'mod1')
 
     mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })

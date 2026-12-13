@@ -25,7 +25,7 @@ const { canEdit } = useAuthorization()
 const canProofread = computed(
   (): boolean =>
     !contentStore.readOnly &&
-    contentStore.viewMode === 'draft' &&
+    contentStore.usesDraftContent(props.entry.module_id) &&
     (contentStore.permissionsFor(props.entry.module_id)?.['content.proofread'] ?? false),
 )
 
@@ -100,7 +100,7 @@ function renderRuleRef(ref: string): string {
           {{ moduleLabel }}
         </span>
         <button
-          v-if="canEdit(entry.module_id) && contentStore.viewMode === 'draft'"
+          v-if="canEdit(entry.module_id) && contentStore.usesDraftContent(entry.module_id)"
           type="button"
           class="p-1 rounded hover:bg-muted/40 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
           title="Edit entry"

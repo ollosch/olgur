@@ -114,6 +114,12 @@ function seedSystem(modules: Module[]): void {
   systemStore.modulesBySystem['sys1'] = modules
 }
 
+/** Choose the displayed content source through the saved device choice. */
+function selectSource(store: ReturnType<typeof useContentStore>, mode: 'draft' | 'release'): void {
+  useReaderContextStore().setSourceMode('sys1', mode)
+  store.initializeSourceMode()
+}
+
 function sourceCopy(source: 'draft' | 'release', moduleId: string, title: string) {
   return {
     source,
@@ -429,7 +435,7 @@ describe('reader session — one active content source', () => {
 
     const store = useContentStore()
     store.manifestByModule['core'] = makeManifestEntry('core')
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
 
     await store.fetchRules('sys1', 'core')
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Draft Rule'])
@@ -462,7 +468,7 @@ describe('reader session — one active content source', () => {
 
     const store = useContentStore()
     store.manifestByModule['core'] = makeManifestEntry('core')
-    store.setViewMode('draft')
+    selectSource(store, 'draft')
     await store.fetchRules('sys1', 'core')
     expect(store.rulesById.has('core-draft')).toBe(true)
 
@@ -481,7 +487,7 @@ describe('reader session — one active content source', () => {
 
     const store = useContentStore()
     store.manifestByModule['core'] = makeManifestEntry('core')
-    store.setViewMode('release')
+    selectSource(store, 'release')
     store.setLocalReader(true)
     useOnline().online.value = false
 
@@ -494,7 +500,7 @@ describe('reader session — one active content source', () => {
     expect(store.rulesByModule).toEqual({})
 
     store.manifestByModule['core'] = makeManifestEntry('core')
-    store.setViewMode('release')
+    selectSource(store, 'release')
     await store.fetchRules('sys1', 'core')
 
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Released Rule'])

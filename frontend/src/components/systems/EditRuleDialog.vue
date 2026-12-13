@@ -128,7 +128,7 @@ const versionId = computed(() => manifestEntry.value?.version_id ?? '')
 const canPropagateToRelease = computed(
   (): boolean =>
     !contentStore.readOnly &&
-    contentStore.viewMode === 'draft' &&
+    contentStore.usesDraftContent(props.rule.module_id) &&
     !!manifestEntry.value?.content &&
     (contentStore.permissionsFor(props.rule.module_id)?.['version.amend_latest'] ?? false),
 )

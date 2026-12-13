@@ -37,6 +37,7 @@ vi.mock('@/stores/cacheStore', () => ({
 }))
 
 import { useContentStore } from '@/stores/content'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import type {
@@ -47,6 +48,7 @@ import type {
   Rule,
   IndexEntry,
   GameDatum,
+  ContentMode,
 } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -176,6 +178,12 @@ function seedModules(modules: Record<string, Partial<ModulePermissions>>): void 
   systemStore.modulesBySystem['sys1'] = Object.entries(modules).map(([id, perms]) =>
     makeModule(id, true, makePermissions(perms)),
   )
+}
+
+/** Choose the displayed content source through the saved device choice. */
+function selectSource(store: ReturnType<typeof useContentStore>, mode: ContentMode): void {
+  useReaderContextStore().setSourceMode('sys1', mode)
+  store.initializeSourceMode()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -697,7 +705,7 @@ describe('useContentStore — manifest & content routing', () => {
       mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('r1')] } })
       mockRequest.mockResolvedValue([makeRule('r2')])
 
-      contentStore.setViewMode('release')
+      selectSource(contentStore, 'release')
       await contentStore.fetchRules('sys1', 'mod1')
 
       expect(mockRequest).toHaveBeenCalledWith({
@@ -734,7 +742,7 @@ describe('useContentStore — manifest & content routing', () => {
       mockRequest.mockResolvedValue([makeRule('r1')])
 
       await contentStore.fetchRules('sys1', 'mod1')
-      contentStore.setViewMode('release')
+      selectSource(contentStore, 'release')
       await contentStore.fetchRules('sys1', 'mod1')
 
       expect(mockRequest).toHaveBeenCalledTimes(2)
@@ -896,7 +904,7 @@ describe('useContentStore — manifest & content routing', () => {
       seedModules({ mod1: { 'content.view_released': true } })
       const contentStore = useContentStore()
 
-      contentStore.setViewMode('release')
+      selectSource(contentStore, 'release')
 
       expect(contentStore.releaseViewEmpty).toBe(true)
     })
@@ -909,7 +917,7 @@ describe('useContentStore — manifest & content routing', () => {
         content: null,
       } as unknown as ManifestEntry
 
-      contentStore.setViewMode('release')
+      selectSource(contentStore, 'release')
 
       expect(contentStore.releaseViewEmpty).toBe(true)
     })
@@ -922,13 +930,13 @@ describe('useContentStore — manifest & content routing', () => {
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
-      contentStore.setViewMode('release')
+      selectSource(contentStore, 'release')
 
       expect(contentStore.releaseViewEmpty).toBe(false)
     })
 
     it('is false in draft view even with no released content', () => {
-      seedModules({ mod1: { 'content.view_released': true } })
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       const contentStore = useContentStore()
 
       expect(contentStore.releaseViewEmpty).toBe(false)
@@ -1032,14 +1040,14 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentStore.gameDataByModule).toEqual({})
     })
 
-    it('resets viewMode back to draft', () => {
-      seedModules({ mod1: {} })
+    it('resets the displayed source back to draft', () => {
+      seedModules({ mod1: { 'content.view_draft': true } })
       const contentStore = useContentStore()
 
-      contentStore.setViewMode('release')
+      selectSource(contentStore, 'release')
       contentStore.clear()
 
-      expect(contentStore.viewMode).toBe('draft')
+      expect(contentStore.effectiveViewMode).toBe('draft')
     })
   })
 })
