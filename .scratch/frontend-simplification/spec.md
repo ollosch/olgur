@@ -1,6 +1,6 @@
 # Frontend simplification and local-first content
 
-**Status:** needs-info — discussion draft; implementation is not yet authorized.
+**Status:** needs-info — Tool and standalone-table cleanup is authorized; layout and local-first details remain a discussion draft.
 
 ## Direction
 

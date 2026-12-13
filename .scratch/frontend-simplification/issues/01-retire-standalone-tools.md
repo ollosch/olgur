@@ -2,11 +2,11 @@
 
 **What to build:** Players use the existing reader without standalone Tools. Preserve the current Tool components and useful supporting code as inactive reference material rather than rebuilding the Tool architecture.
 
-**Blocked by:** None (subject to the planning hold below).
+**Blocked by:** None (can start immediately).
 
-**Status:** needs-info
+**Status:** ready-for-agent
 
-**Planning:** Implementation is paused pending explicit authorization. Responsive-panel and local-first caching work will be discussed after the cleanup baseline.
+**Planning:** Cleanup implementation is authorized. Responsive-panel and local-first caching work will be discussed after the cleanup baseline.
 
 - [ ] The Formation Manager, Unit Data, and Ordnance vs Armor are no longer part of the active frontend. Their components and useful supporting code are kept in an inactive reference area and excluded from normal frontend builds, checks, and test discovery.
 - [ ] Tool launchers, search results, bookmarks, feature flags, and Tool-specific state and integrations are removed. Any standalone table functionality that has not yet been retired remains usable.

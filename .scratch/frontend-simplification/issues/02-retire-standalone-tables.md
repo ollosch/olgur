@@ -2,11 +2,11 @@
 
 **What to build:** Players use the existing reader without the standalone table browser or renderers. Preserve the current table components and useful supporting code as inactive reference material; embedded tables in Rule content are not part of this removal.
 
-**Blocked by:** None (subject to the planning hold below).
+**Blocked by:** None (can start immediately).
 
-**Status:** needs-info
+**Status:** ready-for-agent
 
-**Planning:** Implementation is paused pending explicit authorization. Responsive-panel and local-first caching work will be discussed after the cleanup baseline.
+**Planning:** Cleanup implementation is authorized. Responsive-panel and local-first caching work will be discussed after the cleanup baseline.
 
 - [ ] The standalone table browser and renderers are no longer part of the active frontend. Their components and useful supporting code are kept in an inactive reference area and excluded from normal frontend builds, checks, and test discovery.
 - [ ] Standalone-table discovery, search results, bookmarks, feature flags, and table-specific state and integrations are removed. Direct links and proofreading lists do not open retired tables; the Sequence of Play remains accessible. Any Tools that have not yet been retired remain usable.
