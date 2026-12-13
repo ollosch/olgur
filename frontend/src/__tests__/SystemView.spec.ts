@@ -784,7 +784,7 @@ describe('SystemView content loading', () => {
     expect(contentStore.indexEntriesByModule['core']).toEqual([])
     expect(contentStore.hasContentLoadFailures).toBe(false)
     expect(contentValue()).toBe('Keep this while retrying')
-    expect(useReaderEntryStore().outcome).toBe('complete')
+    expect(useReaderSessionStore().loading).toBe(false)
   })
 
   it('reports an unexpected retry failure to the global handler', async () => {

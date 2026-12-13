@@ -119,7 +119,6 @@ onBeforeUnmount(() => {
   // preserved for a same-System reopen.
   readerSession.end()
   contentStore.setLocalReader(false)
-  readerEntry.reset()
 })
 
 // Handle direct URL navigation between different systems

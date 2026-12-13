@@ -258,10 +258,7 @@ describe('reader entry operation', () => {
     mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
 
-    const outcome = await entry.enter('sys1')
-
-    expect(outcome).toBe('complete')
-    expect(entry.outcome).toBe('complete')
+    expect(await entry.enter('sys1')).toBeUndefined()
     const contentStore = useContentStore()
     expect(useSystemStore().currentSystem?.id).toBe('sys1')
     expect(contentStore.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Network Rule'])
@@ -306,15 +303,13 @@ describe('reader entry operation', () => {
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    const outcome = await entry.enter('sys1')
-
-    expect(outcome).toBe('saved-copy')
-    expect(entry.outcome).toBe('saved-copy')
+    expect(await entry.enter('sys1')).toBeUndefined()
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Saved Rule')
     expect(contentStore.deviceCopyStale).toBe(true)
 
-    await vi.waitFor(() => expect(entry.outcome).toBe('complete'))
-    expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Updated Rule')
+    await vi.waitFor(() =>
+      expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Updated Rule'),
+    )
     expect(contentStore.deviceCopyStale).toBe(false)
   })
 
@@ -341,10 +336,9 @@ describe('reader entry operation', () => {
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    expect(await entry.enter('sys1')).toBe('saved-copy')
+    expect(await entry.enter('sys1')).toBeUndefined()
     await vi.waitFor(() => expect(contentStore.offlineSyncError).not.toBeNull())
 
-    expect(entry.outcome).toBe('saved-copy')
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Saved Rule')
     expect(contentStore.deviceCopyStale).toBe(true)
   })
@@ -356,10 +350,8 @@ describe('reader entry operation', () => {
     contentStore.setLocalReader(true)
 
     const entry = useReaderEntryStore()
-    const outcome = await entry.enter('sys1')
+    expect(await entry.enter('sys1')).toBeUndefined()
 
-    expect(outcome).toBe('saved-copy')
-    expect(entry.outcome).toBe('saved-copy')
     expect(contentStore.readOnly).toBe(true)
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Saved Rule')
     expect(mockGet).not.toHaveBeenCalled()
@@ -371,11 +363,10 @@ describe('reader entry operation', () => {
     mockGet.mockResolvedValue({ ok: false, errors: { system: ['Unavailable'] } })
 
     const entry = useReaderEntryStore()
-    const outcome = await entry.enter('sys1')
+    expect(await entry.enter('sys1')).toBeUndefined()
 
-    expect(outcome).toBe('unavailable')
-    expect(entry.outcome).toBe('unavailable')
     expect(useSystemStore().currentSystem).toBeNull()
+    expect(useContentStore().hasLoadedContent()).toBe(false)
     expect(useReaderSessionStore().loading).toBe(false)
   })
 
@@ -409,7 +400,7 @@ describe('reader entry operation', () => {
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    expect(await entry.enter('sys1')).toBe('partial')
+    expect(await entry.enter('sys1')).toBeUndefined()
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Core Rule')
     expect(contentStore.hasContentLoadFailures).toBe(true)
     expect(manifestSignals).toHaveLength(1)
@@ -427,10 +418,8 @@ describe('reader entry operation', () => {
       return mockOnlineDraftSystemFor(url, core, exp)
     })
 
-    const outcome = await entry.enter('sys1', { retry: true })
+    expect(await entry.enter('sys1', { retry: true })).toBeUndefined()
 
-    expect(outcome).toBe('complete')
-    expect(entry.outcome).toBe('complete')
     expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Expansion Rule')
     expect(contentStore.hasContentLoadFailures).toBe(false)
     // The retry reused the open session: both entries carried one signal.
@@ -461,7 +450,7 @@ describe('reader entry operation', () => {
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    expect(await entry.enter('sys1')).toBe('saved-copy')
+    expect(await entry.enter('sys1')).toBeUndefined()
     await vi.waitFor(() => expect(contentStore.offlineSyncError).not.toBeNull())
 
     cacheMock.syncSystem.mockImplementation(() => {
@@ -480,21 +469,19 @@ describe('reader entry operation', () => {
       return Promise.resolve('pinned')
     })
 
-    const outcome = await entry.enter('sys1', { retry: true })
+    expect(await entry.enter('sys1', { retry: true })).toBeUndefined()
 
-    expect(outcome).toBe('complete')
-    expect(entry.outcome).toBe('complete')
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Updated Rule')
     expect(contentStore.offlineSyncError).toBeNull()
     expect(contentStore.deviceCopyStale).toBe(false)
   })
 
-  it('rethrows an unexpected retry failure after settling the failed outcome', async () => {
+  it('rethrows an unexpected retry failure and leaves the loaded content readable', async () => {
     mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    expect(await entry.enter('sys1')).toBe('complete')
+    expect(await entry.enter('sys1')).toBeUndefined()
 
     const failure = { type: 'network', message: 'Offline' }
     mockGet.mockImplementation((url: string) => {
@@ -504,9 +491,7 @@ describe('reader entry operation', () => {
 
     await expect(entry.enter('sys1', { retry: true })).rejects.toEqual(failure)
 
-    // The failed outcome is settled before the error reaches the caller, and
-    // the loaded content stays readable.
-    expect(entry.outcome).toBe('partial')
+    // The reader keeps what it had before the error reached the caller.
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Network Rule')
   })
 
@@ -515,7 +500,7 @@ describe('reader entry operation', () => {
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    expect(await entry.enter('sys1')).toBe('complete')
+    expect(await entry.enter('sys1')).toBeUndefined()
     expect(contentStore.draftSessionActive).toBe(true)
     const draftRule = contentStore.rulesById.get('core-1')
     expect(draftRule?.title).toBe('Network Rule')
@@ -525,7 +510,7 @@ describe('reader entry operation', () => {
     const core = makeReleaseModule('core', true, 0)
     seedDeviceCopy([core], { core: 'Device Copy Rule' })
 
-    expect(await entry.enter('sys1')).toBe('complete')
+    expect(await entry.enter('sys1')).toBeUndefined()
     expect(contentStore.rulesById.get('core-1')).toBe(draftRule)
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Network Rule')
     expect(contentStore.draftSessionActive).toBe(true)
@@ -576,14 +561,13 @@ describe('reader entry operation', () => {
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    expect(await entry.enter('sys1')).toBe('saved-copy')
+    expect(await entry.enter('sys1')).toBeUndefined()
     await vi.waitFor(() => expect(aModulesSignal).toBeDefined())
 
-    expect(await entry.enter('sys2')).toBe('complete')
+    expect(await entry.enter('sys2')).toBeUndefined()
     expect(aModulesSignal?.aborted).toBe(true)
     expect(useSystemStore().currentSystem?.id).toBe('sys2')
     expect(contentStore.rulesByModule['b-core']?.[0]?.title).toBe('System B Rule')
-    expect(entry.outcome).toBe('complete')
 
     resolveAModules?.({ ok: true, data: { data: [core] } })
     await flushPromises()
@@ -591,7 +575,6 @@ describe('reader entry operation', () => {
     expect(useSystemStore().currentSystem?.id).toBe('sys2')
     expect(contentStore.rulesByModule['b-core']?.[0]?.title).toBe('System B Rule')
     expect(contentStore.rulesByModule['core']).toBeUndefined()
-    expect(entry.outcome).toBe('complete')
   })
 
   it('clears the previous System history when a different System opens', async () => {
@@ -630,11 +613,11 @@ describe('reader entry operation', () => {
       return Promise.resolve({ ok: true, data: { data: [] } })
     })
 
-    expect(await entry.enter('sys2')).toBe('complete')
+    expect(await entry.enter('sys2')).toBeUndefined()
     expect(historyStore.forSystem('sys1')).toHaveLength(0)
   })
 
-  it('reports a failed Module metadata load as failed rather than complete', async () => {
+  it('leaves a failed Module metadata load with an opened but empty reader', async () => {
     mockGet.mockImplementation((url: string) => {
       if (url === '/systems/sys1') {
         return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
@@ -651,21 +634,20 @@ describe('reader entry operation', () => {
     const entry = useReaderEntryStore()
     const systemStore = useSystemStore()
 
-    const outcome = await entry.enter('sys1')
+    expect(await entry.enter('sys1')).toBeUndefined()
 
-    expect(outcome).toBe('failed')
-    expect(entry.outcome).toBe('failed')
     expect(systemStore.currentSystem?.id).toBe('sys1')
     expect(systemStore.modules).toEqual([])
+    expect(useContentStore().hasLoadedContent()).toBe(false)
     expect(useReaderSessionStore().loading).toBe(false)
   })
 
-  it('does not report a failed same-System reopen refresh as complete', async () => {
+  it('keeps the loaded copy when a same-System reopen refresh fails', async () => {
     mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
-    expect(await entry.enter('sys1')).toBe('complete')
+    expect(await entry.enter('sys1')).toBeUndefined()
     expect(contentStore.draftSessionActive).toBe(true)
     const draftRule = contentStore.rulesById.get('core-1')
     expect(draftRule?.title).toBe('Network Rule')
@@ -674,12 +656,11 @@ describe('reader entry operation', () => {
     // content already loaded in this session.
     cacheMock.syncSystem.mockRejectedValue(new Error('Refresh failed'))
 
-    expect(await entry.enter('sys1')).toBe('complete')
-    await vi.waitFor(() => expect(entry.outcome).toBe('saved-copy'))
+    expect(await entry.enter('sys1')).toBeUndefined()
+    await vi.waitFor(() => expect(contentStore.offlineSyncError).not.toBeNull())
 
     expect(contentStore.rulesById.get('core-1')).toBe(draftRule)
     expect(contentStore.draftSessionActive).toBe(true)
-    expect(contentStore.offlineSyncError).not.toBeNull()
   })
 })
 

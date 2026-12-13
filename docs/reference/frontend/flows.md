@@ -74,7 +74,7 @@ When a system is opened:
 
 - `readerEntryStore.enter(systemId)` is the one entry operation. It starts the reader session, unloads a previously open System when actually switching, shows a complete device copy before any network work (local-first), restores the saved content source, and expands the loaded Modules. `SystemView` calls it on mount, on a direct URL System change, and for both explicit Retry buttons (with `{ retry: true }`).
 - On a first online visit, the operation enters the System, fetches the manifest, initializes the source, waits for rules, index entries, and game data from **every readable module** (including inactive ones) so cross-module Rule links resolve, then loads proofreading status. A failed module load is shown as a load error, not as unavailable content.
-- When a device copy was shown, the server refresh runs in the background and adopts only successfully written content. A failed refresh keeps the shown copy and its failure banner. The entry reports a typed `outcome` (`complete`, `saved-copy`, `partial`, `failed`, `unavailable`) instead of claiming success on a failed sync or manifest load.
+- When a device copy was shown, the server refresh runs in the background and adopts only successfully written content. A failed refresh keeps the shown copy and its failure banner. The entry returns nothing; the reader chrome derives the shown copy, its refresh, and every failure from the content and session state.
 - Active modules are expanded in the left panel.
 - The shell stays mounted while child routes change between rule detail and game-data detail.
 
