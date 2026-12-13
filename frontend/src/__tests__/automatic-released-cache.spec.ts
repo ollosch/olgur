@@ -19,9 +19,11 @@ vi.mock('@/composables/useApi', () => ({
 
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
+  getCachedLiveContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   syncSystem: vi.fn(),
+  syncLiveSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -153,10 +155,13 @@ describe('useContentStore — automatic Released cache', () => {
     setActivePinia(createPinia())
     mockGet.mockReset()
     cacheMock.getCachedContent.mockReset()
+    cacheMock.getCachedLiveContent.mockReset()
     cacheMock.getCachedSystem.mockReset()
     cacheMock.getCachedManifest.mockReset()
     cacheMock.syncSystem.mockReset()
+    cacheMock.syncLiveSystem.mockReset()
     cacheMock.syncSystem.mockResolvedValue('pinned')
+    cacheMock.syncLiveSystem.mockResolvedValue('no-content')
     useOnline().online.value = true
   })
 

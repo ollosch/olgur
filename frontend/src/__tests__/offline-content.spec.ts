@@ -18,10 +18,16 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 // ─── Mock the cache store read helpers ────────────────────────────────────────
-const { mockGetCachedSystem, mockGetCachedManifest, mockGetCachedContent } = vi.hoisted(() => ({
+const {
+  mockGetCachedSystem,
+  mockGetCachedManifest,
+  mockGetCachedContent,
+  mockGetCachedLiveContent,
+} = vi.hoisted(() => ({
   mockGetCachedSystem: vi.fn(),
   mockGetCachedManifest: vi.fn(),
   mockGetCachedContent: vi.fn(),
+  mockGetCachedLiveContent: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -29,6 +35,7 @@ vi.mock('@/stores/cacheStore', () => ({
     getCachedSystem: mockGetCachedSystem,
     getCachedManifest: mockGetCachedManifest,
     getCachedContent: mockGetCachedContent,
+    getCachedLiveContent: mockGetCachedLiveContent,
   })),
 }))
 

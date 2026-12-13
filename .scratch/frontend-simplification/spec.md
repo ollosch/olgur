@@ -1,6 +1,6 @@
 # Frontend simplification and local-first content
 
-**Status:** ready-for-agent — Tool and standalone-table cleanup is complete; the approved remaining work is in this feature's issue list.
+**Status:** resolved — all active issues are complete; the deferred items below remain out of scope.
 
 ## Direction
 

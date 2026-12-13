@@ -28,10 +28,12 @@ vi.mock('@/lib/http', async (importOriginal) => {
 
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
+  getCachedLiveContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
   syncSystem: vi.fn(),
+  syncLiveSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -346,6 +348,33 @@ function mockNestedIndexScopeSystemLoad(): void {
   })
 }
 
+/**
+ * Seed the device's Live copies for every Module kind. The title map lets a
+ * test change the cached copy between the local-first read and the background
+ * refresh.
+ */
+function seedCachedLive(
+  titles: Record<string, string>,
+  indexEntries: Record<string, IndexEntry[]> = {},
+): void {
+  cacheMock.getCachedLiveContent.mockImplementation(
+    (_systemId: string, moduleId: string, kind: string) => {
+      const title = titles[moduleId]
+      if (title === undefined) return Promise.resolve(undefined)
+      if (kind === 'rules') {
+        return Promise.resolve({
+          cachedAt: 1,
+          items: [{ ...makeRule(`${moduleId}-live`, moduleId, 'X.1'), title }],
+        })
+      }
+      if (kind === 'index') {
+        return Promise.resolve({ cachedAt: 1, items: indexEntries[moduleId] ?? [] })
+      }
+      return Promise.resolve({ cachedAt: 1, items: [] })
+    },
+  )
+}
+
 interface MountedWrapper {
   unmount: () => void
 }
@@ -406,15 +435,19 @@ function resetSystemMocks(): void {
   mockPut.mockReset()
   mockRequest.mockReset()
   cacheMock.getCachedContent.mockReset()
+  cacheMock.getCachedLiveContent.mockReset()
   cacheMock.getCachedSystem.mockReset()
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()
   cacheMock.syncSystem.mockReset()
+  cacheMock.syncLiveSystem.mockReset()
   cacheMock.getCachedContent.mockResolvedValue(undefined)
+  cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
   cacheMock.getCachedSystem.mockResolvedValue(null)
   cacheMock.getCachedManifest.mockResolvedValue(null)
   cacheMock.isCached.mockReturnValue(false)
   cacheMock.syncSystem.mockResolvedValue('up-to-date')
+  cacheMock.syncLiveSystem.mockResolvedValue('no-content')
   useOnline().online.value = true
 }
 
@@ -525,6 +558,7 @@ describe('SystemView content loading', () => {
     const wrapper = await mountSystemView(pinia, '/systems/sys1/rule/core-1')
     const contentStore = useContentStore()
     const online = useOnline()
+    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
     const ruleBefore = contentStore.rulesById.get('core-1')
 
     await wrapper.find('button[title="Edit rule"]').trigger('click')
@@ -539,6 +573,9 @@ describe('SystemView content loading', () => {
 
     expect(contentStore.liveSessionActive).toBe(true)
     expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.contentModeFor('core')).toBe('draft')
+    expect(useSystemStore().currentSystem?.id).toBe('sys1')
+    expect(router.currentRoute.value.params['ruleId']).toBe('core-1')
     expect(contentValue()).toBe('Unsaved offline edit')
     expect(wrapper.text()).toContain('Your changes are kept in this window')
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
@@ -575,6 +612,118 @@ describe('SystemView content loading', () => {
     expect(mockPut).toHaveBeenCalledTimes(1)
     expect(mockPut.mock.calls[0]?.[1]).toMatchObject({ content: 'Unsaved offline edit' })
     vi.unstubAllGlobals()
+  })
+
+  it('reports a failed Live save without closing the editor or claiming success', async () => {
+    mockSystemLoad({ editor: true, tocDepth: 0 })
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
+    const contentStore = useContentStore()
+    const ruleBefore = contentStore.rulesById.get('core-1')
+
+    await wrapper.find('button[title="Edit rule"]').trigger('click')
+    await wrapper.find('#rule-content').setValue('This save must not succeed')
+    mockPut.mockResolvedValue({
+      ok: false,
+      errors: { content: ['The server rejected this save.'] },
+    })
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockPut).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('#rule-content').exists()).toBe(true)
+    expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
+      'This save must not succeed',
+    )
+    expect(wrapper.text()).toContain('The server rejected this save.')
+    expect(contentStore.rulesById.get('core-1')).toBe(ruleBefore)
+
+    await flushPromises()
+    expect(mockPut).toHaveBeenCalledTimes(1)
+  })
+
+  it('caches Live content for every readable Module, including an inactive one', async () => {
+    mockSystemLoad({ editor: true })
+    const wrapper = await mountSystemView()
+
+    await vi.waitFor(() => {
+      expect(cacheMock.syncLiveSystem).toHaveBeenCalledWith('sys1', ['core', 'exp'])
+    })
+    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [])
+    expect(wrapper.text()).toContain('Rule 1.1')
+  })
+
+  it('opens an inactive Module’s Live Rule from the cached copy while the network stalls', async () => {
+    mockSystemLoad({ editor: true })
+    seedCachedLive({ core: 'Cached Core Live', exp: 'Cached Inactive Live' })
+    const base = mockGet.getMockImplementation()
+    expect(base).toBeDefined()
+    mockGet.mockImplementation((url: string) => {
+      if (url.endsWith('/rules') || url.endsWith('/index-entries') || url.endsWith('/game-data')) {
+        return new Promise(() => {})
+      }
+      return base!(url)
+    })
+
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/exp-live')
+    const contentStore = useContentStore()
+
+    expect(wrapper.text()).not.toContain('Loading…')
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Cached Core Live')
+    expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Cached Inactive Live')
+    const contentRequests = mockGet.mock.calls
+      .map((call) => call[0] as string)
+      .filter((url) => url.endsWith('/rules') || url.endsWith('/index-entries'))
+    expect(contentRequests).toEqual([])
+  })
+
+  it('applies a background Live update in place without switching source', async () => {
+    mockSystemLoad({ editor: true })
+    let liveTitle = 'Cached Live'
+    cacheMock.getCachedLiveContent.mockImplementation(
+      (_systemId: string, moduleId: string, kind: string) => {
+        if (moduleId !== 'core') return Promise.resolve(undefined)
+        if (kind === 'rules') {
+          return Promise.resolve({
+            cachedAt: 1,
+            items: [{ ...makeRule('core-live', 'core', '1.1'), title: liveTitle }],
+          })
+        }
+        return Promise.resolve({ cachedAt: 1, items: [] })
+      },
+    )
+    cacheMock.syncLiveSystem.mockImplementation(() => {
+      liveTitle = 'Updated Live'
+      return Promise.resolve('pinned')
+    })
+
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-live')
+    const contentStore = useContentStore()
+
+    await vi.waitFor(() => {
+      expect(contentStore.rulesById.get('core-live')?.title).toBe('Updated Live')
+    })
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.contentModeFor('core')).toBe('draft')
+    expect(wrapper.text()).not.toContain('Rule not found.')
+  })
+
+  it('keeps the cached Live copy and reports a failed background Live refresh', async () => {
+    mockSystemLoad({ editor: true })
+    seedCachedLive({ core: 'Saved Live' })
+    cacheMock.syncLiveSystem.mockResolvedValue('request-failed')
+
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-live')
+    const contentStore = useContentStore()
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="offline-cache-error"]').exists()).toBe(true)
+    })
+    expect(wrapper.text()).toContain('Could not update the offline copy')
+    expect(contentStore.rulesById.get('core-live')?.title).toBe('Saved Live')
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(wrapper.text()).not.toContain('Rule not found.')
   })
 
   it('recovers a failed module load from Retry without clearing open editor input', async () => {
@@ -708,6 +857,7 @@ describe('SystemView content loading', () => {
     expect(contentStore.readOnly).toBe(true)
     expect(mockGet).not.toHaveBeenCalled()
     expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
     expect(contentStore.rulesByModule['core']?.[0]?.id).toBe('core-1')
     expect(contentStore.rulesByModule['inactive']?.[0]?.id).toBe('inactive-1')
     expect(contentStore.ruleReferenceState('X.1', { moduleSlug: 'inactive' })).toBe('inactive')

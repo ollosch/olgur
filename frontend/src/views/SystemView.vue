@@ -54,7 +54,19 @@ function isCurrentLoad(seq: number, id: string): boolean {
 const signedOutReader = computed((): boolean => !authStore.user)
 const deviceLocalReader = computed((): boolean => offline.value || signedOutReader.value)
 
-watch(signedOutReader, (value) => contentStore.setLocalReader(value), { immediate: true })
+watch(
+  signedOutReader,
+  (value) => {
+    contentStore.setLocalReader(value)
+    // Signing out must fall back to the device's Released copy, not leave an
+    // already-loaded Live session visible. A temporary disconnect is different:
+    // it preserves the open Live session and editor in memory.
+    if (value && contentStore.hasLoadedContent()) {
+      void contentStore.switchViewMode('release')
+    }
+  },
+  { immediate: true },
+)
 
 // ---------------------------------------------------------------------------
 // Left panel resize
@@ -170,9 +182,19 @@ async function refreshFromServer(id: string, hadDeviceCopy: boolean, seq: number
 
   await systemStore.enterSystem(id)
   if (!isCurrentLoad(seq, id)) return
+  if (deviceLocalReader.value) {
+    // The connection or account changed while metadata was in flight. Do not
+    // start content downloads for a signed-out or offline reader.
+    loading.value = false
+    return
+  }
   contentStore.beginReaderSession()
   await contentStore.fetchManifest(id)
   if (!isCurrentLoad(seq, id)) return
+  if (deviceLocalReader.value) {
+    loading.value = false
+    return
+  }
 
   // A first visit with no device copy and no server System must not leave the
   // reader stuck on its loading state; a failed manifest already set the error.
@@ -224,9 +246,11 @@ async function retryContentLoad(): Promise<void> {
     const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
     await systemStore.enterSystem(id)
     if (!isCurrentLoad(seq, id)) return
+    if (deviceLocalReader.value) return
     contentStore.beginReaderSession()
     await contentStore.fetchManifest(id)
     if (!isCurrentLoad(seq, id)) return
+    if (deviceLocalReader.value) return
     if (preserveLiveDraft) {
       await contentStore.fetchMissingModules(id, contentStore.readableModules)
       void contentStore.syncOfflineCopy(id)

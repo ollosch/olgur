@@ -39,6 +39,18 @@ export interface CachedContent<T> {
   items: T[]
 }
 
+/** A Live copy has no release version; it is replaced on each successful refresh. */
+export interface CachedLiveContent<T> {
+  items: T[]
+  cachedAt: number
+}
+
+/**
+ * Result of a Live cache refresh. A failure leaves every earlier Live copy in
+ * place; it never clears or rewrites Released content.
+ */
+export type LiveCacheOutcome = 'pinned' | 'no-content' | 'request-failed'
+
 export interface CachedSystemMeta {
   systemId: string
   name: string
@@ -70,6 +82,15 @@ function manifestKey(systemId: string, moduleId: string): string {
 
 function contentKey(systemId: string, moduleId: string, kind: ContentKind): string {
   return `${systemId}:${moduleId}:${kind}`
+}
+
+function liveContentKey(systemId: string, moduleId: string, kind: ContentKind): string {
+  return `${systemId}:${moduleId}:${kind}`
+}
+
+function liveEndpoint(moduleId: string, kind: ContentKind): string {
+  const suffix = kind === 'index' ? 'index-entries' : kind
+  return `/modules/${moduleId}/${suffix}`
 }
 
 function jsonSize(value: unknown): number {
@@ -137,6 +158,24 @@ export const useCacheStore = defineStore('cache', () => {
       throw new Error(`Content from ${url} was not a collection`)
     }
     return json
+  }
+
+  /**
+   * Fetch one kind of a Module's Live content. A failed or malformed response
+   * aborts that Module's refresh so its earlier Live copy is kept.
+   */
+  async function fetchLiveCollection<T>(
+    systemId: string,
+    moduleId: string,
+    kind: ContentKind,
+  ): Promise<T[]> {
+    const result = await get<ApiCollection<T>>(
+      `/systems/${systemId}${liveEndpoint(moduleId, kind)}`,
+    )
+    if (!result.ok || !Array.isArray(result.data.data)) {
+      throw new Error(`Failed to download Live ${kind} for ${moduleId}`)
+    }
+    return result.data.data
   }
 
   async function loadRegistry(): Promise<void> {
@@ -293,6 +332,57 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
+   * Refresh the device's Live copies for the given Modules. Every requested
+   * Module is fetched independently: a failed Module keeps its earlier Live
+   * copy, while successful Modules are written together in one transaction.
+   * Released records are never touched, and Live records never overwrite them.
+   */
+  async function syncLiveSystem(systemId: string, moduleIds: string[]): Promise<LiveCacheOutcome> {
+    if (moduleIds.length === 0) return 'no-content'
+
+    const records: WriteRecord[] = []
+    let size = 0
+    let failures = 0
+    const cachedAt = Date.now()
+
+    for (const moduleId of moduleIds) {
+      try {
+        const [rules, index, gameData] = await Promise.all([
+          fetchLiveCollection<Rule>(systemId, moduleId, 'rules'),
+          fetchLiveCollection<IndexEntry>(systemId, moduleId, 'index'),
+          fetchLiveCollection<GameDatum>(systemId, moduleId, 'game-data'),
+        ])
+
+        const byKind: Record<ContentKind, unknown[]> = {
+          rules,
+          index,
+          'game-data': gameData,
+        }
+
+        for (const kind of CONTENT_KINDS) {
+          const items = byKind[kind]
+          size += jsonSize(items)
+          records.push({
+            store: 'liveContent',
+            key: liveContentKey(systemId, moduleId, kind),
+            value: { items, cachedAt },
+          })
+        }
+      } catch {
+        failures++
+      }
+    }
+
+    if (records.length === 0) {
+      return failures > 0 ? 'request-failed' : 'no-content'
+    }
+
+    await assertStorageHeadroom(size)
+    await writeRecords(records)
+    return 'pinned'
+  }
+
+  /**
    * Check a device copy's stored manifests for completeness. This also covers
    * a cache written before `cachedReleases`/`cachedRevisions` existed: its
    * manifest records are still sufficient to decide completeness.
@@ -373,21 +463,26 @@ export const useCacheStore = defineStore('cache', () => {
 
   async function unpinSystem(systemId: string): Promise<void> {
     const prefix = `${systemId}:`
-    const [manifestKeys, contentKeys] = await Promise.all([
+    const [manifestKeys, contentKeys, liveContentKeys] = await Promise.all([
       idbGetAllKeys('manifests'),
       idbGetAllKeys('content'),
+      idbGetAllKeys('liveContent'),
     ])
 
     const manifests = manifestKeys.filter(
       (key) => typeof key === 'string' && key.startsWith(prefix),
     )
     const contents = contentKeys.filter((key) => typeof key === 'string' && key.startsWith(prefix))
+    const liveContents = liveContentKeys.filter(
+      (key) => typeof key === 'string' && key.startsWith(prefix),
+    )
 
     await Promise.all([
       idbDelete('systems', systemId),
       idbDelete('meta', systemId),
       ...manifests.map((key) => idbDelete('manifests', key)),
       ...contents.map((key) => idbDelete('content', key)),
+      ...liveContents.map((key) => idbDelete('liveContent', key)),
     ])
 
     cachedSystems.value = cachedSystems.value.filter((e) => e.systemId !== systemId)
@@ -413,6 +508,14 @@ export const useCacheStore = defineStore('cache', () => {
     return idbGet<CachedContent<T>>('content', contentKey(systemId, moduleId, kind))
   }
 
+  function getCachedLiveContent<T>(
+    systemId: string,
+    moduleId: string,
+    kind: ContentKind,
+  ): Promise<CachedLiveContent<T> | undefined> {
+    return idbGet<CachedLiveContent<T>>('liveContent', liveContentKey(systemId, moduleId, kind))
+  }
+
   return {
     cachedSystems,
     pinInProgress,
@@ -424,8 +527,10 @@ export const useCacheStore = defineStore('cache', () => {
     pinSystem,
     unpinSystem,
     syncSystem,
+    syncLiveSystem,
     getCachedSystem,
     getCachedManifest,
     getCachedContent,
+    getCachedLiveContent,
   }
 })

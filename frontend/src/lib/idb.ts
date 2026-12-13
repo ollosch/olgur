@@ -1,21 +1,26 @@
 /**
  * Promise-wrapped native IndexedDB helpers for the offline cache layer.
  *
- * The single database `olgur-offline` holds four object stores, all keyed
+ * The single database `olgur-offline` holds five object stores, all keyed
  * out-of-line:
  *   - `systems`  — keyed by system id, value `{ system, modules }`
  *   - `manifests` — keyed by `${systemId}:${moduleId}`
  *   - `content`  — keyed by `${systemId}:${moduleId}:${kind}`, value carries
  *     the `version_id` it was cached from
+ *   - `liveContent` — keyed by `${systemId}:${moduleId}:${kind}`. Live and
+ *     Released copies are deliberately separate, so one can never be served
+ *     as the other.
  *   - `meta`     — keyed by system id, value is the registry entry
+ *
+ * Adding a store in a version bump leaves existing Released records intact.
  */
 
 const DB_NAME = 'olgur-offline'
-const DB_VERSION = 3
+const DB_VERSION = 4
 
-export type IdbStore = 'systems' | 'manifests' | 'content' | 'meta'
+export type IdbStore = 'systems' | 'manifests' | 'content' | 'liveContent' | 'meta'
 
-const STORES: IdbStore[] = ['systems', 'manifests', 'content', 'meta']
+const STORES: IdbStore[] = ['systems', 'manifests', 'content', 'liveContent', 'meta']
 
 let dbPromise: Promise<IDBDatabase> | null = null
 

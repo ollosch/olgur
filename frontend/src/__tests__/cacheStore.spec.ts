@@ -835,3 +835,193 @@ describe('useCacheStore — automatic sync', () => {
     expect(mockGet).not.toHaveBeenCalledWith('/systems/sys1/modules')
   })
 })
+
+describe('useCacheStore — Live content caching', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    mockGet.mockReset()
+    mockRequest.mockReset()
+    mockIdbPutMany.mockReset()
+    mockIdbPutMany.mockImplementation((...args: unknown[]) => idbPutManyHolder.impl!(...args))
+    await resetIndexedDb()
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    await resetIndexedDb()
+  })
+
+  function seedLiveResponses(
+    liveRules: unknown[],
+    liveIndex: unknown[] = [],
+    liveGameData: unknown[] = [],
+    failRules = false,
+  ): void {
+    const base = mockGet.getMockImplementation()
+    expect(base).toBeDefined()
+    mockGet.mockImplementation((url: string) => {
+      if (url.endsWith('/rules')) {
+        return failRules
+          ? Promise.resolve({ ok: false, errors: {} })
+          : Promise.resolve({ ok: true, data: { data: liveRules } })
+      }
+      if (url.endsWith('/index-entries')) {
+        return Promise.resolve({ ok: true, data: { data: liveIndex } })
+      }
+      if (url.endsWith('/game-data')) {
+        return Promise.resolve({ ok: true, data: { data: liveGameData } })
+      }
+      return base!(url)
+    })
+  }
+
+  it('adds the Live store without removing an earlier Released copy', async () => {
+    // Simulate a device copy written by the previous database version (3).
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('olgur-offline', 3)
+      request.onupgradeneeded = () => {
+        const db = request.result
+        for (const store of ['systems', 'manifests', 'content', 'meta']) {
+          db.createObjectStore(store)
+        }
+      }
+      request.onerror = () => reject(request.error ?? new Error('open failed'))
+      request.onsuccess = () => {
+        const db = request.result
+        const tx = db.transaction(['content'], 'readwrite')
+        tx.objectStore('content').put(
+          { version_id: 'v1', items: [{ ...makeRule('legacy'), title: 'Legacy Released' }] },
+          'sys1:mod1:rules',
+        )
+        tx.oncomplete = () => {
+          db.close()
+          resolve()
+        }
+        tx.onerror = () => reject(tx.error ?? new Error('write failed'))
+      }
+    })
+
+    const store = useCacheStore()
+    const legacy = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    expect(legacy?.items[0]?.title).toBe('Legacy Released')
+    expect(await store.getCachedLiveContent('sys1', 'mod1', 'rules')).toBeUndefined()
+  })
+
+  it('writes Live content to its own store without touching Released content', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule(
+      'mod1',
+      makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+
+    seedLiveResponses(
+      [{ ...makeRule('live1'), title: 'Live Rule' }],
+      [makeIndexEntry('live-e')],
+      [makeGameDatum('live-gd')],
+    )
+
+    expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('pinned')
+
+    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
+    const liveIndex = await store.getCachedLiveContent<IndexEntry>('sys1', 'mod1', 'index')
+    expect(liveIndex?.items.map((entry) => entry.id)).toEqual(['live-e'])
+    const liveGameData = await store.getCachedLiveContent<GameDatum>('sys1', 'mod1', 'game-data')
+    expect(liveGameData?.items.map((datum) => datum.id)).toEqual(['live-gd'])
+
+    const releasedRules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    expect(releasedRules?.items.map((rule) => rule.id)).toEqual(['r1'])
+    expect(releasedRules?.version_id).toBe('v1')
+  })
+
+  it('keeps the previous Live copy and Released copy when a Live refresh fails', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule(
+      'mod1',
+      makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    await store.pinSystem('sys1')
+    seedLiveResponses([{ ...makeRule('live1'), title: 'Saved Live' }])
+    expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('pinned')
+
+    seedLiveResponses([], [], [], true)
+    expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('request-failed')
+
+    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
+    expect(liveRules?.items[0]?.title).toBe('Saved Live')
+    const releasedRules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    expect(releasedRules?.items.map((rule) => rule.id)).toEqual(['r1'])
+  })
+
+  it('caches Live content for a Module with no Released copy', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule(
+      'mod1',
+      makePermissions({ 'content.view_live': true, 'content.view_released': false }),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('no-content')
+
+    seedLiveResponses([{ ...makeRule('live1'), title: 'Live Only' }])
+    expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('pinned')
+
+    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
+    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(store.isCached('sys1')).toBe(false)
+  })
+
+  it('keeps earlier Live records when writing the refreshed copy fails', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule(
+      'mod1',
+      makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    await store.pinSystem('sys1')
+    seedLiveResponses([{ ...makeRule('live1'), title: 'Saved Live' }])
+    await store.syncLiveSystem('sys1', ['mod1'])
+
+    seedLiveResponses([{ ...makeRule('live2'), title: 'New Live' }])
+    mockIdbPutMany.mockRejectedValueOnce(new Error('quota exceeded'))
+
+    await expect(store.syncLiveSystem('sys1', ['mod1'])).rejects.toThrow(
+      'Failed to save the offline cache',
+    )
+
+    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
+  })
+
+  it('removes Live records when the device copy is explicitly removed', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule(
+      'mod1',
+      makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    await store.pinSystem('sys1')
+    seedLiveResponses([makeRule('live1')])
+    await store.syncLiveSystem('sys1', ['mod1'])
+
+    await store.unpinSystem('sys1')
+
+    expect(await store.getCachedLiveContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+  })
+})

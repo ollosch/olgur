@@ -25,14 +25,16 @@ vi.mock('@/lib/http', async (importOriginal) => {
   return { ...actual, request: mockRequest }
 })
 
-// ─── Mock the cache store read helper ─────────────────────────────────────────
-const { mockGetCachedContent } = vi.hoisted(() => ({
+// ─── Mock the cache store read helpers ────────────────────────────────────────
+const { mockGetCachedContent, mockGetCachedLiveContent } = vi.hoisted(() => ({
   mockGetCachedContent: vi.fn(),
+  mockGetCachedLiveContent: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
   useCacheStore: vi.fn(() => ({
     getCachedContent: mockGetCachedContent,
+    getCachedLiveContent: mockGetCachedLiveContent,
   })),
 }))
 
@@ -927,10 +929,14 @@ describe('useContentStore — manifest & content routing', () => {
       mockGet.mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
 
       const first = contentStore.refreshContent('sys1')
+      // Wait until the first Live fan-out is actually in flight, then start a
+      // newer refresh that must supersede it.
+      await vi.waitFor(() => expect(pending).toHaveLength(3))
       const second = contentStore.refreshContent('sys1')
 
-      // Each refresh fans out to rules/index/game-data, in that order.
-      expect(pending).toHaveLength(6)
+      // Each refresh fans out to rules/index/game-data, in that order. The
+      // Live cache is consulted first, so wait for the fetch fan-out to start.
+      await vi.waitFor(() => expect(pending).toHaveLength(6))
 
       // Resolve the newer refresh first.
       pending[3]!({ ok: true, data: { data: [makeRule('new')] } })

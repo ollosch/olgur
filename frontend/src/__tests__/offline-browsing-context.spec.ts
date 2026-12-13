@@ -22,10 +22,12 @@ vi.mock('@/composables/useApi', () => ({
 
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
+  getCachedLiveContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
   syncSystem: vi.fn(),
+  syncLiveSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -354,12 +356,15 @@ beforeEach(() => {
   mockPost.mockReset()
   mockPatch.mockReset()
   cacheMock.getCachedContent.mockReset()
+  cacheMock.getCachedLiveContent.mockReset()
   cacheMock.getCachedSystem.mockReset()
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()
   cacheMock.syncSystem.mockReset()
+  cacheMock.syncLiveSystem.mockReset()
   cacheMock.isCached.mockReturnValue(true)
   cacheMock.syncSystem.mockResolvedValue('up-to-date')
+  cacheMock.syncLiveSystem.mockResolvedValue('no-content')
   useOnline().online.value = true
   seedCache()
 })
