@@ -10,6 +10,7 @@
 
 ## To be discussed later
 
+- **Name-first sign-in:** Explore asking for the user's name first, then showing their available offline Systems when offline or asking for their password when online. Decide how user selection and offline identity relate to device-owned cached content before changing the current approach.
 - **SOP format and viewer:** Decide the SOP JSON format before revisiting the shared viewer, ASOP converter, data, and filtering.
 - **Cold-offline Live content:** Revisit whether previously cached Live content should be available read-only after a cold offline restart.
 - **Offline Rule images:** Consider automatically downloading all images referenced by cached Rules, including images not yet viewed. Keep the existing on-demand image caching for now.
