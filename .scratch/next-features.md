@@ -5,6 +5,7 @@
 - **Frontend redesign:** Follow the [frontend simplification plan](frontend-simplification/spec.md) and its approved remaining tickets.
 - **Content caching:** Implement automatic local-first Live and Released content as described in the [frontend simplification plan](frontend-simplification/spec.md).
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
+- **Content store decomposition:** After [reader content state cleanup](frontend-simplification/issues/11-simplify-reader-content-state.md), continue splitting `frontend/src/stores/content.ts`. Separate content loading/source selection, reader scope and Module composition, Rule-link resolution, search state, and editing mutations into focused modules with a smaller reader interface.
 - **Matrix theme:** Try the proposed Matrix-inspired palette, including the tactical-paper colors, on actual Olgur screens. Decide how it relates to the existing theme settings after seeing it.
 - **Data manifests:** Update `data/*/index.json` to a better format.
 
