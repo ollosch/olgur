@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { useSystemStore } from '@/stores/system'
+import { useReaderContextStore } from '@/stores/readerContext'
 import type { ApiResult } from '@/lib/http'
 import type {
   Membership,
@@ -14,6 +15,7 @@ import type {
 export const useMembershipStore = defineStore('membership', () => {
   const { get, post, patch, del, loading } = useApi()
   const systemStore = useSystemStore()
+  const readerContextStore = useReaderContextStore()
 
   // ── Per-system maps ──────────────────────────────────────────────────────────
   const membershipsBySystem = ref<Record<string, Membership | null>>({})
@@ -50,12 +52,24 @@ export const useMembershipStore = defineStore('membership', () => {
   )
 
   // ── Membership / subscription fetchers ────────────────────────────────────────
+  /**
+   * Mirror the reader-relevant parts of a membership onto the device so the
+   * signed-out or offline reader keeps the same browsing context and bookmarks.
+   */
+  function rememberReaderContext(membership: Membership): void {
+    readerContextStore.remember(membership.system_id, {
+      selectedModuleId: membership.config?.selected_module_id ?? null,
+      bookmarks: membership.config?.bookmarks ?? [],
+    })
+  }
+
   async function fetchMemberships(): Promise<void> {
     const result = await get<ApiCollection<Membership>>('/me/memberships')
     if (result.ok) {
       const map: Record<string, Membership | null> = {}
       for (const m of result.data.data) {
         map[m.system_id] = m
+        rememberReaderContext(m)
       }
       membershipsBySystem.value = map
     }
@@ -77,6 +91,7 @@ export const useMembershipStore = defineStore('membership', () => {
     if (result.ok) {
       const found = result.data.data.find((m) => m.system_id === systemId) ?? null
       membershipsBySystem.value[systemId] = found
+      if (found) rememberReaderContext(found)
     }
   }
 
@@ -141,6 +156,7 @@ export const useMembershipStore = defineStore('membership', () => {
     )
     if (result.ok) {
       membershipsBySystem.value[systemId] = result.data.data
+      rememberReaderContext(result.data.data)
       return { ok: true, data: undefined }
     }
     return result
@@ -148,6 +164,7 @@ export const useMembershipStore = defineStore('membership', () => {
 
   function setMembership(systemId: string, newMembership: Membership): void {
     membershipsBySystem.value[systemId] = newMembership
+    rememberReaderContext(newMembership)
   }
 
   /**

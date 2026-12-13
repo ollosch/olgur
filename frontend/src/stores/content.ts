@@ -6,6 +6,7 @@ import { request } from '@/lib/http'
 import type { ApiResult } from '@/lib/http'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useCacheStore } from '@/stores/cacheStore'
 import type { CacheTarget } from '@/stores/cacheStore'
 import {
@@ -83,6 +84,7 @@ export const useContentStore = defineStore('content', () => {
   const { get, put, del, loading } = useApi()
   const systemStore = useSystemStore()
   const membershipStore = useMembershipStore()
+  const readerContextStore = useReaderContextStore()
   const cacheStore = useCacheStore()
   const { offline } = useOnline()
 
@@ -123,9 +125,14 @@ export const useContentStore = defineStore('content', () => {
   // Derived state
   // ---------------------------------------------------------------------------
 
-  const selectedModuleId = computed(
-    (): string | null => membershipStore.membership?.config?.selected_module_id ?? null,
-  )
+  const selectedModuleId = computed((): string | null => {
+    const membership = membershipStore.membership
+    if (membership) return membership.config?.selected_module_id ?? null
+    // No membership is loaded in a signed-out or cold-offline reader, or
+    // briefly after signing in. Fall back to the last selection made on this
+    // device so the browsing context is not reset.
+    return readerContextStore.selectedModuleId(systemStore.currentSystem?.id ?? null)
+  })
 
   /** The system's single core module (guaranteed by the backend invariant). */
   const coreModule = computed((): Module | undefined => {

@@ -48,6 +48,7 @@ Key behaviors:
 - `fetchMemberships()` / `fetchSubscriptions()` / `refreshMembership(systemId)` load the current user's memberships and subscriptions.
 - `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response.
 - `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model.
+- Mirrors `selected_module_id` and Rule bookmarks into the device-local `readerContext` store whenever a membership is loaded or changed.
 
 ## `contentStore`
 
@@ -63,7 +64,7 @@ Owns:
 
 Derived state (composition model):
 
-- `selectedModuleId` — the `selected_module_id` from the current membership config, or `null`.
+- `selectedModuleId` — the `selected_module_id` from the current membership config, or `null`. When no membership is loaded (signed out, cold offline, or briefly after signing in) it falls back to the device-local `readerContext` copy, so the restored browsing scope is not reset.
 - `coreModule` — the system's single core module (`is_core`), or undefined if none exists.
 - `activeModules` — the browsing/search scope: core first, then the selected module if `selected_module_id` is set (even if unavailable). With no selection the reader is **Core-only**. Core is always first.
 - `readableModules` — every module the current user can read in the current source mode, including inactive modules. System entry loads all of them so cross-module Rule links resolve without changing the selection.
@@ -112,6 +113,16 @@ Backed by IndexedDB via `frontend/src/lib/idb.ts` (see "Content Tiers And Offlin
 - `pinSystem()` returns a `PinOutcome` (`'pinned'`, `'skipped'`, `'request-failed'`, or `'no-content'`) instead of resolving silently. It caches every readable released Module, including inactive Modules. When a different account has narrower access, it merges the current Module metadata over the existing cached Modules, keeps previously cached Modules/readability/content, and only fetches what the current account may read. Content-download/storage/write failures throw and are surfaced by `SystemView`; records are written in one IndexedDB transaction, so a failed refresh leaves the previous device copy intact. It pre-checks storage quota and records a `meta` entry only after success.
 - There is no manual “make available offline” action; opening a system signed in and online maintains its copy automatically. `CachedSystemsScreen` still allows removing a device copy.
 
+## `readerContextStore`
+
+File: `frontend/src/stores/readerContext.ts`
+
+Device-local reading context backed by localStorage (`reader.context`), keyed by System id.
+
+- Stores the last selected Module and the last saved Rule bookmarks copied from a loaded membership.
+- `membershipStore` writes to it on membership load and every membership/config change; `contentStore.selectedModuleId` and `bookmarksStore.bookmarks` read it when no membership is loaded, preserving the browsing context and bookmark list while signed out, cold offline, or just after signing in.
+- It never performs server requests. Signing out, switching accounts, reconnect, or leaving the System does not clear it.
+
 ## `proofreadStore`
 
 File: `frontend/src/stores/proofread.ts`
@@ -124,7 +135,7 @@ File: `frontend/src/stores/proofread.ts`
 
 ## Smaller Supporting Stores
 
-- `bookmarks.ts`: persists Rule bookmarks (`rule`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number and marks Draft entries. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are mode-aware.
+- `bookmarks.ts`: persists Rule bookmarks (`rule`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number and marks Draft entries. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are mode-aware. With no membership loaded it reads the device `readerContext` copy; a read-only reader sees earlier bookmarks but cannot add or remove them, and entries from the other source or with missing cached content stay visible and disabled rather than switching sources.
 - `history.ts`: in-memory per-system recent rule history in one newest-first list, with per-mode caps of 20 and a Draft marker; cleared on system exit.
 - `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, sidebar pin state, and SOP-panel pin state.
 - `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus, overlay open state, and the remembered `panelWidth` shared by the docked panel and overlay; `shortcut.ts` also owns the Super-Search overlay flag. Only the visible panel surface consumes a Tree focus request (the hidden docked copy ignores it while the overlay is open).
@@ -141,6 +152,7 @@ Retired standalone Tool stores (`toolModal`, `unitBrowser`, `unitSelection`, `fo
 - Boot and auth state: `frontend/src/stores/auth.ts`
 - System/module lifecycle: `frontend/src/stores/system.ts`
 - Membership and reader state: `frontend/src/stores/membership.ts`
+- Device reader context: `frontend/src/stores/readerContext.ts`
 - Composition and content: `frontend/src/stores/content.ts`
 - Offline cache: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`
 - Proofread: `frontend/src/stores/proofread.ts`

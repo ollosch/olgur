@@ -239,6 +239,10 @@ async function logout(): Promise<void> {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
+          <template v-if="contentStore.readOnly && selectableModules.length > 0">
+            <DropdownMenuLabel>Active module: {{ currentModuleLabel }}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </template>
           <template v-if="!contentStore.readOnly && selectableModules.length > 0">
             <DropdownMenuLabel>Active module: {{ currentModuleLabel }}</DropdownMenuLabel>
             <DropdownMenuItem data-module-id="all" @click="selectModule(null)">

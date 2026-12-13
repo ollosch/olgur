@@ -158,11 +158,14 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
       <ProofreadToggle v-if="canProofread" entity-type="rule" :entity-id="rule.id" />
       <button
         v-if="canBookmarkRule || bookmarkStore.isBookmarked('rule', rule.id, bookmarkMode)"
-        class="p-1 rounded hover:bg-muted/40 transition-colors"
+        class="p-1 rounded hover:bg-muted/40 transition-colors disabled:cursor-not-allowed disabled:hover:bg-transparent"
+        :disabled="contentStore.readOnly"
         :title="
-          bookmarkStore.isBookmarked('rule', rule.id, bookmarkMode)
-            ? 'Remove bookmark'
-            : 'Bookmark rule'
+          contentStore.readOnly
+            ? 'Bookmark (read-only while signed out or offline)'
+            : bookmarkStore.isBookmarked('rule', rule.id, bookmarkMode)
+              ? 'Remove bookmark'
+              : 'Bookmark rule'
         "
         @click="
           bookmarkStore.isBookmarked('rule', rule.id, bookmarkMode)

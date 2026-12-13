@@ -53,7 +53,7 @@ There is no separate public landing shell. The authenticated app is the default 
 
 Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 
-- Tabs: rules tree, index, bookmarks, history. Bookmarks and history each show one ordered list; Draft entries carry a badge. An entry from the other mode switches the view before opening. Unavailable targets are disabled but can still be removed.
+- Tabs: rules tree, index, bookmarks, history. Bookmarks and history each show one ordered list; Draft entries carry a badge. An entry from the other mode switches the view before opening. Unavailable targets are disabled but can still be removed. In a signed-out or offline reader earlier bookmarks are read-only (no remove action), and entries from the other source or missing cached content stay visible but disabled; no bookmark change is queued.
 - Module expansion state lives in store state and local interaction.
 - Width is resizable from either surface (`panel-left-width`) and persisted in localStorage; the docked panel and the overlay share the same remembered width but clamp it to separate bounds (docked leaves Rule space, including when both panels are pinned; the overlay may use most of the viewport). Narrow docked headers wrap or truncate so the pin/close controls stay reachable.
 - Above the provisional `md` breakpoint (768px) the panel is always docked and pushes the Rule area aside. Below it, an unpinned panel opens from the toolbar as an overlay over the Rule area; pinning docks it at any width. Overlay state (`panelStore.mobileOpen`) is separate from the persisted pin preference (`appSettings.sidebarPinned`).
@@ -70,10 +70,10 @@ Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 
 Component: `frontend/src/components/systems/SystemHeader.vue`
 
-- Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`.
+- Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`. Signed-out/offline readers see the restored selection as a label but cannot change it.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
 - Sequence of Play — opens the responsive, schema-agnostic SOP placeholder (`sopPlaceholderStore`). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower an unpinned placeholder is a full-screen modal. Pinning docks it at any width and unpinning returns it to the small-screen full-screen modal while open. The reader stays mounted and keeps its selection and scroll position.
-- System ▾ — active module (when >1 non-core), exit system, manage members, broken links, proofread, profile, settings, logout. Signed-out/offline readers see only read-only actions; the module selector and server-backed items are hidden.
+- System ▾ — active module (when >1 non-core), exit system, manage members, broken links, proofread, profile, settings, logout. Signed-out/offline readers see only read-only actions and the restored active-module label; the module choices and server-backed items are hidden.
 - Right side: Draft/Release tabs, only when `canSwitchView && !offline`. Switching sources keeps the open rule by re-resolving its number when snapshot and live ids differ.
 
 ### Full-Screen Modals And Panels

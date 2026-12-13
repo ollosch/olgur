@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useContentStore } from '@/stores/content'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useApi } from '@/composables/useApi'
 import type { ApiResource, BookmarkEntry, ContentMode, Membership, Rule } from '@/types/domain'
 
@@ -26,12 +27,19 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   const systemStore = useSystemStore()
   const membershipStore = useMembershipStore()
   const contentStore = useContentStore()
+  const readerContextStore = useReaderContextStore()
   const { patch } = useApi()
 
-  /** Current bookmarks from the active membership config */
-  const bookmarks = computed(
-    (): BookmarkEntry[] => membershipStore.membership?.config?.bookmarks ?? [],
-  )
+  /**
+   * Current bookmarks from the active membership config, or the device's last
+   * saved copy when no membership is loaded (signed out, cold offline, or just
+   * after signing in before the membership arrives).
+   */
+  const bookmarks = computed((): BookmarkEntry[] => {
+    const membership = membershipStore.membership
+    if (membership) return membership.config?.bookmarks ?? []
+    return readerContextStore.bookmarks(systemStore.currentSystem?.id ?? null)
+  })
 
   function targetFor(entry: BookmarkEntry): Rule | undefined {
     return contentStore.rulesById.get(entry.id)
@@ -56,6 +64,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   }
 
   const resolvedBookmarks = computed((): ResolvedBookmark[] => {
+    const readOnly = contentStore.readOnly
     const resolved = bookmarks.value.map((entry): ResolvedBookmark => {
       const target = targetFor(entry)
       const mode = modeOf(entry)
@@ -63,7 +72,12 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
         ? contentStore.contentModeFor(target.module_id)
         : contentStore.effectiveViewMode
       const isCurrentMode = mode === currentMode
-      const available = isCurrentMode ? target !== undefined : true
+      // A read-only reader cannot switch sources. Only a bookmark that is
+      // already available in the cached source is usable; content from the
+      // other source stays listed but disabled and is never loaded cold.
+      let available: boolean
+      if (readOnly) available = isCurrentMode && target !== undefined
+      else available = isCurrentMode ? target !== undefined : true
       const { label, sublabel } = labelParts(entry, target)
 
       return {
@@ -88,6 +102,17 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     return contentStore.rulesById.get(id)?.module_id ?? null
   }
 
+  /**
+   * Load the current account's membership before a bookmark mutation. Signing
+   * in while reading a device copy may not have fetched it yet; without it the
+   * update has no server-side bookmark list to merge into.
+   */
+  async function ensureMembership(systemId: string): Promise<boolean> {
+    if (membershipStore.membership) return true
+    await membershipStore.refreshMembership(systemId)
+    return membershipStore.membership !== null
+  }
+
   async function addBookmark(type: BookmarkEntry['type'], id: string): Promise<void> {
     const systemId = systemStore.currentSystem?.id
     if (!systemId || contentStore.readOnly) return
@@ -95,6 +120,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     const target = targetFor({ type, id })
     const moduleId = targetModuleId(id)
     if (!target || !moduleId) return
+    if (!(await ensureMembership(systemId))) return
 
     const mode = contentStore.contentModeFor(moduleId)
     if (bookmarks.value.some((b) => b.type === type && b.id === id && modeOf(b) === mode)) return
@@ -113,6 +139,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   ): Promise<void> {
     const systemId = systemStore.currentSystem?.id
     if (!systemId || contentStore.readOnly) return
+    if (!(await ensureMembership(systemId))) return
     const updated = bookmarks.value.filter(
       (b) => !(b.type === type && b.id === id && modeOf(b) === mode),
     )

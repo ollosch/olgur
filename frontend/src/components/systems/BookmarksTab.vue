@@ -34,6 +34,14 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
 <template>
   <ScrollArea class="h-full">
     <div class="py-2">
+      <div
+        v-if="contentStore.readOnly && bookmarkStore.resolvedBookmarks.length > 0"
+        data-test="bookmarks-readonly"
+        class="px-4 pb-2 text-[11px] text-muted-foreground"
+      >
+        Bookmarks are read-only while signed out or offline.
+      </div>
+
       <!-- Empty state -->
       <div
         v-if="bookmarkStore.resolvedBookmarks.length === 0"
@@ -73,6 +81,7 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
           </span>
         </button>
         <button
+          v-if="!contentStore.readOnly"
           class="shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
           :title="`Remove bookmark`"
           @click.stop="
