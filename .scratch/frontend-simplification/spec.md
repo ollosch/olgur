@@ -42,4 +42,3 @@ Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state
 - The old Tool/table registry, override, formation-content, and numbered-slot proposals in system-content issues 05–07 and 11 are superseded; those issues have been removed. Do not implement the old proposals.
 - Existing backend records and ignored source data are not to be deleted without a separate decision. Do not retain obsolete frontend state or add compatibility or migration code for retired Tool/table bookmarks or scenario data.
 - Automatically prefetching Rule images for offline use is a [later discussion](../next-features.md#to-be-discussed-later); preserve existing on-demand image caching for now.
-- Other deferred bugs are recorded in [Bugs to tackle later](../bugs-to-tackle-later.md).
