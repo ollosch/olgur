@@ -29,6 +29,7 @@ import type {
   ModulePermissions,
   GameDatum,
   ManifestEntry,
+  ManifestContent,
   ContentMode,
   ApiCollection,
   ApiResource,
@@ -87,6 +88,66 @@ function normalizeGameData(items: GameDatum[]): GameDatum[] {
   )
 }
 
+export type ContentKind = 'rules' | 'index' | 'game-data'
+
+/** Per-Module content maps for whatever source the reader is displaying. */
+export interface ContentMaps {
+  rules: Record<string, Rule[]>
+  index: Record<string, IndexEntry[]>
+  gameData: Record<string, GameDatum[]>
+}
+
+export interface LoadOptions {
+  /** The reader session that owns the load. */
+  session?: ReaderSessionHandle
+  /** Where to write loaded content; defaults to the active reader maps. */
+  maps?: ContentMaps
+}
+
+/**
+ * Per-kind details for the shared content loader. The loader owns the source
+ * precedence; an adapter only names where the kind lives in each source.
+ */
+export interface ContentKindAdapter<T> {
+  /** Cache record kind in the source-aware cache store. */
+  readonly kind: ContentKind
+  /** Live endpoint for the kind's collection. */
+  liveUrl(systemId: string, moduleId: string): string
+  /** Manifest URL for the kind's Released snapshot. */
+  manifestUrl(content: ManifestContent): string
+  /** Re-key snapshot entities onto stable live ids and mark them raw. */
+  normalize(items: T[]): T[]
+  /** Target map for the kind, on the active reader or a staging map. */
+  target(maps: ContentMaps): Record<string, T[]>
+}
+
+export const contentKindAdapters = {
+  rules: {
+    kind: 'rules',
+    liveUrl: (systemId: string, moduleId: string): string =>
+      `/systems/${systemId}/modules/${moduleId}/rules`,
+    manifestUrl: (content: ManifestContent): string => content.rules,
+    normalize: normalizeRules,
+    target: (maps: ContentMaps): Record<string, Rule[]> => maps.rules,
+  } satisfies ContentKindAdapter<Rule>,
+  index: {
+    kind: 'index',
+    liveUrl: (systemId: string, moduleId: string): string =>
+      `/systems/${systemId}/modules/${moduleId}/index-entries`,
+    manifestUrl: (content: ManifestContent): string => content.index,
+    normalize: normalizeIndexEntries,
+    target: (maps: ContentMaps): Record<string, IndexEntry[]> => maps.index,
+  } satisfies ContentKindAdapter<IndexEntry>,
+  gameData: {
+    kind: 'game-data',
+    liveUrl: (systemId: string, moduleId: string): string =>
+      `/systems/${systemId}/modules/${moduleId}/game-data`,
+    manifestUrl: (content: ManifestContent): string => content['game-data'],
+    normalize: normalizeGameData,
+    target: (maps: ContentMaps): Record<string, GameDatum[]> => maps.gameData,
+  } satisfies ContentKindAdapter<GameDatum>,
+}
+
 export const useContentStore = defineStore('content', () => {
   const { get, put, del, loading } = useApi()
   const systemStore = useSystemStore()
@@ -119,22 +180,6 @@ export const useContentStore = defineStore('content', () => {
   // not completed. It lets the UI distinguish a saved copy from fresh content.
   const deviceCopyStale = computed((): boolean => readerSession.stale)
   const viewSwitching = computed((): boolean => readerSession.switching)
-
-  type ContentKind = 'rules' | 'index' | 'game-data'
-
-  /** Per-Module content maps for whatever source the reader is displaying. */
-  interface ContentMaps {
-    rules: Record<string, Rule[]>
-    index: Record<string, IndexEntry[]>
-    gameData: Record<string, GameDatum[]>
-  }
-
-  interface LoadOptions {
-    /** The reader session that owns the load. */
-    session?: ReaderSessionHandle
-    /** Where to write loaded content; defaults to the active reader maps. */
-    maps?: ContentMaps
-  }
 
   function activeMaps(): ContentMaps {
     return {
@@ -1306,29 +1351,48 @@ export const useContentStore = defineStore('content', () => {
     return Array.isArray(json) ? json : null
   }
 
-  async function fetchRules(
+  /**
+   * Load one content kind for a Module from the one source the reader has
+   * selected. The precedence lives here and only here:
+   *
+   * 1. the device's cached Live copy (readable without server permission),
+   * 2. a Live network fetch while the server grants `content.view_live`,
+   * 3. the permission-independent cached Released copy (a device-only Module
+   *    requires its version to match the manifest),
+   * 4. a Released network fetch through the manifest URL while the server
+   *    grants `content.view_released`.
+   *
+   * A missing or failed kind is reported for that kind alone; it never falls
+   * through to the other source.
+   */
+  async function loadContentKind<T>(
     systemId: string,
     moduleId: string,
+    adapter: ContentKindAdapter<T>,
     options: LoadOptions = {},
   ): Promise<void> {
     const session = options.session ?? sessionFor(systemId)
     const maps = options.maps ?? activeMaps()
     const source = effectiveViewMode.value
+    const kind = adapter.kind
     const stale = (): boolean =>
       !readerSession.isCurrent(session) || source !== effectiveViewMode.value
+    const write = (items: T[]): void => {
+      adapter.target(maps)[moduleId] = adapter.normalize(items)
+      clearLoadFailure(moduleId, kind)
+    }
 
     if (!canReadInCurrentMode(moduleId)) return
 
     try {
-      // Live content is local-first too: an existing device copy renders
-      // without waiting for the network, and only the background Live refresh
-      // replaces it. It is never served from, or written over, Released records.
+      // Live is local-first: an existing device copy renders without waiting
+      // for the network, and only the background Live refresh replaces it. It
+      // is never served from, or written over, Released records.
       if (source === 'draft' && usesLiveContent(moduleId)) {
-        const cached = await readCachedSource<Rule>(systemId, moduleId, 'draft', 'rules')
+        const cached = await readCachedSource<T>(systemId, moduleId, 'draft', kind)
         if (stale() || !usesLiveContent(moduleId)) return
         if (cached) {
-          maps.rules[moduleId] = normalizeRules(cached.items)
-          clearLoadFailure(moduleId, 'rules')
+          write(cached.items)
           return
         }
 
@@ -1336,21 +1400,16 @@ export const useContentStore = defineStore('content', () => {
         // server grants Live access; otherwise report the missing source rather
         // than serving Released or downloading without permission.
         if (readOnly.value || !canViewLive(moduleId)) {
-          recordLoadFailure(moduleId, 'rules')
+          recordLoadFailure(moduleId, kind)
           return
         }
 
-        const result = await get<ApiCollection<Rule>>(
-          `/systems/${systemId}/modules/${moduleId}/rules`,
-          { signal: session.signal },
-        )
+        const result = await get<ApiCollection<T>>(adapter.liveUrl(systemId, moduleId), {
+          signal: session.signal,
+        })
         if (stale() || readOnly.value || !usesLiveContent(moduleId)) return
-        if (result.ok) {
-          maps.rules[moduleId] = normalizeRules(result.data.data)
-          clearLoadFailure(moduleId, 'rules')
-        } else {
-          recordLoadFailure(moduleId, 'rules')
-        }
+        if (result.ok) write(result.data.data)
+        else recordLoadFailure(moduleId, kind)
         return
       }
 
@@ -1358,59 +1417,62 @@ export const useContentStore = defineStore('content', () => {
       // Released copy is complete or it reports a load failure; it never blocks
       // local-first rendering.
       if (systemStore.isDeviceOnlyModule(moduleId)) {
-        const cached = await readCachedSource<Rule>(systemId, moduleId, 'release', 'rules')
+        const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
         if (stale()) return
-        const entry = manifestByModule.value[moduleId]
-        if (cached && cached.versionId === entry?.version_id) {
-          maps.rules[moduleId] = normalizeRules(cached.items)
-          clearLoadFailure(moduleId, 'rules')
+        if (cached && cached.versionId === manifestByModule.value[moduleId]?.version_id) {
+          write(cached.items)
         } else {
-          recordLoadFailure(moduleId, 'rules')
+          recordLoadFailure(moduleId, kind)
         }
         return
       }
 
+      // Signed-out and offline readers only use the copy already on the device.
       if (readOnly.value) {
-        const cached = await readCachedSource<Rule>(systemId, moduleId, 'release', 'rules')
+        const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
         if (stale()) return
         if (cached) {
-          maps.rules[moduleId] = normalizeRules(cached.items)
-          clearLoadFailure(moduleId, 'rules')
+          write(cached.items)
         } else {
           // The Module is readable on this device but its copy is missing or
-          // incomplete. Report that as a load failure instead of pretending the
-          // Rule does not exist.
-          recordLoadFailure(moduleId, 'rules')
+          // incomplete. Report that instead of pretending the content is absent.
+          recordLoadFailure(moduleId, kind)
         }
         return
       }
 
+      // A permitted Released read is cache-first, then the manifest URL.
       if (canViewReleased(moduleId)) {
-        const manifestEntry = manifestByModule.value[moduleId]
-        if (!manifestEntry?.content) {
-          if (systemStore.isDeviceOnlyModule(moduleId)) recordLoadFailure(moduleId, 'rules')
-          else clearLoadFailure(moduleId, 'rules')
+        const entry = manifestByModule.value[moduleId]
+        if (!entry?.content) {
+          clearLoadFailure(moduleId, kind)
           return
         }
-        const cached = await readCachedSource<Rule>(systemId, moduleId, 'release', 'rules')
+        const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
         if (stale()) return
-        if (cached && cached.versionId === manifestEntry.version_id) {
-          maps.rules[moduleId] = normalizeRules(cached.items)
-          clearLoadFailure(moduleId, 'rules')
+        if (cached && cached.versionId === entry.version_id) {
+          write(cached.items)
           return
         }
-        const data = await fetchAuthenticatedCollection<Rule>(manifestEntry.content.rules, session)
+        const data = await fetchAuthenticatedCollection<T>(
+          adapter.manifestUrl(entry.content),
+          session,
+        )
         if (stale()) return
-        if (data !== null) {
-          maps.rules[moduleId] = normalizeRules(data)
-          clearLoadFailure(moduleId, 'rules')
-        } else {
-          recordLoadFailure(moduleId, 'rules')
-        }
+        if (data !== null) write(data)
+        else recordLoadFailure(moduleId, kind)
       }
     } catch (error) {
-      if (!stale() && !isCancellation(error)) recordLoadFailure(moduleId, 'rules')
+      if (!stale() && !isCancellation(error)) recordLoadFailure(moduleId, kind)
     }
+  }
+
+  async function fetchRules(
+    systemId: string,
+    moduleId: string,
+    options: LoadOptions = {},
+  ): Promise<void> {
+    return loadContentKind(systemId, moduleId, contentKindAdapters.rules, options)
   }
 
   async function updateRule(
@@ -1478,97 +1540,7 @@ export const useContentStore = defineStore('content', () => {
     moduleId: string,
     options: LoadOptions = {},
   ): Promise<void> {
-    const session = options.session ?? sessionFor(systemId)
-    const maps = options.maps ?? activeMaps()
-    const source = effectiveViewMode.value
-    const stale = (): boolean =>
-      !readerSession.isCurrent(session) || source !== effectiveViewMode.value
-
-    if (!canReadInCurrentMode(moduleId)) return
-
-    try {
-      if (source === 'draft' && usesLiveContent(moduleId)) {
-        const cached = await readCachedSource<IndexEntry>(systemId, moduleId, 'draft', 'index')
-        if (stale() || !usesLiveContent(moduleId)) return
-        if (cached) {
-          maps.index[moduleId] = normalizeIndexEntries(cached.items)
-          clearLoadFailure(moduleId, 'index')
-          return
-        }
-
-        if (readOnly.value || !canViewLive(moduleId)) {
-          recordLoadFailure(moduleId, 'index')
-          return
-        }
-
-        const result = await get<ApiCollection<IndexEntry>>(
-          `/systems/${systemId}/modules/${moduleId}/index-entries`,
-          { signal: session.signal },
-        )
-        if (stale() || readOnly.value || !usesLiveContent(moduleId)) return
-        if (result.ok) {
-          maps.index[moduleId] = result.data.data.map((e) => markRaw(e))
-          clearLoadFailure(moduleId, 'index')
-        } else {
-          recordLoadFailure(moduleId, 'index')
-        }
-        return
-      }
-
-      if (systemStore.isDeviceOnlyModule(moduleId)) {
-        const cached = await readCachedSource<IndexEntry>(systemId, moduleId, 'release', 'index')
-        if (stale()) return
-        const entry = manifestByModule.value[moduleId]
-        if (cached && cached.versionId === entry?.version_id) {
-          maps.index[moduleId] = normalizeIndexEntries(cached.items)
-          clearLoadFailure(moduleId, 'index')
-        } else {
-          recordLoadFailure(moduleId, 'index')
-        }
-        return
-      }
-
-      if (readOnly.value) {
-        const cached = await readCachedSource<IndexEntry>(systemId, moduleId, 'release', 'index')
-        if (stale()) return
-        if (cached) {
-          maps.index[moduleId] = normalizeIndexEntries(cached.items)
-          clearLoadFailure(moduleId, 'index')
-        } else {
-          recordLoadFailure(moduleId, 'index')
-        }
-        return
-      }
-
-      if (canViewReleased(moduleId)) {
-        const manifestEntry = manifestByModule.value[moduleId]
-        if (!manifestEntry?.content) {
-          if (systemStore.isDeviceOnlyModule(moduleId)) recordLoadFailure(moduleId, 'index')
-          else clearLoadFailure(moduleId, 'index')
-          return
-        }
-        const cached = await readCachedSource<IndexEntry>(systemId, moduleId, 'release', 'index')
-        if (stale()) return
-        if (cached && cached.versionId === manifestEntry.version_id) {
-          maps.index[moduleId] = normalizeIndexEntries(cached.items)
-          clearLoadFailure(moduleId, 'index')
-          return
-        }
-        const data = await fetchAuthenticatedCollection<IndexEntry>(
-          manifestEntry.content.index,
-          session,
-        )
-        if (stale()) return
-        if (data !== null) {
-          maps.index[moduleId] = normalizeIndexEntries(data)
-          clearLoadFailure(moduleId, 'index')
-        } else {
-          recordLoadFailure(moduleId, 'index')
-        }
-      }
-    } catch (error) {
-      if (!stale() && !isCancellation(error)) recordLoadFailure(moduleId, 'index')
-    }
+    return loadContentKind(systemId, moduleId, contentKindAdapters.index, options)
   }
 
   async function fetchGameData(
@@ -1576,97 +1548,7 @@ export const useContentStore = defineStore('content', () => {
     moduleId: string,
     options: LoadOptions = {},
   ): Promise<void> {
-    const session = options.session ?? sessionFor(systemId)
-    const maps = options.maps ?? activeMaps()
-    const source = effectiveViewMode.value
-    const stale = (): boolean =>
-      !readerSession.isCurrent(session) || source !== effectiveViewMode.value
-
-    if (!canReadInCurrentMode(moduleId)) return
-
-    try {
-      if (source === 'draft' && usesLiveContent(moduleId)) {
-        const cached = await readCachedSource<GameDatum>(systemId, moduleId, 'draft', 'game-data')
-        if (stale() || !usesLiveContent(moduleId)) return
-        if (cached) {
-          maps.gameData[moduleId] = normalizeGameData(cached.items)
-          clearLoadFailure(moduleId, 'game-data')
-          return
-        }
-
-        if (readOnly.value || !canViewLive(moduleId)) {
-          recordLoadFailure(moduleId, 'game-data')
-          return
-        }
-
-        const result = await get<ApiCollection<GameDatum>>(
-          `/systems/${systemId}/modules/${moduleId}/game-data`,
-          { signal: session.signal },
-        )
-        if (stale() || readOnly.value || !usesLiveContent(moduleId)) return
-        if (result.ok) {
-          maps.gameData[moduleId] = result.data.data.map((d) => markRaw(d))
-          clearLoadFailure(moduleId, 'game-data')
-        } else {
-          recordLoadFailure(moduleId, 'game-data')
-        }
-        return
-      }
-
-      if (systemStore.isDeviceOnlyModule(moduleId)) {
-        const cached = await readCachedSource<GameDatum>(systemId, moduleId, 'release', 'game-data')
-        if (stale()) return
-        const entry = manifestByModule.value[moduleId]
-        if (cached && cached.versionId === entry?.version_id) {
-          maps.gameData[moduleId] = normalizeGameData(cached.items)
-          clearLoadFailure(moduleId, 'game-data')
-        } else {
-          recordLoadFailure(moduleId, 'game-data')
-        }
-        return
-      }
-
-      if (readOnly.value) {
-        const cached = await readCachedSource<GameDatum>(systemId, moduleId, 'release', 'game-data')
-        if (stale()) return
-        if (cached) {
-          maps.gameData[moduleId] = normalizeGameData(cached.items)
-          clearLoadFailure(moduleId, 'game-data')
-        } else {
-          recordLoadFailure(moduleId, 'game-data')
-        }
-        return
-      }
-
-      if (canViewReleased(moduleId)) {
-        const manifestEntry = manifestByModule.value[moduleId]
-        if (!manifestEntry?.content) {
-          if (systemStore.isDeviceOnlyModule(moduleId)) recordLoadFailure(moduleId, 'game-data')
-          else clearLoadFailure(moduleId, 'game-data')
-          return
-        }
-        const cached = await readCachedSource<GameDatum>(systemId, moduleId, 'release', 'game-data')
-        if (stale()) return
-        if (cached && cached.versionId === manifestEntry.version_id) {
-          maps.gameData[moduleId] = normalizeGameData(cached.items)
-          clearLoadFailure(moduleId, 'game-data')
-          return
-        }
-        const data = await fetchAuthenticatedCollection<GameDatum>(
-          manifestEntry.content['game-data'],
-          session,
-        )
-        if (stale()) return
-        if (data !== null) {
-          maps.gameData[moduleId] = normalizeGameData(data)
-          clearLoadFailure(moduleId, 'game-data')
-        } else {
-          recordLoadFailure(moduleId, 'game-data')
-        }
-      }
-    } catch (error) {
-      if (!stale() && !isCancellation(error)) recordLoadFailure(moduleId, 'game-data')
-    }
+    return loadContentKind(systemId, moduleId, contentKindAdapters.gameData, options)
   }
 
   /**
