@@ -20,6 +20,7 @@ vi.mock('@/composables/useApi', () => ({
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
   getCachedLiveContent: vi.fn(),
+  getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   syncSystem: vi.fn(),
@@ -156,6 +157,18 @@ describe('useContentStore — automatic Released cache', () => {
     mockGet.mockReset()
     cacheMock.getCachedContent.mockReset()
     cacheMock.getCachedLiveContent.mockReset()
+    cacheMock.getCachedSourceContent.mockReset()
+    cacheMock.getCachedSourceContent.mockImplementation(
+      (systemId: string, moduleId: string, source: string, kind: string) => {
+        if (source !== 'release') return Promise.resolve(undefined)
+        return Promise.resolve(cacheMock.getCachedContent(systemId, moduleId, kind)).then(
+          (cached: { version_id: string; items: unknown[] } | undefined) =>
+            cached
+              ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
+              : undefined,
+        )
+      },
+    )
     cacheMock.getCachedSystem.mockReset()
     cacheMock.getCachedManifest.mockReset()
     cacheMock.syncSystem.mockReset()
@@ -173,10 +186,14 @@ describe('useContentStore — automatic Released cache', () => {
 
     await store.syncOfflineCopy('sys1')
 
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [
-      { moduleId: 'core', versionId: 'v-core', revision: 0 },
-      { moduleId: 'exp', versionId: 'v-exp', revision: 0 },
-    ])
+    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
+      'sys1',
+      [
+        { moduleId: 'core', versionId: 'v-core', revision: 0 },
+        { moduleId: 'exp', versionId: 'v-exp', revision: 0 },
+      ],
+      expect.any(AbortSignal),
+    )
     expect(store.offlineSyncError).toBeNull()
   })
 
@@ -192,9 +209,11 @@ describe('useContentStore — automatic Released cache', () => {
 
     await store.syncOfflineCopy('sys1')
 
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [
-      { moduleId: 'core', versionId: 'v-core', revision: 0 },
-    ])
+    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
+      'sys1',
+      [{ moduleId: 'core', versionId: 'v-core', revision: 0 }],
+      expect.any(AbortSignal),
+    )
   })
 
   it('does not request any cache update from a signed-out or offline reader', async () => {

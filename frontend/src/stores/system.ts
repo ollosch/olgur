@@ -3,6 +3,8 @@ import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import { useMembershipStore } from '@/stores/membership'
+import { useReaderSessionStore } from '@/stores/readerSession'
+import type { ReaderSessionHandle } from '@/stores/readerSession'
 import { useCacheStore, type CachedSystem } from '@/stores/cacheStore'
 import { deviceReadModule, deviceReadSystem } from '@/lib/deviceCopy'
 import type { ApiResult } from '@/lib/http'
@@ -42,10 +44,6 @@ export const useSystemStore = defineStore('system', () => {
   // copy rather than the current server response. Their content stays readable,
   // but they must never be treated as fetchable or editable for this account.
   const deviceOnlyModuleIds = ref<Set<string>>(new Set())
-
-  // Monotonic token for System entry. A delayed response for System A must not
-  // overwrite the Context after the reader has entered System B or exited.
-  let systemEntrySeq = 0
 
   // ── Computed shortcuts for system view ──────────────────────────────────────
   const modules = computed((): Module[] =>
@@ -194,10 +192,11 @@ export const useSystemStore = defineStore('system', () => {
    */
   async function hydrateCachedSystem(
     systemId: string,
-    entrySeq = ++systemEntrySeq,
+    session: ReaderSessionHandle = useReaderSessionStore().ensure(systemId),
   ): Promise<boolean> {
     const cached = await readCachedSystem(systemId)
-    if (entrySeq !== systemEntrySeq || !cached) return false
+    const readerSession = useReaderSessionStore()
+    if (!readerSession.isCurrent(session) || !cached) return false
 
     currentSystem.value = deviceReadSystem(cached.system)
     modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
@@ -245,21 +244,22 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   async function enterSystem(systemId: string, localOnly = false): Promise<void> {
-    const entrySeq = ++systemEntrySeq
+    const readerSession = useReaderSessionStore()
+    const session = readerSession.ensure(systemId)
 
     if (localOnly || useOnline().offline.value) {
-      await hydrateCachedSystem(systemId, entrySeq)
+      await hydrateCachedSystem(systemId, session)
       return
     }
 
     const cached = await readCachedSystem(systemId)
-    if (entrySeq !== systemEntrySeq) return
+    if (!readerSession.isCurrent(session)) return
 
     const [systemResult, modulesResult] = await Promise.all([
-      get<ApiResource<System>>(`/systems/${systemId}`),
-      get<ApiCollection<Module>>(`/systems/${systemId}/modules`),
+      get<ApiResource<System>>(`/systems/${systemId}`, { signal: session.signal }),
+      get<ApiCollection<Module>>(`/systems/${systemId}/modules`, { signal: session.signal }),
     ])
-    if (entrySeq !== systemEntrySeq) return
+    if (!readerSession.isCurrent(session)) return
 
     if (systemResult.ok) {
       currentSystem.value = systemResult.data.data
@@ -276,7 +276,7 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   function exitSystem(): void {
-    systemEntrySeq++
+    useReaderSessionStore().end()
     currentSystem.value = null
   }
 
@@ -285,7 +285,7 @@ export const useSystemStore = defineStore('system', () => {
    * Modules, reader context, or device cache. Used when the reader view closes.
    */
   function cancelSystemEntry(): void {
-    systemEntrySeq++
+    useReaderSessionStore().end()
   }
 
   // ── Module actions ───────────────────────────────────────────────────────────

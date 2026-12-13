@@ -66,6 +66,10 @@ export async function globalErrorHandler(
       toast.error('Network error. Please check your internet connection.')
       break
 
+    case 'cancelled':
+      // A deliberate abort (leaving or switching a System) is not an error.
+      break
+
     case 'validation': {
       const firstMessage = Object.values(error.errors)[0]
       if (firstMessage) {

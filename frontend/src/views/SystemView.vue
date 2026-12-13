@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -8,6 +8,7 @@ import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useProofreadStore } from '@/stores/proofread'
+import { useReaderSessionStore, type ReaderSessionHandle } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
@@ -15,6 +16,7 @@ import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { useOnline } from '@/composables/useOnline'
 import { useInteractionStore } from '@/stores/interaction'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
+import { isCancellation } from '@/lib/http'
 import { renderContent } from '@/lib/renderContent'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { Rule, Module } from '@/types/domain'
@@ -34,20 +36,20 @@ const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
 const proofreadStore = useProofreadStore()
+const readerSession = useReaderSessionStore()
 const sopPlaceholderStore = useSopPlaceholderStore()
 
 const systemId = computed(() => route.params['systemId'] as string)
-const loading = ref(true)
 
-// Identifies the current System-load attempt. Every post-await mutation and
-// adoption checks it so a delayed response for an earlier System cannot change
-// the reader after the route, System, or component changes.
-let loadSeq = 0
+// The opening state belongs to the active reader session; a superseded load
+// can never clear or overwrite the spinner of the System that replaced it.
+const loading = computed((): boolean => readerSession.loading)
 
 const { offline } = useOnline()
 
-function isCurrentLoad(seq: number, id: string): boolean {
-  return seq === loadSeq && systemId.value === id
+/** Rethrow a real failure; a deliberate abort belongs to the new session. */
+function reportUnhandledError(error: unknown): void {
+  if (!isCancellation(error)) throw error
 }
 
 /** Signed-out readers use the same device-local capabilities as offline ones. */
@@ -112,8 +114,9 @@ if (leftPanelDocked.value) panelStore.mobileOpen = false
 // ---------------------------------------------------------------------------
 
 async function loadSystem(id: string): Promise<void> {
-  const seq = ++loadSeq
-  contentStore.beginSystemLoad()
+  // Opening a System aborts the previous System's in-flight requests before
+  // any new work starts. The session identity is the only load token.
+  const session = readerSession.begin(id)
 
   const previousId = systemStore.currentSystem?.id
   const sameSystem = previousId === id
@@ -127,16 +130,14 @@ async function loadSystem(id: string): Promise<void> {
     contentStore.clear()
   }
 
-  loading.value = true
-
   // Local-first: a complete device copy is shown before any network work.
   // Keep an already-loaded same-system context (including a Live/Draft session)
   // instead of replacing it with the cached read-only projection.
   let copyAvailable = sameSystem && contentStore.hasLoadedContent()
   let loadedFromDevice = false
   if (!copyAvailable) {
-    copyAvailable = await contentStore.loadDeviceCopy(id)
-    if (!isCurrentLoad(seq, id)) return
+    copyAvailable = await contentStore.loadDeviceCopy(id, session)
+    if (!readerSession.isCurrent(session)) return
     loadedFromDevice = copyAvailable
   }
 
@@ -144,16 +145,16 @@ async function loadSystem(id: string): Promise<void> {
     contentStore.beginReaderSession()
     for (const module of contentStore.activeModules) panelStore.expandedModuleIds.add(module.id)
     if (loadedFromDevice) contentStore.markDeviceCopyStale()
-    loading.value = false
+    readerSession.markLoaded(session)
   }
 
   // A signed-out or offline reader never requests new content or versions.
   if (deviceLocalReader.value) {
     contentStore.clearOfflineSyncError()
     if (!copyAvailable) {
-      await contentStore.fetchManifest(id)
-      if (!isCurrentLoad(seq, id)) return
-      loading.value = false
+      await contentStore.fetchManifest(id, session)
+      if (!readerSession.isCurrent(session)) return
+      readerSession.markLoaded(session)
     }
     return
   }
@@ -161,9 +162,9 @@ async function loadSystem(id: string): Promise<void> {
   if (copyAvailable) {
     // The reader is already usable from the device copy; check for and apply a
     // newer release in the background.
-    void refreshFromServer(id, true, seq)
+    void refreshFromServer(id, true, session).catch(reportUnhandledError)
   } else {
-    await refreshFromServer(id, false, seq)
+    await refreshFromServer(id, false, session)
   }
 }
 
@@ -173,22 +174,26 @@ async function loadSystem(id: string): Promise<void> {
  * the refresh runs in the background and only adopts the new copy after it has
  * been stored successfully, so a failure leaves the open reader untouched.
  */
-async function refreshFromServer(id: string, hadDeviceCopy: boolean, seq: number): Promise<void> {
-  if (!isCurrentLoad(seq, id)) return
+async function refreshFromServer(
+  id: string,
+  hadDeviceCopy: boolean,
+  session: ReaderSessionHandle,
+): Promise<void> {
+  if (!readerSession.isCurrent(session)) return
 
   await systemStore.enterSystem(id)
-  if (!isCurrentLoad(seq, id)) return
+  if (!readerSession.isCurrent(session)) return
   if (deviceLocalReader.value) {
     // The connection or account changed while metadata was in flight. Do not
     // start content downloads for a signed-out or offline reader.
-    loading.value = false
+    readerSession.markLoaded(session)
     return
   }
   contentStore.beginReaderSession()
-  await contentStore.fetchManifest(id)
-  if (!isCurrentLoad(seq, id)) return
+  await contentStore.fetchManifest(id, session)
+  if (!readerSession.isCurrent(session)) return
   if (deviceLocalReader.value) {
-    loading.value = false
+    readerSession.markLoaded(session)
     return
   }
 
@@ -199,26 +204,27 @@ async function refreshFromServer(id: string, hadDeviceCopy: boolean, seq: number
   // A first visit with no device copy and no server System must not leave the
   // reader stuck on its loading state; a failed manifest already set the error.
   if (systemStore.currentSystem?.id !== id) {
-    if (!hadDeviceCopy) loading.value = false
+    if (!hadDeviceCopy) readerSession.markLoaded(session)
     return
   }
 
   if (!hadDeviceCopy) {
     const loaded = await contentStore.fetchMissingModules(id, contentStore.readableModules)
-    if (!isCurrentLoad(seq, id)) return
+    if (!readerSession.isCurrent(session)) return
     for (const module of loaded) panelStore.expandedModuleIds.add(module.id)
-    loading.value = false
+    readerSession.markLoaded(session)
     await fetchProofreadStatus(id)
+    if (!readerSession.isCurrent(session)) return
     // Maintain the device copy without blocking the first read.
-    void contentStore.syncOfflineCopy(id)
+    void contentStore.syncOfflineCopy(id, session)
     return
   }
 
-  const outcome = await contentStore.syncOfflineCopy(id)
-  if (!isCurrentLoad(seq, id)) return
+  const outcome = await contentStore.syncOfflineCopy(id, session)
+  if (!readerSession.isCurrent(session)) return
   if (outcome === 'pinned' || outcome === 'up-to-date') {
-    await contentStore.reloadReleasedContent(id)
-    if (!isCurrentLoad(seq, id)) return
+    await contentStore.reloadReleasedContent(id, session)
+    if (!readerSession.isCurrent(session)) return
   }
   await fetchProofreadStatus(id)
 }
@@ -232,12 +238,12 @@ async function fetchProofreadStatus(id: string): Promise<void> {
 // retry missing content. This never runs on reconnect by itself.
 async function retryContentLoad(): Promise<void> {
   const id = systemId.value
-  const seq = loadSeq
+  const session = readerSession.ensure(id)
 
   // A signed-out reader keeps the same device-local capability after retrying.
   if (signedOutReader.value) {
-    await contentStore.fetchManifest(id)
-    if (!isCurrentLoad(seq, id)) return
+    await contentStore.fetchManifest(id, session)
+    if (!readerSession.isCurrent(session)) return
     await contentStore.fetchMissingModules(id, contentStore.readableModules)
     return
   }
@@ -245,27 +251,28 @@ async function retryContentLoad(): Promise<void> {
   try {
     const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
     await systemStore.enterSystem(id)
-    if (!isCurrentLoad(seq, id)) return
+    if (!readerSession.isCurrent(session)) return
     if (deviceLocalReader.value) return
     contentStore.beginReaderSession()
-    await contentStore.fetchManifest(id)
-    if (!isCurrentLoad(seq, id)) return
+    await contentStore.fetchManifest(id, session)
+    if (!readerSession.isCurrent(session)) return
     if (deviceLocalReader.value) return
     if (!preserveLiveDraft) contentStore.initializeSourceMode()
     if (preserveLiveDraft) {
       await contentStore.fetchMissingModules(id, contentStore.readableModules)
-      void contentStore.syncOfflineCopy(id)
+      void contentStore.syncOfflineCopy(id, session)
     } else {
-      const outcome = await contentStore.syncOfflineCopy(id)
-      if (!isCurrentLoad(seq, id)) return
+      const outcome = await contentStore.syncOfflineCopy(id, session)
+      if (!readerSession.isCurrent(session)) return
       if (outcome === 'pinned' || outcome === 'up-to-date') {
-        await contentStore.reloadReleasedContent(id)
-        if (!isCurrentLoad(seq, id)) return
+        await contentStore.reloadReleasedContent(id, session)
+        if (!readerSession.isCurrent(session)) return
       }
     }
     await fetchProofreadStatus(id)
-  } catch {
+  } catch (error) {
     // A failed retry leaves cached content and the failure banner in place.
+    if (isCancellation(error)) return
   }
 }
 
@@ -275,34 +282,31 @@ async function retryContentLoad(): Promise<void> {
 // when a System is explicitly loaded or reopened.
 async function retryOfflineSync(): Promise<void> {
   const id = systemId.value
-  const seq = loadSeq
+  const session = readerSession.ensure(id)
   const wasStale = contentStore.deviceCopyStale
   contentStore.clearOfflineSyncError()
   if (wasStale) contentStore.markDeviceCopyStale()
-  const outcome = await contentStore.syncOfflineCopy(id)
-  if (!isCurrentLoad(seq, id)) return
+  const outcome = await contentStore.syncOfflineCopy(id, session)
+  if (!readerSession.isCurrent(session)) return
   if (outcome === 'pinned' || outcome === 'up-to-date') {
-    await contentStore.reloadReleasedContent(id)
+    await contentStore.reloadReleasedContent(id, session)
   }
 }
 
 onMounted(() => {
-  loadSystem(systemId.value)
+  void loadSystem(systemId.value)
 })
 
 onBeforeUnmount(() => {
-  // Stop adopting delayed responses once the reader has been left. This only
-  // invalidates pending loads; the loaded System, reader context, and device
-  // cache are preserved for a same-System reopen.
-  loadSeq++
-  contentStore.cancelSystemLoad()
-  systemStore.cancelSystemEntry()
-  proofreadStore.cancelPendingStatusLoad()
+  // Abort pending loads once the reader has been left. This only invalidates
+  // the session; the loaded System, reader context, and device cache are
+  // preserved for a same-System reopen.
+  readerSession.end()
   contentStore.setLocalReader(false)
 })
 
 // Handle direct URL navigation between different systems
-watch(systemId, (newId) => loadSystem(newId))
+watch(systemId, (newId) => void loadSystem(newId))
 
 // Re-fetch content when the "currently played" module selection changes so the
 // composed view (TOC, tree, SOP) reflects the newly scoped active modules.
@@ -311,10 +315,10 @@ watch(
   async () => {
     if (loading.value) return
     const id = systemId.value
-    const seq = loadSeq
-    if (systemStore.currentSystem?.id !== id) return
+    const session = readerSession.currentFor(id)
+    if (!session || systemStore.currentSystem?.id !== id) return
     const loaded = await contentStore.fetchMissingModules(id, contentStore.activeModules)
-    if (!isCurrentLoad(seq, id)) return
+    if (!readerSession.isCurrent(session)) return
     for (const m of loaded) {
       panelStore.expandedModuleIds.add(m.id)
     }

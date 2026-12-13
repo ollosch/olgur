@@ -19,8 +19,7 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 const cacheMock = vi.hoisted(() => ({
-  getCachedContent: vi.fn(),
-  getCachedLiveContent: vi.fn(),
+  getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   syncSystem: vi.fn(),
@@ -155,42 +154,60 @@ function makeGameDatum(id: string, moduleId: string): GameDatum {
 const releaseOnly = makePermissions({ 'content.view_released': true })
 
 function seedLiveContent(moduleId: string, title: string): void {
-  cacheMock.getCachedLiveContent.mockImplementation(
-    (_systemId: string, requestedModule: string, kind: string) => {
-      if (requestedModule !== moduleId) return Promise.resolve(undefined)
-      if (kind === 'rules') {
-        return Promise.resolve({
-          cachedAt: 1,
-          items: [makeRule(`${moduleId}-live`, moduleId, title)],
-        })
-      }
-      if (kind === 'index') {
-        return Promise.resolve({
-          cachedAt: 1,
-          items: [makeIndexEntry(`${moduleId}-live-index`, moduleId)],
-        })
-      }
-      return Promise.resolve({
-        cachedAt: 1,
-        items: [makeGameDatum(`${moduleId}-live-sop`, moduleId)],
-      })
-    },
-  )
+  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'rules'), {
+    source: 'draft',
+    versionId: null,
+    cachedAt: 1,
+    items: [makeRule(`${moduleId}-live`, moduleId, title)],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'index'), {
+    source: 'draft',
+    versionId: null,
+    cachedAt: 1,
+    items: [makeIndexEntry(`${moduleId}-live-index`, moduleId)],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'game-data'), {
+    source: 'draft',
+    versionId: null,
+    cachedAt: 1,
+    items: [makeGameDatum(`${moduleId}-live-sop`, moduleId)],
+  })
 }
 
 function seedReleasedContent(moduleId: string, title: string): void {
-  cacheMock.getCachedContent.mockImplementation(
-    (_systemId: string, requestedModule: string, kind: string) => {
-      if (requestedModule !== moduleId) return Promise.resolve(undefined)
-      if (kind === 'rules') {
-        return Promise.resolve({
-          version_id: `v-${moduleId}`,
-          items: [makeRule(`${moduleId}-released`, moduleId, title)],
-        })
-      }
-      return Promise.resolve({ version_id: `v-${moduleId}`, items: [] })
-    },
-  )
+  cachedCopies.set(seededCopyKey(moduleId, 'release', 'rules'), {
+    source: 'release',
+    versionId: `v-${moduleId}`,
+    cachedAt: null,
+    items: [makeRule(`${moduleId}-released`, moduleId, title)],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'release', 'index'), {
+    source: 'release',
+    versionId: `v-${moduleId}`,
+    cachedAt: null,
+    items: [],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'release', 'game-data'), {
+    source: 'release',
+    versionId: `v-${moduleId}`,
+    cachedAt: null,
+    items: [],
+  })
+}
+
+const cachedCopies = new Map<string, unknown>()
+
+function seededCopyKey(moduleId: string, source: string, kind: string): string {
+  return `${source}:${moduleId}:${kind}`
+}
+
+function seededCopy(
+  _systemId: string,
+  moduleId: string,
+  source: string,
+  kind: string,
+): Promise<unknown> {
+  return Promise.resolve(cachedCopies.get(seededCopyKey(moduleId, source, kind)))
 }
 
 function seedCachedSystem(modules: Module[], withRelease = true): void {
@@ -216,10 +233,12 @@ function seedRevokedLiveWithCachedRules(): ReturnType<typeof useContentStore> {
   const store = useContentStore()
   store.cachedLiveModuleIds = new Set(['core'])
   store.setViewMode('draft')
-  cacheMock.getCachedLiveContent.mockImplementation(
-    (_systemId: string, _moduleId: string, kind: string) =>
-      kind === 'rules'
+  cacheMock.getCachedSourceContent.mockImplementation(
+    (_systemId: string, _moduleId: string, source: string, kind: string) =>
+      source === 'draft' && kind === 'rules'
         ? Promise.resolve({
+            source,
+            versionId: null,
             cachedAt: 1,
             items: [makeRule('core-live', 'core', 'Saved Live Rule')],
           })
@@ -235,15 +254,14 @@ describe('useContentStore — symmetric cached reading', () => {
     setActivePinia(createPinia())
     mockGet.mockReset()
     mockPut.mockReset()
-    cacheMock.getCachedContent.mockReset()
-    cacheMock.getCachedLiveContent.mockReset()
+    cacheMock.getCachedSourceContent.mockReset()
     cacheMock.getCachedSystem.mockReset()
     cacheMock.getCachedManifest.mockReset()
     cacheMock.syncSystem.mockReset()
     cacheMock.syncLiveSystem.mockReset()
     cacheMock.recordLiveSystemCopy.mockReset()
-    cacheMock.getCachedContent.mockResolvedValue(undefined)
-    cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
+    cachedCopies.clear()
+    cacheMock.getCachedSourceContent.mockImplementation(seededCopy)
     cacheMock.getCachedManifest.mockResolvedValue(undefined)
     cacheMock.syncSystem.mockResolvedValue('up-to-date')
     cacheMock.syncLiveSystem.mockResolvedValue('no-content')
@@ -367,7 +385,8 @@ describe('useContentStore — symmetric cached reading', () => {
 
   it('never downloads missing Live Rules without Live permission', async () => {
     const store = seedRevokedLiveWithCachedRules()
-    cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
+    cachedCopies.clear()
+    cacheMock.getCachedSourceContent.mockImplementation(seededCopy)
 
     await store.fetchRules('sys1', 'core')
 
@@ -407,7 +426,7 @@ describe('useContentStore — symmetric cached reading', () => {
 
     await store.syncOfflineCopy('sys1')
 
-    expect(store.offlineSyncError).toContain('Could not update the offline copy')
+    expect(store.offlineSyncError).toContain('Some Modules could not be updated')
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Live Rule'])
   })
 
@@ -444,11 +463,16 @@ describe('useContentStore — symmetric cached reading', () => {
       liveSynced = true
       return Promise.resolve('pinned')
     })
-    cacheMock.getCachedLiveContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
+    cacheMock.getCachedSourceContent.mockImplementation(
+      (_systemId: string, _moduleId: string, source: string, kind: string) =>
         Promise.resolve(
-          liveSynced && kind === 'rules'
-            ? { cachedAt: 1, items: [makeRule('core-live', 'core', 'Live Rule')] }
+          liveSynced && source === 'draft' && kind === 'rules'
+            ? {
+                source,
+                versionId: null,
+                cachedAt: 1,
+                items: [makeRule('core-live', 'core', 'Live Rule')],
+              }
             : undefined,
         ),
     )

@@ -151,7 +151,10 @@ describe('useProofreadStore', () => {
 
       await proofreadStore.fetchStatus('sys1')
 
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/proofreads')
+      expect(mockGet).toHaveBeenCalledWith(
+        '/systems/sys1/proofreads',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(proofreadStore.threshold).toBe(5)
       expect(proofreadStore.statusMap['r1']).toEqual({ count: 2, me: true })
     })
@@ -246,10 +249,11 @@ describe('useProofreadStore', () => {
 
       await proofreadStore.record('rule', 'r1')
 
-      expect(mockPost).toHaveBeenCalledWith('/systems/sys1/proofreads', {
-        entity_type: 'rule',
-        entity_id: 'r1',
-      })
+      expect(mockPost).toHaveBeenCalledWith(
+        '/systems/sys1/proofreads',
+        { entity_type: 'rule', entity_id: 'r1' },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(proofreadStore.statusMap['r1']).toEqual({ count: 1, me: true })
     })
   })
@@ -272,8 +276,15 @@ describe('useProofreadStore', () => {
 
       await proofreadStore.remove('rule', 'r1')
 
-      expect(mockDel).toHaveBeenCalledWith('/systems/sys1/proofreads/rule/r1')
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/proofreads')
+      expect(mockDel).toHaveBeenCalledWith(
+        '/systems/sys1/proofreads/rule/r1',
+        undefined,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+      expect(mockGet).toHaveBeenCalledWith(
+        '/systems/sys1/proofreads',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(proofreadStore.statusMap['r1']).toEqual({ count: 1, me: false })
     })
 

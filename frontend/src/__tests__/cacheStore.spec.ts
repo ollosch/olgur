@@ -239,14 +239,19 @@ describe('useCacheStore — offline pinning', () => {
     const manifest = await store.getCachedManifest('sys1', 'mod1')
     expect(manifest?.version_id).toBe('v1')
 
-    const rules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
-    expect(rules?.version_id).toBe('v1')
+    const rules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'release', 'rules')
+    expect(rules?.versionId).toBe('v1')
     expect(rules?.items.map((r) => r.id)).toEqual(['r1'])
 
-    const index = await store.getCachedContent<IndexEntry>('sys1', 'mod1', 'index')
+    const index = await store.getCachedSourceContent<IndexEntry>('sys1', 'mod1', 'release', 'index')
     expect(index?.items.map((e) => e.id)).toEqual(['e1'])
 
-    const gameData = await store.getCachedContent<GameDatum>('sys1', 'mod1', 'game-data')
+    const gameData = await store.getCachedSourceContent<GameDatum>(
+      'sys1',
+      'mod1',
+      'release',
+      'game-data',
+    )
     expect(gameData?.items.map((d) => d.id)).toEqual(['gd1'])
 
     expect(store.isCached('sys1')).toBe(true)
@@ -263,7 +268,7 @@ describe('useCacheStore — offline pinning', () => {
 
     expect(await store.getCachedSystem('sys1')).toBeUndefined()
     expect(await store.getCachedManifest('sys1', 'mod1')).toBeUndefined()
-    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules')).toBeUndefined()
     expect(store.isCached('sys1')).toBe(false)
     expect(store.cachedSystems).toEqual([])
   })
@@ -315,7 +320,7 @@ describe('useCacheStore — offline pinning', () => {
 
     expect(await store.getCachedManifest('sys1', 'mod1')).toBeDefined()
     expect(await store.getCachedManifest('sys1', 'mod2')).toBeUndefined()
-    expect(await store.getCachedContent('sys1', 'mod2', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod2', 'release', 'rules')).toBeUndefined()
     const liveOnlyCached = (await store.getCachedSystem('sys1'))?.modules.find(
       (module) => module.id === 'mod2',
     )
@@ -423,7 +428,7 @@ describe('useCacheStore — offline pinning', () => {
     expect(store.cachedSystems).toEqual([])
     expect(await store.getCachedSystem('sys1')).toBeUndefined()
     expect(await store.getCachedManifest('sys1', 'mod1')).toBeUndefined()
-    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules')).toBeUndefined()
   })
 
   it('aborts an IndexedDB batch write without touching an existing copy', async () => {
@@ -439,8 +444,8 @@ describe('useCacheStore — offline pinning', () => {
 
     await expect(store.pinSystem('sys1')).rejects.toThrow('Failed to save the offline cache')
 
-    const rules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
-    expect(rules?.version_id).toBe('v1')
+    const rules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'release', 'rules')
+    expect(rules?.versionId).toBe('v1')
     expect(rules?.items.map((r) => r.id)).toEqual(['r1'])
     expect(store.cachedSystems).toHaveLength(1)
     expect(store.cachedSystems[0]?.versionString).toBe('1.0')
@@ -463,7 +468,7 @@ describe('useCacheStore — offline pinning', () => {
 
     await expect(store.pinSystem('sys1')).rejects.toThrow('Failed to download content')
 
-    const rules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    const rules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'release', 'rules')
     expect(rules?.items.map((r) => r.id)).toEqual(['r1'])
     expect(store.isCached('sys1')).toBe(true)
   })
@@ -477,8 +482,8 @@ describe('useCacheStore — offline pinning', () => {
     const store = useCacheStore()
     expect(await store.pinSystem('sys1')).toBe('pinned')
 
-    expect(await store.getCachedContent('sys1', 'core', 'rules')).toBeDefined()
-    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeDefined()
+    expect(await store.getCachedSourceContent('sys1', 'core', 'release', 'rules')).toBeDefined()
+    expect(await store.getCachedSourceContent('sys1', 'inactive', 'release', 'rules')).toBeDefined()
   })
 
   it('does not prefetch Rule images while caching content', async () => {
@@ -551,7 +556,9 @@ describe('useCacheStore — offline pinning', () => {
     expect((await store.getCachedSystem('legacy'))?.system.id).toBe('legacy')
     expect((await store.getCachedManifest('legacy', 'mod1'))?.version_id).toBe('v1')
     expect(
-      (await store.getCachedContent<Rule>('legacy', 'mod1', 'rules'))?.items.map((r) => r.id),
+      (await store.getCachedSourceContent<Rule>('legacy', 'mod1', 'release', 'rules'))?.items.map(
+        (r) => r.id,
+      ),
     ).toEqual(['legacy-rule'])
   })
 })
@@ -610,7 +617,9 @@ describe('useCacheStore — automatic sync', () => {
 
     const store = useCacheStore()
     expect(await store.pinSystem('sys1')).toBe('pinned')
-    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeUndefined()
+    expect(
+      await store.getCachedSourceContent('sys1', 'inactive', 'release', 'rules'),
+    ).toBeUndefined()
 
     // The account gains a Module whose release uses the same version label and
     // version id as the already cached Module.
@@ -626,7 +635,7 @@ describe('useCacheStore — automatic sync', () => {
     ])
 
     expect(outcome).toBe('pinned')
-    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeDefined()
+    expect(await store.getCachedSourceContent('sys1', 'inactive', 'release', 'rules')).toBeDefined()
     expect((await store.getCachedSystem('sys1'))?.modules.map((m) => m.id)).toEqual([
       'core',
       'inactive',
@@ -665,7 +674,7 @@ describe('useCacheStore — automatic sync', () => {
         { moduleId: 'inactive', versionId: 'v1' },
       ]),
     ).toBe('pinned')
-    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeDefined()
+    expect(await store.getCachedSourceContent('sys1', 'inactive', 'release', 'rules')).toBeDefined()
   })
 
   it('re-pins without removing other cached systems', async () => {
@@ -734,8 +743,12 @@ describe('useCacheStore — automatic sync', () => {
     const cachedExp = cached?.modules.find((module) => module.id === 'exp')
     expect(cachedExp?.permissions?.['content.view_released']).toBe(true)
     expect(await store.getCachedManifest('sys1', 'exp')).toBeDefined()
-    expect((await store.getCachedContent<Rule>('sys1', 'exp', 'rules'))?.items).toHaveLength(1)
-    expect((await store.getCachedContent<Rule>('sys1', 'core', 'rules'))?.version_id).toBe('v2')
+    expect(
+      (await store.getCachedSourceContent<Rule>('sys1', 'exp', 'release', 'rules'))?.items,
+    ).toHaveLength(1)
+    expect(
+      (await store.getCachedSourceContent<Rule>('sys1', 'core', 'release', 'rules'))?.versionId,
+    ).toBe('v2')
   })
 
   it('keeps the old device copy when all system metadata requests fail', async () => {
@@ -749,7 +762,9 @@ describe('useCacheStore — automatic sync', () => {
     expect(await store.syncSystem('sys1', [{ moduleId: 'mod1', versionId: 'v2' }])).toBe(
       'request-failed',
     )
-    expect((await store.getCachedContent<Rule>('sys1', 'mod1', 'rules'))?.version_id).toBe('v1')
+    expect(
+      (await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'release', 'rules'))?.versionId,
+    ).toBe('v1')
     expect((await store.getCachedSystem('sys1'))?.modules.map((m) => m.id)).toEqual(['mod1'])
   })
 
@@ -903,9 +918,9 @@ describe('useCacheStore — Live content caching', () => {
     })
 
     const store = useCacheStore()
-    const legacy = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    const legacy = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'release', 'rules')
     expect(legacy?.items[0]?.title).toBe('Legacy Released')
-    expect(await store.getCachedLiveContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'draft', 'rules')).toBeUndefined()
   })
 
   it('writes Live content to its own store without touching Released content', async () => {
@@ -927,16 +942,31 @@ describe('useCacheStore — Live content caching', () => {
 
     expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('pinned')
 
-    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    const liveRules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'draft', 'rules')
     expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
-    const liveIndex = await store.getCachedLiveContent<IndexEntry>('sys1', 'mod1', 'index')
+    const liveIndex = await store.getCachedSourceContent<IndexEntry>(
+      'sys1',
+      'mod1',
+      'draft',
+      'index',
+    )
     expect(liveIndex?.items.map((entry) => entry.id)).toEqual(['live-e'])
-    const liveGameData = await store.getCachedLiveContent<GameDatum>('sys1', 'mod1', 'game-data')
+    const liveGameData = await store.getCachedSourceContent<GameDatum>(
+      'sys1',
+      'mod1',
+      'draft',
+      'game-data',
+    )
     expect(liveGameData?.items.map((datum) => datum.id)).toEqual(['live-gd'])
 
-    const releasedRules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    const releasedRules = await store.getCachedSourceContent<Rule>(
+      'sys1',
+      'mod1',
+      'release',
+      'rules',
+    )
     expect(releasedRules?.items.map((rule) => rule.id)).toEqual(['r1'])
-    expect(releasedRules?.version_id).toBe('v1')
+    expect(releasedRules?.versionId).toBe('v1')
   })
 
   it('keeps the previous Live copy and Released copy when a Live refresh fails', async () => {
@@ -955,10 +985,15 @@ describe('useCacheStore — Live content caching', () => {
     seedLiveResponses([], [], [], true)
     expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('request-failed')
 
-    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    const liveRules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'draft', 'rules')
     expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
     expect(liveRules?.items[0]?.title).toBe('Saved Live')
-    const releasedRules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    const releasedRules = await store.getCachedSourceContent<Rule>(
+      'sys1',
+      'mod1',
+      'release',
+      'rules',
+    )
     expect(releasedRules?.items.map((rule) => rule.id)).toEqual(['r1'])
   })
 
@@ -976,9 +1011,9 @@ describe('useCacheStore — Live content caching', () => {
     seedLiveResponses([{ ...makeRule('live1'), title: 'Live Only' }])
     expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('pinned')
 
-    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    const liveRules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'draft', 'rules')
     expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
-    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules')).toBeUndefined()
     expect(store.isCached('sys1')).toBe(false)
   })
 
@@ -992,8 +1027,8 @@ describe('useCacheStore — Live content caching', () => {
     })
 
     expect(await store.syncLiveSystem('sys1', ['mod1', 'mod2'])).toBe('partial')
-    expect(await store.getCachedLiveContent('sys1', 'mod1', 'rules')).toBeDefined()
-    expect(await store.getCachedLiveContent('sys1', 'mod2', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'draft', 'rules')).toBeDefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod2', 'draft', 'rules')).toBeUndefined()
   })
 
   it('registers a Live-only System and keeps its metadata reopenable', async () => {
@@ -1020,9 +1055,9 @@ describe('useCacheStore — Live content caching', () => {
     expect(cached?.system.id).toBe('sys1')
     expect(cached?.modules.map((entry) => entry.id)).toEqual(['mod1'])
     expect((await store.getCachedSystemMeta('sys1'))?.cachedLiveModules).toEqual(['mod1'])
-    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules')).toBeUndefined()
     expect(
-      (await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules'))?.items.map(
+      (await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'draft', 'rules'))?.items.map(
         (rule) => rule.id,
       ),
     ).toEqual(['live1'])
@@ -1048,7 +1083,7 @@ describe('useCacheStore — Live content caching', () => {
       'Failed to save the offline cache',
     )
 
-    const liveRules = await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules')
+    const liveRules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'draft', 'rules')
     expect(liveRules?.items.map((rule) => rule.id)).toEqual(['live1'])
   })
 
@@ -1067,7 +1102,7 @@ describe('useCacheStore — Live content caching', () => {
 
     await store.unpinSystem('sys1')
 
-    expect(await store.getCachedLiveContent('sys1', 'mod1', 'rules')).toBeUndefined()
-    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'draft', 'rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules')).toBeUndefined()
   })
 })

@@ -23,19 +23,20 @@ const {
   mockGetCachedManifest,
   mockGetCachedContent,
   mockGetCachedLiveContent,
+  mockGetCachedSourceContent,
 } = vi.hoisted(() => ({
   mockGetCachedSystem: vi.fn(),
   mockGetCachedManifest: vi.fn(),
   mockGetCachedContent: vi.fn(),
   mockGetCachedLiveContent: vi.fn(),
+  mockGetCachedSourceContent: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
   useCacheStore: vi.fn(() => ({
     getCachedSystem: mockGetCachedSystem,
     getCachedManifest: mockGetCachedManifest,
-    getCachedContent: mockGetCachedContent,
-    getCachedLiveContent: mockGetCachedLiveContent,
+    getCachedSourceContent: mockGetCachedSourceContent,
   })),
 }))
 
@@ -154,6 +155,26 @@ describe('useContentStore — offline cache reads', () => {
     mockGetCachedSystem.mockReset()
     mockGetCachedManifest.mockReset()
     mockGetCachedContent.mockReset()
+    mockGetCachedLiveContent.mockReset()
+    mockGetCachedSourceContent.mockReset()
+    mockGetCachedSourceContent.mockImplementation(
+      (systemId: string, moduleId: string, source: string, kind: string) => {
+        if (source === 'draft') {
+          return Promise.resolve(mockGetCachedLiveContent(systemId, moduleId, kind)).then(
+            (cached: { cachedAt: number; items: unknown[] } | undefined) =>
+              cached
+                ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
+                : undefined,
+          )
+        }
+        return Promise.resolve(mockGetCachedContent(systemId, moduleId, kind)).then(
+          (cached: { version_id: string; items: unknown[] } | undefined) =>
+            cached
+              ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
+              : undefined,
+        )
+      },
+    )
   })
 
   afterEach(() => {

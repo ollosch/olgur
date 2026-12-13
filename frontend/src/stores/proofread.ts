@@ -1,6 +1,8 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
+import { isCancellation } from '@/lib/http'
+import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import type {
@@ -28,14 +30,6 @@ export const useProofreadStore = defineStore('proofread', () => {
   const statusMap = ref<Record<string, ProofreadEntityStatus>>({})
   const threshold = ref(3)
 
-  // A delayed status response must not overwrite a closed reader, or a newer
-  // request, after the reader has left the System.
-  let statusLoadSeq = 0
-
-  function cancelPendingStatusLoad(): void {
-    statusLoadSeq++
-  }
-
   /** Whether the current user can proofread at least one module of this system. */
   const canProofread = computed(
     (): boolean =>
@@ -49,9 +43,20 @@ export const useProofreadStore = defineStore('proofread', () => {
   }
 
   async function fetchStatus(systemId: string): Promise<void> {
-    const seq = ++statusLoadSeq
-    const result = await get<ApiResource<ProofreadStatus>>(`/systems/${systemId}/proofreads`)
-    if (seq !== statusLoadSeq || systemStore.currentSystem?.id !== systemId) return
+    const readerSession = useReaderSessionStore()
+    const session = readerSession.ensure(systemId)
+    let result: Awaited<ReturnType<typeof get<ApiResource<ProofreadStatus>>>>
+    try {
+      result = await get<ApiResource<ProofreadStatus>>(`/systems/${systemId}/proofreads`, {
+        signal: session.signal,
+      })
+    } catch (error) {
+      // A deliberate cancellation when leaving or switching a System is not a
+      // proofreading failure; any real error still reaches the global handler.
+      if (isCancellation(error) || !readerSession.isCurrent(session)) return
+      throw error
+    }
+    if (!readerSession.isCurrent(session) || systemStore.currentSystem?.id !== systemId) return
     if (result.ok) {
       applyStatus(result.data.data)
     }
@@ -60,14 +65,16 @@ export const useProofreadStore = defineStore('proofread', () => {
   async function record(entityType: ProofreadEntityType, entityId: string): Promise<void> {
     const systemId = systemStore.currentSystem?.id
     if (!systemId) return
+    const session = useReaderSessionStore().ensure(systemId)
     const result = await post<
       ApiResource<ProofreadStatus>,
       { entity_type: ProofreadEntityType; entity_id: string }
-    >(`/systems/${systemId}/proofreads`, {
-      entity_type: entityType,
-      entity_id: entityId,
-    })
-    if (result.ok) {
+    >(
+      `/systems/${systemId}/proofreads`,
+      { entity_type: entityType, entity_id: entityId },
+      { signal: session.signal },
+    )
+    if (result.ok && useReaderSessionStore().isCurrent(session)) {
       applyStatus(result.data.data)
     }
   }
@@ -75,7 +82,14 @@ export const useProofreadStore = defineStore('proofread', () => {
   async function remove(entityType: ProofreadEntityType, entityId: string): Promise<void> {
     const systemId = systemStore.currentSystem?.id
     if (!systemId) return
-    const result = await del<void>(`/systems/${systemId}/proofreads/${entityType}/${entityId}`)
+    const session = useReaderSessionStore().ensure(systemId)
+    const result = await del<void>(
+      `/systems/${systemId}/proofreads/${entityType}/${entityId}`,
+      undefined,
+      {
+        signal: session.signal,
+      },
+    )
     if (result.ok) {
       await fetchStatus(systemId)
     }
@@ -153,7 +167,6 @@ export const useProofreadStore = defineStore('proofread', () => {
     threshold,
     canProofread,
     fetchStatus,
-    cancelPendingStatusLoad,
     record,
     remove,
     countFor,

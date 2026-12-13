@@ -101,7 +101,10 @@ describe('EditSystemView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(mockGet).toHaveBeenCalledWith('/systems/sys1')
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems/sys1',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
     expect((wrapper.find('[data-test="system-name"]').element as HTMLInputElement).value).toBe(
       'System One',
     )

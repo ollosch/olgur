@@ -258,11 +258,20 @@ describe('ModuleDetailView', () => {
 
     await mountView()
 
-    expect(mockGet).toHaveBeenCalledWith('/systems/sys1')
-    expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules')
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems/sys1',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems/sys1/modules',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
     expect(mockGet).toHaveBeenCalledWith('/me/memberships')
     expect(mockGet).toHaveBeenCalledWith('/me/subscriptions')
-    expect(mockGet).toHaveBeenCalledWith('/systems/sys1/manifest')
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems/sys1/manifest',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
   })
 
   it('renders name, description, cover image and author metadata', async () => {

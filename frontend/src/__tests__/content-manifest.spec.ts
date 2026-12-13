@@ -26,15 +26,13 @@ vi.mock('@/lib/http', async (importOriginal) => {
 })
 
 // ─── Mock the cache store read helpers ────────────────────────────────────────
-const { mockGetCachedContent, mockGetCachedLiveContent } = vi.hoisted(() => ({
-  mockGetCachedContent: vi.fn(),
-  mockGetCachedLiveContent: vi.fn(),
+const { mockGetCachedSourceContent } = vi.hoisted(() => ({
+  mockGetCachedSourceContent: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
   useCacheStore: vi.fn(() => ({
-    getCachedContent: mockGetCachedContent,
-    getCachedLiveContent: mockGetCachedLiveContent,
+    getCachedSourceContent: mockGetCachedSourceContent,
   })),
 }))
 
@@ -188,8 +186,8 @@ describe('useContentStore — manifest & content routing', () => {
     setActivePinia(createPinia())
     mockGet.mockReset()
     mockRequest.mockReset()
-    mockGetCachedContent.mockReset()
-    mockGetCachedContent.mockResolvedValue(undefined)
+    mockGetCachedSourceContent.mockReset()
+    mockGetCachedSourceContent.mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -208,7 +206,10 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchManifest('sys1')
 
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/manifest')
+      expect(mockGet).toHaveBeenCalledWith(
+        '/systems/sys1/manifest',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(contentStore.manifestByModule['mod1']).toEqual(entry)
     })
 
@@ -379,6 +380,7 @@ describe('useContentStore — manifest & content routing', () => {
       expect(mockRequest).toHaveBeenCalledWith({
         method: 'GET',
         url: makeManifestEntry('mod2').content.rules,
+        signal: expect.any(AbortSignal),
       })
 
       await contentStore.switchViewMode('draft')
@@ -421,10 +423,19 @@ describe('useContentStore — manifest & content routing', () => {
       const store = seedOneLiveModule()
       store.manifestByModule['mod1'] = makeManifestEntry('mod1')
       store.rulesByModule['mod1'] = [makeRule('live-rule')]
-      mockGetCachedContent.mockResolvedValue({
-        version_id: 'v1',
-        items: [makeIndexEntry('release-entry')],
-      })
+      mockGetCachedSourceContent.mockImplementation(
+        (_systemId: string, _moduleId: string, source: string) =>
+          Promise.resolve(
+            source === 'release'
+              ? {
+                  source,
+                  versionId: 'v1',
+                  cachedAt: null,
+                  items: [makeIndexEntry('release-entry')],
+                }
+              : undefined,
+          ),
+      )
 
       useOnline().online.value = false
       await store.fetchIndexEntries('sys1', 'mod1')
@@ -433,7 +444,13 @@ describe('useContentStore — manifest & content routing', () => {
       expect(store.rulesByModule['mod1']?.map((r) => r.id)).toEqual(['live-rule'])
       expect(store.indexEntriesByModule['mod1']).toBeUndefined()
       expect(store.hasContentLoadFailures).toBe(true)
-      expect(mockGetCachedContent).not.toHaveBeenCalled()
+      expect(mockGetCachedSourceContent).toHaveBeenCalledWith('sys1', 'mod1', 'draft', 'index')
+      expect(mockGetCachedSourceContent).not.toHaveBeenCalledWith(
+        'sys1',
+        'mod1',
+        'release',
+        'index',
+      )
       useOnline().online.value = true
     })
 
@@ -459,7 +476,10 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchRules('sys1', 'mod1')
 
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules')
+      expect(mockGet).toHaveBeenCalledWith(
+        '/systems/sys1/modules/mod1/rules',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(mockRequest).not.toHaveBeenCalled()
       expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
     })
@@ -474,7 +494,11 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchRules('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content.rules })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content.rules,
+        signal: expect.any(AbortSignal),
+      })
       expect(mockGet).not.toHaveBeenCalled()
       expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
     })
@@ -545,7 +569,11 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchIndexEntries('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content.index })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content.index,
+        signal: expect.any(AbortSignal),
+      })
       expect(mockGet).not.toHaveBeenCalled()
       expect(contentStore.indexEntriesByModule['mod1']).toHaveLength(1)
     })
@@ -558,7 +586,10 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchIndexEntries('sys1', 'mod1')
 
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/index-entries')
+      expect(mockGet).toHaveBeenCalledWith(
+        '/systems/sys1/modules/mod1/index-entries',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(mockRequest).not.toHaveBeenCalled()
     })
 
@@ -603,7 +634,11 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchGameData('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content['game-data'] })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content['game-data'],
+        signal: expect.any(AbortSignal),
+      })
       expect(mockGet).not.toHaveBeenCalled()
       expect(contentStore.gameDataByModule['mod1']).toHaveLength(1)
     })
@@ -616,7 +651,10 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchGameData('sys1', 'mod1')
 
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/game-data')
+      expect(mockGet).toHaveBeenCalledWith(
+        '/systems/sys1/modules/mod1/game-data',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(mockRequest).not.toHaveBeenCalled()
     })
 
@@ -658,7 +696,11 @@ describe('useContentStore — manifest & content routing', () => {
       contentStore.setViewMode('release')
       await contentStore.fetchRules('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content.rules })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content.rules,
+        signal: expect.any(AbortSignal),
+      })
       expect(mockGet).not.toHaveBeenCalled()
       expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
     })
@@ -672,7 +714,10 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchRules('sys1', 'mod1')
 
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules')
+      expect(mockGet).toHaveBeenCalledWith(
+        '/systems/sys1/modules/mod1/rules',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
       expect(mockRequest).not.toHaveBeenCalled()
     })
 
@@ -689,11 +734,15 @@ describe('useContentStore — manifest & content routing', () => {
       await contentStore.fetchRules('sys1', 'mod1')
 
       expect(mockRequest).toHaveBeenCalledTimes(2)
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content.rules })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content.rules,
+        signal: expect.any(AbortSignal),
+      })
       expect(mockGet).not.toHaveBeenCalled()
     })
 
-    it('caches live draft content across a Draft/Release toggle', async () => {
+    it('loads Draft from its source again after a Draft/Release toggle', async () => {
       seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
@@ -713,10 +762,11 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.switchViewMode('draft')
       expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('r1')
-      expect(liveRuleCalls()).toBe(1)
+      expect(liveRuleCalls()).toBe(2)
+      expect(mockGetCachedSourceContent).toHaveBeenCalledWith('sys1', 'mod1', 'draft', 'rules')
     })
 
-    it('keeps live edits in the draft cache across a toggle', async () => {
+    it('does not keep an unsaved in-memory Draft copy across a toggle', async () => {
       seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
@@ -731,10 +781,12 @@ describe('useContentStore — manifest & content routing', () => {
       await contentStore.switchViewMode('release')
       await contentStore.switchViewMode('draft')
 
-      expect(contentStore.rulesByModule['mod1']?.[0]?.title).toBe('Edited draft')
+      // The outgoing source is discarded; Draft is re-read from its cache or
+      // the server, never from a hidden second in-memory source.
+      expect(contentStore.rulesByModule['mod1']?.[0]?.title).toBe('Rule r1')
     })
 
-    it('drops the draft cache on an explicit refresh', async () => {
+    it('re-reads Draft after a toggle and after an explicit refresh', async () => {
       seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
@@ -749,13 +801,13 @@ describe('useContentStore — manifest & content routing', () => {
       await contentStore.fetchRules('sys1', 'mod1')
       await contentStore.switchViewMode('release')
       await contentStore.switchViewMode('draft')
-      expect(liveRuleCalls()).toBe(1)
+      expect(liveRuleCalls()).toBe(2)
 
       await contentStore.refreshContent('sys1')
-      expect(liveRuleCalls()).toBe(2)
+      expect(liveRuleCalls()).toBe(3)
     })
 
-    it('caches released content across a Release/Draft toggle', async () => {
+    it('loads Released from its source again after a Release/Draft toggle', async () => {
       seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
@@ -776,8 +828,9 @@ describe('useContentStore — manifest & content routing', () => {
       await contentStore.switchViewMode('draft')
       await contentStore.switchViewMode('release')
 
-      expect(releaseRuleCalls()).toBe(1)
+      expect(releaseRuleCalls()).toBe(2)
       expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('release-1')
+      expect(mockGetCachedSourceContent).toHaveBeenCalledWith('sys1', 'mod1', 'release', 'rules')
     })
 
     it('refetches released content when the manifest version changes', async () => {

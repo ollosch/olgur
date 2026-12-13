@@ -29,6 +29,7 @@ vi.mock('@/lib/http', async (importOriginal) => {
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
   getCachedLiveContent: vi.fn(),
+  getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
@@ -53,6 +54,7 @@ import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useInteractionStore } from '@/stores/interaction'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
+import { useReaderSessionStore } from '@/stores/readerSession'
 import { useProofreadStore } from '@/stores/proofread'
 import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useSystemStore } from '@/stores/system'
@@ -437,6 +439,7 @@ function resetSystemMocks(): void {
   mockRequest.mockReset()
   cacheMock.getCachedContent.mockReset()
   cacheMock.getCachedLiveContent.mockReset()
+  cacheMock.getCachedSourceContent.mockReset()
   cacheMock.getCachedSystem.mockReset()
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()
@@ -444,6 +447,24 @@ function resetSystemMocks(): void {
   cacheMock.syncLiveSystem.mockReset()
   cacheMock.getCachedContent.mockResolvedValue(undefined)
   cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
+  cacheMock.getCachedSourceContent.mockImplementation(
+    (systemId: string, moduleId: string, source: string, kind: string) => {
+      if (source === 'draft') {
+        return Promise.resolve(cacheMock.getCachedLiveContent(systemId, moduleId, kind)).then(
+          (cached: { cachedAt: number; items: unknown[] } | undefined) =>
+            cached
+              ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
+              : undefined,
+        )
+      }
+      return Promise.resolve(cacheMock.getCachedContent(systemId, moduleId, kind)).then(
+        (cached: { version_id: string; items: unknown[] } | undefined) =>
+          cached
+            ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
+            : undefined,
+      )
+    },
+  )
   cacheMock.getCachedSystem.mockResolvedValue(null)
   cacheMock.getCachedManifest.mockResolvedValue(null)
   cacheMock.isCached.mockReturnValue(false)
@@ -648,9 +669,13 @@ describe('SystemView content loading', () => {
     const wrapper = await mountSystemView()
 
     await vi.waitFor(() => {
-      expect(cacheMock.syncLiveSystem).toHaveBeenCalledWith('sys1', ['core', 'exp'])
+      expect(cacheMock.syncLiveSystem).toHaveBeenCalledWith(
+        'sys1',
+        ['core', 'exp'],
+        expect.any(AbortSignal),
+      )
     })
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [])
+    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [], expect.any(AbortSignal))
     expect(wrapper.text()).toContain('Rule 1.1')
   })
 
@@ -1166,11 +1191,13 @@ describe('SystemView content loading', () => {
 
     const bCore = makeModule('b-core', true, 0)
     let resolveAModules: ((value: unknown) => void) | undefined
-    mockGet.mockImplementation((url: string) => {
+    let aModulesSignal: AbortSignal | undefined
+    mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
       if (url === '/systems/sys1') {
         return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
       }
       if (url === '/systems/sys1/modules') {
+        aModulesSignal = config?.signal
         return new Promise((resolve) => {
           resolveAModules = resolve
         })
@@ -1200,6 +1227,8 @@ describe('SystemView content loading', () => {
     await router.push('/systems/sys2/rule/b-1')
     await flushPromises()
 
+    expect(aModulesSignal?.aborted).toBe(true)
+    expect(useReaderSessionStore().loading).toBe(false)
     expect(systemStore.currentSystem?.id).toBe('sys2')
     expect(contentStore.rulesById.get('b-1')?.title).toBe('Rule B.1')
     expect(contentStore.rulesById.has('a-1')).toBe(false)
@@ -1376,9 +1405,11 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).toContain('1.1')
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.effectiveViewMode).toBe('release')
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [
-      { moduleId: 'core', versionId: 'v2', revision: 0 },
-    ])
+    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
+      'sys1',
+      [{ moduleId: 'core', versionId: 'v2', revision: 0 }],
+      expect.any(AbortSignal),
+    )
     expect(wrapper.find('[data-test="device-copy-stale"]').exists()).toBe(false)
   })
 
@@ -1430,9 +1461,11 @@ describe('SystemView content loading', () => {
     })
     expect(wrapper.text()).toContain('1.1')
     expect(contentStore.rulesById.get('core-1')?.title).toBe('Corrected Rule')
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [
-      { moduleId: 'core', versionId: 'v1', revision: 1 },
-    ])
+    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
+      'sys1',
+      [{ moduleId: 'core', versionId: 'v1', revision: 1 }],
+      expect.any(AbortSignal),
+    )
   })
 
   it('keeps the device copy readable and reports a failed background refresh', async () => {
@@ -1572,9 +1605,11 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.canFetchReleased('exp')).toBe(false)
     expect(contentStore.canEditModule('exp')).toBe(false)
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [
-      { moduleId: 'core', versionId: 'v-core', revision: 0 },
-    ])
+    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
+      'sys1',
+      [{ moduleId: 'core', versionId: 'v-core', revision: 0 }],
+      expect.any(AbortSignal),
+    )
   })
 
   it('does not poll for new versions after the initial background check', async () => {

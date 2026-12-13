@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
-import { request } from '@/lib/http'
+import { isCancellation, request } from '@/lib/http'
 import { idbDelete, idbGet, idbGetAll, idbGetAllKeys, idbPutMany } from '@/lib/idb'
 import type { IdbWrite } from '@/lib/idb'
 import type {
@@ -11,6 +11,7 @@ import type {
   Rule,
   IndexEntry,
   GameDatum,
+  ContentMode,
   ApiResource,
   ApiCollection,
 } from '@/types/domain'
@@ -34,15 +35,28 @@ export interface CachedSystem {
   modules: Module[]
 }
 
-export interface CachedContent<T> {
+interface CachedContent<T> {
   version_id: string
   items: T[]
 }
 
 /** A Live copy has no release version; it is replaced on each successful refresh. */
-export interface CachedLiveContent<T> {
+interface CachedLiveContent<T> {
   items: T[]
   cachedAt: number
+}
+
+/**
+ * One content source's saved copy, as read by the reader. Live and Released
+ * records stay separate in IndexedDB, but callers only name the source they
+ * want. `versionId` is the Released snapshot the copy came from and is null for
+ * Live; `cachedAt` is when the Live copy was written and is null for Released.
+ */
+export interface CachedSourceContent<T> {
+  source: ContentMode
+  items: T[]
+  versionId: string | null
+  cachedAt: number | null
 }
 
 /**
@@ -154,11 +168,12 @@ export const useCacheStore = defineStore('cache', () => {
    * authenticated axios instance. Throws a descriptive Error on any failure so
    * a missing content kind aborts the pin rather than being silently skipped.
    */
-  async function fetchCollection<T>(url: string): Promise<T[]> {
+  async function fetchCollection<T>(url: string, signal?: AbortSignal): Promise<T[]> {
     let json: T[]
     try {
-      json = await request<T[]>({ method: 'GET', url })
-    } catch {
+      json = await request<T[]>({ method: 'GET', url, signal })
+    } catch (error) {
+      if (isCancellation(error)) throw error
       throw new Error(`Failed to download content from ${url}`)
     }
     if (!Array.isArray(json)) {
@@ -175,9 +190,11 @@ export const useCacheStore = defineStore('cache', () => {
     systemId: string,
     moduleId: string,
     kind: ContentKind,
+    signal?: AbortSignal,
   ): Promise<T[]> {
     const result = await get<ApiCollection<T>>(
       `/systems/${systemId}${liveEndpoint(moduleId, kind)}`,
+      { signal },
     )
     if (!result.ok || !Array.isArray(result.data.data)) {
       throw new Error(`Failed to download Live ${kind} for ${moduleId}`)
@@ -207,20 +224,22 @@ export const useCacheStore = defineStore('cache', () => {
     return { usage: bytesUsed.value, quota: quota.value }
   }
 
-  async function pinSystem(systemId: string): Promise<PinOutcome> {
+  async function pinSystem(systemId: string, signal?: AbortSignal): Promise<PinOutcome> {
     if (pinInProgress.value.has(systemId)) return 'skipped'
 
     pinInProgress.value = new Set(pinInProgress.value).add(systemId)
 
     try {
       const [systemResult, modulesResult, manifestResult] = await Promise.all([
-        get<ApiResource<System>>(`/systems/${systemId}`),
-        get<ApiCollection<Module>>(`/systems/${systemId}/modules`),
+        get<ApiResource<System>>(`/systems/${systemId}`, { signal }),
+        get<ApiCollection<Module>>(`/systems/${systemId}/modules`, { signal }),
         get<ApiResource<{ system_id: string; name?: string; modules?: ManifestEntry[] }>>(
           `/systems/${systemId}/manifest`,
+          { signal },
         ),
       ])
 
+      if (signal?.aborted) return 'request-failed'
       if (!systemResult.ok || !modulesResult.ok || !manifestResult.ok) return 'request-failed'
 
       const system = systemResult.data.data
@@ -288,9 +307,9 @@ export const useCacheStore = defineStore('cache', () => {
         records.push({ store: 'manifests', key: manifestKey(systemId, module.id), value: entry })
 
         const [rules, index, gameData] = await Promise.all([
-          fetchCollection<Rule>(content.rules),
-          fetchCollection<IndexEntry>(content.index),
-          fetchCollection<GameDatum>(content['game-data']),
+          fetchCollection<Rule>(content.rules, signal),
+          fetchCollection<IndexEntry>(content.index, signal),
+          fetchCollection<GameDatum>(content['game-data'], signal),
         ])
 
         const byKind: Record<ContentKind, unknown[]> = {
@@ -334,7 +353,9 @@ export const useCacheStore = defineStore('cache', () => {
       }
       records.push({ store: 'meta', key: systemId, value: meta })
 
+      if (signal?.aborted) return 'request-failed'
       await assertStorageHeadroom(size)
+      if (signal?.aborted) return 'request-failed'
       await writeRecords(records)
 
       cachedSystems.value = [...cachedSystems.value.filter((e) => e.systemId !== systemId), meta]
@@ -351,7 +372,11 @@ export const useCacheStore = defineStore('cache', () => {
    * copy, while successful Modules are written together in one transaction.
    * Released records are never touched, and Live records never overwrite them.
    */
-  async function syncLiveSystem(systemId: string, moduleIds: string[]): Promise<LiveCacheOutcome> {
+  async function syncLiveSystem(
+    systemId: string,
+    moduleIds: string[],
+    signal?: AbortSignal,
+  ): Promise<LiveCacheOutcome> {
     if (moduleIds.length === 0) return 'no-content'
 
     const records: WriteRecord[] = []
@@ -360,11 +385,12 @@ export const useCacheStore = defineStore('cache', () => {
     const cachedAt = Date.now()
 
     for (const moduleId of moduleIds) {
+      if (signal?.aborted) break
       try {
         const [rules, index, gameData] = await Promise.all([
-          fetchLiveCollection<Rule>(systemId, moduleId, 'rules'),
-          fetchLiveCollection<IndexEntry>(systemId, moduleId, 'index'),
-          fetchLiveCollection<GameDatum>(systemId, moduleId, 'game-data'),
+          fetchLiveCollection<Rule>(systemId, moduleId, 'rules', signal),
+          fetchLiveCollection<IndexEntry>(systemId, moduleId, 'index', signal),
+          fetchLiveCollection<GameDatum>(systemId, moduleId, 'game-data', signal),
         ])
 
         const byKind: Record<ContentKind, unknown[]> = {
@@ -387,11 +413,13 @@ export const useCacheStore = defineStore('cache', () => {
       }
     }
 
+    if (signal?.aborted) return 'request-failed'
     if (records.length === 0) {
       return failures > 0 ? 'request-failed' : 'no-content'
     }
 
     await assertStorageHeadroom(size)
+    if (signal?.aborted) return 'request-failed'
     await writeRecords(records)
     return failures > 0 ? 'partial' : 'pinned'
   }
@@ -520,14 +548,19 @@ export const useCacheStore = defineStore('cache', () => {
    * or is at a different revision (a Back-edit). Other systems are never
    * touched.
    */
-  async function syncSystem(systemId: string, targets: CacheTarget[]): Promise<CacheSyncOutcome> {
+  async function syncSystem(
+    systemId: string,
+    targets: CacheTarget[],
+    signal?: AbortSignal,
+  ): Promise<CacheSyncOutcome> {
     const meta = cachedSystems.value.find((entry) => entry.systemId === systemId)
 
+    if (signal?.aborted) return 'request-failed'
     if (targets.length === 0) return meta ? 'up-to-date' : 'no-content'
 
     if (meta && (await metaIsCurrent(systemId, meta, targets))) return 'up-to-date'
 
-    return pinSystem(systemId)
+    return pinSystem(systemId, signal)
   }
 
   async function assertStorageHeadroom(pendingSize: number): Promise<void> {
@@ -588,20 +621,28 @@ export const useCacheStore = defineStore('cache', () => {
     return idbGet<ManifestEntry>('manifests', manifestKey(systemId, moduleId))
   }
 
-  function getCachedContent<T>(
+  /**
+   * Read one saved content source for a Module. Live and Released copies remain
+   * distinct records; callers name only the source they want to read.
+   */
+  async function getCachedSourceContent<T>(
     systemId: string,
     moduleId: string,
+    source: ContentMode,
     kind: ContentKind,
-  ): Promise<CachedContent<T> | undefined> {
-    return idbGet<CachedContent<T>>('content', contentKey(systemId, moduleId, kind))
-  }
+  ): Promise<CachedSourceContent<T> | undefined> {
+    if (source === 'draft') {
+      const live = await idbGet<CachedLiveContent<T>>(
+        'liveContent',
+        liveContentKey(systemId, moduleId, kind),
+      )
+      if (!live) return undefined
+      return { source, items: live.items, versionId: null, cachedAt: live.cachedAt }
+    }
 
-  function getCachedLiveContent<T>(
-    systemId: string,
-    moduleId: string,
-    kind: ContentKind,
-  ): Promise<CachedLiveContent<T> | undefined> {
-    return idbGet<CachedLiveContent<T>>('liveContent', liveContentKey(systemId, moduleId, kind))
+    const released = await idbGet<CachedContent<T>>('content', contentKey(systemId, moduleId, kind))
+    if (!released) return undefined
+    return { source, items: released.items, versionId: released.version_id, cachedAt: null }
   }
 
   return {
@@ -620,7 +661,6 @@ export const useCacheStore = defineStore('cache', () => {
     getCachedSystem,
     getCachedSystemMeta,
     getCachedManifest,
-    getCachedContent,
-    getCachedLiveContent,
+    getCachedSourceContent,
   }
 })

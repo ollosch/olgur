@@ -23,6 +23,7 @@ vi.mock('@/composables/useApi', () => ({
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
   getCachedLiveContent: vi.fn(),
+  getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
@@ -387,6 +388,25 @@ beforeEach(() => {
   mockPatch.mockReset()
   cacheMock.getCachedContent.mockReset()
   cacheMock.getCachedLiveContent.mockReset()
+  cacheMock.getCachedSourceContent.mockReset()
+  cacheMock.getCachedSourceContent.mockImplementation(
+    (systemId: string, moduleId: string, source: string, kind: string) => {
+      if (source === 'draft') {
+        return Promise.resolve(cacheMock.getCachedLiveContent(systemId, moduleId, kind)).then(
+          (cached: { cachedAt: number; items: unknown[] } | undefined) =>
+            cached
+              ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
+              : undefined,
+        )
+      }
+      return Promise.resolve(cacheMock.getCachedContent(systemId, moduleId, kind)).then(
+        (cached: { version_id: string; items: unknown[] } | undefined) =>
+          cached
+            ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
+            : undefined,
+      )
+    },
+  )
   cacheMock.getCachedSystem.mockReset()
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()

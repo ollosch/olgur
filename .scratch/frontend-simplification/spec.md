@@ -1,6 +1,6 @@
 # Frontend simplification and local-first content
 
-**Status:** ready-for-agent — tickets 10–11 add symmetric device-local reading and simplify the reader content architecture.
+**Status:** complete — all active tickets are resolved.
 
 ## Direction
 

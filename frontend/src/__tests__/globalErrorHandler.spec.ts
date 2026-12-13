@@ -44,6 +44,14 @@ describe('globalErrorHandler', () => {
     useOnline().online.value = true
   })
 
+  it('ignores a deliberate request cancellation', async () => {
+    await globalErrorHandler({ type: 'cancelled' }, null)
+
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(mockPush).not.toHaveBeenCalled()
+    expect(useOnline().online.value).toBe(true)
+  })
+
   // ── auth errors ─────────────────────────────────────────────────────────────
 
   describe('auth errors', () => {

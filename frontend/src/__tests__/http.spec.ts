@@ -115,6 +115,13 @@ describe('axios response interceptor', () => {
     })
   })
 
+  it('rejects a deliberate abort as a cancellation, not a network failure', async () => {
+    const handler = capturedInterceptorError.get()!
+    await expect(
+      handler({ code: 'ERR_CANCELED', message: 'canceled', __CANCEL__: true }),
+    ).rejects.toEqual({ type: 'cancelled' })
+  })
+
   it('rejects with forbidden error for 403', async () => {
     const handler = capturedInterceptorError.get()!
     await expect(handler(makeAxiosError(403, { message: 'Forbidden.' }))).rejects.toEqual({

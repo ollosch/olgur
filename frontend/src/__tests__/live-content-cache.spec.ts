@@ -18,8 +18,7 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 const cacheMock = vi.hoisted(() => ({
-  getCachedContent: vi.fn(),
-  getCachedLiveContent: vi.fn(),
+  getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   syncSystem: vi.fn(),
@@ -157,28 +156,61 @@ const liveAndReleased = makePermissions({
 const liveOnly = makePermissions({ 'content.view_live': true })
 const releaseOnly = makePermissions({ 'content.view_released': true })
 
+const cachedCopies = new Map<string, unknown>()
+
+function seededCopyKey(moduleId: string, source: string, kind: string): string {
+  return `${source}:${moduleId}:${kind}`
+}
+
+function seededCopy(
+  _systemId: string,
+  moduleId: string,
+  source: string,
+  kind: string,
+): Promise<unknown> {
+  return Promise.resolve(cachedCopies.get(seededCopyKey(moduleId, source, kind)))
+}
+
 function seedCachedLiveContent(moduleId: string, title: string): void {
-  cacheMock.getCachedLiveContent.mockImplementation(
-    (_systemId: string, requestedModule: string, kind: string) => {
-      if (requestedModule !== moduleId) return Promise.resolve(undefined)
-      if (kind === 'rules') {
-        return Promise.resolve({
-          cachedAt: 1,
-          items: [makeRule(`${moduleId}-live`, moduleId, title)],
-        })
-      }
-      if (kind === 'index') {
-        return Promise.resolve({
-          cachedAt: 1,
-          items: [makeIndexEntry(`${moduleId}-live-index`, moduleId)],
-        })
-      }
-      return Promise.resolve({
-        cachedAt: 1,
-        items: [makeGameDatum(`${moduleId}-live-sop`, moduleId)],
-      })
-    },
-  )
+  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'rules'), {
+    source: 'draft',
+    versionId: null,
+    cachedAt: 1,
+    items: [makeRule(`${moduleId}-live`, moduleId, title)],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'index'), {
+    source: 'draft',
+    versionId: null,
+    cachedAt: 1,
+    items: [makeIndexEntry(`${moduleId}-live-index`, moduleId)],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'game-data'), {
+    source: 'draft',
+    versionId: null,
+    cachedAt: 1,
+    items: [makeGameDatum(`${moduleId}-live-sop`, moduleId)],
+  })
+}
+
+function seedReleasedContent(moduleId: string, title: string): void {
+  cachedCopies.set(seededCopyKey(moduleId, 'release', 'rules'), {
+    source: 'release',
+    versionId: `v-${moduleId}`,
+    cachedAt: null,
+    items: [makeRule(`${moduleId}-released`, moduleId, title)],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'release', 'index'), {
+    source: 'release',
+    versionId: `v-${moduleId}`,
+    cachedAt: null,
+    items: [],
+  })
+  cachedCopies.set(seededCopyKey(moduleId, 'release', 'game-data'), {
+    source: 'release',
+    versionId: `v-${moduleId}`,
+    cachedAt: null,
+    items: [],
+  })
 }
 
 describe('useContentStore — local-first Live content', () => {
@@ -186,13 +218,13 @@ describe('useContentStore — local-first Live content', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     mockGet.mockReset()
-    cacheMock.getCachedContent.mockReset()
-    cacheMock.getCachedLiveContent.mockReset()
+    cacheMock.getCachedSourceContent.mockReset()
     cacheMock.getCachedSystem.mockReset()
     cacheMock.getCachedManifest.mockReset()
     cacheMock.syncSystem.mockReset()
     cacheMock.syncLiveSystem.mockReset()
-    cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
+    cachedCopies.clear()
+    cacheMock.getCachedSourceContent.mockImplementation(seededCopy)
     cacheMock.syncSystem.mockResolvedValue('up-to-date')
     cacheMock.syncLiveSystem.mockResolvedValue('no-content')
     useOnline().online.value = true
@@ -212,7 +244,11 @@ describe('useContentStore — local-first Live content', () => {
 
     await store.syncOfflineCopy('sys1')
 
-    expect(cacheMock.syncLiveSystem).toHaveBeenCalledWith('sys1', ['core', 'inactive'])
+    expect(cacheMock.syncLiveSystem).toHaveBeenCalledWith(
+      'sys1',
+      ['core', 'inactive'],
+      expect.any(AbortSignal),
+    )
   })
 
   it('stores a refreshed Live copy without switching an open Released reader', async () => {
@@ -258,10 +294,7 @@ describe('useContentStore — local-first Live content', () => {
     useSystemStore().deviceOnlyModuleIds = new Set(['core'])
     const store = useContentStore()
     store.setViewMode('draft')
-    cacheMock.getCachedContent.mockResolvedValue({
-      version_id: 'v-core',
-      items: [makeRule('core-released', 'core', 'Released Rule')],
-    })
+    seedReleasedContent('core', 'Released Rule')
     mockGet.mockResolvedValue({
       ok: true,
       data: { data: [makeRule('core-live', 'core', 'Live Rule')] },
@@ -269,8 +302,16 @@ describe('useContentStore — local-first Live content', () => {
 
     await store.fetchRules('sys1', 'core')
 
-    expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/core/rules')
-    expect(cacheMock.getCachedContent).not.toHaveBeenCalled()
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems/sys1/modules/core/rules',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(cacheMock.getCachedSourceContent).not.toHaveBeenCalledWith(
+      'sys1',
+      'core',
+      'release',
+      'rules',
+    )
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Live Rule'])
   })
 
@@ -280,14 +321,16 @@ describe('useContentStore — local-first Live content', () => {
     const store = useContentStore()
     store.setViewMode('release')
     store.manifestByModule['core'] = makeManifestEntry('core')
-    cacheMock.getCachedContent.mockResolvedValue({
-      version_id: 'v-core',
-      items: [makeRule('core-released', 'core', 'Released Rule')],
-    })
+    seedReleasedContent('core', 'Released Rule')
 
     await store.fetchRules('sys1', 'core')
 
-    expect(cacheMock.getCachedContent).toHaveBeenCalledWith('sys1', 'core', 'rules')
+    expect(cacheMock.getCachedSourceContent).toHaveBeenCalledWith(
+      'sys1',
+      'core',
+      'release',
+      'rules',
+    )
     expect(mockGet).not.toHaveBeenCalled()
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Released Rule'])
   })
@@ -345,17 +388,19 @@ describe('useContentStore — local-first Live content', () => {
     seedModules([makeModule('core', true, 0, liveAndReleased)])
     useOnline().online.value = false
     const store = useContentStore()
-    cacheMock.getCachedContent.mockResolvedValue({
-      version_id: 'v-core',
-      items: [makeRule('core-released', 'core', 'Released Rule')],
-    })
+    seedReleasedContent('core', 'Released Rule')
     seedCachedLiveContent('core', 'Live Rule')
 
     await store.fetchRules('sys1', 'core')
 
     expect(store.liveSessionActive).toBe(false)
     expect(store.effectiveViewMode).toBe('release')
-    expect(cacheMock.getCachedLiveContent).not.toHaveBeenCalled()
+    expect(cacheMock.getCachedSourceContent).not.toHaveBeenCalledWith(
+      'sys1',
+      'core',
+      'draft',
+      'rules',
+    )
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Released Rule'])
   })
 })

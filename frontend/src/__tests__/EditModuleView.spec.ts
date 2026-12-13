@@ -126,8 +126,14 @@ describe('EditModuleView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(mockGet).toHaveBeenCalledWith('/systems/sys1')
-    expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules')
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems/sys1',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems/sys1/modules',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
     expect((wrapper.find('[data-test="module-name"]').element as HTMLInputElement).value).toBe(
       'Module One',
     )

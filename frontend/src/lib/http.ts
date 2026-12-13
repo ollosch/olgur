@@ -13,6 +13,7 @@ export type ApiError =
   | { type: 'forbidden'; message?: string }
   | { type: 'conflict'; message?: string }
   | { type: 'network'; message?: string }
+  | { type: 'cancelled' }
   | { type: 'unknown'; original?: unknown }
 
 export type LaravelErrors = Record<string, string[] | string>
@@ -23,8 +24,14 @@ const API_ERROR_TYPES = [
   'forbidden',
   'conflict',
   'network',
+  'cancelled',
   'unknown',
 ] as const
+
+/** Whether a rejected request was deliberately cancelled rather than failing. */
+export function isCancellation(value: unknown): boolean {
+  return isApiError(value) && value.type === 'cancelled'
+}
 
 export function isApiError(value: unknown): value is ApiError {
   if (typeof value !== 'object' || value === null) return false
@@ -45,6 +52,10 @@ const axiosInstance = axios.create({
 axiosInstance.interceptors.response.use(
   (response) => response,
   async (e) => {
+    if ((e as AxiosError).code === 'ERR_CANCELED' || (e as { __CANCEL__?: boolean }).__CANCEL__) {
+      return Promise.reject({ type: 'cancelled' } as ApiError)
+    }
+
     const error = e as AxiosError
     const status = error.response?.status
     const data = error.response?.data as { message?: string; errors?: LaravelErrors }

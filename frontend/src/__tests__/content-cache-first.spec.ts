@@ -26,13 +26,14 @@ vi.mock('@/lib/http', async (importOriginal) => {
 })
 
 // ─── Mock the cache store read helper ─────────────────────────────────────────
-const { mockGetCachedContent } = vi.hoisted(() => ({
+const { mockGetCachedContent, mockGetCachedSourceContent } = vi.hoisted(() => ({
   mockGetCachedContent: vi.fn(),
+  mockGetCachedSourceContent: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
   useCacheStore: vi.fn(() => ({
-    getCachedContent: mockGetCachedContent,
+    getCachedSourceContent: mockGetCachedSourceContent,
   })),
 }))
 
@@ -176,6 +177,18 @@ describe('useContentStore — version-aware cache-first released reads', () => {
     mockGet.mockReset()
     mockRequest.mockReset()
     mockGetCachedContent.mockReset()
+    mockGetCachedSourceContent.mockReset()
+    mockGetCachedSourceContent.mockImplementation(
+      (systemId: string, moduleId: string, source: string, kind: string) => {
+        if (source !== 'release') return Promise.resolve(undefined)
+        return Promise.resolve(mockGetCachedContent(systemId, moduleId, kind)).then(
+          (cached: { version_id: string; items: unknown[] } | undefined) =>
+            cached
+              ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
+              : undefined,
+        )
+      },
+    )
   })
 
   describe('fetchRules', () => {
@@ -210,7 +223,11 @@ describe('useContentStore — version-aware cache-first released reads', () => {
 
       await contentStore.fetchRules('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content.rules })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content.rules,
+        signal: expect.any(AbortSignal),
+      })
       expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
       expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('r-fresh')
     })
@@ -226,7 +243,11 @@ describe('useContentStore — version-aware cache-first released reads', () => {
 
       await contentStore.fetchRules('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content.rules })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content.rules,
+        signal: expect.any(AbortSignal),
+      })
       expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
     })
 
@@ -283,7 +304,11 @@ describe('useContentStore — version-aware cache-first released reads', () => {
 
       await contentStore.fetchIndexEntries('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content.index })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content.index,
+        signal: expect.any(AbortSignal),
+      })
       expect(contentStore.indexEntriesByModule['mod1']?.[0]?.id).toBe('e-fresh')
     })
   })
@@ -320,7 +345,11 @@ describe('useContentStore — version-aware cache-first released reads', () => {
 
       await contentStore.fetchGameData('sys1', 'mod1')
 
-      expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content['game-data'] })
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'GET',
+        url: entry.content['game-data'],
+        signal: expect.any(AbortSignal),
+      })
       expect(contentStore.gameDataByModule['mod1']?.[0]?.id).toBe('gd-fresh')
     })
   })
