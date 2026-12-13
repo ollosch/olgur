@@ -356,7 +356,6 @@ async function mountSystem(
       stubs: {
         ...dialogStubs(),
         SystemHeader: SystemHeaderStub,
-        SopModal: true,
         SopPlaceholder: true,
         VersionStatusBadge: true,
       },

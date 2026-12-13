@@ -50,7 +50,6 @@ import { dialogStubs } from './helpers/dialogStubs'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
-import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useInteractionStore } from '@/stores/interaction'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
@@ -423,7 +422,6 @@ async function mountSystemView(
         ...dialogStubs(),
         ...(options.realSystemHeader ? {} : { SystemHeader: SystemHeaderStub }),
         ...(options.realLeftPanel ? {} : { LeftPanelContent: true }),
-        SopModal: true,
         VersionStatusBadge: true,
         ...(options.realSopPlaceholder ? {} : { SopPlaceholder: true }),
       },
@@ -1649,14 +1647,13 @@ describe('SystemView content loading', () => {
     expect(cacheMock.syncSystem.mock.calls.length).toBe(syncCalls)
   })
 
-  it('opens and closes the SOP placeholder from the toolbar without opening the legacy viewer', async () => {
+  it('opens and closes the SOP placeholder from the toolbar', async () => {
     installViewportMatchMedia(1600)
     mockSystemLoad()
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
       realSopPlaceholder: true,
     })
     const placeholderStore = useSopPlaceholderStore()
-    const legacyViewerStore = useGameDataModalStore()
 
     expect(wrapper.text()).toContain('Rule 1.1')
 
@@ -1664,7 +1661,6 @@ describe('SystemView content loading', () => {
     await nextTick()
 
     expect(placeholderStore.isOpen).toBe(true)
-    expect(legacyViewerStore.sopOpen).toBe(false)
     expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Rule 1.1')

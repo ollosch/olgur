@@ -6,10 +6,16 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The legacy SOP modal and its open-state store are removed; nothing mounts them.
-- [ ] The toolbar placeholder, direct-link viewer, and search results behave exactly as before.
-- [ ] The per-record SOP panel state used by the viewer is untouched; modal-only state is removed.
-- [ ] Tests for the removed surface are deleted; the remaining SOP tests still pass.
-- [ ] The frontend reference no longer describes the legacy modal as retained.
+- [x] The legacy SOP modal and its open-state store are removed; nothing mounts them.
+- [x] The toolbar placeholder, direct-link viewer, and search results behave exactly as before.
+- [x] The per-record SOP panel state used by the viewer is untouched; modal-only state is removed.
+- [x] Tests for the removed surface are deleted; the remaining SOP tests still pass.
+- [x] The frontend reference no longer describes the legacy modal as retained.
+
+## Comments
+
+- Deleted `SopModal.vue`, `gameDataModal.ts`, and the `content-empty-states.spec.ts` suite that only covered the modal.
+- Trimmed modal-only fixtures and tests from `game-data-sop.spec.ts`; kept `SopViewer`, panel-state, placeholder, direct-link, and search coverage.
+- `modalState.spec.ts` now covers only the retained per-record `gameDataPanel` state.

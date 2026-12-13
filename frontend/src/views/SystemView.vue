@@ -22,7 +22,6 @@ import type { Rule, Module } from '@/types/domain'
 
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
-import SopModal from '@/components/game-data/SopModal.vue'
 import SopPlaceholder from '@/components/game-data/SopPlaceholder.vue'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 
@@ -291,8 +290,7 @@ useInteractionStore().registerNavigate(
 // ---------------------------------------------------------------------------
 // Toolbar actions
 //
-// The SOP toolbar path opens a responsive placeholder. The legacy viewer is
-// retained for the deferred reader work.
+// The SOP toolbar path opens a responsive placeholder.
 // ---------------------------------------------------------------------------
 
 function openSop(): void {
@@ -494,9 +492,6 @@ function openSop(): void {
         <!-- Responsive Sequence of Play placeholder (right panel above 1500px,
              full-screen modal at 1500px or narrower). -->
         <SopPlaceholder />
-
-        <!-- Legacy Sequence of Play viewer, retained for the deferred viewer work -->
-        <SopModal />
       </div>
     </div>
   </div>

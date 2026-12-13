@@ -68,6 +68,6 @@ Important environment variables:
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`
 - Offline cache and connectivity: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`, `frontend/src/composables/useOnline.ts`, `frontend/src/stores/proofread.ts`, `frontend/vite.config.ts`
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
-- Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/sopPlaceholder.ts`
+- Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/components/game-data/SopViewer.vue`, `frontend/src/stores/sopPlaceholder.ts`
 - Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`

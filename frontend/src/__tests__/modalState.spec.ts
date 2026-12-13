@@ -1,30 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 
 /**
- * Modal state persistence (Task 8). Each full-screen modal keeps its state in a
- * store so closing the modal (which hides its content) never destroys user
- * state — the same store object is read again on reopen. These tests assert
- * that open/close toggling never clears the backed state.
+ * SOP panel state lives in a store so reopening the viewer reads the same state
+ * object instead of destroying per-record expand/search state.
  */
-describe('modal state persistence', () => {
+describe('SOP panel state persistence', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-  })
-
-  it('SOP modal keeps the active SOP id across close and reopen', () => {
-    const modal = useGameDataModalStore()
-    const panel = useGameDataPanelStore()
-
-    panel.activeSopId = 'sop-2'
-    modal.openSop()
-    expect(modal.sopOpen).toBe(true)
-
-    modal.closeSop()
-    expect(modal.sopOpen).toBe(false)
-    expect(panel.activeSopId).toBe('sop-2')
   })
 
   it('SOP expand/search state is stable across reopen', () => {

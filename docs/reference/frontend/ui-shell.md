@@ -82,7 +82,7 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 The former right game-data drawer and bottom panel are replaced by the responsive SOP placeholder:
 
 - `SopPlaceholder.vue` — schema-agnostic; it does not read SOP content, define a format, or depend on SOP loading state. Open state lives in the `sopPlaceholder` store and is separate from the persisted pin preference (`appSettings.sopPanelPinned`). At 1500px or narrower an unpinned placeholder is a full-screen modal and blocks global shortcuts; pinning docks it as a right panel at any width, and unpinning returns it to the modal while open. Above 1500px it always docks, with or without a pin. The docked panel is resizable (`panel-right-width`, drag the left edge; right-anchored) with viewport-clamped bounds, and a drag starts from the width actually displayed. Resizing across the threshold moves an open placeholder between surfaces without losing its open state.
-- `SopModal.vue` — the legacy Sequence of Play viewer, retained for the deferred viewer work. It is still backed by `gameDataModalStore`, prefers selected-Module content, falls back to Core, shows an empty state when neither exists, and distinguishes load failures from absence while preserving cached content with a warning. Direct SOP links (`GameDataView`) and SOP search results continue to use the current viewer unchanged.
+Direct SOP links (`GameDataView`) and SOP search results render the selected record through `SopViewer.vue`.
 
 The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Formation Manager) is retired and archived under `frontend/archive/standalone-tools/`. The former `TableBrowserModal` and table renderers are retired and archived under `frontend/archive/standalone-tables/`.
 
@@ -165,7 +165,7 @@ Selection behavior:
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
-- Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/sopPlaceholder.ts`
+- Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/components/game-data/SopViewer.vue`, `frontend/src/stores/sopPlaceholder.ts`
 - Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`
