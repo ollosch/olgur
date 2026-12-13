@@ -440,7 +440,7 @@ test('regular user cannot delete a rule', function (): void {
 
 // ── module subscriber authorization ──────────────────────────────────────────
 
-test('module subscriber can list rules', function (): void {
+test('module subscriber cannot list live rules', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -449,10 +449,10 @@ test('module subscriber can list rules', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules')
-        ->assertSuccessful();
+        ->assertForbidden();
 });
 
-test('module subscriber can view a rule', function (): void {
+test('module subscriber cannot view a live rule', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -462,7 +462,7 @@ test('module subscriber can view a rule', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id)
-        ->assertSuccessful();
+        ->assertForbidden();
 });
 
 test('module subscriber cannot create a rule', function (): void {
@@ -537,6 +537,7 @@ test('module editor of module A cannot create a rule in module B', function (): 
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
 
     actingAs($user);
 
@@ -574,6 +575,7 @@ test('module editor cannot update a rule in another module', function (): void {
     $moduleB = Module::factory()->for($system)->create();
     $rule = Rule::factory()->for($moduleB)->create();
     Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
 
     actingAs($user);
 
@@ -607,6 +609,7 @@ test('module editor cannot delete a rule in another module', function (): void {
     $moduleB = Module::factory()->for($system)->create();
     $rule = Rule::factory()->for($moduleB)->create();
     Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
 
     actingAs($user);
 

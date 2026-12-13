@@ -8,30 +8,24 @@ use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
 
-final class GameDatumPolicy
+final readonly class GameDatumPolicy
 {
+    public function __construct(private ModulePolicy $modulePolicy) {}
+
     /**
-     * Module subscribers and system admins can view game data.
+     * Readers with Live access can view game data.
      */
     public function viewAny(User $user, System $system, Module $module): bool
     {
-        if ($module->isSubscriber($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->modulePolicy->viewLive($user, $module);
     }
 
     /**
-     * Module subscribers and system admins can view a game datum.
+     * Readers with Live access can view a game datum.
      */
     public function view(User $user, System $system, Module $module): bool
     {
-        if ($module->isSubscriber($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->modulePolicy->viewLive($user, $module);
     }
 
     /**

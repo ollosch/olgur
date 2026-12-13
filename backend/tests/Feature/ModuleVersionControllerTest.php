@@ -446,6 +446,24 @@ test('regular user cannot publish a version', function (): void {
     ])->assertForbidden();
 });
 
+test('an editor cannot publish a version for a module they only subscribe to', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $edited = Module::factory()->for($system)->create();
+    $subscribed = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($edited)->editor()->create();
+    Subscription::factory()->for($user)->for($subscribed)->create(['editor' => false]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$subscribed->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Initial release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertForbidden();
+});
+
 test('system admin can publish a version', function (): void {
     $admin = User::factory()->create();
     $system = System::factory()->create();

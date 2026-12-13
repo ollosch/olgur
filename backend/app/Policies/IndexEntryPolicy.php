@@ -8,30 +8,24 @@ use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
 
-final class IndexEntryPolicy
+final readonly class IndexEntryPolicy
 {
+    public function __construct(private ModulePolicy $modulePolicy) {}
+
     /**
-     * Any authenticated user can list index entries.
+     * Readers with Live access can list index entries.
      */
     public function viewAny(User $user, System $system, Module $module): bool
     {
-        if ($module->isSubscriber($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->modulePolicy->viewLive($user, $module);
     }
 
     /**
-     * Any authenticated user can view an index entry.
+     * Readers with Live access can view an index entry.
      */
     public function view(User $user, System $system, Module $module): bool
     {
-        if ($module->isSubscriber($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->modulePolicy->viewLive($user, $module);
     }
 
     /**

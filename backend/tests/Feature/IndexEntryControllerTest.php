@@ -371,7 +371,7 @@ test('regular user cannot delete an index entry', function (): void {
 
 // ── module subscriber authorization ──────────────────────────────────────────
 
-test('module subscriber can list index entries', function (): void {
+test('module subscriber cannot list live index entries', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -380,10 +380,10 @@ test('module subscriber can list index entries', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries')
-        ->assertSuccessful();
+        ->assertForbidden();
 });
 
-test('module subscriber can view an index entry', function (): void {
+test('module subscriber cannot view a live index entry', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -393,7 +393,7 @@ test('module subscriber can view an index entry', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id)
-        ->assertSuccessful();
+        ->assertForbidden();
 });
 
 test('module subscriber cannot create an index entry', function (): void {
@@ -460,6 +460,7 @@ test('module editor of module A cannot create an index entry in module B', funct
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
 
     actingAs($user);
 
@@ -493,6 +494,7 @@ test('module editor cannot update an index entry in another module', function ()
     $moduleB = Module::factory()->for($system)->create();
     $entry = IndexEntry::factory()->for($moduleB)->create();
     Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
 
     actingAs($user);
 
@@ -526,6 +528,7 @@ test('module editor cannot delete an index entry in another module', function ()
     $moduleB = Module::factory()->for($system)->create();
     $entry = IndexEntry::factory()->for($moduleB)->create();
     Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
 
     actingAs($user);
 

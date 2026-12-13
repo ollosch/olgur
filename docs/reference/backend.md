@@ -258,9 +258,9 @@ Command: `backend/app/Console/Commands/ImportGame.php`
 |---|---|---|
 | System | any system member | create: any authenticated user; update/delete: system admin |
 | Module | any system member | create/delete: system admin; update: system admin or module editor |
-| Rule | module subscriber or system admin | module editor or system admin |
-| IndexEntry | module subscriber or system admin | module editor or system admin |
-| GameDatum | module subscriber or system admin | module editor or system admin |
+| Rule | system admin, or a subscriber who is an Editor in that System | module editor or system admin |
+| IndexEntry | system admin, or a subscriber who is an Editor in that System | module editor or system admin |
+| GameDatum | system admin, or a subscriber who is an Editor in that System | module editor or system admin |
 | Membership | list: system admin | create/update: system admin; delete: system admin or the member themselves |
 | Subscription | list module subscriptions: system admin or module editor | create/update/delete: system admin; future payment integration may grant or revoke entitlements |
 | ModuleVersion | list: any authenticated user; released content: module subscriber or system admin (version must be released) | publish/amend: system admin or module editor |
@@ -341,7 +341,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 - `SystemManifestController` returns the latest released snapshot metadata and cached versioned API URLs for rules, index entries, and game data. It no longer refers to static files.
 - The reader is entirely Live or entirely Released by mode. Draft reads Live records for modules granted `content.view_live`; Release reads the latest snapshots. Publishing, draft history, public release notes, and constrained latest-snapshot back-edits follow the versioning workflow above.
 - A `versions.show` route is registered (`GET .../versions/{version}`), but `ModuleVersionController` has no `show()` method. Usable versioned content reads are the dedicated rules, index, and game-data endpoints.
-- `content.view_live` is a read projection: an Editor in a System may read Live content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers get no Live projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies remain authoritative. The existing Live API policies still allow ordinary subscribers, a known gap tracked by ticket 12.
+- `content.view_live` is a read projection: an Editor in a System may read Live content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and legacy proofreaders get no Live projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Live-read rule authoritatively through `ModulePolicy::viewLive()`.
 
 ## Read These Files First
 

@@ -8,30 +8,24 @@ use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
 
-final class RulePolicy
+final readonly class RulePolicy
 {
+    public function __construct(private ModulePolicy $modulePolicy) {}
+
     /**
-     * Module members
+     * Readers with Live access can list rules.
      */
     public function viewAny(User $user, System $system, Module $module): bool
     {
-        if ($module->isSubscriber($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->modulePolicy->viewLive($user, $module);
     }
 
     /**
-     * Any authenticated user can view a rule.
+     * Readers with Live access can view a rule.
      */
     public function view(User $user, System $system, Module $module): bool
     {
-        if ($module->isSubscriber($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->modulePolicy->viewLive($user, $module);
     }
 
     /**

@@ -110,4 +110,16 @@ final class System extends Model
     {
         return $this->memberships()->where('user_id', $user->id)->where('proofreader', true)->exists();
     }
+
+    /**
+     * Whether the user holds an Editor Subscription in any of the system's modules.
+     */
+    public function hasEditorSubscription(User $user): bool
+    {
+        return $this->modules()
+            ->whereHas('subscriptions', function (Builder $query) use ($user): void {
+                $query->where('user_id', $user->id)->where('editor', true);
+            })
+            ->exists();
+    }
 }

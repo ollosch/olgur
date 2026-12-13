@@ -27,6 +27,26 @@ final class ModulePolicy
     }
 
     /**
+     * Whether the user may read this module's Live content.
+     *
+     * System admins read every module in their system without a Subscription.
+     * An Editor elsewhere in the system may read the modules they subscribe to,
+     * including Core. A legacy Proofreader flag grants no Live read.
+     */
+    public function viewLive(User $user, Module $module): bool
+    {
+        if ($module->system?->isAdmin($user) === true) {
+            return true;
+        }
+
+        if (! $module->isSubscriber($user)) {
+            return false;
+        }
+
+        return $module->system?->hasEditorSubscription($user) === true;
+    }
+
+    /**
      * System admins can create modules within their system.
      */
     public function create(User $user, System $system): bool

@@ -7,7 +7,7 @@ namespace App\Services;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
+use App\Policies\ModulePolicy;
 
 /**
  * Computes the current-user permission map exposed to the frontend.
@@ -17,8 +17,10 @@ use Illuminate\Database\Eloquent\Builder;
  * frontend can gate actions and choose each module's content source without
  * inspecting role flags itself.
  */
-final class PermissionMap
+final readonly class PermissionMap
 {
+    public function __construct(private ModulePolicy $modulePolicy) {}
+
     /**
      * System-level permissions for the given user.
      *
@@ -50,13 +52,7 @@ final class PermissionMap
         $isProofreader = $system->isProofreader($user);
         $isEditor = $module->isEditor($user);
         $isSubscriber = $module->isSubscriber($user);
-        $hasSystemEditorSubscription = Module::query()
-            ->where('system_id', $system->id)
-            ->whereHas('subscriptions', function (Builder $query) use ($user): void {
-                $query->where('user_id', $user->id)->where('editor', true);
-            })
-            ->exists();
-        $canReadLive = $isAdmin || ($isSubscriber && $hasSystemEditorSubscription);
+        $canReadLive = $this->modulePolicy->viewLive($user, $module);
         $canMutateModule = $isAdmin || $isEditor;
         $hasReleasedSnapshot = $module->versions()->whereNotNull('released_at')->exists();
 

@@ -345,7 +345,7 @@ test('regular user cannot delete a game datum', function (): void {
         ->assertForbidden();
 });
 
-test('module subscriber can list game data', function (): void {
+test('module subscriber cannot list live game data', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -354,7 +354,7 @@ test('module subscriber can list game data', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data')
-        ->assertSuccessful();
+        ->assertForbidden();
 });
 
 test('module subscriber cannot create a game datum', function (): void {
@@ -387,10 +387,41 @@ test('module editor cannot create a game datum in another module', function (): 
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
 
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/game-data', ['type' => 'vehicle', 'slug' => 'pzib', 'name' => 'PzKpfw IB', 'content' => ['name' => 'PzKpfw IB']])
+        ->assertForbidden();
+});
+
+test('module editor cannot update a game datum in another module', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $moduleA = Module::factory()->for($system)->create();
+    $moduleB = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($moduleB)->create();
+    Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/game-data/'.$gameDatum->id, ['content' => ['updated' => true]])
+        ->assertForbidden();
+});
+
+test('module editor cannot delete a game datum in another module', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $moduleA = Module::factory()->for($system)->create();
+    $moduleB = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($moduleB)->create();
+    Subscription::factory()->for($user)->for($moduleA)->editor()->create();
+    Subscription::factory()->for($user)->for($moduleB)->create(['editor' => false]);
+
+    actingAs($user);
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/game-data/'.$gameDatum->id)
         ->assertForbidden();
 });
 
@@ -406,7 +437,7 @@ test('system admin can create a game datum', function (): void {
         ->assertCreated();
 });
 
-test('module subscriber can view a single game datum', function (): void {
+test('module subscriber cannot view a live game datum', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -416,8 +447,7 @@ test('module subscriber can view a single game datum', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id)
-        ->assertSuccessful()
-        ->assertJsonPath('data.id', $gameDatum->id);
+        ->assertForbidden();
 });
 
 test('system admin can view a single game datum', function (): void {
