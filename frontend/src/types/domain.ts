@@ -139,7 +139,7 @@ export interface PresentationSystem {
 export type ContentMode = 'draft' | 'release'
 
 export interface BookmarkEntry {
-  type: 'rule' | 'table' | 'unit'
+  type: 'rule' | 'table'
   id: string
   mode?: ContentMode
   label?: string

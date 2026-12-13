@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useToolModalStore } from '@/stores/toolModal'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 
@@ -13,22 +12,6 @@ import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 describe('modal state persistence', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-  })
-
-  it('tool modal keeps its active tool across close and reopen', () => {
-    const store = useToolModalStore()
-
-    store.open('vehicle')
-    expect(store.isOpen).toBe(true)
-    expect(store.activeToolId).toBe('vehicle')
-
-    store.close()
-    expect(store.isOpen).toBe(false)
-    expect(store.activeToolId).toBe('vehicle')
-
-    store.open('vehicle')
-    expect(store.isOpen).toBe(true)
-    expect(store.activeToolId).toBe('vehicle')
   })
 
   it('table browser keeps its selected table across close and reopen', () => {

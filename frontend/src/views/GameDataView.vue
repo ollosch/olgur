@@ -26,7 +26,9 @@ const gameDatumId = computed(() => route.params['gameDatumId'] as string)
 const gameDatum = computed(
   () =>
     contentStore.allGameData.find(
-      (d) => d.id === gameDatumId.value && isTableVisible(d, FEATURES.aslTables),
+      (d) =>
+        d.id === gameDatumId.value &&
+        (d.type === 'sop' || (d.type === 'table' && isTableVisible(d, FEATURES.aslTables))),
     ) ?? null,
 )
 

@@ -8,7 +8,7 @@ const mockGet = vi.fn()
 const mockPost = vi.fn()
 const mockDel = vi.fn()
 const mockLoading = ref(false)
-const featureState = vi.hoisted(() => ({ aslTables: true, afvVsAfv: true }))
+const featureState = vi.hoisted(() => ({ aslTables: true }))
 
 vi.mock('@/lib/features', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/features')>()
@@ -109,11 +109,15 @@ function makeIndexEntry(id: string): IndexEntry {
   }
 }
 
-function makeGameDatum(id: string, content: Record<string, unknown> = {}): GameDatum {
+function makeGameDatum(
+  id: string,
+  content: Record<string, unknown> = {},
+  type: GameDatum['type'] = 'table',
+): GameDatum {
   return {
     id,
     module_id: 'mod1',
-    type: 'table',
+    type,
     slug: id,
     name: `Table ${id}`,
     content,
@@ -134,7 +138,6 @@ describe('useProofreadStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     featureState.aslTables = true
-    featureState.afvVsAfv = true
     mockGet.mockReset()
     mockPost.mockReset()
     mockDel.mockReset()
@@ -220,6 +223,23 @@ describe('useProofreadStore', () => {
 
       expect(proofreadStore.needsProofreading.map((e) => `${e.type}:${e.id}`)).toEqual([
         'game_datum:matrix1',
+      ])
+    })
+
+    it('does not expose retired vehicle or ordnance game data', () => {
+      seedSystem()
+      const proofreadStore = useProofreadStore()
+      const contentStore = useContentStore()
+      contentStore.gameDataByModule['mod1'] = [
+        makeGameDatum('sop1', {}, 'sop'),
+        makeGameDatum('table1', { kind: 'matrix' }, 'table'),
+        makeGameDatum('vehicle1', {}, 'vehicle'),
+        makeGameDatum('ordnance1', {}, 'ordnance'),
+      ]
+
+      expect(proofreadStore.needsProofreading.map((e) => `${e.type}:${e.id}`)).toEqual([
+        'game_datum:sop1',
+        'game_datum:table1',
       ])
     })
 

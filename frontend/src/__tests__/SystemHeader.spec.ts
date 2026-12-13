@@ -92,13 +92,7 @@ vi.mock('@/components/systems/PinSystemControl.vue', () => ({
   }),
 }))
 
-vi.mock('@/lib/gameDataTools', () => ({
-  gameDataTools: vi.fn(() => []),
-}))
-
 import SystemHeader from '@/components/systems/SystemHeader.vue'
-import { gameDataTools } from '@/lib/gameDataTools'
-import type { GameDataTool } from '@/lib/gameDataTools'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
@@ -183,10 +177,6 @@ function makeTable(id: string, moduleId: string, name: string): GameDatum {
   }
 }
 
-function makeTool(id: string, label: string): GameDataTool {
-  return { id, label, component: defineComponent({ name: `Tool-${id}` }) }
-}
-
 function buildRouter() {
   return createRouter({
     history: createMemoryHistory(),
@@ -217,7 +207,6 @@ describe('SystemHeader — draft/release switch', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     mockGet.mockReset()
-    vi.mocked(gameDataTools).mockReturnValue([])
     useOnline().online.value = true
   })
 
@@ -358,29 +347,6 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mountHeader()
 
       expect(wrapper.findAll('[data-test="inline-bookmark"]')).toHaveLength(6)
-    })
-  })
-
-  describe('inline tools', () => {
-    beforeEach(() => {
-      setActivePinia(createPinia())
-      mockGet.mockReset()
-      useOnline().online.value = true
-    })
-
-    it('renders a button per tool', () => {
-      seedSystem({ 'content.view_released': true })
-      vi.mocked(gameDataTools).mockReturnValue([
-        makeTool('t1', 'Tool One'),
-        makeTool('t2', 'Tool Two'),
-        makeTool('t3', 'Tool Three'),
-        makeTool('t4', 'Tool Four'),
-        makeTool('t5', 'Tool Five'),
-        makeTool('t6', 'Tool Six'),
-      ])
-      const wrapper = mountHeader()
-
-      expect(wrapper.findAll('[data-test="inline-tool"]')).toHaveLength(6)
     })
   })
 

@@ -340,4 +340,28 @@ describe('GlobalSearchOverlay — tables group', () => {
     expect(gameDataModalStore.tableBrowserOpen).toBe(true)
     expect(shortcutStore.overlayOpen).toBe(false)
   })
+
+  it('does not search retired vehicle or ordnance game data', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    seedContent()
+    const contentStore = useContentStore()
+    contentStore.gameDataByModule['mod1'] = [
+      makeDatum('v1', 'vehicle', 'Panther', 'mod1'),
+      makeDatum('o1', 'ordnance', '88mm Gun', 'mod1'),
+    ]
+
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, buildRouter()],
+        stubs: { ...dialogStubs(), IndexEntryResult: true },
+      },
+    })
+
+    await wrapper.find('input').setValue('panther')
+
+    expect(wrapper.text()).not.toContain('Panther')
+    expect(wrapper.text()).not.toContain('Units')
+    expect(wrapper.text()).toContain('No results')
+  })
 })

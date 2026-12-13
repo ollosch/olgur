@@ -11,6 +11,9 @@
   "env": {
     "browser": true
   },
+  "ignorePatterns": [
+    "archive/**"
+  ],
   "categories": {
     "correctness": "error"
   },

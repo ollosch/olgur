@@ -9,7 +9,7 @@ const mockDel = vi.fn()
 const mockPatch = vi.fn()
 const mockPut = vi.fn()
 const mockLoading = ref(false)
-const featureState = vi.hoisted(() => ({ aslTables: true, afvVsAfv: true }))
+const featureState = vi.hoisted(() => ({ aslTables: true }))
 
 vi.mock('@/lib/features', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/features')>()
@@ -140,7 +140,6 @@ describe('useBookmarkStore', () => {
     mockPatch.mockReset()
     mockPut.mockReset()
     featureState.aslTables = true
-    featureState.afvVsAfv = true
   })
 
   function setup(bookmarks: BookmarkEntry[] = []) {
@@ -158,13 +157,10 @@ describe('useBookmarkStore', () => {
     const contentStore = useContentStore()
     contentStore.rulesByModule['mod1'] = [makeRule('id-1', 'mod1'), makeRule('r1', 'mod1')]
     contentStore.indexEntriesByModule['mod1'] = []
-    contentStore.gameDataByModule['mod1'] = [
-      makeTable('id-1', 'mod1', 'Firepower Table'),
-      makeTable('u1', 'mod1', 'Panther', 'vehicle'),
-    ]
+    contentStore.gameDataByModule['mod1'] = [makeTable('id-1', 'mod1', 'Firepower Table')]
   }
 
-  const types: Array<BookmarkEntry['type']> = ['rule', 'table', 'unit']
+  const types: Array<BookmarkEntry['type']> = ['rule', 'table']
 
   it.each(types)('round-trips a %s bookmark through the membership config', async (type) => {
     const { membershipStore, bookmarkStore } = setup()
@@ -212,15 +208,15 @@ describe('useBookmarkStore', () => {
     expect(bookmarkStore.bookmarks).toEqual([{ type: 'rule', id: 'r1', mode: 'release' }])
   })
 
-  it('reports isBookmarked per mode for table and unit entries', () => {
+  it('reports isBookmarked per mode for table entries', () => {
     const { bookmarkStore } = setup([
       { type: 'table', id: 't1', mode: 'release' },
-      { type: 'unit', id: 'u1', mode: 'draft' },
+      { type: 'table', id: 't2', mode: 'draft' },
     ])
 
     expect(bookmarkStore.isBookmarked('table', 't1', 'release')).toBe(true)
-    expect(bookmarkStore.isBookmarked('unit', 'u1', 'draft')).toBe(true)
-    expect(bookmarkStore.isBookmarked('unit', 'u1', 'release')).toBe(false)
+    expect(bookmarkStore.isBookmarked('table', 't2', 'draft')).toBe(true)
+    expect(bookmarkStore.isBookmarked('table', 't2', 'release')).toBe(false)
     expect(bookmarkStore.isBookmarked('rule', 'r1', 'release')).toBe(false)
   })
 
@@ -235,17 +231,6 @@ describe('useBookmarkStore', () => {
     expect(resolved[0]?.label).toBe('Firepower Table')
     expect(resolved[0]?.available).toBe(true)
     expect(resolved[0]?.entry).toEqual({ type: 'table', id: 't1' })
-  })
-
-  it('resolves unit bookmarks from game data instead of the raw id', () => {
-    const { bookmarkStore } = setup([{ type: 'unit', id: 'u1' }])
-    seedResolvedContent()
-
-    const resolved = bookmarkStore.resolvedBookmarks
-    expect(resolved).toHaveLength(1)
-    expect(resolved[0]?.label).toBe('Panther')
-    expect(resolved[0]?.sublabel).toBeNull()
-    expect(resolved[0]?.available).toBe(true)
   })
 
   it('marks a released target available and a missing target unavailable', () => {

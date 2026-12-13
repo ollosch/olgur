@@ -62,7 +62,7 @@ Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 
 - No child route: top-level TOC. Grouped by module, except for `global_rule_numbers` systems (e.g. ASL) where it renders one flat list. Release-status badges appear on flat (`global_rule_numbers`) TOC rows and left-panel module headers; per-module TOC rows have no badge.
 - `/rule/:ruleId`: `RuleDetailView`.
-- `/game-data/:gameDatumId`: `GameDataView` for tables and SOP content.
+- `/game-data/:gameDatumId`: `GameDataView` for tables and SOP content. Direct links to retired vehicle/ordnance records report not found.
 
 ### Top Toolbar
 
@@ -72,17 +72,17 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 - Table Browser — opens `TableBrowserModal`.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
 - Sequence of Play — opens `SopModal`.
-- Inline tools (icon + `tool.id`) with a More-tools overflow, derived from `gameDataTools()`.
 - Inline pinned-table bookmarks with a More-bookmarks overflow.
 - System ▾ — active module (when >1 non-core), "Make available offline" toggle (`PinSystemControl`), exit system, manage members, broken links, proofread, profile, settings, logout.
 - Right side: Draft/Release tabs, only when `canSwitchView && !offline`. Switching sources keeps the open rule by re-resolving its number when snapshot and live ids differ.
 
 ### Full-Screen Modals
 
-The former right game-data drawer and bottom panel are replaced by full-screen modals (open/close state in the `gameDataModal` / `toolModal` stores):
+The former right game-data drawer and bottom panel are replaced by full-screen modals (open/close state in the `gameDataModal` store):
 
 - `SopModal.vue` (Sequence of Play) and `TableBrowserModal.vue` (tables) — backed by `gameDataModalStore`. The SOP modal prefers selected-Module content, falls back to Core, shows an empty state when neither exists, and distinguishes load failures from absence while preserving cached content with a warning. The table browser lists all visible tables in the active set; each row can pin/unpin a `table` bookmark, and the toolbar "Table bookmarks ▾" lists pinned tables. Selecting a table (including from a top-bar bookmark) hides the search/list panel so the table uses the full width; a Back control and inline pin toggle live in the table header. While `VITE_FEATURE_ASL_TABLES` is off, ASL-kind tables are omitted from the list, stale selections render no table, pinned ASL bookmarks stay hidden, and ASL deep links report not found; the stored bookmarks are retained.
-- `ToolModal.vue` — hosts unit data (`UnitDataTab`), Ordnance vs Armor (`OrdnanceVersusArmorTool`), and bespoke system tools in a full-screen dialog. Active tool + its internal store-backed state survive open → close → open. The Unit Data detail pane has a Details/Counter toggle: Details is the canonical layout, Counter is an alternate ASL-style counter preview. For the `bcs` system the bespoke tool is the Formation Manager: it hides the modal top bar, splits the board into scrollable Allied and German panels, and swaps the opposite panel to the formation detail on selection.
+
+The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Formation Manager) is retired and archived under `frontend/archive/standalone-tools/`.
 
 ## Search, Popups, And Content Rendering
 
@@ -133,14 +133,12 @@ Searches the active scope only — Core-only when no Module is selected, otherwi
 - rules
 - visible index entries
 - `table` and `sop` game data
-- `vehicle` and `ordnance` game data as unit results
 
 Selection behavior:
 
 - Rule result -> navigate to `system-rule`
 - SOP result -> navigate to `system-game-datum`
 - Table result -> `gameDataModalStore.selectTable(id)` (opens the Table Browser); ASL-kind table results are hidden while `VITE_FEATURE_ASL_TABLES` is off
-- Vehicle or ordnance result -> set `unitSelectionStore` pending unit and open the tool modal. While `VITE_FEATURE_AFV_VS_AFV` is off, ordnance opens Unit Data (`vehicle`) instead of the hidden Ordnance vs Armor tool; Unit Data still lists ordnance.
 
 ## Forms And Validation
 
@@ -166,7 +164,7 @@ Selection behavior:
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
-- Game data surfaces and modals: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/TableBrowserModal.vue`, `frontend/src/components/ToolModal.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/toolModal.ts`
-- Tools: `frontend/src/lib/gameDataTools.ts`
+- Game data surfaces and modals: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/TableBrowserModal.vue`, `frontend/src/stores/gameDataModal.ts`
+- Archived retired Tools: `frontend/archive/standalone-tools/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`

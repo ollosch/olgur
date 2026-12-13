@@ -11,7 +11,7 @@ The documentation is split across this index and four focused maps in `docs/refe
 - Vue 3.5.42 SPA with TypeScript 5.9.3 and Vite 8.2.2.
 - Cookie/session auth against the Laravel API. No bearer tokens.
 - Main logged-in experience is a persistent reading workspace for one system at a time.
-- Primary shell: left navigation panel, center content, and a top toolbar that opens full-screen modals (Sequence of Play, Table Browser, tools). The former right game-data drawer and bottom unit-data panel are gone.
+- Primary shell: left navigation panel, center content, and a top toolbar that opens full-screen modals (Sequence of Play, Table Browser). The former right game-data drawer, bottom unit-data panel, and standalone Tools are gone.
 - Pinia 4.0.3 setup stores hold almost all domain and UI state.
 
 ## Stack
@@ -34,7 +34,6 @@ Important environment variables:
 | `VITE_COOKIE_URL` | CSRF cookie endpoint used before auth mutations |
 | `VITE_APP_DEBUG` | Enables extra `console.error` output in the global error handler |
 | `VITE_FEATURE_ASL_TABLES` | `'true'` / `'false'` override for the unfinished ASL table kinds (`ift`, `cct`, `leader_creation`, `to_hit`, `to_kill`, `destruction`); defaults on in dev/test, off in production builds |
-| `VITE_FEATURE_AFV_VS_AFV` | `'true'` / `'false'` override for the Ordnance vs Armor tool; defaults on in dev/test, off in production builds |
 
 ## Document Map
 
@@ -50,12 +49,11 @@ Important environment variables:
 
 - `authStore.user` is not persisted anywhere; reloads always re-bootstrap from `/me`.
 - The active set (`activeModules`) scopes Rules, game data, search, and the Index to Core plus the selected Module. Index paths stay separate, and acronym popups show all matching active entries. Singular game-data surfaces use `singularModule`; the SOP falls back to Core and preserves loaded content with a warning on failure.
-- Vehicles and ordnance are searchable game data, but they do not render in `GameDataView`; they open in the full-screen `ToolModal` (Unit Data / Ordnance vs Armor). Unit Data has a Details/Counter toggle; Counter is an alternate ASL-style counter preview and Details remains the canonical layout.
 - Selecting a table in the Table Browser hides the list/search panel and gives the table the full width. Top-bar table bookmarks open the same full-width view; the table header carries a Back-to-list control and a pin toggle.
-- Tools are derived from `game_data` type (see `frontend/src/lib/gameDataTools.ts`); there is no module tool registry. Bespoke system tools live in `SYSTEM_TOOL_COMPONENTS`; BCS ships the local-first Formation Manager there.
-- Two frontend-only features are behind Vite build-time flags in `frontend/src/lib/features.ts` with production-safe defaults: ASL table kinds (`VITE_FEATURE_ASL_TABLES`) and the Ordnance vs Armor tool (`VITE_FEATURE_AFV_VS_AFV`). When AFV vs AFV is off, ordnance results/bookmarks open Unit Data, which still lists ordnance. The backend has no tool knowledge.
+- Standalone Tools are retired. Their former components, stores, and helpers are archived under `frontend/archive/standalone-tools/` as dead reference code and are excluded from builds, type checks, lint, and test discovery. Vehicle and ordnance rows still arrive as game data and remain part of cached content, but they are not searchable, launchable, or proofreadable.
+- One frontend-only feature is behind a Vite build-time flag in `frontend/src/lib/features.ts` with production-safe defaults: ASL table kinds (`VITE_FEATURE_ASL_TABLES`). The backend has no tool knowledge.
 - All rendered text is strict Markdown (`markdown-it` with `html: false`) and sanitized with DOMPurify in `renderContent.ts`; raw HTML tags are escaped and displayed as literal text. Titles/labels use inline mode; rule content and index definitions use block mode.
-- Bookmarks and history show one ordered list. Each entry records the source (`mode`) it was created from; Draft entries are badged so draft and released items are never confused. The toolbar only exposes bookmarks for the source currently displayed. Bookmarks are creatable from live drafts as well as released content. The content store exposes `usesLiveContent`, `contentModeFor`, `effectiveViewMode`, `hasReleasedContent`, and availability helpers for this.
+- Bookmarks and history show one ordered list. Each entry records the source (`mode`) it was created from; Draft entries are badged so draft and released items are never confused. The toolbar only exposes table bookmarks for the source currently displayed. Bookmarks are creatable from live drafts as well as released content. The content store exposes `usesLiveContent`, `contentModeFor`, `effectiveViewMode`, `hasReleasedContent`, and availability helpers for this.
 - Both live draft and released content are cached for the lifetime of the system session. Toggling Draft/Release restores the target source instead of re-fetching it; released cache entries are invalidated automatically when the module's manifest version/revision changes. An explicit reconnect or system exit clears both caches. When released snapshots lack live rule ids, switching modes re-resolves the open rule by its stable rule number and updates the route.
 - Offline routing is a whitelist: only `home` and pinned-system routes are reachable. Guest/auth/account screens are not reachable offline.
 - The Release dialog reviews pending draft changes, requires a note per semantic group, and publishes with the reviewed `draft_revision`. Back-editing the latest released snapshot works in both Draft and Release modes via the wrench action.
@@ -72,7 +70,6 @@ Important environment variables:
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`
 - Offline cache and connectivity: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`, `frontend/src/composables/useOnline.ts`, `frontend/src/stores/proofread.ts`, `frontend/vite.config.ts`
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
-- Game data surfaces and modals: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/TableBrowserModal.vue`, `frontend/src/components/ToolModal.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/toolModal.ts`
-- BCS Formation Manager: `frontend/src/components/tools/FormationManagerTool.vue`, `frontend/src/stores/formationManager.ts`, `frontend/src/lib/formations.ts`, `frontend/src/types/formation.ts`
-- Tools: `frontend/src/lib/gameDataTools.ts`
+- Game data surfaces and modals: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/TableBrowserModal.vue`, `frontend/src/stores/gameDataModal.ts`
+- Archived retired Tools: `frontend/archive/standalone-tools/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`

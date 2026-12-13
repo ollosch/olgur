@@ -119,7 +119,12 @@ export const useProofreadStore = defineStore('proofread', () => {
     }
 
     for (const datum of contentStore.allGameData) {
-      if (!isTableVisible(datum, FEATURES.aslTables)) continue
+      if (
+        datum.type !== 'sop' &&
+        !(datum.type === 'table' && isTableVisible(datum, FEATURES.aslTables))
+      ) {
+        continue
+      }
       const count = countFor(datum.id)
       if (count >= t) continue
       entries.push({

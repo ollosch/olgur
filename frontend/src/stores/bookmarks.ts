@@ -41,7 +41,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     (): BookmarkEntry[] => membershipStore.membership?.config?.bookmarks ?? [],
   )
 
-  /** O(1) lookup by game-datum id — used to resolve table/unit bookmark labels. */
+  /** O(1) lookup by game-datum id — used to resolve table bookmark labels. */
   const gameDataById = computed((): Map<string, GameDatum> => {
     const m = new Map<string, GameDatum>()
     for (const d of contentStore.allGameData) m.set(d.id, d)

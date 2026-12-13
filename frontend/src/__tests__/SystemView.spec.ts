@@ -296,7 +296,6 @@ async function mountSystemView(
         ...dialogStubs(),
         SystemHeader: true,
         LeftPanelContent: true,
-        ToolModal: true,
         SopModal: true,
         TableBrowserModal: true,
         VersionStatusBadge: true,

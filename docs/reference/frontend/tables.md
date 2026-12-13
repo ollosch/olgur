@@ -75,10 +75,9 @@ docker exec olgur-workspace-1 php artisan tinker --execute 'echo \App\Models\Rul
 | File | Purpose |
 |---|---|
 | `composables/useTableHighlight.ts` | row/column highlight (`cellState`, `cellClasses`, `rowHeaderClasses`, `colHeaderClasses`; cell full `bg-primary/30`, row/col attenuated `bg-primary/10`, header `bg-primary/15`). Hover + tap-to-toggle via `onCellEnter/Leave/Click`. |
-| `composables/useToolbarOverflow.ts` | responsive toolbar overflow. Exports pure `computeOverflow(toolIds, bookmarkIds, toolWidths, bookmarkWidths, available)` + the `useToolbarOverflow` composable. |
+| `composables/useToolbarOverflow.ts` | responsive toolbar overflow for pinned table bookmarks. Exports pure `computeOverflow(bookmarkIds, bookmarkWidths, available)` + the `useToolbarOverflow` composable. |
 | `game-data/AnnotationMarker.vue` | footnote marker `<sup :data-annotation="text">` → reuses the existing rule/acronym popup. |
-| `lib/toKill.ts` | pure, no-Vue lookups for the AFV-vs-AFV calculator: `basicTk`, `caseDModifier`, `armorFactorAerial`, `unarmoredTk` (+ types `GunEntry`, `CaseD`, `AfValue`, `UnarmoredBand`). |
-| `lib/gameDataTools.ts` | maps `game_data` type → tool component/label (`vehicle`/`ordnance` for ASL). |
+| `lib/toKill.ts` | pure, no-Vue lookups for the AFV-vs-AFV calculator: `basicTk`, `caseDModifier`, `armorFactorAerial`, `unarmoredTk` (+ types `GunEntry`, `CaseD`, `AfValue`, `UnarmoredBand`). Retained because the To Kill table imports its types; no active UI calls the calculator. |
 
 **Popup mechanism (reused, do NOT add a new tooltip lib):** `stores/interaction.ts` (`PopupContent` union incl. `{ type:'annotation'; text }`), `composables/useRuleDelegation.ts` (document-level delegation on `[data-rule-number]`, `[data-rule-range]`, `[data-acronym-term]`, `[data-annotation]`), `components/RulePopupOverlay.vue` (renders by `content.type`).
 
@@ -86,7 +85,7 @@ docker exec olgur-workspace-1 php artisan tinker --execute 'echo \App\Models\Rul
 
 `SystemHeader.vue` layout (left→right):
 1. Mobile sheet toggle + system name (links to root TOC).
-2. **Button bar**: icon-only Tables / Search / SOP / System; tools (icon + short slug `tool.id`) and table bookmarks (icon + short slug) with two responsive overflow dropdowns.
+2. **Button bar**: icon-only Tables / Search / SOP / System; pinned table bookmarks (icon + short slug) with one responsive overflow dropdown.
 3. Right: Draft/Release tabs.
 
 The **active-module selector lives in the System ▾ menu** (top of the dropdown, shown only when >1 non-core module).

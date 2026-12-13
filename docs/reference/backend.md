@@ -79,7 +79,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 - Model: `backend/app/Models/GameDatum.php`
 - Structured non-rule content attached to a module.
-- Enum types: `sop`, `table`, `ordnance`, `vehicle`. The type drives which frontend component renders the data (`sop` → SOP viewer, `table` → table renderer, `vehicle` → unit browser, `ordnance` → ordnance tool); the backend stores data only and knows nothing about tools.
+- Enum types: `sop`, `table`, `ordnance`, `vehicle`. The backend stores data only and knows nothing about tools. The active frontend renders `sop` and `table`; `ordnance` and `vehicle` records are retained but their standalone Tools are retired (archived under `frontend/archive/standalone-tools/`).
 - Fields: `type`, `slug`, `name`, `content`.
 - `slug` is unique per `module_id + type`.
 - A module has at most one `sop` row (enforced in `StoreGameDatumRequest` / `UpdateGameDatumRequest`).
@@ -111,7 +111,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 ### Tools
 
-The backend no longer knows about tools. There is no module tool registry, no tool-declaration validation, and no `tools` field on modules. Tools are pure frontend components, selected by the `type` of `game_data` present in a module: `sop` → SOP viewer, `table` → table renderer, `vehicle` → unit browser, `ordnance` → ordnance tool. The backend stores data only. A bespoke tool with no data type is wired frontend-side via a single `systemSlug → component` entry, not a registry.
+The backend knows nothing about tools. There is no module tool registry, no tool-declaration validation, and no `tools` field on modules. Standalone Tools (`vehicle` Unit Data, `ordnance` Ordnance vs Armor, and the BCS Formation Manager) are retired on the frontend and archived under `frontend/archive/standalone-tools/`; their backend `game_data` records and cached data are untouched. The active frontend keeps the SOP viewer and table renderer only.
 
 ## System Config
 

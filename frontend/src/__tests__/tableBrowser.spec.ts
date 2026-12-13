@@ -8,7 +8,7 @@ import { dialogStubs } from './helpers/dialogStubs'
 const mockGet = vi.fn()
 const mockPatch = vi.fn()
 const mockLoading = ref(false)
-const featureState = vi.hoisted(() => ({ aslTables: true, afvVsAfv: true }))
+const featureState = vi.hoisted(() => ({ aslTables: true }))
 
 vi.mock('@/lib/features', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/features')>()
@@ -159,7 +159,6 @@ describe('TableBrowserModal — listing and bookmarks', () => {
     mockGet.mockReset()
     mockPatch.mockReset()
     featureState.aslTables = true
-    featureState.afvVsAfv = true
     useOnline().online.value = true
   })
 

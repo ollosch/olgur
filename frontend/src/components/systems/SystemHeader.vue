@@ -28,7 +28,6 @@ import {
   Table2,
   ListOrdered,
   TriangleAlert,
-  Wrench,
   Bookmark,
   MoreHorizontal,
   Settings,
@@ -40,7 +39,6 @@ import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import PinSystemControl from '@/components/systems/PinSystemControl.vue'
 import { useBrokenLinks } from '@/composables/useBrokenLinks'
 import { useToolbarOverflow } from '@/composables/useToolbarOverflow'
-import { gameDataTools } from '@/lib/gameDataTools'
 import type { Rule, Module } from '@/types/domain'
 import { ref, computed } from 'vue'
 
@@ -57,7 +55,6 @@ const emit = defineEmits<{
   togglePin: []
   openTableBrowser: []
   openSop: []
-  openTool: [toolId: string]
 }>()
 
 const router = useRouter()
@@ -112,29 +109,14 @@ const systemName = computed(() => {
   return system.name.length <= 25 ? system.name : system.slug.toLocaleUpperCase()
 })
 
-const tools = computed(() =>
-  gameDataTools(contentStore.allGameData, systemStore.currentSystem?.slug),
-)
-
 const tableBookmarks = computed(() =>
   bookmarkStore.availableBookmarks.filter((b) => b.entry.type === 'table'),
 )
 
 const bookmarkItems = computed(() => tableBookmarks.value.map((b) => ({ id: b.entry.id })))
 
-const {
-  containerRef,
-  registerTool,
-  registerBookmark,
-  visibleToolIds,
-  hiddenToolIds,
-  visibleBookmarkIds,
-  hiddenBookmarkIds,
-} = useToolbarOverflow(tools, bookmarkItems)
-
-const overflowToolList = computed(() =>
-  tools.value.filter((t) => hiddenToolIds.value.includes(t.id)),
-)
+const { containerRef, registerBookmark, visibleBookmarkIds, hiddenBookmarkIds } =
+  useToolbarOverflow(bookmarkItems)
 
 const overflowBookmarkList = computed(() =>
   tableBookmarks.value.filter((b) => hiddenBookmarkIds.value.includes(b.entry.id)),
@@ -260,46 +242,8 @@ async function logout(): Promise<void> {
         <ListOrdered class="w-4 h-4" />
       </Button>
 
-      <!-- Overflowable region: inline tools + table bookmarks -->
+      <!-- Overflowable region: pinned table bookmarks -->
       <div ref="containerRef" class="flex items-center gap-1 min-w-0 overflow-hidden">
-        <template v-for="tool in tools" :key="tool.id">
-          <Button
-            :ref="registerTool(tool.id)"
-            v-show="visibleToolIds.includes(tool.id)"
-            variant="ghost"
-            class="h-8 px-2 text-xs gap-1 shrink-0 text-muted-foreground"
-            :title="tool.label"
-            data-test="inline-tool"
-            @click="emit('openTool', tool.id)"
-          >
-            <Wrench class="w-3.5 h-3.5" />
-            {{ tool.shortLabel ?? tool.id }}
-          </Button>
-        </template>
-
-        <DropdownMenu v-if="overflowToolList.length > 0">
-          <DropdownMenuTrigger as-child>
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-8 h-8 shrink-0"
-              title="More tools"
-              data-test="tool-more"
-            >
-              <MoreHorizontal class="w-4 h-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent class="w-56">
-            <DropdownMenuItem
-              v-for="tool in overflowToolList"
-              :key="tool.id"
-              @click="emit('openTool', tool.id)"
-            >
-              {{ tool.label }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
         <template v-for="bookmark in tableBookmarks" :key="bookmark.entry.id">
           <Button
             :ref="registerBookmark(bookmark.entry.id)"

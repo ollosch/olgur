@@ -115,34 +115,21 @@ File: `frontend/src/stores/proofread.ts`
 - `statusMap` — per-entity `{ count, me }` proofread counts; `threshold` — the system's proofread threshold.
 - `canProofread` — true when online and at least one module grants `content.proofread`.
 - `fetchStatus(systemId)`, `record(entityType, entityId)`, `remove(entityType, entityId)`; `remove()` re-fetches status from the server after a successful delete (server-authoritative).
-- `countFor()`, `isDone()`, `hasMarked()`, `needsProofreading` — derive the per-entity proofread state and the "needs proofreading" list.
+- `needsProofreading` derives the "needs proofreading" list from Rules, Index entries, SOP game data, and visible table game data. Retired unit game data is not listed. `countFor()`, `isDone()`, `hasMarked()` derive the per-entity proofread state.
 - UI: `frontend/src/components/systems/ProofreadToggle.vue` (per-entity mark/remove button) and `frontend/src/components/systems/ProofreadDialog.vue` (needs-proofreading list opened from the System ▾ menu).
-
-## `formationManagerStore`
-
-File: `frontend/src/stores/formationManager.ts`
-
-Local-first state for the BCS Formation Manager. Scenarios are persisted in IndexedDB (`scenarios` + the `scenarioMeta` last-opened key), so the tool works fully offline and supports JSON export/import. It holds the saved scenario library, the open scenario, and the selected formation shown in the detail panel.
-
-- `createNewScenario(name, activeIds)` snapshots the bundled Arracourt formation charts; selected formations start `in_game`, all others start `reserve`.
-- Mutations cover unit steps (0 minimum, no maximum), Prepared Defense, complete MSR, a Done toggle (with a toolbar Clear Done action), multiple support units picked from free Independent units first, then the formation's own units (with their step controls; a unit already supporting another formation cannot be reassigned), artillery points (0–5), fatigue (Fresh/0–4), and formation status transitions between `reserve`, `in_game`, and `dead_pool`.
-- A unit with 0 steps is dead; when every unit in a formation reaches 0 steps, the formation moves to the Dead Pool automatically. Rebuilding a destroyed formation restores its units to starting steps.
-- Every mutation debounces an IndexedDB write; `flushSave()` forces it immediately. Dead Pool rebuilds keep current unit steps and state unless the formation was destroyed (all units at 0), in which case rebuilding restores starting steps.
-- `exportScenario(id)` and `importScenario(contents)` move scenarios as `.formation.json` files; an import whose id already exists receives a new id.
 
 ## Smaller Supporting Stores
 
-- `bookmarks.ts`: persists polymorphic bookmarks (`rule` | `table` | `unit`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number/name and marks Draft entries; `availableBookmarks` feeds the toolbar with the current source only. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are type- and mode-aware.
+- `bookmarks.ts`: persists Rule bookmarks and pinned table bookmarks (`rule` | `table`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number/name and marks Draft entries; `availableBookmarks` feeds the toolbar with table bookmarks from the current source only. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are type- and mode-aware.
 - `history.ts`: in-memory per-system recent rule history in one newest-first list, with per-mode caps of 20 and a Draft marker; cleared on system exit.
 - `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, and sidebar pin state.
 - `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus; `shortcut.ts` also owns the Super-Search overlay flag.
 - `gameDataModal.ts`: full-screen game-data modal state — `sopOpen`, `tableBrowserOpen`, `selectedTableId`; `openSop`/`closeSop`, `openTableBrowser`/`closeTableBrowser`, `selectTable(id)`.
-- `toolModal.ts`: full-screen tool modal state — `isOpen`, `activeToolId`; `open(toolId)`/`close()`.
 - `gameDataPanel.ts`: per-record game-data UI state (active SOP/table id, SOP expand/collapse + search) so it survives a modal close/reopen.
-- `unitBrowser.ts`: Unit Data browser search/filter/selection state, so it survives the tool modal closing.
-- `unitSelection.ts`: temporary handoff when global search opens a vehicle or ordnance entry in the tool modal (`UnitDataTab` consumes the pending unit on mount).
 - `interaction.ts`: shared popup state (rule/range/acronym) and navigation handlers; see "Rule Popup System" in `ui-shell.md`.
 - `memberManagement.ts`: member management dialog state.
+
+Retired standalone Tool stores (`toolModal`, `unitBrowser`, `unitSelection`, `formationManager`) are archived in `frontend/archive/standalone-tools/src/stores/`.
 
 ## Key Files
 
@@ -153,5 +140,5 @@ Local-first state for the BCS Formation Manager. Scenarios are persisted in Inde
 - Offline cache: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`
 - Proofread: `frontend/src/stores/proofread.ts`
 - Bookmarks/history: `frontend/src/stores/bookmarks.ts`, `frontend/src/stores/history.ts`
-- Modal/UI state: `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/toolModal.ts`, `frontend/src/stores/gameDataPanel.ts`, `frontend/src/stores/unitBrowser.ts`
+- Modal/UI state: `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/gameDataPanel.ts`
 - Popups and interaction: `frontend/src/stores/interaction.ts`

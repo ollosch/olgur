@@ -7,7 +7,6 @@ import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useProofreadStore } from '@/stores/proofread'
 import { useSystemStore } from '@/stores/system'
-import { useToolModalStore } from '@/stores/toolModal'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useResizablePanel } from '@/composables/useResizablePanel'
@@ -19,7 +18,6 @@ import type { Rule, Module } from '@/types/domain'
 
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
-import ToolModal from '@/components/ToolModal.vue'
 import SopModal from '@/components/game-data/SopModal.vue'
 import TableBrowserModal from '@/components/game-data/TableBrowserModal.vue'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
@@ -32,7 +30,6 @@ const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
 const proofreadStore = useProofreadStore()
-const toolModalStore = useToolModalStore()
 const gameDataModalStore = useGameDataModalStore()
 
 const systemId = computed(() => route.params['systemId'] as string)
@@ -319,8 +316,7 @@ useInteractionStore().registerNavigate(
 // ---------------------------------------------------------------------------
 // Toolbar actions
 //
-// SOP and the Table Browser open as full-screen modals (Task 6); tools open
-// in the full-screen tool modal (Task 5).
+// SOP and the Table Browser open as full-screen modals.
 // ---------------------------------------------------------------------------
 
 function openTableBrowser(): void {
@@ -329,10 +325,6 @@ function openTableBrowser(): void {
 
 function openSop(): void {
   gameDataModalStore.openSop()
-}
-
-function openTool(toolId: string): void {
-  toolModalStore.open(toolId)
 }
 </script>
 
@@ -348,7 +340,6 @@ function openTool(toolId: string): void {
       @toggle-pin="togglePin"
       @open-table-browser="openTableBrowser"
       @open-sop="openSop"
-      @open-tool="openTool"
     />
 
     <div
@@ -487,9 +478,6 @@ function openTool(toolId: string): void {
         <!-- Full-screen game-data modals (SOP + Table Browser) -->
         <SopModal />
         <TableBrowserModal />
-
-        <!-- Full-screen tool modal (opened from Tools ▾) -->
-        <ToolModal />
       </div>
     </div>
   </div>

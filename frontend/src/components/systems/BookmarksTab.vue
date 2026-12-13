@@ -5,9 +5,6 @@ import { useBookmarkStore } from '@/stores/bookmarks'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
-import { useUnitSelectionStore } from '@/stores/unitSelection'
-import { useToolModalStore } from '@/stores/toolModal'
-import { FEATURES, resolveToolType } from '@/lib/features'
 import { X } from '@lucide/vue'
 import type { ResolvedBookmark } from '@/stores/bookmarks'
 
@@ -15,8 +12,6 @@ const bookmarkStore = useBookmarkStore()
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
 const gameDataModalStore = useGameDataModalStore()
-const unitSelectionStore = useUnitSelectionStore()
-const toolModalStore = useToolModalStore()
 const router = useRouter()
 const route = useRoute()
 
@@ -41,14 +36,6 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
 
   if (bookmark.entry.type === 'table') {
     gameDataModalStore.selectTable(bookmark.entry.id)
-    panelStore.mobileOpen = false
-    return
-  }
-
-  const unit = contentStore.gameDataById.get(bookmark.entry.id)
-  if (unit) {
-    unitSelectionStore.selectUnit(unit)
-    toolModalStore.open(resolveToolType(unit.type, FEATURES.afvVsAfv))
     panelStore.mobileOpen = false
   }
 }

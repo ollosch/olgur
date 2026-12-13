@@ -6,7 +6,6 @@ import {
   isAslTableKind,
   isTableVisible,
   parseFeatureFlag,
-  resolveToolType,
 } from '@/lib/features'
 import type { GameDatum } from '@/types/domain'
 
@@ -38,7 +37,6 @@ describe('parseFeatureFlag', () => {
 
   it('exposes boolean feature flags', () => {
     expect(typeof FEATURES.aslTables).toBe('boolean')
-    expect(typeof FEATURES.afvVsAfv).toBe('boolean')
   })
 })
 
@@ -76,21 +74,5 @@ describe('isTableVisible', () => {
   it('keeps generic tables and non-table data regardless of the flag', () => {
     expect(isTableVisible(makeDatum('t1', 'table', 'matrix'), false)).toBe(true)
     expect(isTableVisible(makeDatum('v1', 'vehicle'), false)).toBe(true)
-  })
-})
-
-describe('resolveToolType', () => {
-  it('routes ordnance to Unit Data when AFV vs AFV is off', () => {
-    expect(resolveToolType('ordnance', false)).toBe('vehicle')
-  })
-
-  it('keeps ordnance when AFV vs AFV is on', () => {
-    expect(resolveToolType('ordnance', true)).toBe('ordnance')
-  })
-
-  it('leaves other game-data types unchanged', () => {
-    expect(resolveToolType('vehicle', false)).toBe('vehicle')
-    expect(resolveToolType('table', false)).toBe('table')
-    expect(resolveToolType('sop', false)).toBe('sop')
   })
 })

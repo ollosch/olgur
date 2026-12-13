@@ -4,7 +4,7 @@ import { useSystemStore } from '@/stores/system'
 import type { ContentMode } from '@/types/domain'
 
 export interface HistoryEntry {
-  type: 'rule' // extensible later: | 'table' | 'vehicle'
+  type: 'rule'
   id: string
   systemId: string
   mode: ContentMode

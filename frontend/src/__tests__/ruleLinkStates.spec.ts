@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -20,11 +20,9 @@ import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
-import UnitDetailCard from '@/components/layout/UnitDetailCard.vue'
 import TableBrowserModal from '@/components/game-data/TableBrowserModal.vue'
 import { useInteractionStore } from '@/stores/interaction'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
-import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { dialogStubs } from './helpers/dialogStubs'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
@@ -583,71 +581,6 @@ describe('rendered Rule link availability', () => {
 
     expect(link(wrapper, 'data-rule-number="E.1"').attributes('data-rule-state')).toBe('inactive')
     expect(link(wrapper, 'data-rule-number="9.9"').attributes('data-rule-disabled')).toBe('true')
-  })
-
-  it('uses the unit Module and availability state in unit notes', () => {
-    const unit: GameDatum = {
-      id: 'unit-1',
-      module_id: 'core',
-      type: 'ordnance',
-      slug: 'unit-1',
-      name: 'Unit One',
-      content: { note: 'See {{L:exp:E.1}}' },
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-
-    const wrapper = mount(UnitDetailCard, { props: { unit } })
-
-    expect(link(wrapper, 'data-rule-number="E.1"').attributes('data-rule-state')).toBe('inactive')
-  })
-
-  it('opens and hovers a bare unit note link through real DOM delegation', () => {
-    vi.useFakeTimers()
-    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
-    const contentStore = useContentStore()
-    const interactionStore = useInteractionStore()
-    const onSelect = vi.fn()
-    const unit: GameDatum = {
-      id: 'unit-1',
-      module_id: 'core',
-      type: 'ordnance',
-      slug: 'unit-1',
-      name: 'Unit One',
-      content: { note: 'See {{L:1.1}}' },
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-    const Host = defineComponent({
-      setup() {
-        useRuleDelegation(onSelect)
-        return () => h(UnitDetailCard, { unit })
-      },
-    })
-
-    const wrapper = mount(Host, { attachTo: document.body })
-
-    try {
-      const anchor = wrapper.find('a[data-rule-number="1.1"]')
-      expect(anchor.exists()).toBe(true)
-
-      anchor.element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-      vi.advanceTimersByTime(150)
-
-      expect(interactionStore.popupState.visible).toBe(true)
-      expect(interactionStore.popupState.content).toMatchObject({
-        type: 'rule',
-        rule: { id: 'core-1' },
-      })
-
-      anchor.element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      expect(onSelect).toHaveBeenCalledWith(contentStore.rulesById.get('core-1'))
-    } finally {
-      wrapper.unmount()
-      vi.useRealTimers()
-      vi.unstubAllGlobals()
-      document.body.replaceChildren()
-    }
   })
 
   it('keeps an inactive Index rule reference clickable and disables a broken one', () => {

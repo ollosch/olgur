@@ -22,7 +22,6 @@ const DEV_DEFAULT =
 
 export const FEATURES = {
   aslTables: parseFeatureFlag(import.meta.env.VITE_FEATURE_ASL_TABLES, DEV_DEFAULT),
-  afvVsAfv: parseFeatureFlag(import.meta.env.VITE_FEATURE_AFV_VS_AFV, DEV_DEFAULT),
 }
 
 export function isAslTableKind(kind: unknown): kind is AslTableKind {
@@ -38,11 +37,4 @@ export function isTableVisible(
   aslTablesEnabled: boolean = FEATURES.aslTables,
 ): boolean {
   return aslTablesEnabled || !isAslTable(item)
-}
-
-export function resolveToolType(
-  type: GameDatum['type'],
-  afvVsAfvEnabled: boolean = FEATURES.afvVsAfv,
-): GameDatum['type'] {
-  return type === 'ordnance' && !afvVsAfvEnabled ? 'vehicle' : type
 }
