@@ -3,6 +3,7 @@ import { vi, type Mock } from 'vitest'
 import { createMemoryHistory, createRouter, type RouteRecordRaw, type Router } from 'vue-router'
 import { CONTENT_KINDS } from '@/lib/contentKinds'
 import type { ContentKind } from '@/lib/contentKinds'
+import type { CacheSyncOutcome, DraftCacheOutcome } from '@/stores/cacheStore'
 import type {
   ContentMode,
   GameDatum,
@@ -39,6 +40,14 @@ export interface ApiGetCall {
   config?: { signal?: AbortSignal }
 }
 
+export type ApiMethod = 'get' | 'post' | 'put' | 'patch' | 'del'
+
+export interface ApiWriteCall {
+  method: Exclude<ApiMethod, 'get'>
+  url: string
+  body: unknown
+}
+
 export interface RequestCall {
   method?: string
   url?: string
@@ -69,17 +78,61 @@ export interface DeferredDraftReads {
   resolve(index: number): void
 }
 
+export interface DeferredSavedRead {
+  source: ContentMode
+  kind: ContentKind
+  moduleId: string
+  resolve(): void
+}
+
+export interface DeferredSavedReads {
+  pending: DeferredSavedRead[]
+  resolve(index: number): void
+}
+
+export interface DeferredGet {
+  url: string
+  resolve(response?: unknown): void
+  readonly promise: Promise<unknown>
+}
+
+export interface DeferredGets {
+  pending: DeferredGet[]
+  resolve(index: number, response?: unknown): void
+}
+
+export interface SyncCall {
+  systemId: string
+  targets: unknown[]
+  signal?: AbortSignal
+}
+
+export interface DraftSyncCall {
+  systemId: string
+  moduleIds: string[]
+  signal?: AbortSignal
+}
+
 export interface SeedModuleOptions {
   id?: string
   permissions?: Partial<ModulePermissions>
   isCore?: boolean
+  sortOrder?: number
   deviceOnly?: boolean
 }
 
 export interface SeedSystemOptions {
   id?: string
+  permissions?: Partial<System['permissions']>
   modules?: SeedModuleOptions[]
   config?: Partial<SystemConfig> | null
+}
+
+export interface SeedCachedSystemOptions {
+  system?: System
+  modules?: SeedModuleOptions[]
+  /** Seed a cached manifest for every Module. */
+  manifest?: boolean
 }
 
 export interface SeedCopyOptions {
@@ -99,11 +152,13 @@ export interface SeedKindOptions {
 }
 
 export interface SeedManifestOptions {
+  systemId?: string
   moduleId: string
   versionId?: string | null
   versionString?: string | null
   revision?: number
   content?: ManifestContent | null
+
 }
 
 export interface SeedReleasedContentOptions {
@@ -197,6 +252,7 @@ export interface ModuleFixtureOptions {
   id?: string
   systemId?: string
   isCore?: boolean
+  sortOrder?: number
   permissions?: Partial<ModulePermissions>
 }
 
@@ -210,7 +266,7 @@ export function makeModule(options: ModuleFixtureOptions = {}): Module {
     description: null,
     config: null,
     is_core: options.isCore ?? true,
-    sort_order: 0,
+    sort_order: options.sortOrder ?? 0,
     draft_revision: 0,
     permissions: makePermissions(options.permissions),
     created_at: '2024-01-01T00:00:00Z',
@@ -318,9 +374,14 @@ export interface FakeContentSource {
 
   readonly calls: {
     apiGet: ApiGetCall[]
+    apiWrite: ApiWriteCall[]
     request: RequestCall[]
     savedCopy: SavedCopyCall[]
   }
+
+  readonly syncCalls: SyncCall[]
+  readonly draftSyncCalls: DraftSyncCall[]
+  readonly draftCopyCalls: unknown[][]
 
   api(): Record<string, unknown>
   cacheStore(): Record<string, unknown>
@@ -328,6 +389,10 @@ export interface FakeContentSource {
   reset(): void
 
   seedSystem(options?: SeedSystemOptions): Promise<System>
+  /** Register System/Module metadata for the `/systems/:id` read without hydrating the store. */
+  seedServerSystem(options?: SeedSystemOptions): System
+  /** Seed a saved System/Module projection readable through the cache store. */
+  seedCachedSystem(options?: SeedCachedSystemOptions): void
   seedManifest(options: SeedManifestOptions | SeedManifestOptions[]): void
   seedCachedManifest(options: SeedManifestOptions | SeedManifestOptions[]): void
   seedDraftKind(options: SeedKindOptions): void
@@ -335,6 +400,18 @@ export interface FakeContentSource {
   seedDraftContent(options?: SeedDraftContentOptions): void
   seedReleasedContent(options?: SeedReleasedContentOptions): void
   seedSavedCopy(options: SeedCopyOptions): void
+  /** Remove a saved source copy so a read reports the kind as missing. */
+  removeSavedCopy(options: Omit<SeedCopyOptions, 'items'>): void
+
+  /** Seed a one-off response for an API call; an `Error` is thrown instead. */
+  respondTo(method: ApiMethod, url: string, response: unknown): void
+
+  /** Seed the next sync outcomes; `onSync` runs before the fake resolves. */
+  seedSyncOutcome(outcome: CacheSyncOutcome | Error, options?: { onSync?: () => void }): void
+  seedDraftSyncOutcome(
+    outcome: DraftCacheOutcome | Error,
+    options?: { onSync?: () => void },
+  ): void
 
   /**
    * Simulate an editor's unsaved in-memory change to already-loaded content.
@@ -356,9 +433,19 @@ export interface FakeContentSource {
   recoverReleased(moduleId?: string, kind?: ContentKind): void
 
   deferDraftReads(): DeferredDraftReads
+  /** Hold the next matching saved-device read open until the spec resolves it. */
+  deferSavedReads(filter?: {
+    source?: ContentMode
+    kind?: ContentKind
+    moduleId?: string
+  }): DeferredSavedReads
+  /** Hold the next GET for a URL open until the spec resolves it. */
+  deferGet(url: string): DeferredGets
 
   draftReads(kind?: ContentKind, moduleId?: string): number
   releasedReads(kind?: ContentKind, moduleId?: string): number
+  getReads(url: string): number
+  writes(method?: Exclude<ApiMethod, 'get'>): ApiWriteCall[]
   savedReads(source?: ContentMode, kind?: ContentKind, moduleId?: string): number
   manifestReads(): number
 
@@ -377,16 +464,34 @@ export function createFakeContentSource(): FakeContentSource {
   const savedCopies = new Map<string, SavedCopy>()
   const manifests = new Map<string, ManifestEntry[]>()
   const cachedManifests = new Map<string, ManifestEntry[]>()
+  const serverSystems = new Map<string, { system: System; modules: Module[] }>()
   const draftFailures = new Set<string>()
   const releasedFailures = new Set<string>()
+  const responses = new Map<string, unknown>()
   const calls = {
     apiGet: [] as ApiGetCall[],
+    apiWrite: [] as ApiWriteCall[],
     request: [] as RequestCall[],
     savedCopy: [] as SavedCopyCall[],
   }
+  const syncCalls: SyncCall[] = []
+  const draftSyncCalls: DraftSyncCall[] = []
+  const draftCopyCalls: unknown[][] = []
   const loading = ref(false)
   let manifestFailure = false
   let deferred: DeferredState | null = null
+  let deferredSaved:
+    | (DeferredSavedReads & {
+        filter: { source?: ContentMode; kind?: ContentKind; moduleId?: string }
+      })
+    | null = null
+  let deferredGets: DeferredGets | null = null
+  let cachedSystem: { system: System; modules: Module[] } | undefined
+  let syncOutcome: CacheSyncOutcome | Error = 'up-to-date'
+  let syncOnSync: (() => void) | null = null
+  let draftSyncOutcome: DraftCacheOutcome | Error = 'no-content'
+  let draftSyncOnSync: (() => void) | null = null
+
 
   function draftNetworkKey(systemId: string, moduleId: string, kind: ContentKind): string {
     return `${systemId}:${moduleId}:${kind}`
@@ -433,6 +538,15 @@ export function createFakeContentSource(): FakeContentSource {
   async function handleGet(url: string, config?: { signal?: AbortSignal }): Promise<unknown> {
     calls.apiGet.push({ url, config })
 
+    const deferredGet = takeDeferredGet(url)
+    if (deferredGet) return deferredGet
+
+    const seeded = responses.get(`get:${url}`)
+    if (seeded !== undefined) {
+      if (isThrownResponse(seeded)) throw seeded
+      return seeded
+    }
+
     const manifestMatch = /^\/systems\/([^/]+)\/manifest$/.exec(url)
     if (manifestMatch) {
       if (manifestFailure) throw { type: 'network' }
@@ -440,6 +554,22 @@ export function createFakeContentSource(): FakeContentSource {
         ok: true,
         data: { data: { modules: manifestEntriesForSystem(manifestMatch[1]!) } },
       }
+    }
+
+    const modulesMatch = /^\/systems\/([^/]+)\/modules$/.exec(url)
+    if (modulesMatch) {
+      const server = serverSystems.get(modulesMatch[1]!)
+      return server
+        ? { ok: true, data: { data: server.modules } }
+        : { ok: false, errors: { modules: ['Forbidden'] } }
+    }
+
+    const systemMatch = /^\/systems\/([^/]+)$/.exec(url)
+    if (systemMatch) {
+      const server = serverSystems.get(systemMatch[1]!)
+      return server
+        ? { ok: true, data: { data: server.system } }
+        : { ok: false, errors: { system: ['Unavailable'] } }
     }
 
     const draftMatch = draftUrlPattern.exec(url)
@@ -463,6 +593,34 @@ export function createFakeContentSource(): FakeContentSource {
     return { ok: false, errors: {} }
   }
 
+  function takeDeferredGet(url: string): Promise<unknown> | null {
+    if (!deferredGets) return null
+    const pending = deferredGets.pending.find((entry) => entry.url === url)
+    return pending?.promise ?? null
+  }
+
+  async function handleWrite(
+    method: Exclude<ApiMethod, 'get'>,
+    url: string,
+    body?: unknown,
+  ): Promise<unknown> {
+    calls.apiWrite.push({ method, url, body })
+    const seeded = responses.get(`${method}:${url}`)
+    if (seeded instanceof Error) throw seeded
+    return seeded ?? { ok: true, data: { data: {} } }
+  }
+
+  /** A seeded rejection: an Error, or an API-error-shaped value like `{ type: 'network' }`. */
+  function isThrownResponse(value: unknown): boolean {
+    if (value instanceof Error) return true
+    return (
+      typeof value === 'object' &&
+      value !== null &&
+      'type' in value &&
+      !('ok' in value)
+    )
+  }
+
   async function handleRequest(config: RequestCall): Promise<unknown> {
     calls.request.push(config)
     const url = config.url ?? ''
@@ -482,6 +640,35 @@ export function createFakeContentSource(): FakeContentSource {
     { source: ContentMode; items: T[]; versionId: string | null; cachedAt: number | null } | undefined
   > {
     calls.savedCopy.push({ systemId, moduleId, source, kind })
+
+    if (
+      deferredSaved &&
+      (deferredSaved.filter.source === undefined || deferredSaved.filter.source === source) &&
+      (deferredSaved.filter.kind === undefined || deferredSaved.filter.kind === kind) &&
+      (deferredSaved.filter.moduleId === undefined || deferredSaved.filter.moduleId === moduleId)
+    ) {
+      return new Promise((resolve) => {
+        deferredSaved!.pending.push({
+          source,
+          kind,
+          moduleId,
+          resolve: () => {
+            const copy = savedCopies.get(copyKey(systemId, moduleId, source, kind))
+            resolve(
+              copy
+                ? {
+                    source,
+                    items: copy.items as T[],
+                    versionId: copy.versionId,
+                    cachedAt: null,
+                  }
+                : undefined,
+            )
+          },
+        })
+      })
+    }
+
     const copy = savedCopies.get(copyKey(systemId, moduleId, source, kind))
     if (!copy) return undefined
     return {
@@ -496,7 +683,10 @@ export function createFakeContentSource(): FakeContentSource {
     async (systemId: string, moduleId: string): Promise<ManifestEntry | undefined> =>
       (cachedManifests.get(systemId) ?? []).find((entry) => entry.module_id === moduleId),
   )
-  const getCachedSystem = vi.fn(async (): Promise<undefined> => undefined)
+  const getCachedSystem = vi.fn(
+    async (systemId: string): Promise<{ system: System; modules: Module[] } | undefined> =>
+      cachedSystem && cachedSystem.system.id === systemId ? cachedSystem : undefined,
+  )
   const updateCachedSourceItems = vi.fn(
     async <T>(
       systemId: string,
@@ -504,23 +694,41 @@ export function createFakeContentSource(): FakeContentSource {
       source: ContentMode,
       kind: ContentKind,
       mutate: (items: T[]) => T[],
+      options: { expectedVersionId?: string } = {},
     ): Promise<void> => {
       const copy = savedCopies.get(copyKey(systemId, moduleId, source, kind))
       if (!copy) return
+      if (options.expectedVersionId && copy.versionId !== options.expectedVersionId) return
       copy.items = mutate(copy.items as T[])
     },
   )
-  const recordDraftSystemCopy = vi.fn(async (): Promise<void> => {})
-  const syncSystem = vi.fn(async (): Promise<'synced'> => 'synced')
-  const syncDraftSystem = vi.fn(async (): Promise<'pinned'> => 'pinned')
+  const recordDraftSystemCopy = vi.fn(async (...args: unknown[]): Promise<void> => {
+    draftCopyCalls.push(args)
+  })
+  const syncSystem = vi.fn(
+    async (systemId: string, targets: unknown[], signal?: AbortSignal): Promise<unknown> => {
+      syncCalls.push({ systemId, targets, signal })
+      syncOnSync?.()
+      if (syncOutcome instanceof Error) throw syncOutcome
+      return syncOutcome
+    },
+  )
+  const syncDraftSystem = vi.fn(
+    async (systemId: string, moduleIds: string[], signal?: AbortSignal): Promise<unknown> => {
+      draftSyncCalls.push({ systemId, moduleIds, signal })
+      draftSyncOnSync?.()
+      if (draftSyncOutcome instanceof Error) throw draftSyncOutcome
+      return draftSyncOutcome
+    },
+  )
   const loadRegistry = vi.fn(async (): Promise<void> => {})
 
   const api = {
     get: vi.fn(handleGet),
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: vi.fn(),
+    post: vi.fn((url: string, body?: unknown) => handleWrite('post', url, body)),
+    put: vi.fn((url: string, body?: unknown) => handleWrite('put', url, body)),
+    del: vi.fn((url: string, body?: unknown) => handleWrite('del', url, body)),
+    patch: vi.fn((url: string, body?: unknown) => handleWrite('patch', url, body)),
     loading,
   }
 
@@ -566,6 +774,9 @@ export function createFakeContentSource(): FakeContentSource {
     request,
     getCachedSourceContent: cacheStore.getCachedSourceContent,
     calls,
+    syncCalls,
+    draftSyncCalls,
+    draftCopyCalls,
 
     api(): Record<string, unknown> {
       return api
@@ -581,16 +792,33 @@ export function createFakeContentSource(): FakeContentSource {
       savedCopies.clear()
       manifests.clear()
       cachedManifests.clear()
+      serverSystems.clear()
       draftFailures.clear()
       releasedFailures.clear()
+      responses.clear()
       calls.apiGet.length = 0
+      calls.apiWrite.length = 0
       calls.request.length = 0
       calls.savedCopy.length = 0
+      syncCalls.length = 0
+      draftSyncCalls.length = 0
+      draftCopyCalls.length = 0
       manifestFailure = false
       deferred = null
+      deferredSaved = null
+      deferredGets = null
+      cachedSystem = undefined
+      syncOutcome = 'up-to-date'
+      syncOnSync = null
+      draftSyncOutcome = 'no-content'
+      draftSyncOnSync = null
 
       api.get.mockReset()
       api.get.mockImplementation(handleGet)
+      api.post.mockClear()
+      api.put.mockClear()
+      api.del.mockClear()
+      api.patch.mockClear()
       request.mockReset()
       request.mockImplementation(handleRequest)
       cacheStore.getCachedSourceContent.mockReset()
@@ -601,7 +829,10 @@ export function createFakeContentSource(): FakeContentSource {
           (cachedManifests.get(systemId) ?? []).find((entry) => entry.module_id === moduleId),
       )
       getCachedSystem.mockReset()
-      getCachedSystem.mockImplementation(async () => undefined)
+      getCachedSystem.mockImplementation(
+        async (systemId: string) =>
+          cachedSystem && cachedSystem.system.id === systemId ? cachedSystem : undefined,
+      )
       updateCachedSourceItems.mockReset()
       updateCachedSourceItems.mockImplementation(
         async <T>(
@@ -610,25 +841,46 @@ export function createFakeContentSource(): FakeContentSource {
           sourceMode: ContentMode,
           kind: ContentKind,
           mutate: (items: T[]) => T[],
+          options: { expectedVersionId?: string } = {},
         ) => {
           const copy = savedCopies.get(copyKey(systemId, moduleId, sourceMode, kind))
           if (!copy) return
+          if (options.expectedVersionId && copy.versionId !== options.expectedVersionId) return
           copy.items = mutate(copy.items as T[])
         },
       )
       recordDraftSystemCopy.mockReset()
-      recordDraftSystemCopy.mockImplementation(async () => {})
+      recordDraftSystemCopy.mockImplementation(async (...args: unknown[]) => {
+        draftCopyCalls.push(args)
+      })
       syncSystem.mockReset()
-      syncSystem.mockImplementation(async () => 'synced')
+      syncSystem.mockImplementation(
+        async (systemId: string, targets: unknown[], signal?: AbortSignal) => {
+          syncCalls.push({ systemId, targets, signal })
+          syncOnSync?.()
+          if (syncOutcome instanceof Error) throw syncOutcome
+          return syncOutcome
+        },
+      )
       syncDraftSystem.mockReset()
-      syncDraftSystem.mockImplementation(async () => 'pinned')
+      syncDraftSystem.mockImplementation(
+        async (systemId: string, moduleIds: string[], signal?: AbortSignal) => {
+          draftSyncCalls.push({ systemId, moduleIds, signal })
+          draftSyncOnSync?.()
+          if (draftSyncOutcome instanceof Error) throw draftSyncOutcome
+          return draftSyncOutcome
+        },
+      )
       loadRegistry.mockReset()
       loadRegistry.mockImplementation(async () => {})
     },
 
-    async seedSystem(options: SeedSystemOptions = {}): Promise<System> {
+    seedServerSystem(options: SeedSystemOptions = {}): System {
       const systemId = options.id ?? DEFAULT_SYSTEM_ID
       const system = makeSystem(systemId)
+      if (options.permissions) {
+        system.permissions = { ...system.permissions, ...options.permissions }
+      }
       if (options.config === null) system.config = null
       else if (options.config) system.config = { ...system.config!, ...options.config }
 
@@ -638,9 +890,19 @@ export function createFakeContentSource(): FakeContentSource {
           id: spec.id ?? DEFAULT_MODULE_ID,
           systemId,
           isCore: spec.isCore,
+          sortOrder: spec.sortOrder,
           permissions: spec.permissions,
         }),
       )
+      serverSystems.set(systemId, { system, modules })
+      return system
+    },
+
+    async seedSystem(options: SeedSystemOptions = {}): Promise<System> {
+      const system = source.seedServerSystem(options)
+      const systemId = system.id
+      const moduleSpecs = options.modules ?? [{ id: DEFAULT_MODULE_ID }]
+      const modules = serverSystems.get(systemId)!.modules
 
       const { useSystemStore } = await import('@/stores/system')
       const systemStore = useSystemStore()
@@ -654,14 +916,39 @@ export function createFakeContentSource(): FakeContentSource {
       return system
     },
 
+    seedCachedSystem(options: SeedCachedSystemOptions = {}): void {
+      const systemId = options.system?.id ?? DEFAULT_SYSTEM_ID
+      const system = options.system ?? makeSystem(systemId)
+      const moduleSpecs = options.modules ?? [{ id: DEFAULT_MODULE_ID }]
+      const modules = moduleSpecs.map((spec) =>
+        makeModule({
+          id: spec.id ?? DEFAULT_MODULE_ID,
+          systemId,
+          isCore: spec.isCore,
+          sortOrder: spec.sortOrder,
+          permissions: spec.permissions,
+        }),
+      )
+      cachedSystem = { system, modules }
+      if (options.manifest ?? true) {
+        for (const module of modules) {
+          installManifest(cachedManifests, systemId, { moduleId: module.id })
+        }
+      }
+    },
+
     seedManifest(options): void {
       const specs = Array.isArray(options) ? options : [options]
-      for (const spec of specs) installManifest(manifests, DEFAULT_SYSTEM_ID, spec)
+      for (const spec of specs) {
+        installManifest(manifests, spec.systemId ?? DEFAULT_SYSTEM_ID, spec)
+      }
     },
 
     seedCachedManifest(options): void {
       const specs = Array.isArray(options) ? options : [options]
-      for (const spec of specs) installManifest(cachedManifests, DEFAULT_SYSTEM_ID, spec)
+      for (const spec of specs) {
+        installManifest(cachedManifests, spec.systemId ?? DEFAULT_SYSTEM_ID, spec)
+      }
     },
 
     seedDraftKind({ systemId = DEFAULT_SYSTEM_ID, moduleId = DEFAULT_MODULE_ID, kind, items }): void {
@@ -688,6 +975,7 @@ export function createFakeContentSource(): FakeContentSource {
     },
 
     seedReleasedContent({
+      systemId = DEFAULT_SYSTEM_ID,
       moduleId = DEFAULT_MODULE_ID,
       versionId = 'v1',
       revision = 0,
@@ -695,7 +983,7 @@ export function createFakeContentSource(): FakeContentSource {
       index,
       gameData,
     } = {}): void {
-      source.seedManifest({ moduleId, versionId, revision })
+      source.seedManifest({ systemId, moduleId, versionId, revision })
       if (rules) source.seedReleasedKind({ moduleId, kind: 'rules', items: rules })
       if (index) source.seedReleasedKind({ moduleId, kind: 'index', items: index })
       if (gameData) source.seedReleasedKind({ moduleId, kind: 'game-data', items: gameData })
@@ -714,6 +1002,29 @@ export function createFakeContentSource(): FakeContentSource {
         versionId,
         items,
       })
+    },
+
+    removeSavedCopy({
+      systemId = DEFAULT_SYSTEM_ID,
+      moduleId = DEFAULT_MODULE_ID,
+      source: sourceMode,
+      kind,
+    }: Omit<SeedCopyOptions, 'items'>): void {
+      savedCopies.delete(copyKey(systemId, moduleId, sourceMode, kind))
+    },
+
+    respondTo(method: ApiMethod, url: string, response: unknown): void {
+      responses.set(`${method}:${url}`, response)
+    },
+
+    seedSyncOutcome(outcome, options = {}): void {
+      syncOutcome = outcome
+      syncOnSync = options.onSync ?? null
+    },
+
+    seedDraftSyncOutcome(outcome, options = {}): void {
+      draftSyncOutcome = outcome
+      draftSyncOnSync = options.onSync ?? null
     },
 
     async simulateUnsavedEdit(
@@ -769,6 +1080,36 @@ export function createFakeContentSource(): FakeContentSource {
       }
     },
 
+    deferSavedReads(filter = {}): DeferredSavedReads {
+      const pending: DeferredSavedRead[] = []
+      const holder = {
+        pending,
+        filter,
+        resolve(index: number): void {
+          pending[index]?.resolve()
+        },
+      }
+      deferredSaved = holder
+      return holder
+    },
+
+    deferGet(url: string): DeferredGets {
+      const pending: DeferredGet[] = []
+      let resolve!: (response?: unknown) => void
+      const promise = new Promise<unknown>((done) => {
+        resolve = done
+      })
+      pending.push({ url, promise, resolve })
+      const holder: DeferredGets = {
+        pending,
+        resolve(index: number, response?: unknown): void {
+          pending[index]?.resolve(response)
+        },
+      }
+      deferredGets = holder
+      return holder
+    },
+
     draftReads(kind, moduleId = DEFAULT_MODULE_ID): number {
       return calls.apiGet.filter(({ url }) => {
         const match = draftUrlPattern.exec(url)
@@ -777,6 +1118,16 @@ export function createFakeContentSource(): FakeContentSource {
         if (!kind) return true
         return kindFromDraftSuffix(match[3]!) === kind
       }).length
+    },
+
+    getReads(url: string): number {
+      return calls.apiGet.filter((call) => call.url === url).length
+    },
+
+    writes(method?: Exclude<ApiMethod, 'get'>): ApiWriteCall[] {
+      return method
+        ? calls.apiWrite.filter((call) => call.method === method)
+        : [...calls.apiWrite]
     },
 
     releasedReads(kind, moduleId = DEFAULT_MODULE_ID): number {

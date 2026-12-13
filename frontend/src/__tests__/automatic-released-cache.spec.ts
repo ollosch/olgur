@@ -1,219 +1,124 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
-// ─── Mock useApi so no store action can reach the network ─────────────────────
-const mockGet = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: vi.fn(),
-    loading: mockLoading,
-  })),
-}))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
 
-const cacheMock = vi.hoisted(() => ({
-  getCachedContent: vi.fn(),
-  getCachedDraftContent: vi.fn(),
-  getCachedSourceContent: vi.fn(),
-  getCachedSystem: vi.fn(),
-  getCachedManifest: vi.fn(),
-  syncSystem: vi.fn(),
-  syncDraftSystem: vi.fn(),
-}))
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
 
-vi.mock('@/stores/cacheStore', () => ({
-  useCacheStore: vi.fn(() => cacheMock),
-}))
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import { useContentStore } from '@/stores/content'
-import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
-import type {
-  GameDatum,
-  IndexEntry,
-  ManifestEntry,
-  Module,
-  ModulePermissions,
-  Rule,
-  System,
-} from '@/types/domain'
+import {
+  contentSource,
+  makeGameDatum,
+  makeIndexEntry,
+  makeRule,
+} from './helpers/fakeContentSource'
+import type { ModulePermissions } from '@/types/domain'
 
-function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePermissions {
-  return {
-    'module.update': false,
-    'module.delete': false,
-    'content.view_draft': false,
-    'content.view_released': false,
-    'content.edit': false,
-    'content.proofread': false,
-    'version.publish': false,
-    'version.amend_latest': false,
-    'subscription.manage': false,
-    ...overrides,
-  }
+const releasedRead: Partial<ModulePermissions> = { 'content.view_released': true }
+
+async function seedManifest(
+  entries: Array<{ moduleId: string; versionId?: string; versionString?: string }>,
+): Promise<void> {
+  contentSource.seedManifest(entries)
+  await useContentStore().fetchManifest('sys1')
 }
 
-function makeModule(id: string, isCore: boolean, sortOrder: number): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: sortOrder,
-    draft_revision: 0,
-    permissions: makePermissions({ 'content.view_released': true }),
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeSystem(id: string): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeManifestEntry(moduleId: string, versionString = '1.0'): ManifestEntry {
-  return {
-    module_id: moduleId,
-    version_id: `v-${moduleId}`,
-    version_string: versionString,
-    released_at: '2024-01-01T00:00:00Z',
-    revision: 0,
-    content: {
-      rules: `https://cdn.example.com/${moduleId}/rules.json`,
-      index: `https://cdn.example.com/${moduleId}/index.json`,
-      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
-    },
-  }
-}
-
-function makeRule(id: string, moduleId: string, number: string): Rule {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    number,
-    title: `Rule ${number}`,
-    content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeIndexEntry(id: string, moduleId: string): IndexEntry {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    term: `Term ${id}`,
-    definition: '',
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeGameDatum(id: string, moduleId: string): GameDatum {
-  return {
-    id,
-    module_id: moduleId,
-    type: 'sop',
-    slug: id,
-    name: `SOP ${id}`,
-    content: {},
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function seedSystem(modules: Module[]): void {
-  const systemStore = useSystemStore()
-  systemStore.currentSystem = makeSystem('sys1')
-  systemStore.modulesBySystem['sys1'] = modules
+function seedReleasedCopies(moduleId: string): void {
+  contentSource.seedSavedCopy({
+    source: 'release',
+    kind: 'rules',
+    moduleId,
+    versionId: 'v1',
+    items: [makeRule(`${moduleId}-1`, { module_id: moduleId, number: '1.1' })],
+  })
+  contentSource.seedSavedCopy({
+    source: 'release',
+    kind: 'index',
+    moduleId,
+    versionId: 'v1',
+    items: [makeIndexEntry(`${moduleId}-idx`, { module_id: moduleId })],
+  })
+  contentSource.seedSavedCopy({
+    source: 'release',
+    kind: 'game-data',
+    moduleId,
+    versionId: 'v1',
+    items: [makeGameDatum(`${moduleId}-sop`, { module_id: moduleId })],
+  })
 }
 
 describe('useContentStore — automatic Released cache', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
-    mockGet.mockReset()
-    cacheMock.getCachedContent.mockReset()
-    cacheMock.getCachedDraftContent.mockReset()
-    cacheMock.getCachedSourceContent.mockReset()
-    cacheMock.getCachedSourceContent.mockImplementation(
-      (systemId: string, moduleId: string, source: string, kind: string) => {
-        if (source !== 'release') return Promise.resolve(undefined)
-        return Promise.resolve(cacheMock.getCachedContent(systemId, moduleId, kind)).then(
-          (cached: { version_id: string; items: unknown[] } | undefined) =>
-            cached
-              ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
-              : undefined,
-        )
-      },
-    )
-    cacheMock.getCachedSystem.mockReset()
-    cacheMock.getCachedManifest.mockReset()
-    cacheMock.syncSystem.mockReset()
-    cacheMock.syncDraftSystem.mockReset()
-    cacheMock.syncSystem.mockResolvedValue('pinned')
-    cacheMock.syncDraftSystem.mockResolvedValue('no-content')
+    contentSource.reset()
     useOnline().online.value = true
   })
 
   it('syncs the opened system using its readable released Modules', async () => {
-    seedSystem([makeModule('core', true, 0), makeModule('exp', false, 1)])
-    const store = useContentStore()
-    store.manifestByModule['core'] = makeManifestEntry('core', '1.0')
-    store.manifestByModule['exp'] = makeManifestEntry('exp', '2.0')
-
-    await store.syncOfflineCopy('sys1')
-
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
-      'sys1',
-      [
-        { moduleId: 'core', versionId: 'v-core', revision: 0 },
-        { moduleId: 'exp', versionId: 'v-exp', revision: 0 },
+    await contentSource.seedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: releasedRead },
+        { id: 'exp', isCore: false, sortOrder: 1, permissions: releasedRead },
       ],
-      expect.any(AbortSignal),
-    )
-    expect(store.offlineSyncError).toBeNull()
+    })
+    await seedManifest([
+      { moduleId: 'core', versionId: 'v-core', versionString: '1.0' },
+      { moduleId: 'exp', versionId: 'v-exp', versionString: '2.0' },
+    ])
+
+    await useContentStore().syncOfflineCopy('sys1')
+
+    expect(contentSource.syncCalls).toEqual([
+      {
+        systemId: 'sys1',
+        targets: [
+          { moduleId: 'core', versionId: 'v-core', revision: 0 },
+          { moduleId: 'exp', versionId: 'v-exp', revision: 0 },
+        ],
+        signal: expect.any(AbortSignal),
+      },
+    ])
+    expect(useContentStore().offlineSyncError).toBeNull()
   })
 
   it('leaves Modules the current account cannot read to the existing device copy', async () => {
-    const unreadable = {
-      ...makeModule('locked', false, 1),
-      permissions: makePermissions({ 'content.view_released': false }),
-    }
-    seedSystem([makeModule('core', true, 0), unreadable])
-    const store = useContentStore()
-    store.manifestByModule['core'] = makeManifestEntry('core', '1.0')
-    store.manifestByModule['locked'] = makeManifestEntry('locked', '1.0')
+    await contentSource.seedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: releasedRead },
+        {
+          id: 'locked',
+          isCore: false,
+          sortOrder: 1,
+          permissions: { 'content.view_released': false },
+        },
+      ],
+    })
+    await seedManifest([
+      { moduleId: 'core', versionId: 'v-core', versionString: '1.0' },
+      { moduleId: 'locked', versionId: 'v-locked', versionString: '1.0' },
+    ])
 
-    await store.syncOfflineCopy('sys1')
+    await useContentStore().syncOfflineCopy('sys1')
 
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
-      'sys1',
-      [{ moduleId: 'core', versionId: 'v-core', revision: 0 }],
-      expect.any(AbortSignal),
-    )
+    expect(contentSource.syncCalls[0]?.targets).toEqual([
+      { moduleId: 'core', versionId: 'v-core', revision: 0 },
+    ])
   })
 
   it('does not request any cache update from a signed-out or offline reader', async () => {
@@ -222,7 +127,7 @@ describe('useContentStore — automatic Released cache', () => {
 
     await store.syncOfflineCopy('sys1')
 
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(contentSource.syncCalls).toEqual([])
   })
 
   it('does not request a download while offline', async () => {
@@ -231,58 +136,48 @@ describe('useContentStore — automatic Released cache', () => {
 
     await store.syncOfflineCopy('sys1')
 
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(contentSource.syncCalls).toEqual([])
   })
 
   it('surfaces a failed metadata request while keeping the loaded manifest', async () => {
-    seedSystem([makeModule('core', true, 0)])
-    const store = useContentStore()
-    store.manifestByModule['core'] = makeManifestEntry('core')
-    cacheMock.syncSystem.mockResolvedValue('request-failed')
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: releasedRead }],
+    })
+    await seedManifest([{ moduleId: 'core', versionId: 'v1' }])
+    contentSource.seedSyncOutcome('request-failed')
 
-    await store.syncOfflineCopy('sys1')
+    await useContentStore().syncOfflineCopy('sys1')
 
-    expect(store.offlineSyncError).toContain('Could not update the offline copy')
-    expect(store.manifestByModule['core']).toBeDefined()
+    expect(useContentStore().offlineSyncError).toContain('Could not update the offline copy')
+    expect(useContentStore().manifestByModule['core']).toBeDefined()
   })
 
   it('surfaces storage failures and clears the message after a later success', async () => {
-    seedSystem([makeModule('core', true, 0)])
-    const store = useContentStore()
-    store.manifestByModule['core'] = makeManifestEntry('core')
-    cacheMock.syncSystem.mockRejectedValueOnce(new Error('Not enough storage space.'))
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: releasedRead }],
+    })
+    await seedManifest([{ moduleId: 'core', versionId: 'v1' }])
+    contentSource.seedSyncOutcome(new Error('Not enough storage space.'))
 
+    const store = useContentStore()
     await store.syncOfflineCopy('sys1')
     expect(store.offlineSyncError).toContain('Not enough storage space.')
     expect(store.offlineSyncError).toContain('still available')
 
-    cacheMock.syncSystem.mockResolvedValueOnce('up-to-date')
+    contentSource.seedSyncOutcome('up-to-date')
     await store.syncOfflineCopy('sys1')
     expect(store.offlineSyncError).toBeNull()
   })
 
   it('lets a local reader load Released content for inactive Modules from the cache', async () => {
-    seedSystem([makeModule('core', true, 0), makeModule('inactive', false, 1)])
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, moduleId: string, kind: string) => {
-        if (kind === 'rules') {
-          return Promise.resolve({
-            version_id: 'v1',
-            items: [makeRule(`${moduleId}-1`, moduleId, moduleId === 'core' ? '1.1' : 'X.1')],
-          })
-        }
-        if (kind === 'index') {
-          return Promise.resolve({
-            version_id: 'v1',
-            items: [makeIndexEntry(`${moduleId}-idx`, moduleId)],
-          })
-        }
-        return Promise.resolve({
-          version_id: 'v1',
-          items: [makeGameDatum(`${moduleId}-sop`, moduleId)],
-        })
-      },
-    )
+    await contentSource.seedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: releasedRead },
+        { id: 'inactive', isCore: false, sortOrder: 1, permissions: releasedRead },
+      ],
+    })
+    seedReleasedCopies('core')
+    seedReleasedCopies('inactive')
 
     const store = useContentStore()
     store.setLocalReader(true)
@@ -298,6 +193,6 @@ describe('useContentStore — automatic Released cache', () => {
     expect(store.rulesByModule['inactive']?.[0]?.id).toBe('inactive-1')
     expect(store.indexEntriesByModule['inactive']?.[0]?.id).toBe('inactive-idx')
     expect(store.gameDataByModule['inactive']?.[0]?.id).toBe('inactive-sop')
-    expect(mockGet).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
   })
 })

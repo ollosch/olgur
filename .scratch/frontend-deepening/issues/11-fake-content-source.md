@@ -24,3 +24,8 @@
 - `11c-migrate-view-suites.md` — view/component suites; resolving this completes ticket 11.
 
 This ticket resolves only when every acceptance box below is true across the three slices.
+
+## Comments
+
+- 11a and 11b are resolved; 11c (view/component suites) remains.
+

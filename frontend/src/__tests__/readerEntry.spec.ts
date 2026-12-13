@@ -1,43 +1,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
-const mockGet = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: vi.fn(),
-    loading: mockLoading,
-  })),
-}))
-
-const { mockRequest } = vi.hoisted(() => ({ mockRequest: vi.fn() }))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
 
 vi.mock('@/lib/http', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/http')>()
-  return { ...actual, request: mockRequest }
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
 })
 
-const cacheMock = vi.hoisted(() => ({
-  getCachedContent: vi.fn(),
-  getCachedDraftContent: vi.fn(),
-  getCachedSourceContent: vi.fn(),
-  getCachedSystem: vi.fn(),
-  getCachedManifest: vi.fn(),
-  isCached: vi.fn(),
-  syncSystem: vi.fn(),
-  syncDraftSystem: vi.fn(),
-}))
-
-vi.mock('@/stores/cacheStore', () => ({
-  useCacheStore: vi.fn(() => cacheMock),
-}))
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
@@ -45,198 +26,89 @@ import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
-import type {
-  GameDatum,
-  IndexEntry,
-  ManifestEntry,
-  Module,
-  ModulePermissions,
-  Rule,
-  System,
-} from '@/types/domain'
+import {
+  contentSource,
+  makeRule,
+} from './helpers/fakeContentSource'
+import type { ModulePermissions } from '@/types/domain'
 
-function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePermissions {
-  return {
-    'module.update': false,
-    'module.delete': false,
-    'content.view_draft': false,
-    'content.view_released': false,
-    'content.edit': false,
-    'content.proofread': false,
-    'version.publish': false,
-    'version.amend_latest': false,
-    'subscription.manage': false,
-    ...overrides,
-  }
-}
+const draftRead: Partial<ModulePermissions> = { 'content.view_draft': true }
+const releaseRead: Partial<ModulePermissions> = { 'content.view_released': true }
 
-function makeSystem(id = 'sys1'): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: {
-      global_rule_numbers: false,
-      sort_rules_by: 'number',
-      toc_depth: 0,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeModule(
-  id: string,
-  isCore: boolean,
-  sortOrder: number,
-  permissions: ModulePermissions = makePermissions({ 'content.view_draft': true }),
-): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: sortOrder,
-    draft_revision: 0,
-    permissions,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeReleaseModule(id: string, isCore: boolean, sortOrder: number): Module {
-  return makeModule(id, isCore, sortOrder, makePermissions({ 'content.view_released': true }))
-}
-
-function makeRule(id: string, moduleId: string, number: string, title = `Rule ${number}`): Rule {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    number,
-    title,
-    content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-const emptyGameData: GameDatum[] = []
-const emptyIndex: IndexEntry[] = []
-
-function makeManifestEntry(
-  moduleId: string,
-  versionId = `v-${moduleId}`,
-  revision = 0,
-): ManifestEntry {
-  return {
-    module_id: moduleId,
-    version_id: versionId,
-    version_string: '1.0',
-    released_at: '2024-01-01T00:00:00Z',
-    revision,
-    content: {
-      rules: `https://cdn.example.com/${moduleId}/rules.json`,
-      index: `https://cdn.example.com/${moduleId}/index.json`,
-      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
-    },
-  }
-}
-
-/** Mock an online System entry whose core Module serves Draft content. */
-function mockOnlineDraftSystem(): void {
-  const core = makeModule('core', true, 0)
-  mockGet.mockImplementation((url: string) => {
-    if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-    }
-    if (url === '/systems/sys1/modules') {
-      return Promise.resolve({ ok: true, data: { data: [core] } })
-    }
-    if (url === '/systems/sys1/manifest') {
-      return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-    }
-    if (url === '/systems/sys1/modules/core/rules') {
-      return Promise.resolve({
-        ok: true,
-        data: { data: [makeRule('core-1', 'core', '1.1', 'Network Rule')] },
-      })
-    }
-    if (url === '/systems/sys1/modules/core/index-entries') {
-      return Promise.resolve({ ok: true, data: { data: emptyIndex } })
-    }
-    if (url === '/systems/sys1/modules/core/game-data') {
-      return Promise.resolve({ ok: true, data: { data: emptyGameData } })
-    }
-    return Promise.resolve({ ok: true, data: { data: [] } })
+/** An online System whose core Module serves Draft content from the network. */
+async function seedOnlineDraftSystem(): Promise<void> {
+  contentSource.seedServerSystem({
+    id: 'sys1',
+    modules: [{ id: 'core', permissions: draftRead }],
+  })
+  contentSource.seedDraftContent({
+    moduleId: 'core',
+    rules: [makeRule('core-1', { module_id: 'core', number: '1.1', title: 'Network Rule' })],
+    index: [],
+    gameData: [],
   })
 }
 
 /** Seed a complete Released device copy for the given Modules. */
-function seedDeviceCopy(modules: Module[], titles: Record<string, string>): void {
-  cacheMock.getCachedSystem.mockResolvedValue({ system: makeSystem('sys1'), modules })
-  cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
-    Promise.resolve(makeManifestEntry(moduleId)),
-  )
-  cacheMock.getCachedContent.mockImplementation(
-    (_systemId: string, moduleId: string, kind: string) =>
-      Promise.resolve(
-        kind === 'rules'
-          ? {
-              version_id: `v-${moduleId}`,
-              items: [makeRule(`${moduleId}-1`, moduleId, '1.1', titles[moduleId] ?? 'Saved Rule')],
-            }
-          : { version_id: `v-${moduleId}`, items: [] },
-      ),
-  )
+function seedDeviceCopy(
+  modules: Array<{ id: string; permissions?: Partial<ModulePermissions> }>,
+  titles: Record<string, string>,
+): void {
+  contentSource.seedCachedSystem({
+    modules: modules.map((module) => ({
+      id: module.id,
+      permissions: module.permissions ?? releaseRead,
+    })),
+  })
+  for (const module of modules) {
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: module.id,
+      versionId: 'v1',
+      items: [
+        makeRule(`${module.id}-1`, {
+          module_id: module.id,
+          number: '1.1',
+          title: titles[module.id] ?? 'Saved Rule',
+        }),
+      ],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'index',
+      moduleId: module.id,
+      versionId: 'v1',
+      items: [],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'game-data',
+      moduleId: module.id,
+      versionId: 'v1',
+      items: [],
+    })
+  }
+}
+
+/** Seed the server metadata for a System and its Modules. */
+async function seedServerSystem(
+  id: string,
+  modules: Array<{ id: string; isCore?: boolean; permissions?: Partial<ModulePermissions> }>,
+): Promise<void> {
+  contentSource.seedServerSystem({
+    id,
+    modules: modules.map((module) => ({
+      id: module.id,
+      isCore: module.isCore,
+      permissions: module.permissions ?? draftRead,
+    })),
+  })
 }
 
 function resetMocks(): void {
   localStorage.clear()
-  mockGet.mockReset()
-  mockRequest.mockReset()
-  cacheMock.getCachedContent.mockReset()
-  cacheMock.getCachedDraftContent.mockReset()
-  cacheMock.getCachedSourceContent.mockReset()
-  cacheMock.getCachedSystem.mockReset()
-  cacheMock.getCachedManifest.mockReset()
-  cacheMock.isCached.mockReset()
-  cacheMock.syncSystem.mockReset()
-  cacheMock.syncDraftSystem.mockReset()
-
-  cacheMock.getCachedSystem.mockResolvedValue(null)
-  cacheMock.getCachedManifest.mockResolvedValue(null)
-  cacheMock.getCachedContent.mockResolvedValue(undefined)
-  cacheMock.getCachedDraftContent.mockResolvedValue(undefined)
-  cacheMock.getCachedSourceContent.mockImplementation(
-    (systemId: string, moduleId: string, source: string, kind: string) => {
-      if (source === 'draft') {
-        return Promise.resolve(cacheMock.getCachedDraftContent(systemId, moduleId, kind)).then(
-          (cached: { cachedAt: number; items: unknown[] } | undefined) =>
-            cached
-              ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
-              : undefined,
-        )
-      }
-      return Promise.resolve(cacheMock.getCachedContent(systemId, moduleId, kind)).then(
-        (cached: { version_id: string; items: unknown[] } | undefined) =>
-          cached
-            ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
-            : undefined,
-      )
-    },
-  )
-  cacheMock.isCached.mockReturnValue(false)
-  cacheMock.syncSystem.mockResolvedValue('up-to-date')
-  cacheMock.syncDraftSystem.mockResolvedValue('no-content')
+  contentSource.reset()
   useOnline().online.value = true
 }
 
@@ -255,7 +127,7 @@ describe('reader entry operation', () => {
   })
 
   it('loads a first online visit to completion', async () => {
-    mockOnlineDraftSystem()
+    await seedOnlineDraftSystem()
     const entry = useReaderEntryStore()
 
     expect(await entry.enter('sys1')).toBeUndefined()
@@ -267,37 +139,23 @@ describe('reader entry operation', () => {
   })
 
   it('shows a complete device copy and adopts the refreshed content', async () => {
-    const core = makeReleaseModule('core', true, 0)
+    const core = { id: 'core', permissions: releaseRead }
+    await seedServerSystem('sys1', [core])
     seedDeviceCopy([core], { core: 'Saved Rule' })
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core', 'v2')] } },
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v2' })
+    contentSource.seedSyncOutcome('pinned', {
+      onSync: () => {
+        contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v2' })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'rules',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [
+            makeRule('core-1', { module_id: 'core', number: '1.1', title: 'Updated Rule' }),
+          ],
         })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
-    cacheMock.syncSystem.mockImplementation(() => {
-      cacheMock.getCachedContent.mockImplementation(
-        (_systemId: string, moduleId: string, kind: string) =>
-          Promise.resolve(
-            kind === 'rules'
-              ? {
-                  version_id: 'v2',
-                  items: [makeRule(`${moduleId}-1`, moduleId, '1.1', 'Updated Rule')],
-                }
-              : { version_id: 'v2', items: [] },
-          ),
-      )
-      cacheMock.getCachedManifest.mockResolvedValue(makeManifestEntry('core', 'v2'))
-      return Promise.resolve('pinned')
+      },
     })
 
     const entry = useReaderEntryStore()
@@ -314,24 +172,11 @@ describe('reader entry operation', () => {
   })
 
   it('keeps the saved copy when the background refresh fails', async () => {
-    const core = makeReleaseModule('core', true, 0)
+    const core = { id: 'core', permissions: releaseRead }
+    await seedServerSystem('sys1', [core])
     seedDeviceCopy([core], { core: 'Saved Rule' })
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core', 'v2')] } },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
-    cacheMock.syncSystem.mockRejectedValue(new Error('Could not save the offline copy.'))
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v2' })
+    contentSource.seedSyncOutcome(new Error('Could not save the offline copy.'))
 
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
@@ -344,7 +189,7 @@ describe('reader entry operation', () => {
   })
 
   it('reads a saved copy without any server work for a signed-out reader', async () => {
-    const core = makeReleaseModule('core', true, 0)
+    const core = { id: 'core', permissions: releaseRead }
     seedDeviceCopy([core], { core: 'Saved Rule' })
     const contentStore = useContentStore()
     contentStore.setLocalReader(true)
@@ -354,14 +199,12 @@ describe('reader entry operation', () => {
 
     expect(contentStore.readOnly).toBe(true)
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Saved Rule')
-    expect(mockGet).not.toHaveBeenCalled()
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
-    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
+    expect(contentSource.syncCalls).toEqual([])
+    expect(contentSource.draftSyncCalls).toEqual([])
   })
 
   it('reports an unavailable System when there is no copy and nothing loadable', async () => {
-    mockGet.mockResolvedValue({ ok: false, errors: { system: ['Unavailable'] } })
-
     const entry = useReaderEntryStore()
     expect(await entry.enter('sys1')).toBeUndefined()
 
@@ -371,31 +214,14 @@ describe('reader entry operation', () => {
   })
 
   it('retries failed content through the same entry without restarting the session', async () => {
-    const core = makeModule('core', true, 0)
-    const exp = makeModule('exp', false, 1)
-    const manifestSignals: AbortSignal[] = []
-    mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core, exp] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        if (config?.signal) manifestSignals.push(config.signal)
-        return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-      }
-      if (url === '/systems/sys1/modules/core/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [makeRule('core-1', 'core', '1.1', 'Core Rule')] },
-        })
-      }
-      if (url === '/systems/sys1/modules/exp/rules') {
-        return Promise.reject({ type: 'network', message: 'Failed' })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    await seedServerSystem('sys1', [{ id: 'core' }, { id: 'exp', isCore: false }])
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [makeRule('core-1', { module_id: 'core', number: '1.1', title: 'Core Rule' })],
+      index: [],
+      gameData: [],
     })
+    contentSource.failDraft('exp', 'rules')
 
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
@@ -403,49 +229,36 @@ describe('reader entry operation', () => {
     expect(await entry.enter('sys1')).toBeUndefined()
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Core Rule')
     expect(contentStore.hasContentLoadFailures).toBe(true)
+    const manifestSignals = contentSource.calls.apiGet
+      .filter(({ url }) => url === '/systems/sys1/manifest')
+      .map(({ config }) => config?.signal)
     expect(manifestSignals).toHaveLength(1)
 
-    mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
-      if (url === '/systems/sys1/manifest' && config?.signal) {
-        manifestSignals.push(config.signal)
-      }
-      if (url === '/systems/sys1/modules/exp/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [makeRule('exp-1', 'exp', 'E.1', 'Expansion Rule')] },
-        })
-      }
-      return mockOnlineDraftSystemFor(url, core, exp)
+    contentSource.recoverDraft('exp', 'rules')
+    contentSource.seedDraftKind({
+      moduleId: 'exp',
+      kind: 'rules',
+      items: [makeRule('exp-1', { module_id: 'exp', number: 'E.1', title: 'Expansion Rule' })],
     })
 
     expect(await entry.enter('sys1', { retry: true })).toBeUndefined()
 
     expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Expansion Rule')
     expect(contentStore.hasContentLoadFailures).toBe(false)
+    const retriedSignals = contentSource.calls.apiGet
+      .filter(({ url }) => url === '/systems/sys1/manifest')
+      .map(({ config }) => config?.signal)
     // The retry reused the open session: both entries carried one signal.
-    expect(manifestSignals).toHaveLength(2)
-    expect(manifestSignals[1]).toBe(manifestSignals[0])
+    expect(retriedSignals).toHaveLength(2)
+    expect(retriedSignals[1]).toBe(retriedSignals[0])
   })
 
   it('retries a failed device-copy refresh and adopts the written content', async () => {
-    const core = makeReleaseModule('core', true, 0)
+    const core = { id: 'core', permissions: releaseRead }
+    await seedServerSystem('sys1', [core])
     seedDeviceCopy([core], { core: 'Saved Rule' })
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core', 'v2')] } },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
-    cacheMock.syncSystem.mockRejectedValueOnce(new Error('Temporary failure'))
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v2' })
+    contentSource.seedSyncOutcome(new Error('Temporary failure'))
 
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
@@ -453,20 +266,19 @@ describe('reader entry operation', () => {
     expect(await entry.enter('sys1')).toBeUndefined()
     await vi.waitFor(() => expect(contentStore.offlineSyncError).not.toBeNull())
 
-    cacheMock.syncSystem.mockImplementation(() => {
-      cacheMock.getCachedContent.mockImplementation(
-        (_systemId: string, moduleId: string, kind: string) =>
-          Promise.resolve(
-            kind === 'rules'
-              ? {
-                  version_id: 'v2',
-                  items: [makeRule(`${moduleId}-1`, moduleId, '1.1', 'Updated Rule')],
-                }
-              : { version_id: 'v2', items: [] },
-          ),
-      )
-      cacheMock.getCachedManifest.mockResolvedValue(makeManifestEntry('core', 'v2'))
-      return Promise.resolve('pinned')
+    contentSource.seedSyncOutcome('pinned', {
+      onSync: () => {
+        contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v2' })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'rules',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [
+            makeRule('core-1', { module_id: 'core', number: '1.1', title: 'Updated Rule' }),
+          ],
+        })
+      },
     })
 
     expect(await entry.enter('sys1', { retry: true })).toBeUndefined()
@@ -477,17 +289,14 @@ describe('reader entry operation', () => {
   })
 
   it('rethrows an unexpected retry failure and leaves the loaded content readable', async () => {
-    mockOnlineDraftSystem()
+    await seedOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
     expect(await entry.enter('sys1')).toBeUndefined()
 
     const failure = { type: 'network', message: 'Offline' }
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') return Promise.reject(failure)
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
+    contentSource.respondTo('get', '/systems/sys1', failure)
 
     await expect(entry.enter('sys1', { retry: true })).rejects.toEqual(failure)
 
@@ -496,7 +305,7 @@ describe('reader entry operation', () => {
   })
 
   it('reopens the same System with its loaded Draft content instead of a cached read-only copy', async () => {
-    mockOnlineDraftSystem()
+    await seedOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
@@ -507,8 +316,7 @@ describe('reader entry operation', () => {
 
     // Even if a released device copy exists, a same-System reopen keeps the
     // loaded Draft session rather than hydrating the read-only projection.
-    const core = makeReleaseModule('core', true, 0)
-    seedDeviceCopy([core], { core: 'Device Copy Rule' })
+    seedDeviceCopy([{ id: 'core', permissions: releaseRead }], { core: 'Device Copy Rule' })
 
     expect(await entry.enter('sys1')).toBeUndefined()
     expect(contentStore.rulesById.get('core-1')).toBe(draftRule)
@@ -518,58 +326,36 @@ describe('reader entry operation', () => {
   })
 
   it('cancels the previous System entry when another System opens', async () => {
-    const core = makeReleaseModule('core', true, 0)
+    const core = { id: 'core', permissions: releaseRead }
+    await seedServerSystem('sys1', [core])
     seedDeviceCopy([core], { core: 'Saved A Rule' })
-    cacheMock.getCachedSystem.mockImplementation((systemId: string) =>
-      systemId === 'sys1'
-        ? Promise.resolve({ system: makeSystem('sys1'), modules: [core] })
-        : Promise.resolve(null),
-    )
 
-    let resolveAModules: ((value: unknown) => void) | undefined
-    let aModulesSignal: AbortSignal | undefined
-    mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        aModulesSignal = config?.signal
-        return new Promise((resolve) => {
-          resolveAModules = resolve
-        })
-      }
-      if (url === '/systems/sys2') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys2') } })
-      }
-      if (url === '/systems/sys2/modules') {
-        return Promise.resolve({
-          ok: true,
-          data: {
-            data: [makeModule('b-core', true, 0)],
-          },
-        })
-      }
-      if (url === '/systems/sys2/modules/b-core/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [makeRule('b-1', 'b-core', 'B.1', 'System B Rule')] },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
+    const deferred = contentSource.deferGet('/systems/sys1/modules')
 
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
     expect(await entry.enter('sys1')).toBeUndefined()
-    await vi.waitFor(() => expect(aModulesSignal).toBeDefined())
+    await vi.waitFor(() => expect(deferred.pending).toHaveLength(1))
+    const modulesSignal = contentSource.calls.apiGet.find(
+      ({ url }) => url === '/systems/sys1/modules',
+    )?.config?.signal
+
+    await seedServerSystem('sys2', [{ id: 'b-core' }])
+    contentSource.seedDraftContent({
+      systemId: 'sys2',
+      moduleId: 'b-core',
+      rules: [makeRule('b-1', { module_id: 'b-core', number: 'B.1', title: 'System B Rule' })],
+      index: [],
+      gameData: [],
+    })
 
     expect(await entry.enter('sys2')).toBeUndefined()
-    expect(aModulesSignal?.aborted).toBe(true)
+    expect(modulesSignal?.aborted).toBe(true)
     expect(useSystemStore().currentSystem?.id).toBe('sys2')
     expect(contentStore.rulesByModule['b-core']?.[0]?.title).toBe('System B Rule')
 
-    resolveAModules?.({ ok: true, data: { data: [core] } })
+    deferred.resolve(0, { ok: true, data: { data: [core] } })
     await flushPromises()
 
     expect(useSystemStore().currentSystem?.id).toBe('sys2')
@@ -578,7 +364,7 @@ describe('reader entry operation', () => {
   })
 
   it('clears the previous System history when a different System opens', async () => {
-    mockOnlineDraftSystem()
+    await seedOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const historyStore = useHistoryStore()
 
@@ -593,24 +379,13 @@ describe('reader entry operation', () => {
     })
     expect(historyStore.forSystem('sys1')).toHaveLength(1)
 
-    const bCore = makeModule('b-core', true, 0)
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys2') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys2') } })
-      }
-      if (url === '/systems/sys2/modules') {
-        return Promise.resolve({ ok: true, data: { data: [bCore] } })
-      }
-      if (url === '/systems/sys2/manifest') {
-        return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-      }
-      if (url === '/systems/sys2/modules/b-core/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [makeRule('b-1', 'b-core', 'B.1', 'System B Rule')] },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    await seedServerSystem('sys2', [{ id: 'b-core' }])
+    contentSource.seedDraftContent({
+      systemId: 'sys2',
+      moduleId: 'b-core',
+      rules: [makeRule('b-1', { module_id: 'b-core', number: 'B.1', title: 'System B Rule' })],
+      index: [],
+      gameData: [],
     })
 
     expect(await entry.enter('sys2')).toBeUndefined()
@@ -618,17 +393,10 @@ describe('reader entry operation', () => {
   })
 
   it('leaves a failed Module metadata load with an opened but empty reader', async () => {
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: false, errors: { modules: ['Forbidden'] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedServerSystem({ id: 'sys1', modules: [{ id: 'core' }] })
+    contentSource.respondTo('get', '/systems/sys1/modules', {
+      ok: false,
+      errors: { modules: ['Forbidden'] },
     })
 
     const entry = useReaderEntryStore()
@@ -643,7 +411,7 @@ describe('reader entry operation', () => {
   })
 
   it('keeps the loaded copy when a same-System reopen refresh fails', async () => {
-    mockOnlineDraftSystem()
+    await seedOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
@@ -654,7 +422,7 @@ describe('reader entry operation', () => {
 
     // The reopen has no device copy to hydrate, so the refresh runs against
     // content already loaded in this session.
-    cacheMock.syncSystem.mockRejectedValue(new Error('Refresh failed'))
+    contentSource.seedSyncOutcome(new Error('Refresh failed'))
 
     expect(await entry.enter('sys1')).toBeUndefined()
     await vi.waitFor(() => expect(contentStore.offlineSyncError).not.toBeNull())
@@ -663,23 +431,3 @@ describe('reader entry operation', () => {
     expect(contentStore.draftSessionActive).toBe(true)
   })
 })
-
-/** Online System metadata responses for the retry tests, with explicit modules. */
-function mockOnlineDraftSystemFor(url: string, ...modules: Module[]) {
-  if (url === '/systems/sys1') {
-    return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-  }
-  if (url === '/systems/sys1/modules') {
-    return Promise.resolve({ ok: true, data: { data: modules } })
-  }
-  if (url === '/systems/sys1/manifest') {
-    return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-  }
-  if (url === '/systems/sys1/modules/core/rules') {
-    return Promise.resolve({
-      ok: true,
-      data: { data: [makeRule('core-1', 'core', '1.1', 'Core Rule')] },
-    })
-  }
-  return Promise.resolve({ ok: true, data: { data: [] } })
-}

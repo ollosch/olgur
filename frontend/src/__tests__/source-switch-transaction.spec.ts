@@ -1,40 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { defineComponent, ref } from 'vue'
+import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { setActivePinia, createPinia } from 'pinia'
 
-// ─── Mock useApi and the cache/network seams so a switch can be held open ─────
-const mockGet = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: vi.fn(),
-    loading: mockLoading,
-  })),
-}))
-
-const { mockRequest } = vi.hoisted(() => ({ mockRequest: vi.fn() }))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
 
 vi.mock('@/lib/http', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/http')>()
-  return { ...actual, request: mockRequest }
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
 })
 
-const { mockGetCachedSourceContent } = vi.hoisted(() => ({
-  mockGetCachedSourceContent: vi.fn(),
-}))
-
-vi.mock('@/stores/cacheStore', () => ({
-  useCacheStore: vi.fn(() => ({
-    getCachedSourceContent: mockGetCachedSourceContent,
-  })),
-}))
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 vi.mock('@/components/ui/scroll-area', () => ({
   ScrollArea: defineComponent({ name: 'ScrollAreaStub', template: '<div><slot /></div>' }),
@@ -47,174 +33,83 @@ import { useHistoryStore } from '@/stores/history'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderSessionStore } from '@/stores/readerSession'
-import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
-import type {
-  BookmarkEntry,
-  ManifestEntry,
-  Membership,
-  Module,
-  ModulePermissions,
-  Rule,
-  System,
-} from '@/types/domain'
+import {
+  contentSource,
+  makeMembership,
+  makeRule,
+} from './helpers/fakeContentSource'
+import type { BookmarkEntry, ModulePermissions } from '@/types/domain'
 
-// ─── Fixtures ────────────────────────────────────────────────────────────────
+type ContentStore = ReturnType<typeof useContentStore>
 
-function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePermissions {
-  return {
-    'module.update': false,
-    'module.delete': false,
-    'content.view_draft': false,
-    'content.view_released': false,
-    'content.edit': false,
-    'content.proofread': false,
-    'version.publish': false,
-    'version.amend_latest': false,
-    'subscription.manage': false,
-    ...overrides,
-  }
-}
-
-function makeSystem(id = 'sys1'): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeModule(id: string, permissions: ModulePermissions): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-const bothSources = makePermissions({
+const bothSources: Partial<ModulePermissions> = {
   'content.view_draft': true,
   'content.view_released': true,
-})
-
-function makeRule(id: string, number: string, title: string, moduleId = 'mod1'): Rule {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    number,
-    title,
-    content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
 }
 
-function makeManifestEntry(moduleId = 'mod1'): ManifestEntry {
-  return {
-    module_id: moduleId,
-    version_id: `v-${moduleId}`,
-    version_string: '1.0',
-    released_at: '2024-01-01T00:00:00Z',
-    revision: 0,
-    content: {
-      rules: `https://cdn.example.com/${moduleId}/rules.json`,
-      index: `https://cdn.example.com/${moduleId}/index.json`,
-      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
-    },
-  }
-}
-
-function cachedCopy<T>(source: 'draft' | 'release', moduleId: string, items: T[]) {
-  return {
-    source,
-    versionId: source === 'release' ? `v-${moduleId}` : null,
-    cachedAt: null,
-    items,
-  }
-}
-
-function seedSystem(modules: Module[]): void {
-  const systemStore = useSystemStore()
-  systemStore.currentSystem = makeSystem()
-  systemStore.modulesBySystem['sys1'] = modules
-}
-
-/** Choose the displayed content source through the saved device choice. */
-function selectSource(store: ReturnType<typeof useContentStore>, mode: 'draft' | 'release'): void {
+function selectSource(store: ContentStore, mode: 'draft' | 'release'): void {
   useReaderContextStore().setSourceMode('sys1', mode)
   store.initializeSourceMode()
+}
+
+async function seedSystem(permissions: Partial<ModulePermissions>): Promise<void> {
+  await contentSource.seedSystem({ modules: [{ id: 'mod1', permissions }] })
+}
+
+async function seedManifest(): Promise<void> {
+  contentSource.seedManifest({ moduleId: 'mod1' })
+  await useContentStore().fetchManifest('sys1')
+}
+
+function seedDraftRule(title = 'Draft Rule'): void {
+  contentSource.seedSavedCopy({
+    source: 'draft',
+    kind: 'rules',
+    items: [makeRule('draft-1', { number: '1.1', title })],
+  })
+}
+
+function seedReleasedRule(id = 'snap-1', title = 'Released Rule'): void {
+  contentSource.seedSavedCopy({
+    source: 'release',
+    kind: 'rules',
+    versionId: 'v1',
+    items: [makeRule(id, { number: '1.1', title })],
+  })
 }
 
 describe('contentStore.switchViewMode — one source-switch transaction', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    mockGet.mockReset()
-    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
-    mockRequest.mockReset()
-    mockRequest.mockResolvedValue([])
-    mockGetCachedSourceContent.mockReset()
-    mockGetCachedSourceContent.mockResolvedValue(undefined)
   })
 
   it('keeps the outgoing source and open Rule until a slow target is ready, then commits atomically', async () => {
-    seedSystem([makeModule('mod1', bothSources)])
+    await seedSystem(bothSources)
+    await seedManifest()
     const store = useContentStore()
-    store.manifestByModule['mod1'] = makeManifestEntry()
-
-    let resolveReleasedRules: ((value: unknown) => void) | undefined
-    let releasedRulesRequested = false
-    mockGetCachedSourceContent.mockImplementation(
-      (_systemId: string, moduleId: string, source: string, kind: string) => {
-        if (source === 'release' && kind === 'rules') {
-          releasedRulesRequested = true
-          return new Promise((resolve) => {
-            resolveReleasedRules = resolve
-          })
-        }
-        if (source === 'draft' && kind === 'rules') {
-          return Promise.resolve(
-            cachedCopy('draft', moduleId, [makeRule('draft-1', '1.1', 'Draft Rule')]),
-          )
-        }
-        return Promise.resolve(undefined)
-      },
-    )
-
     selectSource(store, 'draft')
+    seedDraftRule()
     await store.fetchRules('sys1', 'mod1')
     expect(store.rulesById.get('draft-1')?.title).toBe('Draft Rule')
+
+    seedReleasedRule()
+    const deferred = contentSource.deferSavedReads({ source: 'release', kind: 'rules' })
 
     const pending = store.switchViewMode('release', {
       openRule: { id: 'draft-1', number: '1.1', moduleId: 'mod1' },
     })
-    await vi.waitFor(() => expect(releasedRulesRequested).toBe(true))
+    await vi.waitFor(() => expect(deferred.pending).toHaveLength(1))
 
     // Nothing is presented as selected until the target maps are ready.
     expect(store.effectiveViewMode).toBe('draft')
     expect(store.rulesById.get('draft-1')?.title).toBe('Draft Rule')
     expect(store.viewSwitching).toBe(true)
 
-    resolveReleasedRules?.(
-      cachedCopy('release', 'mod1', [makeRule('snap-1', '1.1', 'Released Rule')]),
-    )
+    deferred.resolve(0)
     const outcome = await pending
 
     expect(outcome).toMatchObject({
@@ -230,10 +125,11 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   })
 
   it('reports an unavailable target and leaves the current reader untouched', async () => {
-    seedSystem([makeModule('mod1', makePermissions({ 'content.view_draft': true }))])
+    await seedSystem({ 'content.view_draft': true })
     const store = useContentStore()
     selectSource(store, 'draft')
-    store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
+    seedDraftRule()
+    await store.fetchRules('sys1', 'mod1')
 
     const outcome = await store.switchViewMode('release')
 
@@ -244,13 +140,14 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   })
 
   it('reports a completely failed target and keeps the current content intact', async () => {
-    seedSystem([makeModule('mod1', bothSources)])
+    await seedSystem(bothSources)
+    await seedManifest()
     const store = useContentStore()
-    store.manifestByModule['mod1'] = makeManifestEntry()
     selectSource(store, 'draft')
-    store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
+    seedDraftRule()
+    await store.fetchRules('sys1', 'mod1')
 
-    mockRequest.mockRejectedValue({ type: 'network' })
+    contentSource.failReleased('mod1')
 
     const outcome = await store.switchViewMode('release', {
       openRule: { id: 'draft-1', number: '1.1', moduleId: 'mod1' },
@@ -265,7 +162,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   })
 
   it('commits an empty but successfully loaded target', async () => {
-    seedSystem([makeModule('mod1', makePermissions({ 'content.view_released': true }))])
+    await seedSystem({ 'content.view_released': true })
     const store = useContentStore()
 
     const outcome = await store.switchViewMode('release')
@@ -276,25 +173,21 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   })
 
   it('commits a partially loaded target with its per-kind failures', async () => {
-    seedSystem([makeModule('mod1', bothSources)])
+    await seedSystem(bothSources)
+    await seedManifest()
     const store = useContentStore()
-    store.manifestByModule['mod1'] = makeManifestEntry()
     selectSource(store, 'draft')
-    store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
+    seedDraftRule()
+    await store.fetchRules('sys1', 'mod1')
 
-    mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) => {
-      if (source !== 'release') return Promise.resolve(undefined)
-      if (kind === 'rules') {
-        return Promise.resolve(
-          cachedCopy('release', moduleId, [makeRule('snap-1', '1.1', 'Released Rule')]),
-        )
-      }
-      if (kind === 'game-data') return Promise.resolve(cachedCopy('release', moduleId, []))
-      return Promise.resolve(undefined)
+    seedReleasedRule()
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'game-data',
+      versionId: 'v1',
+      items: [],
     })
-    mockRequest.mockImplementation(({ url }: { url: string }) =>
-      url.endsWith('/index.json') ? Promise.reject({ type: 'network' }) : Promise.resolve([]),
-    )
+    contentSource.failReleased('mod1', 'index')
 
     const outcome = await store.switchViewMode('release', {
       openRule: { id: 'draft-1', number: '1.1', moduleId: 'mod1' },
@@ -308,29 +201,17 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   })
 
   it('refuses a concurrent switch without committing it', async () => {
-    seedSystem([makeModule('mod1', bothSources)])
+    await seedSystem(bothSources)
+    await seedManifest()
     const store = useContentStore()
-    store.manifestByModule['mod1'] = makeManifestEntry()
     selectSource(store, 'draft')
-
-    let resolveReleasedRules: ((value: unknown) => void) | undefined
-    mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) => {
-      if (source === 'release' && kind === 'rules') {
-        return new Promise((resolve) => {
-          resolveReleasedRules = resolve
-        })
-      }
-      if (source === 'draft' && kind === 'rules') {
-        return Promise.resolve(
-          cachedCopy('draft', moduleId, [makeRule('draft-1', '1.1', 'Draft Rule')]),
-        )
-      }
-      return Promise.resolve(undefined)
-    })
+    seedDraftRule()
     await store.fetchRules('sys1', 'mod1')
+    seedReleasedRule()
 
+    const deferred = contentSource.deferSavedReads({ source: 'release', kind: 'rules' })
     const pending = store.switchViewMode('release')
-    await vi.waitFor(() => expect(resolveReleasedRules).toBeDefined())
+    await vi.waitFor(() => expect(deferred.pending).toHaveLength(1))
 
     const second = await store.switchViewMode('draft', {
       openRule: { id: 'draft-1', number: '1.1', moduleId: 'mod1' },
@@ -339,37 +220,26 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     expect(second).toMatchObject({ ok: false, reason: 'busy', mode: 'draft' })
     expect(store.effectiveViewMode).toBe('draft')
 
-    resolveReleasedRules?.(
-      cachedCopy('release', 'mod1', [makeRule('snap-1', '1.1', 'Released Rule')]),
-    )
+    deferred.resolve(0)
     const first = await pending
     expect(first).toMatchObject({ ok: true, reason: 'switched', mode: 'release' })
   })
 
   it('discards a preparation whose reader session was superseded', async () => {
-    seedSystem([makeModule('mod1', bothSources)])
+    await seedSystem(bothSources)
+    await seedManifest()
     const store = useContentStore()
-    store.manifestByModule['mod1'] = makeManifestEntry()
     selectSource(store, 'draft')
-    store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
+    seedDraftRule()
+    await store.fetchRules('sys1', 'mod1')
+    seedReleasedRule()
 
-    let resolveReleasedRules: ((value: unknown) => void) | undefined
-    mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) => {
-      if (source === 'release' && kind === 'rules') {
-        return new Promise((resolve) => {
-          resolveReleasedRules = resolve
-        })
-      }
-      return Promise.resolve(undefined)
-    })
-
+    const deferred = contentSource.deferSavedReads({ source: 'release', kind: 'rules' })
     const pending = store.switchViewMode('release')
-    await vi.waitFor(() => expect(resolveReleasedRules).toBeDefined())
+    await vi.waitFor(() => expect(deferred.pending).toHaveLength(1))
 
     useReaderSessionStore().open('sys1')
-    resolveReleasedRules?.(
-      cachedCopy('release', 'mod1', [makeRule('snap-1', '1.1', 'Released Rule')]),
-    )
+    deferred.resolve(0)
     const outcome = await pending
 
     expect(outcome).toMatchObject({ ok: false, reason: 'stale', mode: 'draft' })
@@ -378,19 +248,13 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   })
 
   it('translates an older snapshot Rule by number when its id differs', async () => {
-    seedSystem([makeModule('mod1', bothSources)])
+    await seedSystem(bothSources)
+    await seedManifest()
     const store = useContentStore()
-    store.manifestByModule['mod1'] = makeManifestEntry()
     selectSource(store, 'draft')
-    store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
-
-    mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) =>
-      source === 'release' && kind === 'rules'
-        ? Promise.resolve(
-            cachedCopy('release', moduleId, [makeRule('snap-1', '1.1', 'Released Rule')]),
-          )
-        : Promise.resolve(undefined),
-    )
+    seedDraftRule()
+    await store.fetchRules('sys1', 'mod1')
+    seedReleasedRule()
 
     const outcome = await store.switchViewMode('release', {
       openRule: { id: 'draft-1', number: '1.1', moduleId: 'mod1' },
@@ -400,10 +264,11 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
   })
 
   it('reports unchanged for the already selected source and still translates the open Rule', async () => {
-    seedSystem([makeModule('mod1', bothSources)])
+    await seedSystem(bothSources)
     const store = useContentStore()
     selectSource(store, 'draft')
-    store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
+    seedDraftRule()
+    await store.fetchRules('sys1', 'mod1')
 
     const outcome = await store.switchViewMode('draft', {
       openRule: { id: 'draft-1', number: '1.1', moduleId: 'mod1' },
@@ -420,16 +285,8 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
 
 // ─── Bookmark and history entry points ───────────────────────────────────────
 
-function makeMembership(bookmarks: BookmarkEntry[]): Membership {
-  return {
-    id: 'mem1',
-    system_id: 'sys1',
-    user_id: 'user1',
-    admin: false,
-    config: { bookmarks },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+function makeBookmarkMembership(bookmarks: BookmarkEntry[]) {
+  return makeMembership('sys1', { bookmarks })
 }
 
 function buildRouter() {
@@ -456,20 +313,17 @@ async function mountAt(path: string, component: unknown) {
   return { router, wrapper }
 }
 
-function seedReleaseSource(items: Rule[]): void {
-  mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) =>
-    source === 'release' && kind === 'rules'
-      ? Promise.resolve(cachedCopy('release', moduleId, items))
-      : Promise.resolve(undefined),
-  )
+function seedReleaseSource(): void {
+  seedReleasedRule()
 }
 
-function seedOpenDraftRule(): ReturnType<typeof useContentStore> {
-  seedSystem([makeModule('mod1', bothSources)])
+async function seedOpenDraftRule(): Promise<ContentStore> {
+  await seedSystem(bothSources)
+  await seedManifest()
   const store = useContentStore()
-  store.manifestByModule['mod1'] = makeManifestEntry()
   selectSource(store, 'draft')
-  store.rulesByModule['mod1'] = [makeRule('draft-1', '1.1', 'Draft Rule')]
+  seedDraftRule()
+  await store.fetchRules('sys1', 'mod1')
   return store
 }
 
@@ -477,21 +331,16 @@ describe('source switch — bookmark and history entry points', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    mockGet.mockReset()
-    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
-    mockRequest.mockReset()
-    mockRequest.mockResolvedValue([])
-    mockGetCachedSourceContent.mockReset()
-    mockGetCachedSourceContent.mockResolvedValue(undefined)
   })
 
   it('opens a bookmark through the committed switch with its translated Rule id', async () => {
-    const store = seedOpenDraftRule()
-    seedReleaseSource([makeRule('snap-1', '1.1', 'Released Rule')])
+    const store = await seedOpenDraftRule()
+    seedReleaseSource()
     useMembershipStore().setMembership(
       'sys1',
-      makeMembership([
+      makeBookmarkMembership([
         { type: 'rule', id: 'draft-1', mode: 'release', label: '1.1 Draft Rule', sublabel: '1.1' },
       ]),
     )
@@ -505,44 +354,35 @@ describe('source switch — bookmark and history entry points', () => {
   })
 
   it('does not navigate a bookmark until the switch has committed', async () => {
-    const store = seedOpenDraftRule()
-    let resolveReleasedRules: ((value: unknown) => void) | undefined
-    mockGetCachedSourceContent.mockImplementation((_s, moduleId, source, kind) => {
-      if (source === 'release' && kind === 'rules') {
-        return new Promise((resolve) => {
-          resolveReleasedRules = resolve
-        })
-      }
-      return Promise.resolve(undefined)
-    })
+    const store = await seedOpenDraftRule()
+    seedReleaseSource()
+    const deferred = contentSource.deferSavedReads({ source: 'release', kind: 'rules' })
     useMembershipStore().setMembership(
       'sys1',
-      makeMembership([
+      makeBookmarkMembership([
         { type: 'rule', id: 'draft-1', mode: 'release', label: '1.1 Draft Rule', sublabel: '1.1' },
       ]),
     )
 
     const { router, wrapper } = await mountAt('/systems/sys1/rule/draft-1', BookmarksTab)
     await wrapper.findAll('.group')[0]!.find('button').trigger('click')
-    await flushPromises()
+    await vi.waitFor(() => expect(deferred.pending).toHaveLength(1))
 
     expect(router.currentRoute.value.params['ruleId']).toBe('draft-1')
     expect(store.effectiveViewMode).toBe('draft')
 
-    resolveReleasedRules?.(
-      cachedCopy('release', 'mod1', [makeRule('snap-1', '1.1', 'Released Rule')]),
-    )
+    deferred.resolve(0)
     await flushPromises()
 
     expect(router.currentRoute.value.params['ruleId']).toBe('snap-1')
   })
 
   it('leaves the reader in place when a bookmark switch is refused', async () => {
-    const store = seedOpenDraftRule()
-    mockRequest.mockRejectedValue({ type: 'network' })
+    const store = await seedOpenDraftRule()
+    contentSource.failReleased('mod1')
     useMembershipStore().setMembership(
       'sys1',
-      makeMembership([
+      makeBookmarkMembership([
         { type: 'rule', id: 'draft-1', mode: 'release', label: '1.1 Draft Rule', sublabel: '1.1' },
       ]),
     )
@@ -557,8 +397,8 @@ describe('source switch — bookmark and history entry points', () => {
   })
 
   it('opens a history entry through the committed switch with its translated Rule id', async () => {
-    const store = seedOpenDraftRule()
-    seedReleaseSource([makeRule('snap-1', '1.1', 'Released Rule')])
+    const store = await seedOpenDraftRule()
+    seedReleaseSource()
     useHistoryStore().record({
       type: 'rule',
       id: 'draft-1',

@@ -1,221 +1,90 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
-// ─── Mock useApi so content fetches can be controlled ─────────────────────────
-const mockGet = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: vi.fn(),
-    loading: mockLoading,
-  })),
-}))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
 
-const cacheMock = vi.hoisted(() => ({
-  getCachedSourceContent: vi.fn(),
-  getCachedSystem: vi.fn(),
-  getCachedManifest: vi.fn(),
-  syncSystem: vi.fn(),
-  syncDraftSystem: vi.fn(),
-}))
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
 
-vi.mock('@/stores/cacheStore', () => ({
-  useCacheStore: vi.fn(() => cacheMock),
-}))
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import { useContentStore } from '@/stores/content'
 import { useReaderContextStore } from '@/stores/readerContext'
-import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
-import type {
-  GameDatum,
-  IndexEntry,
-  ManifestEntry,
-  Module,
-  ModulePermissions,
-  Rule,
-} from '@/types/domain'
+import {
+  contentSource,
+  makeGameDatum,
+  makeIndexEntry,
+  makeRule,
+} from './helpers/fakeContentSource'
+import type { ModulePermissions } from '@/types/domain'
 
-function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePermissions {
-  return {
-    'module.update': false,
-    'module.delete': false,
-    'content.view_draft': false,
-    'content.view_released': false,
-    'content.edit': false,
-    'content.proofread': false,
-    'version.publish': false,
-    'version.amend_latest': false,
-    'subscription.manage': false,
-    ...overrides,
-  }
+type ContentStore = ReturnType<typeof useContentStore>
+
+const draftAndReleased: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.view_released': true,
 }
+const draftOnly: Partial<ModulePermissions> = { 'content.view_draft': true }
+const releaseOnly: Partial<ModulePermissions> = { 'content.view_released': true }
 
-function makeModule(
-  id: string,
-  isCore: boolean,
-  sortOrder: number,
-  permissions: ModulePermissions,
-): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: sortOrder,
-    draft_revision: 0,
-    permissions,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeManifestEntry(moduleId: string): ManifestEntry {
-  return {
-    module_id: moduleId,
-    version_id: `v-${moduleId}`,
-    version_string: '1.0',
-    released_at: '2024-01-01T00:00:00Z',
-    revision: 0,
-    content: {
-      rules: `https://cdn.example.com/${moduleId}/rules.json`,
-      index: `https://cdn.example.com/${moduleId}/index.json`,
-      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
-    },
-  }
-}
-
-function makeRule(id: string, moduleId: string, title: string): Rule {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    number: `1.${id}`,
-    title,
-    content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeIndexEntry(id: string, moduleId: string): IndexEntry {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    term: `Term ${id}`,
-    definition: 'Definition',
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeGameDatum(id: string, moduleId: string): GameDatum {
-  return {
-    id,
-    module_id: moduleId,
-    type: 'sop',
-    slug: id,
-    name: `SOP ${id}`,
-    content: {},
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function seedModules(modules: Module[]): void {
-  const systemStore = useSystemStore()
-  systemStore.currentSystem = {
-    id: 'sys1',
-    slug: 'sys1',
-    name: 'System sys1',
-    description: null,
-    config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-  systemStore.modulesBySystem['sys1'] = modules
-}
-
-/** Choose the displayed content source through the saved device choice. */
-function selectSource(store: ReturnType<typeof useContentStore>, mode: 'draft' | 'release'): void {
+function selectSource(store: ContentStore, mode: 'draft' | 'release'): void {
   useReaderContextStore().setSourceMode('sys1', mode)
   store.initializeSourceMode()
 }
 
-const draftAndReleased = makePermissions({
-  'content.view_draft': true,
-  'content.view_released': true,
-})
-const draftOnly = makePermissions({ 'content.view_draft': true })
-const releaseOnly = makePermissions({ 'content.view_released': true })
-
-const cachedCopies = new Map<string, unknown>()
-
-function seededCopyKey(moduleId: string, source: string, kind: string): string {
-  return `${source}:${moduleId}:${kind}`
-}
-
-function seededCopy(
-  _systemId: string,
-  moduleId: string,
-  source: string,
-  kind: string,
-): Promise<unknown> {
-  return Promise.resolve(cachedCopies.get(seededCopyKey(moduleId, source, kind)))
-}
-
-function seedCachedDraftContent(moduleId: string, title: string): void {
-  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'rules'), {
+function seedCachedDraftCopies(moduleId: string, title: string): void {
+  contentSource.seedSavedCopy({
     source: 'draft',
-    versionId: null,
-    cachedAt: 1,
-    items: [makeRule(`${moduleId}-draft`, moduleId, title)],
+    kind: 'rules',
+    moduleId,
+    items: [makeRule(`${moduleId}-draft`, { module_id: moduleId, title })],
   })
-  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'index'), {
+  contentSource.seedSavedCopy({
     source: 'draft',
-    versionId: null,
-    cachedAt: 1,
-    items: [makeIndexEntry(`${moduleId}-draft-index`, moduleId)],
+    kind: 'index',
+    moduleId,
+    items: [makeIndexEntry(`${moduleId}-draft-index`, { module_id: moduleId })],
   })
-  cachedCopies.set(seededCopyKey(moduleId, 'draft', 'game-data'), {
+  contentSource.seedSavedCopy({
     source: 'draft',
-    versionId: null,
-    cachedAt: 1,
-    items: [makeGameDatum(`${moduleId}-draft-sop`, moduleId)],
+    kind: 'game-data',
+    moduleId,
+    items: [makeGameDatum(`${moduleId}-draft-sop`, { module_id: moduleId })],
   })
 }
 
-function seedReleasedContent(moduleId: string, title: string): void {
-  cachedCopies.set(seededCopyKey(moduleId, 'release', 'rules'), {
+function seedCachedReleasedCopies(moduleId: string, title: string): void {
+  contentSource.seedSavedCopy({
     source: 'release',
-    versionId: `v-${moduleId}`,
-    cachedAt: null,
-    items: [makeRule(`${moduleId}-released`, moduleId, title)],
+    kind: 'rules',
+    moduleId,
+    versionId: 'v1',
+    items: [makeRule(`${moduleId}-released`, { module_id: moduleId, title })],
   })
-  cachedCopies.set(seededCopyKey(moduleId, 'release', 'index'), {
+  contentSource.seedSavedCopy({
     source: 'release',
-    versionId: `v-${moduleId}`,
-    cachedAt: null,
+    kind: 'index',
+    moduleId,
+    versionId: 'v1',
     items: [],
   })
-  cachedCopies.set(seededCopyKey(moduleId, 'release', 'game-data'), {
+  contentSource.seedSavedCopy({
     source: 'release',
-    versionId: `v-${moduleId}`,
-    cachedAt: null,
+    kind: 'game-data',
+    moduleId,
+    versionId: 'v1',
     items: [],
   })
 }
@@ -224,16 +93,7 @@ describe('useContentStore — local-first Draft content', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
-    mockGet.mockReset()
-    cacheMock.getCachedSourceContent.mockReset()
-    cacheMock.getCachedSystem.mockReset()
-    cacheMock.getCachedManifest.mockReset()
-    cacheMock.syncSystem.mockReset()
-    cacheMock.syncDraftSystem.mockReset()
-    cachedCopies.clear()
-    cacheMock.getCachedSourceContent.mockImplementation(seededCopy)
-    cacheMock.syncSystem.mockResolvedValue('up-to-date')
-    cacheMock.syncDraftSystem.mockResolvedValue('no-content')
+    contentSource.reset()
     useOnline().online.value = true
   })
 
@@ -242,28 +102,33 @@ describe('useContentStore — local-first Draft content', () => {
   })
 
   it('refreshes Draft for every readable Module, including inactive ones', async () => {
-    seedModules([
-      makeModule('core', true, 0, draftAndReleased),
-      makeModule('inactive', false, 1, draftOnly),
-      makeModule('released', false, 2, releaseOnly),
+    await contentSource.seedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: draftAndReleased },
+        { id: 'inactive', isCore: false, sortOrder: 1, permissions: draftOnly },
+        { id: 'released', isCore: false, sortOrder: 2, permissions: releaseOnly },
+      ],
+    })
+
+    await useContentStore().syncOfflineCopy('sys1')
+
+    expect(contentSource.draftSyncCalls).toEqual([
+      {
+        systemId: 'sys1',
+        moduleIds: ['core', 'inactive'],
+        signal: expect.any(AbortSignal),
+      },
     ])
-    const store = useContentStore()
-
-    await store.syncOfflineCopy('sys1')
-
-    expect(cacheMock.syncDraftSystem).toHaveBeenCalledWith(
-      'sys1',
-      ['core', 'inactive'],
-      expect.any(AbortSignal),
-    )
   })
 
   it('stores a refreshed Draft copy without switching an open Released reader', async () => {
-    seedModules([makeModule('core', true, 0, draftAndReleased)])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: draftAndReleased }],
+    })
     const store = useContentStore()
     selectSource(store, 'release')
-    seedCachedDraftContent('core', 'Cached Draft')
-    cacheMock.syncDraftSystem.mockResolvedValue('pinned')
+    seedCachedDraftCopies('core', 'Cached Draft')
+    contentSource.seedDraftSyncOutcome('pinned')
 
     await store.syncOfflineCopy('sys1')
 
@@ -276,15 +141,17 @@ describe('useContentStore — local-first Draft content', () => {
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Cached Draft'])
     expect(store.indexEntriesByModule['core']).toHaveLength(1)
     expect(store.gameDataByModule['core']).toHaveLength(1)
-    expect(mockGet).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
   })
 
   it('opens Draft from the cached Draft copy without waiting for the network', async () => {
-    seedModules([makeModule('core', true, 0, draftAndReleased)])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: draftAndReleased }],
+    })
     const store = useContentStore()
     selectSource(store, 'draft')
-    seedCachedDraftContent('core', 'Saved Draft')
-    mockGet.mockImplementation(() => new Promise(() => {}))
+    seedCachedDraftCopies('core', 'Saved Draft')
+    const deferred = contentSource.deferDraftReads()
 
     await store.fetchRules('sys1', 'core')
     await store.fetchIndexEntries('sys1', 'core')
@@ -293,60 +160,57 @@ describe('useContentStore — local-first Draft content', () => {
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Draft'])
     expect(store.indexEntriesByModule['core']).toHaveLength(1)
     expect(store.gameDataByModule['core']).toHaveLength(1)
-    expect(mockGet).not.toHaveBeenCalled()
+    expect(deferred.pending).toEqual([])
+    expect(contentSource.calls.apiGet).toHaveLength(0)
   })
 
   it('never substitutes a device-only Module’s Released copy for a permitted Draft read', async () => {
-    seedModules([makeModule('core', true, 0, draftAndReleased)])
-    useSystemStore().deviceOnlyModuleIds = new Set(['core'])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: draftAndReleased, deviceOnly: true }],
+    })
     const store = useContentStore()
     selectSource(store, 'draft')
-    seedReleasedContent('core', 'Released Rule')
-    mockGet.mockResolvedValue({
-      ok: true,
-      data: { data: [makeRule('core-draft', 'core', 'Draft Rule')] },
+    seedCachedReleasedCopies('core', 'Released Rule')
+    contentSource.seedDraftKind({
+      moduleId: 'core',
+      kind: 'rules',
+      items: [makeRule('core-draft', { module_id: 'core', title: 'Draft Rule' })],
     })
 
     await store.fetchRules('sys1', 'core')
 
-    expect(mockGet).toHaveBeenCalledWith(
-      '/systems/sys1/modules/core/rules',
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    )
-    expect(cacheMock.getCachedSourceContent).not.toHaveBeenCalledWith(
-      'sys1',
-      'core',
-      'release',
-      'rules',
-    )
+    expect(contentSource.getReads('/systems/sys1/modules/core/rules')).toBe(1)
+    expect(contentSource.savedReads('release', 'rules', 'core')).toBe(0)
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Draft Rule'])
   })
 
   it('keeps a device-only Released read local when Draft is not permitted', async () => {
-    seedModules([makeModule('core', true, 0, releaseOnly)])
-    useSystemStore().deviceOnlyModuleIds = new Set(['core'])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: releaseOnly, deviceOnly: true }],
+    })
     const store = useContentStore()
     selectSource(store, 'release')
-    store.manifestByModule['core'] = makeManifestEntry('core')
-    seedReleasedContent('core', 'Released Rule')
+    contentSource.seedCachedManifest({ moduleId: 'core' })
+    contentSource.seedManifest({ moduleId: 'core' })
+    await store.fetchManifest('sys1')
+    seedCachedReleasedCopies('core', 'Released Rule')
 
     await store.fetchRules('sys1', 'core')
 
-    expect(cacheMock.getCachedSourceContent).toHaveBeenCalledWith(
-      'sys1',
-      'core',
-      'release',
-      'rules',
-    )
-    expect(mockGet).not.toHaveBeenCalled()
+    expect(contentSource.savedReads('release', 'rules', 'core')).toBe(1)
+    expect(contentSource.calls.apiGet.filter(({ url }) => url.endsWith('/rules'))).toEqual([])
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Released Rule'])
   })
 
   it('keeps the open Draft content when the background Draft refresh fails', async () => {
-    seedModules([makeModule('core', true, 0, draftAndReleased)])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: draftAndReleased }],
+    })
     const store = useContentStore()
-    store.rulesByModule['core'] = [makeRule('core-draft', 'core', 'Open Draft')]
-    cacheMock.syncDraftSystem.mockResolvedValue('request-failed')
+    selectSource(store, 'draft')
+    seedCachedDraftCopies('core', 'Open Draft')
+    await store.fetchRules('sys1', 'core')
+    contentSource.seedDraftSyncOutcome('request-failed')
 
     await store.syncOfflineCopy('sys1')
 
@@ -356,22 +220,18 @@ describe('useContentStore — local-first Draft content', () => {
   })
 
   it('discards an in-flight Draft response after the reader signs out', async () => {
-    seedModules([makeModule('core', true, 0, draftAndReleased)])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: draftAndReleased }],
+    })
     const store = useContentStore()
     selectSource(store, 'draft')
-    let resolveDraft: ((value: unknown) => void) | undefined
-    mockGet.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveDraft = resolve
-        }),
-    )
+    const deferred = contentSource.deferDraftReads()
 
     const pending = store.fetchRules('sys1', 'core')
-    await vi.waitFor(() => expect(resolveDraft).toBeDefined())
+    await vi.waitFor(() => expect(deferred.pending).toHaveLength(1))
 
     store.setLocalReader(true)
-    resolveDraft?.({ ok: true, data: { data: [makeRule('core-draft', 'core', 'Late Draft')] } })
+    deferred.resolve(0)
     await pending
 
     // The saved Draft choice is reported as an unavailable source rather than
@@ -382,7 +242,9 @@ describe('useContentStore — local-first Draft content', () => {
   })
 
   it('does not refresh Draft for a signed-out or offline reader', async () => {
-    seedModules([makeModule('core', true, 0, draftAndReleased)])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: draftAndReleased }],
+    })
     const store = useContentStore()
 
     store.setLocalReader(true)
@@ -391,26 +253,23 @@ describe('useContentStore — local-first Draft content', () => {
     useOnline().online.value = false
     await store.syncOfflineCopy('sys1')
 
-    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
+    expect(contentSource.draftSyncCalls).toEqual([])
   })
 
   it('uses the Released copy after a cold offline start, never the Draft copy', async () => {
-    seedModules([makeModule('core', true, 0, draftAndReleased)])
+    await contentSource.seedSystem({
+      modules: [{ id: 'core', permissions: draftAndReleased }],
+    })
     useOnline().online.value = false
     const store = useContentStore()
-    seedReleasedContent('core', 'Released Rule')
-    seedCachedDraftContent('core', 'Draft Rule')
+    seedCachedReleasedCopies('core', 'Released Rule')
+    seedCachedDraftCopies('core', 'Draft Rule')
 
     await store.fetchRules('sys1', 'core')
 
     expect(store.draftSessionActive).toBe(false)
     expect(store.effectiveViewMode).toBe('release')
-    expect(cacheMock.getCachedSourceContent).not.toHaveBeenCalledWith(
-      'sys1',
-      'core',
-      'draft',
-      'rules',
-    )
+    expect(contentSource.savedReads('draft', 'rules', 'core')).toBe(0)
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Released Rule'])
   })
 })
