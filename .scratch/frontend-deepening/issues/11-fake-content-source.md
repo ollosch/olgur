@@ -1,0 +1,19 @@
+# 11: Fake content source and spec migration
+
+**What to build:** Specs establish “content is loaded” by driving the public store interface through one fake content source. Content maps become outputs, and the cache-first rule is pinned once instead of once per kind.
+
+**Why:** Twenty-two specs write 224 entries into internal maps because the interface offers no way to reach a loaded state, and production code branches on the shape of a partially mocked store.
+
+**Blocked by:** 03: One source truth; 04: One saved-source read; 05: Authoring capabilities; 06: Rule-link render seam; 07: Rule-link delegation seam; 08: Mutation seam core; 09: Mutation callers; 12: Move the resolver tests home.
+
+**Status:** needs-triage
+
+- [ ] One fake adapter covers both roles behind the loader: network reads and saved-device reads.
+- [ ] Specs call fetch, switch, compare, or mutate and assert outputs, failures, and source.
+- [ ] No spec writes a content map directly outside the helper.
+- [ ] System, Module, Rule, Index, manifest, membership, request-mock, and route-stub fixtures live in one shared helper.
+- [ ] The cache-first rule is tested once with a parameterised harness.
+- [ ] Production code contains no branch keyed on the presence of a mocked store member.
+- [ ] View specs keep asserting user-visible outcomes and stop being the only home for reader rules.
+
+**Note:** This is the largest ticket. At claim time, split adapter-plus-core-specs from the remaining suites if one reviewable commit is not achievable.
