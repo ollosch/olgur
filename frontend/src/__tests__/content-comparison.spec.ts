@@ -36,7 +36,7 @@ vi.mock('@/stores/cacheStore', () => ({
   })),
 }))
 
-import { useContentStore } from '@/stores/content'
+import { isRuleComparisonIdentical, useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import type { CachedSourceContent } from '@/stores/cacheStore'
@@ -308,6 +308,32 @@ describe('useContentStore — fetchRuleComparison', () => {
 
     expect(comparison?.draft).toBeNull()
     expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('reports whether Released and Live draft content are identical', () => {
+    expect(
+      isRuleComparisonIdentical({
+        released: { snapshotId: 'snap1', content: ' same text ' },
+        draft: { rule: makeRule(), content: 'same text' },
+        expectedRevision: 0,
+      }),
+    ).toBe(true)
+
+    expect(
+      isRuleComparisonIdentical({
+        released: { snapshotId: 'snap1', content: 'released' },
+        draft: { rule: makeRule(), content: 'draft' },
+        expectedRevision: 0,
+      }),
+    ).toBe(false)
+
+    expect(
+      isRuleComparisonIdentical({
+        released: { snapshotId: 'snap1', content: 'released' },
+        draft: null,
+        expectedRevision: 0,
+      }),
+    ).toBe(false)
   })
 
   it('drops a late cached Released read when the caller cancels', async () => {

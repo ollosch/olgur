@@ -107,6 +107,55 @@ describe('content store rule actions', () => {
     mockPatch.mockReset()
   })
 
+  describe('amendReleasedRule', () => {
+    it('amends the latest released snapshot and refreshes the manifest', async () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+      seedCoreModule(systemStore)
+      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 4 } } })
+      mockGet.mockResolvedValue({ ok: true, data: { data: { modules: [] } } })
+
+      const result = await contentStore.amendReleasedRule(
+        'sys1',
+        'mod1',
+        'v1',
+        'snap1',
+        3,
+        'Corrected content',
+      )
+
+      expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/versions/v1/amend', {
+        entity_type: 'rule',
+        entity_id: 'snap1',
+        expected_revision: 3,
+        content: { content: 'Corrected content' },
+      })
+      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/manifest', {
+        signal: expect.any(AbortSignal),
+      })
+      expect(result).toEqual({ ok: true, data: { revision: 4 } })
+    })
+
+    it('does not amend while offline or signed out', async () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+      seedCoreModule(systemStore)
+      contentStore.setLocalReader(true)
+
+      const result = await contentStore.amendReleasedRule(
+        'sys1',
+        'mod1',
+        'v1',
+        'snap1',
+        3,
+        'Corrected content',
+      )
+
+      expect(mockPatch).not.toHaveBeenCalled()
+      expect(result.ok).toBe(false)
+    })
+  })
+
   describe('deleteRule', () => {
     it('re_parents direct children when deleting in re_parent mode', async () => {
       const systemStore = useSystemStore()

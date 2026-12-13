@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
 // ── Mock the content store comparison seam ───────────────────────────────────
@@ -7,27 +6,13 @@ const { mockContentStore } = vi.hoisted(() => ({
   mockContentStore: {
     fetchRuleComparison: vi.fn(),
     fetchManifest: vi.fn(),
+    amendReleasedRule: vi.fn(),
     updateRule: vi.fn(),
   },
 }))
 
 vi.mock('@/stores/content', () => ({
   useContentStore: vi.fn(() => mockContentStore),
-}))
-
-// ── Mock useApi (used by useRetrofix for explicit submissions) ────────────────
-const { mockPatch } = vi.hoisted(() => ({ mockPatch: vi.fn() }))
-const mockLoading = ref(false)
-
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: vi.fn(),
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: mockPatch,
-    loading: mockLoading,
-  })),
 }))
 
 import { useRetrofix } from '@/composables/useRetrofix'
@@ -80,8 +65,8 @@ describe('useRetrofix', () => {
     mockContentStore.fetchRuleComparison.mockReset()
     mockContentStore.fetchManifest.mockReset()
     mockContentStore.fetchManifest.mockResolvedValue(undefined)
+    mockContentStore.amendReleasedRule.mockReset()
     mockContentStore.updateRule.mockReset()
-    mockPatch.mockReset()
   })
 
   // ── isDiverged ───────────────────────────────────────────────────────────────
@@ -276,11 +261,14 @@ describe('useRetrofix', () => {
   // ── applyAmendment ───────────────────────────────────────────────────────────
 
   describe('applyAmendment', () => {
-    it('PATCHes the amend endpoint with the captured snapshot id and manifest revision', async () => {
+    it('amends with the captured snapshot id and manifest revision', async () => {
       mockContentStore.fetchRuleComparison.mockResolvedValue(
         makeComparison({ expectedRevision: 3 }),
       )
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 4 } } })
+      mockContentStore.amendReleasedRule.mockResolvedValue({
+        ok: true,
+        data: { revision: 4 },
+      })
 
       const { releasedContent, expectedRevision, loadReleasedContent, applyAmendment } =
         useRetrofix('sys1', 'mod1', 'v1', 'rule1')
@@ -289,32 +277,43 @@ describe('useRetrofix', () => {
 
       await applyAmendment()
 
-      expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/versions/v1/amend', {
-        entity_type: 'rule',
-        entity_id: 'snap1',
-        expected_revision: 3,
-        content: { content: 'Fixed content' },
-      })
+      expect(mockContentStore.amendReleasedRule).toHaveBeenCalledWith(
+        'sys1',
+        'mod1',
+        'v1',
+        'snap1',
+        3,
+        'Fixed content',
+      )
       expect(expectedRevision.value).toBe(4)
-      expect(mockContentStore.fetchManifest).toHaveBeenCalledWith('sys1')
     })
 
-    it('sends markdown newlines unchanged in the posted content', async () => {
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
+    it('sends markdown newlines unchanged', async () => {
+      mockContentStore.amendReleasedRule.mockResolvedValue({
+        ok: true,
+        data: { revision: 1 },
+      })
 
       const { releasedContent, applyAmendment } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
       releasedContent.value = 'line1\nline2'
 
       await applyAmendment()
 
-      expect(mockPatch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({ content: { content: 'line1\nline2' } }),
+      expect(mockContentStore.amendReleasedRule).toHaveBeenCalledWith(
+        'sys1',
+        'mod1',
+        'v1',
+        '',
+        0,
+        'line1\nline2',
       )
     })
 
-    it('sets errors when the PATCH returns ok: false', async () => {
-      mockPatch.mockResolvedValue({ ok: false, errors: { expected_revision: 'Conflict.' } })
+    it('sets errors when the amend returns ok: false', async () => {
+      mockContentStore.amendReleasedRule.mockResolvedValue({
+        ok: false,
+        errors: { expected_revision: 'Conflict.' },
+      })
 
       const { errors, applyAmendment } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
       await applyAmendment()
@@ -322,8 +321,11 @@ describe('useRetrofix', () => {
       expect(errors.value).toEqual({ expected_revision: 'Conflict.' })
     })
 
-    it('clears errors before patching', async () => {
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
+    it('clears errors before amending', async () => {
+      mockContentStore.amendReleasedRule.mockResolvedValue({
+        ok: true,
+        data: { revision: 1 },
+      })
 
       const { errors, applyAmendment } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
       errors.value = { old: 'stale error' }
@@ -331,15 +333,6 @@ describe('useRetrofix', () => {
       await applyAmendment()
 
       expect(errors.value).toBeNull()
-    })
-
-    it('re-fetches the manifest after a successful amend', async () => {
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
-
-      const { applyAmendment } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await applyAmendment()
-
-      expect(mockContentStore.fetchManifest).toHaveBeenCalledWith('sys1')
     })
   })
 

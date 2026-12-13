@@ -37,6 +37,7 @@ import type {
   ApiResource,
   UpdateRuleRequest,
   UpdateIndexEntryRequest,
+  AmendVersionRequest,
   BrokenReference,
   RuleDeletionMode,
 } from '@/types/domain'
@@ -156,6 +157,12 @@ export interface RuleComparison {
   expectedRevision: number
 }
 
+/** Whether the Released and Live draft content are identical (trimmed). */
+export function isRuleComparisonIdentical(comparison: RuleComparison | null): boolean {
+  if (!comparison?.draft) return false
+  return comparison.released.content.trim() === comparison.draft.content.trim()
+}
+
 /** Combine the reader session signal with an optional caller signal. */
 function combineAbortSignals(signals: Array<AbortSignal | undefined>): AbortSignal {
   const active = signals.filter((signal): signal is AbortSignal => signal !== undefined)
@@ -251,7 +258,7 @@ export const contentKindAdapters = {
 }
 
 export const useContentStore = defineStore('content', () => {
-  const { get, put, del, loading } = useApi()
+  const { get, put, patch, del, loading } = useApi()
   const systemStore = useSystemStore()
   const membershipStore = useMembershipStore()
   const readerContextStore = useReaderContextStore()
@@ -1627,6 +1634,38 @@ export const useContentStore = defineStore('content', () => {
     return result
   }
 
+  /**
+   * Apply an editorial correction to the latest Released snapshot. The
+   * snapshot id and expected revision come from `fetchRuleComparison`.
+   */
+  async function amendReleasedRule(
+    systemId: string,
+    moduleId: string,
+    versionId: string,
+    snapshotId: string,
+    expectedRevision: number,
+    content: string,
+  ): Promise<ApiResult<{ revision: number }>> {
+    if (readOnly.value || !canViewLive(moduleId)) {
+      return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
+    }
+
+    const result = await patch<ApiResource<{ revision: number }>, AmendVersionRequest>(
+      `/systems/${systemId}/modules/${moduleId}/versions/${versionId}/amend`,
+      {
+        entity_type: 'rule',
+        entity_id: snapshotId,
+        expected_revision: expectedRevision,
+        content: { content },
+      },
+    )
+
+    if (!result.ok) return { ok: false, errors: result.errors }
+
+    await fetchManifest(systemId)
+    return { ok: true, data: result.data.data }
+  }
+
   async function updateIndexEntry(
     systemId: string,
     entry: IndexEntry,
@@ -1979,6 +2018,7 @@ export const useContentStore = defineStore('content', () => {
     fetchRules,
     fetchRuleComparison,
     updateRule,
+    amendReleasedRule,
     updateIndexEntry,
     fetchIndexEntries,
     fetchGameData,

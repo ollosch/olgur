@@ -146,10 +146,10 @@ describe('release-mode editing gates', () => {
       expect(wrapper.find('button[title="Delete rule"]').exists()).toBe(false)
     })
 
-    it('shows the back-edit wrench in Draft mode', () => {
+    it('hides the back-edit wrench in Draft mode', () => {
       const wrapper = mountRule(true)
 
-      expect(wrapper.find('button[title="Back-edit released version"]').exists()).toBe(true)
+      expect(wrapper.find('button[title="Back-edit released version"]').exists()).toBe(false)
     })
 
     it('shows the back-edit wrench in Release mode', () => {
@@ -160,6 +160,7 @@ describe('release-mode editing gates', () => {
     })
 
     it('hides the wrench when offline or the module lacks amend permission', () => {
+      useContentStore().viewMode = 'release'
       useOnline().online.value = false
       const offlineWrapper = mountRule(false)
       expect(offlineWrapper.find('button[title="Back-edit released version"]').exists()).toBe(false)

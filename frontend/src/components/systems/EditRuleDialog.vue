@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useForm } from 'vee-validate'
-import { useContentStore } from '@/stores/content'
+import { isRuleComparisonIdentical, useContentStore } from '@/stores/content'
+import type { RuleComparison } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import { renderContent } from '@/lib/renderContent'
 import type { Rule } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -113,6 +115,68 @@ function clearParent(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Released-version propagation
+//
+// In Draft mode the dialog edits the Live Rule. When the latest Released
+// snapshot still has identical content, offer to apply the same content
+// correction to the release as well.
+// ---------------------------------------------------------------------------
+
+const manifestEntry = computed(() => contentStore.manifestByModule[props.rule.module_id])
+const versionId = computed(() => manifestEntry.value?.version_id ?? '')
+
+const canPropagateToRelease = computed(
+  (): boolean =>
+    !contentStore.readOnly &&
+    contentStore.viewMode === 'draft' &&
+    !!manifestEntry.value?.content &&
+    (contentStore.permissionsFor(props.rule.module_id)?.['version.amend_latest'] ?? false),
+)
+
+const comparison = ref<RuleComparison | null>(null)
+const comparisonLoading = ref(false)
+const propagateToRelease = ref(false)
+let comparisonController: AbortController | null = null
+
+const offerReleasePropagation = computed(
+  (): boolean =>
+    canPropagateToRelease.value &&
+    !comparisonLoading.value &&
+    isRuleComparisonIdentical(comparison.value),
+)
+
+function cancelComparison(): void {
+  comparisonController?.abort()
+  comparisonController = null
+  comparisonLoading.value = false
+}
+
+async function loadComparison(): Promise<void> {
+  cancelComparison()
+  comparison.value = null
+  propagateToRelease.value = false
+  if (!canPropagateToRelease.value) return
+
+  const controller = new AbortController()
+  comparisonController = controller
+  comparisonLoading.value = true
+
+  try {
+    const result = await contentStore.fetchRuleComparison(
+      systemStore.currentSystem?.id ?? '',
+      props.rule.module_id,
+      props.rule.id,
+      { signal: controller.signal },
+    )
+    if (!controller.signal.aborted) comparison.value = result
+  } catch {
+    if (!controller.signal.aborted) comparison.value = null
+  } finally {
+    if (!controller.signal.aborted) comparisonLoading.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Reset on open
 // ---------------------------------------------------------------------------
 
@@ -128,10 +192,15 @@ watch(
           parent_id: props.rule.parent_id,
         },
       })
+      void loadComparison()
+    } else {
+      cancelComparison()
     }
   },
   { immediate: true },
 )
+
+onUnmounted(cancelComparison)
 
 // ---------------------------------------------------------------------------
 // Submit
@@ -151,6 +220,32 @@ const onSubmit = handleSubmit(async (values) => {
   if (!result.ok) {
     setErrors(result.errors as Partial<Record<keyof FormValues, string>>)
     return
+  }
+
+  if (
+    propagateToRelease.value &&
+    offerReleasePropagation.value &&
+    comparison.value &&
+    versionId.value !== ''
+  ) {
+    const amendment = await contentStore.amendReleasedRule(
+      systemStore.currentSystem?.id ?? '',
+      props.rule.module_id,
+      versionId.value,
+      comparison.value.released.snapshotId,
+      comparison.value.expectedRevision,
+      values.content,
+    )
+
+    if (!amendment.ok) {
+      setErrors({
+        content:
+          amendment.errors['content'] ??
+          amendment.errors['form'] ??
+          'Failed to update the released version.',
+      })
+      return
+    }
   }
 
   emit('update:open', false)
@@ -241,6 +336,22 @@ const onSubmit = handleSubmit(async (values) => {
             <div v-if="errors.content" class="text-destructive text-sm">{{ errors.content }}</div>
           </Field>
         </FieldGroup>
+
+        <label
+          v-if="offerReleasePropagation"
+          class="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-foreground"
+        >
+          <Checkbox
+            :model-value="propagateToRelease"
+            @update:model-value="propagateToRelease = $event as boolean"
+          />
+          <span>
+            Also apply this correction to the released version
+            <span class="block text-muted-foreground text-xs">
+              The released and draft content are identical.
+            </span>
+          </span>
+        </label>
 
         <p
           v-if="contentStore.readOnly"

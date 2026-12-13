@@ -1,13 +1,8 @@
 import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
-import { useApi } from '@/composables/useApi'
 import { useContentStore } from '@/stores/content'
-import type { AmendVersionRequest, ApiResource, Rule } from '@/types/domain'
-
-interface AmendResponse {
-  revision: number
-}
+import type { Rule } from '@/types/domain'
 
 export function useRetrofix(
   systemId: string,
@@ -27,7 +22,6 @@ export function useRetrofix(
   applyDraftFix: () => Promise<void>
   cancel: () => void
 } {
-  const { patch } = useApi()
   const contentStore = useContentStore()
 
   const releasedContent: Ref<string> = ref('')
@@ -125,14 +119,13 @@ export function useRetrofix(
   async function applyAmendment(): Promise<void> {
     errors.value = null
 
-    const result = await patch<ApiResource<AmendResponse>, AmendVersionRequest>(
-      `/systems/${systemId}/modules/${moduleId}/versions/${versionId}/amend`,
-      {
-        entity_type: 'rule',
-        entity_id: releasedSnapshotId.value,
-        expected_revision: expectedRevision.value,
-        content: { content: releasedContent.value },
-      },
+    const result = await contentStore.amendReleasedRule(
+      systemId,
+      moduleId,
+      versionId,
+      releasedSnapshotId.value,
+      expectedRevision.value,
+      releasedContent.value,
     )
 
     if (!result.ok) {
@@ -140,12 +133,7 @@ export function useRetrofix(
       return
     }
 
-    await contentStore.fetchManifest(systemId)
-
-    const revision = result.data?.data?.revision
-    if (revision !== undefined) {
-      expectedRevision.value = revision
-    }
+    expectedRevision.value = result.data.revision
   }
 
   /**

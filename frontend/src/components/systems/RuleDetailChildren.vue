@@ -56,6 +56,7 @@ const canRetrofix = computed((): boolean => {
   const manifest = contentStore.manifestByModule[props.rule.module_id]
   return (
     !contentStore.readOnly &&
+    contentStore.viewMode === 'release' &&
     !!manifest?.content &&
     (contentStore.permissionsFor(props.rule.module_id)?.['version.amend_latest'] ?? false)
   )
