@@ -205,13 +205,18 @@ onUnmounted(cancelComparison)
 const onSubmit = handleSubmit(async (values) => {
   if (contentStore.readOnly) return
 
-  const result = await contentStore.updateRule(systemStore.currentSystem?.id ?? '', props.rule, {
-    number: values.number,
-    title: values.title,
-    content: values.content,
-    parent_id: values.parent_id ?? null,
-    sort_order: props.rule.sort_order,
-  })
+  const result = await contentStore.updateRule(
+    systemStore.currentSystem?.id ?? '',
+    props.rule.module_id,
+    props.rule.id,
+    {
+      number: values.number,
+      title: values.title,
+      content: values.content,
+      parent_id: values.parent_id ?? null,
+      sort_order: props.rule.sort_order,
+    },
+  )
 
   if (!result.ok) {
     setErrors(result.errors as Partial<Record<keyof FormValues, string>>)

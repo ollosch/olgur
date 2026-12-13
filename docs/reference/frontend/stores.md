@@ -115,14 +115,19 @@ Content source and mode switching:
 - Released content is re-keyed by stable draft ids via shared `normalizeRules` / `normalizeIndexEntries` / `normalizeGameData` helpers, which map each snapshot `id` to its `rule_id` / `index_entry_id` / `game_datum_id` and remap `parent_id` from snapshot ids to draft ids — keeping bookmarks, history, proofreads, and the `*ById` lookups consistent across draft/release/offline.
 - `refreshContent()` starts a new reader-session generation (aborting and invalidating earlier loads), clears per-module content, then fans out re-fetches via `Promise.allSettled`.
 
-Rule editor operations:
+Content mutations:
 
-- `deleteRule()` — delete a rule with `re_parent` (default) or `recursive` mode.
+- Every successful write goes through one mutation seam (`@/lib/contentMutations`): locate the entity by stable id, apply the change, and mirror it to the device's saved copy. Callers pass the Module id, the entity id, and the edit or delete mode; they never hold the entity they mutate.
+  - `editRule(systemId, moduleId, ruleId, { live, saved }, { source, expectedVersionId? })` — used by `updateRule` (Draft, display-format live value, wire saved value) and `amendReleasedRule` (Released, saved-only, version-guarded).
+  - `editIndexEntry(systemId, moduleId, entryId, { live, saved }, { source })` — used by `updateIndexEntry`.
+  - `deleteRule(systemId, moduleId, ruleId, mode, { source, live })` — used by `deleteRule`.
+  - `live` is supplied only when the reader displays the written source (`usesDraftContent`): a Draft write never leaks into a displayed Released snapshot. The saved copy is always patched after the write, so a source switch shows the change without a refetch.
+- `updateRule()` / `updateIndexEntry()` / `deleteRule()` keep their permission guards and API calls; `deleteRule()` deletes a Draft Rule with `re_parent` (default) or `recursive` mode.
 - `fetchLint()` — load the system's broken-link lint results; `refreshContent()` re-fetches rules/index after a mutation.
 
 ### contentStore ownership map
 
-Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Tickets 12 (content kinds), 16 (Rule references), and 18 (Rule tree) removed the first named seams. The rest stay until their trigger fires; no additional file or layer split is proposed for size alone. The decision and seam order are recorded in [ADR-0001](../../adr/0001-content-store-seams.md).
+Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Tickets 12 (content kinds), 16 (Rule references), and 18 (Rule tree) removed the first named seams, and ticket 08 moved the write path into `@/lib/contentMutations`. The rest stay until their trigger fires; no additional file or layer split is proposed for size alone. The decision and seam order are recorded in [ADR-0001](../../adr/0001-content-store-seams.md).
 
 1. **Composition/permissions.**
    - Interface: `selectedModuleId`, `coreModule`, `activeModules`, `readableModules`, `singularModule`, `beginReaderSession`, `flatRootRules`, `allRules`, `allLoadedRules`, `rulesById`, `moduleById`, `globalRuleNumbers`, `permissionsFor`, `canViewDraft`, `canViewReleased`, `canFetchReleased`, `readOnly`, `localReader`, `setLocalReader`, and the authoring capabilities `canEditContent`, `canDeleteContent`, `canProofread`, `canProofreadAnyModule`, `canProofreadSystem`, `canAmendLatestRelease`, `canPropagateToRelease`, `canPublishRelease`, `canManageModule`, `canLint`.
@@ -150,11 +155,12 @@ Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Ticket
    - Coupling: every loaded Rule for reference lookup; `rulesByModule` for the tree; Module/slug and load-failure lookups for link states.
    - **Done (16, 18):** resolver precedence lives in `@/lib/ruleReferences`, the forest in `@/lib/ruleTree`, and `content.ts` only supplies the resolver lookup and projects the three tree views. Extract further only when a tree or link consumer outside the reader needs the same result.
 5. **Editor mutations.**
-   - Interface: `updateRule`, `updateIndexEntry`, `deleteRule`, `fetchLint`, `refreshContent`, `fetchRuleComparison`.
+   - Interface: `updateRule`, `updateIndexEntry`, `amendReleasedRule`, `deleteRule`, `fetchLint`, `refreshContent`, `fetchRuleComparison`. The write path itself is the extracted seam `createContentMutations` (`@/lib/contentMutations`): `editRule`, `editIndexEntry`, `deleteRule`, plus the pure `locateAndReplace` and `removeRuleSubtree` rules.
    - Callers: `EditRuleDialog`, `EditIndexEntryDialog`, `DeleteRuleDialog`, `useRetrofix`/`RetrofixDialog`, `useBrokenLinks`, `ModuleDetailView`, `SystemDetailView`.
-   - Tests: `content-rule-actions.spec.ts`, `content-comparison.spec.ts`, `ruleEditingGating.spec.ts`, `DeleteRuleDialog.spec.ts`.
-   - Coupling: `readOnly` and Draft permission, the per-Module maps and `rulesById`/`indexEntriesById` lookups, `childrenMap` for reparent/subtree deletion, and the manifest revision for comparisons.
-   - Trigger: a second write path (bulk reparent/move or batch editing) or another caller updating a Rule in place. Then extract one mutation seam that locates/replaces the entity and a `removeSubtree` helper. **Next seam (not started):** each action has one caller today, but locate-and-replace is already duplicated between `updateRule` and `updateIndexEntry`, and delete needs the tree; it is queued before the larger device-copy lifecycle.
+   - Tests: `contentMutations.spec.ts` (the seam and both pure rules), `content-rule-actions.spec.ts`, `content-comparison.spec.ts`, `content-mutation-cache.spec.ts` (live and saved copy agree after a source switch), `ruleEditingGating.spec.ts`, `DeleteRuleDialog.spec.ts`.
+   - Coupling: `readOnly` and Draft permission, the per-Module maps, the saved-copy patch via `cacheStore.updateCachedSourceItems`, and the manifest revision for comparisons.
+   - **Done (08):** one mutation path locates the entity by stable id, applies the change, and mirrors it to the saved copy. `locateAndReplace` serves Rule and Index-entry edits; `removeRuleSubtree` is the one removal rule (reparent or recursive) for both the loaded content and the saved copy. Callers pass a Module id, an entity id, and an edit or delete mode instead of the entity. The loaded content only changes when the reader displays the written source, so a Draft write cannot leak into a displayed Released snapshot; the saved copy is always patched after the successful write. Ticket 09 moves the remaining caller work (payload builders, the shared parent picker, `useDraftReview`'s reclassification write).
+   - Trigger: a second write path (bulk reparent/move or batch editing) or another caller updating a Rule in place.
 
 ## `cacheStore`
 
@@ -238,6 +244,7 @@ Retired standalone Tool stores (`toolModal`, `unitBrowser`, `unitSelection`, `fo
 - Device reader context: `frontend/src/stores/readerContext.ts`
 - Composition and content: `frontend/src/stores/content.ts`
 - Rule tree forest: `frontend/src/lib/ruleTree.ts`; Rule-reference policy: `frontend/src/lib/ruleReferences.ts`
+- Content mutation path: `frontend/src/lib/contentMutations.ts`
 - Reader entry operation: `frontend/src/stores/readerEntry.ts`
 - Reader session identity: `frontend/src/stores/readerSession.ts`
 - Offline cache: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`

@@ -167,7 +167,7 @@ describe('content store rule actions', () => {
       contentStore.rulesByModule['mod1'] = [rule, child]
       mockDel.mockResolvedValue({ ok: true, data: undefined })
 
-      const result = await contentStore.deleteRule('sys1', rule, 're_parent')
+      const result = await contentStore.deleteRule('sys1', 'mod1', 'r1', 're_parent')
 
       expect(mockDel).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules/r1', {
         mode: 're_parent',
@@ -188,7 +188,7 @@ describe('content store rule actions', () => {
       contentStore.rulesByModule['mod1'] = [rule, child, grandchild]
       mockDel.mockResolvedValue({ ok: true, data: undefined })
 
-      await contentStore.deleteRule('sys1', rule, 'recursive')
+      await contentStore.deleteRule('sys1', 'mod1', 'r1', 'recursive')
 
       expect(mockDel).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules/r1', {
         mode: 'recursive',

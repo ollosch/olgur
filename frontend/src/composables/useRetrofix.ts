@@ -147,7 +147,7 @@ export function useRetrofix(
     const rule = draftRule.value
     if (!rule) return
 
-    const result = await contentStore.updateRule(systemId, rule, {
+    const result = await contentStore.updateRule(systemId, rule.module_id, rule.id, {
       number: rule.number,
       title: rule.title,
       content: draftContent.value,

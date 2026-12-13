@@ -190,7 +190,8 @@ watch(
 const onSubmit = handleSubmit(async (values) => {
   const result = await contentStore.updateIndexEntry(
     systemStore.currentSystem?.id ?? '',
-    props.entry,
+    props.entry.module_id,
+    props.entry.id,
     {
       term: values.term,
       definition: values.definition,

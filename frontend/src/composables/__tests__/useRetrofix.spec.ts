@@ -361,7 +361,8 @@ describe('useRetrofix', () => {
 
       expect(mockContentStore.updateRule).toHaveBeenCalledWith(
         'sys1',
-        draftRule,
+        'mod1',
+        'rule1',
         expect.objectContaining({
           title: 'Draft title',
           sort_order: 2,

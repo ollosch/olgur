@@ -361,7 +361,7 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
 
     const draftRule = store.rulesByModule['core']![0]!
-    const result = await store.updateRule('sys1', draftRule, {
+    const result = await store.updateRule('sys1', 'core', draftRule.id, {
       number: draftRule.number,
       title: draftRule.title,
       content: 'Edited',

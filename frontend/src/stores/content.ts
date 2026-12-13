@@ -18,6 +18,7 @@ import type {
   DraftCacheOutcome,
   UpdateCachedSourceItemsOptions,
 } from '@/stores/cacheStore'
+import { createContentMutations } from '@/lib/contentMutations'
 import { buildRuleTree } from '@/lib/ruleTree'
 import {
   globalRuleNumberKey,
@@ -108,35 +109,6 @@ function normalizeGameData(items: GameDatum[]): GameDatum[] {
       id: datum.game_datum_id ?? datum.id,
     }),
   )
-}
-
-/**
- * Mirror a Rule deletion into a saved Draft rules array. The next Draft switch
- * reads that array, so `re_parent` children take the deleted Rule's parent and
- * `recursive` removes the whole subtree. Cache items keep their draft identity,
- * so `parent_id` can be matched directly.
- */
-function removeCachedRules(items: Rule[], deleted: Rule, mode: RuleDeletionMode): Rule[] {
-  if (mode === 're_parent') {
-    return items
-      .filter((rule) => rule.id !== deleted.id)
-      .map((rule) =>
-        rule.parent_id === deleted.id ? { ...rule, parent_id: deleted.parent_id } : rule,
-      )
-  }
-
-  const removed = new Set<string>([deleted.id])
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const rule of items) {
-      if (rule.parent_id !== null && removed.has(rule.parent_id) && !removed.has(rule.id)) {
-        removed.add(rule.id)
-        grew = true
-      }
-    }
-  }
-  return items.filter((rule) => !removed.has(rule.id))
 }
 
 /** Per-Module content maps for whatever source the reader is displaying. */
@@ -1405,6 +1377,24 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
+   * The one path a successful content write takes. The store supplies the
+   * loaded maps and the saved-copy patch; the seam owns the locate-and-replace,
+   * the subtree removal, and the live-versus-saved mirroring rule.
+   */
+  const mutations = createContentMutations({
+    loadedRules: (moduleId) => rulesByModule.value[moduleId],
+    storeRules: (moduleId, rules) => {
+      rulesByModule.value[moduleId] = rules
+    },
+    loadedIndexEntries: (moduleId) => indexEntriesByModule.value[moduleId],
+    storeIndexEntries: (moduleId, entries) => {
+      indexEntriesByModule.value[moduleId] = entries
+    },
+    patchSavedCopy: (systemId, moduleId, source, kind, change, expectedVersionId) =>
+      patchCachedSource(systemId, moduleId, source, kind, change, { expectedVersionId }),
+  })
+
+  /**
    * Refresh the device's Draft copies for every Module this account may read.
    * The refresh never touches Released records. It runs in its own background
    * run and reports a failed request when superseded so the sync can surface it.
@@ -1774,41 +1764,40 @@ export const useContentStore = defineStore('content', () => {
 
   async function updateRule(
     systemId: string,
-    rule: Rule,
+    moduleId: string,
+    ruleId: string,
     data: UpdateRuleRequest,
   ): Promise<ApiResult<Rule>> {
-    if (readOnly.value || !canViewDraft(rule.module_id)) {
+    if (readOnly.value || !canViewDraft(moduleId)) {
       return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
     }
 
     const result = await put<ApiResource<Rule>, UpdateRuleRequest>(
-      `/systems/${systemId}/modules/${rule.module_id}/rules/${rule.id}`,
+      `/systems/${systemId}/modules/${moduleId}/rules/${ruleId}`,
       data,
     )
 
-    if (result.ok) {
-      const raw = markRaw(result.data.data)
-      const stored = markRaw({
-        ...raw,
-        content: toDisplayContent(raw.content),
-      })
-      // Only replace the displayed rule when this module is currently served
-      // from the draft source. In release mode a draft edit must not leak into
-      // the released snapshot shown to the reader.
-      if (usesDraftContent(rule.module_id)) {
-        const list = rulesByModule.value[rule.module_id] ?? []
-        const idx = list.indexOf(rulesById.value.get(rule.id)!)
-        if (idx !== -1) list[idx] = stored
-      }
-      // The saved Draft copy is what the next Draft switch reads. It keeps the
-      // server's shape (`<br>` line breaks, draft ids), so store the raw Rule.
-      await patchCachedSource<Rule>(systemId, rule.module_id, 'draft', 'rules', (items) =>
-        items.map((item) => (item.id === raw.id ? raw : item)),
-      )
-      return { ok: true, data: stored }
-    }
+    if (!result.ok) return result
 
-    return result
+    const raw = markRaw(result.data.data)
+    const stored = markRaw({
+      ...raw,
+      content: toDisplayContent(raw.content),
+    })
+    await mutations.editRule(
+      systemId,
+      moduleId,
+      ruleId,
+      {
+        // A Draft edit must not leak into the released snapshot shown to the
+        // reader, so the loaded Rules only change while Draft is displayed.
+        live: usesDraftContent(moduleId) ? stored : undefined,
+        // The saved Draft copy keeps the server's shape (`<br>` line breaks).
+        saved: raw,
+      },
+      { source: 'draft' },
+    )
+    return { ok: true, data: stored }
   }
 
   /**
@@ -1843,20 +1832,14 @@ export const useContentStore = defineStore('content', () => {
 
     // The amended content belongs to the snapshot the reader can switch to, so
     // patch the saved Released copy when it was cached from that same version.
-    // A copy from another release is left to the offline sync.
-    await patchCachedSource<Rule>(
+    // The displayed source is left alone; a copy from another release is left
+    // to the offline sync.
+    await mutations.editRule(
       systemId,
       moduleId,
-      'release',
-      'rules',
-      (items) => {
-        if (!items.some((item) => item.id === snapshotId)) return items
-        const releasedContent = toWireContent(content)
-        return items.map((item) =>
-          item.id === snapshotId ? { ...item, content: releasedContent } : item,
-        )
-      },
-      { expectedVersionId: versionId },
+      snapshotId,
+      { saved: (rule) => ({ ...rule, content: toWireContent(content) }) },
+      { source: 'release', expectedVersionId: versionId },
     )
 
     return { ok: true, data: result.data.data }
@@ -1864,10 +1847,11 @@ export const useContentStore = defineStore('content', () => {
 
   async function updateIndexEntry(
     systemId: string,
-    entry: IndexEntry,
+    moduleId: string,
+    entryId: string,
     data: UpdateIndexEntryRequest,
   ): Promise<ApiResult<IndexEntry>> {
-    if (readOnly.value || !canViewDraft(entry.module_id)) {
+    if (readOnly.value || !canViewDraft(moduleId)) {
       return {
         ok: false,
         errors: { form: 'Sign in and reconnect to edit this content.' },
@@ -1875,22 +1859,24 @@ export const useContentStore = defineStore('content', () => {
     }
 
     const result = await put<ApiResource<IndexEntry>, UpdateIndexEntryRequest>(
-      `/systems/${systemId}/modules/${entry.module_id}/index-entries/${entry.id}`,
+      `/systems/${systemId}/modules/${moduleId}/index-entries/${entryId}`,
       data,
     )
 
-    if (result.ok) {
-      const raw = markRaw(result.data.data)
-      const list = indexEntriesByModule.value[entry.module_id] ?? []
-      const idx = list.indexOf(indexEntriesById.value.get(entry.id)!)
-      if (idx !== -1) list[idx] = raw
-      await patchCachedSource<IndexEntry>(systemId, entry.module_id, 'draft', 'index', (items) =>
-        items.map((item) => (item.id === raw.id ? raw : item)),
-      )
-      return { ok: true, data: raw }
-    }
+    if (!result.ok) return result
 
-    return result
+    const raw = markRaw(result.data.data)
+    await mutations.editIndexEntry(
+      systemId,
+      moduleId,
+      entryId,
+      {
+        live: usesDraftContent(moduleId) ? raw : undefined,
+        saved: raw,
+      },
+      { source: 'draft' },
+    )
+    return { ok: true, data: raw }
   }
 
   async function fetchIndexEntries(
@@ -2027,10 +2013,11 @@ export const useContentStore = defineStore('content', () => {
    */
   async function deleteRule(
     systemId: string,
-    rule: Rule,
+    moduleId: string,
+    ruleId: string,
     mode: RuleDeletionMode,
   ): Promise<ApiResult<void>> {
-    if (readOnly.value || !canViewDraft(rule.module_id)) {
+    if (readOnly.value || !canViewDraft(moduleId)) {
       return {
         ok: false,
         errors: { form: 'Sign in and reconnect to delete this content.' },
@@ -2038,27 +2025,17 @@ export const useContentStore = defineStore('content', () => {
     }
 
     const result = await del<void, { mode: RuleDeletionMode }>(
-      `/systems/${systemId}/modules/${rule.module_id}/rules/${rule.id}`,
+      `/systems/${systemId}/modules/${moduleId}/rules/${ruleId}`,
       { mode },
     )
 
     if (result.ok) {
-      const list = rulesByModule.value[rule.module_id] ?? []
-      const removedIds = mode === 'recursive' ? descendantIds(rule.id) : new Set([rule.id])
-
-      if (mode === 're_parent') {
-        for (const child of childrenMap.value.get(rule.id) ?? []) {
-          child.parent_id = rule.parent_id
-        }
-      }
-
-      rulesByModule.value[rule.module_id] = list.filter((r) => !removedIds.has(r.id))
-
-      // The saved Draft copy is what the next Draft switch reads, so mirror the
-      // same removal and re-parenting into it.
-      await patchCachedSource<Rule>(systemId, rule.module_id, 'draft', 'rules', (items) =>
-        removeCachedRules(items, rule, mode),
-      )
+      // A deletion is a Draft write: it never removes a Rule from a displayed
+      // Released snapshot. The saved Draft copy applies the same removal rule.
+      await mutations.deleteRule(systemId, moduleId, ruleId, mode, {
+        source: 'draft',
+        live: usesDraftContent(moduleId),
+      })
     }
 
     return result
@@ -2095,22 +2072,6 @@ export const useContentStore = defineStore('content', () => {
       ])
       session.ready()
     })
-  }
-
-  /**
-   * Collect the given rule and all of its descendants by id.
-   */
-  function descendantIds(ruleId: string): Set<string> {
-    const ids = new Set<string>([ruleId])
-    const queue = [ruleId]
-    while (queue.length > 0) {
-      const current = queue.shift()!
-      for (const child of childrenMap.value.get(current) ?? []) {
-        ids.add(child.id)
-        queue.push(child.id)
-      }
-    }
-    return ids
   }
 
   function clearPerModuleContent(): void {

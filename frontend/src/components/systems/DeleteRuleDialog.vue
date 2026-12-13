@@ -50,7 +50,8 @@ async function confirm(): Promise<void> {
   deleting.value = true
   const result = await contentStore.deleteRule(
     systemStore.currentSystem?.id ?? '',
-    props.rule,
+    props.rule.module_id,
+    props.rule.id,
     mode.value,
   )
   deleting.value = false

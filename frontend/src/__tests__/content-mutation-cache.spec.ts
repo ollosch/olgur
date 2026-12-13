@@ -241,7 +241,7 @@ describe('content mutations keep the saved copy current', () => {
     const edited: Rule = makeRule('r1', { title: 'New title', content: 'new<br>text' })
     mockPut.mockResolvedValue({ ok: true, data: { data: edited } })
 
-    const result = await store.updateRule('sys1', store.rulesByModule['mod1']![0]!, {
+    const result = await store.updateRule('sys1', 'mod1', 'r1', {
       number: '1.r1',
       title: 'New title',
       content: 'new\ntext',
@@ -280,7 +280,7 @@ describe('content mutations keep the saved copy current', () => {
     await store.fetchRules('sys1', 'mod1')
 
     mockDel.mockResolvedValue({ ok: true, data: {} })
-    await store.deleteRule('sys1', store.rulesByModule['mod1']![0]!, 're_parent')
+    await store.deleteRule('sys1', 'mod1', 'r1', 're_parent')
 
     await store.switchViewMode('release')
     await store.switchViewMode('draft')
@@ -288,6 +288,60 @@ describe('content mutations keep the saved copy current', () => {
     expect(store.rulesById.has('r1')).toBe(false)
     expect(store.rulesById.get('r2')?.parent_id).toBeNull()
     expect(store.rulesById.get('r3')?.title).toBe('Sibling')
+  })
+
+  it('keeps a recursive Draft delete identical in the reader and the saved copy after a source switch', async () => {
+    seedSystem()
+    await seedDraft({
+      rules: [
+        makeRule('r1', { number: '1', title: 'Parent' }),
+        makeRule('r2', { number: '1.1', title: 'Child', parent_id: 'r1' }),
+        makeRule('r3', { number: '1.1.1', title: 'Grandchild', parent_id: 'r2' }),
+        makeRule('r4', { number: '2', title: 'Sibling' }),
+      ],
+    })
+    await seedReleased({ versionId: 'v1', rules: [makeSnapshot('r4')] })
+
+    const store = useContentStore()
+    store.manifestByModule['mod1'] = makeManifestEntry()
+    selectSource(store, 'draft')
+    await store.fetchRules('sys1', 'mod1')
+
+    mockDel.mockResolvedValue({ ok: true, data: {} })
+    await store.deleteRule('sys1', 'mod1', 'r1', 'recursive')
+
+    const live = store.rulesByModule['mod1']!.map(({ id, parent_id }) => ({ id, parent_id }))
+    expect(live).toEqual([{ id: 'r4', parent_id: null }])
+
+    await store.switchViewMode('release')
+    await store.switchViewMode('draft')
+
+    const saved = store.rulesByModule['mod1']!.map(({ id, parent_id }) => ({ id, parent_id }))
+    expect(saved).toEqual(live)
+  })
+
+  it('keeps the displayed Released Rule when a Draft delete runs from the Release view', async () => {
+    seedSystem()
+    await seedDraft({ rules: [makeRule('r1'), makeRule('r2')] })
+    await seedReleased({ versionId: 'v1', rules: [makeSnapshot('r1'), makeSnapshot('r2')] })
+
+    const store = useContentStore()
+    store.manifestByModule['mod1'] = makeManifestEntry()
+    selectSource(store, 'draft')
+    await store.fetchRules('sys1', 'mod1')
+    await store.switchViewMode('release')
+    expect(store.rulesById.has('r1')).toBe(true)
+
+    mockDel.mockResolvedValue({ ok: true, data: {} })
+    await store.deleteRule('sys1', 'mod1', 'r1', 're_parent')
+
+    // The displayed Released snapshot is not the source the write changed.
+    expect(store.rulesById.has('r1')).toBe(true)
+
+    await store.switchViewMode('draft')
+    expect(store.rulesById.has('r1')).toBe(false)
+    await store.switchViewMode('release')
+    expect(store.rulesById.has('r1')).toBe(true)
   })
 
   it('shows a Draft index entry edit after switching away and back', async () => {
@@ -305,7 +359,7 @@ describe('content mutations keep the saved copy current', () => {
       ok: true,
       data: { data: makeIndexEntry('e1', 'New term') },
     })
-    await store.updateIndexEntry('sys1', store.indexEntriesByModule['mod1']![0]!, {
+    await store.updateIndexEntry('sys1', 'mod1', 'e1', {
       parent_id: null,
       term: 'New term',
       definition: 'A definition.',

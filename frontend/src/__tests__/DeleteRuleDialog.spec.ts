@@ -127,7 +127,7 @@ describe('DeleteRuleDialog', () => {
     const deleteButton = wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')
     await deleteButton!.trigger('click')
 
-    expect(deleteRule).toHaveBeenCalledWith('sys1', rule, 're_parent')
+    expect(deleteRule).toHaveBeenCalledWith('sys1', 'mod1', 'r1', 're_parent')
     expect(wrapper.emitted('deleted')).toHaveLength(1)
     expect(wrapper.emitted('update:open')).toContainEqual([false])
   })
@@ -144,6 +144,6 @@ describe('DeleteRuleDialog', () => {
     const deleteButton = wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')
     await deleteButton!.trigger('click')
 
-    expect(deleteRule).toHaveBeenCalledWith('sys1', rule, 'recursive')
+    expect(deleteRule).toHaveBeenCalledWith('sys1', 'mod1', 'r1', 'recursive')
   })
 })
