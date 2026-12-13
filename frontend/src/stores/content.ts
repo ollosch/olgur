@@ -1,4 +1,4 @@
-import { ref, computed, markRaw, watch, type ComputedRef } from 'vue'
+import { ref, computed, markRaw, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
@@ -16,6 +16,7 @@ import type {
   CachedSourceContent,
   LiveCacheOutcome,
 } from '@/stores/cacheStore'
+import { buildRuleTree } from '@/lib/ruleTree'
 import {
   globalRuleNumberKey,
   resolveRuleReference as resolveRuleReferenceResolution,
@@ -917,67 +918,26 @@ export const useContentStore = defineStore('content', () => {
     return state === 'active' || state === 'inactive'
   }
 
+  /**
+   * The one sorted Rule forest over every loaded Module. The three tree views
+   * below project it so tree rendering, depth-based loading, and Rule ranges
+   * share one traversal instead of re-walking the content maps.
+   */
+  const ruleTree = computed(() => buildRuleTree(rulesByModule.value))
+
   /** Pre-sorted children lookup: parent_id (or null for roots) → Rule[] */
-  const childrenMap = computed((): Map<string | null, Rule[]> => {
-    const m = new Map<string | null, Rule[]>()
-    for (const r of allLoadedRules.value) {
-      const key = r.parent_id
-      const bucket = m.get(key)
-      if (bucket) {
-        bucket.push(r)
-      } else {
-        m.set(key, [r])
-      }
-    }
-    for (const bucket of m.values()) {
-      bucket.sort((a, b) => a.sort_order - b.sort_order)
-    }
-    return m
-  })
+  const childrenMap = computed((): Map<string | null, Rule[]> => ruleTree.value.childrenMap)
 
-  /** Map of rule_id → depth (roots = 0). Computed via depth-first traversal over childrenMap. */
-  const ruleDepths: ComputedRef<Map<string, number>> = computed((): Map<string, number> => {
-    const depths = new Map<string, number>()
-    const children = childrenMap.value
-
-    function assignDepths(rules: Rule[], depth: number): void {
-      for (const rule of rules) {
-        depths.set(rule.id, depth)
-        const ruleChildren = children.get(rule.id)
-        if (ruleChildren) assignDepths(ruleChildren, depth + 1)
-      }
-    }
-    assignDepths(children.get(null) ?? [], 0)
-
-    return depths
-  })
+  /** Map of rule_id → depth (roots = 0). */
+  const ruleDepths = computed((): Map<string, number> => ruleTree.value.ruleDepths)
 
   /**
    * All rules for each module in depth-first traversal order.
    * Used for rule range calculations.
    */
-  const flattenedRulesByModule = computed((): Map<string, Rule[]> => {
-    const result = new Map<string, Rule[]>()
-    const children = childrenMap.value
-
-    for (const [moduleId, moduleRules] of Object.entries(rulesByModule.value)) {
-      const roots = moduleRules.filter((r) => r.parent_id === null)
-      const flattened: Rule[] = []
-
-      function traverse(rules: Rule[]): void {
-        for (const rule of rules) {
-          flattened.push(rule)
-          const ruleChildren = children.get(rule.id)
-          if (ruleChildren) traverse(ruleChildren)
-        }
-      }
-
-      traverse(roots)
-      result.set(moduleId, flattened)
-    }
-
-    return result
-  })
+  const flattenedRulesByModule = computed(
+    (): Map<string, Rule[]> => ruleTree.value.flattenedRulesByModule,
+  )
 
   const allIndexEntries = computed((): IndexEntry[] => {
     const modules: Module[] = []

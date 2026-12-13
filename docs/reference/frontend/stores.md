@@ -83,7 +83,7 @@ Derived state (composition model):
 - `hasContentLoadFailures` flags content-load failures globally, including a failed manifest (`manifestLoadFailed` exposes that part alone for refresh honesty). `hasGameDataLoadFailure(moduleId)` includes failed Release manifests, so `SopModal` distinguishes failure from absence and warns when showing cached content.
 - `usesLiveContent(moduleId)`, `contentModeFor(moduleId)`, `effectiveViewMode`, and `hasReleasedContent(moduleId)` describe the content source and availability; `isRuleAvailable` checks whether a Rule is loaded. `canFetchReleased(moduleId)` additionally requires that the Module is not device-only, separating readable local content from server-fetch permission. In Release mode, Rules, Index entries, and game data for device-only Modules are read only from the device copy: a missing or version-mismatched cached kind reports a load failure instead of falling through to an authenticated fetch. Live access is independent of the device-only marker: a Module whose server metadata still grants `content.view_live` fetches Live content normally even when its Released copy is device-only. A cached Live kind is always readable, but a missing kind is fetched only while `content.view_live` is actually granted; otherwise it reports a load failure and never falls through to Released or an unpermitted request.
 - `switchViewMode(mode, { openRule? })` is the one source-switch transaction. It checks target availability first, prepares the target from its persistent Live or Released copy (or, when permitted and online, the network) into a one-shot staging map with a staging failure map, and commits the content maps, `viewMode`, the device `readerContext` choice, and the translated open Rule id together at one point. The header label never flips before the maps are ready, so a slow switch keeps rendering the outgoing Rule under the outgoing source. Preparation runs as a session `switch` run, which owns `switching` and supersession. It returns a `SourceSwitchOutcome`: `ok`, `reason` (`switched`, `unchanged`, `unavailable`, `failed`, `busy`, `stale`), the resulting `mode`, the translated `ruleId`, and any per-kind `failures` the committed target carried. `unavailable`, `failed`, `busy`, and `stale` leave the current maps, failures, source, and open Rule untouched; a partially loaded target commits with its failures. The open Rule is translated by stable `id` once, falling back to its number (within its Module, or system-wide when unambiguous) only for older snapshots whose ids differ. Only the selected source is held in reader memory; no second full source is retained. `setViewMode(mode)` only sets the flag and is used by tests. `viewSwitching` exposes the session-owned in-flight state so the rule view can show a loading state instead of "not found".
-- `childrenMap` / `ruleDepths` compute `rule.depth` client-side; `flattenedRulesByModule` provides depth-first order per module.
+- `childrenMap` / `ruleDepths` / `flattenedRulesByModule` project one precomputed forest from `buildRuleTree()` (`@/lib/ruleTree`) rather than re-walking the content maps; `childrenMap` and `ruleDepths` cover every loaded Module, while `flattenedRulesByModule` gives each Module's depth-first order for Rule ranges.
 - `visibleIndexEntryIds` hides empty index branches unless they or their descendants have content; broken Rule references remain visible as disabled links.
 - `canSwitchView` — true when the Draft source is readable, either from server `content.view_live` or a Live copy on the device; gates the Draft/Release toggle. `draftSourceAvailable` / `releaseSourceAvailable` drive the individual toggle tabs, so a cached Draft can be offered offline or signed out and an unavailable source is disabled. `releaseViewEmpty` — true on the Release view when no active module has manifest content.
 - `liveSessionActive` — records that the current Draft/Live session was opened online. A temporary disconnect keeps it active in memory. Reconnecting only restores connectivity: it checks no versions and fetches no content, so the open reader and editor are untouched. An explicit retry through `readerEntryStore.enter(systemId, { retry: true })` may retry missing content without clearing that Live session.
@@ -107,6 +107,41 @@ Rule editor operations:
 
 - `deleteRule()` — delete a rule with `re_parent` (default) or `recursive` mode.
 - `fetchLint()` — load the system's broken-link lint results; `refreshContent()` re-fetches rules/index after a mutation.
+
+### contentStore ownership map
+
+Five responsibilities remain bundled in `frontend/src/stores/content.ts`. Tickets 12 (content kinds), 16 (Rule references), and 18 (Rule tree) removed the first named seams. The rest stay until their trigger fires; no additional file or layer split is proposed for size alone.
+
+1. **Composition/permissions.**
+   - Interface: `selectedModuleId`, `coreModule`, `activeModules`, `readableModules`, `singularModule`, `beginReaderSession`, `flatRootRules`, `allRules`, `allLoadedRules`, `rulesById`, `moduleById`, `globalRuleNumbers`, `permissionsFor`, `canViewLive`, `canViewReleased`, `canFetchReleased`, `canEditModule`, `readOnly`, `localReader`, `setLocalReader`.
+   - Callers: `stores/readerEntry.ts`, `views/SystemView.vue`, `composables/useAuthorization.ts`, `stores/proofread.ts`, `stores/bookmarks.ts`, tree/search and Rule-detail components.
+   - Tests: `content.spec.ts` composition blocks, `membership.spec.ts`, `ruleEditingGating.spec.ts`, `readerEntry.spec.ts`, `SystemView.spec.ts`.
+   - Coupling: `systemStore` modules and permission maps, `membershipStore`'s `selected_module_id`, `readerContextStore`'s session/device selection, and device-copy readability (`readOnly`/`canReadLive`).
+   - Trigger: a second composition model (multiple active Modules) or the proposed richer permission model, or a non-reader surface that needs permissions without the content maps. Order: **last** — it is the reader-facing interface, so moving it churns every caller.
+2. **Content kinds.**
+   - Interface: `ContentKind`, `ContentMaps`, `ContentLoadFailures`, `LoadOptions`, `ContentKindAdapter`, `contentKindAdapters`, `rulesByModule`, `indexEntriesByModule`, `gameDataByModule`, `fetchRules`, `fetchIndexEntries`, `fetchGameData`, `fetchMissingModules`.
+   - Callers: `stores/readerEntry.ts`, `stores/proofread.ts`, `useRetrofix`, `useVersionStatus`, System/Module detail views, Rule/Index search, SOP and game-data views.
+   - Tests: `content-kind-loader.spec.ts`, `content-cache-first.spec.ts`, `content-empty-states.spec.ts`, `live-content-cache.spec.ts`, `content-manifest.spec.ts`, `cacheStore.spec.ts`.
+   - Coupling: `cacheStore` source records, the reader session signal, device-only Modules, the manifest URLs, and `effectiveViewMode`.
+   - **Done (12):** one source-aware loader plus per-kind adapters. The per-Module maps remain here; split again only if a fourth kind or a non-reader consumer needs its own adapter.
+3. **Device-copy lifecycle.**
+   - Interface: `manifestByModule`, `manifestLoadFailed`, `hasReleasedContent`, `hasContentLoadFailures`, `hasGameDataLoadFailure`, `viewMode`, `setViewMode`, `effectiveViewMode`, `switchViewMode`, `viewSwitching`, `canSwitchView`, `draftSourceAvailable`, `releaseSourceAvailable`, `selectedSourceMissing`, `liveSessionActive`, `cachedLiveModuleIds`, `hasCachedLive`, `canReadLive`, `usesLiveContent`, `contentModeFor`, `liveAccessUnverified`, `isUnavailable`, `canReadInCurrentMode`, `isRuleAvailable`, `initializeSourceMode`, `loadDeviceCopy`, `loadCachedManifest`, `fetchManifest`, `reloadReleasedContent`, `syncOfflineCopy`, `offlineSyncError`, `offlineSyncInProgress`, `deviceCopyStale`, `markDeviceCopyStale`, `clearOfflineSyncError`, `hasLoadedContent`, `releaseViewEmpty`, `clear`.
+   - Callers: `stores/readerEntry.ts`, `stores/cacheStore.ts`, `stores/bookmarks.ts`, `views/SystemView.vue`, `SystemHeader`, `OfflineBanner`, `RuleDetailChildren`, `useVersionStatus`.
+   - Tests: `offline-content.spec.ts`, `offline-browsing-context.spec.ts`, `automatic-released-cache.spec.ts`, `symmetric-cached-reading.spec.ts`, `live-content-cache.spec.ts`, `source-switch-transaction.spec.ts`, `content-manifest.spec.ts`, `readerEntry.spec.ts`, `cacheStore.spec.ts`.
+   - Coupling: IndexedDB via `cacheStore`, `readerContextStore`'s source choice, `readerSession`'s sync/stale state, device-only Modules, the content maps and kind loader, and `readerEntry`'s ordering.
+   - Trigger: the next storage-backed reader capability that is not content refresh (for example the deferred Rule-image prefetch) or a second consumer of source/copy state. Then extract a `deviceCopy` seam owning manifest, availability, and sync; today a new seam would only forward to `cacheStore`/`readerSession`/`readerEntry`. Order: **after editor mutations**.
+4. **Trees and Rule-reference policy.**
+   - Interface: `childrenMap`, `ruleDepths`, `flattenedRulesByModule`, `resolveRuleReference`, `ruleReferenceState`, `hasRuleReference`.
+   - Callers: `RuleDetailView`, `LeftPanelContent`, `RuleTreeNode`, `RuleTocView`, `RuleDetailChildren`, `EditRuleDialog`, `DeleteRuleDialog`, `useRuleDelegation`, `GlobalSearchOverlay`, `RulePopupOverlay`, `IndexEntryResult`, `RuleSearchInput`, `useRuleContentRenderer`, `SystemView`.
+   - Tests: `ruleTree.spec.ts`, `ruleReferences.spec.ts`, `ruleReferenceResolver.spec.ts`, `ruleLinkStates.spec.ts`, plus the thin tree projections in `content.spec.ts`.
+   - Coupling: every loaded Rule for reference lookup; `rulesByModule` for the tree; Module/slug and load-failure lookups for link states.
+   - **Done (16, 18):** resolver precedence lives in `@/lib/ruleReferences`, the forest in `@/lib/ruleTree`, and `content.ts` only supplies the resolver lookup and projects the three tree views. Extract further only when a tree or link consumer outside the reader needs the same result.
+5. **Editor mutations.**
+   - Interface: `updateRule`, `updateIndexEntry`, `deleteRule`, `fetchLint`, `refreshContent`, `fetchRuleComparison`.
+   - Callers: `EditRuleDialog`, `EditIndexEntryDialog`, `DeleteRuleDialog`, `useRetrofix`/`RetrofixDialog`, `useBrokenLinks`, `ModuleDetailView`, `SystemDetailView`.
+   - Tests: `content-rule-actions.spec.ts`, `content-comparison.spec.ts`, `ruleEditingGating.spec.ts`, `DeleteRuleDialog.spec.ts`.
+   - Coupling: `readOnly` and Live permission, the per-Module maps and `rulesById`/`indexEntriesById` lookups, `childrenMap` for reparent/subtree deletion, and the manifest revision for comparisons.
+   - Trigger: a second write path (bulk reparent/move or batch editing) or another caller updating a Rule in place. Then extract one mutation seam that locates/replaces the entity and a `removeSubtree` helper. **Next seam (not started):** each action has one caller today, but locate-and-replace is already duplicated between `updateRule` and `updateIndexEntry`, and delete needs the tree; it is queued before the larger device-copy lifecycle.
 
 ## `cacheStore`
 
@@ -188,6 +223,7 @@ Retired standalone Tool stores (`toolModal`, `unitBrowser`, `unitSelection`, `fo
 - Membership and reader state: `frontend/src/stores/membership.ts`
 - Device reader context: `frontend/src/stores/readerContext.ts`
 - Composition and content: `frontend/src/stores/content.ts`
+- Rule tree forest: `frontend/src/lib/ruleTree.ts`; Rule-reference policy: `frontend/src/lib/ruleReferences.ts`
 - Reader entry operation: `frontend/src/stores/readerEntry.ts`
 - Reader session identity: `frontend/src/stores/readerSession.ts`
 - Offline cache: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`

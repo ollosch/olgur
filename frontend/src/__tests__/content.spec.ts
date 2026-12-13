@@ -132,43 +132,31 @@ describe('useContentStore', () => {
     mockPatch.mockReset()
   })
 
-  // ── childrenMap ─────────────────────────────────────────────────────────────
+  // ── Rule tree projections ───────────────────────────────────────────────────
 
-  describe('childrenMap', () => {
-    it('groups rules by parent_id correctly', () => {
+  describe('Rule tree projections', () => {
+    it('projects childrenMap, ruleDepths, and flattenedRulesByModule from loaded rules', () => {
       const systemStore = useSystemStore()
       const contentStore = useContentStore()
 
       seedCoreModule(systemStore)
       contentStore.rulesByModule['mod1'] = [
-        makeRule({ id: 'r1', module_id: 'mod1', parent_id: null }),
-        makeRule({ id: 'r2', module_id: 'mod1', parent_id: 'r1' }),
-        makeRule({ id: 'r3', module_id: 'mod1', parent_id: 'r1' }),
-      ]
-
-      const map = contentStore.childrenMap
-      expect(map.get(null)).toHaveLength(1)
-      expect(map.get(null)?.[0]?.id).toBe('r1')
-      expect(map.get('r1')).toHaveLength(2)
-    })
-
-    it('sorts children by sort_order within each parent bucket', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedCoreModule(systemStore)
-      contentStore.rulesByModule['mod1'] = [
-        // Deliberately reversed so we can confirm sorting
-        makeRule({ id: 'r2', module_id: 'mod1', parent_id: null, sort_order: 2 }),
         makeRule({ id: 'r1', module_id: 'mod1', parent_id: null, sort_order: 1 }),
+        makeRule({ id: 'r1a', module_id: 'mod1', parent_id: 'r1', sort_order: 1 }),
+        makeRule({ id: 'r2', module_id: 'mod1', parent_id: null, sort_order: 2 }),
       ]
 
-      const children = contentStore.childrenMap.get(null)
-      expect(children?.[0]?.id).toBe('r1')
-      expect(children?.[1]?.id).toBe('r2')
+      expect(contentStore.childrenMap.get(null)?.map((r) => r.id)).toEqual(['r1', 'r2'])
+      expect(contentStore.childrenMap.get('r1')?.map((r) => r.id)).toEqual(['r1a'])
+      expect(contentStore.ruleDepths.get('r1a')).toBe(1)
+      expect(contentStore.flattenedRulesByModule.get('mod1')?.map((r) => r.id)).toEqual([
+        'r1',
+        'r1a',
+        'r2',
+      ])
     })
 
-    it('returns an empty map when there are no rules', () => {
+    it('returns empty tree maps when a Module has no rules', () => {
       const systemStore = useSystemStore()
       const contentStore = useContentStore()
 
@@ -176,41 +164,8 @@ describe('useContentStore', () => {
       contentStore.rulesByModule['mod1'] = []
 
       expect(contentStore.childrenMap.size).toBe(0)
-    })
-  })
-
-  // ── flattenedRulesByModule ──────────────────────────────────────────────────
-
-  describe('flattenedRulesByModule', () => {
-    it('returns rules in depth-first traversal order', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedCoreModule(systemStore)
-      contentStore.rulesByModule['mod1'] = [
-        makeRule({ id: 'r1', module_id: 'mod1', parent_id: null, sort_order: 1 }),
-        makeRule({ id: 'r1a', module_id: 'mod1', parent_id: 'r1', sort_order: 1 }),
-        makeRule({ id: 'r2', module_id: 'mod1', parent_id: null, sort_order: 2 }),
-      ]
-
-      const flattened = contentStore.flattenedRulesByModule.get('mod1')
-      expect(flattened?.map((r) => r.id)).toEqual(['r1', 'r1a', 'r2'])
-    })
-
-    it('places deeper nested rules immediately after their parent', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedCoreModule(systemStore)
-      contentStore.rulesByModule['mod1'] = [
-        makeRule({ id: 'r1', module_id: 'mod1', parent_id: null, sort_order: 1 }),
-        makeRule({ id: 'r1a', module_id: 'mod1', parent_id: 'r1', sort_order: 1 }),
-        makeRule({ id: 'r1a1', module_id: 'mod1', parent_id: 'r1a', sort_order: 1 }),
-        makeRule({ id: 'r2', module_id: 'mod1', parent_id: null, sort_order: 2 }),
-      ]
-
-      const flattened = contentStore.flattenedRulesByModule.get('mod1')
-      expect(flattened?.map((r) => r.id)).toEqual(['r1', 'r1a', 'r1a1', 'r2'])
+      expect(contentStore.ruleDepths.size).toBe(0)
+      expect(contentStore.flattenedRulesByModule.get('mod1')).toEqual([])
     })
   })
 
