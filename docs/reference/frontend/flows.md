@@ -149,9 +149,11 @@ Composable: `frontend/src/composables/useRetrofix.ts`
 
 Used when a designer applies a post-release editorial amendment to the latest released version without publishing a new version. The back-edit action is available from rule detail in both Draft and Release modes; full draft editing is restricted to Draft mode.
 
-- Fetches both the released text (from the versioned API endpoint or `RuleVersion` row) and the current live draft text.
+- Reads both sources through `contentStore.fetchRuleComparison()`: the Released snapshot (cached only when its version matches the manifest, otherwise via the permitted manifest URL) and the current Live draft (cached Live rules first, then a permitted Live read). Both reads use the reader session's signal plus the editor's cancellation signal; the component no longer passes a manifest URL.
+- The snapshot is matched by stable `rule_id` and its snapshot `id` is kept for the amend endpoint; the live Rule is matched by stable `id`. The displayed reader Rule is never used as a fallback, and a missing/unreadable Released snapshot reports a load failure.
 - If the relevant reader-facing fields in the released record and draft record are equal before the amendment, the editor is explicitly asked whether to port the correction to the draft. This prevents the correction being overwritten by the next publish.
-- If they have diverged, both are shown side by side so the designer can decide whether to apply the same fix to the draft.
+- If they have diverged, both are shown side by side so the designer can decide whether to apply the same fix to the draft. If no Live draft is available, the editor shows the Released text alone.
+- Closing the editor cancels both comparison reads; late responses are dropped and cannot mutate the editor.
 - The designer's choice is always explicit; no automatic back-propagation occurs.
 
 ## Key Files

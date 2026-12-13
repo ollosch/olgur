@@ -2,9 +2,8 @@ import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
 import { useApi } from '@/composables/useApi'
-import { request } from '@/lib/http'
 import { useContentStore } from '@/stores/content'
-import type { AmendVersionRequest, ApiCollection, ApiResource, Rule } from '@/types/domain'
+import type { AmendVersionRequest, ApiResource, Rule } from '@/types/domain'
 
 interface AmendResponse {
   revision: number
@@ -18,15 +17,17 @@ export function useRetrofix(
 ): {
   releasedContent: Ref<string>
   draftContent: Ref<string>
+  hasDraft: ComputedRef<boolean>
   isDiverged: ComputedRef<boolean>
   isLoading: Ref<boolean>
   errors: Ref<Record<string, string> | null>
   expectedRevision: Ref<number>
-  loadReleasedContent: (manifestRulesUrl: string) => Promise<void>
+  loadReleasedContent: () => Promise<void>
   applyAmendment: () => Promise<void>
   applyDraftFix: () => Promise<void>
+  cancel: () => void
 } {
-  const { get, patch } = useApi()
+  const { patch } = useApi()
   const contentStore = useContentStore()
 
   const releasedContent: Ref<string> = ref('')
@@ -36,18 +37,21 @@ export function useRetrofix(
   const expectedRevision: Ref<number> = ref(0)
 
   /**
-   * The snapshot `id` of the released rule matched by `rule_id`. The backend
-   * amend endpoint resolves `RuleVersion` by snapshot id, so this must be used
-   * as `entity_id` rather than the stable live `ruleId`.
+   * The snapshot `id` of the released Rule. The backend amend endpoint resolves
+   * `RuleVersion` by snapshot id, so this must be used as `entity_id` rather
+   * than the stable live `ruleId`.
    */
-  const releasedRuleId: Ref<string> = ref('')
+  const releasedSnapshotId: Ref<string> = ref('')
 
   /**
-   * The live draft rule as fetched from the live draft endpoint (or the store
-   * as a fallback). Held here so back-porting a correction updates the live
-   * record rather than a released snapshot from `rulesByModule`.
+   * The live draft Rule captured from the comparison. Held here so porting a
+   * correction updates the live record rather than a released snapshot from
+   * the displayed reader content.
    */
   const liveDraftRule: Ref<Rule | null> = ref(null)
+
+  /** Whether the comparison found a Live draft to show or port a correction to. */
+  const hasDraft: ComputedRef<boolean> = computed(() => liveDraftRule.value !== null)
 
   /**
    * True when the released version text differs from the current draft text
@@ -57,66 +61,60 @@ export function useRetrofix(
     () => releasedContent.value.trim() !== draftContent.value.trim(),
   )
 
-  function findStoreDraft(): Rule | null {
-    return (contentStore.rulesByModule[moduleId] ?? []).find((r) => r.id === ruleId) ?? null
+  let controller: AbortController | null = null
+  let loadGeneration = 0
+
+  /**
+   * Abandon the comparison. Aborting the signal cancels both reads inside the
+   * content store; any response that still arrives is ignored by generation.
+   */
+  function cancel(): void {
+    loadGeneration++
+    controller?.abort()
+    controller = null
+    isLoading.value = false
   }
 
   /**
-   * Loads the live draft rule explicitly. In Release mode `rulesByModule`
-   * contains the released snapshot, so the store is only a fallback when the
-   * live draft request fails; otherwise the comparison would be meaningless.
+   * Loads the Released snapshot and the Live draft as one comparison through
+   * the content store. The manifest URL and Live endpoint are no longer read
+   * here, and the displayed Rule is never used as a fallback.
    */
-  async function loadLiveDraft(): Promise<Rule | null> {
-    try {
-      const result = await get<ApiCollection<Rule>>(
-        `/systems/${systemId}/modules/${moduleId}/rules`,
-      )
-      if (!result.ok) return findStoreDraft()
-      return result.data.data.find((r) => r.id === ruleId) ?? null
-    } catch {
-      return findStoreDraft()
-    }
-  }
+  async function loadReleasedContent(): Promise<void> {
+    cancel()
+    const generation = loadGeneration
+    const requestController = new AbortController()
+    controller = requestController
 
-  /**
-   * Fetches the versioned rules at `manifestRulesUrl`, finds the rule by its
-   * stable `rule_id` (matching `ruleId`), and populates `releasedContent` while
-   * capturing the snapshot `id`. Also loads the live draft rule explicitly and
-   * seeds `expectedRevision` from the manifest so both values are ready for the
-   * divergence check and the optimistic-concurrency back-edit.
-   */
-  async function loadReleasedContent(manifestRulesUrl: string): Promise<void> {
-    isLoading.value = true
+    releasedContent.value = ''
+    draftContent.value = ''
+    releasedSnapshotId.value = ''
+    liveDraftRule.value = null
+    expectedRevision.value = 0
     errors.value = null
+    isLoading.value = true
 
     try {
-      const draftRule = await loadLiveDraft()
-      liveDraftRule.value = draftRule
-      if (draftRule) {
-        draftContent.value = draftRule.content.split('<br>').join('\n')
-      }
-
-      // Seed the expected snapshot revision from the manifest
-      expectedRevision.value = contentStore.manifestByModule[moduleId]?.revision ?? 0
-
-      // Fetch and normalise the released version. The versioned endpoint returns
-      // a bare JSON array. The released snapshot carries both a snapshot `id`
-      // and a stable `rule_id`; match on `rule_id` and capture the snapshot `id`
-      // for the amend `entity_id`.
-      const json = await request<Rule[] | ApiCollection<Rule>>({
-        method: 'GET',
-        url: manifestRulesUrl,
+      const comparison = await contentStore.fetchRuleComparison(systemId, moduleId, ruleId, {
+        signal: requestController.signal,
       })
-      const items = Array.isArray(json) ? json : json.data
-      const releasedRule = items.find((r) => r.rule_id === ruleId)
-      if (releasedRule) {
-        releasedRuleId.value = releasedRule.id
-        releasedContent.value = releasedRule.content.split('<br>').join('\n')
+      if (generation !== loadGeneration || requestController.signal.aborted) return
+
+      if (!comparison) {
+        errors.value = { load: 'Failed to load released version.' }
+        return
       }
+
+      releasedSnapshotId.value = comparison.released.snapshotId
+      releasedContent.value = comparison.released.content
+      liveDraftRule.value = comparison.draft?.rule ?? null
+      draftContent.value = comparison.draft?.content ?? ''
+      expectedRevision.value = comparison.expectedRevision
     } catch {
+      if (generation !== loadGeneration || requestController.signal.aborted) return
       errors.value = { load: 'Failed to load released version.' }
     } finally {
-      isLoading.value = false
+      if (generation === loadGeneration) isLoading.value = false
     }
   }
 
@@ -131,7 +129,7 @@ export function useRetrofix(
       `/systems/${systemId}/modules/${moduleId}/versions/${versionId}/amend`,
       {
         entity_type: 'rule',
-        entity_id: releasedRuleId.value,
+        entity_id: releasedSnapshotId.value,
         expected_revision: expectedRevision.value,
         content: { content: releasedContent.value },
       },
@@ -151,13 +149,14 @@ export function useRetrofix(
   }
 
   /**
-   * PATCHes the live draft rule via the content store. Preserves all other
-   * live fields and only updates the content text.
+   * PATCHes the captured live draft rule via the content store. Preserves all
+   * other live fields and only updates the content text. A comparison without
+   * a Live draft has nothing to update.
    */
   async function applyDraftFix(): Promise<void> {
     errors.value = null
 
-    const rule = liveDraftRule.value ?? findStoreDraft()
+    const rule = liveDraftRule.value
     if (!rule) return
 
     const result = await contentStore.updateRule(systemId, rule, {
@@ -176,6 +175,7 @@ export function useRetrofix(
   return {
     releasedContent,
     draftContent,
+    hasDraft,
     isDiverged,
     isLoading,
     errors,
@@ -183,5 +183,6 @@ export function useRetrofix(
     loadReleasedContent,
     applyAmendment,
     applyDraftFix,
+    cancel,
   }
 }

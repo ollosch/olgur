@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { useRetrofix } from '@/composables/useRetrofix'
 import { Button } from '@/components/ui/button'
@@ -15,8 +15,6 @@ interface Props {
   versionString: string
   /** The live draft rule being amended. */
   rule: Rule
-  /** URL from `contentStore.manifestByModule[moduleId].content.rules` */
-  manifestRulesUrl: string
 }
 
 const props = defineProps<Props>()
@@ -27,12 +25,14 @@ const emit = defineEmits<{
 const {
   releasedContent,
   draftContent,
+  hasDraft,
   isDiverged,
   isLoading,
   errors,
   loadReleasedContent,
   applyAmendment,
   applyDraftFix,
+  cancel,
 } = useRetrofix(props.systemId, props.moduleId, props.versionId, props.rule.id)
 
 // ── Local state ──────────────────────────────────────────────────────────────
@@ -69,7 +69,7 @@ watch(dirty, (value) => emit('update:dirty', value))
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 
 onMounted(async () => {
-  await loadReleasedContent(props.manifestRulesUrl)
+  await loadReleasedContent()
 
   if (errors.value !== null) {
     loadFailed.value = true
@@ -78,6 +78,8 @@ onMounted(async () => {
     initialDraftContent.value = draftContent.value
   }
 })
+
+onUnmounted(() => cancel())
 
 // ── Save handlers ─────────────────────────────────────────────────────────────
 
@@ -143,17 +145,21 @@ async function handleSaveDraft(): Promise<void> {
 
   <!-- Editor -->
   <div v-else class="space-y-4">
-    <!-- ── Single editor (not diverged) ─────────────────────────────────── -->
-    <template v-if="!isDiverged">
+    <!-- ── Single editor (not diverged, or no Live draft) ─────────────────── -->
+    <template v-if="!isDiverged || !hasDraft">
       <div
         class="rounded-md border border-yellow-500/40 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300"
       >
-        Released version and current draft are identical.
+        <template v-if="hasDraft">Released version and current draft are identical.</template>
+        <template v-else
+          >No Live draft is available to compare; this correction will amend only the released
+          version.</template
+        >
       </div>
 
       <Textarea v-model="singleEditorContent" rows="8" />
 
-      <label class="flex items-center gap-2 text-sm text-foreground">
+      <label v-if="hasDraft" class="flex items-center gap-2 text-sm text-foreground">
         <Checkbox
           :model-value="portToDraft"
           @update:model-value="portToDraft = $event as boolean"
@@ -192,7 +198,7 @@ async function handleSaveDraft(): Promise<void> {
     </div>
 
     <!-- ── Action buttons ─────────────────────────────────────────────────── -->
-    <template v-if="!isDiverged">
+    <template v-if="!isDiverged || !hasDraft">
       <Button :disabled="!releasedChanged || isSaving" @click="handleSaveSingle">Save</Button>
     </template>
 

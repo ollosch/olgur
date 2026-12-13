@@ -2,34 +2,37 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
-// ── Mock request() from @/lib/http ────────────────────────────────────────────
-const { mockRequest } = vi.hoisted(() => ({ mockRequest: vi.fn() }))
+// ── Mock the content store comparison seam ───────────────────────────────────
+const { mockContentStore } = vi.hoisted(() => ({
+  mockContentStore: {
+    fetchRuleComparison: vi.fn(),
+    fetchManifest: vi.fn(),
+    updateRule: vi.fn(),
+  },
+}))
 
-vi.mock('@/lib/http', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/http')>()
-  return { ...actual, request: mockRequest }
-})
+vi.mock('@/stores/content', () => ({
+  useContentStore: vi.fn(() => mockContentStore),
+}))
 
-// ── Mock useApi (used by useRetrofix and contentStore) ────────────────────────
-const mockGet = vi.fn()
-const mockPatch = vi.fn()
-const mockPost = vi.fn()
-const mockPut = vi.fn()
+// ── Mock useApi (used by useRetrofix for explicit submissions) ────────────────
+const { mockPatch } = vi.hoisted(() => ({ mockPatch: vi.fn() }))
+const mockLoading = ref(false)
 
 vi.mock('@/composables/useApi', () => ({
   useApi: vi.fn(() => ({
-    get: mockGet,
-    post: mockPost,
-    put: mockPut,
+    get: vi.fn(),
+    post: vi.fn(),
+    put: vi.fn(),
     del: vi.fn(),
     patch: mockPatch,
-    loading: ref(false),
+    loading: mockLoading,
   })),
 }))
 
-import { useContentStore } from '@/stores/content'
 import { useRetrofix } from '@/composables/useRetrofix'
-import type { ManifestEntry, Rule } from '@/types/domain'
+import type { RuleComparison } from '@/stores/content'
+import type { Rule } from '@/types/domain'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -49,28 +52,24 @@ function makeRule(overrides: Partial<Rule> = {}): Rule {
   }
 }
 
-/**
- * A released snapshot rule: its `id` is the snapshot ULID (distinct from the
- * stable live `rule_id`), mirroring what the released-content endpoint returns.
- */
-function makeReleasedRule(overrides: Partial<Rule> = {}): Rule {
-  return makeRule({ id: 'snap1', rule_id: 'rule1', ...overrides })
-}
-
-function makeManifestEntry(overrides: Partial<ManifestEntry> = {}): ManifestEntry {
+function makeComparison(overrides: Partial<RuleComparison> = {}): RuleComparison {
   return {
-    module_id: 'mod1',
-    version_id: 'v1',
-    version_string: '1.4',
-    released_at: '2024-01-01T00:00:00Z',
-    revision: 0,
-    content: {
-      rules: 'https://cdn.example.com/mod1/rules.json',
-      index: 'https://cdn.example.com/mod1/index.json',
-      'game-data': 'https://cdn.example.com/mod1/game-data.json',
-    },
+    released: { snapshotId: 'snap1', content: 'Released content' },
+    draft: { rule: makeRule(), content: 'Draft content' },
+    expectedRevision: 0,
     ...overrides,
   }
+}
+
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+} {
+  let resolve: (value: T) => void = () => undefined
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -78,12 +77,11 @@ function makeManifestEntry(overrides: Partial<ManifestEntry> = {}): ManifestEntr
 describe('useRetrofix', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    mockGet.mockReset()
-    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
+    mockContentStore.fetchRuleComparison.mockReset()
+    mockContentStore.fetchManifest.mockReset()
+    mockContentStore.fetchManifest.mockResolvedValue(undefined)
+    mockContentStore.updateRule.mockReset()
     mockPatch.mockReset()
-    mockPost.mockReset()
-    mockPut.mockReset()
-    mockRequest.mockReset()
   })
 
   // ── isDiverged ───────────────────────────────────────────────────────────────
@@ -149,136 +147,144 @@ describe('useRetrofix', () => {
   // ── loadReleasedContent ──────────────────────────────────────────────────────
 
   describe('loadReleasedContent', () => {
-    it('fetches the manifest URL and sets releasedContent', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [makeRule()]
+    it('loads both sources through the content-store comparison operation', async () => {
+      mockContentStore.fetchRuleComparison.mockResolvedValue(
+        makeComparison({ expectedRevision: 3 }),
+      )
 
-      const releasedRule = makeReleasedRule({ content: 'Released content' })
-      mockRequest.mockResolvedValue([releasedRule])
+      const { releasedContent, draftContent, expectedRevision, loadReleasedContent } = useRetrofix(
+        'sys1',
+        'mod1',
+        'v1',
+        'rule1',
+      )
+      await loadReleasedContent()
 
-      const { releasedContent, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-
-      expect(mockRequest).toHaveBeenCalledWith({
-        method: 'GET',
-        url: 'https://cdn.example.com/mod1/rules.json',
+      expect(mockContentStore.fetchRuleComparison).toHaveBeenCalledWith('sys1', 'mod1', 'rule1', {
+        signal: expect.any(AbortSignal),
       })
       expect(releasedContent.value).toBe('Released content')
-    })
-
-    it('normalises <br> to newlines in released content', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [makeRule()]
-
-      mockRequest.mockResolvedValue([makeReleasedRule({ content: 'line1<br>line2' })])
-
-      const { releasedContent, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-
-      expect(releasedContent.value).toBe('line1\nline2')
-    })
-
-    it('fetches the live draft rule explicitly, even when the store holds a released snapshot', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [
-        makeRule({ id: 'snap1', rule_id: 'rule1', title: 'Snapshot title', content: 'Snapshot' }),
-      ]
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: { data: [makeRule({ title: 'Live title', content: 'Live draft content' })] },
-      })
-
-      mockRequest.mockResolvedValue([makeReleasedRule({ content: 'Released content' })])
-
-      const { draftContent, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-
-      expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules')
-      expect(draftContent.value).toBe('Live draft content')
-    })
-
-    it('falls back to the content store when the live draft fetch fails', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [makeRule({ content: 'Store draft content' })]
-      mockGet.mockRejectedValue(new Error('Network error'))
-
-      mockRequest.mockResolvedValue([makeReleasedRule({ content: 'Released content' })])
-
-      const { draftContent, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-
-      expect(draftContent.value).toBe('Store draft content')
-    })
-
-    it('normalises <br> in the live draft content too', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: { data: [makeRule({ content: 'line1<br>line2' })] },
-      })
-      mockRequest.mockResolvedValue([makeReleasedRule({ content: 'line1<br>line2' })])
-
-      const { draftContent, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-
-      expect(draftContent.value).toBe('line1\nline2')
-    })
-
-    it('seeds expectedRevision from the manifest entry', async () => {
-      const contentStore = useContentStore()
-      contentStore.manifestByModule['mod1'] = makeManifestEntry({ revision: 3 })
-
-      mockRequest.mockResolvedValue([makeReleasedRule()])
-
-      const { expectedRevision, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-
+      expect(draftContent.value).toBe('Draft content')
       expect(expectedRevision.value).toBe(3)
     })
 
-    it('defaults expectedRevision to zero when no manifest entry exists', async () => {
-      mockRequest.mockResolvedValue([makeReleasedRule()])
-
-      const { expectedRevision, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-
-      expect(expectedRevision.value).toBe(0)
-    })
-
-    it('sets isLoading to false after completion', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [makeRule()]
-      mockRequest.mockResolvedValue([makeReleasedRule()])
+    it('sets isLoading while the comparison is in flight and clears it afterwards', async () => {
+      const pending = deferred<RuleComparison | null>()
+      mockContentStore.fetchRuleComparison.mockReturnValue(pending.promise)
 
       const { isLoading, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
+      const loading = loadReleasedContent()
+      expect(isLoading.value).toBe(true)
 
+      pending.resolve(makeComparison())
+      await loading
       expect(isLoading.value).toBe(false)
     })
 
-    it('sets errors.load when the fetch throws', async () => {
-      mockRequest.mockRejectedValue(new Error('Network error'))
+    it('reports a load failure when the comparison returns null', async () => {
+      mockContentStore.fetchRuleComparison.mockResolvedValue(null)
 
-      const { errors, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
+      const { errors, releasedContent, draftContent, loadReleasedContent } = useRetrofix(
+        'sys1',
+        'mod1',
+        'v1',
+        'rule1',
+      )
+      await loadReleasedContent()
 
       expect(errors.value).toEqual({ load: 'Failed to load released version.' })
+      expect(releasedContent.value).toBe('')
+      expect(draftContent.value).toBe('')
+    })
+
+    it('reports a load failure when the comparison read throws', async () => {
+      mockContentStore.fetchRuleComparison.mockRejectedValue(new Error('Network error'))
+
+      const { errors, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
+      await loadReleasedContent()
+
+      expect(errors.value).toEqual({ load: 'Failed to load released version.' })
+    })
+
+    it('captures no Live draft when the comparison has none', async () => {
+      mockContentStore.fetchRuleComparison.mockResolvedValue(makeComparison({ draft: null }))
+
+      const { draftContent, hasDraft, loadReleasedContent } = useRetrofix(
+        'sys1',
+        'mod1',
+        'v1',
+        'rule1',
+      )
+      await loadReleasedContent()
+
+      expect(draftContent.value).toBe('')
+      expect(hasDraft.value).toBe(false)
+    })
+
+    it('cancel aborts the comparison and ignores a late result', async () => {
+      const pending = deferred<RuleComparison | null>()
+      let signal: AbortSignal | undefined
+      mockContentStore.fetchRuleComparison.mockImplementation(
+        (
+          _systemId: string,
+          _moduleId: string,
+          _ruleId: string,
+          options: { signal?: AbortSignal },
+        ) => {
+          signal = options.signal
+          return pending.promise
+        },
+      )
+
+      const { releasedContent, draftContent, errors, isLoading, cancel, loadReleasedContent } =
+        useRetrofix('sys1', 'mod1', 'v1', 'rule1')
+      const loading = loadReleasedContent()
+      expect(signal?.aborted).toBe(false)
+
+      cancel()
+      expect(signal?.aborted).toBe(true)
+
+      pending.resolve(makeComparison())
+      await loading
+
+      expect(releasedContent.value).toBe('')
+      expect(draftContent.value).toBe('')
+      expect(errors.value).toBeNull()
+      expect(isLoading.value).toBe(false)
+    })
+
+    it('drops a superseded load result when a newer load starts', async () => {
+      const first = deferred<RuleComparison | null>()
+      const second = deferred<RuleComparison | null>()
+      mockContentStore.fetchRuleComparison
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise)
+
+      const { releasedContent, loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
+      const firstLoad = loadReleasedContent()
+      const secondLoad = loadReleasedContent()
+
+      second.resolve(makeComparison({ released: { snapshotId: 'snap2', content: 'Newest' } }))
+      await secondLoad
+      first.resolve(makeComparison({ released: { snapshotId: 'snap1', content: 'Stale' } }))
+      await firstLoad
+
+      expect(releasedContent.value).toBe('Newest')
     })
   })
 
   // ── applyAmendment ───────────────────────────────────────────────────────────
 
   describe('applyAmendment', () => {
-    it('PATCHes to the amend endpoint with the expected revision payload', async () => {
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
-      mockRequest.mockResolvedValue([makeReleasedRule()])
-
-      const { releasedContent, loadReleasedContent, applyAmendment } = useRetrofix(
-        'sys1',
-        'mod1',
-        'v1',
-        'rule1',
+    it('PATCHes the amend endpoint with the captured snapshot id and manifest revision', async () => {
+      mockContentStore.fetchRuleComparison.mockResolvedValue(
+        makeComparison({ expectedRevision: 3 }),
       )
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
+      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 4 } } })
+
+      const { releasedContent, expectedRevision, loadReleasedContent, applyAmendment } =
+        useRetrofix('sys1', 'mod1', 'v1', 'rule1')
+      await loadReleasedContent()
       releasedContent.value = 'Fixed content'
 
       await applyAmendment()
@@ -286,38 +292,11 @@ describe('useRetrofix', () => {
       expect(mockPatch).toHaveBeenCalledWith('/systems/sys1/modules/mod1/versions/v1/amend', {
         entity_type: 'rule',
         entity_id: 'snap1',
-        expected_revision: 0,
+        expected_revision: 3,
         content: { content: 'Fixed content' },
       })
-    })
-
-    it('posts entity_id as the released snapshot id, not the live rule id', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [makeRule()]
-      mockRequest.mockResolvedValue([
-        makeReleasedRule({ id: 'snapshot-ulid-42', rule_id: 'rule1' }),
-      ])
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
-
-      const { releasedContent, loadReleasedContent, applyAmendment } = useRetrofix(
-        'sys1',
-        'mod1',
-        'v1',
-        'rule1',
-      )
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-      releasedContent.value = 'Fixed'
-
-      await applyAmendment()
-
-      expect(mockPatch).toHaveBeenCalledWith(
-        '/systems/sys1/modules/mod1/versions/v1/amend',
-        expect.objectContaining({ entity_id: 'snapshot-ulid-42' }),
-      )
-      expect(mockPatch).not.toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({ entity_id: 'rule1' }),
-      )
+      expect(expectedRevision.value).toBe(4)
+      expect(mockContentStore.fetchManifest).toHaveBeenCalledWith('sys1')
     })
 
     it('sends markdown newlines unchanged in the posted content', async () => {
@@ -332,38 +311,6 @@ describe('useRetrofix', () => {
         expect.any(String),
         expect.objectContaining({ content: { content: 'line1\nline2' } }),
       )
-    })
-
-    it('submits the manifest revision as the expected revision', async () => {
-      const contentStore = useContentStore()
-      contentStore.manifestByModule['mod1'] = makeManifestEntry({ revision: 3 })
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 4 } } })
-
-      const { releasedContent, loadReleasedContent, applyAmendment } = useRetrofix(
-        'sys1',
-        'mod1',
-        'v1',
-        'rule1',
-      )
-      mockRequest.mockResolvedValue([makeReleasedRule()])
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
-      releasedContent.value = 'Fixed'
-
-      await applyAmendment()
-
-      expect(mockPatch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({ expected_revision: 3 }),
-      )
-    })
-
-    it('updates expectedRevision from the amend response', async () => {
-      mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 4 } } })
-
-      const { expectedRevision, applyAmendment } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      await applyAmendment()
-
-      expect(expectedRevision.value).toBe(4)
     })
 
     it('sets errors when the PATCH returns ok: false', async () => {
@@ -387,58 +334,26 @@ describe('useRetrofix', () => {
     })
 
     it('re-fetches the manifest after a successful amend', async () => {
-      const contentStore = useContentStore()
-      const spy = vi.spyOn(contentStore, 'fetchManifest').mockResolvedValue(undefined)
       mockPatch.mockResolvedValue({ ok: true, data: { data: { revision: 1 } } })
 
       const { applyAmendment } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
       await applyAmendment()
 
-      expect(spy).toHaveBeenCalledWith('sys1')
+      expect(mockContentStore.fetchManifest).toHaveBeenCalledWith('sys1')
     })
   })
 
   // ── applyDraftFix ────────────────────────────────────────────────────────────
 
   describe('applyDraftFix', () => {
-    it('calls contentStore.updateRule with the updated draft content', async () => {
-      const contentStore = useContentStore()
-      const rule = makeRule({ content: 'Original content' })
-      contentStore.rulesByModule['mod1'] = [rule]
-
-      const spy = vi
-        .spyOn(contentStore, 'updateRule')
-        .mockResolvedValue({ ok: true, data: makeRule() })
-
-      const { draftContent, applyDraftFix } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
-      draftContent.value = 'Updated draft content'
-
-      await applyDraftFix()
-
-      expect(spy).toHaveBeenCalledWith(
-        'sys1',
-        rule,
-        expect.objectContaining({ content: 'Updated draft content' }),
-      )
-    })
-
-    it('uses the live draft rule, not the released snapshot, when porting a correction', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [
-        makeRule({
-          id: 'snap1',
-          rule_id: 'rule1',
-          title: 'Snapshot title',
-          sort_order: 9,
-        }),
-      ]
+    it('updates the captured Live draft rule with the edited draft content', async () => {
       const liveRule = makeRule({ title: 'Live title', sort_order: 2, content: 'Live content' })
-      mockGet.mockResolvedValue({ ok: true, data: { data: [liveRule] } })
-      mockRequest.mockResolvedValue([makeReleasedRule()])
-
-      const spy = vi
-        .spyOn(contentStore, 'updateRule')
-        .mockResolvedValue({ ok: true, data: liveRule })
+      mockContentStore.fetchRuleComparison.mockResolvedValue(
+        makeComparison({
+          draft: { rule: liveRule, content: 'Live content' },
+        }),
+      )
+      mockContentStore.updateRule.mockResolvedValue({ ok: true, data: liveRule })
 
       const { draftContent, loadReleasedContent, applyDraftFix } = useRetrofix(
         'sys1',
@@ -446,12 +361,12 @@ describe('useRetrofix', () => {
         'v1',
         'rule1',
       )
-      await loadReleasedContent('https://cdn.example.com/mod1/rules.json')
+      await loadReleasedContent()
       draftContent.value = 'Corrected'
 
       await applyDraftFix()
 
-      expect(spy).toHaveBeenCalledWith(
+      expect(mockContentStore.updateRule).toHaveBeenCalledWith(
         'sys1',
         liveRule,
         expect.objectContaining({
@@ -462,28 +377,30 @@ describe('useRetrofix', () => {
       )
     })
 
-    it('does nothing when the rule is not found in the store', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = []
+    it('does nothing when no Live draft was captured', async () => {
+      mockContentStore.fetchRuleComparison.mockResolvedValue(makeComparison({ draft: null }))
 
-      const spy = vi.spyOn(contentStore, 'updateRule')
-
-      const { applyDraftFix } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
+      const { loadReleasedContent, applyDraftFix } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
+      await loadReleasedContent()
       await applyDraftFix()
 
-      expect(spy).not.toHaveBeenCalled()
+      expect(mockContentStore.updateRule).not.toHaveBeenCalled()
     })
 
     it('sets errors when updateRule returns ok: false', async () => {
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = [makeRule()]
-
-      vi.spyOn(contentStore, 'updateRule').mockResolvedValue({
+      mockContentStore.fetchRuleComparison.mockResolvedValue(makeComparison())
+      mockContentStore.updateRule.mockResolvedValue({
         ok: false,
         errors: { content: 'Too long.' },
       })
 
-      const { errors, applyDraftFix } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')
+      const { errors, loadReleasedContent, applyDraftFix } = useRetrofix(
+        'sys1',
+        'mod1',
+        'v1',
+        'rule1',
+      )
+      await loadReleasedContent()
       await applyDraftFix()
 
       expect(errors.value).toEqual({ content: 'Too long.' })

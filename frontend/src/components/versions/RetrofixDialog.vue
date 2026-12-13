@@ -49,7 +49,6 @@ const moduleId = computed(() => props.rule.module_id)
 const manifestEntry = computed(() => contentStore.manifestByModule[moduleId.value])
 const versionId = computed(() => manifestEntry.value?.version_id ?? '')
 const versionString = computed(() => manifestEntry.value?.version_string ?? '')
-const manifestRulesUrl = computed(() => manifestEntry.value?.content?.rules ?? '')
 </script>
 
 <template>
@@ -69,7 +68,6 @@ const manifestRulesUrl = computed(() => manifestEntry.value?.content?.rules ?? '
         :version-id="versionId"
         :version-string="versionString"
         :rule="props.rule"
-        :manifest-rules-url="manifestRulesUrl"
       />
     </DialogContent>
   </Dialog>

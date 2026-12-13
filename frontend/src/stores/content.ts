@@ -130,6 +130,55 @@ export interface SourceSwitchOptions {
   openRule?: SourceSwitchRule | null
 }
 
+export interface RuleComparisonOptions {
+  /** A caller-owned cancellation signal, combined with the reader session's. */
+  signal?: AbortSignal
+}
+
+/** The Released snapshot text and its snapshot id (the amend `entity_id`). */
+export interface RuleComparisonReleased {
+  snapshotId: string
+  content: string
+}
+
+/** The current Live draft Rule and its display text. */
+export interface RuleComparisonDraft {
+  rule: Rule
+  content: string
+}
+
+/**
+ * The two sources of one Rule, read through the reader session and its cache
+ * adapters. A missing Released snapshot yields no comparison at all rather than
+ * silently comparing against whatever the reader happens to display.
+ */
+export interface RuleComparison {
+  released: RuleComparisonReleased
+  draft: RuleComparisonDraft | null
+  expectedRevision: number
+}
+
+/** Combine the reader session signal with an optional caller signal. */
+function combineAbortSignals(signals: Array<AbortSignal | undefined>): AbortSignal {
+  const active = signals.filter((signal): signal is AbortSignal => signal !== undefined)
+  if (active.length === 0) return new AbortController().signal
+  if (active.length === 1) return active[0]!
+
+  const controller = new AbortController()
+  const abort = (): void => {
+    controller.abort()
+    for (const signal of active) signal.removeEventListener('abort', abort)
+  }
+  for (const signal of active) {
+    if (signal.aborted) {
+      controller.abort()
+      break
+    }
+    signal.addEventListener('abort', abort, { once: true })
+  }
+  return controller.signal
+}
+
 export type SourceSwitchReason =
   | 'switched'
   | 'unchanged'
@@ -1497,8 +1546,9 @@ export const useContentStore = defineStore('content', () => {
   async function fetchAuthenticatedCollection<T>(
     url: string,
     session: ReaderRunContext,
+    signal: AbortSignal = session.signal,
   ): Promise<T[] | null> {
-    const json = await request<T[]>({ method: 'GET', url, signal: session.signal })
+    const json = await request<T[]>({ method: 'GET', url, signal })
     return Array.isArray(json) ? json : null
   }
 
@@ -1716,6 +1766,101 @@ export const useContentStore = defineStore('content', () => {
     options: LoadOptions = {},
   ): Promise<void> {
     return loadContentKind(systemId, moduleId, contentKindAdapters.gameData, options)
+  }
+
+  /**
+   * Read one Rule from both content sources for a back-edit comparison. The
+   * read runs in the reader session so opening another System aborts it; an
+   * optional caller signal cancels the comparison on its own. The Released
+   * snapshot must be found by its stable `rule_id` and the Live draft by its
+   * stable `id`; neither read falls back to the currently displayed Rule.
+   */
+  async function fetchRuleComparison(
+    systemId: string,
+    moduleId: string,
+    ruleId: string,
+    options: RuleComparisonOptions = {},
+  ): Promise<RuleComparison | null> {
+    const comparison = await withSession(systemId, 'background', undefined, (session) =>
+      fetchRuleComparisonIn(systemId, moduleId, ruleId, options.signal, session),
+    )
+    return comparison ?? null
+  }
+
+  async function fetchRuleComparisonIn(
+    systemId: string,
+    moduleId: string,
+    ruleId: string,
+    callerSignal: AbortSignal | undefined,
+    session: ReaderRunContext,
+  ): Promise<RuleComparison | null> {
+    const signal = combineAbortSignals([session.signal, callerSignal])
+    const stale = (): boolean => signal.aborted || !session.isCurrent()
+
+    const entry = manifestByModule.value[moduleId]
+    if (!entry?.content) return null
+    if (stale()) return null
+    const expectedRevision = entry.revision ?? 0
+
+    // Released: a copy is authoritative only when it belongs to the manifest's
+    // current version. Otherwise the permitted manifest URL is read so a
+    // same-module older snapshot is never compared as if it were current.
+    let releasedItems: Rule[] | null = null
+    const cachedReleased = await readCachedSource<Rule>(systemId, moduleId, 'release', 'rules')
+    if (stale()) return null
+    if (cachedReleased && cachedReleased.versionId === entry.version_id) {
+      releasedItems = cachedReleased.items
+    } else if (!readOnly.value && canViewReleased(moduleId)) {
+      try {
+        releasedItems = await fetchAuthenticatedCollection<Rule>(
+          contentKindAdapters.rules.manifestUrl(entry.content),
+          session,
+          signal,
+        )
+      } catch {
+        return null
+      }
+      if (stale()) return null
+    }
+
+    if (!releasedItems) return null
+    const releasedRule = releasedItems.find((rule) => rule.rule_id === ruleId)
+    if (!releasedRule) return null
+
+    // Draft: the Live source is cache-first, then a permitted Live read. The
+    // displayed Rule is deliberately not consulted; in Release mode it is the
+    // released snapshot and would make the comparison meaningless.
+    let draftRule: Rule | null = null
+    const cachedDraft = await readCachedSource<Rule>(systemId, moduleId, 'draft', 'rules')
+    if (stale()) return null
+    if (cachedDraft) {
+      draftRule = cachedDraft.items.find((rule) => rule.id === ruleId) ?? null
+    } else if (!readOnly.value && canViewLive(moduleId)) {
+      try {
+        const result = await get<ApiCollection<Rule>>(
+          contentKindAdapters.rules.liveUrl(systemId, moduleId),
+          { signal },
+        )
+        if (stale()) return null
+        if (result.ok) {
+          draftRule = result.data.data.find((rule) => rule.id === ruleId) ?? null
+        }
+      } catch {
+        if (stale()) return null
+        draftRule = null
+      }
+    }
+
+    return {
+      released: {
+        snapshotId: releasedRule.id,
+        content: releasedRule.content.split('<br>').join('\n'),
+      },
+      draft: draftRule
+        ? { rule: draftRule, content: draftRule.content.split('<br>').join('\n') }
+        : null,
+      expectedRevision,
+    }
   }
 
   /**
@@ -1949,6 +2094,7 @@ export const useContentStore = defineStore('content', () => {
     loadDeviceCopy,
     reloadReleasedContent,
     fetchRules,
+    fetchRuleComparison,
     updateRule,
     updateIndexEntry,
     fetchIndexEntries,
