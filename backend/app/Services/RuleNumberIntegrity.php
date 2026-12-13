@@ -39,7 +39,7 @@ final class RuleNumberIntegrity
         $placeholders = implode(',', array_fill(0, count($moduleIds), '?'));
         $expression = $this->collatedNumber('number');
         $sql = sprintf(
-            'SELECT %s AS collated_number FROM rules WHERE module_id IN (%s) GROUP BY %s HAVING COUNT(*) > 1',
+            'SELECT MIN(%s) AS collated_number FROM rules WHERE module_id IN (%s) GROUP BY %s HAVING COUNT(*) > 1',
             $expression,
             $placeholders,
             $expression,
