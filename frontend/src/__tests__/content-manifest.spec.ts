@@ -184,6 +184,7 @@ function seedModules(modules: Record<string, Partial<ModulePermissions>>): void 
 
 describe('useContentStore — manifest & content routing', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     mockGet.mockReset()
     mockRequest.mockReset()

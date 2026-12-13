@@ -982,6 +982,38 @@ describe('useCacheStore — Live content caching', () => {
     expect(store.isCached('sys1')).toBe(false)
   })
 
+  it('registers a Live-only System and keeps its metadata reopenable', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule(
+      'mod1',
+      makePermissions({ 'content.view_live': true, 'content.view_released': false }),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('no-content')
+
+    seedLiveResponses([{ ...makeRule('live1'), title: 'Live Only' }])
+    expect(await store.syncLiveSystem('sys1', ['mod1'])).toBe('pinned')
+    await store.recordLiveSystemCopy('sys1', system, [module], ['mod1'])
+
+    expect(store.isCached('sys1')).toBe(true)
+    const meta = store.cachedSystems.find((entry) => entry.systemId === 'sys1')
+    expect(meta?.cachedLiveModules).toEqual(['mod1'])
+    expect(meta?.cachedReleases).toBeUndefined()
+
+    const cached = await store.getCachedSystem('sys1')
+    expect(cached?.system.id).toBe('sys1')
+    expect(cached?.modules.map((entry) => entry.id)).toEqual(['mod1'])
+    expect((await store.getCachedSystemMeta('sys1'))?.cachedLiveModules).toEqual(['mod1'])
+    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    expect(
+      (await store.getCachedLiveContent<Rule>('sys1', 'mod1', 'rules'))?.items.map(
+        (rule) => rule.id,
+      ),
+    ).toEqual(['live1'])
+  })
+
   it('keeps earlier Live records when writing the refreshed copy fails', async () => {
     const system = makeSystem('sys1')
     const module = makeModule(

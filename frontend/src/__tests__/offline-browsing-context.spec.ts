@@ -49,6 +49,7 @@ import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
 import type {
   BookmarkEntry,
+  ContentMode,
   GameDatum,
   IndexEntry,
   ManifestEntry,
@@ -236,6 +237,29 @@ function seedCache(): void {
   )
 }
 
+/** Seed a Live copy for the given Modules, next to the Released copy. */
+function seedCachedLive(titles: Record<string, string>): void {
+  cacheMock.getCachedLiveContent.mockImplementation(
+    (_systemId: string, moduleId: string, kind: string) => {
+      const title = titles[moduleId]
+      if (title === undefined) return Promise.resolve(undefined)
+      if (kind === 'rules') {
+        return Promise.resolve({
+          cachedAt: 1,
+          items: [makeRule(`${moduleId}-live`, moduleId, `L.${moduleId}`, title)],
+        })
+      }
+      if (kind === 'index') {
+        return Promise.resolve({
+          cachedAt: 1,
+          items: [makeIndexEntry(`${moduleId}-live-index`, moduleId, 'Live term')],
+        })
+      }
+      return Promise.resolve({ cachedAt: 1, items: emptyGameData })
+    },
+  )
+}
+
 function mockOnlineSystem(): void {
   mockGet.mockImplementation((url: string) => {
     if (url === '/systems/sys1') {
@@ -296,6 +320,7 @@ async function mountSystem(
     signedIn?: boolean
     online?: boolean
     selectedModuleId?: string | null
+    sourceMode?: ContentMode
     bookmarks?: BookmarkEntry[]
     membership?: Membership | null
     attachToBody?: boolean
@@ -306,9 +331,14 @@ async function mountSystem(
   useOnline().online.value = options.online ?? true
   useAuthStore().user = options.signedIn === false ? null : makeUser()
   if (options.membership) useMembershipStore().setMembership('sys1', options.membership)
-  if (options.selectedModuleId !== undefined || options.bookmarks) {
+  if (
+    options.selectedModuleId !== undefined ||
+    options.sourceMode !== undefined ||
+    options.bookmarks
+  ) {
     useReaderContextStore().remember('sys1', {
       selectedModuleId: options.selectedModuleId ?? null,
+      sourceMode: options.sourceMode ?? null,
       bookmarks: options.bookmarks ?? [],
     })
   }
@@ -494,6 +524,68 @@ describe('signed-out and offline reader', () => {
     search.unmount()
   })
 
+  it('opens a cached Draft source cold offline and switches between cached sources', async () => {
+    seedCachedLive({ core: 'Draft Core Rule', exp: 'Draft Expansion Rule' })
+    const { wrapper } = await mountSystem({
+      signedIn: false,
+      online: false,
+      selectedModuleId: 'exp',
+      sourceMode: 'draft',
+    })
+    const contentStore = useContentStore()
+
+    expect(contentStore.localReader).toBe(true)
+    expect(contentStore.readOnly).toBe(true)
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.canSwitchView).toBe(true)
+    expect(contentStore.rulesByModule['core']?.map((rule) => rule.title)).toEqual([
+      'Draft Core Rule',
+    ])
+    expect(contentStore.rulesByModule['exp']?.map((rule) => rule.title)).toEqual([
+      'Draft Expansion Rule',
+    ])
+    expect(wrapper.text()).toContain('Draft Core Rule')
+    expect(mockGet).not.toHaveBeenCalled()
+    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
+
+    await contentStore.switchViewMode('release')
+    await flushPromises()
+
+    expect(contentStore.effectiveViewMode).toBe('release')
+    expect(contentStore.rulesByModule['core']?.map((rule) => rule.title)).toEqual([
+      'Shared Core Rule',
+    ])
+    expect(useReaderContextStore().sourceMode('sys1')).toBe('release')
+
+    await contentStore.switchViewMode('draft')
+    await flushPromises()
+
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.rulesByModule['core']?.map((rule) => rule.title)).toEqual([
+      'Draft Core Rule',
+    ])
+    expect(useReaderContextStore().sourceMode('sys1')).toBe('draft')
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('reports a missing selected source instead of falling back to the other cached source', async () => {
+    const { wrapper } = await mountSystem({
+      signedIn: false,
+      online: false,
+      selectedModuleId: 'exp',
+      sourceMode: 'draft',
+    })
+    const contentStore = useContentStore()
+
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.selectedSourceMissing).toBe(true)
+    expect(contentStore.rulesByModule['core']).toBeUndefined()
+    expect(wrapper.find('[data-test="source-missing"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('The selected Draft source is not available')
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
   it('resolves and opens a cross-Module Rule link in a cached inactive Module', async () => {
     const { wrapper, router } = await mountSystem({
       path: '/systems/sys1/rule/core-1',
@@ -545,6 +637,34 @@ describe('signed-out and offline reader', () => {
 
     expect(router.currentRoute.value.params['ruleId']).toBe('exp-1')
     panel.unmount()
+  })
+
+  it('keeps a saved Draft readable when the server revokes Live access', async () => {
+    seedCachedLive({ core: 'Saved Draft Core', exp: 'Saved Draft Expansion' })
+    mockOnlineSystem()
+
+    const { wrapper } = await mountSystem({
+      signedIn: true,
+      online: true,
+      sourceMode: 'draft',
+    })
+    const contentStore = useContentStore()
+
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.readOnly).toBe(false)
+    expect(contentStore.rulesByModule['core']?.map((rule) => rule.title)).toEqual([
+      'Saved Draft Core',
+    ])
+    expect(contentStore.liveAccessUnverified).toBe(true)
+    expect(wrapper.find('[data-test="live-access-unverified"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Draft is read-only')
+
+    // Revoked Live permission never starts a new Live download.
+    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
+    const liveRequests = mockGet.mock.calls
+      .map((call) => call[0] as string)
+      .filter((url) => url.endsWith('/rules') || url.endsWith('/index-entries'))
+    expect(liveRequests).toEqual([])
   })
 
   it('keeps the selection, content, and device copy after a reconnect without checking versions', async () => {

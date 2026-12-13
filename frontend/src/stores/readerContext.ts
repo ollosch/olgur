@@ -1,15 +1,18 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { loadString, saveItem } from '@/lib/storage'
-import type { BookmarkEntry } from '@/types/domain'
+import type { BookmarkEntry, ContentMode } from '@/types/domain'
 
 /**
- * Device-local reading context for one System: the last selected Module and the
- * last saved Rule bookmarks. It keeps the signed-out and offline reader in the
- * same browsing context and lets it show earlier bookmarks read-only.
+ * Device-local reading context for one System: the last selected Module, the
+ * last selected content source, and the last saved Rule bookmarks. It keeps the
+ * signed-out and offline reader in the same browsing context and lets it show
+ * earlier bookmarks read-only.
  */
 export interface DeviceReaderContext {
   selectedModuleId: string | null
+  /** Last source the reader selected for this System. `null` when never chosen. */
+  sourceMode?: ContentMode | null
   bookmarks: BookmarkEntry[]
 }
 
@@ -31,10 +34,18 @@ function loadContexts(): Record<string, DeviceReaderContext> {
   const contexts: Record<string, DeviceReaderContext> = {}
   for (const [systemId, value] of Object.entries(parsed as Record<string, unknown>)) {
     if (!value || typeof value !== 'object') continue
-    const candidate = value as { selectedModuleId?: unknown; bookmarks?: unknown }
+    const candidate = value as {
+      selectedModuleId?: unknown
+      sourceMode?: unknown
+      bookmarks?: unknown
+    }
     contexts[systemId] = {
       selectedModuleId:
         typeof candidate.selectedModuleId === 'string' ? candidate.selectedModuleId : null,
+      sourceMode:
+        candidate.sourceMode === 'draft' || candidate.sourceMode === 'release'
+          ? candidate.sourceMode
+          : null,
       bookmarks: Array.isArray(candidate.bookmarks)
         ? candidate.bookmarks.filter(
             (entry): entry is BookmarkEntry =>
@@ -58,8 +69,8 @@ export const useReaderContextStore = defineStore('readerContext', () => {
   const session = ref<ReaderSession | null>(null)
 
   function savedContext(systemId: string | null): DeviceReaderContext {
-    if (!systemId) return { selectedModuleId: null, bookmarks: [] }
-    return contexts.value[systemId] ?? { selectedModuleId: null, bookmarks: [] }
+    if (!systemId) return { selectedModuleId: null, sourceMode: null, bookmarks: [] }
+    return contexts.value[systemId] ?? { selectedModuleId: null, sourceMode: null, bookmarks: [] }
   }
 
   function hasSavedContext(systemId: string): boolean {
@@ -112,8 +123,21 @@ export const useReaderContextStore = defineStore('readerContext', () => {
     }
   }
 
+  function setSourceMode(systemId: string, sourceMode: ContentMode): void {
+    const current = savedContext(systemId)
+    updateSaved(systemId, { ...current, sourceMode })
+    if (session.value?.systemId === systemId) {
+      session.value = { ...session.value, sourceMode }
+    }
+  }
+
   function selectedModuleId(systemId: string | null): string | null {
     return savedContext(systemId).selectedModuleId
+  }
+
+  /** Last source explicitly selected for this System, or `null` if none yet. */
+  function sourceMode(systemId: string | null): ContentMode | null {
+    return savedContext(systemId).sourceMode ?? null
   }
 
   function bookmarks(systemId: string | null): BookmarkEntry[] {
@@ -136,7 +160,9 @@ export const useReaderContextStore = defineStore('readerContext', () => {
     endSession,
     setSelectedModuleId,
     setBookmarks,
+    setSourceMode,
     selectedModuleId,
+    sourceMode,
     bookmarks,
     remember,
   }

@@ -334,6 +334,7 @@ function findButtonByText(wrapper: ReturnType<typeof shallowMount>, text: string
 
 describe('SopModal — SOP rendering', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     mockGet.mockReset()
     mockPatch.mockReset()
@@ -696,6 +697,7 @@ describe('SopModal — SOP rendering', () => {
 
 describe('SopViewer — new SOP schema', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     mockGet.mockReset()
     mockPatch.mockReset()

@@ -106,6 +106,20 @@ describe('CachedSystemsScreen', () => {
     expect(unpins).toHaveLength(2)
   })
 
+  it('lists a Live-only cached system without inventing a Released version', async () => {
+    useCacheStore().cachedSystems = [meta('sys-live', 256, '')]
+
+    const wrapper = mount(CachedSystemsScreen, {
+      global: { plugins: [buildRouter()] },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('System sys-live')
+    expect(wrapper.text()).toContain('Live copy')
+    const unpins = wrapper.findAll('button').filter((b) => b.text() === 'Unpin')
+    expect(unpins).toHaveLength(1)
+  })
+
   it('shows the storage used vs quota and a progress bar when quota is known', async () => {
     mockStorageEstimate(1536, 3072)
 

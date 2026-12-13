@@ -106,6 +106,7 @@ function mountRule(canEdit: boolean) {
 
 describe('release-mode editing gates', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     const systemStore = useSystemStore()
     systemStore.currentSystem = {
@@ -161,9 +162,7 @@ describe('release-mode editing gates', () => {
     it('hides the wrench when offline or the module lacks amend permission', () => {
       useOnline().online.value = false
       const offlineWrapper = mountRule(false)
-      expect(offlineWrapper.find('button[title="Back-edit released version"]').exists()).toBe(
-        false,
-      )
+      expect(offlineWrapper.find('button[title="Back-edit released version"]').exists()).toBe(false)
 
       useOnline().online.value = true
       const systemStore = useSystemStore()
@@ -175,9 +174,9 @@ describe('release-mode editing gates', () => {
         ],
       }
       const noPermissionWrapper = mountRule(false)
-      expect(
-        noPermissionWrapper.find('button[title="Back-edit released version"]').exists(),
-      ).toBe(false)
+      expect(noPermissionWrapper.find('button[title="Back-edit released version"]').exists()).toBe(
+        false,
+      )
     })
   })
 

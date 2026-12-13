@@ -94,9 +94,14 @@ export const useContentStore = defineStore('content', () => {
   const manifestByModule = ref<Record<string, ManifestEntry>>({})
   const viewMode = ref<ContentMode>('draft')
   const liveSessionActive = ref(false)
-  // A signed-out device reader uses cached Released content only. The view sets
-  // this because only it knows the auth state; `offline` is handled alongside.
+  // A signed-out device reader uses the content sources saved on this device.
+  // The view sets this because only it knows the auth state; `offline` is
+  // handled alongside.
   const localReader = ref(false)
+  // Modules with a Live copy already stored on this device. Reading a cached
+  // copy never requires current server Live permission; permissions only gate
+  // new downloads, updates, and writes.
+  const cachedLiveModuleIds = ref<Set<string>>(new Set())
   const offlineSyncError = ref<string | null>(null)
   const offlineSyncInProgress = ref(false)
   // True while the reader is showing an existing device copy whose update has
@@ -275,9 +280,9 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Whether this reader may only use device-local Released content. Offline
-   * readers and signed-out guests have the same read-only capabilities: no new
-   * downloads, content updates, or server-backed changes.
+   * Whether this reader may only use content already saved on the device.
+   * Offline readers and signed-out guests have the same read-only capabilities:
+   * no new downloads, content updates, or server-backed changes.
    */
   const readOnly = computed((): boolean => offline.value || localReader.value)
 
@@ -285,13 +290,30 @@ export const useContentStore = defineStore('content', () => {
     localReader.value = value
   }
 
+  /** Whether this Module has a Live copy stored on the device. */
+  function hasCachedLive(moduleId: string): boolean {
+    return cachedLiveModuleIds.value.has(moduleId)
+  }
+
+  /**
+   * Whether this Module's Live source is readable. A saved copy stays readable
+   * without server permission; an open in-memory Live session also survives a
+   * temporary disconnect. Server permission merely enables a new download.
+   */
+  function canReadLive(moduleId: string): boolean {
+    if (localReader.value) return hasCachedLive(moduleId)
+    if (offline.value) {
+      return hasCachedLive(moduleId) || (liveSessionActive.value && canViewLive(moduleId))
+    }
+    return canViewLive(moduleId) || hasCachedLive(moduleId)
+  }
+
   /**
    * Whether this module's content is currently served from the live draft
-   * source (as opposed to a released snapshot). A Live session remains in
-   * memory through a temporary disconnect; cold offline entry uses Release.
+   * source (as opposed to a released snapshot).
    */
   function usesLiveContent(moduleId: string): boolean {
-    return effectiveViewMode.value === 'draft' && canViewLive(moduleId)
+    return effectiveViewMode.value === 'draft' && canReadLive(moduleId)
   }
 
   /** The source a module's content is currently served from. */
@@ -308,16 +330,16 @@ export const useContentStore = defineStore('content', () => {
   }
 
   function isUnavailable(moduleId: string): boolean {
-    return !canViewLive(moduleId) && !canViewReleased(moduleId)
+    return !canReadLive(moduleId) && !canViewReleased(moduleId)
   }
 
   /**
    * Whether the module is readable in the one source mode the user is in.
-   * Draft reads only Live-capable modules; Release reads only released modules.
-   * The main viewer never mixes the two sources.
+   * Draft reads only Live-capable or device-saved Live modules; Release reads
+   * only released modules. The main viewer never mixes the two sources.
    */
   function canReadInCurrentMode(moduleId: string): boolean {
-    return effectiveViewMode.value === 'draft' ? canViewLive(moduleId) : canViewReleased(moduleId)
+    return effectiveViewMode.value === 'draft' ? canReadLive(moduleId) : canViewReleased(moduleId)
   }
 
   function recordLoadFailure(moduleId: string, kind: ContentKind): void {
@@ -375,7 +397,7 @@ export const useContentStore = defineStore('content', () => {
    */
   async function switchViewMode(mode: ContentMode): Promise<void> {
     if (viewMode.value === mode) return
-    if (mode === 'draft' && (readOnly.value || !canSwitchView.value)) return
+    if (!isSourceAvailable(mode)) return
 
     const systemId = systemStore.currentSystem?.id
     const switchSeq = ++viewSwitchSeq
@@ -388,6 +410,7 @@ export const useContentStore = defineStore('content', () => {
       }
 
       viewMode.value = mode
+      if (systemId) readerContextStore.setSourceMode(systemId, mode)
       if (!systemId) return
 
       // Invalidate any in-flight fetch from the previous source before the
@@ -411,21 +434,53 @@ export const useContentStore = defineStore('content', () => {
     return permissionsFor(moduleId)?.['content.edit'] ?? false
   }
 
-  /**
-   * Whether the current user can switch between draft and released views for
-   * this system — true when any module grants Live access. Ordinary subscribers
-   * therefore remain in Release mode even while `viewMode` defaults to draft.
-   */
-  const canSwitchView = computed(() => systemStore.modules.some((m) => canViewLive(m.id)))
+  /** Whether the Draft source is readable on this device right now. */
+  const draftSourceAvailable = computed((): boolean =>
+    systemStore.modules.some((m) => canReadLive(m.id)),
+  )
+
+  /** Whether the Released source is readable on this device right now. */
+  const releaseSourceAvailable = computed((): boolean =>
+    systemStore.modules.some((m) => canViewReleased(m.id)),
+  )
+
+  function isSourceAvailable(mode: ContentMode): boolean {
+    return mode === 'draft' ? draftSourceAvailable.value : releaseSourceAvailable.value
+  }
 
   /**
-   * The mode the reader is effectively in. A Draft session that was opened
-   * online survives a temporary disconnect in memory; a cold offline entry
-   * without a Live session uses Released cache.
+   * Whether the Draft/Released control should be offered. A cached Live copy
+   * makes Draft available even while offline or signed out; online permission
+   * can additionally expose a Live source that may still be downloaded.
+   */
+  const canSwitchView = draftSourceAvailable
+
+  /**
+   * The mode the reader is effectively in. An explicit saved source wins, so a
+   * missing Draft copy is reported instead of silently showing Released. With
+   * no saved choice, Draft is used only when its source is actually available;
+   * otherwise the reader stays on Released.
    */
   const effectiveViewMode = computed((): ContentMode => {
-    const draft = viewMode.value === 'draft' && canSwitchView.value && !localReader.value
-    return draft && (!offline.value || liveSessionActive.value) ? 'draft' : 'release'
+    if (viewMode.value === 'release') return 'release'
+    const systemId = systemStore.currentSystem?.id ?? null
+    if (readerContextStore.sourceMode(systemId) === 'draft') return 'draft'
+    return draftSourceAvailable.value ? 'draft' : 'release'
+  })
+
+  /** True when the selected source has no readable content on this device. */
+  const selectedSourceMissing = computed((): boolean => {
+    if (systemStore.modules.length === 0) return false
+    return !isSourceAvailable(effectiveViewMode.value)
+  })
+
+  /**
+   * True when the reader is showing a saved Draft copy whose Live access the
+   * current account cannot verify. The copy stays readable but read-only.
+   */
+  const liveAccessUnverified = computed((): boolean => {
+    if (readOnly.value || effectiveViewMode.value !== 'draft') return false
+    return [...cachedLiveModuleIds.value].some((moduleId) => !canViewLive(moduleId))
   })
 
   watch(
@@ -871,6 +926,55 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
+   * Detect which Modules already have a Live copy on this device. Reading a
+   * saved copy is independent of the current account's Live permission.
+   */
+  async function loadCachedLiveAvailability(
+    systemId: string,
+    loadSeq = systemLoadSeq,
+  ): Promise<void> {
+    const moduleIds = await Promise.all(
+      systemStore.modules.map(async (module) => {
+        const cached = await readCachedLiveContent<Rule>(systemId, module.id, 'rules')
+        return cached ? module.id : null
+      }),
+    )
+    if (loadSeq !== systemLoadSeq) return
+    cachedLiveModuleIds.value = new Set(moduleIds.filter((id): id is string => id !== null))
+  }
+
+  /**
+   * Restore the last source explicitly selected for this System on this device.
+   * With no saved preference, prefer Released when both sources are cached and
+   * use the only cached source otherwise. The initial choice is persisted so a
+   * later cold start restores the same source.
+   */
+  function initializeSourceMode(): void {
+    const systemId = systemStore.currentSystem?.id ?? null
+    if (!systemId) return
+
+    const saved = readerContextStore.sourceMode(systemId)
+    if (saved) {
+      viewMode.value = saved
+      return
+    }
+
+    const hasDraft = draftSourceAvailable.value
+    const hasRelease = releaseSourceAvailable.value
+    const hasCachedCopy =
+      cachedLiveModuleIds.value.size > 0 ||
+      Object.values(manifestByModule.value).some((entry) => entry?.content != null)
+
+    let mode: ContentMode = 'draft'
+    if (hasDraft && hasRelease) mode = hasCachedCopy ? 'release' : 'draft'
+    else if (hasRelease) mode = 'release'
+    else if (hasDraft) mode = 'draft'
+
+    viewMode.value = mode
+    readerContextStore.setSourceMode(systemId, mode)
+  }
+
+  /**
    * Fetch the versioned manifest for the given system and store entries keyed
    * by module_id.  Always called on system entry so the manifest is ready
    * before any content fetches.
@@ -1059,7 +1163,22 @@ export const useContentStore = defineStore('content', () => {
       }
 
       if (!releasedFailed && !manifestLoadFailed.value) deviceCopyStale.value = false
-      if (liveOutcome === 'pinned') await reloadLiveContent(systemId)
+      if (liveOutcome === 'pinned') {
+        await loadCachedLiveAvailability(systemId, loadSeq)
+        if (loadSeq !== systemLoadSeq) return null
+        // A Live-only System needs its own registry entry so it can be opened
+        // from the cached-systems screen after a cold restart.
+        if ('recordLiveSystemCopy' in cacheStore && systemStore.currentSystem) {
+          await cacheStore.recordLiveSystemCopy(
+            systemId,
+            systemStore.currentSystem,
+            systemStore.modules,
+            [...cachedLiveModuleIds.value],
+          )
+          if (loadSeq !== systemLoadSeq) return null
+        }
+        await reloadLiveContent(systemId)
+      }
       if (loadSeq !== systemLoadSeq) return null
       return releasedFailed ? null : outcome
     } catch (error) {
@@ -1106,11 +1225,14 @@ export const useContentStore = defineStore('content', () => {
     await loadCachedManifest(systemId, loadSeq)
     if (loadSeq !== systemLoadSeq) return false
 
-    // A device copy is a Released projection. Pin the reader to Release so a
-    // later server response granting Live cannot silently flip this open Rule to
-    // Draft; the user must switch source explicitly.
-    viewMode.value = 'release'
+    await loadCachedLiveAvailability(systemId, loadSeq)
+    if (loadSeq !== systemLoadSeq) return false
+
+    // Restore the device's last selected source. A later server response cannot
+    // silently switch it; only an explicit source change may do that.
     liveSessionActive.value = false
+    initializeSourceMode()
+    if (loadSeq !== systemLoadSeq) return false
 
     await fetchMissingModules(systemId, readableModules.value)
     return loadSeq === systemLoadSeq
@@ -1157,16 +1279,18 @@ export const useContentStore = defineStore('content', () => {
       // without waiting for the network, and only the background Live refresh
       // replaces it. It is never served from, or written over, Released records.
       if (usesLiveContent(moduleId)) {
-        if (readOnly.value) {
-          recordLoadFailure(moduleId, 'rules')
-          return
-        }
-
         const cached = await readCachedLiveContent<Rule>(systemId, moduleId, 'rules')
         if (stale() || !usesLiveContent(moduleId)) return
         if (cached) {
           rulesByModule.value[moduleId] = normalizeRules(cached)
           clearLoadFailure(moduleId, 'rules')
+          return
+        }
+
+        // A saved copy is missing. Load only while signed in and online;
+        // otherwise report the missing source rather than serving Released.
+        if (readOnly.value) {
+          recordLoadFailure(moduleId, 'rules')
           return
         }
 
@@ -1247,7 +1371,7 @@ export const useContentStore = defineStore('content', () => {
     rule: Rule,
     data: UpdateRuleRequest,
   ): Promise<ApiResult<Rule>> {
-    if (readOnly.value) {
+    if (readOnly.value || !canViewLive(rule.module_id)) {
       return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
     }
 
@@ -1280,8 +1404,11 @@ export const useContentStore = defineStore('content', () => {
     entry: IndexEntry,
     data: UpdateIndexEntryRequest,
   ): Promise<ApiResult<IndexEntry>> {
-    if (readOnly.value) {
-      return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
+    if (readOnly.value || !canViewLive(entry.module_id)) {
+      return {
+        ok: false,
+        errors: { form: 'Sign in and reconnect to edit this content.' },
+      }
     }
 
     const result = await put<ApiResource<IndexEntry>, UpdateIndexEntryRequest>(
@@ -1308,16 +1435,16 @@ export const useContentStore = defineStore('content', () => {
 
     try {
       if (usesLiveContent(moduleId)) {
-        if (readOnly.value) {
-          recordLoadFailure(moduleId, 'index')
-          return
-        }
-
         const cached = await readCachedLiveContent<IndexEntry>(systemId, moduleId, 'index')
         if (stale() || !usesLiveContent(moduleId)) return
         if (cached) {
           indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached)
           clearLoadFailure(moduleId, 'index')
+          return
+        }
+
+        if (readOnly.value) {
+          recordLoadFailure(moduleId, 'index')
           return
         }
 
@@ -1396,16 +1523,16 @@ export const useContentStore = defineStore('content', () => {
 
     try {
       if (usesLiveContent(moduleId)) {
-        if (readOnly.value) {
-          recordLoadFailure(moduleId, 'game-data')
-          return
-        }
-
         const cached = await readCachedLiveContent<GameDatum>(systemId, moduleId, 'game-data')
         if (stale() || !usesLiveContent(moduleId)) return
         if (cached) {
           gameDataByModule.value[moduleId] = normalizeGameData(cached)
           clearLoadFailure(moduleId, 'game-data')
+          return
+        }
+
+        if (readOnly.value) {
+          recordLoadFailure(moduleId, 'game-data')
           return
         }
 
@@ -1516,6 +1643,13 @@ export const useContentStore = defineStore('content', () => {
     rule: Rule,
     mode: RuleDeletionMode,
   ): Promise<ApiResult<void>> {
+    if (readOnly.value || !canViewLive(rule.module_id)) {
+      return {
+        ok: false,
+        errors: { form: 'Sign in and reconnect to delete this content.' },
+      }
+    }
+
     const result = await del<void, { mode: RuleDeletionMode }>(
       `/systems/${systemId}/modules/${rule.module_id}/rules/${rule.id}`,
       { mode },
@@ -1692,6 +1826,7 @@ export const useContentStore = defineStore('content', () => {
     contentLoadFailures.value = {}
     manifestLoadFailed.value = false
     manifestByModule.value = {}
+    cachedLiveModuleIds.value = new Set()
     viewMode.value = 'draft'
     liveSessionActive.value = false
     offlineSyncError.value = null
@@ -1725,6 +1860,14 @@ export const useContentStore = defineStore('content', () => {
     liveSessionActive,
     localReader,
     readOnly,
+    cachedLiveModuleIds,
+    hasCachedLive,
+    canReadLive,
+    draftSourceAvailable,
+    releaseSourceAvailable,
+    selectedSourceMissing,
+    liveAccessUnverified,
+    initializeSourceMode,
     setLocalReader,
     offlineSyncError,
     offlineSyncInProgress,

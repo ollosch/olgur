@@ -54,7 +54,9 @@ async function unpin(systemId: string): Promise<void> {
       >
         <button class="flex-1 min-w-0 text-left" @click="openSystem(entry.systemId)">
           <div class="text-foreground font-medium truncate">{{ entry.name }}</div>
-          <div class="text-xs text-muted-foreground">v{{ entry.versionString }}</div>
+          <div class="text-xs text-muted-foreground">
+            {{ entry.versionString ? `v${entry.versionString}` : 'Live copy' }}
+          </div>
         </button>
         <span class="text-xs text-muted-foreground shrink-0">{{ formatBytes(entry.size) }}</span>
         <Button

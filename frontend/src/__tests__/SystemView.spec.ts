@@ -431,6 +431,7 @@ async function mountSystemView(
 }
 
 function resetSystemMocks(): void {
+  localStorage.clear()
   mockGet.mockReset()
   mockPut.mockReset()
   mockRequest.mockReset()
@@ -997,6 +998,94 @@ describe('SystemView content loading', () => {
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(contentStore.contentModeFor('core')).toBe('draft')
     expect(contentStore.rulesById.get('core-1')?.title).toBe('Live Rule')
+  })
+
+  it('keeps an open Draft editor input through a Draft/Release source switch', async () => {
+    const core = makeModule('core', true, 0, true)
+    core.permissions = {
+      ...core.permissions,
+      'content.view_live': true,
+      'content.view_released': true,
+    }
+    const system = makeSystem('sys1')
+    system.config!.toc_depth = 0
+    cacheMock.getCachedSystem.mockResolvedValue({
+      system,
+      modules: [core],
+    })
+    cacheMock.getCachedManifest.mockResolvedValue(makeManifestEntry('core'))
+    cacheMock.getCachedContent.mockImplementation(
+      (_systemId: string, _moduleId: string, kind: string) =>
+        kind === 'rules'
+          ? Promise.resolve({
+              version_id: 'v-core',
+              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Released Rule' }],
+            })
+          : Promise.resolve({ version_id: 'v-core', items: [] }),
+    )
+    cacheMock.getCachedLiveContent.mockImplementation(
+      (_systemId: string, _moduleId: string, kind: string) =>
+        kind === 'rules'
+          ? Promise.resolve({
+              cachedAt: 1,
+              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Live Rule' }],
+            })
+          : Promise.resolve({ cachedAt: 1, items: [] }),
+    )
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/systems/sys1') {
+        return Promise.resolve({ ok: true, data: { data: system } })
+      }
+      if (url === '/systems/sys1/modules') {
+        return Promise.resolve({ ok: true, data: { data: [core] } })
+      }
+      if (url === '/systems/sys1/manifest') {
+        return Promise.resolve({
+          ok: true,
+          data: { data: { modules: [makeManifestEntry('core')] } },
+        })
+      }
+      if (url === '/systems/sys1/modules/core/rules') {
+        return Promise.resolve({
+          ok: true,
+          data: { data: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Live Rule' }] },
+        })
+      }
+      return Promise.resolve({ ok: true, data: { data: [] } })
+    })
+
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
+    const contentStore = useContentStore()
+
+    expect(contentStore.effectiveViewMode).toBe('release')
+    expect(contentStore.rulesById.get('core-1')?.title).toBe('Released Rule')
+
+    await contentStore.switchViewMode('draft')
+    await flushPromises()
+
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect(contentStore.rulesById.get('core-1')?.title).toBe('Live Rule')
+
+    await wrapper.find('button[title="Edit rule"]').trigger('click')
+    await wrapper.find('#rule-content').setValue('Unsaved source-switch edit')
+
+    await contentStore.switchViewMode('release')
+    await flushPromises()
+
+    expect(contentStore.effectiveViewMode).toBe('release')
+    expect(contentStore.rulesById.get('core-1')?.title).toBe('Released Rule')
+    expect(wrapper.find('#rule-content').exists()).toBe(true)
+    expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
+      'Unsaved source-switch edit',
+    )
+
+    await contentStore.switchViewMode('draft')
+    await flushPromises()
+
+    expect(contentStore.effectiveViewMode).toBe('draft')
+    expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
+      'Unsaved source-switch edit',
+    )
   })
 
   it('renders the device copy immediately and treats an absent device-only kind as a load failure', async () => {

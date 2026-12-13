@@ -61,6 +61,12 @@ export interface CachedSystemMeta {
   cachedReleases?: Record<string, string>
   /** Module id → cached released revision. Absent on caches from older builds. */
   cachedRevisions?: Record<string, number | null>
+  /**
+   * Module ids with a cached Live copy. A Live-only System therefore has a
+   * registry entry even though it has no released content. Absent on caches
+   * from older builds; the Live records themselves are still readable.
+   */
+  cachedLiveModules?: string[]
 }
 
 /**
@@ -303,6 +309,12 @@ export const useCacheStore = defineStore('cache', () => {
         }
       }
 
+      // Keep any existing Live copies registered when the Released copy is
+      // refreshed. Older caches may predate `cachedLiveModules`.
+      const previousMeta = await idbGet<CachedSystemMeta>('meta', systemId)
+      const cachedLiveModules =
+        previousMeta?.cachedLiveModules ?? (await liveModuleIdsFromStore(systemId))
+
       const meta: CachedSystemMeta = {
         systemId,
         name: system.name,
@@ -317,6 +329,7 @@ export const useCacheStore = defineStore('cache', () => {
         size,
         cachedReleases,
         cachedRevisions,
+        ...(cachedLiveModules.length > 0 ? { cachedLiveModules } : {}),
       }
       records.push({ store: 'meta', key: systemId, value: meta })
 
@@ -380,6 +393,76 @@ export const useCacheStore = defineStore('cache', () => {
     await assertStorageHeadroom(size)
     await writeRecords(records)
     return 'pinned'
+  }
+
+  /**
+   * Module ids that have any cached Live record, derived from the Live store
+   * itself. Used for caches written before `cachedLiveModules` existed and to
+   * keep the registry accurate after a partial refresh.
+   */
+  async function liveModuleIdsFromStore(systemId: string): Promise<string[]> {
+    const prefix = `${systemId}:`
+    const keys = await idbGetAllKeys('liveContent')
+    const moduleIds = new Set<string>()
+    for (const key of keys) {
+      if (typeof key !== 'string' || !key.startsWith(prefix)) continue
+      const moduleId = key.slice(prefix.length).split(':')[0]
+      if (moduleId) moduleIds.add(moduleId)
+    }
+    return [...moduleIds]
+  }
+
+  /**
+   * Record a Live-only device copy in the registry and in the System metadata
+   * store so it can be opened after a cold restart. A System that also has a
+   * Released copy keeps that copy; this only merges the current Module metadata
+   * and the Live module ids, preserving any earlier device-only read rights.
+   */
+  async function recordLiveSystemCopy(
+    systemId: string,
+    system: System,
+    modules: Module[],
+    liveModuleIds: string[],
+  ): Promise<void> {
+    const [existingSystem, existingMeta, existingLiveModuleIds] = await Promise.all([
+      getCachedSystem(systemId),
+      idbGet<CachedSystemMeta>('meta', systemId),
+      liveModuleIdsFromStore(systemId),
+    ])
+
+    const modulesById = new Map<string, Module>()
+    for (const module of existingSystem?.modules ?? []) modulesById.set(module.id, module)
+    for (const module of modules) {
+      const existing = modulesById.get(module.id)
+      // A previously cached Released copy keeps its device read capability even
+      // when this account's server metadata no longer grants it.
+      modulesById.set(
+        module.id,
+        existing?.permissions?.['content.view_released'] ? withDeviceReleaseRead(module) : module,
+      )
+    }
+    const mergedModules = [...modulesById.values()].sort(moduleOrder)
+
+    const cachedLiveModules = [...new Set([...existingLiveModuleIds, ...liveModuleIds])].sort()
+
+    const meta: CachedSystemMeta = {
+      systemId,
+      name: system.name,
+      versionString: existingMeta?.versionString ?? '',
+      cachedAt: Date.now(),
+      size: existingMeta?.size ?? jsonSize(system) + jsonSize(mergedModules),
+      ...(existingMeta?.cachedReleases ? { cachedReleases: existingMeta.cachedReleases } : {}),
+      ...(existingMeta?.cachedRevisions ? { cachedRevisions: existingMeta.cachedRevisions } : {}),
+      ...(cachedLiveModules.length > 0 ? { cachedLiveModules } : {}),
+    }
+
+    await writeRecords([
+      { store: 'systems', key: systemId, value: { system, modules: mergedModules } },
+      { store: 'meta', key: systemId, value: meta },
+    ])
+
+    cachedSystems.value = [...cachedSystems.value.filter((e) => e.systemId !== systemId), meta]
+    bytesUsed.value = cachedSystems.value.reduce((sum, e) => sum + e.size, 0)
   }
 
   /**
@@ -493,6 +576,10 @@ export const useCacheStore = defineStore('cache', () => {
     return idbGet<CachedSystem>('systems', systemId)
   }
 
+  function getCachedSystemMeta(systemId: string): Promise<CachedSystemMeta | undefined> {
+    return idbGet<CachedSystemMeta>('meta', systemId)
+  }
+
   function getCachedManifest(
     systemId: string,
     moduleId: string,
@@ -528,7 +615,9 @@ export const useCacheStore = defineStore('cache', () => {
     unpinSystem,
     syncSystem,
     syncLiveSystem,
+    recordLiveSystemCopy,
     getCachedSystem,
+    getCachedSystemMeta,
     getCachedManifest,
     getCachedContent,
     getCachedLiveContent,

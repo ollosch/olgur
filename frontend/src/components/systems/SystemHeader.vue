@@ -290,14 +290,26 @@ async function logout(): Promise<void> {
 
     <!-- Right: draft/release tabs -->
     <Tabs
-      v-if="contentStore.canSwitchView && !contentStore.readOnly"
+      v-if="contentStore.canSwitchView"
       :model-value="contentStore.viewMode"
       class="shrink-0"
       @update:model-value="onViewModeChange"
     >
       <TabsList class="h-7">
-        <TabsTrigger value="draft" class="text-xs px-2 h-6">Draft</TabsTrigger>
-        <TabsTrigger value="release" class="text-xs px-2 h-6">Release</TabsTrigger>
+        <TabsTrigger
+          value="draft"
+          class="text-xs px-2 h-6"
+          :disabled="!contentStore.draftSourceAvailable"
+        >
+          Draft
+        </TabsTrigger>
+        <TabsTrigger
+          value="release"
+          class="text-xs px-2 h-6"
+          :disabled="!contentStore.releaseSourceAvailable"
+        >
+          Release
+        </TabsTrigger>
       </TabsList>
     </Tabs>
   </header>

@@ -221,6 +221,17 @@ describe('SystemHeader — draft/release switch', () => {
 
       expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(false)
     })
+
+    it('shows the switch offline when a Draft copy is saved on the device', () => {
+      seedSystem({ 'content.view_released': true })
+      useContentStore().cachedLiveModuleIds = new Set(['mod1'])
+      useOnline().online.value = false
+
+      const wrapper = mountHeader()
+
+      expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain('Draft')
+    })
   })
 
   describe('proofread menu item', () => {

@@ -183,6 +183,7 @@ function seedCachedLiveContent(moduleId: string, title: string): void {
 
 describe('useContentStore — local-first Live content', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     mockGet.mockReset()
     cacheMock.getCachedContent.mockReset()

@@ -58,12 +58,8 @@ watch(
   signedOutReader,
   (value) => {
     contentStore.setLocalReader(value)
-    // Signing out must fall back to the device's Released copy, not leave an
-    // already-loaded Live session visible. A temporary disconnect is different:
-    // it preserves the open Live session and editor in memory.
-    if (value && contentStore.hasLoadedContent()) {
-      void contentStore.switchViewMode('release')
-    }
+    // Signing out keeps the reader's selected source. A cached Draft copy stays
+    // readable in read-only mode; only server-backed downloads and writes stop.
   },
   { immediate: true },
 )
@@ -196,6 +192,10 @@ async function refreshFromServer(id: string, hadDeviceCopy: boolean, seq: number
     return
   }
 
+  // Restore the saved source, or choose the only available one, before content
+  // is loaded. A later delayed response cannot flip an already-open source.
+  contentStore.initializeSourceMode()
+
   // A first visit with no device copy and no server System must not leave the
   // reader stuck on its loading state; a failed manifest already set the error.
   if (systemStore.currentSystem?.id !== id) {
@@ -251,6 +251,7 @@ async function retryContentLoad(): Promise<void> {
     await contentStore.fetchManifest(id)
     if (!isCurrentLoad(seq, id)) return
     if (deviceLocalReader.value) return
+    if (!preserveLiveDraft) contentStore.initializeSourceMode()
     if (preserveLiveDraft) {
       await contentStore.fetchMissingModules(id, contentStore.readableModules)
       void contentStore.syncOfflineCopy(id)
@@ -497,6 +498,28 @@ function openSop(): void {
       >
         <span>Some content failed to load. Links to it are disabled until you reload.</span>
         <button class="underline hover:no-underline" @click="retryContentLoad">Retry</button>
+      </div>
+      <div
+        v-if="contentStore.selectedSourceMissing"
+        data-test="source-missing"
+        class="shrink-0 flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+      >
+        <span>
+          The selected
+          {{ contentStore.effectiveViewMode === 'draft' ? 'Draft' : 'Released' }} source is not
+          available on this device.
+          <template v-if="contentStore.readOnly">Sign in and reconnect to load it.</template>
+        </span>
+      </div>
+      <div
+        v-if="contentStore.liveAccessUnverified"
+        data-test="live-access-unverified"
+        class="shrink-0 flex items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-400"
+      >
+        <span>
+          Showing the Draft copy saved on this device. Your account cannot currently verify Live
+          access, so Draft is read-only.
+        </span>
       </div>
       <div
         v-if="contentStore.deviceCopyStale"
