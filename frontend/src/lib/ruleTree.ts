@@ -10,6 +10,8 @@ export interface RuleTree {
   childrenMap: Map<string | null, Rule[]>
   /** Rule id → depth, where Module roots are 0. Unreachable orphans are absent. */
   ruleDepths: Map<string, number>
+  /** Module id → that Module's top-level Rules, ordered by sort_order. */
+  rootRulesByModule: Map<string, Rule[]>
   /** Each Module's Rules in depth-first order, roots ordered by sort_order. */
   flattenedRulesByModule: Map<string, Rule[]>
 }
@@ -44,8 +46,12 @@ export function buildRuleTree(rulesByModule: Record<string, Rule[]>): RuleTree {
   }
   assignDepths(childrenMap.get(null) ?? [], 0)
 
+  const rootRulesByModule = new Map<string, Rule[]>()
   const flattenedRulesByModule = new Map<string, Rule[]>()
   for (const [moduleId, moduleRules] of Object.entries(rulesByModule)) {
+    const roots = moduleRules.filter((rule) => rule.parent_id === null).sort(bySortOrder)
+    rootRulesByModule.set(moduleId, roots)
+
     const flattened: Rule[] = []
     function traverse(rules: Rule[]): void {
       for (const rule of rules) {
@@ -54,9 +60,9 @@ export function buildRuleTree(rulesByModule: Record<string, Rule[]>): RuleTree {
         if (children) traverse(children)
       }
     }
-    traverse(moduleRules.filter((rule) => rule.parent_id === null).sort(bySortOrder))
+    traverse(roots)
     flattenedRulesByModule.set(moduleId, flattened)
   }
 
-  return { childrenMap, ruleDepths, flattenedRulesByModule }
+  return { childrenMap, ruleDepths, rootRulesByModule, flattenedRulesByModule }
 }

@@ -206,8 +206,6 @@ function mountHeader(selectedRule: Rule | null = null) {
   return mount(SystemHeader, {
     props: {
       selectedRule,
-      getModuleRules: () => [],
-      buildTopLevelRules: () => [],
     },
     global: { plugins: [buildRouter()] },
   })
@@ -333,8 +331,6 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: makeRule('draft-1', '1.1'),
-          getModuleRules: () => [],
-          buildTopLevelRules: () => [],
         },
         global: { plugins: [router] },
       })
@@ -381,8 +377,6 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: openRule,
-          getModuleRules: () => [],
-          buildTopLevelRules: () => [],
         },
         global: { plugins: [router] },
       })
@@ -417,8 +411,6 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: makeRule('draft-1', '1.1'),
-          getModuleRules: () => [],
-          buildTopLevelRules: () => [],
         },
         global: { plugins: [router] },
       })
@@ -445,8 +437,6 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: makeRule('draft-1', '1.1'),
-          getModuleRules: () => [],
-          buildTopLevelRules: () => [],
         },
         global: { plugins: [router] },
       })
@@ -649,8 +639,6 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: null,
-          getModuleRules: () => [],
-          buildTopLevelRules: () => [],
         },
         global: { plugins: [router] },
       })

@@ -82,7 +82,6 @@ function mountRule() {
       rule: makeRule(),
       childrenMap: new Map<string | null, Rule[]>(),
       depth: 0,
-      tocDepth: 0,
     },
   })
 }

@@ -24,15 +24,13 @@ import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
-import type { Rule, Module } from '@/types/domain'
+import type { Rule } from '@/types/domain'
 import { ref, computed } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 
 interface Props {
   selectedRule: Rule | null
-  getModuleRules: (mod: Module) => Rule[]
-  buildTopLevelRules: (rules: Rule[]) => Rule[]
 }
 
 const props = defineProps<Props>()
@@ -172,8 +170,6 @@ async function logout(): Promise<void> {
             :pinned="appSettings.sidebarPinned"
             :focus-target="panelStore.mobileOpen"
             closable
-            :get-module-rules="getModuleRules"
-            :build-top-level-rules="buildTopLevelRules"
             @toggle-module="emit('toggleModule', $event)"
             @select="emit('select', $event)"
             @toggle-pin="emit('togglePin')"

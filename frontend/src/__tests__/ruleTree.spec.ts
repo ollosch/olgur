@@ -23,7 +23,30 @@ describe('buildRuleTree', () => {
 
     expect(tree.childrenMap.size).toBe(0)
     expect(tree.ruleDepths.size).toBe(0)
+    expect(tree.rootRulesByModule.size).toBe(0)
     expect(tree.flattenedRulesByModule.size).toBe(0)
+  })
+
+  it('projects each Module root list in sort_order from the shared forest', () => {
+    const tree = buildRuleTree({
+      core: [
+        makeRule('c2', 'core', { sort_order: 2 }),
+        makeRule('c1', 'core', { sort_order: 1 }),
+        makeRule('c1a', 'core', { parent_id: 'c1', sort_order: 1 }),
+      ],
+      exp: [makeRule('e1', 'exp', { sort_order: 1 })],
+    })
+
+    expect(tree.rootRulesByModule.get('core')?.map((rule) => rule.id)).toEqual(['c1', 'c2'])
+    expect(tree.rootRulesByModule.get('exp')?.map((rule) => rule.id)).toEqual(['e1'])
+  })
+
+  it('gives every Module a root list, even when it has no roots', () => {
+    const tree = buildRuleTree({
+      mod1: [makeRule('orphan', 'mod1', { parent_id: 'missing' })],
+    })
+
+    expect(tree.rootRulesByModule.get('mod1')).toEqual([])
   })
 
   it('groups rules by parent_id and sorts every bucket by sort_order', () => {

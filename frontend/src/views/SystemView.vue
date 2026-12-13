@@ -16,13 +16,12 @@ import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { isCancellation } from '@/lib/http'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
-import type { Rule, Module } from '@/types/domain'
+import type { Rule } from '@/types/domain'
 
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopPlaceholder from '@/components/game-data/SopPlaceholder.vue'
-import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
-import RuleContent from '@/components/RuleContent.vue'
+import RuleTocRow from '@/components/systems/RuleTocRow.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -263,14 +262,6 @@ function toggleModule(moduleId: string): void {
   }
 }
 
-function buildTopLevelRules(rules: Rule[]): Rule[] {
-  return rules.filter((r) => r.parent_id === null).sort((a, b) => a.sort_order - b.sort_order)
-}
-
-function getModuleRules(mod: Module): Rule[] {
-  return contentStore.rulesByModule[mod.id] ?? []
-}
-
 useRuleDelegation({
   navigateRule: selectRule,
   navigateRange: (fromRule, toRule) =>
@@ -298,8 +289,6 @@ function openSop(): void {
     <!-- Header -->
     <SystemHeader
       :selected-rule="selectedRule"
-      :get-module-rules="getModuleRules"
-      :build-top-level-rules="buildTopLevelRules"
       @select="selectRule"
       @toggle-module="toggleModule"
       @toggle-pin="togglePin"
@@ -382,8 +371,6 @@ function openSop(): void {
             :selected-rule="selectedRule"
             :pinned="appSettings.sidebarPinned"
             :focus-target="leftPanelDocked"
-            :get-module-rules="getModuleRules"
-            :build-top-level-rules="buildTopLevelRules"
             @toggle-module="toggleModule"
             @select="selectRule"
             @toggle-pin="togglePin"
@@ -413,50 +400,28 @@ function openSop(): void {
                 </div>
                 <template v-else>
                   <template v-if="contentStore.globalRuleNumbers">
-                    <button
+                    <RuleTocRow
                       v-for="rule in contentStore.flatRootRules"
                       :key="rule.id"
-                      class="w-full flex items-baseline gap-3 py-1 rounded-md hover:bg-muted/40 transition-colors text-left group"
-                      @click="selectRule(rule)"
-                    >
-                      <span
-                        class="font-mono text-sm text-primary font-semibold shrink-0 w-16 text-right"
-                      >
-                        {{ rule.number }}
-                      </span>
-                      <span
-                        class="text-foreground/90 text-sm group-hover:text-foreground transition-colors flex-1 min-w-0"
-                      >
-                        <RuleContent :content="rule.title" :module-id="rule.module_id" />
-                      </span>
-                      <VersionStatusBadge :module-id="rule.module_id" show-details />
-                    </button>
+                      :rule="rule"
+                      show-version-badge
+                      @select="selectRule"
+                    />
                   </template>
                   <template v-else>
                     <template v-for="mod in contentStore.activeModules" :key="mod.id">
-                      <div v-if="buildTopLevelRules(getModuleRules(mod)).length > 0" class="mb-8">
+                      <div v-if="contentStore.rootRulesFor(mod.id).length > 0" class="mb-8">
                         <h2
                           class="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3"
                         >
                           {{ mod.name }}
                         </h2>
-                        <button
-                          v-for="rule in buildTopLevelRules(getModuleRules(mod))"
+                        <RuleTocRow
+                          v-for="rule in contentStore.rootRulesFor(mod.id)"
                           :key="rule.id"
-                          class="w-full flex items-baseline gap-3 py-1 rounded-md hover:bg-muted/40 transition-colors text-left group"
-                          @click="selectRule(rule)"
-                        >
-                          <span
-                            class="font-mono text-sm text-primary font-semibold shrink-0 w-16 text-right"
-                          >
-                            {{ rule.number }}
-                          </span>
-                          <span
-                            class="text-foreground/90 text-sm group-hover:text-foreground transition-colors"
-                          >
-                            <RuleContent :content="rule.title" :module-id="rule.module_id" />
-                          </span>
-                        </button>
+                          :rule="rule"
+                          @select="selectRule"
+                        />
                       </div>
                     </template>
                   </template>

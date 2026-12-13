@@ -2280,3 +2280,120 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(wrapper.find('[data-test="left-panel"]').classes()).toContain('flex')
   })
 })
+
+describe('SystemView root TOC', () => {
+  afterEach(() => {
+    for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  beforeEach(() => {
+    resetSystemMocks()
+  })
+
+  function rootRule(
+    id: string,
+    moduleId: string,
+    number: string,
+    sortOrder: number,
+    parentId: string | null = null,
+  ): Rule {
+    return { ...makeRule(id, moduleId, number), sort_order: sortOrder, parent_id: parentId }
+  }
+
+  function mockRootTocLoad(globalRuleNumbers: boolean): void {
+    const core = makeModule('core', true, 0)
+    const exp = makeModule('exp', false, 1)
+    const system = makeSystem('sys1')
+    system.config!.global_rule_numbers = globalRuleNumbers
+
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/systems/sys1') {
+        return Promise.resolve({ ok: true, data: { data: system } })
+      }
+      if (url === '/systems/sys1/modules') {
+        return Promise.resolve({ ok: true, data: { data: [core, exp] } })
+      }
+      if (url === '/systems/sys1/manifest') {
+        return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
+      }
+      if (url === '/systems/sys1/modules/core/rules') {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            data: [
+              rootRule('core-2', 'core', '1.2', 2),
+              rootRule('core-1', 'core', '1.1', 1),
+              rootRule('core-1a', 'core', '1.1.1', 1, 'core-1'),
+            ],
+          },
+        })
+      }
+      if (url === '/systems/sys1/modules/exp/rules') {
+        return Promise.resolve({
+          ok: true,
+          data: { data: [rootRule('exp-1', 'exp', 'E.1', 1)] },
+        })
+      }
+      return Promise.resolve({ ok: true, data: { data: [] } })
+    })
+  }
+
+  function membershipWithSelectedModule(moduleId: string): Membership {
+    return { ...makeMembership(), config: { selected_module_id: moduleId } }
+  }
+
+  it('renders the grouped TOC with one heading per active Module and no badges', async () => {
+    mockRootTocLoad(false)
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membershipWithSelectedModule('exp'),
+    )
+    const reader = wrapper.find('[data-test="reader-area"]')
+
+    expect(reader.findAll('h2').map((heading) => heading.text())).toEqual([
+      'Module core',
+      'Module exp',
+    ])
+    const rows = reader.findAll('button')
+    expect(rows.map((row) => row.find('span').text())).toEqual(['1.1', '1.2', 'E.1'])
+    expect(reader.findAll('version-status-badge-stub')).toHaveLength(0)
+  })
+
+  it('renders the flat TOC across active Modules with a badge on every row', async () => {
+    mockRootTocLoad(true)
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membershipWithSelectedModule('exp'),
+    )
+    const reader = wrapper.find('[data-test="reader-area"]')
+
+    expect(reader.findAll('h2')).toHaveLength(0)
+    const rows = reader.findAll('button')
+    expect(rows.map((row) => row.find('span').text())).toEqual(['1.1', '1.2', 'E.1'])
+    expect(reader.findAll('version-status-badge-stub')).toHaveLength(3)
+  })
+
+  it('renders the grouped tree from each Module root list in the real shell', async () => {
+    installViewportMatchMedia(900)
+    mockRootTocLoad(false)
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membershipWithSelectedModule('exp'),
+      false,
+      { realLeftPanel: true, realSystemHeader: true },
+    )
+
+    const nodes = wrapper
+      .find('[data-test="left-panel"]')
+      .findAll('button[data-tree-node]')
+    expect(nodes.map((node) => node.attributes('data-rule-id'))).toEqual([
+      'core-1',
+      'core-2',
+      'exp-1',
+    ])
+  })
+})

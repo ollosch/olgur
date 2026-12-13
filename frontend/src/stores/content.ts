@@ -427,25 +427,6 @@ export const useContentStore = defineStore('content', () => {
   })
 
   /**
-   * Top-level rules across the active modules, ordered module-first (core, then
-   * non-core by `sort_order`) and by `sort_order` within each module.
-   *
-   * Used only by `global_rule_numbers` systems, which render the whole system as
-   * one flat tree without per-module headers.
-   */
-  const flatRootRules = computed((): Rule[] => {
-    const roots: Rule[] = []
-    for (const mod of activeModules.value) {
-      const moduleRoots = (rulesByModule.value[mod.id] ?? [])
-        .filter((r) => r.parent_id === null)
-        .sort((a, b) => a.sort_order - b.sort_order)
-      roots.push(...moduleRoots)
-    }
-
-    return roots
-  })
-
-  /**
    * The current user's permission map for the given module, as supplied by the
    * API. Falls back to null when the module (or its permissions) are unknown.
    */
@@ -1049,6 +1030,29 @@ export const useContentStore = defineStore('content', () => {
    */
   const flattenedRulesByModule = computed(
     (): Map<string, Rule[]> => ruleTree.value.flattenedRulesByModule,
+  )
+
+  /**
+   * Each Module's top-level Rules, ordered by `sort_order`, projected once from
+   * the shared forest. The tree, the grouped TOC, and the flat TOC all read this
+   * instead of filtering the content maps themselves.
+   */
+  const rootRulesByModule = computed((): Map<string, Rule[]> => ruleTree.value.rootRulesByModule)
+
+  /** A Module's top-level Rules; empty when it has no loaded roots. */
+  function rootRulesFor(moduleId: string): Rule[] {
+    return rootRulesByModule.value.get(moduleId) ?? []
+  }
+
+  /**
+   * Top-level rules across the active modules, ordered module-first (core, then
+   * non-core by `sort_order`) and by `sort_order` within each module.
+   *
+   * Used only by `global_rule_numbers` systems, which render the whole system as
+   * one flat tree without per-module headers.
+   */
+  const flatRootRules = computed((): Rule[] =>
+    activeModules.value.flatMap((mod) => rootRulesFor(mod.id)),
   )
 
   const allIndexEntries = computed((): IndexEntry[] => {
@@ -2118,6 +2122,7 @@ export const useContentStore = defineStore('content', () => {
     beginReaderSession,
     readableModules,
     singularModule,
+    rootRulesFor,
     flatRootRules,
     globalRuleNumbers,
     permissionsFor,

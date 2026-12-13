@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import type { Rule, Module } from '@/types/domain'
+import type { Rule } from '@/types/domain'
 import { useLeftPanelStore, type PanelTab } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -16,8 +16,6 @@ interface Props {
   expandedModules: Set<string>
   selectedRule: Rule | null
   pinned: boolean
-  getModuleRules: (mod: Module) => Rule[]
-  buildTopLevelRules: (rules: Rule[]) => Rule[]
   /** Only the visible surface may consume a shared Tree focus request. */
   focusTarget?: boolean
   /** Show the overlay-only close control. */
@@ -178,7 +176,7 @@ watch(
 
               <div v-if="expandedModules.has(mod.id)">
                 <RuleTreeNode
-                  v-for="rule in buildTopLevelRules(getModuleRules(mod))"
+                  v-for="rule in contentStore.rootRulesFor(mod.id)"
                   :key="rule.id"
                   :rule="rule"
                   :children-map="contentStore.childrenMap"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Rule } from '@/types/domain'
-import RuleContent from '@/components/RuleContent.vue'
+import RuleTocRow from '@/components/systems/RuleTocRow.vue'
 
 interface Props {
   rule: Rule
@@ -17,21 +17,12 @@ const children = computed(() => props.childrenMap.get(props.rule.id) ?? [])
 <template>
   <div>
     <div v-if="children.length > 0">
-      <button
+      <RuleTocRow
         v-for="child in children"
         :key="child.id"
-        class="w-full flex items-baseline gap-3 py-1 rounded-md hover:bg-muted/40 transition-colors text-left group"
-        @click="emit('select', child)"
-      >
-        <span class="font-mono text-sm text-primary font-semibold shrink-0 w-16 text-right">
-          {{ child.number }}
-        </span>
-        <RuleContent
-          class="text-foreground/90 text-sm group-hover:text-foreground transition-colors"
-          :content="child.title"
-          :module-id="child.module_id"
-        />
-      </button>
+        :rule="child"
+        @select="emit('select', $event)"
+      />
     </div>
   </div>
 </template>

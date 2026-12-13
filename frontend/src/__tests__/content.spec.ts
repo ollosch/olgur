@@ -535,6 +535,27 @@ describe('useContentStore', () => {
 
       expect(contentStore.flatRootRules.map((r) => r.id)).toEqual(['c1', 'c2', 'm1a'])
     })
+
+    it('reads a Module root list from the shared rule tree, independent of selection', () => {
+      const systemStore = useSystemStore()
+      const contentStore = useContentStore()
+
+      seedModules(systemStore, [
+        { ...makeModule('core', true), sort_order: 0 },
+        { ...makeModule('m1', false), sort_order: 1 },
+      ])
+
+      contentStore.rulesByModule['core'] = [
+        makeRule({ id: 'c2', module_id: 'core', sort_order: 2, number: '1.2' }),
+        makeRule({ id: 'c1', module_id: 'core', sort_order: 1, number: '1.1' }),
+        makeRule({ id: 'c1-child', module_id: 'core', parent_id: 'c1' }),
+      ]
+      contentStore.rulesByModule['m1'] = [makeRule({ id: 'm1a', module_id: 'm1' })]
+
+      expect(contentStore.rootRulesFor('core').map((r) => r.number)).toEqual(['1.1', '1.2'])
+      expect(contentStore.rootRulesFor('m1').map((r) => r.id)).toEqual(['m1a'])
+      expect(contentStore.rootRulesFor('missing')).toEqual([])
+    })
   })
 
   describe('globalRuleNumbers', () => {

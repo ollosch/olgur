@@ -16,7 +16,6 @@ interface Props {
   rule: Rule
   childrenMap: Map<string | null, Rule[]>
   depth: number
-  tocDepth: number
   /** When true, children are not rendered. Used when the parent is managing child rendering externally (e.g. range mode). */
   standalone?: boolean
 }
@@ -186,7 +185,6 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
         :rule="child"
         :children-map="childrenMap"
         :depth="depth + 1"
-        :toc-depth="tocDepth"
         @select-rule="emit('selectRule', $event)"
         @rule-deleted="emit('ruleDeleted')"
       />

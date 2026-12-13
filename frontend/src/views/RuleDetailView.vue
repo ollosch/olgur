@@ -197,7 +197,6 @@ watch(ruleId, () => {
             :rule="rule"
             :children-map="contentStore.childrenMap"
             :depth="contentStore.ruleDepths.get(rule.id) ?? 0"
-            :toc-depth="tocDepth"
             :standalone="true"
             @select-rule="selectRule"
             @rule-deleted="handleRuleDeleted"
@@ -262,7 +261,6 @@ watch(ruleId, () => {
         :rule="selectedRule"
         :children-map="contentStore.childrenMap"
         :depth="0"
-        :toc-depth="tocDepth"
         @select-rule="selectRule"
         @rule-deleted="handleRuleDeleted"
       />
