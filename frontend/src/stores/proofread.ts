@@ -1,7 +1,6 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
-import { isCancellation } from '@/lib/http'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
@@ -43,56 +42,52 @@ export const useProofreadStore = defineStore('proofread', () => {
   }
 
   async function fetchStatus(systemId: string): Promise<void> {
-    const readerSession = useReaderSessionStore()
-    const session = readerSession.ensure(systemId)
-    let result: Awaited<ReturnType<typeof get<ApiResource<ProofreadStatus>>>>
-    try {
-      result = await get<ApiResource<ProofreadStatus>>(`/systems/${systemId}/proofreads`, {
+    await useReaderSessionStore().run(systemId, 'background', async (session) => {
+      // A deliberate cancellation when leaving or switching a System is
+      // dropped by the session; any real error still reaches the global handler.
+      const result = await get<ApiResource<ProofreadStatus>>(`/systems/${systemId}/proofreads`, {
         signal: session.signal,
       })
-    } catch (error) {
-      // A deliberate cancellation when leaving or switching a System is not a
-      // proofreading failure; any real error still reaches the global handler.
-      if (isCancellation(error) || !readerSession.isCurrent(session)) return
-      throw error
-    }
-    if (!readerSession.isCurrent(session) || systemStore.currentSystem?.id !== systemId) return
-    if (result.ok) {
-      applyStatus(result.data.data)
-    }
+      if (!session.isCurrent() || systemStore.currentSystem?.id !== systemId) return
+      if (result.ok) {
+        applyStatus(result.data.data)
+      }
+    })
   }
 
   async function record(entityType: ProofreadEntityType, entityId: string): Promise<void> {
     const systemId = systemStore.currentSystem?.id
     if (!systemId) return
-    const session = useReaderSessionStore().ensure(systemId)
-    const result = await post<
-      ApiResource<ProofreadStatus>,
-      { entity_type: ProofreadEntityType; entity_id: string }
-    >(
-      `/systems/${systemId}/proofreads`,
-      { entity_type: entityType, entity_id: entityId },
-      { signal: session.signal },
-    )
-    if (result.ok && useReaderSessionStore().isCurrent(session)) {
-      applyStatus(result.data.data)
-    }
+    await useReaderSessionStore().run(systemId, 'background', async (session) => {
+      const result = await post<
+        ApiResource<ProofreadStatus>,
+        { entity_type: ProofreadEntityType; entity_id: string }
+      >(
+        `/systems/${systemId}/proofreads`,
+        { entity_type: entityType, entity_id: entityId },
+        { signal: session.signal },
+      )
+      if (result.ok && session.isCurrent()) {
+        applyStatus(result.data.data)
+      }
+    })
   }
 
   async function remove(entityType: ProofreadEntityType, entityId: string): Promise<void> {
     const systemId = systemStore.currentSystem?.id
     if (!systemId) return
-    const session = useReaderSessionStore().ensure(systemId)
-    const result = await del<void>(
-      `/systems/${systemId}/proofreads/${entityType}/${entityId}`,
-      undefined,
-      {
-        signal: session.signal,
-      },
-    )
-    if (result.ok) {
-      await fetchStatus(systemId)
-    }
+    await useReaderSessionStore().run(systemId, 'background', async (session) => {
+      const result = await del<void>(
+        `/systems/${systemId}/proofreads/${entityType}/${entityId}`,
+        undefined,
+        {
+          signal: session.signal,
+        },
+      )
+      if (result.ok && session.isCurrent()) {
+        await fetchStatus(systemId)
+      }
+    })
   }
 
   function countFor(entityId: string): number {

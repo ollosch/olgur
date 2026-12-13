@@ -138,10 +138,8 @@ watch(
   async () => {
     if (loading.value) return
     const id = systemId.value
-    const session = readerSession.currentFor(id)
-    if (!session || systemStore.currentSystem?.id !== id) return
+    if (systemStore.currentSystem?.id !== id) return
     const loaded = await contentStore.fetchMissingModules(id, contentStore.activeModules)
-    if (!readerSession.isCurrent(session)) return
     for (const m of loaded) {
       panelStore.expandedModuleIds.add(m.id)
     }

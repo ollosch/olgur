@@ -4,7 +4,7 @@ import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderSessionStore } from '@/stores/readerSession'
-import type { ReaderSessionHandle } from '@/stores/readerSession'
+import type { ReaderRunContext } from '@/stores/readerSession'
 import { useCacheStore, type CachedSystem } from '@/stores/cacheStore'
 import { deviceReadModule, deviceReadSystem } from '@/lib/deviceCopy'
 import type { ApiResult } from '@/lib/http'
@@ -190,13 +190,19 @@ export const useSystemStore = defineStore('system', () => {
    * projection. Every cached Module becomes device-only, so stale cached
    * permissions cannot authorize new fetches or server-backed changes.
    */
-  async function hydrateCachedSystem(
+  function hydrateCachedSystem(systemId: string, session?: ReaderRunContext): Promise<boolean> {
+    if (session) return hydrateCachedSystemIn(systemId, session)
+    return useReaderSessionStore()
+      .run(systemId, 'background', (context) => hydrateCachedSystemIn(systemId, context))
+      .then((hydrated) => hydrated ?? false)
+  }
+
+  async function hydrateCachedSystemIn(
     systemId: string,
-    session: ReaderSessionHandle = useReaderSessionStore().ensure(systemId),
+    session: ReaderRunContext,
   ): Promise<boolean> {
     const cached = await readCachedSystem(systemId)
-    const readerSession = useReaderSessionStore()
-    if (!readerSession.isCurrent(session) || !cached) return false
+    if (!session.isCurrent() || !cached) return false
 
     currentSystem.value = deviceReadSystem(cached.system)
     modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
@@ -243,23 +249,35 @@ export const useSystemStore = defineStore('system', () => {
     deviceOnlyModuleIds.value = deviceOnly
   }
 
-  async function enterSystem(systemId: string, localOnly = false): Promise<void> {
-    const readerSession = useReaderSessionStore()
-    const session = readerSession.ensure(systemId)
+  function enterSystem(
+    systemId: string,
+    session?: ReaderRunContext,
+    localOnly = false,
+  ): Promise<void> {
+    if (session) return enterSystemIn(systemId, session, localOnly)
+    return useReaderSessionStore()
+      .run(systemId, 'background', (context) => enterSystemIn(systemId, context, localOnly))
+      .then(() => undefined)
+  }
 
+  async function enterSystemIn(
+    systemId: string,
+    session: ReaderRunContext,
+    localOnly: boolean,
+  ): Promise<void> {
     if (localOnly || useOnline().offline.value) {
       await hydrateCachedSystem(systemId, session)
       return
     }
 
     const cached = await readCachedSystem(systemId)
-    if (!readerSession.isCurrent(session)) return
+    if (!session.isCurrent()) return
 
     const [systemResult, modulesResult] = await Promise.all([
       get<ApiResource<System>>(`/systems/${systemId}`, { signal: session.signal }),
       get<ApiCollection<Module>>(`/systems/${systemId}/modules`, { signal: session.signal }),
     ])
-    if (!readerSession.isCurrent(session)) return
+    if (!session.isCurrent()) return
 
     if (systemResult.ok) {
       currentSystem.value = systemResult.data.data

@@ -7,7 +7,7 @@ import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useProofreadStore } from '@/stores/proofread'
 import { useReaderSessionStore } from '@/stores/readerSession'
-import type { ReaderSessionHandle } from '@/stores/readerSession'
+import type { ReaderRunContext } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 
 /**
@@ -59,16 +59,16 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     if (!isCancellation(error)) throw error
   }
 
-  function isLiveRun(handle: ReaderSessionHandle, run: number): boolean {
-    return run === activeRun && readerSession.isCurrent(handle)
+  function isLiveRun(session: ReaderRunContext, run: number): boolean {
+    return run === activeRun && session.isCurrent()
   }
 
   function settle(
-    handle: ReaderSessionHandle,
+    session: ReaderRunContext,
     run: number,
     value: ReaderEntryOutcome,
   ): ReaderEntryOutcome {
-    if (isLiveRun(handle, run)) outcome.value = value
+    if (isLiveRun(session, run)) outcome.value = value
     return value
   }
 
@@ -137,15 +137,15 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
    */
   async function enterDeviceLocal(
     systemId: string,
-    session: ReaderSessionHandle,
+    session: ReaderRunContext,
     run: number,
     copyAvailable: boolean,
   ): Promise<ReaderEntryOutcome> {
-    contentStore.clearOfflineSyncError()
+    contentStore.clearOfflineSyncError(session)
     if (!copyAvailable) {
       await contentStore.fetchManifest(systemId, session)
       if (!isLiveRun(session, run)) return 'unavailable'
-      readerSession.markLoaded(session)
+      session.ready()
     }
     return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
   }
@@ -153,13 +153,13 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
   /** First online visit: there is no usable copy yet, so the reader waits. */
   async function firstVisit(
     systemId: string,
-    session: ReaderSessionHandle,
+    session: ReaderRunContext,
     run: number,
   ): Promise<ReaderEntryOutcome> {
-    await systemStore.enterSystem(systemId)
+    await systemStore.enterSystem(systemId, session)
     if (!isLiveRun(session, run)) return 'unavailable'
     if (contentStore.readOnly) {
-      readerSession.markLoaded(session)
+      session.ready()
       return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
     }
 
@@ -167,28 +167,30 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     await contentStore.fetchManifest(systemId, session)
     if (!isLiveRun(session, run)) return 'unavailable'
     if (contentStore.readOnly) {
-      readerSession.markLoaded(session)
+      session.ready()
       return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
     }
 
     contentStore.initializeSourceMode()
 
     if (systemStore.currentSystem?.id !== systemId) {
-      readerSession.markLoaded(session)
+      session.ready()
       return settle(session, run, 'unavailable')
     }
 
-    const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules)
+    const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules, {
+      session,
+    })
     if (!isLiveRun(session, run)) return 'unavailable'
     expandModules(loaded)
-    readerSession.markLoaded(session)
+    session.ready()
     await fetchProofreadStatus(systemId)
     if (!isLiveRun(session, run)) return 'unavailable'
 
     const initial = settle(session, run, assessOutcome(systemId, false, 'pending'))
     // Maintain the device copy without blocking the first read.
     void contentStore
-      .syncOfflineCopy(systemId, session)
+      .syncOfflineCopy(systemId)
       .then(() => {
         if (!isLiveRun(session, run)) return
         const refresh: RefreshState = contentStore.offlineSyncError === null ? 'ok' : 'failed'
@@ -205,13 +207,13 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
    */
   async function refreshCopy(
     systemId: string,
-    session: ReaderSessionHandle,
+    session: ReaderRunContext,
     run: number,
   ): Promise<void> {
-    await systemStore.enterSystem(systemId)
+    await systemStore.enterSystem(systemId, session)
     if (!isLiveRun(session, run)) return
     if (contentStore.readOnly) {
-      readerSession.markLoaded(session)
+      session.ready()
       return
     }
 
@@ -226,7 +228,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
       return
     }
 
-    const cache = await contentStore.syncOfflineCopy(systemId, session)
+    const cache = await contentStore.syncOfflineCopy(systemId)
     if (!isLiveRun(session, run)) return
     const refreshed = cache === 'pinned' || cache === 'up-to-date'
     if (refreshed) {
@@ -238,11 +240,12 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     outcome.value = assessRefreshedCopy(systemId, cacheRefreshFailed(cache))
   }
 
-  /** Open a System from scratch, starting a fresh reader session. */
-  async function beginEntry(systemId: string, run: number): Promise<ReaderEntryOutcome> {
-    // Opening a System aborts the previous System's in-flight requests before
-    // any new work starts. The session identity is the only load token.
-    const session = readerSession.begin(systemId)
+  /** Open a System from scratch inside its fresh reader session. */
+  async function beginEntry(
+    systemId: string,
+    run: number,
+    session: ReaderRunContext,
+  ): Promise<ReaderEntryOutcome> {
     shownDeviceCopy = false
     outcome.value = null
 
@@ -273,10 +276,10 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
       contentStore.beginReaderSession()
       expandModules(contentStore.activeModules)
       if (loadedFromDevice) {
-        contentStore.markDeviceCopyStale()
+        contentStore.markDeviceCopyStale(session)
         shownDeviceCopy = true
       }
-      readerSession.markLoaded(session)
+      session.ready()
     }
 
     // A signed-out or offline reader never requests new content or versions.
@@ -301,32 +304,40 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
    * Reuses the current reader session and loaded content: an open Live/Draft
    * editor and its unsaved input are preserved. Reconnect alone never retries.
    */
-  async function retryEntry(systemId: string, run: number): Promise<ReaderEntryOutcome> {
-    const session = readerSession.ensure(systemId)
-
+  async function retryEntry(
+    systemId: string,
+    run: number,
+    session: ReaderRunContext,
+  ): Promise<ReaderEntryOutcome> {
     // Keep the saved-copy/stale state while clearing the failure so a retry that
     // fails again reports it afresh.
     const wasStale = contentStore.deviceCopyStale
-    contentStore.clearOfflineSyncError()
-    if (wasStale) contentStore.markDeviceCopyStale()
+    contentStore.clearOfflineSyncError(session)
+    if (wasStale) contentStore.markDeviceCopyStale(session)
 
     if (contentStore.readOnly) {
       await contentStore.fetchManifest(systemId, session)
       if (!isLiveRun(session, run)) return 'unavailable'
-      const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules)
+      const loaded = await contentStore.fetchMissingModules(
+        systemId,
+        contentStore.readableModules,
+        {
+          session,
+        },
+      )
       if (!isLiveRun(session, run)) return 'unavailable'
       expandModules(loaded)
-      readerSession.markLoaded(session)
+      session.ready()
       return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
     }
 
     try {
       const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
 
-      await systemStore.enterSystem(systemId)
+      await systemStore.enterSystem(systemId, session)
       if (!isLiveRun(session, run)) return 'unavailable'
       if (contentStore.readOnly) {
-        readerSession.markLoaded(session)
+        session.ready()
         return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
       }
 
@@ -334,7 +345,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
       await contentStore.fetchManifest(systemId, session)
       if (!isLiveRun(session, run)) return 'unavailable'
       if (contentStore.readOnly) {
-        readerSession.markLoaded(session)
+        session.ready()
         return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
       }
 
@@ -342,11 +353,17 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
       // the saved source choice before retrying content.
       if (!preserveLiveDraft) contentStore.initializeSourceMode()
 
-      const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules)
+      const loaded = await contentStore.fetchMissingModules(
+        systemId,
+        contentStore.readableModules,
+        {
+          session,
+        },
+      )
       if (!isLiveRun(session, run)) return 'unavailable'
       expandModules(loaded)
 
-      const cache = await contentStore.syncOfflineCopy(systemId, session)
+      const cache = await contentStore.syncOfflineCopy(systemId)
       if (!isLiveRun(session, run)) return 'unavailable'
       const refreshed = cache === 'pinned' || cache === 'up-to-date'
       if (refreshed) {
@@ -356,7 +373,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
       await fetchProofreadStatus(systemId)
       if (!isLiveRun(session, run)) return 'unavailable'
 
-      readerSession.markLoaded(session)
+      session.ready()
       return settle(
         session,
         run,
@@ -365,7 +382,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     } catch {
       if (!isLiveRun(session, run)) return 'unavailable'
       // A failed retry leaves cached content and the failure banner in place.
-      readerSession.markLoaded(session)
+      session.ready()
       return settle(session, run, assessOutcome(systemId, shownDeviceCopy, 'failed'))
     }
   }
@@ -380,7 +397,15 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     options: ReaderEntryOptions = {},
   ): Promise<ReaderEntryOutcome> {
     const run = ++activeRun
-    return options.retry === true ? retryEntry(systemId, run) : beginEntry(systemId, run)
+    const retry = options.retry === true
+    // Opening a System starts a fresh session generation before any new work;
+    // a retry keeps the current generation and its loaded reader.
+    if (!retry) readerSession.open(systemId)
+
+    const result = await readerSession.run(systemId, 'open', (session) =>
+      retry ? retryEntry(systemId, run, session) : beginEntry(systemId, run, session),
+    )
+    return result ?? 'unavailable'
   }
 
   /** Forget the reported outcome; called when the reader view closes. */

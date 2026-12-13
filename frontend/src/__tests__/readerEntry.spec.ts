@@ -378,7 +378,8 @@ describe('reader entry operation', () => {
   it('retries failed content through the same entry without restarting the session', async () => {
     const core = makeModule('core', true, 0)
     const exp = makeModule('exp', false, 1)
-    mockGet.mockImplementation((url: string) => {
+    const manifestSignals: AbortSignal[] = []
+    mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
       if (url === '/systems/sys1') {
         return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
       }
@@ -386,6 +387,7 @@ describe('reader entry operation', () => {
         return Promise.resolve({ ok: true, data: { data: [core, exp] } })
       }
       if (url === '/systems/sys1/manifest') {
+        if (config?.signal) manifestSignals.push(config.signal)
         return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
       }
       if (url === '/systems/sys1/modules/core/rules') {
@@ -402,14 +404,16 @@ describe('reader entry operation', () => {
 
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
-    const readerSession = useReaderSessionStore()
 
     expect(await entry.enter('sys1')).toBe('partial')
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Core Rule')
     expect(contentStore.hasContentLoadFailures).toBe(true)
-    const sessionId = readerSession.currentFor('sys1')?.id
+    expect(manifestSignals).toHaveLength(1)
 
-    mockGet.mockImplementation((url: string) => {
+    mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
+      if (url === '/systems/sys1/manifest' && config?.signal) {
+        manifestSignals.push(config.signal)
+      }
       if (url === '/systems/sys1/modules/exp/rules') {
         return Promise.resolve({
           ok: true,
@@ -425,7 +429,9 @@ describe('reader entry operation', () => {
     expect(entry.outcome).toBe('complete')
     expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Expansion Rule')
     expect(contentStore.hasContentLoadFailures).toBe(false)
-    expect(readerSession.currentFor('sys1')?.id).toBe(sessionId)
+    // The retry reused the open session: both entries carried one signal.
+    expect(manifestSignals).toHaveLength(2)
+    expect(manifestSignals[1]).toBe(manifestSignals[0])
   })
 
   it('retries a failed device-copy refresh and adopts the written content', async () => {

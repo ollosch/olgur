@@ -361,7 +361,7 @@ describe('contentStore.switchViewMode — one source-switch transaction', () => 
     const pending = store.switchViewMode('release')
     await vi.waitFor(() => expect(resolveReleasedRules).toBeDefined())
 
-    useReaderSessionStore().begin('sys1')
+    useReaderSessionStore().open('sys1')
     resolveReleasedRules?.(
       cachedCopy('release', 'mod1', [makeRule('snap-1', '1.1', 'Released Rule')]),
     )
