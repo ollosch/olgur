@@ -3,7 +3,7 @@
 ## Next features
 These will be implemented next.
 
-- **Content store decomposition:** After [reader content state cleanup](frontend-simplification/issues/11-simplify-reader-content-state.md), continue splitting `frontend/src/stores/content.ts`. Separate content loading/source selection, reader scope and Module composition, Rule-link resolution, search state, and editing mutations into focused modules with a smaller reader interface.
+- **Content store decomposition:** Work through [architecture tickets 12–18](frontend-simplification/issues/12-content-kind-loader.md), starting with the content-kind loader and reader-entry operation. Extract named seams one at a time rather than splitting `content.ts` wholesale.
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
 - **Matrix theme:** Try the proposed Matrix-inspired palette, including the tactical-paper colors, on actual Olgur screens. Decide how it relates to the existing theme settings after seeing it.
 

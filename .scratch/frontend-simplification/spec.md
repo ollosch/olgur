@@ -1,6 +1,6 @@
 # Frontend simplification and local-first content
 
-**Status:** complete — all active tickets are resolved.
+**Status:** ready-for-agent — original tickets 01–11 are complete; architecture follow-up tickets 12–18 are active.
 
 ## Direction
 
@@ -33,6 +33,10 @@ Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state
 - Restore the last selected Module and content source, and show previously saved Rule bookmarks read-only when using the signed-out or offline reader.
 - Earlier Live and Released copies are equally readable from the device. A cold offline or signed-out reader can open either cached source. An open Live session also remains in memory through a temporary disconnect.
 - Future Tools may keep their own state locally and synchronize it later. Tool-state storage and synchronization are not part of this refactor.
+
+## Architecture follow-up
+
+The reader architecture review produced tickets 12–18. Start with 12 (one content-kind loader), then 13 (reader entry as one operation). The remaining tickets may be reordered where their blockers allow. The review's honest finding: ticket 11 removed duplicated in-memory sources but did not make `content.ts` meaningfully smaller, and a wholesale split remains speculative. Extract named seams only.
 
 ## Deferred and open
 
