@@ -35,6 +35,7 @@ const cacheMock = vi.hoisted(() => ({
   isCached: vi.fn(),
   syncSystem: vi.fn(),
   syncDraftSystem: vi.fn(),
+  recordDraftSystemCopy: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -446,6 +447,7 @@ function resetSystemMocks(): void {
   cacheMock.isCached.mockReset()
   cacheMock.syncSystem.mockReset()
   cacheMock.syncDraftSystem.mockReset()
+  cacheMock.recordDraftSystemCopy.mockReset()
   cacheMock.getCachedContent.mockResolvedValue(undefined)
   cacheMock.getCachedDraftContent.mockResolvedValue(undefined)
   cacheMock.getCachedSourceContent.mockImplementation(

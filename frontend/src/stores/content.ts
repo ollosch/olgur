@@ -1499,7 +1499,7 @@ export const useContentStore = defineStore('content', () => {
           if (!session.isCurrent()) return null
           // A Draft-only System needs its own registry entry so it can be opened
           // from the cached-systems screen after a cold restart.
-          if ('recordDraftSystemCopy' in cacheStore && systemStore.currentSystem) {
+          if (systemStore.currentSystem) {
             await cacheStore.recordDraftSystemCopy(
               systemId,
               systemStore.currentSystem,
