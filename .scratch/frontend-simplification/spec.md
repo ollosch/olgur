@@ -6,7 +6,7 @@
 
 Start from the current frontend, not a historical checkout. Remove the existing Tool and standalone table implementation vigorously, including unused code and integrations; do not merely hide it. Preserve the current backend as the foundation. Targeted backend changes may be considered where justified, but a backend rollback or general redesign is not intended.
 
-Preserve the current Tool and table components in an inactive folder for future reference, along with useful supporting code where needed. They must not be part of the active frontend. The future Tool and table architecture is a separate discussion; do not rebuild it as part of this work.
+Preserve the current Tool and table components in an inactive folder for future reference, along with useful supporting code where needed. They are dead reference code: they must not be part of the active frontend and do not need working imports or compatibility support. The future Tool and table architecture is a separate discussion; do not rebuild it as part of this work.
 
 Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state, and other dead frontend code. Retain the navigation and shortcuts for the remaining reader features.
 
@@ -35,6 +35,6 @@ Remove Tool/table-specific discovery, search, bookmarks, shortcuts, flags, state
 ## Deferred and open
 
 - The old Tool/table registry, override, formation-content, and numbered-slot proposals in issues 05–07 and 11 are superseded; those issues have been removed. Do not implement the old proposals.
-- Existing backend records, ignored source data, and saved Tool state are not to be deleted without a separate decision.
+- Existing backend records and ignored source data are not to be deleted without a separate decision. Do not retain obsolete frontend state or add compatibility or migration code for retired Tool/table bookmarks or scenario data.
 - Cold-offline access to Live content is a [later discussion](../next-features.md#to-be-discussed-later), not a prerequisite for this refactor.
 - Deferred issues are recorded in [Bugs to tackle later](../bugs-to-tackle-later.md).
