@@ -6,11 +6,14 @@ namespace App\Console\Commands;
 
 use App\Actions\PublishModuleVersion;
 use App\Data\SystemConfig;
+use App\Enums\DraftChangeClassification;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleDraftChange;
+use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
@@ -29,6 +32,7 @@ use Illuminate\Support\Facades\DB;
         {path : Path to a game data directory (must contain index.json)}
         {--user=ollo@olgur.de : Email address of a user to make admin of the imported system}
         {--fresh : Delete existing rules and index entries before importing}
+        {--fresh-with-versions : Delete existing released versions, snapshots, and pending draft changes before a fresh import}
         {--create-version= : Release every module in the system as a version. Pass a value (e.g. --create-version=1.0) or omit for "0.1"}')]
 final class ImportGame extends Command
 {
@@ -68,7 +72,8 @@ final class ImportGame extends Command
 
         $globalRuleNumbers = (bool) ($manifest['global_rule_numbers'] ?? false);
 
-        $fresh = (bool) $this->option('fresh');
+        $freshWithVersions = (bool) $this->option('fresh-with-versions');
+        $fresh = (bool) $this->option('fresh') || $freshWithVersions;
 
         // Determine system slug: index.json slug → fallback to directory basename
         $systemSlug = is_string($manifest['slug'] ?? null) && $manifest['slug'] !== ''
@@ -113,6 +118,7 @@ final class ImportGame extends Command
                 $manifest,
                 $gameDir,
                 $fresh,
+                $freshWithVersions,
                 $synthesizeCore,
                 $systemIndexRelPath,
                 $systemIndexPath,
@@ -144,6 +150,17 @@ final class ImportGame extends Command
                     && $system->config->globalRuleNumbers;
 
                 $this->line(sprintf('System: %s (%s)', $system->name, $system->slug));
+
+                if ($freshWithVersions) {
+                    $moduleIds = $system->modules()->pluck('id')->all();
+
+                    if ($moduleIds !== []) {
+                        ModuleVersion::query()->whereIn('module_id', $moduleIds)->delete();
+                        ModuleDraftChange::query()->whereIn('module_id', $moduleIds)->delete();
+                        Module::query()->whereIn('id', $moduleIds)->update(['draft_revision' => 0]);
+                        $this->info('Deleted existing released versions, snapshots, and pending draft changes.');
+                    }
+                }
 
                 $coreModule = null;
 
@@ -435,9 +452,52 @@ final class ImportGame extends Command
                     : '0.1';
 
                 $system = System::query()->where('slug', $systemSlug)->firstOrFail();
+                $modules = $system->modules()->get();
 
-                foreach ($system->modules()->get() as $module) {
-                    $this->publishModuleVersion->execute($module, $user, $versionString, 'Created by Importer', 0, []);
+                $existingVersions = $modules
+                    ->filter(fn (Module $module): bool => $module->versions()
+                        ->where('version_string', $versionString)
+                        ->exists())
+                    ->map(fn (Module $module): string => $module->slug)
+                    ->values()
+                    ->all();
+
+                if ($existingVersions !== []) {
+                    $this->error(sprintf(
+                        'Version "%s" already exists for module(s) %s. Choose a different --create-version value.',
+                        $versionString,
+                        implode(', ', $existingVersions),
+                    ));
+
+                    return self::FAILURE;
+                }
+
+                foreach ($modules as $module) {
+                    // The importer releases the state it just wrote, not a
+                    // previously reviewed draft. Carry any pending semantic
+                    // changes into the version's notes rather than requiring a
+                    // review that cannot happen inside the import command.
+                    $releaseNotes = $module->draftChanges()
+                        ->whereNull('module_version_id')
+                        ->where('classification', DraftChangeClassification::Semantic->value)
+                        ->get()
+                        ->map(fn (ModuleDraftChange $change): array => [
+                            'entity_type' => $change->entity_type,
+                            'entity_id' => $change->entity_id,
+                            'note' => 'Included in imported release.',
+                        ])
+                        ->unique(fn (array $note): string => $note['entity_type'].':'.$note['entity_id'])
+                        ->values()
+                        ->all();
+
+                    $this->publishModuleVersion->execute(
+                        $module,
+                        $user,
+                        $versionString,
+                        'Created by Importer',
+                        $module->draft_revision,
+                        $releaseNotes,
+                    );
                     $this->info(sprintf('Released version "%s" for module "%s".', $versionString, $module->slug));
                 }
             }

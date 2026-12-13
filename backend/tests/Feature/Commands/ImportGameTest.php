@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Enums\DraftChangeClassification;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
 use App\Models\IndexEntryVersion;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleDraftChange;
 use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\RuleVersion;
@@ -1806,6 +1808,152 @@ test('--create-version releases module-scoped index entries with intact Rule lin
         ->assertSuccessful()
         ->assertJsonCount(1)
         ->assertJsonFragment(['term' => 'Core Term', 'module_id' => $core->id]);
+
+    removeGameDir($dir);
+});
+
+test('--create-version releases an existing module with pending draft changes', function () use ($simpleGameRules, $simpleGameIndex): void {
+    $user = User::factory()->create(['email' => 'reimport-releaser@example.com']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Reimport Release Game',
+            'slug' => 'reimport-release-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => $simpleGameIndex,
+        ]
+    );
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'reimport-releaser@example.com',
+    ])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'reimport-release-game')->firstOrFail();
+    $module = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+    $rule = $module->rules()->firstOrFail();
+
+    $module->increment('draft_revision');
+    ModuleDraftChange::factory()->for($module)->create([
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+        'classification' => DraftChangeClassification::Semantic,
+        'changed_by' => $user->id,
+    ]);
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'reimport-releaser@example.com',
+        '--fresh' => true,
+        '--create-version' => '1.0',
+    ])->assertSuccessful();
+
+    $version = ModuleVersion::query()
+        ->where('module_id', $module->id)
+        ->where('version_string', '1.0')
+        ->firstOrFail();
+
+    expect(ModuleDraftChange::query()->where('module_version_id', $version->id)->count())->toBe(1);
+
+    removeGameDir($dir);
+});
+
+test('--fresh-with-versions deletes releases and pending drafts before reimporting', function () use ($simpleGameRules, $simpleGameIndex): void {
+    $user = User::factory()->create(['email' => 'fresh-with-versions@example.com']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Fresh With Versions Game',
+            'slug' => 'fresh-with-versions-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => $simpleGameIndex,
+        ]
+    );
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'fresh-with-versions@example.com',
+        '--create-version' => '1.0',
+    ])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'fresh-with-versions-game')->firstOrFail();
+    $module = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+    $oldVersion = ModuleVersion::query()->where('module_id', $module->id)->firstOrFail();
+    $rule = $module->rules()->firstOrFail();
+
+    $module->increment('draft_revision');
+    ModuleDraftChange::factory()->for($module)->create([
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+        'classification' => DraftChangeClassification::Semantic,
+        'changed_by' => $user->id,
+    ]);
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'fresh-with-versions@example.com',
+        '--fresh-with-versions' => true,
+        '--create-version' => '1.0',
+    ])->assertSuccessful();
+
+    $newVersion = ModuleVersion::query()->where('module_id', $module->id)->firstOrFail();
+
+    expect(ModuleVersion::query()->whereKey($oldVersion->id)->exists())->toBeFalse();
+    expect($newVersion->id)->not->toBe($oldVersion->id);
+    expect(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
+    expect($module->fresh()->draft_revision)->toBe(0);
+
+    removeGameDir($dir);
+});
+
+test('--create-version refuses an existing version string before releasing anything', function () use ($simpleGameRules, $simpleGameIndex): void {
+    User::factory()->create(['email' => 'duplicate-version@example.com']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Duplicate Version Game',
+            'slug' => 'duplicate-version-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+            ],
+            'index' => 'idx.json',
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => $simpleGameIndex,
+        ]
+    );
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'duplicate-version@example.com',
+        '--create-version' => '1.0',
+    ])->assertSuccessful();
+
+    $versionCount = ModuleVersion::query()->count();
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'duplicate-version@example.com',
+        '--fresh' => true,
+        '--create-version' => '1.0',
+    ])
+        ->assertFailed()
+        ->expectsOutputToContain('already exists');
+
+    expect(ModuleVersion::query()->count())->toBe($versionCount);
 
     removeGameDir($dir);
 });
