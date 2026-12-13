@@ -47,12 +47,19 @@ export interface CachedSystemMeta {
   size: number
   /** Module id → cached released version id. Absent on caches from older builds. */
   cachedReleases?: Record<string, string>
+  /** Module id → cached released revision. Absent on caches from older builds. */
+  cachedRevisions?: Record<string, number | null>
 }
 
-/** A released Module the current account may read, with its manifest version. */
+/**
+ * A released Module the current account may fetch, with its manifest version
+ * and revision. Version and revision are both needed because a Back-edit bumps
+ * only the revision while keeping the version id.
+ */
 export interface CacheTarget {
   moduleId: string
   versionId: string
+  revision?: number | null
 }
 
 const CONTENT_KINDS: ContentKind[] = ['rules', 'index', 'game-data']
@@ -202,6 +209,7 @@ export const useCacheStore = defineStore('cache', () => {
       const viewableIds = new Set(viewable.map((module) => module.id))
       const releasedEntries = new Map<string, ManifestEntry>()
       const cachedReleases: Record<string, string> = {}
+      const cachedRevisions: Record<string, number | null> = {}
       for (const moduleId of modulesById.keys()) {
         const current = manifestByModule.get(moduleId)
         const cached = await getCachedManifest(systemId, moduleId)
@@ -212,6 +220,7 @@ export const useCacheStore = defineStore('cache', () => {
         if (entry?.content != null && entry.version_id != null) {
           releasedEntries.set(moduleId, entry)
           cachedReleases[moduleId] = entry.version_id
+          cachedRevisions[moduleId] = entry.revision
         }
       }
 
@@ -268,6 +277,7 @@ export const useCacheStore = defineStore('cache', () => {
         cachedAt: Date.now(),
         size,
         cachedReleases,
+        cachedRevisions,
       }
       records.push({ store: 'meta', key: systemId, value: meta })
 
@@ -283,13 +293,11 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Check a cache written before `cachedReleases` existed. Its manifest records
-   * and Module permissions are still sufficient to decide completeness.
+   * Check a device copy's stored manifests for completeness. This also covers
+   * a cache written before `cachedReleases`/`cachedRevisions` existed: its
+   * manifest records are still sufficient to decide completeness.
    */
-  async function legacyDeviceCopyIsComplete(
-    systemId: string,
-    targets: CacheTarget[],
-  ): Promise<boolean> {
+  async function deviceCopyIsComplete(systemId: string, targets: CacheTarget[]): Promise<boolean> {
     const cached = await getCachedSystem(systemId)
     if (!cached) return false
 
@@ -298,6 +306,34 @@ export const useCacheStore = defineStore('cache', () => {
       if (!module || !(module.permissions?.['content.view_released'] ?? false)) return false
       const manifest = await getCachedManifest(systemId, target.moduleId)
       if (manifest?.content == null || manifest.version_id !== target.versionId) return false
+      if (target.revision != null && manifest.revision !== target.revision) return false
+    }
+
+    return true
+  }
+
+  /** Whether the registry entry already records every target at its exact release. */
+  async function metaIsCurrent(
+    systemId: string,
+    meta: CachedSystemMeta,
+    targets: CacheTarget[],
+  ): Promise<boolean> {
+    if (!meta.cachedReleases) return deviceCopyIsComplete(systemId, targets)
+
+    for (const target of targets) {
+      if (meta.cachedReleases[target.moduleId] !== target.versionId) return false
+      if (target.revision == null) continue
+
+      const cachedRevision = meta.cachedRevisions?.[target.moduleId]
+      if (cachedRevision !== undefined) {
+        if (cachedRevision !== target.revision) return false
+        continue
+      }
+
+      // Older metadata recorded the version but not the revision. Fall back to
+      // the cached manifest, which has carried the revision all along.
+      const manifest = await getCachedManifest(systemId, target.moduleId)
+      if (manifest?.revision !== target.revision) return false
     }
 
     return true
@@ -306,22 +342,16 @@ export const useCacheStore = defineStore('cache', () => {
   /**
    * Bring the device copy up to date automatically. Uncached systems are
    * pinned; cached systems are re-pinned only when a released Module this
-   * account can read is missing from the device copy or has a different
-   * version. Other systems are never touched.
+   * account can read is missing from the device copy, has a different version,
+   * or is at a different revision (a Back-edit). Other systems are never
+   * touched.
    */
   async function syncSystem(systemId: string, targets: CacheTarget[]): Promise<CacheSyncOutcome> {
     const meta = cachedSystems.value.find((entry) => entry.systemId === systemId)
 
     if (targets.length === 0) return meta ? 'up-to-date' : 'no-content'
 
-    if (meta?.cachedReleases) {
-      const complete = targets.every(
-        (target) => meta.cachedReleases?.[target.moduleId] === target.versionId,
-      )
-      if (complete) return 'up-to-date'
-    } else if (meta && (await legacyDeviceCopyIsComplete(systemId, targets))) {
-      return 'up-to-date'
-    }
+    if (meta && (await metaIsCurrent(systemId, meta, targets))) return 'up-to-date'
 
     return pinSystem(systemId)
   }

@@ -542,7 +542,7 @@ describe('signed-out and offline reader', () => {
     panel.unmount()
   })
 
-  it('keeps the selection, content, and device copy after a reconnect', async () => {
+  it('keeps the selection, content, and device copy after a reconnect without checking versions', async () => {
     const { wrapper } = await mountSystem({
       signedIn: true,
       online: false,
@@ -570,7 +570,10 @@ describe('signed-out and offline reader', () => {
     expect(contentStore.rulesByModule['exp']?.map((rule) => rule.id)).toEqual(['exp-1'])
     expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
     expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
-    expect(cacheMock.syncSystem).toHaveBeenCalled()
+    // Reconnecting only restores connectivity: no version check, refresh, or
+    // content request runs against the already-open reader.
+    expect(mockGet).not.toHaveBeenCalled()
+    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
     expect(wrapper.text()).not.toContain('Loading…')
 
     // Server membership state changed while offline. Fetching it must not reset

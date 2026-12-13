@@ -28,6 +28,14 @@ export const useProofreadStore = defineStore('proofread', () => {
   const statusMap = ref<Record<string, ProofreadEntityStatus>>({})
   const threshold = ref(3)
 
+  // A delayed status response must not overwrite a closed reader, or a newer
+  // request, after the reader has left the System.
+  let statusLoadSeq = 0
+
+  function cancelPendingStatusLoad(): void {
+    statusLoadSeq++
+  }
+
   /** Whether the current user can proofread at least one module of this system. */
   const canProofread = computed(
     (): boolean =>
@@ -41,7 +49,9 @@ export const useProofreadStore = defineStore('proofread', () => {
   }
 
   async function fetchStatus(systemId: string): Promise<void> {
+    const seq = ++statusLoadSeq
     const result = await get<ApiResource<ProofreadStatus>>(`/systems/${systemId}/proofreads`)
+    if (seq !== statusLoadSeq || systemStore.currentSystem?.id !== systemId) return
     if (result.ok) {
       applyStatus(result.data.data)
     }
@@ -143,6 +153,7 @@ export const useProofreadStore = defineStore('proofread', () => {
     threshold,
     canProofread,
     fetchStatus,
+    cancelPendingStatusLoad,
     record,
     remove,
     countFor,

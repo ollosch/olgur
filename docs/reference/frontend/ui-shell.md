@@ -65,6 +65,7 @@ Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 - No child route: top-level TOC. Grouped by module, except for `global_rule_numbers` systems (e.g. ASL) where it renders one flat list. Release-status badges appear on flat (`global_rule_numbers`) TOC rows and left-panel module headers; per-module TOC rows have no badge.
 - `/rule/:ruleId`: `RuleDetailView`.
 - `/game-data/:gameDatumId`: `GameDataView` for SOP content. Direct links to retired table, vehicle, or ordnance records report not found.
+- The reader shows the device copy immediately when one exists. While it is being refreshed, a saved-copy/stale banner says it is checking for updates; a failed refresh adds a retryable cache-error banner while the existing content stays open. A missing/incomplete readable Module reports a load failure rather than an unavailable Rule link.
 
 ### Top Toolbar
 

@@ -3,7 +3,8 @@ import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import { useMembershipStore } from '@/stores/membership'
-import { useCacheStore } from '@/stores/cacheStore'
+import { useCacheStore, type CachedSystem } from '@/stores/cacheStore'
+import { deviceReadModule, deviceReadSystem } from '@/lib/deviceCopy'
 import type { ApiResult } from '@/lib/http'
 import type {
   System,
@@ -36,6 +37,15 @@ export const useSystemStore = defineStore('system', () => {
 
   // ── Current system context ───────────────────────────────────────────────────
   const currentSystem = ref<System | null>(null)
+
+  // Modules whose metadata and released-read permission come from the device
+  // copy rather than the current server response. Their content stays readable,
+  // but they must never be treated as fetchable or editable for this account.
+  const deviceOnlyModuleIds = ref<Set<string>>(new Set())
+
+  // Monotonic token for System entry. A delayed response for System A must not
+  // overwrite the Context after the reader has entered System B or exited.
+  let systemEntrySeq = 0
 
   // ── Computed shortcuts for system view ──────────────────────────────────────
   const modules = computed((): Module[] =>
@@ -154,32 +164,128 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   // ── System entry / exit ──────────────────────────────────────────────────────
-  async function enterSystem(systemId: string, localOnly = false): Promise<void> {
-    if (localOnly || useOnline().offline.value) {
-      const cached = await useCacheStore().getCachedSystem(systemId)
-      if (cached) {
-        currentSystem.value = cached.system
-        modulesBySystem.value[systemId] = cached.modules
+  function moduleOrder(a: Module, b: Module): number {
+    if (a.is_core !== b.is_core) return a.is_core ? -1 : 1
+    return a.sort_order - b.sort_order
+  }
+
+  /** Whether a Module's readable metadata comes only from this device's copy. */
+  function isDeviceOnlyModule(moduleId: string): boolean {
+    return deviceOnlyModuleIds.value.has(moduleId)
+  }
+
+  /**
+   * Read the device copy without letting an unavailable IndexedDB break an
+   * online session. Tests and privacy-restricted environments may have no
+   * IndexedDB at all; that simply means there is no device copy here.
+   */
+  async function readCachedSystem(systemId: string): Promise<CachedSystem | undefined> {
+    try {
+      return await useCacheStore().getCachedSystem(systemId)
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Load a System and its Modules from the device copy as a read-only
+   * projection. Every cached Module becomes device-only, so stale cached
+   * permissions cannot authorize new fetches or server-backed changes.
+   */
+  async function hydrateCachedSystem(
+    systemId: string,
+    entrySeq = ++systemEntrySeq,
+  ): Promise<boolean> {
+    const cached = await readCachedSystem(systemId)
+    if (entrySeq !== systemEntrySeq || !cached) return false
+
+    currentSystem.value = deviceReadSystem(cached.system)
+    modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
+    deviceOnlyModuleIds.value = new Set(cached.modules.map((module) => module.id))
+    return true
+  }
+
+  /**
+   * Merge the current server response with the device copy. A Module the
+   * server no longer returns, or now denies released reading for, keeps its
+   * cached released-read capability and content but is marked device-only.
+   */
+  function mergeServerModules(
+    systemId: string,
+    serverModules: Module[],
+    cached: CachedSystem | undefined,
+  ): void {
+    const cachedById = new Map((cached?.modules ?? []).map((module) => [module.id, module]))
+    const serverIds = new Set(serverModules.map((module) => module.id))
+    const deviceOnly = new Set<string>()
+    const merged: Module[] = []
+
+    for (const module of serverModules) {
+      const cachedModule = cachedById.get(module.id)
+      const hasCachedRelease = cachedModule?.permissions?.['content.view_released'] ?? false
+      if (!module.permissions?.['content.view_released'] && hasCachedRelease) {
+        merged.push({
+          ...module,
+          permissions: { ...module.permissions, 'content.view_released': true },
+        })
+        deviceOnly.add(module.id)
+      } else {
+        merged.push(module)
       }
+    }
+
+    for (const cachedModule of cached?.modules ?? []) {
+      if (serverIds.has(cachedModule.id)) continue
+      merged.push(deviceReadModule(cachedModule))
+      deviceOnly.add(cachedModule.id)
+    }
+
+    modulesBySystem.value[systemId] = merged.sort(moduleOrder)
+    deviceOnlyModuleIds.value = deviceOnly
+  }
+
+  async function enterSystem(systemId: string, localOnly = false): Promise<void> {
+    const entrySeq = ++systemEntrySeq
+
+    if (localOnly || useOnline().offline.value) {
+      await hydrateCachedSystem(systemId, entrySeq)
       return
     }
+
+    const cached = await readCachedSystem(systemId)
+    if (entrySeq !== systemEntrySeq) return
 
     const [systemResult, modulesResult] = await Promise.all([
       get<ApiResource<System>>(`/systems/${systemId}`),
       get<ApiCollection<Module>>(`/systems/${systemId}/modules`),
     ])
+    if (entrySeq !== systemEntrySeq) return
 
     if (systemResult.ok) {
       currentSystem.value = systemResult.data.data
+    } else if (cached) {
+      currentSystem.value = deviceReadSystem(cached.system)
     }
 
     if (modulesResult.ok) {
-      modulesBySystem.value[systemId] = modulesResult.data.data
+      mergeServerModules(systemId, modulesResult.data.data, cached)
+    } else if (cached) {
+      modulesBySystem.value[systemId] = cached.modules.map(deviceReadModule).sort(moduleOrder)
+      deviceOnlyModuleIds.value = new Set(cached.modules.map((module) => module.id))
     }
   }
 
   function exitSystem(): void {
+    systemEntrySeq++
     currentSystem.value = null
+  }
+
+  /**
+   * Invalidate an in-flight System entry without clearing the loaded System,
+   * Modules, reader context, or device cache. Used when the reader view closes.
+   */
+  function cancelSystemEntry(): void {
+    systemEntrySeq++
   }
 
   // ── Module actions ───────────────────────────────────────────────────────────
@@ -236,6 +342,7 @@ export const useSystemStore = defineStore('system', () => {
     presentations,
     modulesBySystem,
     currentSystem,
+    deviceOnlyModuleIds,
     // computed
     modules,
     // api state
@@ -253,7 +360,10 @@ export const useSystemStore = defineStore('system', () => {
     resetAccountState,
     // system context
     enterSystem,
+    hydrateCachedSystem,
+    isDeviceOnlyModule,
     exitSystem,
+    cancelSystemEntry,
     // modules
     fetchModules,
     createModule,

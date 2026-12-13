@@ -84,10 +84,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   }
 }
 
-function makeModule(
-  id: string,
-  permissions: ModulePermissions = makePermissions(),
-): Module {
+function makeModule(id: string, permissions: ModulePermissions = makePermissions()): Module {
   return {
     id,
     system_id: 'sys1',
@@ -325,6 +322,65 @@ describe('useContentStore — version-aware cache-first released reads', () => {
 
       expect(mockRequest).toHaveBeenCalledWith({ method: 'GET', url: entry.content['game-data'] })
       expect(contentStore.gameDataByModule['mod1']?.[0]?.id).toBe('gd-fresh')
+    })
+  })
+
+  describe('device-only Modules', () => {
+    beforeEach(() => {
+      seedReleasedModule('mod1')
+      useSystemStore().deviceOnlyModuleIds = new Set(['mod1'])
+    })
+
+    it('never fetches Rules from the network when the cached kind is absent', async () => {
+      const contentStore = useContentStore()
+      contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
+      mockGetCachedContent.mockResolvedValue(undefined)
+
+      await contentStore.fetchRules('sys1', 'mod1')
+
+      expect(mockGetCachedContent).toHaveBeenCalledWith('sys1', 'mod1', 'rules')
+      expect(mockRequest).not.toHaveBeenCalled()
+      expect(mockGet).not.toHaveBeenCalled()
+      expect(contentStore.rulesByModule['mod1']).toBeUndefined()
+      expect(contentStore.hasContentLoadFailures).toBe(true)
+    })
+
+    it('reports a mismatched cached kind instead of fetching from the network', async () => {
+      const contentStore = useContentStore()
+      contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1', 'v2')
+      mockGetCachedContent.mockResolvedValue({
+        version_id: 'v1',
+        items: [makeRule('r-stale')],
+      })
+      mockRequest.mockImplementation(() => new Promise(() => {}))
+
+      await contentStore.fetchRules('sys1', 'mod1')
+      await contentStore.fetchIndexEntries('sys1', 'mod1')
+      await contentStore.fetchGameData('sys1', 'mod1')
+
+      expect(mockRequest).not.toHaveBeenCalled()
+      expect(mockGet).not.toHaveBeenCalled()
+      expect(contentStore.rulesByModule['mod1']).toBeUndefined()
+      expect(contentStore.indexEntriesByModule['mod1']).toBeUndefined()
+      expect(contentStore.gameDataByModule['mod1']).toBeUndefined()
+      expect(contentStore.hasContentLoadFailures).toBe(true)
+      expect(contentStore.hasGameDataLoadFailure('mod1')).toBe(true)
+    })
+
+    it('renders cached Rules while an earlier network request could stall', async () => {
+      const contentStore = useContentStore()
+      contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
+      mockGetCachedContent.mockResolvedValue({
+        version_id: 'v1',
+        items: [makeRule('r1')],
+      })
+      mockRequest.mockImplementation(() => new Promise(() => {}))
+
+      await contentStore.fetchRules('sys1', 'mod1')
+
+      expect(contentStore.rulesByModule['mod1']?.map((rule) => rule.id)).toEqual(['r1'])
+      expect(contentStore.hasContentLoadFailures).toBe(false)
+      expect(mockRequest).not.toHaveBeenCalled()
     })
   })
 })

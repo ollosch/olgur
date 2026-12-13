@@ -169,8 +169,8 @@ describe('useContentStore — automatic Released cache', () => {
     await store.syncOfflineCopy('sys1')
 
     expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [
-      { moduleId: 'core', versionId: 'v-core' },
-      { moduleId: 'exp', versionId: 'v-exp' },
+      { moduleId: 'core', versionId: 'v-core', revision: 0 },
+      { moduleId: 'exp', versionId: 'v-exp', revision: 0 },
     ])
     expect(store.offlineSyncError).toBeNull()
   })
@@ -188,7 +188,7 @@ describe('useContentStore — automatic Released cache', () => {
     await store.syncOfflineCopy('sys1')
 
     expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [
-      { moduleId: 'core', versionId: 'v-core' },
+      { moduleId: 'core', versionId: 'v-core', revision: 0 },
     ])
   })
 

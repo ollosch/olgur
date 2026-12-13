@@ -39,7 +39,16 @@ const sopPlaceholderStore = useSopPlaceholderStore()
 const systemId = computed(() => route.params['systemId'] as string)
 const loading = ref(true)
 
-const { onOnline, offline } = useOnline()
+// Identifies the current System-load attempt. Every post-await mutation and
+// adoption checks it so a delayed response for an earlier System cannot change
+// the reader after the route, System, or component changes.
+let loadSeq = 0
+
+const { offline } = useOnline()
+
+function isCurrentLoad(seq: number, id: string): boolean {
+  return seq === loadSeq && systemId.value === id
+}
 
 /** Signed-out readers use the same device-local capabilities as offline ones. */
 const signedOutReader = computed((): boolean => !authStore.user)
@@ -95,66 +104,101 @@ if (leftPanelDocked.value) panelStore.mobileOpen = false
 // ---------------------------------------------------------------------------
 
 async function loadSystem(id: string): Promise<void> {
+  const seq = ++loadSeq
+  contentStore.beginSystemLoad()
+
   const previousId = systemStore.currentSystem?.id
-
-  if (previousId === id) {
-    loading.value = true
-    // The system context is already loaded — this happens when the user
-    // navigated to HomeView and back to the same system. Its store data is
-    // intentionally kept around (see history clearing below), but any module
-    // subscribed to in the meantime still needs its rules/index/game-data fetched.
-    //
-    // Re-fetch the manifest so a version released in the meantime is picked up,
-    // then refresh the device-local copy in the background.
-    await systemStore.enterSystem(id, deviceLocalReader.value)
-    contentStore.beginReaderSession()
-    await contentStore.fetchManifest(id)
-    if (deviceLocalReader.value) contentStore.clearOfflineSyncError()
-    else void contentStore.syncOfflineCopy(id)
-    const loaded = await contentStore.fetchMissingModules(id, contentStore.readableModules)
-    for (const m of loaded) {
-      panelStore.expandedModuleIds.add(m.id)
-    }
-    if (!deviceLocalReader.value) await fetchProofreadStatus(id)
-    loading.value = false
-    return
-  }
-
-  loading.value = true
+  const sameSystem = previousId === id
 
   // Genuinely switching to a different system: unload the previous one so
   // its rule-browsing history doesn't leak into the new context. Merely
   // passing through HomeView and back to the *same* system must not clear it.
-  if (previousId) {
+  if (!sameSystem && previousId) {
     historyStore.clearSystem(previousId)
     proofreadStore.clear()
     contentStore.clear()
   }
 
-  await systemStore.enterSystem(id, deviceLocalReader.value)
-  contentStore.beginReaderSession()
+  loading.value = true
 
-  // Fetch the versioned manifest before loading content so that fetchRules /
-  // fetchIndexEntries / fetchGameData can route players to static file URLs.
-  await contentStore.fetchManifest(id)
-
-  // Maintain the device-local copy automatically while signed in and online.
-  // A local reader never requests new content.
-  if (deviceLocalReader.value) contentStore.clearOfflineSyncError()
-  else void contentStore.syncOfflineCopy(id)
-
-  // Wait for every readable module, active or not, before showing the reader.
-  // Cross-module Rule links must never be mistaken for broken links just
-  // because their module was inactive at load time.
-  await contentStore.fetchMissingModules(id, contentStore.readableModules)
-
-  for (const m of contentStore.activeModules) {
-    panelStore.expandedModuleIds.add(m.id)
+  // Local-first: a complete device copy is shown before any network work.
+  // Keep an already-loaded same-system context (including a Live/Draft session)
+  // instead of replacing it with the cached read-only projection.
+  let copyAvailable = sameSystem && contentStore.hasLoadedContent()
+  let loadedFromDevice = false
+  if (!copyAvailable) {
+    copyAvailable = await contentStore.loadDeviceCopy(id)
+    if (!isCurrentLoad(seq, id)) return
+    loadedFromDevice = copyAvailable
   }
 
-  if (!deviceLocalReader.value) await fetchProofreadStatus(id)
+  if (copyAvailable) {
+    contentStore.beginReaderSession()
+    for (const module of contentStore.activeModules) panelStore.expandedModuleIds.add(module.id)
+    if (loadedFromDevice) contentStore.markDeviceCopyStale()
+    loading.value = false
+  }
 
-  loading.value = false
+  // A signed-out or offline reader never requests new content or versions.
+  if (deviceLocalReader.value) {
+    contentStore.clearOfflineSyncError()
+    if (!copyAvailable) {
+      await contentStore.fetchManifest(id)
+      if (!isCurrentLoad(seq, id)) return
+      loading.value = false
+    }
+    return
+  }
+
+  if (copyAvailable) {
+    // The reader is already usable from the device copy; check for and apply a
+    // newer release in the background.
+    void refreshFromServer(id, true, seq)
+  } else {
+    await refreshFromServer(id, false, seq)
+  }
+}
+
+/**
+ * Fetch server metadata and content for the open System. On a first visit the
+ * caller waits for the readable Modules; when a device copy is already shown,
+ * the refresh runs in the background and only adopts the new copy after it has
+ * been stored successfully, so a failure leaves the open reader untouched.
+ */
+async function refreshFromServer(id: string, hadDeviceCopy: boolean, seq: number): Promise<void> {
+  if (!isCurrentLoad(seq, id)) return
+
+  await systemStore.enterSystem(id)
+  if (!isCurrentLoad(seq, id)) return
+  contentStore.beginReaderSession()
+  await contentStore.fetchManifest(id)
+  if (!isCurrentLoad(seq, id)) return
+
+  // A first visit with no device copy and no server System must not leave the
+  // reader stuck on its loading state; a failed manifest already set the error.
+  if (systemStore.currentSystem?.id !== id) {
+    if (!hadDeviceCopy) loading.value = false
+    return
+  }
+
+  if (!hadDeviceCopy) {
+    const loaded = await contentStore.fetchMissingModules(id, contentStore.readableModules)
+    if (!isCurrentLoad(seq, id)) return
+    for (const module of loaded) panelStore.expandedModuleIds.add(module.id)
+    loading.value = false
+    await fetchProofreadStatus(id)
+    // Maintain the device copy without blocking the first read.
+    void contentStore.syncOfflineCopy(id)
+    return
+  }
+
+  const outcome = await contentStore.syncOfflineCopy(id)
+  if (!isCurrentLoad(seq, id)) return
+  if (outcome === 'pinned' || outcome === 'up-to-date') {
+    await contentStore.reloadReleasedContent(id)
+    if (!isCurrentLoad(seq, id)) return
+  }
+  await fetchProofreadStatus(id)
 }
 
 async function fetchProofreadStatus(id: string): Promise<void> {
@@ -162,13 +206,16 @@ async function fetchProofreadStatus(id: string): Promise<void> {
   await proofreadStore.fetchStatus(id)
 }
 
-// Re-enter the live system on reconnect so permissions and content reflect
-// fresh server data instead of stale cached/snapshot content.
-async function reconnect(): Promise<void> {
+// Explicit Retry for a failed content load may re-enter the open System and
+// retry missing content. This never runs on reconnect by itself.
+async function retryContentLoad(): Promise<void> {
   const id = systemId.value
-  if (systemStore.currentSystem?.id !== id) return
+  const seq = loadSeq
+
+  // A signed-out reader keeps the same device-local capability after retrying.
   if (signedOutReader.value) {
     await contentStore.fetchManifest(id)
+    if (!isCurrentLoad(seq, id)) return
     await contentStore.fetchMissingModules(id, contentStore.readableModules)
     return
   }
@@ -176,34 +223,56 @@ async function reconnect(): Promise<void> {
   try {
     const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
     await systemStore.enterSystem(id)
+    if (!isCurrentLoad(seq, id)) return
+    contentStore.beginReaderSession()
     await contentStore.fetchManifest(id)
+    if (!isCurrentLoad(seq, id)) return
     if (preserveLiveDraft) {
       await contentStore.fetchMissingModules(id, contentStore.readableModules)
+      void contentStore.syncOfflineCopy(id)
     } else {
-      await contentStore.refreshContent(id)
+      const outcome = await contentStore.syncOfflineCopy(id)
+      if (!isCurrentLoad(seq, id)) return
+      if (outcome === 'pinned' || outcome === 'up-to-date') {
+        await contentStore.reloadReleasedContent(id)
+        if (!isCurrentLoad(seq, id)) return
+      }
     }
-    void contentStore.syncOfflineCopy(id)
     await fetchProofreadStatus(id)
   } catch {
-    // A failed reconnect leaves cached content in place.
+    // A failed retry leaves cached content and the failure banner in place.
   }
 }
 
-function retryOfflineSync(): void {
+// Explicit Retry for a failed refresh may check and adopt a newer release.
+// Reconnect alone does not: it checks no versions, fetches no content, and keeps
+// the open reader (including a Live editor) untouched. A version check runs
+// when a System is explicitly loaded or reopened.
+async function retryOfflineSync(): Promise<void> {
   const id = systemId.value
+  const seq = loadSeq
+  const wasStale = contentStore.deviceCopyStale
   contentStore.clearOfflineSyncError()
-  void contentStore.syncOfflineCopy(id)
+  if (wasStale) contentStore.markDeviceCopyStale()
+  const outcome = await contentStore.syncOfflineCopy(id)
+  if (!isCurrentLoad(seq, id)) return
+  if (outcome === 'pinned' || outcome === 'up-to-date') {
+    await contentStore.reloadReleasedContent(id)
+  }
 }
-
-let unregisterOnline: (() => void) | undefined
 
 onMounted(() => {
   loadSystem(systemId.value)
-  unregisterOnline = onOnline(reconnect)
 })
 
 onBeforeUnmount(() => {
-  unregisterOnline?.()
+  // Stop adopting delayed responses once the reader has been left. This only
+  // invalidates pending loads; the loaded System, reader context, and device
+  // cache are preserved for a same-System reopen.
+  loadSeq++
+  contentStore.cancelSystemLoad()
+  systemStore.cancelSystemEntry()
+  proofreadStore.cancelPendingStatusLoad()
   contentStore.setLocalReader(false)
 })
 
@@ -216,11 +285,11 @@ watch(
   () => contentStore.selectedModuleId,
   async () => {
     if (loading.value) return
-    if (systemStore.currentSystem?.id !== systemId.value) return
-    const loaded = await contentStore.fetchMissingModules(
-      systemId.value,
-      contentStore.activeModules,
-    )
+    const id = systemId.value
+    const seq = loadSeq
+    if (systemStore.currentSystem?.id !== id) return
+    const loaded = await contentStore.fetchMissingModules(id, contentStore.activeModules)
+    if (!isCurrentLoad(seq, id)) return
     for (const m of loaded) {
       panelStore.expandedModuleIds.add(m.id)
     }
@@ -403,7 +472,17 @@ function openSop(): void {
         class="shrink-0 flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive"
       >
         <span>Some content failed to load. Links to it are disabled until you reload.</span>
-        <button class="underline hover:no-underline" @click="reconnect">Retry</button>
+        <button class="underline hover:no-underline" @click="retryContentLoad">Retry</button>
+      </div>
+      <div
+        v-if="contentStore.deviceCopyStale"
+        data-test="device-copy-stale"
+        class="shrink-0 flex items-center gap-2 border-b border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs text-sky-400"
+      >
+        <span v-if="contentStore.offlineSyncInProgress">
+          Showing the copy saved on this device while checking for updates…
+        </span>
+        <span v-else>Showing the copy saved on this device. It may be out of date.</span>
       </div>
       <div
         v-if="contentStore.offlineSyncError"

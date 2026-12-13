@@ -113,13 +113,14 @@ function makeManifestEntry(
   moduleId: string,
   versionString = '1.0',
   versionId = 'v1',
+  revision = 0,
 ): ManifestEntry {
   return {
     module_id: moduleId,
     version_id: versionId,
     version_string: versionString,
     released_at: '2024-01-01T00:00:00Z',
-    revision: 0,
+    revision,
     content: {
       rules: `https://cdn.example.com/${moduleId}/rules.json`,
       index: `https://cdn.example.com/${moduleId}/index.json`,
@@ -750,6 +751,47 @@ describe('useCacheStore — automatic sync', () => {
     )
     expect((await store.getCachedContent<Rule>('sys1', 'mod1', 'rules'))?.version_id).toBe('v1')
     expect((await store.getCachedSystem('sys1'))?.modules.map((m) => m.id)).toEqual(['mod1'])
+  })
+
+  it('records each Module release revision and re-pins a same-version Back-edit', async () => {
+    const system = makeSystem('sys1')
+    const core = makeModule('core')
+    seedApi(system, [core], [makeManifestEntry('core', '1.0', 'v1', 0)])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+    expect(store.cachedSystems[0]?.cachedRevisions).toEqual({ core: 0 })
+
+    // A Back-edit keeps version_id but bumps revision. The manifest content URL
+    // changes with `?rev`, so the older content must be downloaded again.
+    mockRequest.mockClear()
+    seedApi(system, [core], [makeManifestEntry('core', '1.0', 'v1', 1)])
+
+    expect(
+      await store.syncSystem('sys1', [{ moduleId: 'core', versionId: 'v1', revision: 1 }]),
+    ).toBe('pinned')
+    expect(store.cachedSystems[0]?.cachedRevisions).toEqual({ core: 1 })
+    expect((await store.getCachedManifest('sys1', 'core'))?.revision).toBe(1)
+    expect(mockRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'https://cdn.example.com/core/rules.json' }),
+    )
+  })
+
+  it('does nothing when version and revision both match', async () => {
+    const system = makeSystem('sys1')
+    const core = makeModule('core')
+    seedApi(system, [core], [makeManifestEntry('core', '1.0', 'v1', 3)])
+
+    const store = useCacheStore()
+    await store.pinSystem('sys1')
+    mockGet.mockClear()
+    mockRequest.mockClear()
+
+    expect(
+      await store.syncSystem('sys1', [{ moduleId: 'core', versionId: 'v1', revision: 3 }]),
+    ).toBe('up-to-date')
+    expect(mockGet).not.toHaveBeenCalled()
+    expect(mockRequest).not.toHaveBeenCalled()
   })
 
   it('loads a preserved Module from the real cache in a signed-out reader', async () => {

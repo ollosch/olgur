@@ -8,7 +8,7 @@ import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderContextStore } from '@/stores/readerContext'
 import { useCacheStore } from '@/stores/cacheStore'
-import type { CacheTarget } from '@/stores/cacheStore'
+import type { CacheTarget, CacheSyncOutcome } from '@/stores/cacheStore'
 import {
   parseRuleRange,
   parseRuleReference,
@@ -98,6 +98,10 @@ export const useContentStore = defineStore('content', () => {
   // this because only it knows the auth state; `offline` is handled alongside.
   const localReader = ref(false)
   const offlineSyncError = ref<string | null>(null)
+  const offlineSyncInProgress = ref(false)
+  // True while the reader is showing an existing device copy whose update has
+  // not completed. It lets the UI distinguish a saved copy from fresh content.
+  const deviceCopyStale = ref(false)
 
   type ContentKind = 'rules' | 'index' | 'game-data'
   const contentLoadFailures = ref<Record<string, Partial<Record<ContentKind, true>>>>({})
@@ -120,6 +124,21 @@ export const useContentStore = defineStore('content', () => {
   // Monotonic token bumped on every refresh/system-switch. Each fetch captures
   // it at start and discards its writes if a newer refresh has since started.
   let refreshSeq = 0
+
+  // Monotonic token for a System load session. A delayed response from System A
+  // must never adopt metadata or content after the reader has opened System B.
+  let systemLoadSeq = 0
+  let offlineSyncSeq = 0
+
+  /** Start a new System load generation, invalidating any earlier in-flight load. */
+  function beginSystemLoad(): number {
+    return ++systemLoadSeq
+  }
+
+  /** Stop adopting responses for the System being left or the view being unmounted. */
+  function cancelSystemLoad(): void {
+    systemLoadSeq++
+  }
 
   // ---------------------------------------------------------------------------
   // Derived state
@@ -244,6 +263,15 @@ export const useContentStore = defineStore('content', () => {
    */
   function canViewReleased(moduleId: string): boolean {
     return permissionsFor(moduleId)?.['content.view_released'] ?? false
+  }
+
+  /**
+   * Whether the current server response permits fetching or updating this
+   * Module's released content. A device-only Module keeps its cached read
+   * capability but must never be refreshed from the server for this account.
+   */
+  function canFetchReleased(moduleId: string): boolean {
+    return canViewReleased(moduleId) && !systemStore.isDeviceOnlyModule(moduleId)
   }
 
   /**
@@ -812,22 +840,47 @@ export const useContentStore = defineStore('content', () => {
   // ---------------------------------------------------------------------------
 
   /**
+   * Populate the manifest from the device copy without any network request.
+   * Returns false when this System has no cached metadata.
+   */
+  async function loadCachedManifest(systemId: string, loadSeq = systemLoadSeq): Promise<boolean> {
+    let cached: Awaited<ReturnType<typeof cacheStore.getCachedSystem>>
+    try {
+      cached = await cacheStore.getCachedSystem(systemId)
+    } catch {
+      return false
+    }
+    if (loadSeq !== systemLoadSeq) return false
+    if (!cached) return false
+
+    const map: Record<string, ManifestEntry> = {}
+    for (const module of cached.modules) {
+      let entry: ManifestEntry | undefined
+      try {
+        entry = await cacheStore.getCachedManifest(systemId, module.id)
+      } catch {
+        entry = undefined
+      }
+      if (loadSeq !== systemLoadSeq) return false
+      if (entry) map[module.id] = entry
+    }
+    if (loadSeq !== systemLoadSeq) return false
+    manifestByModule.value = map
+    manifestLoadFailed.value = false
+    return true
+  }
+
+  /**
    * Fetch the versioned manifest for the given system and store entries keyed
    * by module_id.  Always called on system entry so the manifest is ready
    * before any content fetches.
    */
   async function fetchManifest(systemId: string): Promise<void> {
+    const loadSeq = systemLoadSeq
     try {
       if (readOnly.value) {
-        const cached = await cacheStore.getCachedSystem(systemId)
-        if (cached) {
-          const map: Record<string, ManifestEntry> = {}
-          for (const module of cached.modules) {
-            const entry = await cacheStore.getCachedManifest(systemId, module.id)
-            if (entry) map[module.id] = entry
-          }
-          manifestByModule.value = map
-        }
+        await loadCachedManifest(systemId, loadSeq)
+        if (loadSeq !== systemLoadSeq) return
         manifestLoadFailed.value = false
         return
       }
@@ -838,6 +891,7 @@ export const useContentStore = defineStore('content', () => {
       const result = await get<
         ApiResource<{ system_id: string; name?: string; modules?: ManifestEntry[] }>
       >(`/systems/${systemId}/manifest`)
+      if (loadSeq !== systemLoadSeq) return
       if (!result.ok) {
         manifestLoadFailed.value = true
         return
@@ -852,10 +906,28 @@ export const useContentStore = defineStore('content', () => {
       for (const entry of modules) {
         map[entry.module_id] = entry
       }
+
+      // A Module the server no longer lets this account read must keep using
+      // its cached manifest. Otherwise a denied account could pull a newer
+      // snapshot from manifest URLs it is no longer entitled to fetch.
+      for (const module of systemStore.modules) {
+        if (!systemStore.isDeviceOnlyModule(module.id)) continue
+        let cached: ManifestEntry | undefined
+        try {
+          cached = await cacheStore.getCachedManifest(systemId, module.id)
+        } catch {
+          cached = undefined
+        }
+        if (loadSeq !== systemLoadSeq) return
+        if (cached) map[module.id] = cached
+        else delete map[module.id]
+      }
+
+      if (loadSeq !== systemLoadSeq) return
       manifestByModule.value = map
       manifestLoadFailed.value = false
     } catch {
-      manifestLoadFailed.value = true
+      if (loadSeq === systemLoadSeq) manifestLoadFailed.value = true
     }
   }
 
@@ -867,41 +939,116 @@ export const useContentStore = defineStore('content', () => {
   function releasedCacheTargets(): CacheTarget[] {
     const targets: CacheTarget[] = []
     for (const module of systemStore.modules) {
-      if (!canViewReleased(module.id)) continue
+      if (!canFetchReleased(module.id)) continue
       const entry = manifestByModule.value[module.id]
       if (entry?.content != null && entry.version_id != null) {
-        targets.push({ moduleId: module.id, versionId: entry.version_id })
+        targets.push({
+          moduleId: module.id,
+          versionId: entry.version_id,
+          revision: entry.revision,
+        })
       }
     }
     return targets
   }
 
   /**
-   * Keep this system's device-local Released copy up to date in the background.
-   * Only a signed-in online reader refreshes it; a local reader never requests
-   * new content. A failure is surfaced while leaving any older copy untouched.
+   * Keep this system's device-local Released copy up to date. Only a signed-in
+   * online reader refreshes it; a local reader never requests new content. A
+   * failure is surfaced while leaving any older copy untouched.
+   *
+   * Returns the cache outcome so the caller can decide whether the in-memory
+   * reader may adopt the refreshed copy. A failed or skipped refresh returns
+   * `null`, keeping the currently displayed content in place.
    */
-  async function syncOfflineCopy(systemId: string): Promise<void> {
-    if (readOnly.value) return
+  async function syncOfflineCopy(systemId: string): Promise<CacheSyncOutcome | null> {
+    if (readOnly.value) return null
 
+    const loadSeq = systemLoadSeq
+    const syncSeq = ++offlineSyncSeq
+    offlineSyncInProgress.value = true
     try {
       const outcome = await cacheStore.syncSystem(systemId, releasedCacheTargets())
+      if (loadSeq !== systemLoadSeq) return null
       if (outcome === 'request-failed') {
         offlineSyncError.value =
           'Could not update the offline copy. Any copy already on this device is still available.'
-      } else {
-        offlineSyncError.value = null
+        return null
       }
+
+      offlineSyncError.value = null
+      if (!manifestLoadFailed.value) deviceCopyStale.value = false
+      return outcome
     } catch (error) {
+      if (loadSeq !== systemLoadSeq) return null
       const detail = error instanceof Error ? error.message : ''
       offlineSyncError.value = detail
         ? `${detail} Any copy already on this device is still available.`
         : 'Could not update the offline copy. Any copy already on this device is still available.'
+      return null
+    } finally {
+      // A newer sync for another open System owns the progress state now.
+      if (syncSeq === offlineSyncSeq) offlineSyncInProgress.value = false
     }
   }
 
   function clearOfflineSyncError(): void {
     offlineSyncError.value = null
+    deviceCopyStale.value = false
+  }
+
+  /** True while an existing device copy is being shown before a refresh lands. */
+  function markDeviceCopyStale(): void {
+    if (!readOnly.value) deviceCopyStale.value = true
+  }
+
+  /** Whether any content map already holds loaded Rules. */
+  function hasLoadedContent(): boolean {
+    return (
+      Object.keys(rulesByModule.value).length > 0 ||
+      Object.keys(indexEntriesByModule.value).length > 0 ||
+      Object.keys(gameDataByModule.value).length > 0
+    )
+  }
+
+  /**
+   * Load a System from the device copy immediately: System/Module metadata,
+   * cached manifests, and every readable Module's cached content. It performs
+   * no network requests, so the reader can render before an online refresh.
+   */
+  async function loadDeviceCopy(systemId: string, loadSeq = systemLoadSeq): Promise<boolean> {
+    const hydrated = await systemStore.hydrateCachedSystem(systemId)
+    if (!hydrated || loadSeq !== systemLoadSeq) return false
+
+    await loadCachedManifest(systemId, loadSeq)
+    if (loadSeq !== systemLoadSeq) return false
+
+    // A device copy is a Released projection. Pin the reader to Release so a
+    // later server response granting Live cannot silently flip this open Rule to
+    // Draft; the user must switch source explicitly.
+    viewMode.value = 'release'
+    liveSessionActive.value = false
+
+    await fetchMissingModules(systemId, readableModules.value)
+    return loadSeq === systemLoadSeq
+  }
+
+  /**
+   * Adopt a refreshed device copy into the reader. Only Released content is
+   * re-read, so a Live/Draft session and its open editor are untouched. The
+   * refreshed cache is authoritative; updates replace same-id entities in
+   * place, keeping an open Rule resolvable wherever the new snapshot still
+   * contains it.
+   */
+  async function reloadReleasedContent(systemId: string): Promise<void> {
+    if (readOnly.value) return
+
+    const modules = readableModules.value.filter((module) => !usesLiveContent(module.id))
+    await Promise.allSettled([
+      ...modules.map((module) => fetchRules(systemId, module.id)),
+      ...modules.map((module) => fetchIndexEntries(systemId, module.id)),
+      ...modules.map((module) => fetchGameData(systemId, module.id)),
+    ])
   }
 
   /**
@@ -917,10 +1064,28 @@ export const useContentStore = defineStore('content', () => {
 
   async function fetchRules(systemId: string, moduleId: string): Promise<void> {
     const seq = refreshSeq
+    const loadSeq = systemLoadSeq
+    const stale = (): boolean => seq !== refreshSeq || loadSeq !== systemLoadSeq
 
     if (!canReadInCurrentMode(moduleId)) return
 
     try {
+      // A device-only Module may never be fetched from the server, even when a
+      // stale server permission still grants Live. Its cached copy is complete
+      // or it reports a load failure; it never blocks local-first rendering.
+      if (systemStore.isDeviceOnlyModule(moduleId)) {
+        const cached = await cacheStore.getCachedContent<Rule>(systemId, moduleId, 'rules')
+        if (stale()) return
+        const entry = manifestByModule.value[moduleId]
+        if (cached && cached.version_id === entry?.version_id) {
+          rulesByModule.value[moduleId] = normalizeRules(cached.items)
+          clearLoadFailure(moduleId, 'rules')
+        } else {
+          recordLoadFailure(moduleId, 'rules')
+        }
+        return
+      }
+
       if (readOnly.value) {
         if (usesLiveContent(moduleId)) {
           recordLoadFailure(moduleId, 'rules')
@@ -928,11 +1093,16 @@ export const useContentStore = defineStore('content', () => {
         }
 
         const cached = await cacheStore.getCachedContent<Rule>(systemId, moduleId, 'rules')
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (cached) {
           rulesByModule.value[moduleId] = normalizeRules(cached.items)
+          clearLoadFailure(moduleId, 'rules')
+        } else {
+          // The Module is readable on this device but its copy is missing or
+          // incomplete. Report that as a load failure instead of pretending the
+          // Rule does not exist.
+          recordLoadFailure(moduleId, 'rules')
         }
-        clearLoadFailure(moduleId, 'rules')
         return
       }
 
@@ -940,7 +1110,7 @@ export const useContentStore = defineStore('content', () => {
         const result = await get<ApiCollection<Rule>>(
           `/systems/${systemId}/modules/${moduleId}/rules`,
         )
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (result.ok) {
           rulesByModule.value[moduleId] = result.data.data.map((r) =>
             markRaw({ ...r, content: r.content.split('<br>').join('\n') }),
@@ -955,18 +1125,19 @@ export const useContentStore = defineStore('content', () => {
       if (canViewReleased(moduleId)) {
         const manifestEntry = manifestByModule.value[moduleId]
         if (!manifestEntry?.content) {
-          clearLoadFailure(moduleId, 'rules')
+          if (systemStore.isDeviceOnlyModule(moduleId)) recordLoadFailure(moduleId, 'rules')
+          else clearLoadFailure(moduleId, 'rules')
           return
         }
         const cached = await cacheStore.getCachedContent<Rule>(systemId, moduleId, 'rules')
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (cached && cached.version_id === manifestEntry.version_id) {
           rulesByModule.value[moduleId] = normalizeRules(cached.items)
           clearLoadFailure(moduleId, 'rules')
           return
         }
         const data = await fetchAuthenticatedCollection<Rule>(manifestEntry.content.rules)
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (data !== null) {
           rulesByModule.value[moduleId] = normalizeRules(data)
           clearLoadFailure(moduleId, 'rules')
@@ -975,7 +1146,7 @@ export const useContentStore = defineStore('content', () => {
         }
       }
     } catch {
-      if (seq === refreshSeq) recordLoadFailure(moduleId, 'rules')
+      if (!stale()) recordLoadFailure(moduleId, 'rules')
     }
   }
 
@@ -1030,10 +1201,25 @@ export const useContentStore = defineStore('content', () => {
 
   async function fetchIndexEntries(systemId: string, moduleId: string): Promise<void> {
     const seq = refreshSeq
+    const loadSeq = systemLoadSeq
+    const stale = (): boolean => seq !== refreshSeq || loadSeq !== systemLoadSeq
 
     if (!canReadInCurrentMode(moduleId)) return
 
     try {
+      if (systemStore.isDeviceOnlyModule(moduleId)) {
+        const cached = await cacheStore.getCachedContent<IndexEntry>(systemId, moduleId, 'index')
+        if (stale()) return
+        const entry = manifestByModule.value[moduleId]
+        if (cached && cached.version_id === entry?.version_id) {
+          indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached.items)
+          clearLoadFailure(moduleId, 'index')
+        } else {
+          recordLoadFailure(moduleId, 'index')
+        }
+        return
+      }
+
       if (readOnly.value) {
         if (usesLiveContent(moduleId)) {
           recordLoadFailure(moduleId, 'index')
@@ -1041,11 +1227,13 @@ export const useContentStore = defineStore('content', () => {
         }
 
         const cached = await cacheStore.getCachedContent<IndexEntry>(systemId, moduleId, 'index')
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (cached) {
           indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached.items)
+          clearLoadFailure(moduleId, 'index')
+        } else {
+          recordLoadFailure(moduleId, 'index')
         }
-        clearLoadFailure(moduleId, 'index')
         return
       }
 
@@ -1053,7 +1241,7 @@ export const useContentStore = defineStore('content', () => {
         const result = await get<ApiCollection<IndexEntry>>(
           `/systems/${systemId}/modules/${moduleId}/index-entries`,
         )
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (result.ok) {
           indexEntriesByModule.value[moduleId] = result.data.data.map((e) => markRaw(e))
           clearLoadFailure(moduleId, 'index')
@@ -1066,18 +1254,19 @@ export const useContentStore = defineStore('content', () => {
       if (canViewReleased(moduleId)) {
         const manifestEntry = manifestByModule.value[moduleId]
         if (!manifestEntry?.content) {
-          clearLoadFailure(moduleId, 'index')
+          if (systemStore.isDeviceOnlyModule(moduleId)) recordLoadFailure(moduleId, 'index')
+          else clearLoadFailure(moduleId, 'index')
           return
         }
         const cached = await cacheStore.getCachedContent<IndexEntry>(systemId, moduleId, 'index')
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (cached && cached.version_id === manifestEntry.version_id) {
           indexEntriesByModule.value[moduleId] = normalizeIndexEntries(cached.items)
           clearLoadFailure(moduleId, 'index')
           return
         }
         const data = await fetchAuthenticatedCollection<IndexEntry>(manifestEntry.content.index)
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (data !== null) {
           indexEntriesByModule.value[moduleId] = normalizeIndexEntries(data)
           clearLoadFailure(moduleId, 'index')
@@ -1086,16 +1275,31 @@ export const useContentStore = defineStore('content', () => {
         }
       }
     } catch {
-      if (seq === refreshSeq) recordLoadFailure(moduleId, 'index')
+      if (!stale()) recordLoadFailure(moduleId, 'index')
     }
   }
 
   async function fetchGameData(systemId: string, moduleId: string): Promise<void> {
     const seq = refreshSeq
+    const loadSeq = systemLoadSeq
+    const stale = (): boolean => seq !== refreshSeq || loadSeq !== systemLoadSeq
 
     if (!canReadInCurrentMode(moduleId)) return
 
     try {
+      if (systemStore.isDeviceOnlyModule(moduleId)) {
+        const cached = await cacheStore.getCachedContent<GameDatum>(systemId, moduleId, 'game-data')
+        if (stale()) return
+        const entry = manifestByModule.value[moduleId]
+        if (cached && cached.version_id === entry?.version_id) {
+          gameDataByModule.value[moduleId] = normalizeGameData(cached.items)
+          clearLoadFailure(moduleId, 'game-data')
+        } else {
+          recordLoadFailure(moduleId, 'game-data')
+        }
+        return
+      }
+
       if (readOnly.value) {
         if (usesLiveContent(moduleId)) {
           recordLoadFailure(moduleId, 'game-data')
@@ -1103,11 +1307,13 @@ export const useContentStore = defineStore('content', () => {
         }
 
         const cached = await cacheStore.getCachedContent<GameDatum>(systemId, moduleId, 'game-data')
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (cached) {
           gameDataByModule.value[moduleId] = normalizeGameData(cached.items)
+          clearLoadFailure(moduleId, 'game-data')
+        } else {
+          recordLoadFailure(moduleId, 'game-data')
         }
-        clearLoadFailure(moduleId, 'game-data')
         return
       }
 
@@ -1115,7 +1321,7 @@ export const useContentStore = defineStore('content', () => {
         const result = await get<ApiCollection<GameDatum>>(
           `/systems/${systemId}/modules/${moduleId}/game-data`,
         )
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (result.ok) {
           gameDataByModule.value[moduleId] = result.data.data.map((d) => markRaw(d))
           clearLoadFailure(moduleId, 'game-data')
@@ -1128,11 +1334,12 @@ export const useContentStore = defineStore('content', () => {
       if (canViewReleased(moduleId)) {
         const manifestEntry = manifestByModule.value[moduleId]
         if (!manifestEntry?.content) {
-          clearLoadFailure(moduleId, 'game-data')
+          if (systemStore.isDeviceOnlyModule(moduleId)) recordLoadFailure(moduleId, 'game-data')
+          else clearLoadFailure(moduleId, 'game-data')
           return
         }
         const cached = await cacheStore.getCachedContent<GameDatum>(systemId, moduleId, 'game-data')
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (cached && cached.version_id === manifestEntry.version_id) {
           gameDataByModule.value[moduleId] = normalizeGameData(cached.items)
           clearLoadFailure(moduleId, 'game-data')
@@ -1141,7 +1348,7 @@ export const useContentStore = defineStore('content', () => {
         const data = await fetchAuthenticatedCollection<GameDatum>(
           manifestEntry.content['game-data'],
         )
-        if (seq !== refreshSeq) return
+        if (stale()) return
         if (data !== null) {
           gameDataByModule.value[moduleId] = normalizeGameData(data)
           clearLoadFailure(moduleId, 'game-data')
@@ -1150,7 +1357,7 @@ export const useContentStore = defineStore('content', () => {
         }
       }
     } catch {
-      if (seq === refreshSeq) recordLoadFailure(moduleId, 'game-data')
+      if (!stale()) recordLoadFailure(moduleId, 'game-data')
     }
   }
 
@@ -1363,6 +1570,7 @@ export const useContentStore = defineStore('content', () => {
 
   function clear(): void {
     refreshSeq++
+    cancelSystemLoad()
     clearPerModuleContent()
     clearSourceCaches()
     contentLoadFailures.value = {}
@@ -1371,6 +1579,8 @@ export const useContentStore = defineStore('content', () => {
     viewMode.value = 'draft'
     liveSessionActive.value = false
     offlineSyncError.value = null
+    offlineSyncInProgress.value = false
+    deviceCopyStale.value = false
     readerContextStore.endSession()
   }
 
@@ -1392,6 +1602,7 @@ export const useContentStore = defineStore('content', () => {
     permissionsFor,
     canViewLive,
     canViewReleased,
+    canFetchReleased,
     usesLiveContent,
     contentModeFor,
     effectiveViewMode,
@@ -1400,6 +1611,10 @@ export const useContentStore = defineStore('content', () => {
     readOnly,
     setLocalReader,
     offlineSyncError,
+    offlineSyncInProgress,
+    deviceCopyStale,
+    markDeviceCopyStale,
+    hasLoadedContent,
     hasReleasedContent,
     isUnavailable,
     canReadInCurrentMode,
@@ -1432,7 +1647,12 @@ export const useContentStore = defineStore('content', () => {
     visibleIndexEntryIds,
     allGameData,
     singularGameData,
+    beginSystemLoad,
+    cancelSystemLoad,
     fetchManifest,
+    loadCachedManifest,
+    loadDeviceCopy,
+    reloadReleasedContent,
     fetchRules,
     updateRule,
     updateIndexEntry,
