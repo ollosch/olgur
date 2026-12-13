@@ -35,6 +35,15 @@ export interface CachedSystem {
   modules: Module[]
 }
 
+/** Options for patching a saved content record after a successful mutation. */
+export interface UpdateCachedSourceItemsOptions {
+  /**
+   * Only patch a Released record cached from this version. A record from another
+   * release is left to the offline sync rather than mixing versions.
+   */
+  expectedVersionId?: string
+}
+
 interface CachedContent<T> {
   version_id: string
   items: T[]
@@ -652,6 +661,54 @@ export const useCacheStore = defineStore('cache', () => {
     return { source, items: released.items, versionId: released.version_id, cachedAt: null }
   }
 
+  /**
+   * Patch one saved content record in place after a successful mutation, so a
+   * source switch reads the change without a network refresh. The record is
+   * never deleted: an absent record stays absent (the device has no copy of
+   * that source to correct) and a Released record from another version is left
+   * to the offline sync. `mutate` receives the stored items and returns the new
+   * array; only the items move, the record envelope stays intact.
+   */
+  async function updateCachedSourceItems<T>(
+    systemId: string,
+    moduleId: string,
+    source: ContentMode,
+    kind: ContentKind,
+    mutate: (items: T[]) => T[],
+    options: UpdateCachedSourceItemsOptions = {},
+  ): Promise<void> {
+    if (source === 'draft') {
+      const key = liveContentKey(systemId, moduleId, kind)
+      const live = await idbGet<CachedLiveContent<T>>('liveContent', key)
+      if (!live) return
+      await idbPutMany([
+        {
+          store: 'liveContent',
+          key,
+          value: { items: toRaw(mutate(live.items)), cachedAt: live.cachedAt },
+        },
+      ])
+      return
+    }
+
+    const key = contentKey(systemId, moduleId, kind)
+    const released = await idbGet<CachedContent<T>>('content', key)
+    if (!released) return
+    if (
+      options.expectedVersionId !== undefined &&
+      released.version_id !== options.expectedVersionId
+    ) {
+      return
+    }
+    await idbPutMany([
+      {
+        store: 'content',
+        key,
+        value: { version_id: released.version_id, items: toRaw(mutate(released.items)) },
+      },
+    ])
+  }
+
   return {
     cachedSystems,
     pinInProgress,
@@ -669,5 +726,6 @@ export const useCacheStore = defineStore('cache', () => {
     getCachedSystemMeta,
     getCachedManifest,
     getCachedSourceContent,
+    updateCachedSourceItems,
   }
 })

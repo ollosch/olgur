@@ -14,6 +14,7 @@ import type {
   CacheSyncOutcome,
   CachedSourceContent,
   LiveCacheOutcome,
+  UpdateCachedSourceItemsOptions,
 } from '@/stores/cacheStore'
 import { buildRuleTree } from '@/lib/ruleTree'
 import {
@@ -89,6 +90,35 @@ function normalizeGameData(items: GameDatum[]): GameDatum[] {
       id: datum.game_datum_id ?? datum.id,
     }),
   )
+}
+
+/**
+ * Mirror a Rule deletion into a saved Live rules array. The next Draft switch
+ * reads that array, so `re_parent` children take the deleted Rule's parent and
+ * `recursive` removes the whole subtree. Cache items keep their live identity,
+ * so `parent_id` can be matched directly.
+ */
+function removeCachedRules(items: Rule[], deleted: Rule, mode: RuleDeletionMode): Rule[] {
+  if (mode === 're_parent') {
+    return items
+      .filter((rule) => rule.id !== deleted.id)
+      .map((rule) =>
+        rule.parent_id === deleted.id ? { ...rule, parent_id: deleted.parent_id } : rule,
+      )
+  }
+
+  const removed = new Set<string>([deleted.id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const rule of items) {
+      if (rule.parent_id !== null && removed.has(rule.parent_id) && !removed.has(rule.id)) {
+        removed.add(rule.id)
+        grew = true
+      }
+    }
+  }
+  return items.filter((rule) => !removed.has(rule.id))
 }
 
 export type ContentKind = 'rules' | 'index' | 'game-data'
@@ -1251,6 +1281,26 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
+   * Apply a successful mutation to the device's saved copy of one source. The
+   * server already accepted the change, so a failed patch must never fail the
+   * mutation; the next offline sync repairs the copy.
+   */
+  async function patchCachedSource<T>(
+    systemId: string,
+    moduleId: string,
+    source: ContentMode,
+    kind: ContentKind,
+    mutate: (items: T[]) => T[],
+    options: UpdateCachedSourceItemsOptions = {},
+  ): Promise<void> {
+    try {
+      await cacheStore.updateCachedSourceItems<T>(systemId, moduleId, source, kind, mutate, options)
+    } catch {
+      // The in-memory reader already reflects the change; sync rewrites the cache.
+    }
+  }
+
+  /**
    * Refresh the device's Live copies for every Module this account may read.
    * The refresh never touches Released records. It runs in its own background
    * run and reports a failed request when superseded so the sync can surface it.
@@ -1616,9 +1666,10 @@ export const useContentStore = defineStore('content', () => {
     )
 
     if (result.ok) {
+      const raw = markRaw(result.data.data)
       const stored = markRaw({
-        ...result.data.data,
-        content: result.data.data.content.split('<br>').join('\n'),
+        ...raw,
+        content: raw.content.split('<br>').join('\n'),
       })
       // Only replace the displayed rule when this module is currently served
       // from the live source. In release mode a live edit must not leak into
@@ -1628,6 +1679,11 @@ export const useContentStore = defineStore('content', () => {
         const idx = list.indexOf(rulesById.value.get(rule.id)!)
         if (idx !== -1) list[idx] = stored
       }
+      // The saved Live copy is what the next Draft switch reads. It keeps the
+      // server's shape (`<br>` line breaks, live ids), so store the raw Rule.
+      await patchCachedSource<Rule>(systemId, rule.module_id, 'draft', 'rules', (items) =>
+        items.map((item) => (item.id === raw.id ? raw : item)),
+      )
       return { ok: true, data: stored }
     }
 
@@ -1663,6 +1719,25 @@ export const useContentStore = defineStore('content', () => {
     if (!result.ok) return { ok: false, errors: result.errors }
 
     await fetchManifest(systemId)
+
+    // The amended content belongs to the snapshot the reader can switch to, so
+    // patch the saved Released copy when it was cached from that same version.
+    // A copy from another release is left to the offline sync.
+    await patchCachedSource<Rule>(
+      systemId,
+      moduleId,
+      'release',
+      'rules',
+      (items) => {
+        if (!items.some((item) => item.id === snapshotId)) return items
+        const releasedContent = content.split('\n').join('<br>')
+        return items.map((item) =>
+          item.id === snapshotId ? { ...item, content: releasedContent } : item,
+        )
+      },
+      { expectedVersionId: versionId },
+    )
+
     return { ok: true, data: result.data.data }
   }
 
@@ -1684,10 +1759,14 @@ export const useContentStore = defineStore('content', () => {
     )
 
     if (result.ok) {
+      const raw = markRaw(result.data.data)
       const list = indexEntriesByModule.value[entry.module_id] ?? []
       const idx = list.indexOf(indexEntriesById.value.get(entry.id)!)
-      if (idx !== -1) list[idx] = markRaw(result.data.data)
-      return { ok: true, data: result.data.data }
+      if (idx !== -1) list[idx] = raw
+      await patchCachedSource<IndexEntry>(systemId, entry.module_id, 'draft', 'index', (items) =>
+        items.map((item) => (item.id === raw.id ? raw : item)),
+      )
+      return { ok: true, data: raw }
     }
 
     return result
@@ -1877,6 +1956,12 @@ export const useContentStore = defineStore('content', () => {
       }
 
       rulesByModule.value[rule.module_id] = list.filter((r) => !removedIds.has(r.id))
+
+      // The saved Live copy is what the next Draft switch reads, so mirror the
+      // same removal and re-parenting into it.
+      await patchCachedSource<Rule>(systemId, rule.module_id, 'draft', 'rules', (items) =>
+        removeCachedRules(items, rule, mode),
+      )
     }
 
     return result

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { reactive, ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
-import { closeIdb, idbPut } from '@/lib/idb'
+import { closeIdb, idbGet, idbPut } from '@/lib/idb'
 
 // ─── Mock useApi for all stores that import it ────────────────────────────────
 const mockGet = vi.fn()
@@ -1125,5 +1125,95 @@ describe('useCacheStore — Live content caching', () => {
 
     expect(await store.getCachedSourceContent('sys1', 'mod1', 'draft', 'rules')).toBeUndefined()
     expect(await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules')).toBeUndefined()
+  })
+})
+
+describe('useCacheStore — updateCachedSourceItems', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    mockGet.mockReset()
+    mockRequest.mockReset()
+    mockIdbPutMany.mockReset()
+    mockIdbPutMany.mockImplementation((...args: unknown[]) => idbPutManyHolder.impl!(...args))
+    await resetIndexedDb()
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    await resetIndexedDb()
+  })
+
+  it('leaves an absent record absent', async () => {
+    const store = useCacheStore()
+
+    await store.updateCachedSourceItems<Rule>('sys1', 'mod1', 'draft', 'rules', (items) => [
+      ...items,
+      makeRule('new'),
+    ])
+
+    expect(await idbGet('liveContent', 'sys1:mod1:rules')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'mod1', 'draft', 'rules')).toBeUndefined()
+  })
+
+  it('patches a Live record in place and keeps its cachedAt', async () => {
+    await idbPut('liveContent', 'sys1:mod1:rules', {
+      items: [makeRule('r1'), makeRule('r2')],
+      cachedAt: 1234,
+    })
+    const store = useCacheStore()
+
+    await store.updateCachedSourceItems<Rule>('sys1', 'mod1', 'draft', 'rules', (items) =>
+      items.map((rule) => (rule.id === 'r1' ? { ...rule, title: 'Edited' } : rule)),
+    )
+
+    const record = await idbGet<{ items: Rule[]; cachedAt: number }>(
+      'liveContent',
+      'sys1:mod1:rules',
+    )
+    expect(record?.cachedAt).toBe(1234)
+    expect(record?.items.map((rule) => rule.title)).toEqual(['Edited', 'Rule r2'])
+  })
+
+  it('patches a Released record in place and keeps its version', async () => {
+    await idbPut('content', 'sys1:mod1:rules', {
+      version_id: 'v1',
+      items: [makeRule('snap1')],
+    })
+    const store = useCacheStore()
+
+    await store.updateCachedSourceItems<Rule>(
+      'sys1',
+      'mod1',
+      'release',
+      'rules',
+      (items) => items.map((rule) => ({ ...rule, title: 'Amended' })),
+      { expectedVersionId: 'v1' },
+    )
+
+    const released = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'release', 'rules')
+    expect(released?.versionId).toBe('v1')
+    expect(released?.items.map((rule) => rule.title)).toEqual(['Amended'])
+  })
+
+  it('does not patch a Released record cached from another version', async () => {
+    await idbPut('content', 'sys1:mod1:rules', {
+      version_id: 'v0',
+      items: [makeRule('snap1')],
+    })
+    const store = useCacheStore()
+
+    await store.updateCachedSourceItems<Rule>(
+      'sys1',
+      'mod1',
+      'release',
+      'rules',
+      (items) => items.map((rule) => ({ ...rule, title: 'Amended' })),
+      { expectedVersionId: 'v1' },
+    )
+
+    const released = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'release', 'rules')
+    expect(released?.versionId).toBe('v0')
+    expect(released?.items.map((rule) => rule.title)).toEqual(['Rule snap1'])
   })
 })
