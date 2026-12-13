@@ -6,15 +6,15 @@
 
 **Blocked by:** 03: One source truth; 04: One saved-source read; 05: Authoring capabilities; 06: Rule-link render seam; 07: Rule-link delegation seam; 08: Mutation seam core; 09: Mutation callers; 12: Move the resolver tests home.
 
-**Status:** needs-triage
+**Status:** resolved
 
-- [ ] One fake adapter covers both roles behind the loader: network reads and saved-device reads.
-- [ ] Specs call fetch, switch, compare, or mutate and assert outputs, failures, and source.
-- [ ] No spec writes a content map directly outside the helper.
-- [ ] System, Module, Rule, Index, manifest, membership, request-mock, and route-stub fixtures live in one shared helper.
-- [ ] The cache-first rule is tested once with a parameterised harness.
-- [ ] Production code contains no branch keyed on the presence of a mocked store member.
-- [ ] View specs keep asserting user-visible outcomes and stop being the only home for reader rules.
+- [x] One fake adapter covers both roles behind the loader: network reads and saved-device reads.
+- [x] Specs call fetch, switch, compare, or mutate and assert outputs, failures, and source.
+- [x] No spec writes a content map directly outside the helper.
+- [x] System, Module, Rule, Index, manifest, membership, request-mock, and route-stub fixtures live in one shared helper.
+- [x] The cache-first rule is tested once with a parameterised harness.
+- [x] Production code contains no branch keyed on the presence of a mocked store member.
+- [x] View specs keep asserting user-visible outcomes and stop being the only home for reader rules.
 
 **Note:** This is the largest ticket. At claim time, split adapter-plus-core-specs from the remaining suites if one reviewable commit is not achievable.
 
@@ -29,3 +29,4 @@ This ticket resolves only when every acceptance box below is true across the thr
 
 - 11a and 11b are resolved; 11c (view/component suites) remains.
 
+- Resolved across the three slices: 11a `20212d0` (fake adapter, shared fixtures, cache-first harness), 11b `aa908f7` (remaining content-store suites), 11c (this commit: view/component and dialog suites; duplicate fixture helper deleted). Every acceptance box is true across the three commits; direct content-map writes are gone from all specs.

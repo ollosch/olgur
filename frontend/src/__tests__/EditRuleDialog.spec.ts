@@ -1,27 +1,19 @@
-import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, ref } from 'vue'
+import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
-// ─── Mock the API so the dialog drives the real store and mutation seam ───────
-const mockGet = vi.fn()
-const mockPost = vi.fn()
-const mockPut = vi.fn()
-const mockDel = vi.fn()
-const mockPatch = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: mockPost,
-    put: mockPut,
-    del: mockDel,
-    patch: mockPatch,
-    loading: mockLoading,
-  })),
-}))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import EditRuleDialog from '@/components/systems/EditRuleDialog.vue'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
@@ -31,13 +23,7 @@ import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
 import type { Rule } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
-import {
-  makeRule,
-  resetIndexedDb,
-  seedDraft,
-  seedSystem,
-  selectSource,
-} from './helpers/contentMutationFixtures'
+import { contentSource, makeRule } from './helpers/fakeContentSource'
 
 const RuleSearchInputStub = defineComponent({
   name: 'RuleSearchInput',
@@ -68,31 +54,30 @@ function mountDialog(rule: Rule) {
 }
 
 async function loadDraftRules(rules: Rule[]): Promise<ReturnType<typeof useContentStore>> {
-  seedSystem()
-  await seedDraft({ rules })
-  selectSource('draft')
+  await contentSource.seedSystem({
+    modules: [
+      {
+        id: 'mod1',
+        permissions: { 'content.view_draft': true, 'content.edit': true },
+      },
+    ],
+  })
+  contentSource.seedSavedCopy({ source: 'draft', kind: 'rules', items: rules })
   const store = useContentStore()
   await store.fetchRules('sys1', 'mod1')
   return store
 }
 
 describe('EditRuleDialog', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    mockGet.mockReset()
-    mockPost.mockReset()
-    mockPut.mockReset()
-    mockDel.mockReset()
-    mockPatch.mockReset()
-    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
-    await resetIndexedDb()
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    await resetIndexedDb()
   })
 
   it('drives the mutation seam and keeps the live Rule and the saved copy in step', async () => {
@@ -100,7 +85,7 @@ describe('EditRuleDialog', () => {
       makeRule('r1', { title: 'Old title', content: 'old<br>text' }),
     ])
     const rule = store.rulesById.get('r1')!
-    mockPut.mockResolvedValue({
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
       ok: true,
       data: { data: makeRule('r1', { title: 'New title', content: 'new<br>text' }) },
     })
@@ -111,7 +96,9 @@ describe('EditRuleDialog', () => {
     await wrapper.find('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
 
-    expect(mockPut).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules/r1', {
+    const write = contentSource.writes('put')[0]!
+    expect(write.url).toBe('/systems/sys1/modules/mod1/rules/r1')
+    expect(write.body).toEqual({
       number: '1.r1',
       title: 'New title',
       content: 'new\ntext',
@@ -168,7 +155,10 @@ describe('EditRuleDialog', () => {
 
   it('renders a validation error and stays open when the write is rejected', async () => {
     const store = await loadDraftRules([makeRule('r1')])
-    mockPut.mockResolvedValue({ ok: false, errors: { title: 'Title is required.' } })
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
+      ok: false,
+      errors: { title: 'Title is required.' },
+    })
 
     const wrapper = mountDialog(store.rulesById.get('r1')!)
     await wrapper.find('form').trigger('submit')

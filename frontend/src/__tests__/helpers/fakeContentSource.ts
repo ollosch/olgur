@@ -46,6 +46,7 @@ export interface ApiWriteCall {
   method: Exclude<ApiMethod, 'get'>
   url: string
   body: unknown
+  config?: { signal?: AbortSignal }
 }
 
 export interface RequestCall {
@@ -115,6 +116,7 @@ export interface DraftSyncCall {
 
 export interface SeedModuleOptions {
   id?: string
+  name?: string
   permissions?: Partial<ModulePermissions>
   isCore?: boolean
   sortOrder?: number
@@ -250,6 +252,7 @@ export function makeSystem(id = DEFAULT_SYSTEM_ID): System {
 
 export interface ModuleFixtureOptions {
   id?: string
+  name?: string
   systemId?: string
   isCore?: boolean
   sortOrder?: number
@@ -262,7 +265,7 @@ export function makeModule(options: ModuleFixtureOptions = {}): Module {
     id,
     system_id: options.systemId ?? DEFAULT_SYSTEM_ID,
     slug: id,
-    name: `Module ${id}`,
+    name: options.name ?? `Module ${id}`,
     description: null,
     config: null,
     is_core: options.isCore ?? true,
@@ -425,6 +428,16 @@ export interface FakeContentSource {
     entityId: string,
     patch: Record<string, unknown>,
   ): Promise<void>
+
+  /**
+   * Forget the content maps already loaded into the store so a spec can prove
+   * how a view reloads. This is not a seed: the next read still goes through
+   * the fake server/device boundaries.
+   */
+  clearLoadedContent(): Promise<void>
+
+  /** Forget one loaded kind for a Module, as a next read would replace it. */
+  clearLoadedKind(moduleId: string, kind: ContentKind): Promise<void>
 
   failDraft(moduleId?: string, kind?: ContentKind): void
   failReleased(moduleId?: string, kind?: ContentKind): void
@@ -603,8 +616,9 @@ export function createFakeContentSource(): FakeContentSource {
     method: Exclude<ApiMethod, 'get'>,
     url: string,
     body?: unknown,
+    config?: { signal?: AbortSignal },
   ): Promise<unknown> {
-    calls.apiWrite.push({ method, url, body })
+    calls.apiWrite.push({ method, url, body, config })
     const seeded = responses.get(`${method}:${url}`)
     if (seeded instanceof Error) throw seeded
     return seeded ?? { ok: true, data: { data: {} } }
@@ -725,10 +739,18 @@ export function createFakeContentSource(): FakeContentSource {
 
   const api = {
     get: vi.fn(handleGet),
-    post: vi.fn((url: string, body?: unknown) => handleWrite('post', url, body)),
-    put: vi.fn((url: string, body?: unknown) => handleWrite('put', url, body)),
-    del: vi.fn((url: string, body?: unknown) => handleWrite('del', url, body)),
-    patch: vi.fn((url: string, body?: unknown) => handleWrite('patch', url, body)),
+    post: vi.fn((url: string, body?: unknown, config?: { signal?: AbortSignal }) =>
+      handleWrite('post', url, body, config),
+    ),
+    put: vi.fn((url: string, body?: unknown, config?: { signal?: AbortSignal }) =>
+      handleWrite('put', url, body, config),
+    ),
+    del: vi.fn((url: string, body?: unknown, config?: { signal?: AbortSignal }) =>
+      handleWrite('del', url, body, config),
+    ),
+    patch: vi.fn((url: string, body?: unknown, config?: { signal?: AbortSignal }) =>
+      handleWrite('patch', url, body, config),
+    ),
     loading,
   }
 
@@ -888,6 +910,7 @@ export function createFakeContentSource(): FakeContentSource {
       const modules = moduleSpecs.map((spec) =>
         makeModule({
           id: spec.id ?? DEFAULT_MODULE_ID,
+          name: spec.name,
           systemId,
           isCore: spec.isCore,
           sortOrder: spec.sortOrder,
@@ -923,6 +946,7 @@ export function createFakeContentSource(): FakeContentSource {
       const modules = moduleSpecs.map((spec) =>
         makeModule({
           id: spec.id ?? DEFAULT_MODULE_ID,
+          name: spec.name,
           systemId,
           isCore: spec.isCore,
           sortOrder: spec.sortOrder,
@@ -1049,6 +1073,26 @@ export function createFakeContentSource(): FakeContentSource {
       Object.assign(entity, patch)
     },
 
+    async clearLoadedContent(): Promise<void> {
+      const { useContentStore } = await import('@/stores/content')
+      const store = useContentStore()
+      store.rulesByModule = {}
+      store.indexEntriesByModule = {}
+      store.gameDataByModule = {}
+    },
+
+    async clearLoadedKind(moduleId: string, kind: ContentKind): Promise<void> {
+      const { useContentStore } = await import('@/stores/content')
+      const store = useContentStore()
+      const map =
+        kind === 'rules'
+          ? store.rulesByModule
+          : kind === 'index'
+            ? store.indexEntriesByModule
+            : store.gameDataByModule
+      delete map[moduleId]
+    },
+
     failDraft(moduleId = DEFAULT_MODULE_ID, kind): void {
       setFailure(draftFailures, moduleId, kind)
     },
@@ -1094,19 +1138,22 @@ export function createFakeContentSource(): FakeContentSource {
     },
 
     deferGet(url: string): DeferredGets {
-      const pending: DeferredGet[] = []
+      let holder = deferredGets
+      if (!holder) {
+        const pending: DeferredGet[] = []
+        holder = {
+          pending,
+          resolve(index: number, response?: unknown): void {
+            pending[index]?.resolve(response)
+          },
+        }
+        deferredGets = holder
+      }
       let resolve!: (response?: unknown) => void
       const promise = new Promise<unknown>((done) => {
         resolve = done
       })
-      pending.push({ url, promise, resolve })
-      const holder: DeferredGets = {
-        pending,
-        resolve(index: number, response?: unknown): void {
-          pending[index]?.resolve(response)
-        },
-      }
-      deferredGets = holder
+      holder.pending.push({ url, promise, resolve })
       return holder
     },
 

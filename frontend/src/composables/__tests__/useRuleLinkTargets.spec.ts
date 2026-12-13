@@ -1,102 +1,64 @@
 import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// ─── Mock useApi for all stores that import it ────────────────────────────────
-const mockGet = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: vi.fn(),
-    loading: mockLoading,
-  })),
-}))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('../../__tests__/helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('../../__tests__/helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import { useContentStore } from '@/stores/content'
-import { useSystemStore } from '@/stores/system'
-import type { Module, Rule, System } from '@/types/domain'
+import { contentSource, makeRule } from '../../__tests__/helpers/fakeContentSource'
+import type { ModulePermissions, Rule } from '@/types/domain'
 
-function makeSystem(): System {
-  return {
-    id: 'sys1',
-    slug: 'sys1',
-    name: 'System',
-    description: null,
-    config: {
-      global_rule_numbers: false,
-      sort_rules_by: 'number',
-      toc_depth: 3,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const draftReader: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.view_released': false,
 }
 
-function makeModule(id: string): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeRule(id: string, moduleId: string, number: string, sortOrder: number): Rule {
-  return {
-    id,
+function rule(id: string, moduleId: string, number: string, sortOrder: number): Rule {
+  return makeRule(id, {
     module_id: moduleId,
-    parent_id: null,
     number,
     title: `Rule ${number}`,
-    content: '',
     sort_order: sortOrder,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+    content: '',
+  })
 }
 
-function mountTargets() {
+async function mountTargets() {
   const pinia = createPinia()
   setActivePinia(pinia)
 
-  const systemStore = useSystemStore()
+  await contentSource.seedSystem({
+    config: { global_rule_numbers: false },
+    modules: [
+      { id: 'mod1', permissions: draftReader },
+      { id: 'mod2', permissions: draftReader },
+    ],
+  })
+  contentSource.seedDraftContent({
+    moduleId: 'mod1',
+    rules: [rule('mod1-1', 'mod1', '1.1', 0), rule('mod1-2', 'mod1', '1.2', 1)],
+  })
+  contentSource.seedDraftContent({
+    moduleId: 'mod2',
+    rules: [rule('mod2-1', 'mod2', '1.1', 0)],
+  })
   const contentStore = useContentStore()
-  systemStore.currentSystem = makeSystem()
-  systemStore.modulesBySystem['sys1'] = [makeModule('mod1'), makeModule('mod2')]
-  contentStore.rulesByModule['mod1'] = [
-    makeRule('mod1-1', 'mod1', '1.1', 0),
-    makeRule('mod1-2', 'mod1', '1.2', 1),
-  ]
-  contentStore.rulesByModule['mod2'] = [makeRule('mod2-1', 'mod2', '1.1', 0)]
+  await Promise.all([
+    contentStore.fetchRules('sys1', 'mod1'),
+    contentStore.fetchRules('sys1', 'mod2'),
+  ])
 
   let targets!: ReturnType<typeof useRuleLinkTargets>
   mount(
@@ -123,11 +85,12 @@ function context(moduleId: string, link: HTMLElement): HTMLElement {
 describe('useRuleLinkTargets', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    contentSource.reset()
     document.body.replaceChildren()
   })
 
-  it('reads a single Rule reference with the Module context of its container', () => {
-    const { readTarget, resolveTarget } = mountTargets()
+  it('reads a single Rule reference with the Module context of its container', async () => {
+    const { readTarget, resolveTarget } = await mountTargets()
     const link = document.createElement('a')
     link.dataset['ruleNumber'] = '1.1'
     context('mod1', link)
@@ -143,8 +106,8 @@ describe('useRuleLinkTargets', () => {
     expect(resolution).toEqual({ kind: 'rule', rule: expect.objectContaining({ id: 'mod1-1' }) })
   })
 
-  it('lets an explicit Module qualifier win over the container context', () => {
-    const { readTarget, resolveTarget } = mountTargets()
+  it('lets an explicit Module qualifier win over the container context', async () => {
+    const { readTarget, resolveTarget } = await mountTargets()
     const link = document.createElement('a')
     link.dataset['ruleNumber'] = '1.1'
     link.dataset['ruleModule'] = 'mod2'
@@ -158,8 +121,8 @@ describe('useRuleLinkTargets', () => {
     })
   })
 
-  it('resolves both endpoints of a range through the Rule-reference policy', () => {
-    const { readTarget, resolveTarget } = mountTargets()
+  it('resolves both endpoints of a range through the Rule-reference policy', async () => {
+    const { readTarget, resolveTarget } = await mountTargets()
     const link = document.createElement('a')
     link.dataset['ruleRange'] = '1.1-1.2'
     context('mod1', link)
@@ -174,8 +137,8 @@ describe('useRuleLinkTargets', () => {
     })
   })
 
-  it('reports a link the renderer disabled', () => {
-    const { readTarget } = mountTargets()
+  it('reports a link the renderer disabled', async () => {
+    const { readTarget } = await mountTargets()
     const link = document.createElement('a')
     link.dataset['ruleNumber'] = '9.9'
     link.dataset['ruleDisabled'] = 'true'
@@ -184,8 +147,8 @@ describe('useRuleLinkTargets', () => {
     expect(readTarget(link)?.disabled).toBe(true)
   })
 
-  it('returns no target outside a Rule link and no resolution for a broken one', () => {
-    const { readTarget, resolveTarget } = mountTargets()
+  it('returns no target outside a Rule link and no resolution for a broken one', async () => {
+    const { readTarget, resolveTarget } = await mountTargets()
     const plain = document.createElement('span')
     context('mod1', plain)
     expect(readTarget(plain)).toBeNull()

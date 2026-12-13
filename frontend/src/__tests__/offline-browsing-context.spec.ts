@@ -1,39 +1,26 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import type { Router } from 'vue-router'
 
-const mockGet = vi.fn()
-const mockPost = vi.fn()
-const mockPatch = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: mockPost,
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: mockPatch,
-    loading: mockLoading,
-  })),
-}))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
 
-const cacheMock = vi.hoisted(() => ({
-  getCachedContent: vi.fn(),
-  getCachedDraftContent: vi.fn(),
-  getCachedSourceContent: vi.fn(),
-  getCachedSystem: vi.fn(),
-  getCachedManifest: vi.fn(),
-  isCached: vi.fn(),
-  syncSystem: vi.fn(),
-  syncDraftSystem: vi.fn(),
-}))
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
 
-vi.mock('@/stores/cacheStore', () => ({
-  useCacheStore: vi.fn(() => cacheMock),
-}))
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import SystemView from '@/views/SystemView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
@@ -48,20 +35,27 @@ import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
 import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
+import {
+  contentSource,
+  createTestRouter,
+  makeIndexEntry as sharedIndexEntry,
+  makeMembership as sharedMembership,
+  makeModule as sharedModule,
+  makeRule as sharedRule,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
+import type { SeedModuleOptions } from './helpers/fakeContentSource'
 import type {
   BookmarkEntry,
   ContentMode,
-  GameDatum,
   IndexEntry,
-  ManifestEntry,
   Membership,
   Module,
+  ModulePermissions,
   Rule,
   System,
   User,
 } from '@/types/domain'
-
-const emptyGameData: GameDatum[] = []
 
 // jsdom does not implement element scrolling; the rule view scrolls to the top
 // when the open Rule changes.
@@ -74,103 +68,39 @@ if (!Element.prototype.scrollTo) {
 }
 
 function makeSystem(id: string): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: {
-      global_rule_numbers: false,
-      sort_rules_by: 'number',
-      toc_depth: 0,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  const system = sharedSystem(id)
+  system.config = { ...system.config!, global_rule_numbers: false, toc_depth: 0 }
+  return system
 }
 
-function makeModule(id: string, isCore: boolean, sortOrder: number): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: sortOrder,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': false,
-      'content.view_released': true,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const releasedReader: Partial<ModulePermissions> = {
+  'content.view_draft': false,
+  'content.view_released': true,
 }
+
+const moduleSpecs: SeedModuleOptions[] = [
+  { id: 'core', permissions: releasedReader, isCore: true, sortOrder: 0 },
+  { id: 'exp', permissions: releasedReader, isCore: false, sortOrder: 1 },
+  { id: 'inactive', permissions: releasedReader, isCore: false, sortOrder: 2 },
+]
+
+const modules: Module[] = moduleSpecs.map((spec) =>
+  sharedModule({ ...spec, systemId: 'sys1' }),
+)
 
 function makeRule(id: string, moduleId: string, number: string, title: string, content = ''): Rule {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    number,
-    title,
-    content,
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  return sharedRule(id, { module_id: moduleId, number, title, content })
 }
 
 function makeIndexEntry(id: string, moduleId: string, term: string): IndexEntry {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    term,
-    definition: `${term} definition.`,
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeManifestEntry(moduleId: string): ManifestEntry {
-  return {
-    module_id: moduleId,
-    version_id: `v-${moduleId}`,
-    version_string: '1.0',
-    released_at: '2024-01-01T00:00:00Z',
-    revision: 0,
-    content: {
-      rules: `https://cdn.example.com/${moduleId}/rules.json`,
-      index: `https://cdn.example.com/${moduleId}/index.json`,
-      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
-    },
-  }
+  return sharedIndexEntry(id, { module_id: moduleId, term, definition: `${term} definition.` })
 }
 
 function makeMembership(selectedModuleId: string | null, userId = 'user1'): Membership {
   return {
+    ...sharedMembership('sys1', { selected_module_id: selectedModuleId }),
     id: `mem-${userId}`,
-    system_id: 'sys1',
     user_id: userId,
-    admin: false,
-    config: { selected_module_id: selectedModuleId },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
   }
 }
 
@@ -184,12 +114,6 @@ function makeUser(id = 'user1'): User {
     updated_at: '2024-01-01T00:00:00Z',
   }
 }
-
-const modules = [
-  makeModule('core', true, 0),
-  makeModule('exp', false, 1),
-  makeModule('inactive', false, 2),
-]
 
 const rulesByModule: Record<string, Rule[]> = {
   core: [
@@ -212,93 +136,87 @@ const indexByModule: Record<string, IndexEntry[]> = {
 }
 
 function seedCache(): void {
-  cacheMock.getCachedSystem.mockResolvedValue({
+  contentSource.seedCachedSystem({
     system: makeSystem('sys1'),
-    modules,
+    modules: moduleSpecs,
+    manifest: false,
   })
-  cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
-    Promise.resolve(makeManifestEntry(moduleId)),
+  contentSource.seedCachedManifest(
+    moduleSpecs.map((module) => ({
+      moduleId: module.id!,
+      versionId: `v-${module.id}`,
+    })),
   )
-  cacheMock.getCachedContent.mockImplementation(
-    (_systemId: string, moduleId: string, kind: string) => {
-      if (kind === 'rules') {
-        return Promise.resolve({
-          version_id: `v-${moduleId}`,
-          items: rulesByModule[moduleId] ?? [],
-        })
-      }
-      if (kind === 'index') {
-        return Promise.resolve({
-          version_id: `v-${moduleId}`,
-          items: indexByModule[moduleId] ?? [],
-        })
-      }
-      return Promise.resolve({ version_id: `v-${moduleId}`, items: emptyGameData })
-    },
-  )
+  for (const moduleId of ['core', 'exp', 'inactive']) {
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId,
+      versionId: `v-${moduleId}`,
+      items: rulesByModule[moduleId] ?? [],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'index',
+      moduleId,
+      versionId: `v-${moduleId}`,
+      items: indexByModule[moduleId] ?? [],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'game-data',
+      moduleId,
+      versionId: `v-${moduleId}`,
+      items: [],
+    })
+  }
 }
 
 /** Seed a Draft copy for the given Modules, next to the Released copy. */
 function seedCachedDraft(titles: Record<string, string>): void {
-  cacheMock.getCachedDraftContent.mockImplementation(
-    (_systemId: string, moduleId: string, kind: string) => {
-      const title = titles[moduleId]
-      if (title === undefined) return Promise.resolve(undefined)
-      if (kind === 'rules') {
-        return Promise.resolve({
-          cachedAt: 1,
-          items: [makeRule(`${moduleId}-draft`, moduleId, `L.${moduleId}`, title)],
-        })
-      }
-      if (kind === 'index') {
-        return Promise.resolve({
-          cachedAt: 1,
-          items: [makeIndexEntry(`${moduleId}-draft-index`, moduleId, 'Draft term')],
-        })
-      }
-      return Promise.resolve({ cachedAt: 1, items: emptyGameData })
-    },
-  )
+  for (const [moduleId, title] of Object.entries(titles)) {
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'rules',
+      moduleId,
+      items: [makeRule(`${moduleId}-draft`, moduleId, `L.${moduleId}`, title)],
+    })
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'index',
+      moduleId,
+      items: [makeIndexEntry(`${moduleId}-draft-index`, moduleId, 'Draft term')],
+    })
+    contentSource.seedSavedCopy({ source: 'draft', kind: 'game-data', moduleId, items: [] })
+  }
 }
 
 function mockOnlineSystem(): void {
-  mockGet.mockImplementation((url: string) => {
-    if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-    }
-    if (url === '/systems/sys1/modules') {
-      return Promise.resolve({ ok: true, data: { data: modules } })
-    }
-    if (url === '/systems/sys1/manifest') {
-      return Promise.resolve({
-        ok: true,
-        data: { data: { modules: modules.map((m) => makeManifestEntry(m.id)) } },
-      })
-    }
-    return Promise.resolve({ ok: true, data: { data: [] } })
+  contentSource.seedServerSystem({
+    id: 'sys1',
+    config: { global_rule_numbers: false, toc_depth: 0 },
+    modules: moduleSpecs,
   })
+  contentSource.seedManifest(moduleSpecs.map((module) => ({ moduleId: module.id! })))
 }
 
 function buildRouter(): Router {
-  return createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: '/', name: 'home', component: { template: '<div />' } },
-      {
-        path: '/systems/:systemId',
-        name: 'system',
-        component: SystemView,
-        children: [
-          { path: 'rule/:ruleId', name: 'system-rule', component: RuleDetailView },
-          {
-            path: 'game-data/:gameDatumId',
-            name: 'system-game-datum',
-            component: { template: '<div />' },
-          },
-        ],
-      },
-    ],
-  })
+  return createTestRouter([
+    { path: '/', name: 'home', component: { template: '<div />' } },
+    {
+      path: '/systems/:systemId',
+      name: 'system',
+      component: SystemView,
+      children: [
+        { path: 'rule/:ruleId', name: 'system-rule', component: RuleDetailView },
+        {
+          path: 'game-data/:gameDatumId',
+          name: 'system-game-datum',
+          component: { template: '<div />' },
+        },
+      ],
+    },
+  ])
 }
 
 const SystemHeaderStub = defineComponent({
@@ -382,38 +300,7 @@ const bookmarks: BookmarkEntry[] = [
 beforeEach(() => {
   localStorage.clear()
   setActivePinia(createPinia())
-  mockGet.mockReset()
-  mockPost.mockReset()
-  mockPatch.mockReset()
-  cacheMock.getCachedContent.mockReset()
-  cacheMock.getCachedDraftContent.mockReset()
-  cacheMock.getCachedSourceContent.mockReset()
-  cacheMock.getCachedSourceContent.mockImplementation(
-    (systemId: string, moduleId: string, source: string, kind: string) => {
-      if (source === 'draft') {
-        return Promise.resolve(cacheMock.getCachedDraftContent(systemId, moduleId, kind)).then(
-          (cached: { cachedAt: number; items: unknown[] } | undefined) =>
-            cached
-              ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
-              : undefined,
-        )
-      }
-      return Promise.resolve(cacheMock.getCachedContent(systemId, moduleId, kind)).then(
-        (cached: { version_id: string; items: unknown[] } | undefined) =>
-          cached
-            ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
-            : undefined,
-      )
-    },
-  )
-  cacheMock.getCachedSystem.mockReset()
-  cacheMock.getCachedManifest.mockReset()
-  cacheMock.isCached.mockReset()
-  cacheMock.syncSystem.mockReset()
-  cacheMock.syncDraftSystem.mockReset()
-  cacheMock.isCached.mockReturnValue(true)
-  cacheMock.syncSystem.mockResolvedValue('up-to-date')
-  cacheMock.syncDraftSystem.mockResolvedValue('no-content')
+  contentSource.reset()
   useOnline().online.value = true
   seedCache()
 })
@@ -469,12 +356,10 @@ describe('device reader context', () => {
   })
 
   it('shows device bookmarks read-only and disables unavailable or non-cached sources', async () => {
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
-    systemStore.modulesBySystem['sys1'] = modules
+    await contentSource.seedSystem({ modules: moduleSpecs })
     const contentStore = useContentStore()
     contentStore.setLocalReader(true)
-    contentStore.rulesByModule['exp'] = rulesByModule['exp']!
+    await contentStore.fetchRules('sys1', 'exp')
     useReaderContextStore().remember('sys1', { selectedModuleId: 'exp', bookmarks })
 
     const bookmarkStore = useBookmarkStore()
@@ -490,7 +375,7 @@ describe('device reader context', () => {
     await bookmarkStore.addBookmark('rule', 'exp-1')
     await bookmarkStore.removeBookmark('rule', 'exp-1', 'release')
 
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(contentSource.writes('patch')).toHaveLength(0)
   })
 })
 
@@ -564,9 +449,9 @@ describe('signed-out and offline reader', () => {
       'Draft Expansion Rule',
     ])
     expect(wrapper.text()).toContain('Draft Core Rule')
-    expect(mockGet).not.toHaveBeenCalled()
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
-    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
+    expect(contentSource.syncCalls).toHaveLength(0)
+    expect(contentSource.draftSyncCalls).toHaveLength(0)
 
     await contentStore.switchViewMode('release')
     await flushPromises()
@@ -585,7 +470,7 @@ describe('signed-out and offline reader', () => {
       'Draft Core Rule',
     ])
     expect(useReaderContextStore().sourceMode('sys1')).toBe('draft')
-    expect(mockGet).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
   })
 
   it('reports a missing selected source instead of falling back to the other cached source', async () => {
@@ -602,7 +487,7 @@ describe('signed-out and offline reader', () => {
     expect(contentStore.rulesByModule['core']).toBeUndefined()
     expect(wrapper.find('[data-test="source-missing"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('The selected Draft source is not available')
-    expect(mockGet).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
   })
 
   it('resolves and opens a cross-Module Rule link in a cached inactive Module', async () => {
@@ -679,9 +564,9 @@ describe('signed-out and offline reader', () => {
     expect(wrapper.text()).toContain('Draft is read-only')
 
     // Revoked Draft permission never starts a new Draft download.
-    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
-    const draftRequests = mockGet.mock.calls
-      .map((call) => call[0] as string)
+    expect(contentSource.draftSyncCalls).toHaveLength(0)
+    const draftRequests = contentSource.calls.apiGet
+      .map((call) => call.url)
       .filter((url) => url.endsWith('/rules') || url.endsWith('/index-entries'))
     expect(draftRequests).toEqual([])
   })
@@ -716,8 +601,8 @@ describe('signed-out and offline reader', () => {
     expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
     // Reconnecting only restores connectivity: no version check, refresh, or
     // content request runs against the already-open reader.
-    expect(mockGet).not.toHaveBeenCalled()
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
+    expect(contentSource.syncCalls).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Loading…')
 
     // Server membership state changed while offline. Fetching it must not reset
@@ -729,12 +614,10 @@ describe('signed-out and offline reader', () => {
         bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
       },
     }
-    const systemLoad = mockGet.getMockImplementation()!
-    mockGet.mockImplementation((url: string) =>
-      url === '/me/memberships'
-        ? Promise.resolve({ ok: true, data: { data: [changedMembership] } })
-        : systemLoad(url),
-    )
+    contentSource.respondTo('get', '/me/memberships', {
+      ok: true,
+      data: { data: [changedMembership] },
+    })
     await useMembershipStore().fetchMemberships()
     await flushPromises()
 
@@ -744,7 +627,7 @@ describe('signed-out and offline reader', () => {
     expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
     expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
     expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(contentSource.writes('patch')).toHaveLength(0)
   })
 
   it('keeps the restored context when signing in fetches a different membership', async () => {
@@ -767,7 +650,10 @@ describe('signed-out and offline reader', () => {
         bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
       },
     }
-    mockGet.mockResolvedValue({ ok: true, data: { data: [serverMembership] } })
+    contentSource.respondTo('get', '/me/memberships', {
+      ok: true,
+      data: { data: [serverMembership] },
+    })
 
     useAuthStore().user = makeUser()
     await flushPromises()
@@ -788,7 +674,7 @@ describe('signed-out and offline reader', () => {
     expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
     expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
     expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(contentSource.writes('patch')).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Loading…')
   })
 
@@ -808,26 +694,27 @@ describe('signed-out and offline reader', () => {
         bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
       },
     }
-    mockGet.mockResolvedValue({ ok: true, data: { data: [serverMembership] } })
+    contentSource.respondTo('get', '/me/memberships', {
+      ok: true,
+      data: { data: [serverMembership] },
+    })
 
     useAuthStore().user = makeUser()
     await flushPromises()
     await membershipStore.fetchMemberships()
 
-    mockPatch.mockImplementation((_url: string, body: { config: Membership['config'] }) =>
-      Promise.resolve({
-        ok: true,
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: true,
+      data: {
         data: {
-          data: {
-            ...serverMembership,
-            config: {
-              ...serverMembership.config,
-              ...body.config,
-            },
+          ...serverMembership,
+          config: {
+            selected_module_id: null,
+            bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
           },
         },
-      }),
-    )
+      },
+    })
 
     await membershipStore.selectModule('sys1', 'inactive')
     await flushPromises()
@@ -838,8 +725,8 @@ describe('signed-out and offline reader', () => {
     await useBookmarkStore().addBookmark('rule', 'inactive-1')
     await flushPromises()
 
-    const patchCalls = mockPatch.mock.calls
-    const patchPayload = patchCalls[patchCalls.length - 1]?.[1] as {
+    const patchCalls = contentSource.writes('patch')
+    const patchPayload = patchCalls[patchCalls.length - 1]?.body as {
       config: { bookmarks: BookmarkEntry[] }
     }
     expect(patchPayload.config.bookmarks.map((entry) => entry.id)).toEqual(['core-1', 'inactive-1'])
@@ -853,17 +740,25 @@ describe('signed-out and offline reader', () => {
 })
 
 describe('account transition isolation', () => {
-  function seedBookmarkTarget(): void {
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
-    systemStore.modulesBySystem['sys1'] = modules
-    useContentStore().rulesByModule['core'] = [
-      makeRule('core-2', 'core', '1.2', 'Second Core Rule'),
-    ]
+  async function seedBookmarkTarget(): Promise<void> {
+    await contentSource.seedSystem({ modules: moduleSpecs })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v-core' })
+    await useContentStore().fetchManifest('sys1')
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [
+        makeRule('core-1', 'core', '1.1', 'Shared Core Rule'),
+        makeRule('core-2', 'core', '1.2', 'Second Core Rule'),
+      ],
+    })
+    await useContentStore().fetchRules('sys1', 'core')
   }
 
   it('clears stale account state on logout and patches only the new account membership', async () => {
-    seedBookmarkTarget()
+    await seedBookmarkTarget()
     const authStore = useAuthStore()
     const systemStore = useSystemStore()
     const membershipStore = useMembershipStore()
@@ -881,7 +776,6 @@ describe('account transition isolation', () => {
     membershipStore.subscriptions['mod1'] = { id: 'sub-1', editor: false }
     readerContextStore.remember('sys1', { selectedModuleId: 'exp', bookmarks })
 
-    mockPost.mockResolvedValue({ ok: true, data: undefined })
     await authStore.logout()
 
     expect(authStore.user).toBeNull()
@@ -899,17 +793,14 @@ describe('account transition isolation', () => {
         bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
       },
     }
-    mockPost.mockResolvedValue({ ok: true, data: undefined })
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/me') return Promise.resolve({ ok: true, data: { data: userB } })
-      if (url === '/me/memberships') {
-        return Promise.resolve({ ok: true, data: { data: [membershipB] } })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.respondTo('get', '/me', { ok: true, data: { data: userB } })
+    contentSource.respondTo('get', '/me/memberships', {
+      ok: true,
+      data: { data: [membershipB] },
     })
     await authStore.login({ email: 'user2@example.com', password: 'secret' })
 
-    mockPatch.mockResolvedValue({
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
       ok: true,
       data: {
         data: {
@@ -929,12 +820,10 @@ describe('account transition isolation', () => {
     await flushPromises()
 
     expect(authStore.user?.id).toBe('user2')
-    expect(mockPatch).toHaveBeenCalledTimes(1)
-    const [url, body] = mockPatch.mock.calls[0] as [
-      string,
-      { config: { bookmarks: BookmarkEntry[] } },
-    ]
-    expect(url).toBe('/me/memberships/sys1')
+    expect(contentSource.writes('patch')).toHaveLength(1)
+    const [patch] = contentSource.writes('patch')
+    expect(patch?.url).toBe('/me/memberships/sys1')
+    const body = patch?.body as { config: { bookmarks: BookmarkEntry[] } }
     expect(body.config.bookmarks.map((entry) => entry.id)).toEqual(['core-1', 'core-2'])
     expect(membershipStore.membership?.user_id).toBe('user2')
     expect(readerContextStore.bookmarks('sys1')).toContainEqual(
@@ -943,7 +832,7 @@ describe('account transition isolation', () => {
   })
 
   it('refuses to patch a stale membership owned by another account', async () => {
-    seedBookmarkTarget()
+    await seedBookmarkTarget()
     const authStore = useAuthStore()
     const membershipStore = useMembershipStore()
 
@@ -955,13 +844,13 @@ describe('account transition isolation', () => {
         bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
       },
     })
-    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
+    contentSource.respondTo('get', '/me/memberships', { ok: true, data: { data: [] } })
 
     await useBookmarkStore().addBookmark('rule', 'core-2')
     await flushPromises()
 
-    expect(mockGet).toHaveBeenCalledWith('/me/memberships')
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(contentSource.getReads('/me/memberships')).toBeGreaterThan(0)
+    expect(contentSource.writes('patch')).toHaveLength(0)
     expect(membershipStore.membership).toBeNull()
   })
 })

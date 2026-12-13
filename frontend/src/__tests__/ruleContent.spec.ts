@@ -1,7 +1,26 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
+
+// ─── Install the fake content source at both read boundaries ─────────────────
+
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
+
 import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import RuleContent from '@/components/RuleContent.vue'
 import BookmarksTab from '@/components/systems/BookmarksTab.vue'
@@ -11,110 +30,62 @@ import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
 import { dialogStubs } from './helpers/dialogStubs'
 import { useMembershipStore } from '@/stores/membership'
-import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
-import type { Membership, Module, Rule, System } from '@/types/domain'
+import { contentSource, makeMembership, makeRule } from './helpers/fakeContentSource'
+import type { ModulePermissions, Rule } from '@/types/domain'
 
-function makeSystem(): System {
-  return {
-    id: 'sys1',
-    slug: 'sys1',
-    name: 'System',
-    description: null,
-    config: {
-      global_rule_numbers: false,
-      sort_rules_by: 'number',
-      toc_depth: 3,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const draftReader: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.view_released': false,
 }
 
-function makeModule(id: string, isCore: boolean): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: isCore ? 0 : 1,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeRule(
-  id: string,
-  moduleId: string,
-  number: string,
-  overrides: Partial<Rule> = {},
-): Rule {
-  return {
-    id,
+function rule(id: string, moduleId: string, number: string, overrides: Partial<Rule> = {}): Rule {
+  return makeRule(id, {
     module_id: moduleId,
-    parent_id: null,
     number,
     title: `Rule ${number}`,
     content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
     ...overrides,
-  }
+  })
 }
 
-function makeMembership(): Membership {
-  return {
-    id: 'mem1',
-    system_id: 'sys1',
-    user_id: 'user1',
-    admin: false,
-    config: { selected_module_id: 'core' },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+const modules = [
+  { id: 'core', permissions: draftReader, isCore: true, sortOrder: 0 },
+  { id: 'exp', permissions: draftReader, isCore: false, sortOrder: 1 },
+]
 
-function seed(): void {
-  const systemStore = useSystemStore()
-  const membershipStore = useMembershipStore()
-  const contentStore = useContentStore()
+async function seed(content: { core?: Rule[]; exp?: Rule[] } = {}): Promise<void> {
+  await contentSource.seedSystem({
+    modules,
+    config: { global_rule_numbers: false },
+  })
+  useMembershipStore().setMembership('sys1', makeMembership('sys1', { selected_module_id: 'core' }))
 
-  systemStore.currentSystem = makeSystem()
-  systemStore.modulesBySystem['sys1'] = [makeModule('core', true), makeModule('exp', false)]
-  membershipStore.setMembership('sys1', makeMembership())
-  contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', '1.1')]
-  contentStore.rulesByModule['exp'] = [
-    makeRule('exp-1', 'exp', 'E.1'),
-    makeRule('exp-2', 'exp', 'E.2'),
-  ]
-  contentStore.indexEntriesByModule['core'] = []
-  contentStore.indexEntriesByModule['exp'] = []
+  contentSource.seedDraftContent({
+    moduleId: 'core',
+    rules: content.core ?? [rule('core-1', 'core', '1.1')],
+    index: [],
+  })
+  contentSource.seedDraftContent({
+    moduleId: 'exp',
+    rules: content.exp ?? [rule('exp-1', 'exp', 'E.1'), rule('exp-2', 'exp', 'E.2')],
+    index: [],
+  })
+  const store = useContentStore()
+  await Promise.all([
+    store.fetchRules('sys1', 'core'),
+    store.fetchRules('sys1', 'exp'),
+    store.fetchIndexEntries('sys1', 'core'),
+    store.fetchIndexEntries('sys1', 'exp'),
+  ])
 }
 
 describe('useRuleContentRenderer', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    seed()
+    await seed()
   })
 
   it('returns sanitized HTML together with the owning Module context', () => {
@@ -166,15 +137,16 @@ describe('useRuleContentRenderer', () => {
     expect(rendered.html).toContain('title="Content failed to load."')
   })
 
-  it('disables an ambiguous global reference with a clear title', () => {
-    const systemStore = useSystemStore()
-    const contentStore = useContentStore()
-    systemStore.currentSystem = {
-      ...makeSystem(),
-      config: { ...makeSystem().config!, global_rule_numbers: true },
-    }
-    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', 'A.1')]
-    contentStore.rulesByModule['exp'] = [makeRule('exp-1', 'exp', 'a.1')]
+  it('disables an ambiguous global reference with a clear title', async () => {
+    await seed({
+      core: [rule('core-1', 'core', 'A.1')],
+      exp: [rule('exp-1', 'exp', 'a.1')],
+    })
+    await contentSource.seedSystem({
+      modules,
+      config: { global_rule_numbers: true },
+    })
+    useMembershipStore().setMembership('sys1', makeMembership('sys1', { selected_module_id: 'core' }))
 
     const { render } = useRuleContentRenderer()
 
@@ -217,10 +189,11 @@ describe('useRuleContentRenderer', () => {
 })
 
 describe('RuleContent', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    seed()
+    await seed()
   })
 
   it('binds the resolved Module context on the rendered container', () => {
@@ -252,13 +225,16 @@ describe('RuleContent', () => {
 })
 
 describe('Rule-link surfaces', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    seed()
-    useContentStore().rulesByModule['core'] = [
-      makeRule('core-1', 'core', '1.1', { title: 'See {{L:exp:E.1}}' }),
-    ]
+    await seed()
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [rule('core-1', 'core', '1.1', { title: 'See {{L:exp:E.1}}' })],
+    })
+    await useContentStore().fetchRules('sys1', 'core')
   })
 
   async function makeRouter() {
@@ -305,7 +281,7 @@ describe('Rule-link surfaces', () => {
 
   it('renders a bookmark title in the Module that owns the Rule', async () => {
     useMembershipStore().setMembership('sys1', {
-      ...makeMembership(),
+      ...makeMembership('sys1', { selected_module_id: 'core' }),
       config: {
         selected_module_id: 'core',
         bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],

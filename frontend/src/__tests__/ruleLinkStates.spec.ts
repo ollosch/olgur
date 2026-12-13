@@ -1,19 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: vi.fn(),
-    post: vi.fn(),
-    put: vi.fn(),
-    del: vi.fn(),
-    patch: vi.fn(),
-    loading: ref(false),
-  })),
-}))
+// ─── Install the fake content source at both read boundaries ─────────────────
+
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
@@ -25,101 +31,59 @@ import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
 import { useSystemStore } from '@/stores/system'
-import type { IndexEntry, Membership, Module, Rule, System } from '@/types/domain'
+import {
+  contentSource,
+  makeIndexEntry,
+  makeMembership,
+  makeRule,
+  makeSystem,
+} from './helpers/fakeContentSource'
+import type { IndexEntry, ModulePermissions, Rule } from '@/types/domain'
 
-function makeSystem(): System {
-  return {
-    id: 'sys1',
-    slug: 'sys1',
-    name: 'System',
-    description: null,
-    config: {
-      global_rule_numbers: false,
-      sort_rules_by: 'number',
-      toc_depth: 3,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const draftReader: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.view_released': false,
 }
 
-function makeModule(id: string, isCore: boolean): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: isCore ? 0 : 1,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
+const modules = [
+  { id: 'core', permissions: draftReader, isCore: true, sortOrder: 0 },
+  { id: 'exp', permissions: draftReader, isCore: false, sortOrder: 1 },
+]
 
-function makeRule(
-  id: string,
-  moduleId: string,
-  number: string,
-  overrides: Partial<Rule> = {},
-): Rule {
-  return {
-    id,
+function rule(id: string, moduleId: string, number: string, overrides: Partial<Rule> = {}): Rule {
+  return makeRule(id, {
     module_id: moduleId,
-    parent_id: null,
     number,
     title: `Rule ${number}`,
     content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
     ...overrides,
-  }
+  })
 }
 
-function makeMembership(): Membership {
-  return {
-    id: 'mem1',
-    system_id: 'sys1',
-    user_id: 'user1',
-    admin: false,
-    config: { selected_module_id: 'core' },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+async function loadDraft(
+  moduleId: 'core' | 'exp',
+  rules: Rule[],
+  index: IndexEntry[] = [],
+): Promise<void> {
+  contentSource.seedDraftContent({ moduleId, rules, index })
+  const store = useContentStore()
+  await Promise.all([
+    store.fetchRules('sys1', moduleId),
+    store.fetchIndexEntries('sys1', moduleId),
+  ])
 }
 
-function seed() {
-  const systemStore = useSystemStore()
-  const membershipStore = useMembershipStore()
-  const contentStore = useContentStore()
-
-  systemStore.currentSystem = makeSystem()
-  systemStore.modulesBySystem['sys1'] = [makeModule('core', true), makeModule('exp', false)]
-  membershipStore.setMembership('sys1', makeMembership())
-  contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', '1.1')]
-  contentStore.rulesByModule['exp'] = [
-    makeRule('exp-1', 'exp', 'E.1'),
-    makeRule('exp-2', 'exp', 'E.2'),
-  ]
-  contentStore.indexEntriesByModule['core'] = []
-  contentStore.indexEntriesByModule['exp'] = []
+async function seed(options: { globalRuleNumbers?: boolean; tocDepth?: number } = {}) {
+  await contentSource.seedSystem({
+    modules,
+    config: {
+      global_rule_numbers: options.globalRuleNumbers ?? false,
+      toc_depth: options.tocDepth ?? 3,
+    },
+  })
+  useMembershipStore().setMembership('sys1', makeMembership('sys1', { selected_module_id: 'core' }))
+  await loadDraft('core', [rule('core-1', 'core', '1.1')])
+  await loadDraft('exp', [rule('exp-1', 'exp', 'E.1'), rule('exp-2', 'exp', 'E.2')])
 }
 
 function link(wrapper: ReturnType<typeof mount>, selector: string) {
@@ -127,21 +91,21 @@ function link(wrapper: ReturnType<typeof mount>, selector: string) {
 }
 
 describe('rendered Rule link availability', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    seed()
+    await seed()
   })
 
   it('shows active, inactive and broken inline links differently', () => {
     const contentStore = useContentStore()
-    const rule = makeRule('core-1', 'core', '1.1', {
-      content: '{{L:1.1}} {{L:exp:E.1}} {{L:exp:E.2}} {{L:9.9}}',
-    })
+    const content = '{{L:1.1}} {{L:exp:E.1}} {{L:exp:E.2}} {{L:9.9}}'
+    const displayed = rule('core-1', 'core', '1.1', { content })
 
     const wrapper = mount(RuleDetailChildren, {
       props: {
-        rule,
+        rule: displayed,
         childrenMap: contentStore.childrenMap,
         depth: 0,
       },
@@ -163,17 +127,13 @@ describe('rendered Rule link availability', () => {
     expect(broken.attributes('title')).toBe('Rule not available.')
   })
 
-  it('disables an ambiguous global link from malformed existing content', () => {
+  it('disables an ambiguous global link from malformed existing content', async () => {
+    await seed({ globalRuleNumbers: true })
+    await loadDraft('core', [
+      rule('core-1', 'core', 'A.1', { content: '{{L:A.1}} {{L:a.1}}' }),
+    ])
+    await loadDraft('exp', [rule('exp-1', 'exp', 'a.1')])
     const contentStore = useContentStore()
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = {
-      ...makeSystem(),
-      config: { ...makeSystem().config!, global_rule_numbers: true },
-    }
-    contentStore.rulesByModule['core'] = [
-      makeRule('core-1', 'core', 'A.1', { content: '{{L:A.1}} {{L:a.1}}' }),
-    ]
-    contentStore.rulesByModule['exp'] = [makeRule('exp-1', 'exp', 'a.1')]
 
     const wrapper = mount(RuleDetailChildren, {
       props: {
@@ -193,13 +153,13 @@ describe('rendered Rule link availability', () => {
 
   it('resolves a bare local-number link in the module that owns the content', () => {
     const contentStore = useContentStore()
-    const rule = makeRule('exp-1', 'exp', 'E.1', {
+    const displayed = rule('exp-1', 'exp', 'E.1', {
       content: '{{L:E.2}}',
     })
 
     const wrapper = mount(RuleDetailChildren, {
       props: {
-        rule,
+        rule: displayed,
         childrenMap: contentStore.childrenMap,
         depth: 0,
       },
@@ -209,7 +169,7 @@ describe('rendered Rule link availability', () => {
     expect(sourceModuleLink.attributes('data-rule-module')).toBeUndefined()
     expect(sourceModuleLink.attributes('data-rule-state')).toBe('inactive')
 
-    const coreRule = makeRule('core-1', 'core', '1.1', { content: '{{L:E.2}}' })
+    const coreRule = rule('core-1', 'core', '1.1', { content: '{{L:E.2}}' })
     const coreWrapper = mount(RuleDetailChildren, {
       props: {
         rule: coreRule,
@@ -225,23 +185,22 @@ describe('rendered Rule link availability', () => {
 
   it('opens an inactive rule with its children without changing selection', async () => {
     const contentStore = useContentStore()
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = {
+    useSystemStore().currentSystem = {
       ...makeSystem(),
       config: { ...makeSystem().config!, toc_depth: 0, global_rule_numbers: true },
     }
-    contentStore.rulesByModule['exp'] = [
-      makeRule('exp-parent', 'exp', 'E.1', {
+    await loadDraft('exp', [
+      rule('exp-parent', 'exp', 'E.1', {
         title: 'Parent Rule',
         content: 'Parent content',
         sort_order: 0,
       }),
-      makeRule('exp-child', 'exp', 'E.1.1', {
+      rule('exp-child', 'exp', 'E.1.1', {
         title: 'Child Rule',
         parent_id: 'exp-parent',
         sort_order: 0,
       }),
-    ]
+    ])
 
     const router = createRouter({
       history: createMemoryHistory(),
@@ -274,16 +233,15 @@ describe('rendered Rule link availability', () => {
 
   it('renders a supported range from an inactive module without changing selection', async () => {
     const contentStore = useContentStore()
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = {
+    useSystemStore().currentSystem = {
       ...makeSystem(),
       config: { ...makeSystem().config!, toc_depth: 0, global_rule_numbers: true },
     }
-    contentStore.rulesByModule['exp'] = [
-      makeRule('exp-1', 'exp', 'E.1', { title: 'First Rule', sort_order: 0 }),
-      makeRule('exp-2', 'exp', 'E.2', { title: 'Second Rule', sort_order: 1 }),
-      makeRule('exp-3', 'exp', 'E.3', { title: 'Third Rule', sort_order: 2 }),
-    ]
+    await loadDraft('exp', [
+      rule('exp-1', 'exp', 'E.1', { title: 'First Rule', sort_order: 0 }),
+      rule('exp-2', 'exp', 'E.2', { title: 'Second Rule', sort_order: 1 }),
+      rule('exp-3', 'exp', 'E.3', { title: 'Third Rule', sort_order: 2 }),
+    ])
 
     const router = createRouter({
       history: createMemoryHistory(),
@@ -318,13 +276,13 @@ describe('rendered Rule link availability', () => {
 
   it('shows inactive and disabled links inside a Rule popup', async () => {
     const interactionStore = useInteractionStore()
-    const rule = makeRule('core-1', 'core', '1.1', {
+    const displayed = rule('core-1', 'core', '1.1', {
       title: 'Popup Rule',
       content: '{{L:exp:E.1}} {{L:9.9}}',
     })
     interactionStore.popupState = {
       visible: true,
-      content: { type: 'rule', rule },
+      content: { type: 'rule', rule: displayed },
       x: 0,
       y: 0,
       above: false,
@@ -354,15 +312,14 @@ describe('rendered Rule link availability', () => {
 
   it('navigates a range link inside a Rule popup through both endpoints', async () => {
     const interactionStore = useInteractionStore()
-    const contentStore = useContentStore()
-    const rule = makeRule('core-1', 'core', '1.1', {
+    const displayed = rule('core-1', 'core', '1.1', {
       title: 'Range Rule',
       content: '{{L:1.1-1.2}}',
     })
-    contentStore.rulesByModule['core'] = [rule, makeRule('core-2', 'core', '1.2')]
+    await loadDraft('core', [displayed, rule('core-2', 'core', '1.2')])
     interactionStore.popupState = {
       visible: true,
-      content: { type: 'rule', rule },
+      content: { type: 'rule', rule: displayed },
       x: 0,
       y: 0,
       above: false,
@@ -389,17 +346,12 @@ describe('rendered Rule link availability', () => {
   })
 
   it('renders an Index entry whose only content is a broken reference', () => {
-    const entry: IndexEntry = {
-      id: 'idx-broken',
+    const entry = makeIndexEntry('idx-broken', {
       module_id: 'core',
-      parent_id: null,
       term: 'Damaged',
       definition: '',
-      notes: null,
       relations: { rule_refs: ['9.9'] },
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
+    })
 
     const wrapper = mount(IndexEntryResult, { props: { entry } })
 
@@ -409,17 +361,12 @@ describe('rendered Rule link availability', () => {
   })
 
   it('keeps Index Rule references in their source Module and disables broken ones', () => {
-    const entry: IndexEntry = {
-      id: 'idx-exp',
+    const entry = makeIndexEntry('idx-exp', {
       module_id: 'exp',
-      parent_id: null,
       term: 'Arracourt',
       definition: 'An expansion entry.',
-      notes: null,
       relations: { rule_refs: ['E.1', '9.9'] },
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
+    })
 
     const wrapper = mount(IndexEntryResult, { props: { entry } })
 
@@ -437,43 +384,30 @@ describe('rendered Rule link availability', () => {
   })
 
   it('shows separate Index entries with Module labels when terms match', async () => {
-    const systemStore = useSystemStore()
-    const membershipStore = useMembershipStore()
-    const contentStore = useContentStore()
-    systemStore.modulesBySystem['sys1'] = [
-      { ...makeModule('core', true), name: 'Core Rules' },
-      { ...makeModule('exp', false), name: 'Arracourt' },
-    ]
-    membershipStore.setMembership('sys1', {
-      ...makeMembership(),
-      config: { selected_module_id: 'exp' },
+    await contentSource.seedSystem({
+      modules: [
+        { ...modules[0]!, name: 'Core Rules' },
+        { ...modules[1]!, name: 'Arracourt' },
+      ],
+      config: { global_rule_numbers: false },
     })
-    contentStore.indexEntriesByModule['core'] = [
-      {
-        id: 'idx-core-fire',
-        module_id: 'core',
-        parent_id: null,
-        term: 'Fire',
-        definition: 'Core fire.',
-        notes: null,
-        relations: null,
-        created_at: '2024-01-01T00:00:00Z',
-        updated_at: '2024-01-01T00:00:00Z',
-      },
-    ]
-    contentStore.indexEntriesByModule['exp'] = [
-      {
-        id: 'idx-exp-fire',
-        module_id: 'exp',
-        parent_id: null,
-        term: 'Fire',
-        definition: 'Arracourt fire.',
-        notes: null,
-        relations: null,
-        created_at: '2024-01-01T00:00:00Z',
-        updated_at: '2024-01-01T00:00:00Z',
-      },
-    ]
+    useMembershipStore().setMembership('sys1', makeMembership('sys1', { selected_module_id: 'exp' }))
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      index: [makeIndexEntry('idx-core-fire', { module_id: 'core', term: 'Fire', definition: 'Core fire.' })],
+    })
+    contentSource.seedDraftContent({
+      moduleId: 'exp',
+      index: [
+        makeIndexEntry('idx-exp-fire', {
+          module_id: 'exp',
+          term: 'Fire',
+          definition: 'Arracourt fire.',
+        }),
+      ],
+    })
+    await useContentStore().fetchIndexEntries('sys1', 'core')
+    await useContentStore().fetchIndexEntries('sys1', 'exp')
 
     const wrapper = mount(IndexTab)
     const fireButton = wrapper.findAll('button').find((button) => button.text() === 'F')
@@ -489,48 +423,33 @@ describe('rendered Rule link availability', () => {
   })
 
   it('renders module-labelled acronym definitions with local clickable and disabled links', async () => {
-    const systemStore = useSystemStore()
-    const membershipStore = useMembershipStore()
-    const contentStore = useContentStore()
-    const interactionStore = useInteractionStore()
-    systemStore.modulesBySystem['sys1'] = [
-      { ...makeModule('core', true), name: 'Core Rules' },
-      { ...makeModule('exp', false), name: 'Arracourt' },
-    ]
-    membershipStore.setMembership('sys1', {
-      ...makeMembership(),
-      config: { selected_module_id: 'exp' },
+    await contentSource.seedSystem({
+      modules: [
+        { ...modules[0]!, name: 'Core Rules' },
+        { ...modules[1]!, name: 'Arracourt' },
+      ],
+      config: { global_rule_numbers: false },
     })
-    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core', '1.1')]
-    contentStore.rulesByModule['exp'] = [makeRule('exp-1', 'exp', '1.1')]
+    useMembershipStore().setMembership('sys1', makeMembership('sys1', { selected_module_id: 'exp' }))
+    await loadDraft('core', [rule('core-1', 'core', '1.1')])
+    await loadDraft('exp', [rule('exp-1', 'exp', '1.1')])
 
+    const interactionStore = useInteractionStore()
     interactionStore.popupState = {
       visible: true,
       content: {
         type: 'acronym',
         entries: [
-          {
-            id: 'idx-core-fire',
+          makeIndexEntry('idx-core-fire', {
             module_id: 'core',
-            parent_id: null,
             term: 'Fire',
             definition: 'Core fire. See {{L:1.1}} and {{L:9.9}}.',
-            notes: null,
-            relations: null,
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2024-01-01T00:00:00Z',
-          },
-          {
-            id: 'idx-exp-fire',
+          }),
+          makeIndexEntry('idx-exp-fire', {
             module_id: 'exp',
-            parent_id: null,
             term: 'Fire',
             definition: 'Arracourt fire. See {{L:1.1}} and {{L:9.9}}.',
-            notes: null,
-            relations: null,
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2024-01-01T00:00:00Z',
-          },
+          }),
         ],
       },
       x: 0,
@@ -584,17 +503,12 @@ describe('rendered Rule link availability', () => {
   })
 
   it('keeps an inactive Index rule reference clickable and disables a broken one', () => {
-    const entry: IndexEntry = {
-      id: 'idx1',
+    const entry = makeIndexEntry('idx1', {
       module_id: 'core',
-      parent_id: null,
       term: 'Term',
       definition: 'See {{L:exp:E.1}} and {{L:9.9}}.',
-      notes: null,
       relations: { rule_refs: ['exp:E.1', '9.9'] },
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
+    })
 
     const wrapper = mount(IndexEntryResult, {
       props: { entry },

@@ -1,27 +1,19 @@
-import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, ref } from 'vue'
+import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
-// ─── Mock the API so the dialog drives the real store and mutation seam ───────
-const mockGet = vi.fn()
-const mockPost = vi.fn()
-const mockPut = vi.fn()
-const mockDel = vi.fn()
-const mockPatch = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: mockPost,
-    put: mockPut,
-    del: mockDel,
-    patch: mockPatch,
-    loading: mockLoading,
-  })),
-}))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
@@ -31,14 +23,7 @@ import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
 import type { IndexEntry } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
-import {
-  makeIndexEntry,
-  makeRule,
-  resetIndexedDb,
-  seedDraft,
-  seedSystem,
-  selectSource,
-} from './helpers/contentMutationFixtures'
+import { contentSource, makeIndexEntry, makeRule } from './helpers/fakeContentSource'
 
 const IndexEntrySearchInputStub = defineComponent({
   name: 'IndexEntrySearchInput',
@@ -73,39 +58,46 @@ function mountDialog(entry: IndexEntry) {
 }
 
 async function loadDraftIndex(entries: IndexEntry[]): Promise<ReturnType<typeof useContentStore>> {
-  seedSystem()
-  await seedDraft({ rules: [makeRule('r1')], index: entries })
-  selectSource('draft')
+  await contentSource.seedSystem({
+    modules: [
+      {
+        id: 'mod1',
+        permissions: { 'content.view_draft': true, 'content.edit': true },
+      },
+    ],
+  })
+  contentSource.seedSavedCopy({
+    source: 'draft',
+    kind: 'rules',
+    items: [makeRule('r1')],
+  })
+  contentSource.seedSavedCopy({ source: 'draft', kind: 'index', items: entries })
   const store = useContentStore()
-  await store.fetchIndexEntries('sys1', 'mod1')
+  await Promise.all([
+    store.fetchRules('sys1', 'mod1'),
+    store.fetchIndexEntries('sys1', 'mod1'),
+  ])
   return store
 }
 
 describe('EditIndexEntryDialog', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
+    contentSource.reset()
     useOnline().online.value = true
-    mockGet.mockReset()
-    mockPost.mockReset()
-    mockPut.mockReset()
-    mockDel.mockReset()
-    mockPatch.mockReset()
-    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
-    await resetIndexedDb()
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    await resetIndexedDb()
   })
 
   it('drives the mutation seam and keeps the live entry and the saved copy in step', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', 'Old term')])
+    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Old term' })])
     const entry = store.indexEntriesById.get('e1')!
-    mockPut.mockResolvedValue({
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/index-entries/e1', {
       ok: true,
-      data: { data: makeIndexEntry('e1', 'New term') },
+      data: { data: makeIndexEntry('e1', { term: 'New term' }) },
     })
 
     const wrapper = mountDialog(entry)
@@ -113,7 +105,9 @@ describe('EditIndexEntryDialog', () => {
     await wrapper.find('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
 
-    expect(mockPut).toHaveBeenCalledWith('/systems/sys1/modules/mod1/index-entries/e1', {
+    const write = contentSource.writes('put')[0]!
+    expect(write.url).toBe('/systems/sys1/modules/mod1/index-entries/e1')
+    expect(write.body).toEqual({
       term: 'New term',
       definition: 'A definition.',
       notes: '',
@@ -133,10 +127,10 @@ describe('EditIndexEntryDialog', () => {
 
   it('excludes the edited entry and its descendants from the parent picker', async () => {
     const store = await loadDraftIndex([
-      makeIndexEntry('e1', 'Parent'),
-      makeIndexEntry('e2', 'Child', { parent_id: 'e1' }),
-      makeIndexEntry('e3', 'Grandchild', { parent_id: 'e2' }),
-      makeIndexEntry('e4', 'Sibling'),
+      makeIndexEntry('e1', { term: 'Parent' }),
+      makeIndexEntry('e2', { term: 'Child', parent_id: 'e1' }),
+      makeIndexEntry('e3', { term: 'Grandchild', parent_id: 'e2' }),
+      makeIndexEntry('e4', { term: 'Sibling' }),
     ])
 
     const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
@@ -148,8 +142,11 @@ describe('EditIndexEntryDialog', () => {
   })
 
   it('renders a validation error and stays open when the write is rejected', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', 'Term')])
-    mockPut.mockResolvedValue({ ok: false, errors: { term: 'Term is required.' } })
+    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/index-entries/e1', {
+      ok: false,
+      errors: { term: 'Term is required.' },
+    })
 
     const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
     await wrapper.find('form').trigger('submit')
@@ -158,7 +155,7 @@ describe('EditIndexEntryDialog', () => {
   })
 
   it('blocks global shortcuts while open', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', 'Term')])
+    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
     const shortcutStore = useShortcutStore()
 
     const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
@@ -169,7 +166,7 @@ describe('EditIndexEntryDialog', () => {
   })
 
   it('asks for confirmation before closing a dirty form and closes after discard', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', 'Term')])
+    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
     const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
 
     await wrapper.find('#entry-term').setValue('Changed term')

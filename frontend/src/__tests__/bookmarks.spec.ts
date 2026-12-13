@@ -1,142 +1,96 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
-// ─── Mock useApi for all stores that import it ────────────────────────────────
-const mockGet = vi.fn()
-const mockPost = vi.fn()
-const mockDel = vi.fn()
-const mockPatch = vi.fn()
-const mockPut = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: mockPost,
-    del: mockDel,
-    patch: mockPatch,
-    put: mockPut,
-    loading: mockLoading,
-  })),
-}))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import { useBookmarkStore } from '@/stores/bookmarks'
-import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useContentStore } from '@/stores/content'
-import type { System, Membership, BookmarkEntry, Module, Rule } from '@/types/domain'
+import {
+  contentSource,
+  makeMembership,
+  makeRule,
+} from './helpers/fakeContentSource'
+import type { BookmarkEntry, MembershipConfig, ModulePermissions } from '@/types/domain'
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function makeSystem(id: string): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: {
-      global_rule_numbers: true,
-      sort_rules_by: 'number',
-      toc_depth: 3,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const releasedReader: Partial<ModulePermissions> = {
+  'content.view_draft': false,
+  'content.view_released': true,
 }
 
-function makeMembership(systemId: string): Membership {
-  return {
-    id: 'mem1',
-    system_id: systemId,
-    user_id: 'user1',
-    admin: false,
-    config: { bookmarks: [] },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const draftReader: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.view_released': false,
 }
 
-function makeMembershipWithBookmarks(systemId: string, bookmarks: BookmarkEntry[]): Membership {
-  return { ...makeMembership(systemId), config: { bookmarks } }
+function membershipWithBookmarks(
+  bookmarks: BookmarkEntry[],
+  config: Omit<MembershipConfig, 'bookmarks'> = {},
+): ReturnType<typeof makeMembership> {
+  return makeMembership('sys1', { ...config, bookmarks })
 }
-
-function makeModule(id: string, draft = false): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': draft,
-      'content.view_released': !draft,
-      'content.edit': false,
-      'content.proofread': false,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeRule(id: string, moduleId: string): Rule {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    number: '1.1',
-    title: `Rule ${id}`,
-    content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('useBookmarkStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    mockGet.mockReset()
-    mockPost.mockReset()
-    mockDel.mockReset()
-    mockPatch.mockReset()
-    mockPut.mockReset()
+    contentSource.reset()
   })
 
-  function setup(bookmarks: BookmarkEntry[] = []) {
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
+  async function setup(bookmarks: BookmarkEntry[] = []) {
+    await contentSource.seedSystem({ modules: [{ id: 'mod1', permissions: releasedReader }] })
     const membershipStore = useMembershipStore()
-    membershipStore.setMembership('sys1', makeMembershipWithBookmarks('sys1', bookmarks))
+    membershipStore.setMembership('sys1', membershipWithBookmarks(bookmarks))
     const bookmarkStore = useBookmarkStore()
-    return { systemStore, membershipStore, bookmarkStore }
+    return { membershipStore, bookmarkStore }
   }
 
-  function seedResolvedContent(draft = false): void {
-    const systemStore = useSystemStore()
-    systemStore.modulesBySystem['sys1'] = [makeModule('mod1', draft)]
-    const contentStore = useContentStore()
-    contentStore.rulesByModule['mod1'] = [makeRule('id-1', 'mod1'), makeRule('r1', 'mod1')]
-    contentStore.indexEntriesByModule['mod1'] = []
+  async function seedReleasedCopy(
+    moduleId: string,
+    rules: ReturnType<typeof makeRule>[],
+  ): Promise<void> {
+    contentSource.seedManifest({ moduleId, versionId: 'v1' })
+    await useContentStore().fetchManifest('sys1')
+    contentSource.seedSavedCopy({ source: 'release', kind: 'rules', moduleId, items: rules })
+    contentSource.seedSavedCopy({ source: 'release', kind: 'index', moduleId, items: [] })
+    await useContentStore().fetchRules('sys1', moduleId)
   }
 
+  async function seedResolvedContent(draft = false): Promise<void> {
+    await contentSource.seedSystem({
+      modules: [{ id: 'mod1', permissions: draft ? draftReader : releasedReader }],
+    })
+    if (draft) {
+      contentSource.seedDraftContent({
+        moduleId: 'mod1',
+        rules: [makeRule('id-1', { number: '1.1' }), makeRule('r1', { number: '1.1' })],
+      })
+      await useContentStore().fetchRules('sys1', 'mod1')
+      return
+    }
+    await seedReleasedCopy('mod1', [
+      makeRule('id-1', { number: '1.1' }),
+      makeRule('r1', { number: '1.1' }),
+    ])
+  }
   it('round-trips a rule bookmark through the membership config', async () => {
-    const { membershipStore, bookmarkStore } = setup()
-    seedResolvedContent()
+    const { membershipStore, bookmarkStore } = await setup()
+    await seedResolvedContent()
     const entry: BookmarkEntry = {
       type: 'rule',
       id: 'id-1',
@@ -144,58 +98,70 @@ describe('useBookmarkStore', () => {
       label: '1.1 Rule id-1',
       sublabel: '1.1',
     }
-    const updated = makeMembershipWithBookmarks('sys1', [entry])
-    mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
+    const updated = membershipWithBookmarks([entry])
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: true,
+      data: { data: updated },
+    })
 
     await bookmarkStore.addBookmark('rule', 'id-1')
 
-    expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
-      config: { bookmarks: [entry] },
-    })
+    expect(contentSource.writes('patch')).toContainEqual(
+      expect.objectContaining({
+        method: 'patch',
+        url: '/me/memberships/sys1',
+        body: { config: { bookmarks: [entry] } },
+      }),
+    )
     expect(bookmarkStore.bookmarks).toEqual([entry])
     expect(membershipStore.membership?.config?.bookmarks).toEqual([entry])
   })
 
   it('does not duplicate an existing bookmark of the same type and id', async () => {
-    const { bookmarkStore } = setup([{ type: 'rule', id: 'id-1', mode: 'release' }])
-    seedResolvedContent()
+    const { bookmarkStore } = await setup([{ type: 'rule', id: 'id-1', mode: 'release' }])
+    await seedResolvedContent()
 
     await bookmarkStore.addBookmark('rule', 'id-1')
 
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(contentSource.writes('patch')).toHaveLength(0)
   })
 
   it('removes a bookmark by type, id and mode', async () => {
-    const { bookmarkStore } = setup([
+    const { bookmarkStore } = await setup([
       { type: 'rule', id: 'r1', mode: 'release' },
       { type: 'rule', id: 'id-1', mode: 'release' },
     ])
-    const updated = makeMembershipWithBookmarks('sys1', [
-      { type: 'rule', id: 'r1', mode: 'release' },
-    ])
-    mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
+    const updated = membershipWithBookmarks([{ type: 'rule', id: 'r1', mode: 'release' }])
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: true,
+      data: { data: updated },
+    })
 
     await bookmarkStore.removeBookmark('rule', 'id-1', 'release')
 
-    expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
-      config: { bookmarks: [{ type: 'rule', id: 'r1', mode: 'release' }] },
-    })
+    expect(contentSource.writes('patch')).toContainEqual(
+      expect.objectContaining({
+        method: 'patch',
+        url: '/me/memberships/sys1',
+        body: { config: { bookmarks: [{ type: 'rule', id: 'r1', mode: 'release' }] } },
+      }),
+    )
     expect(bookmarkStore.bookmarks).toEqual([{ type: 'rule', id: 'r1', mode: 'release' }])
   })
 
   it('does not queue or send bookmark changes in a signed-out or offline reader', async () => {
-    const { bookmarkStore } = setup([{ type: 'rule', id: 'r1', mode: 'release' }])
-    seedResolvedContent()
+    const { bookmarkStore } = await setup([{ type: 'rule', id: 'r1', mode: 'release' }])
+    await seedResolvedContent()
     useContentStore().setLocalReader(true)
 
     await bookmarkStore.addBookmark('rule', 'id-1')
     await bookmarkStore.removeBookmark('rule', 'r1', 'release')
 
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(contentSource.writes('patch')).toHaveLength(0)
   })
 
-  it('reports isBookmarked per mode', () => {
-    const { bookmarkStore } = setup([
+  it('reports isBookmarked per mode', async () => {
+    const { bookmarkStore } = await setup([
       { type: 'rule', id: 'r1', mode: 'release' },
       { type: 'rule', id: 'id-1', mode: 'draft' },
     ])
@@ -206,9 +172,9 @@ describe('useBookmarkStore', () => {
     expect(bookmarkStore.isBookmarked('rule', 'r1', 'draft')).toBe(false)
   })
 
-  it('resolves rule bookmarks to their number and title', () => {
-    const { bookmarkStore } = setup([{ type: 'rule', id: 'r1' }])
-    seedResolvedContent()
+  it('resolves rule bookmarks to their number and title', async () => {
+    const { bookmarkStore } = await setup([{ type: 'rule', id: 'r1' }])
+    await seedResolvedContent()
 
     const resolved = bookmarkStore.resolvedBookmarks
     expect(resolved).toHaveLength(1)
@@ -217,12 +183,12 @@ describe('useBookmarkStore', () => {
     expect(resolved[0]?.available).toBe(true)
   })
 
-  it('marks a released target available and a missing target unavailable', () => {
-    const { bookmarkStore } = setup([
+  it('marks a released target available and a missing target unavailable', async () => {
+    const { bookmarkStore } = await setup([
       { type: 'rule', id: 'r1' },
       { type: 'rule', id: 'missing' },
     ])
-    seedResolvedContent()
+    await seedResolvedContent()
 
     const available = bookmarkStore.resolvedBookmarks.find((b) => b.entry.id === 'r1')
     const missing = bookmarkStore.resolvedBookmarks.find((b) => b.entry.id === 'missing')
@@ -234,26 +200,30 @@ describe('useBookmarkStore', () => {
     expect(missing?.label).not.toBe('missing')
   })
 
-  it('keeps a bookmark to a loaded inactive module available', () => {
-    const { bookmarkStore } = setup([{ type: 'rule', id: 'exp-1', mode: 'release' }])
-    const systemStore = useSystemStore()
-    systemStore.modulesBySystem['sys1'] = [
-      makeModule('core'),
-      { ...makeModule('exp'), is_core: false, sort_order: 1 },
-    ]
-    const membershipStore = useMembershipStore()
-    membershipStore.setMembership('sys1', {
-      ...makeMembershipWithBookmarks('sys1', [{ type: 'rule', id: 'exp-1', mode: 'release' }]),
-      config: {
-        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
-        selected_module_id: 'core',
-      },
+  it('keeps a bookmark to a loaded inactive module available', async () => {
+    const { bookmarkStore } = await setup([{ type: 'rule', id: 'exp-1', mode: 'release' }])
+    await contentSource.seedSystem({
+      modules: [
+        { id: 'core', permissions: releasedReader },
+        { id: 'exp', permissions: releasedReader, isCore: false, sortOrder: 1 },
+      ],
     })
+    useMembershipStore().setMembership(
+      'sys1',
+      membershipWithBookmarks([{ type: 'rule', id: 'exp-1', mode: 'release' }], {
+        selected_module_id: 'core',
+      }),
+    )
+    contentSource.seedManifest([
+      { moduleId: 'core', versionId: 'v1' },
+      { moduleId: 'exp', versionId: 'v1' },
+    ])
+    await useContentStore().fetchManifest('sys1')
+    await seedReleasedCopy('core', [makeRule('core-1', { module_id: 'core' })])
+    await seedReleasedCopy('exp', [
+      makeRule('exp-1', { module_id: 'exp', number: 'E.1', title: 'Expansion Rule' }),
+    ])
     const contentStore = useContentStore()
-    contentStore.rulesByModule['core'] = [makeRule('core-1', 'core')]
-    contentStore.rulesByModule['exp'] = [
-      { ...makeRule('exp-1', 'exp'), number: 'E.1', title: 'Expansion Rule' },
-    ]
 
     const resolved = bookmarkStore.resolvedBookmarks[0]
 
@@ -263,20 +233,20 @@ describe('useBookmarkStore', () => {
     expect(contentStore.isRuleAvailable('exp-1')).toBe(true)
   })
 
-  it('treats draft targets present in the draft source as available', () => {
-    const { bookmarkStore } = setup([{ type: 'rule', id: 'r1', mode: 'draft' }])
-    seedResolvedContent(true)
+  it('treats draft targets present in the draft source as available', async () => {
+    const { bookmarkStore } = await setup([{ type: 'rule', id: 'r1', mode: 'draft' }])
+    await seedResolvedContent(true)
 
     expect(bookmarkStore.resolvedBookmarks[0]?.available).toBe(true)
     expect(bookmarkStore.resolvedBookmarks[0]?.mode).toBe('draft')
   })
 
-  it('keeps draft and released entries together in one ordered list', () => {
-    const { bookmarkStore } = setup([
+  it('keeps draft and released entries together in one ordered list', async () => {
+    const { bookmarkStore } = await setup([
       { type: 'rule', id: 'id-1', mode: 'draft' },
       { type: 'rule', id: 'r1', mode: 'release' },
     ])
-    seedResolvedContent(true)
+    await seedResolvedContent(true)
 
     expect(bookmarkStore.resolvedBookmarks.map((b) => [b.entry.id, b.mode])).toEqual([
       ['id-1', 'draft'],
@@ -285,18 +255,18 @@ describe('useBookmarkStore', () => {
   })
 
   it('refuses to add a bookmark whose target is not loaded', async () => {
-    const { bookmarkStore } = setup()
-    seedResolvedContent()
+    const { bookmarkStore } = await setup()
+    await seedResolvedContent()
 
     await bookmarkStore.addBookmark('rule', 'missing')
 
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(contentSource.writes('patch')).toHaveLength(0)
     expect(bookmarkStore.bookmarks).toEqual([])
   })
 
   it('adds a draft bookmark while the module serves draft content', async () => {
-    const { bookmarkStore } = setup()
-    seedResolvedContent(true)
+    const { bookmarkStore } = await setup()
+    await seedResolvedContent(true)
     const entry: BookmarkEntry = {
       type: 'rule',
       id: 'r1',
@@ -304,14 +274,21 @@ describe('useBookmarkStore', () => {
       label: '1.1 Rule r1',
       sublabel: '1.1',
     }
-    const updated = makeMembershipWithBookmarks('sys1', [entry])
-    mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
+    const updated = membershipWithBookmarks([entry])
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: true,
+      data: { data: updated },
+    })
 
     await bookmarkStore.addBookmark('rule', 'r1')
 
-    expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
-      config: { bookmarks: [entry] },
-    })
+    expect(contentSource.writes('patch')).toContainEqual(
+      expect.objectContaining({
+        method: 'patch',
+        url: '/me/memberships/sys1',
+        body: { config: { bookmarks: [entry] } },
+      }),
+    )
     expect(bookmarkStore.bookmarks).toEqual([entry])
   })
 })

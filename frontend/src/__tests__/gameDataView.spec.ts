@@ -3,87 +3,46 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+// ─── Install the fake content source at both read boundaries ─────────────────
+
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
+
 import GameDataView from '@/views/GameDataView.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import { useContentStore } from '@/stores/content'
-import { useSystemStore } from '@/stores/system'
-import type { GameDatum, Module, System } from '@/types/domain'
+import { contentSource, makeGameDatum } from './helpers/fakeContentSource'
+import type { GameDatum, ModulePermissions } from '@/types/domain'
 
-function makeSystem(): System {
-  return {
-    id: 'sys1',
-    slug: 'sys1',
-    name: 'System',
-    description: null,
-    config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeModule(): Module {
-  return {
-    id: 'mod1',
-    system_id: 'sys1',
-    slug: 'mod1',
-    name: 'Module mod1',
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': true,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeDatum(
-  id: string,
-  type: GameDatum['type'],
-  content: Record<string, unknown> = {},
-): GameDatum {
-  return {
-    id,
-    module_id: 'mod1',
-    type,
-    slug: id,
-    name: `${type} ${id}`,
-    content,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const draftReader: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.proofread': true,
 }
 
 async function mountView(
   gameDatumId: string,
   data: GameDatum[],
-  module: Module = makeModule(),
-  canProofread?: boolean,
+  permissions: Partial<ModulePermissions> = draftReader,
 ) {
   const pinia = createPinia()
   setActivePinia(pinia)
 
-  const systemStore = useSystemStore()
-  systemStore.currentSystem = makeSystem()
-  systemStore.modulesBySystem['sys1'] = [module]
-
-  const contentStore = useContentStore()
-  contentStore.gameDataByModule['mod1'] = data
-  if (canProofread !== undefined) {
-    vi.spyOn(contentStore, 'canProofread').mockReturnValue(canProofread)
-  }
+  await contentSource.seedSystem({ modules: [{ id: 'mod1', permissions }] })
+  contentSource.seedDraftContent({ moduleId: 'mod1', gameData: data })
+  await useContentStore().fetchGameData('sys1', 'mod1')
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -111,12 +70,15 @@ async function mountView(
 describe('GameDataView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    contentSource.reset()
   })
 
   it.each(['table', 'vehicle', 'ordnance'] as const)(
     'treats a direct %s link as unavailable',
     async (type) => {
-      const wrapper = await mountView('retired1', [makeDatum('retired1', type)])
+      const wrapper = await mountView('retired1', [
+        makeGameDatum('retired1', { type, name: `${type} retired1` }),
+      ])
 
       expect(wrapper.text()).toContain('Game data not found.')
       expect(wrapper.text()).not.toContain(`${type} retired1`)
@@ -125,7 +87,9 @@ describe('GameDataView', () => {
   )
 
   it('keeps SOP game data available and shows the toggle when the store grants proofreading', async () => {
-    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')], makeModule(), true)
+    const wrapper = await mountView('sop1', [
+      makeGameDatum('sop1', { type: 'sop', name: 'sop sop1' }),
+    ])
 
     expect(wrapper.text()).toContain('sop sop1')
     expect(wrapper.text()).not.toContain('Game data not found.')
@@ -133,7 +97,11 @@ describe('GameDataView', () => {
   })
 
   it('hides the proofread toggle when the store denies proofreading', async () => {
-    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')], makeModule(), false)
+    const wrapper = await mountView(
+      'sop1',
+      [makeGameDatum('sop1', { type: 'sop' })],
+      { 'content.view_draft': true, 'content.proofread': false },
+    )
 
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })

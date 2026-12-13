@@ -1,128 +1,66 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { shallowMount } from '@vue/test-utils'
 
-// ─── Mock useApi for all stores that import it ────────────────────────────────
-const mockGet = vi.fn()
-const mockPost = vi.fn()
-const mockDel = vi.fn()
-const mockLoading = ref(false)
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: mockPost,
-    del: mockDel,
-    put: vi.fn(),
-    patch: vi.fn(),
-    loading: mockLoading,
-  })),
-}))
+// ─── Install the fake content source at both read boundaries ─────────────────
+
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import { useProofreadStore } from '@/stores/proofread'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
-import type { System, Module, Rule, IndexEntry, GameDatum } from '@/types/domain'
+import {
+  contentSource,
+  makeGameDatum,
+  makeIndexEntry,
+  makeRule,
+} from './helpers/fakeContentSource'
+import type { Module, ModulePermissions, Rule } from '@/types/domain'
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function makeSystem(id: string): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: {
-      global_rule_numbers: true,
-      sort_rules_by: 'number',
-      toc_depth: 3,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+const draftProofreader: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.proofread': true,
 }
 
-function makeModule(id: string, proofread: boolean): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions: {
-      'module.update': false,
-      'module.delete': false,
-      'content.view_draft': true,
-      'content.view_released': false,
-      'content.edit': false,
-      'content.proofread': proofread,
-      'version.publish': false,
-      'version.amend_latest': false,
-      'subscription.manage': false,
-    },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+async function seedSystem(proofread = true): Promise<void> {
+  await contentSource.seedSystem({
+    modules: [
+      {
+        id: 'mod1',
+        permissions: { ...draftProofreader, 'content.proofread': proofread },
+      },
+    ],
+  })
 }
 
-function makeRule(id: string): Rule {
-  return {
-    id,
-    module_id: 'mod1',
-    parent_id: null,
-    number: `1.${id}`,
-    title: `Rule ${id}`,
-    content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeIndexEntry(id: string): IndexEntry {
-  return {
-    id,
-    module_id: 'mod1',
-    parent_id: null,
-    term: `Term ${id}`,
-    definition: 'Definition.',
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeGameDatum(
-  id: string,
-  content: Record<string, unknown> = {},
-  type: GameDatum['type'] = 'sop',
-): GameDatum {
-  return {
-    id,
-    module_id: 'mod1',
-    type,
-    slug: id,
-    name: `Game data ${id}`,
-    content,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function seedSystem(proofread = true): void {
-  const systemStore = useSystemStore()
-  systemStore.currentSystem = makeSystem('sys1')
-  systemStore.modulesBySystem['sys1'] = [makeModule('mod1', proofread)]
+async function seedContent(): Promise<void> {
+  contentSource.seedDraftContent({
+    rules: [makeRule('r1'), makeRule('r2')],
+    index: [makeIndexEntry('e1')],
+    gameData: [makeGameDatum('gd1', { type: 'sop', name: 'Game data gd1' })],
+  })
+  const contentStore = useContentStore()
+  await Promise.all([
+    contentStore.fetchRules('sys1', 'mod1'),
+    contentStore.fetchIndexEntries('sys1', 'mod1'),
+    contentStore.fetchGameData('sys1', 'mod1'),
+  ])
 }
 
 // ─── Store tests ──────────────────────────────────────────────────────────────
@@ -130,16 +68,14 @@ function seedSystem(proofread = true): void {
 describe('useProofreadStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    mockGet.mockReset()
-    mockPost.mockReset()
-    mockDel.mockReset()
+    contentSource.reset()
   })
 
   describe('fetchStatus', () => {
     it('parses the threshold and status map from the response', async () => {
-      seedSystem()
+      await seedSystem()
       const proofreadStore = useProofreadStore()
-      mockGet.mockResolvedValue({
+      contentSource.respondTo('get', '/systems/sys1/proofreads', {
         ok: true,
         data: {
           data: {
@@ -151,18 +87,17 @@ describe('useProofreadStore', () => {
 
       await proofreadStore.fetchStatus('sys1')
 
-      expect(mockGet).toHaveBeenCalledWith(
-        '/systems/sys1/proofreads',
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      )
+      const call = contentSource.calls.apiGet[contentSource.calls.apiGet.length - 1]!
+      expect(call.url).toBe('/systems/sys1/proofreads')
+      expect(call.config?.signal).toBeInstanceOf(AbortSignal)
       expect(proofreadStore.threshold).toBe(5)
       expect(proofreadStore.statusMap['r1']).toEqual({ count: 2, me: true })
     })
   })
 
   describe('isDone', () => {
-    it('is true when the count meets the threshold', () => {
-      seedSystem()
+    it('is true when the count meets the threshold', async () => {
+      await seedSystem()
       const proofreadStore = useProofreadStore()
       proofreadStore.threshold = 3
       proofreadStore.statusMap = { r1: { count: 3, me: false } }
@@ -170,8 +105,8 @@ describe('useProofreadStore', () => {
       expect(proofreadStore.isDone('r1')).toBe(true)
     })
 
-    it('is false when the count is below the threshold', () => {
-      seedSystem()
+    it('is false when the count is below the threshold', async () => {
+      await seedSystem()
       const proofreadStore = useProofreadStore()
       proofreadStore.threshold = 3
       proofreadStore.statusMap = { r1: { count: 2, me: false } }
@@ -181,10 +116,10 @@ describe('useProofreadStore', () => {
   })
 
   describe('needsProofreading', () => {
-    it('lists rules, index entries and SOP game data below the threshold', () => {
-      seedSystem()
+    it('lists rules, index entries and SOP game data below the threshold', async () => {
+      await seedSystem()
       const proofreadStore = useProofreadStore()
-      const contentStore = useContentStore()
+      await seedContent()
 
       proofreadStore.threshold = 3
       proofreadStore.statusMap = {
@@ -192,9 +127,6 @@ describe('useProofreadStore', () => {
         r2: { count: 3, me: false },
         gd1: { count: 0, me: false },
       }
-      contentStore.rulesByModule['mod1'] = [makeRule('r1'), makeRule('r2')]
-      contentStore.indexEntriesByModule['mod1'] = [makeIndexEntry('e1')]
-      contentStore.gameDataByModule['mod1'] = [makeGameDatum('gd1', {}, 'sop')]
 
       const entries = proofreadStore.needsProofreading
       expect(entries.map((e) => `${e.type}:${e.id}`)).toEqual([
@@ -204,30 +136,32 @@ describe('useProofreadStore', () => {
       ])
     })
 
-    it('does not expose retired table, vehicle or ordnance game data', () => {
-      seedSystem()
+    it('does not expose retired table, vehicle or ordnance game data', async () => {
+      await seedSystem()
       const proofreadStore = useProofreadStore()
-      const contentStore = useContentStore()
-      contentStore.gameDataByModule['mod1'] = [
-        makeGameDatum('sop1', {}, 'sop'),
-        makeGameDatum('table1', { kind: 'matrix' }, 'table'),
-        makeGameDatum('vehicle1', {}, 'vehicle'),
-        makeGameDatum('ordnance1', {}, 'ordnance'),
-      ]
+      contentSource.seedDraftContent({
+        gameData: [
+          makeGameDatum('sop1', { type: 'sop' }),
+          makeGameDatum('table1', { type: 'table', content: { kind: 'matrix' } }),
+          makeGameDatum('vehicle1', { type: 'vehicle' }),
+          makeGameDatum('ordnance1', { type: 'ordnance' }),
+        ],
+      })
+      await useContentStore().fetchGameData('sys1', 'mod1')
 
       expect(proofreadStore.needsProofreading.map((e) => `${e.type}:${e.id}`)).toEqual([
         'game_datum:sop1',
       ])
     })
 
-    it('returns an empty list when everything is done', () => {
-      seedSystem()
+    it('returns an empty list when everything is done', async () => {
+      await seedSystem()
       const proofreadStore = useProofreadStore()
-      const contentStore = useContentStore()
+      contentSource.seedDraftContent({ rules: [makeRule('r1')] })
+      await useContentStore().fetchRules('sys1', 'mod1')
 
       proofreadStore.threshold = 3
       proofreadStore.statusMap = { r1: { count: 3, me: true } }
-      contentStore.rulesByModule['mod1'] = [makeRule('r1')]
 
       expect(proofreadStore.needsProofreading).toEqual([])
     })
@@ -235,9 +169,9 @@ describe('useProofreadStore', () => {
 
   describe('record', () => {
     it('POSTs the entity and applies the returned status', async () => {
-      seedSystem()
+      await seedSystem()
       const proofreadStore = useProofreadStore()
-      mockPost.mockResolvedValue({
+      contentSource.respondTo('post', '/systems/sys1/proofreads', {
         ok: true,
         data: {
           data: {
@@ -249,22 +183,24 @@ describe('useProofreadStore', () => {
 
       await proofreadStore.record('rule', 'r1')
 
-      expect(mockPost).toHaveBeenCalledWith(
-        '/systems/sys1/proofreads',
-        { entity_type: 'rule', entity_id: 'r1' },
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      )
+      const write = contentSource.writes('post')[0]!
+      expect(write.url).toBe('/systems/sys1/proofreads')
+      expect(write.body).toEqual({ entity_type: 'rule', entity_id: 'r1' })
+      expect(write.config?.signal).toBeInstanceOf(AbortSignal)
       expect(proofreadStore.statusMap['r1']).toEqual({ count: 1, me: true })
     })
   })
 
   describe('remove', () => {
     it('DELETEs the row and re-fetches the authoritative status', async () => {
-      seedSystem()
+      await seedSystem()
       const proofreadStore = useProofreadStore()
       proofreadStore.statusMap = { r1: { count: 2, me: true } }
-      mockDel.mockResolvedValue({ ok: true, data: undefined })
-      mockGet.mockResolvedValue({
+      contentSource.respondTo('del', '/systems/sys1/proofreads/rule/r1', {
+        ok: true,
+        data: undefined,
+      })
+      contentSource.respondTo('get', '/systems/sys1/proofreads', {
         ok: true,
         data: {
           data: {
@@ -276,24 +212,24 @@ describe('useProofreadStore', () => {
 
       await proofreadStore.remove('rule', 'r1')
 
-      expect(mockDel).toHaveBeenCalledWith(
-        '/systems/sys1/proofreads/rule/r1',
-        undefined,
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      )
-      expect(mockGet).toHaveBeenCalledWith(
-        '/systems/sys1/proofreads',
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      )
+      const write = contentSource.writes('del')[0]!
+      expect(write.url).toBe('/systems/sys1/proofreads/rule/r1')
+      expect(write.config?.signal).toBeInstanceOf(AbortSignal)
+      const read = contentSource.calls.apiGet[contentSource.calls.apiGet.length - 1]!
+      expect(read.url).toBe('/systems/sys1/proofreads')
+      expect(read.config?.signal).toBeInstanceOf(AbortSignal)
       expect(proofreadStore.statusMap['r1']).toEqual({ count: 1, me: false })
     })
 
     it('applies the server status that drops the entry once it reaches zero', async () => {
-      seedSystem()
+      await seedSystem()
       const proofreadStore = useProofreadStore()
       proofreadStore.statusMap = { r1: { count: 1, me: true } }
-      mockDel.mockResolvedValue({ ok: true, data: undefined })
-      mockGet.mockResolvedValue({
+      contentSource.respondTo('del', '/systems/sys1/proofreads/rule/r1', {
+        ok: true,
+        data: undefined,
+      })
+      contentSource.respondTo('get', '/systems/sys1/proofreads', {
         ok: true,
         data: {
           data: {
@@ -310,22 +246,20 @@ describe('useProofreadStore', () => {
   })
 
   describe('canProofread', () => {
-    it('is true when any module grants content.proofread', () => {
-      seedSystem(true)
+    it('is true when any module grants content.proofread', async () => {
+      await seedSystem(true)
       expect(useProofreadStore().canProofread).toBe(true)
     })
 
-    it('is false for a plain player', () => {
-      seedSystem(false)
+    it('is false for a plain player', async () => {
+      await seedSystem(false)
       expect(useProofreadStore().canProofread).toBe(false)
     })
 
-    it('is false when a module omits its permissions map', () => {
-      const systemStore = useSystemStore()
-      systemStore.currentSystem = makeSystem('sys1')
-      const module = makeModule('mod1', true)
+    it('is false when a module omits its permissions map', async () => {
+      await seedSystem(true)
+      const module = useSystemStore().modulesBySystem['sys1']![0]!
       module.permissions = undefined as unknown as Module['permissions']
-      systemStore.modulesBySystem['sys1'] = [module]
 
       expect(useProofreadStore().canProofread).toBe(false)
     })
@@ -337,55 +271,56 @@ describe('useProofreadStore', () => {
 describe('RuleDetailChildren proofread gating', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    mockGet.mockReset()
-    mockPost.mockReset()
-    mockDel.mockReset()
+    contentSource.reset()
   })
 
-  function mountChildren(rule: Rule) {
-    const contentStore = useContentStore()
-    contentStore.rulesByModule['mod1'] = [rule]
+  async function mountChildren(rule: Rule, proofread = false) {
+    await seedSystem(proofread)
 
-    const wrapper = shallowMount(RuleDetailChildren, {
+    return shallowMount(RuleDetailChildren, {
       props: {
         rule,
         childrenMap: new Map<string | null, Rule[]>(),
         depth: 0,
       },
     })
-    return wrapper
   }
 
-  it('shows the proofread toggle when the module grants content.proofread', () => {
-    seedSystem(true)
-    const wrapper = mountChildren(makeRule('r1'))
+  it('shows the proofread toggle when the module grants content.proofread', async () => {
+    const wrapper = await mountChildren(makeRule('r1'), true)
 
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(true)
   })
 
-  it('hides the proofread toggle for a plain player', () => {
-    seedSystem(false)
-    const wrapper = mountChildren(makeRule('r1'))
+  it('hides the proofread toggle for a plain player', async () => {
+    const wrapper = await mountChildren(makeRule('r1'), false)
 
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })
 
-  it('shows the bookmark button while the module serves draft content', () => {
-    seedSystem(false)
-    const wrapper = mountChildren(makeRule('r1'))
+  it('shows the bookmark button while the module serves draft content', async () => {
+    const wrapper = await mountChildren(makeRule('r1'), false)
 
     expect(wrapper.find('button[title="Bookmark rule"]').exists()).toBe(true)
   })
 
-  it('shows the bookmark button for released content', () => {
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
-    const module = makeModule('mod1', false)
-    module.permissions['content.view_draft'] = false
-    module.permissions['content.view_released'] = true
-    systemStore.modulesBySystem['sys1'] = [module]
+  it('shows the bookmark button for released content', async () => {
+    await contentSource.seedSystem({
+      modules: [
+        {
+          id: 'mod1',
+          permissions: { 'content.view_draft': false, 'content.view_released': true },
+        },
+      ],
+    })
 
-    const wrapper = mountChildren(makeRule('r1'))
+    const wrapper = shallowMount(RuleDetailChildren, {
+      props: {
+        rule: makeRule('r1'),
+        childrenMap: new Map<string | null, Rule[]>(),
+        depth: 0,
+      },
+    })
 
     expect(wrapper.find('button[title="Bookmark rule"]').exists()).toBe(true)
   })

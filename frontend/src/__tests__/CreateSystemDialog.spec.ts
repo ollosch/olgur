@@ -7,7 +7,7 @@ import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useSystemStore } from '@/stores/system'
 import { useShortcutStore } from '@/stores/shortcut'
 import { dialogStubs } from './helpers/dialogStubs'
-import { makeSystem } from './helpers/contentMutationFixtures'
+import { makeSystem } from './helpers/fakeContentSource'
 
 function mountDialog(open = true) {
   return mount(CreateSystemDialog, {

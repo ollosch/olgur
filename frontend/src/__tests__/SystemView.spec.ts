@@ -1,46 +1,26 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const mockGet = vi.fn()
-const mockPut = vi.fn()
-const mockLoading = ref(false)
+// ─── Install the fake content source at both read boundaries ─────────────────
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: vi.fn(() => ({
-    get: mockGet,
-    post: vi.fn(),
-    put: mockPut,
-    del: vi.fn(),
-    patch: vi.fn(),
-    loading: mockLoading,
-  })),
-}))
-
-const { mockRequest } = vi.hoisted(() => ({ mockRequest: vi.fn() }))
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
 
 vi.mock('@/lib/http', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/http')>()
-  return { ...actual, request: mockRequest }
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
 })
 
-const cacheMock = vi.hoisted(() => ({
-  getCachedContent: vi.fn(),
-  getCachedDraftContent: vi.fn(),
-  getCachedSourceContent: vi.fn(),
-  getCachedSystem: vi.fn(),
-  getCachedManifest: vi.fn(),
-  isCached: vi.fn(),
-  syncSystem: vi.fn(),
-  syncDraftSystem: vi.fn(),
-  recordDraftSystemCopy: vi.fn(),
-}))
-
-vi.mock('@/stores/cacheStore', () => ({
-  useCacheStore: vi.fn(() => cacheMock),
-}))
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
 
 import SystemView from '@/views/SystemView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
@@ -62,85 +42,61 @@ import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
+import {
+  contentSource,
+  makeIndexEntry as sharedIndexEntry,
+  makeMembership as sharedMembership,
+  makeModule as sharedModule,
+  makeRule as sharedRule,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
 import type {
-  GameDatum,
   IndexEntry,
-  ManifestEntry,
   Membership,
   Module,
+  ModulePermissions,
   Rule,
   System,
   User,
 } from '@/types/domain'
 
 function makeSystem(id: string): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: {
-      global_rule_numbers: false,
-      sort_rules_by: 'number',
-      toc_depth: 3,
-      proofread_threshold: 3,
-      cover_image: null,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  const system = sharedSystem(id)
+  system.config = { ...system.config!, global_rule_numbers: false }
+  return system
 }
 
 function makeModule(id: string, isCore: boolean, sortOrder: number, canEdit = false): Module {
-  return {
+  return sharedModule({
     id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: isCore,
-    sort_order: sortOrder,
-    draft_revision: 0,
+    isCore,
+    sortOrder,
     permissions: {
       'module.update': canEdit,
-      'module.delete': false,
       'content.view_draft': true,
       'content.view_released': false,
       'content.edit': canEdit,
       'content.proofread': false,
       'version.publish': canEdit,
       'version.amend_latest': canEdit,
-      'subscription.manage': false,
     },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  })
 }
 
 function makeReleaseModule(id: string, isCore: boolean, sortOrder: number): Module {
-  const module = makeModule(id, isCore, sortOrder)
-  module.permissions = {
-    ...module.permissions,
-    'content.view_draft': false,
-    'content.view_released': true,
-  }
-  return module
+  return sharedModule({
+    id,
+    isCore,
+    sortOrder,
+    permissions: {
+      'content.view_draft': false,
+      'content.view_released': true,
+    },
+  })
 }
 
 function makeRule(id: string, moduleId: string, number: string): Rule {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: null,
-    number,
-    title: `Rule ${number}`,
-    content: '',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  return sharedRule(id, { module_id: moduleId, number, title: `Rule ${number}`, content: '' })
 }
 
 function makeIndexEntry(
@@ -150,49 +106,11 @@ function makeIndexEntry(
   parentId: string | null,
   definition = '',
 ): IndexEntry {
-  return {
-    id,
-    module_id: moduleId,
-    parent_id: parentId,
-    term,
-    definition,
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  return sharedIndexEntry(id, { module_id: moduleId, term, parent_id: parentId, definition })
 }
 
 function makeMembership(): Membership {
-  return {
-    id: 'mem1',
-    system_id: 'sys1',
-    user_id: 'user1',
-    admin: false,
-    config: { selected_module_id: null },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeManifestEntry(
-  moduleId: string,
-  versionString = '1.0',
-  versionId = `v-${moduleId}`,
-  revision = 0,
-): ManifestEntry {
-  return {
-    module_id: moduleId,
-    version_id: versionId,
-    version_string: versionString,
-    released_at: '2024-01-01T00:00:00Z',
-    revision,
-    content: {
-      rules: `https://cdn.example.com/${moduleId}/rules.json`,
-      index: `https://cdn.example.com/${moduleId}/index.json`,
-      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
-    },
-  }
+  return sharedMembership('sys1', { selected_module_id: null })
 }
 
 function makeUser(): User {
@@ -206,7 +124,10 @@ function makeUser(): User {
   }
 }
 
-const emptyGameData: GameDatum[] = []
+const draftPermissions: Partial<ModulePermissions> = {
+  'content.view_draft': true,
+  'content.view_released': false,
+}
 
 const SystemHeaderStub = defineComponent({
   name: 'SystemHeader',
@@ -243,62 +164,92 @@ function buildRouter() {
 function mockSystemLoad(
   options: { failExpansionRules?: boolean; editor?: boolean; tocDepth?: number } = {},
 ) {
-  const core = makeModule('core', true, 0, options.editor === true)
-  const exp = makeModule('exp', false, 1, options.editor === true)
-  const system = makeSystem('sys1')
-  if (options.tocDepth !== undefined) system.config!.toc_depth = options.tocDepth
-
-  mockGet.mockImplementation((url: string) => {
-    if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: system } })
-    }
-    if (url === '/systems/sys1/modules') {
-      return Promise.resolve({ ok: true, data: { data: [core, exp] } })
-    }
-    if (url === '/systems/sys1/manifest') {
-      return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-    }
-    if (url === '/systems/sys1/modules/core/rules') {
-      return Promise.resolve({
-        ok: true,
-        data: { data: [makeRule('core-1', 'core', '1.1')] },
-      })
-    }
-    if (url === '/systems/sys1/modules/exp/rules') {
-      if (options.failExpansionRules) {
-        return Promise.reject({ type: 'network', message: 'Failed' })
-      }
-      return Promise.resolve({
-        ok: true,
-        data: { data: [makeRule('exp-1', 'exp', 'E.1')] },
-      })
-    }
-    if (url.endsWith('/index-entries') || url.endsWith('/game-data')) {
-      return Promise.resolve({
-        ok: true,
-        data: { data: url.endsWith('/game-data') ? emptyGameData : [] },
-      })
-    }
-    return Promise.resolve({ ok: true, data: { data: [] } })
+  const permissions: Partial<ModulePermissions> = {
+    ...draftPermissions,
+    'content.edit': options.editor === true,
+    'version.publish': options.editor === true,
+    'version.amend_latest': options.editor === true,
+    'module.update': options.editor === true,
+  }
+  contentSource.seedServerSystem({
+    id: 'sys1',
+    config: {
+      global_rule_numbers: false,
+      ...(options.tocDepth !== undefined ? { toc_depth: options.tocDepth } : {}),
+    },
+    modules: [
+      { id: 'core', permissions, isCore: true, sortOrder: 0 },
+      { id: 'exp', permissions, isCore: false, sortOrder: 1 },
+    ],
   })
+  contentSource.seedDraftContent({
+    moduleId: 'core',
+    rules: [makeRule('core-1', 'core', '1.1')],
+  })
+  if (options.failExpansionRules) {
+    contentSource.failDraft('exp', 'rules')
+  } else {
+    contentSource.seedDraftContent({
+      moduleId: 'exp',
+      rules: [makeRule('exp-1', 'exp', 'E.1')],
+    })
+  }
 }
 
 function mockNestedIndexScopeSystemLoad(): void {
-  const core = { ...makeModule('core', true, 0), name: 'Core Rules' }
-  const selected = { ...makeModule('sel', false, 1), name: 'Selected Module' }
-  const inactive = { ...makeModule('inactive', false, 2), name: 'Inactive Module' }
-  const system = makeSystem('sys1')
-  system.config!.toc_depth = 0
-  const indexEntries: Record<string, IndexEntry[]> = {
-    core: [
+  contentSource.seedServerSystem({
+    id: 'sys1',
+    config: { global_rule_numbers: false, toc_depth: 0 },
+    modules: [
+      {
+        id: 'core',
+        name: 'Core Rules',
+        permissions: draftPermissions,
+        isCore: true,
+        sortOrder: 0,
+      },
+      {
+        id: 'sel',
+        name: 'Selected Module',
+        permissions: draftPermissions,
+        isCore: false,
+        sortOrder: 1,
+      },
+      {
+        id: 'inactive',
+        name: 'Inactive Module',
+        permissions: draftPermissions,
+        isCore: false,
+        sortOrder: 2,
+      },
+    ],
+  })
+  contentSource.seedDraftContent({
+    moduleId: 'core',
+    rules: [makeRule('core-1', 'core', '1.1')],
+    index: [
       makeIndexEntry('idx-core-combat', 'core', 'Combat', null),
       makeIndexEntry('idx-core-fire', 'core', 'Fire', 'idx-core-combat', 'Core fire definition.'),
     ],
-    sel: [
+  })
+  contentSource.seedDraftContent({
+    moduleId: 'sel',
+    rules: [makeRule('sel-1', 'sel', 'S.1')],
+    index: [
       makeIndexEntry('idx-sel-combat', 'sel', 'Combat', null),
       makeIndexEntry('idx-sel-fire', 'sel', 'Fire', 'idx-sel-combat', 'Selected fire definition.'),
     ],
-    inactive: [
+  })
+  contentSource.seedDraftContent({
+    moduleId: 'inactive',
+    rules: [
+      {
+        ...makeRule('inactive-1', 'inactive', 'X.1'),
+        title: 'Inactive Rule',
+        content: 'Use {{A:Fire}} now.',
+      },
+    ],
+    index: [
       makeIndexEntry('idx-inactive-combat', 'inactive', 'Combat', null),
       makeIndexEntry(
         'idx-inactive-fire',
@@ -308,46 +259,6 @@ function mockNestedIndexScopeSystemLoad(): void {
         'Inactive fire definition.',
       ),
     ],
-  }
-
-  mockGet.mockImplementation((url: string) => {
-    if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: system } })
-    }
-    if (url === '/systems/sys1/modules') {
-      return Promise.resolve({ ok: true, data: { data: [core, selected, inactive] } })
-    }
-    if (url === '/systems/sys1/manifest') {
-      return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-    }
-    if (url === '/systems/sys1/modules/core/rules') {
-      return Promise.resolve({ ok: true, data: { data: [makeRule('core-1', 'core', '1.1')] } })
-    }
-    if (url === '/systems/sys1/modules/sel/rules') {
-      return Promise.resolve({ ok: true, data: { data: [makeRule('sel-1', 'sel', 'S.1')] } })
-    }
-    if (url === '/systems/sys1/modules/inactive/rules') {
-      return Promise.resolve({
-        ok: true,
-        data: {
-          data: [
-            {
-              ...makeRule('inactive-1', 'inactive', 'X.1'),
-              title: 'Inactive Rule',
-              content: 'Use {{A:Fire}} now.',
-            },
-          ],
-        },
-      })
-    }
-    if (url.endsWith('/index-entries')) {
-      const moduleId = url.split('/')[4] ?? ''
-      return Promise.resolve({ ok: true, data: { data: indexEntries[moduleId] ?? [] } })
-    }
-    if (url.endsWith('/game-data')) {
-      return Promise.resolve({ ok: true, data: { data: emptyGameData } })
-    }
-    return Promise.resolve({ ok: true, data: { data: [] } })
   })
 }
 
@@ -360,22 +271,21 @@ function seedCachedDraft(
   titles: Record<string, string>,
   indexEntries: Record<string, IndexEntry[]> = {},
 ): void {
-  cacheMock.getCachedDraftContent.mockImplementation(
-    (_systemId: string, moduleId: string, kind: string) => {
-      const title = titles[moduleId]
-      if (title === undefined) return Promise.resolve(undefined)
-      if (kind === 'rules') {
-        return Promise.resolve({
-          cachedAt: 1,
-          items: [{ ...makeRule(`${moduleId}-draft`, moduleId, 'X.1'), title }],
-        })
-      }
-      if (kind === 'index') {
-        return Promise.resolve({ cachedAt: 1, items: indexEntries[moduleId] ?? [] })
-      }
-      return Promise.resolve({ cachedAt: 1, items: [] })
-    },
-  )
+  for (const [moduleId, title] of Object.entries(titles)) {
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'rules',
+      moduleId,
+      items: [sharedRule(`${moduleId}-draft`, { module_id: moduleId, number: 'X.1', title })],
+    })
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'index',
+      moduleId,
+      items: indexEntries[moduleId] ?? [],
+    })
+    contentSource.seedSavedCopy({ source: 'draft', kind: 'game-data', moduleId, items: [] })
+  }
 }
 
 interface MountedWrapper {
@@ -436,43 +346,7 @@ async function mountSystemView(
 
 function resetSystemMocks(): void {
   localStorage.clear()
-  mockGet.mockReset()
-  mockPut.mockReset()
-  mockRequest.mockReset()
-  cacheMock.getCachedContent.mockReset()
-  cacheMock.getCachedDraftContent.mockReset()
-  cacheMock.getCachedSourceContent.mockReset()
-  cacheMock.getCachedSystem.mockReset()
-  cacheMock.getCachedManifest.mockReset()
-  cacheMock.isCached.mockReset()
-  cacheMock.syncSystem.mockReset()
-  cacheMock.syncDraftSystem.mockReset()
-  cacheMock.recordDraftSystemCopy.mockReset()
-  cacheMock.getCachedContent.mockResolvedValue(undefined)
-  cacheMock.getCachedDraftContent.mockResolvedValue(undefined)
-  cacheMock.getCachedSourceContent.mockImplementation(
-    (systemId: string, moduleId: string, source: string, kind: string) => {
-      if (source === 'draft') {
-        return Promise.resolve(cacheMock.getCachedDraftContent(systemId, moduleId, kind)).then(
-          (cached: { cachedAt: number; items: unknown[] } | undefined) =>
-            cached
-              ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
-              : undefined,
-        )
-      }
-      return Promise.resolve(cacheMock.getCachedContent(systemId, moduleId, kind)).then(
-        (cached: { version_id: string; items: unknown[] } | undefined) =>
-          cached
-            ? { source, items: cached.items, versionId: cached.version_id, cachedAt: null }
-            : undefined,
-      )
-    },
-  )
-  cacheMock.getCachedSystem.mockResolvedValue(null)
-  cacheMock.getCachedManifest.mockResolvedValue(null)
-  cacheMock.isCached.mockReturnValue(false)
-  cacheMock.syncSystem.mockResolvedValue('up-to-date')
-  cacheMock.syncDraftSystem.mockResolvedValue('no-content')
+  contentSource.reset()
   useOnline().online.value = true
 }
 
@@ -609,10 +483,10 @@ describe('SystemView content loading', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mockPut).not.toHaveBeenCalled()
+    expect(contentSource.writes('put')).toHaveLength(0)
     expect(contentValue()).toBe('Unsaved offline edit')
 
-    mockPut.mockResolvedValue({
+    contentSource.respondTo('put', '/systems/sys1/modules/core/rules/core-1', {
       ok: true,
       data: {
         data: {
@@ -634,8 +508,10 @@ describe('SystemView content loading', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mockPut).toHaveBeenCalledTimes(1)
-    expect(mockPut.mock.calls[0]?.[1]).toMatchObject({ content: 'Unsaved offline edit' })
+    expect(contentSource.writes('put')).toHaveLength(1)
+    expect(contentSource.writes('put')[0]?.body).toMatchObject({
+      content: 'Unsaved offline edit',
+    })
     vi.unstubAllGlobals()
   })
 
@@ -647,7 +523,7 @@ describe('SystemView content loading', () => {
 
     await wrapper.find('button[title="Edit rule"]').trigger('click')
     await wrapper.find('#rule-content').setValue('This save must not succeed')
-    mockPut.mockResolvedValue({
+    contentSource.respondTo('put', '/systems/sys1/modules/core/rules/core-1', {
       ok: false,
       errors: { content: ['The server rejected this save.'] },
     })
@@ -655,7 +531,7 @@ describe('SystemView content loading', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mockPut).toHaveBeenCalledTimes(1)
+    expect(contentSource.writes('put')).toHaveLength(1)
     expect(wrapper.find('#rule-content').exists()).toBe(true)
     expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
       'This save must not succeed',
@@ -664,7 +540,7 @@ describe('SystemView content loading', () => {
     expect(contentStore.rulesById.get('core-1')).toBe(ruleBefore)
 
     await flushPromises()
-    expect(mockPut).toHaveBeenCalledTimes(1)
+    expect(contentSource.writes('put')).toHaveLength(1)
   })
 
   it('caches Draft content for every readable Module, including an inactive one', async () => {
@@ -672,27 +548,20 @@ describe('SystemView content loading', () => {
     const wrapper = await mountSystemView()
 
     await vi.waitFor(() => {
-      expect(cacheMock.syncDraftSystem).toHaveBeenCalledWith(
-        'sys1',
-        ['core', 'exp'],
-        expect.any(AbortSignal),
-      )
+      expect(contentSource.draftSyncCalls).toHaveLength(1)
     })
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith('sys1', [], expect.any(AbortSignal))
+    expect(contentSource.draftSyncCalls[0]).toMatchObject({
+      systemId: 'sys1',
+      moduleIds: ['core', 'exp'],
+    })
+    expect(contentSource.draftSyncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
+    expect(contentSource.syncCalls[0]).toMatchObject({ systemId: 'sys1', targets: [] })
     expect(wrapper.text()).toContain('Rule 1.1')
   })
 
   it('opens an inactive Module’s Draft Rule from the cached copy while the network stalls', async () => {
     mockSystemLoad({ editor: true })
     seedCachedDraft({ core: 'Cached Core Draft', exp: 'Cached Inactive Draft' })
-    const base = mockGet.getMockImplementation()
-    expect(base).toBeDefined()
-    mockGet.mockImplementation((url: string) => {
-      if (url.endsWith('/rules') || url.endsWith('/index-entries') || url.endsWith('/game-data')) {
-        return new Promise(() => {})
-      }
-      return base!(url)
-    })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/exp-draft')
     const contentStore = useContentStore()
@@ -701,30 +570,41 @@ describe('SystemView content loading', () => {
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Cached Core Draft')
     expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Cached Inactive Draft')
-    const contentRequests = mockGet.mock.calls
-      .map((call) => call[0] as string)
-      .filter((url) => url.endsWith('/rules') || url.endsWith('/index-entries'))
+    const contentRequests = contentSource.calls.apiGet
+      .map((call) => call.url)
+      .filter((url) => /modules\/[^/]+\/(rules|index-entries)$/.test(url))
     expect(contentRequests).toEqual([])
   })
 
   it('applies a background Draft update in place without switching source', async () => {
     mockSystemLoad({ editor: true })
-    let draftTitle = 'Cached Draft'
-    cacheMock.getCachedDraftContent.mockImplementation(
-      (_systemId: string, moduleId: string, kind: string) => {
-        if (moduleId !== 'core') return Promise.resolve(undefined)
-        if (kind === 'rules') {
-          return Promise.resolve({
-            cachedAt: 1,
-            items: [{ ...makeRule('core-draft', 'core', '1.1'), title: draftTitle }],
-          })
-        }
-        return Promise.resolve({ cachedAt: 1, items: [] })
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'rules',
+      moduleId: 'core',
+      items: [{ ...makeRule('core-draft', 'core', '1.1'), title: 'Cached Draft' }],
+    })
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'index',
+      moduleId: 'core',
+      items: [],
+    })
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'game-data',
+      moduleId: 'core',
+      items: [],
+    })
+    contentSource.seedDraftSyncOutcome('pinned', {
+      onSync: () => {
+        contentSource.seedSavedCopy({
+          source: 'draft',
+          kind: 'rules',
+          moduleId: 'core',
+          items: [{ ...makeRule('core-draft', 'core', '1.1'), title: 'Updated Draft' }],
+        })
       },
-    )
-    cacheMock.syncDraftSystem.mockImplementation(() => {
-      draftTitle = 'Updated Draft'
-      return Promise.resolve('pinned')
     })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-draft')
@@ -741,7 +621,7 @@ describe('SystemView content loading', () => {
   it('keeps the cached Draft copy and reports a failed background Draft refresh', async () => {
     mockSystemLoad({ editor: true })
     seedCachedDraft({ core: 'Saved Draft' })
-    cacheMock.syncDraftSystem.mockResolvedValue('request-failed')
+    contentSource.seedDraftSyncOutcome('request-failed')
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-draft')
     const contentStore = useContentStore()
@@ -765,21 +645,13 @@ describe('SystemView content loading', () => {
     const contentValue = (): string =>
       (wrapper.find('#rule-content').element as HTMLTextAreaElement).value
 
-    contentStore.indexEntriesByModule = {}
-    const original = mockGet.getMockImplementation()
-    expect(original).toBeDefined()
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1/modules/core/index-entries') {
-        return Promise.reject({ type: 'network' })
-      }
-      return original!(url)
-    })
-
+    await contentSource.clearLoadedKind('core', 'index')
+    contentSource.failDraft('core', 'index')
     await contentStore.fetchIndexEntries('sys1', 'core')
     await nextTick()
     expect(contentStore.hasContentLoadFailures).toBe(true)
 
-    mockGet.mockImplementation(original!)
+    contentSource.recoverDraft('core', 'index')
     await wrapper.find('[data-test="content-load-error"] button').trigger('click')
     await flushPromises()
 
@@ -814,30 +686,16 @@ describe('SystemView content loading', () => {
     first.unmount()
 
     const contentStore = useContentStore()
-    contentStore.rulesByModule = {}
-    contentStore.indexEntriesByModule = {}
-    contentStore.gameDataByModule = {}
-
-    const original = mockGet.getMockImplementation()
-    expect(original).toBeDefined()
-    let releaseExpansion: ((value: unknown) => void) | undefined
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1/modules/exp/rules') {
-        return new Promise((resolve) => {
-          releaseExpansion = resolve
-        })
-      }
-
-      return original!(url)
-    })
+    await contentSource.clearLoadedContent()
+    const deferred = contentSource.deferGet('/systems/sys1/modules/exp/rules')
 
     const second = await mountSystemView(pinia)
     await nextTick()
 
     expect(second.text()).toContain('Loading…')
-    expect(releaseExpansion).toBeDefined()
+    expect(deferred.pending).toHaveLength(1)
 
-    releaseExpansion!({
+    deferred.resolve(0, {
       ok: true,
       data: { data: [makeRule('exp-1', 'exp', 'E.1')] },
     })
@@ -860,40 +718,35 @@ describe('SystemView content loading', () => {
   })
 
   it('lets a signed-out guest read a cached system, including an inactive module, without server calls or downloads', async () => {
-    const core = {
-      ...makeModule('core', true, 0),
-      permissions: {
-        ...makeModule('core', true, 0).permissions,
-        'content.view_draft': false,
-        'content.view_released': true,
-      },
-    }
-    const inactive = {
-      ...makeModule('inactive', false, 1),
-      permissions: {
-        ...makeModule('inactive', false, 1).permissions,
-        'content.view_draft': false,
-        'content.view_released': true,
-      },
-    }
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core, inactive],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+        {
+          id: 'inactive',
+          isCore: false,
+          sortOrder: 1,
+          permissions: { 'content.view_released': true },
+        },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
-      Promise.resolve(makeManifestEntry(moduleId)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, moduleId: string, kind: string) => {
-        if (kind === 'rules') {
-          return Promise.resolve({
-            version_id: `v-${moduleId}`,
-            items: [makeRule(`${moduleId}-1`, moduleId, moduleId === 'core' ? '1.1' : 'X.1')],
-          })
-        }
-        return Promise.resolve({ version_id: `v-${moduleId}`, items: [] })
-      },
-    )
+    contentSource.seedCachedManifest([
+      { moduleId: 'core', versionId: 'v-core' },
+      { moduleId: 'inactive', versionId: 'v-inactive' },
+    ])
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [makeRule('core-1', 'core', '1.1')],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'inactive',
+      versionId: 'v-inactive',
+      items: [makeRule('inactive-1', 'inactive', 'X.1')],
+    })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
       signedIn: false,
@@ -903,9 +756,9 @@ describe('SystemView content loading', () => {
     expect(useAuthStore().user).toBeNull()
     expect(contentStore.localReader).toBe(true)
     expect(contentStore.readOnly).toBe(true)
-    expect(mockGet).not.toHaveBeenCalled()
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
-    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
+    expect(contentSource.calls.apiGet).toHaveLength(0)
+    expect(contentSource.syncCalls).toHaveLength(0)
+    expect(contentSource.draftSyncCalls).toHaveLength(0)
     expect(contentStore.rulesByModule['core']?.[0]?.id).toBe('core-1')
     expect(contentStore.rulesByModule['inactive']?.[0]?.id).toBe('inactive-1')
     expect(contentStore.ruleReferenceState('X.1', { moduleSlug: 'inactive' })).toBe('inactive')
@@ -914,7 +767,7 @@ describe('SystemView content loading', () => {
 
   it('surfaces a failed automatic cache update without hiding readable content', async () => {
     mockSystemLoad()
-    cacheMock.syncSystem.mockRejectedValue(
+    contentSource.seedSyncOutcome(
       new Error('Not enough storage space to cache this system offline.'),
     )
 
@@ -928,39 +781,67 @@ describe('SystemView content loading', () => {
   })
 
   it('reports a failed first online visit without leaving the reader loading', async () => {
-    mockGet.mockResolvedValue({ ok: false, errors: { system: ['Unavailable'] } })
+    contentSource.respondTo('get', '/systems/sys1/manifest', { ok: false, errors: {} })
 
     const wrapper = await mountSystemView()
 
     expect(wrapper.text()).not.toContain('Loading…')
     expect(wrapper.find('[data-test="content-load-error"]').exists()).toBe(true)
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(contentSource.syncCalls).toHaveLength(0)
   })
 
   it('opens a complete device copy immediately while the server check is stalled', async () => {
-    const core = makeReleaseModule('core', true, 0)
-    const inactive = makeReleaseModule('inactive', false, 1)
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core, inactive],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+        {
+          id: 'inactive',
+          isCore: false,
+          sortOrder: 1,
+          permissions: { 'content.view_released': true },
+        },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
-      Promise.resolve(makeManifestEntry(moduleId)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, moduleId: string, kind: string) => {
-        if (kind === 'rules') {
-          return Promise.resolve({
-            version_id: `v-${moduleId}`,
-            items: [makeRule(`${moduleId}-1`, moduleId, moduleId === 'core' ? '1.1' : 'X.1')],
-          })
-        }
-        return Promise.resolve({ version_id: `v-${moduleId}`, items: [] })
-      },
-    )
-    mockGet.mockImplementation(
-      () => new Promise(() => {}) as Promise<{ ok: boolean; data: { data: unknown } }>,
-    )
+    contentSource.seedCachedManifest([
+      { moduleId: 'core', versionId: 'v-core' },
+      { moduleId: 'inactive', versionId: 'v-inactive' },
+    ])
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [makeRule('core-1', 'core', '1.1')],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'inactive',
+      versionId: 'v-inactive',
+      items: [makeRule('inactive-1', 'inactive', 'X.1')],
+    })
+    for (const [moduleId, versionId] of [
+      ['core', 'v-core'],
+      ['inactive', 'v-inactive'],
+    ] as const) {
+      contentSource.seedSavedCopy({
+        source: 'release',
+        kind: 'index',
+        moduleId,
+        versionId,
+        items: [],
+      })
+      contentSource.seedSavedCopy({
+        source: 'release',
+        kind: 'game-data',
+        moduleId,
+        versionId,
+        items: [],
+      })
+    }
+    contentSource.deferGet('/systems/sys1')
+    contentSource.deferGet('/systems/sys1/modules')
+    contentSource.deferGet('/systems/sys1/manifest')
 
     const wrapper = await mountSystemView()
     const contentStore = useContentStore()
@@ -971,58 +852,43 @@ describe('SystemView content loading', () => {
     expect(contentStore.rulesByModule['inactive']?.map((rule) => rule.id)).toEqual(['inactive-1'])
     expect(contentStore.ruleReferenceState('X.1', { moduleSlug: 'inactive' })).toBe('inactive')
     expect(wrapper.find('[data-test="device-copy-stale"]').text()).toContain('saved on this device')
-    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(contentSource.syncCalls).toHaveLength(0)
     expect(wrapper.find('[data-test="content-load-error"]').exists()).toBe(false)
   })
 
   it('keeps a locally opened Released Rule in Release when delayed server permissions grant Draft', async () => {
-    const cachedCore = makeReleaseModule('core', true, 0)
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [cachedCore],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation(() =>
-      Promise.resolve(makeManifestEntry('core', '1.0', 'v-core')),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: 'v-core',
-              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Released Rule' }],
-            })
-          : Promise.resolve({ version_id: 'v-core', items: [] }),
-    )
+    contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v-core' })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Released Rule' }],
+    })
 
     const editorCore = makeModule('core', true, 0, true)
     editorCore.permissions = {
       ...editorCore.permissions,
       'content.view_released': true,
     }
-    let resolveModules: ((value: unknown) => void) | undefined
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return new Promise((resolve) => {
-          resolveModules = resolve
-        })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core', '1.0', 'v-core')] } },
-        })
-      }
-      if (url === '/systems/sys1/modules/core/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }] },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        { id: 'core', permissions: editorCore.permissions, isCore: true, sortOrder: 0 },
+      ],
     })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v-core' })
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }],
+    })
+    const deferred = contentSource.deferGet('/systems/sys1/modules')
 
     await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
     const contentStore = useContentStore()
@@ -1031,7 +897,7 @@ describe('SystemView content loading', () => {
     expect(contentStore.effectiveViewMode).toBe('release')
     expect(contentStore.contentModeFor('core')).toBe('release')
 
-    resolveModules?.({ ok: true, data: { data: [editorCore] } })
+    deferred.resolve(0, { ok: true, data: { data: [editorCore] } })
     await flushPromises()
 
     expect(contentStore.permissionsFor('core')?.['content.edit']).toBe(true)
@@ -1048,57 +914,59 @@ describe('SystemView content loading', () => {
   })
 
   it('keeps an open Draft editor input through a Draft/Release source switch', async () => {
+    contentSource.seedCachedSystem({
+      modules: [
+        {
+          id: 'core',
+          isCore: true,
+          sortOrder: 0,
+          permissions: { 'content.view_draft': true, 'content.view_released': true },
+        },
+      ],
+    })
+    contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v-core' })
+    for (const kind of ['rules', 'index', 'game-data'] as const) {
+      contentSource.seedSavedCopy({
+        source: 'release',
+        kind,
+        moduleId: 'core',
+        versionId: 'v-core',
+        items:
+          kind === 'rules'
+            ? [{ ...makeRule('core-1', 'core', '1.1'), title: 'Released Rule' }]
+            : [],
+      })
+    }
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'rules',
+      moduleId: 'core',
+      items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }],
+    })
+    contentSource.seedSavedCopy({ source: 'draft', kind: 'index', moduleId: 'core', items: [] })
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'game-data',
+      moduleId: 'core',
+      items: [],
+    })
     const core = makeModule('core', true, 0, true)
     core.permissions = {
       ...core.permissions,
       'content.view_draft': true,
       'content.view_released': true,
     }
-    const system = makeSystem('sys1')
-    system.config!.toc_depth = 0
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system,
-      modules: [core],
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false, toc_depth: 0 },
+      modules: [
+        { id: 'core', permissions: core.permissions, isCore: true, sortOrder: 0 },
+      ],
     })
-    cacheMock.getCachedManifest.mockResolvedValue(makeManifestEntry('core'))
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: 'v-core',
-              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Released Rule' }],
-            })
-          : Promise.resolve({ version_id: 'v-core', items: [] }),
-    )
-    cacheMock.getCachedDraftContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              cachedAt: 1,
-              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }],
-            })
-          : Promise.resolve({ cachedAt: 1, items: [] }),
-    )
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: system } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core')] } },
-        })
-      }
-      if (url === '/systems/sys1/modules/core/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }] },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v-core' })
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }],
     })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
@@ -1136,49 +1004,31 @@ describe('SystemView content loading', () => {
   })
 
   it('renders the device copy immediately and treats an absent device-only kind as a load failure', async () => {
-    const core = makeReleaseModule('core', true, 0)
-    const exp = makeReleaseModule('exp', false, 1)
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core, exp],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+        { id: 'exp', isCore: false, sortOrder: 1, permissions: { 'content.view_released': true } },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
-      Promise.resolve(makeManifestEntry(moduleId)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, moduleId: string, kind: string) => {
-        if (moduleId === 'core' && kind === 'rules') {
-          return Promise.resolve({
-            version_id: 'v-core',
-            items: [
-              {
-                ...makeRule('core-1', 'core', '1.1'),
-                content: 'See {{L:exp:E.1}}.',
-              },
-            ],
-          })
-        }
-        if (moduleId === 'core') return Promise.resolve({ version_id: 'v-core', items: [] })
-        // The device-only Module's Rules copy is absent from this device.
-        return Promise.resolve(undefined)
-      },
-    )
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core')] } },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedCachedManifest([
+      { moduleId: 'core', versionId: 'v-core' },
+      { moduleId: 'exp', versionId: 'v-exp' },
+    ])
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [{ ...makeRule('core-1', 'core', '1.1'), content: 'See {{L:exp:E.1}}.' }],
     })
-    mockRequest.mockImplementation(() => new Promise(() => {}))
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        { id: 'core', permissions: { 'content.view_released': true }, isCore: true, sortOrder: 0 },
+      ],
+    })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v-core' })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
     const contentStore = useContentStore()
@@ -1187,57 +1037,44 @@ describe('SystemView content loading', () => {
     expect(contentStore.rulesByModule['core']?.map((rule) => rule.id)).toEqual(['core-1'])
     expect(contentStore.hasContentLoadFailures).toBe(true)
     expect(contentStore.ruleReferenceState('E.1', { moduleSlug: 'exp' })).toBe('error')
-    expect(mockRequest).not.toHaveBeenCalled()
+    expect(contentSource.releasedReads()).toBe(0)
     expect(useSystemStore().isDeviceOnlyModule('exp')).toBe(true)
   })
 
   it('keeps System B and its Rule when a delayed System A response resolves', async () => {
-    const aCore = makeReleaseModule('a-core', true, 0)
-    cacheMock.getCachedSystem.mockImplementation((systemId: string) =>
-      systemId === 'sys1'
-        ? Promise.resolve({ system: makeSystem('sys1'), modules: [aCore] })
-        : Promise.resolve(null),
-    )
-    cacheMock.getCachedManifest.mockImplementation(() =>
-      Promise.resolve(makeManifestEntry('a-core')),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: 'v-a-core',
-              items: [makeRule('a-1', 'a-core', 'A.1')],
-            })
-          : Promise.resolve({ version_id: 'v-a-core', items: [] }),
-    )
-
-    const bCore = makeModule('b-core', true, 0)
-    let resolveAModules: ((value: unknown) => void) | undefined
-    let aModulesSignal: AbortSignal | undefined
-    mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        aModulesSignal = config?.signal
-        return new Promise((resolve) => {
-          resolveAModules = resolve
-        })
-      }
-      if (url === '/systems/sys2') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys2') } })
-      }
-      if (url === '/systems/sys2/modules') {
-        return Promise.resolve({ ok: true, data: { data: [bCore] } })
-      }
-      if (url === '/systems/sys2/modules/b-core/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [makeRule('b-1', 'b-core', 'B.1')] },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'a-core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+      ],
     })
+    contentSource.seedCachedManifest({ moduleId: 'a-core', versionId: 'v-a-core' })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'a-core',
+      versionId: 'v-a-core',
+      items: [makeRule('a-1', 'a-core', 'A.1')],
+    })
+
+    const aCore = makeReleaseModule('a-core', true, 0)
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        { id: 'a-core', permissions: { 'content.view_released': true }, isCore: true, sortOrder: 0 },
+      ],
+    })
+    contentSource.seedServerSystem({
+      id: 'sys2',
+      config: { global_rule_numbers: false },
+      modules: [{ id: 'b-core', permissions: draftPermissions, isCore: true, sortOrder: 0 }],
+    })
+    contentSource.seedDraftContent({
+      systemId: 'sys2',
+      moduleId: 'b-core',
+      rules: [makeRule('b-1', 'b-core', 'B.1')],
+    })
+    const deferred = contentSource.deferGet('/systems/sys1/modules')
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/a-1')
     const contentStore = useContentStore()
@@ -1249,13 +1086,16 @@ describe('SystemView content loading', () => {
     await router.push('/systems/sys2/rule/b-1')
     await flushPromises()
 
-    expect(aModulesSignal?.aborted).toBe(true)
+    const pendingCall = contentSource.calls.apiGet.find(
+      (call) => call.url === '/systems/sys1/modules',
+    )
+    expect(pendingCall?.config?.signal?.aborted).toBe(true)
     expect(useReaderSessionStore().loading).toBe(false)
     expect(systemStore.currentSystem?.id).toBe('sys2')
     expect(contentStore.rulesById.get('b-1')?.title).toBe('Rule B.1')
     expect(contentStore.rulesById.has('a-1')).toBe(false)
 
-    resolveAModules?.({ ok: true, data: { data: [aCore] } })
+    deferred.resolve(0, { ok: true, data: { data: [aCore] } })
     await flushPromises()
     await nextTick()
 
@@ -1268,21 +1108,8 @@ describe('SystemView content loading', () => {
   })
 
   it('discards a delayed System entry after the reader unmounts', async () => {
-    let resolveSystem: ((value: unknown) => void) | undefined
-    let resolveModules: ((value: unknown) => void) | undefined
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return new Promise((resolve) => {
-          resolveSystem = resolve
-        })
-      }
-      if (url === '/systems/sys1/modules') {
-        return new Promise((resolve) => {
-          resolveModules = resolve
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
+    const deferredSystem = contentSource.deferGet('/systems/sys1')
+    const deferredModules = contentSource.deferGet('/systems/sys1/modules')
 
     const wrapper = await mountSystemView(createPinia())
     const systemStore = useSystemStore()
@@ -1291,8 +1118,8 @@ describe('SystemView content loading', () => {
     expect(systemStore.currentSystem).toBeNull()
 
     wrapper.unmount()
-    resolveSystem?.({ ok: true, data: { data: makeSystem('sys1') } })
-    resolveModules?.({ ok: true, data: { data: [makeModule('core', true, 0)] } })
+    deferredSystem.resolve(0, { ok: true, data: { data: makeSystem('sys1') } })
+    deferredModules.resolve(0, { ok: true, data: { data: [makeModule('core', true, 0)] } })
     await flushPromises()
 
     expect(systemStore.currentSystem).toBeNull()
@@ -1300,41 +1127,32 @@ describe('SystemView content loading', () => {
   })
 
   it('discards a delayed proofreading status after the reader unmounts', async () => {
-    const core = makeModule('core', true, 0)
-    core.permissions = {
-      ...core.permissions,
-      'content.proofread': true,
-    }
-    let resolveProofreadStatus: ((value: unknown) => void) | undefined
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-      }
-      if (url === '/systems/sys1/modules/core/rules') {
-        return Promise.resolve({ ok: true, data: { data: [makeRule('core-1', 'core', '1.1')] } })
-      }
-      if (url === '/systems/sys1/proofreads') {
-        return new Promise((resolve) => {
-          resolveProofreadStatus = resolve
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        {
+          id: 'core',
+          permissions: { ...draftPermissions, 'content.proofread': true },
+          isCore: true,
+          sortOrder: 0,
+        },
+      ],
     })
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [makeRule('core-1', 'core', '1.1')],
+    })
+    const deferred = contentSource.deferGet('/systems/sys1/proofreads')
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
     const proofreadStore = useProofreadStore()
 
-    expect(resolveProofreadStatus).toBeDefined()
+    expect(deferred.pending).toHaveLength(1)
     expect(proofreadStore.threshold).toBe(3)
 
     wrapper.unmount()
-    resolveProofreadStatus?.({
+    deferred.resolve(0, {
       ok: true,
       data: {
         data: {
@@ -1357,10 +1175,10 @@ describe('SystemView content loading', () => {
     const online = useOnline()
 
     await vi.waitFor(() => {
-      expect(cacheMock.syncSystem).toHaveBeenCalled()
+      expect(contentSource.syncCalls.length).toBeGreaterThan(0)
     })
-    const getCalls = mockGet.mock.calls.length
-    const syncCalls = cacheMock.syncSystem.mock.calls.length
+    const getCalls = contentSource.calls.apiGet.length
+    const syncCalls = contentSource.syncCalls.length
     const ruleBefore = contentStore.rulesById.get('core-1')
 
     online.online.value = false
@@ -1371,51 +1189,45 @@ describe('SystemView content loading', () => {
     await nextTick()
 
     expect(useOnline().offline.value).toBe(false)
-    expect(mockGet.mock.calls.length).toBe(getCalls)
-    expect(cacheMock.syncSystem.mock.calls.length).toBe(syncCalls)
+    expect(contentSource.calls.apiGet.length).toBe(getCalls)
+    expect(contentSource.syncCalls.length).toBe(syncCalls)
     expect(contentStore.rulesById.get('core-1')).toBe(ruleBefore)
     expect(contentStore.effectiveViewMode).toBe('draft')
     vi.unstubAllGlobals()
   })
 
   it('applies a newly released version in the background without closing the open Rule', async () => {
-    const core = makeReleaseModule('core', true, 0)
-    const cacheState = { version: 'v1', revision: 0, title: 'Old Rule' }
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation(() =>
-      Promise.resolve(makeManifestEntry('core', '1.0', cacheState.version, cacheState.revision)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: cacheState.version,
-              items: [{ ...makeRule('core-1', 'core', '1.1'), title: cacheState.title }],
-            })
-          : Promise.resolve({ version_id: cacheState.version, items: [] }),
-    )
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core', '2.0', 'v2')] } },
+    contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v1', revision: 0 })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v1',
+      items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Old Rule' }],
+    })
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        { id: 'core', permissions: { 'content.view_released': true }, isCore: true, sortOrder: 0 },
+      ],
+    })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v2', versionString: '2.0' })
+    contentSource.seedSyncOutcome('pinned', {
+      onSync: () => {
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'rules',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'New Rule' }],
         })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
-    cacheMock.syncSystem.mockImplementation(() => {
-      cacheState.version = 'v2'
-      cacheState.title = 'New Rule'
-      return Promise.resolve('pinned')
+      },
     })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
@@ -1427,52 +1239,46 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).toContain('1.1')
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.effectiveViewMode).toBe('release')
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
-      'sys1',
-      [{ moduleId: 'core', versionId: 'v2', revision: 0 }],
-      expect.any(AbortSignal),
-    )
+    expect(contentSource.syncCalls[0]).toMatchObject({
+      systemId: 'sys1',
+      targets: [{ moduleId: 'core', versionId: 'v2', revision: 0 }],
+    })
+    expect(contentSource.syncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
     expect(wrapper.find('[data-test="device-copy-stale"]').exists()).toBe(false)
   })
 
   it('detects a Back-edit that keeps the same version but bumps the revision', async () => {
-    const core = makeReleaseModule('core', true, 0)
-    const cacheState = { revision: 0, title: 'Old Rule' }
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation(() =>
-      Promise.resolve(makeManifestEntry('core', '1.0', 'v1', cacheState.revision)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: 'v1',
-              items: [{ ...makeRule('core-1', 'core', '1.1'), title: cacheState.title }],
-            })
-          : Promise.resolve({ version_id: 'v1', items: [] }),
-    )
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core', '1.0', 'v1', 1)] } },
+    contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v1', revision: 0 })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v1',
+      items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Old Rule' }],
+    })
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        { id: 'core', permissions: { 'content.view_released': true }, isCore: true, sortOrder: 0 },
+      ],
+    })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v1', revision: 1 })
+    contentSource.seedSyncOutcome('pinned', {
+      onSync: () => {
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'rules',
+          moduleId: 'core',
+          versionId: 'v1',
+          items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Corrected Rule' }],
         })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
-    })
-    cacheMock.syncSystem.mockImplementation(() => {
-      cacheState.revision = 1
-      cacheState.title = 'Corrected Rule'
-      return Promise.resolve('pinned')
+      },
     })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
@@ -1483,47 +1289,36 @@ describe('SystemView content loading', () => {
     })
     expect(wrapper.text()).toContain('1.1')
     expect(contentStore.rulesById.get('core-1')?.title).toBe('Corrected Rule')
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
-      'sys1',
-      [{ moduleId: 'core', versionId: 'v1', revision: 1 }],
-      expect.any(AbortSignal),
-    )
+    expect(contentSource.syncCalls[0]).toMatchObject({
+      systemId: 'sys1',
+      targets: [{ moduleId: 'core', versionId: 'v1', revision: 1 }],
+    })
+    expect(contentSource.syncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('keeps the device copy readable and reports a failed background refresh', async () => {
-    const core = makeReleaseModule('core', true, 0)
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation(() =>
-      Promise.resolve(makeManifestEntry('core', '1.0', 'v1', 0)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, _moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: 'v1',
-              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Saved Rule' }],
-            })
-          : Promise.resolve({ version_id: 'v1', items: [] }),
-    )
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core', '2.0', 'v2')] } },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v1', revision: 0 })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v1',
+      items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Saved Rule' }],
     })
-    cacheMock.syncSystem.mockRejectedValue(
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        { id: 'core', permissions: { 'content.view_released': true }, isCore: true, sortOrder: 0 },
+      ],
+    })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v2', versionString: '2.0' })
+    contentSource.seedSyncOutcome(
       new Error('Not enough storage space to cache this system offline.'),
     )
 
@@ -1541,25 +1336,36 @@ describe('SystemView content loading', () => {
   })
 
   it('keeps every cached Module readable when the server now denies the whole System', async () => {
-    const core = makeReleaseModule('core', true, 0)
-    const inactive = makeReleaseModule('inactive', false, 1)
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core, inactive],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+        {
+          id: 'inactive',
+          isCore: false,
+          sortOrder: 1,
+          permissions: { 'content.view_released': true },
+        },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
-      Promise.resolve(makeManifestEntry(moduleId)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: `v-${moduleId}`,
-              items: [makeRule(`${moduleId}-1`, moduleId, moduleId === 'core' ? '1.1' : 'X.1')],
-            })
-          : Promise.resolve({ version_id: `v-${moduleId}`, items: [] }),
-    )
-    mockGet.mockResolvedValue({ ok: false, errors: { system: ['Forbidden'] } })
+    contentSource.seedCachedManifest([
+      { moduleId: 'core', versionId: 'v-core' },
+      { moduleId: 'inactive', versionId: 'v-inactive' },
+    ])
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [makeRule('core-1', 'core', '1.1')],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'inactive',
+      versionId: 'v-inactive',
+      items: [makeRule('inactive-1', 'inactive', 'X.1')],
+    })
+    contentSource.respondTo('get', '/systems/sys1/manifest', { ok: false, errors: {} })
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/inactive-1')
     const contentStore = useContentStore()
@@ -1578,43 +1384,47 @@ describe('SystemView content loading', () => {
   })
 
   it('keeps a Module readable when the server now denies only that Module', async () => {
-    const core = makeReleaseModule('core', true, 0)
-    const exp = makeReleaseModule('exp', false, 1)
-    const deniedExp = {
-      ...exp,
-      permissions: { ...exp.permissions, 'content.view_released': false },
-    }
-    cacheMock.getCachedSystem.mockResolvedValue({
-      system: makeSystem('sys1'),
-      modules: [core, exp],
+    contentSource.seedCachedSystem({
+      modules: [
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_released': true } },
+        { id: 'exp', isCore: false, sortOrder: 1, permissions: { 'content.view_released': true } },
+      ],
     })
-    cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
-      Promise.resolve(makeManifestEntry(moduleId)),
-    )
-    cacheMock.getCachedContent.mockImplementation(
-      (_systemId: string, moduleId: string, kind: string) =>
-        kind === 'rules'
-          ? Promise.resolve({
-              version_id: `v-${moduleId}`,
-              items: [makeRule(`${moduleId}-1`, moduleId, moduleId === 'core' ? '1.1' : 'E.1')],
-            })
-          : Promise.resolve({ version_id: `v-${moduleId}`, items: [] }),
-    )
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core, deniedExp] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: { modules: [makeManifestEntry('core'), makeManifestEntry('exp')] } },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedCachedManifest([
+      { moduleId: 'core', versionId: 'v-core' },
+      { moduleId: 'exp', versionId: 'v-exp' },
+    ])
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [makeRule('core-1', 'core', '1.1')],
     })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'exp',
+      versionId: 'v-exp',
+      items: [makeRule('exp-1', 'exp', 'E.1')],
+    })
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        { id: 'core', permissions: { 'content.view_released': true }, isCore: true, sortOrder: 0 },
+        {
+          id: 'exp',
+          permissions: { 'content.view_draft': false, 'content.view_released': false },
+          isCore: false,
+          sortOrder: 1,
+        },
+      ],
+    })
+    contentSource.seedManifest([
+      { moduleId: 'core', versionId: 'v-core' },
+      { moduleId: 'exp', versionId: 'v-exp' },
+    ])
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/exp-1')
     const contentStore = useContentStore()
@@ -1627,26 +1437,26 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.canFetchReleased('exp')).toBe(false)
     expect(contentStore.permissionsFor('exp')?.['content.edit']).toBe(false)
-    expect(cacheMock.syncSystem).toHaveBeenCalledWith(
-      'sys1',
-      [{ moduleId: 'core', versionId: 'v-core', revision: 0 }],
-      expect.any(AbortSignal),
-    )
+    expect(contentSource.syncCalls[0]).toMatchObject({
+      systemId: 'sys1',
+      targets: [{ moduleId: 'core', versionId: 'v-core', revision: 0 }],
+    })
+    expect(contentSource.syncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('does not poll for new versions after the initial background check', async () => {
     mockSystemLoad()
     await mountSystemView()
     await vi.waitFor(() => {
-      expect(cacheMock.syncSystem).toHaveBeenCalled()
+      expect(contentSource.syncCalls.length).toBeGreaterThan(0)
     })
 
-    const getCalls = mockGet.mock.calls.length
-    const syncCalls = cacheMock.syncSystem.mock.calls.length
+    const getCalls = contentSource.calls.apiGet.length
+    const syncCalls = contentSource.syncCalls.length
     await new Promise((resolve) => setTimeout(resolve, 30))
 
-    expect(mockGet.mock.calls.length).toBe(getCalls)
-    expect(cacheMock.syncSystem.mock.calls.length).toBe(syncCalls)
+    expect(contentSource.calls.apiGet.length).toBe(getCalls)
+    expect(contentSource.syncCalls.length).toBe(syncCalls)
   })
 
   it('opens and closes the SOP placeholder from the toolbar', async () => {
@@ -2304,40 +2114,25 @@ describe('SystemView root TOC', () => {
   }
 
   function mockRootTocLoad(globalRuleNumbers: boolean): void {
-    const core = makeModule('core', true, 0)
-    const exp = makeModule('exp', false, 1)
-    const system = makeSystem('sys1')
-    system.config!.global_rule_numbers = globalRuleNumbers
-
-    mockGet.mockImplementation((url: string) => {
-      if (url === '/systems/sys1') {
-        return Promise.resolve({ ok: true, data: { data: system } })
-      }
-      if (url === '/systems/sys1/modules') {
-        return Promise.resolve({ ok: true, data: { data: [core, exp] } })
-      }
-      if (url === '/systems/sys1/manifest') {
-        return Promise.resolve({ ok: true, data: { data: { modules: [] } } })
-      }
-      if (url === '/systems/sys1/modules/core/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: {
-            data: [
-              rootRule('core-2', 'core', '1.2', 2),
-              rootRule('core-1', 'core', '1.1', 1),
-              rootRule('core-1a', 'core', '1.1.1', 1, 'core-1'),
-            ],
-          },
-        })
-      }
-      if (url === '/systems/sys1/modules/exp/rules') {
-        return Promise.resolve({
-          ok: true,
-          data: { data: [rootRule('exp-1', 'exp', 'E.1', 1)] },
-        })
-      }
-      return Promise.resolve({ ok: true, data: { data: [] } })
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: globalRuleNumbers },
+      modules: [
+        { id: 'core', permissions: draftPermissions, isCore: true, sortOrder: 0 },
+        { id: 'exp', permissions: draftPermissions, isCore: false, sortOrder: 1 },
+      ],
+    })
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [
+        rootRule('core-2', 'core', '1.2', 2),
+        rootRule('core-1', 'core', '1.1', 1),
+        rootRule('core-1a', 'core', '1.1.1', 1, 'core-1'),
+      ],
+    })
+    contentSource.seedDraftContent({
+      moduleId: 'exp',
+      rules: [rootRule('exp-1', 'exp', 'E.1', 1)],
     })
   }
 
