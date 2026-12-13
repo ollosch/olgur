@@ -2,9 +2,9 @@
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useInteractionStore } from '@/stores/interaction'
-import { renderContent } from '@/lib/renderContent'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
+import RuleContent from '@/components/RuleContent.vue'
 import type { IndexEntry } from '@/types/domain'
 
 const interaction = useInteractionStore()
@@ -30,20 +30,8 @@ function linkModifiers(el: HTMLElement) {
   }
 }
 
-function renderRuleRef(ref: string, moduleId: string): string {
-  return renderContent(`{{L:${ref}#${ref}}}`, {
-    ruleLinkState: contentStore.ruleReferenceState,
-    ruleContext: moduleId,
-  })
-}
-
-function renderDefinition(entry: IndexEntry): string {
-  return renderContent(entry.definition, {
-    acronymPopups: appSettings.acronymPopups,
-    block: true,
-    ruleLinkState: contentStore.ruleReferenceState,
-    ruleContext: entry.module_id,
-  })
+function ruleRefContent(ref: string): string {
+  return `{{L:${ref}#${ref}}}`
 }
 
 function moduleLabel(entry: IndexEntry, entries: IndexEntry[]): string | null {
@@ -94,30 +82,20 @@ function onClick(e: MouseEvent) {
               Open
             </button>
           </div>
-          <!-- eslint-disable-next-line vue/no-v-html -->
-          <p
+          <RuleContent
+            as="p"
             class="font-semibold text-foreground mb-1"
-            :data-rule-context="state.content.rule.module_id"
-            v-html="
-              renderContent(state.content.rule.title, {
-                ruleLinkState: contentStore.ruleReferenceState,
-                ruleContext: state.content.rule.module_id,
-              })
-            "
+            :content="state.content.rule.title"
+            :module-id="state.content.rule.module_id"
           />
-          <!-- eslint-disable-next-line vue/no-v-html -->
-          <p
+          <RuleContent
             v-if="state.content.rule.content"
+            as="p"
+            block
             class="text-foreground/70 leading-relaxed whitespace-pre-wrap"
-            :data-rule-context="state.content.rule.module_id"
-            v-html="
-              renderContent(state.content.rule.content, {
-                acronymPopups: appSettings.acronymPopups,
-                block: true,
-                ruleLinkState: contentStore.ruleReferenceState,
-                ruleContext: state.content.rule.module_id,
-              })
-            "
+            :acronym-popups="appSettings.acronymPopups"
+            :content="state.content.rule.content"
+            :module-id="state.content.rule.module_id"
           />
         </template>
 
@@ -148,30 +126,16 @@ function onClick(e: MouseEvent) {
           >
             <p class="font-semibold text-foreground mb-1">
               <span class="font-mono text-primary mr-1.5">{{ rule.number }}</span>
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <span
-                :data-rule-context="rule.module_id"
-                v-html="
-                  renderContent(rule.title, {
-                    ruleLinkState: contentStore.ruleReferenceState,
-                    ruleContext: rule.module_id,
-                  })
-                "
-              />
+              <RuleContent :content="rule.title" :module-id="rule.module_id" />
             </p>
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <p
+            <RuleContent
               v-if="rule.content"
+              as="p"
+              block
               class="text-foreground/70 leading-relaxed whitespace-pre-wrap"
-              :data-rule-context="rule.module_id"
-              v-html="
-                renderContent(rule.content, {
-                  acronymPopups: appSettings.acronymPopups,
-                  block: true,
-                  ruleLinkState: contentStore.ruleReferenceState,
-                  ruleContext: rule.module_id,
-                })
-              "
+              :acronym-popups="appSettings.acronymPopups"
+              :content="rule.content"
+              :module-id="rule.module_id"
             />
           </div>
         </template>
@@ -192,12 +156,14 @@ function onClick(e: MouseEvent) {
                 {{ moduleLabel(entry, state.content.entries) }}
               </span>
             </div>
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <div
+            <RuleContent
               v-if="entry.definition"
+              as="div"
+              block
               class="text-foreground/70 leading-relaxed mb-2"
-              :data-rule-context="entry.module_id"
-              v-html="renderDefinition(entry)"
+              :acronym-popups="appSettings.acronymPopups"
+              :content="entry.definition"
+              :module-id="entry.module_id"
             />
             <p
               v-if="entry.relations?.rule_refs?.length"
@@ -206,8 +172,7 @@ function onClick(e: MouseEvent) {
             >
               <span class="font-medium text-foreground/80">See rules: </span>
               <template v-for="(ref, refIndex) in entry.relations.rule_refs" :key="ref">
-                <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-html="renderRuleRef(ref, entry.module_id)" /><span
+                <RuleContent :content="ruleRefContent(ref)" :module-id="entry.module_id" /><span
                   v-if="refIndex < (entry.relations.rule_refs?.length ?? 0) - 1"
                   >,
                 </span>

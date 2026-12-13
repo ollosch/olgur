@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Rule } from '@/types/domain'
-import { renderContent } from '@/lib/renderContent'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useBookmarkStore } from '@/stores/bookmarks'
 import { useContentStore } from '@/stores/content'
@@ -11,6 +10,7 @@ import EditRuleDialog from '@/components/systems/EditRuleDialog.vue'
 import DeleteRuleDialog from '@/components/systems/DeleteRuleDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import RetrofixDialog from '@/components/versions/RetrofixDialog.vue'
+import RuleContent from '@/components/RuleContent.vue'
 
 interface Props {
   rule: Rule
@@ -103,16 +103,7 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
         @click="emit('selectRule', rule)"
         >{{ rule.number }}</span
       >
-      <!-- eslint-disable-next-line vue/no-v-html -->
-      <span
-        :data-rule-context="rule.module_id"
-        v-html="
-          renderContent(rule.title, {
-            ruleLinkState: contentStore.ruleReferenceState,
-            ruleContext: rule.module_id,
-          })
-        "
-      />
+      <RuleContent :content="rule.title" :module-id="rule.module_id" />
     </component>
     <div
       class="flex items-center gap-1 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
@@ -179,18 +170,13 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
   </div>
 
   <!-- Rule content -->
-  <!-- eslint-disable-next-line vue/no-v-html -->
-  <p
+  <RuleContent
+    as="p"
+    block
     class="prose dark:prose-invert text-foreground/80 prose-strong:text-green-400 prose-blockquote:text-foreground/40 max-w-none text-sm leading-relaxed mb-4"
-    :data-rule-context="rule.module_id"
-    v-html="
-      renderContent(rule.content, {
-        acronymPopups: appSettings.acronymPopups,
-        block: true,
-        ruleLinkState: contentStore.ruleReferenceState,
-        ruleContext: rule.module_id,
-      })
-    "
+    :acronym-popups="appSettings.acronymPopups"
+    :content="rule.content"
+    :module-id="rule.module_id"
   />
 
   <!-- Children -->

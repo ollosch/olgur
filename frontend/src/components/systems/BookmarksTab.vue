@@ -5,6 +5,7 @@ import { useBookmarkStore } from '@/stores/bookmarks'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
 import { X } from '@lucide/vue'
+import RuleContent from '@/components/RuleContent.vue'
 import type { ResolvedBookmark } from '@/stores/bookmarks'
 
 const bookmarkStore = useBookmarkStore()
@@ -15,6 +16,11 @@ const route = useRoute()
 
 function displayTitle(bookmark: ResolvedBookmark): string {
   return bookmark.sublabel ? bookmark.label.replace(bookmark.sublabel + ' ', '') : bookmark.label
+}
+
+/** Rule bookmarks resolve in the Module that owns the current copy of the Rule. */
+function moduleIdFor(bookmark: ResolvedBookmark): string | undefined {
+  return contentStore.rulesById.get(bookmark.entry.id)?.module_id
 }
 
 async function navigate(bookmark: ResolvedBookmark): Promise<void> {
@@ -70,11 +76,12 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
           >
             {{ bookmark.sublabel }}
           </span>
-          <span
+          <RuleContent
             class="text-xs truncate"
             :class="bookmark.available ? 'text-foreground/80' : 'text-muted-foreground italic'"
-            >{{ displayTitle(bookmark) }}</span
-          >
+            :content="displayTitle(bookmark)"
+            :module-id="moduleIdFor(bookmark)"
+          />
           <span
             v-if="bookmark.mode === 'draft'"
             class="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400"

@@ -90,7 +90,9 @@ The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Fo
 
 ### Content Tokens And Markdown
 
-Renderer: `frontend/src/lib/renderContent.ts`
+Renderer: `frontend/src/lib/renderContent.ts` is the low-level Markdown/token primitive. Rule-link content goes through one seam: `frontend/src/composables/useRuleContentRenderer.ts` (function form) and `frontend/src/components/RuleContent.vue` (template form).
+
+The seam takes the content and its owning Module id, resolves every Rule link's state through `contentStore.ruleReferenceState`, and returns sanitized HTML together with the same Module id as the `data-rule-context` the delegation layer reads. `RuleContent` binds both on its root element, so a caller cannot supply a resolver, a context attribute, or only half of the pair. Omitting the Module still renders plain Markdown for labels and titles; a Rule link in unowned content resolves without a Module context instead of defaulting to `active`.
 
 Text is strict Markdown (`markdown-it` with `html: false`). Raw HTML tags are escaped and shown as literal text; markdown-it validates link schemes, and the result is still sanitized by DOMPurify as defence-in-depth. `renderContent` defaults to inline mode (titles, labels); pass `{ block: true }` for rule content, index definitions/notes, and other block text.
 
@@ -117,6 +119,7 @@ Files:
 - `frontend/src/composables/useRuleDelegation.ts`
 - `frontend/src/stores/interaction.ts`
 - `frontend/src/components/RulePopupOverlay.vue`
+- `frontend/src/composables/useRuleContentRenderer.ts` / `frontend/src/components/RuleContent.vue` (renders links and binds their Module context)
 
 Current behavior:
 

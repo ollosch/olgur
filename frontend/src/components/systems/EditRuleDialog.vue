@@ -5,13 +5,13 @@ import { useForm } from 'vee-validate'
 import { isRuleComparisonIdentical, useContentStore } from '@/stores/content'
 import type { RuleComparison } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
-import { renderContent } from '@/lib/renderContent'
 import type { Rule } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import RuleContent from '@/components/RuleContent.vue'
 import {
   Dialog,
   DialogContent,
@@ -287,11 +287,10 @@ const onSubmit = handleSubmit(async (values) => {
               class="flex items-center gap-2 rounded-md border border-input bg-muted/40 px-3 py-2 text-sm"
             >
               <span class="font-mono text-primary">{{ selectedParent.number }}</span>
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <span
+              <RuleContent
                 class="text-foreground/80 min-w-0 truncate"
-                :data-rule-context="selectedParent.module_id"
-                v-html="renderContent(selectedParent.title)"
+                :content="selectedParent.title"
+                :module-id="selectedParent.module_id"
               />
               <button
                 type="button"

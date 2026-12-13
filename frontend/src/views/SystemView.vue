@@ -16,7 +16,6 @@ import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { useInteractionStore } from '@/stores/interaction'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { isCancellation } from '@/lib/http'
-import { renderContent } from '@/lib/renderContent'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { Rule, Module } from '@/types/domain'
 
@@ -24,6 +23,7 @@ import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopPlaceholder from '@/components/game-data/SopPlaceholder.vue'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
+import RuleContent from '@/components/RuleContent.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -431,16 +431,7 @@ function openSop(): void {
                       <span
                         class="text-foreground/90 text-sm group-hover:text-foreground transition-colors flex-1 min-w-0"
                       >
-                        <!-- eslint-disable-next-line vue/no-v-html -->
-                        <span
-                          :data-rule-context="rule.module_id"
-                          v-html="
-                            renderContent(rule.title, {
-                              ruleLinkState: contentStore.ruleReferenceState,
-                              ruleContext: rule.module_id,
-                            })
-                          "
-                        />
+                        <RuleContent :content="rule.title" :module-id="rule.module_id" />
                       </span>
                       <VersionStatusBadge :module-id="rule.module_id" show-details />
                     </button>
@@ -467,16 +458,7 @@ function openSop(): void {
                           <span
                             class="text-foreground/90 text-sm group-hover:text-foreground transition-colors"
                           >
-                            <!-- eslint-disable-next-line vue/no-v-html -->
-                            <span
-                              :data-rule-context="rule.module_id"
-                              v-html="
-                                renderContent(rule.title, {
-                                  ruleLinkState: contentStore.ruleReferenceState,
-                                  ruleContext: rule.module_id,
-                                })
-                              "
-                            />
+                            <RuleContent :content="rule.title" :module-id="rule.module_id" />
                           </span>
                         </button>
                       </div>

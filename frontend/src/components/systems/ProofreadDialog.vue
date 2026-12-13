@@ -10,10 +10,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
-import { renderContent } from '@/lib/renderContent'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useProofreadStore, type NeedsProofreadingEntry } from '@/stores/proofread'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
+import RuleContent from '@/components/RuleContent.vue'
 
 interface Props {
   open: boolean
@@ -82,8 +82,11 @@ function navigate(entry: NeedsProofreadingEntry): void {
             >
               {{ entry.sublabel }}
             </span>
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <span class="text-xs text-foreground/80 truncate" v-html="renderContent(entry.label)" />
+            <RuleContent
+              class="text-xs text-foreground/80 truncate"
+              :content="entry.label"
+              :module-id="entry.moduleId"
+            />
           </button>
           <ProofreadToggle
             :entity-type="entry.type"

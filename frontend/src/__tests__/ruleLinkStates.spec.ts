@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
-import { flushPromises, mount, shallowMount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 vi.mock('@/composables/useApi', () => ({
@@ -122,7 +122,7 @@ function seed() {
   contentStore.indexEntriesByModule['exp'] = []
 }
 
-function link(wrapper: ReturnType<typeof shallowMount>, selector: string) {
+function link(wrapper: ReturnType<typeof mount>, selector: string) {
   return wrapper.find(`a[${selector}]`)
 }
 
@@ -139,7 +139,7 @@ describe('rendered Rule link availability', () => {
       content: '{{L:1.1}} {{L:exp:E.1}} {{L:exp:E.2}} {{L:9.9}}',
     })
 
-    const wrapper = shallowMount(RuleDetailChildren, {
+    const wrapper = mount(RuleDetailChildren, {
       props: {
         rule,
         childrenMap: contentStore.childrenMap,
@@ -176,7 +176,7 @@ describe('rendered Rule link availability', () => {
     ]
     contentStore.rulesByModule['exp'] = [makeRule('exp-1', 'exp', 'a.1')]
 
-    const wrapper = shallowMount(RuleDetailChildren, {
+    const wrapper = mount(RuleDetailChildren, {
       props: {
         rule: contentStore.rulesById.get('core-1')!,
         childrenMap: contentStore.childrenMap,
@@ -199,7 +199,7 @@ describe('rendered Rule link availability', () => {
       content: '{{L:E.2}}',
     })
 
-    const wrapper = shallowMount(RuleDetailChildren, {
+    const wrapper = mount(RuleDetailChildren, {
       props: {
         rule,
         childrenMap: contentStore.childrenMap,
@@ -213,7 +213,7 @@ describe('rendered Rule link availability', () => {
     expect(sourceModuleLink.attributes('data-rule-state')).toBe('inactive')
 
     const coreRule = makeRule('core-1', 'core', '1.1', { content: '{{L:E.2}}' })
-    const coreWrapper = shallowMount(RuleDetailChildren, {
+    const coreWrapper = mount(RuleDetailChildren, {
       props: {
         rule: coreRule,
         childrenMap: contentStore.childrenMap,
@@ -363,7 +363,7 @@ describe('rendered Rule link availability', () => {
       updated_at: '2024-01-01T00:00:00Z',
     }
 
-    const wrapper = shallowMount(IndexEntryResult, { props: { entry } })
+    const wrapper = mount(IndexEntryResult, { props: { entry } })
 
     const broken = link(wrapper, 'data-rule-number="9.9"')
     expect(broken.exists()).toBe(true)
@@ -383,7 +383,7 @@ describe('rendered Rule link availability', () => {
       updated_at: '2024-01-01T00:00:00Z',
     }
 
-    const wrapper = shallowMount(IndexEntryResult, { props: { entry } })
+    const wrapper = mount(IndexEntryResult, { props: { entry } })
 
     const local = link(wrapper, 'data-rule-number="E.1"')
     expect(local.element.closest('[data-rule-context]')?.getAttribute('data-rule-context')).toBe(
@@ -555,7 +555,7 @@ describe('rendered Rule link availability', () => {
       updated_at: '2024-01-01T00:00:00Z',
     }
 
-    const wrapper = shallowMount(IndexEntryResult, {
+    const wrapper = mount(IndexEntryResult, {
       props: { entry },
     })
 

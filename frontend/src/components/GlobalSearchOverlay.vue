@@ -7,9 +7,9 @@ import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
 import { rankMatchLower, compareIndexEntries, rankRule } from '@/lib/utils'
 import { parseRuleRange } from '@/lib/ruleReferences'
-import { renderContent } from '@/lib/renderContent'
 import type { Rule, IndexEntry, GameDatum } from '@/types/domain'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
+import RuleContent from '@/components/RuleContent.vue'
 
 const DEFAULT_CAP = 10
 const shortcutStore = useShortcutStore()
@@ -321,16 +321,10 @@ function onKeyDown(e: KeyboardEvent): void {
                 class="font-mono text-xs text-primary font-semibold shrink-0"
                 >{{ rule.number }}</span
               >
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <span
+              <RuleContent
                 class="text-foreground text-xs truncate"
-                :data-rule-context="rule.module_id"
-                v-html="
-                  renderContent(rule.title, {
-                    ruleLinkState: contentStore.ruleReferenceState,
-                    ruleContext: rule.module_id,
-                  })
-                "
+                :content="rule.title"
+                :module-id="rule.module_id"
               />
             </div>
 

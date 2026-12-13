@@ -2,12 +2,12 @@
 import { ref, computed } from 'vue'
 import type { IndexEntry } from '@/types/domain'
 import { ChevronDown, ChevronRight, Pencil } from '@lucide/vue'
-import { renderContent } from '@/lib/renderContent'
 import { displayRuleReference } from '@/lib/ruleReferences'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
 import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
+import RuleContent from '@/components/RuleContent.vue'
 
 interface Props {
   entry: IndexEntry
@@ -53,11 +53,8 @@ function ruleRefs(entry: IndexEntry): string[] {
   return entry.relations?.rule_refs ?? []
 }
 
-function renderRuleRef(ref: string): string {
-  return renderContent(`{{L:${ref}#${displayRuleReference(ref)}}}`, {
-    ruleLinkState: contentStore.ruleReferenceState,
-    ruleContext: props.entry.module_id,
-  })
+function ruleRefContent(ref: string): string {
+  return `{{L:${ref}#${displayRuleReference(ref)}}}`
 }
 </script>
 
@@ -70,26 +67,13 @@ function renderRuleRef(ref: string): string {
     <div class="flex items-baseline justify-between gap-2 group">
       <p class="text-xs font-semibold text-foreground">
         <span v-if="depth === 0 && entry.parent_id" class="text-xs text-muted-foreground">
-          <span
-            :data-rule-context="entry.module_id"
-            v-html="
-              renderContent(contentStore.indexEntriesById.get(entry.parent_id)?.term ?? '', {
-                ruleLinkState: contentStore.ruleReferenceState,
-                ruleContext: entry.module_id,
-              })
-            "
-          ></span>
+          <RuleContent
+            :content="contentStore.indexEntriesById.get(entry.parent_id)?.term ?? ''"
+            :module-id="entry.module_id"
+          />
           ›
         </span>
-        <span
-          :data-rule-context="entry.module_id"
-          v-html="
-            renderContent(entry.term, {
-              ruleLinkState: contentStore.ruleReferenceState,
-              ruleContext: entry.module_id,
-            })
-          "
-        ></span>
+        <RuleContent :content="entry.term" :module-id="entry.module_id" />
         <span
           v-if="moduleLabel"
           class="ml-1 shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground"
@@ -119,44 +103,34 @@ function renderRuleRef(ref: string): string {
         </button>
       </div>
     </div>
-    <!-- eslint-disable-next-line vue/no-v-html -->
-    <p
+    <RuleContent
+      as="p"
+      block
       class="text-xs text-foreground/70 leading-relaxed mt-0.5"
-      :data-rule-context="entry.module_id"
-      v-html="
-        renderContent(entry.definition, {
-          acronymPopups: appSettings.acronymPopups,
-          block: true,
-          ruleLinkState: contentStore.ruleReferenceState,
-          ruleContext: entry.module_id,
-        })
-      "
+      :acronym-popups="appSettings.acronymPopups"
+      :content="entry.definition"
+      :module-id="entry.module_id"
     />
-    <!-- eslint-disable-next-line vue/no-v-html -->
-    <p
+    <RuleContent
       v-if="entry.notes"
+      as="p"
+      block
       class="text-xs text-muted-foreground italic mt-0.5"
-      :data-rule-context="entry.module_id"
-      v-html="
-        renderContent(entry.notes, {
-          acronymPopups: appSettings.acronymPopups,
-          block: true,
-          ruleLinkState: contentStore.ruleReferenceState,
-          ruleContext: entry.module_id,
-        })
-      "
+      :acronym-popups="appSettings.acronymPopups"
+      :content="entry.notes"
+      :module-id="entry.module_id"
     />
     <div
       v-if="ruleRefs(entry).length"
       class="mt-1 flex flex-wrap gap-1.5 items-center"
       :data-rule-context="entry.module_id"
     >
-      <!-- eslint-disable-next-line vue/no-v-html -->
-      <span
+      <RuleContent
         v-for="ref in ruleRefs(entry)"
         :key="ref"
         class="ml-2 font-mono text-xs"
-        v-html="renderRuleRef(ref)"
+        :content="ruleRefContent(ref)"
+        :module-id="entry.module_id"
       />
     </div>
     <div v-if="entry.relations?.see_also?.length" class="mt-1 flex flex-wrap gap-1.5 items-center">

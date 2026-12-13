@@ -2,15 +2,20 @@
 import { useRouter, useRoute } from 'vue-router'
 import { useHistoryStore } from '@/stores/history'
 import { useContentStore } from '@/stores/content'
-import { renderContent } from '@/lib/renderContent'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Clock } from '@lucide/vue'
+import RuleContent from '@/components/RuleContent.vue'
 import type { HistoryEntry } from '@/stores/history'
 
 const router = useRouter()
 const route = useRoute()
 const historyStore = useHistoryStore()
 const contentStore = useContentStore()
+
+/** The Rule id resolves to the Module that owns the current copy of the Rule. */
+function moduleIdFor(entry: HistoryEntry): string | undefined {
+  return contentStore.rulesById.get(entry.id)?.module_id
+}
 
 async function open(entry: HistoryEntry): Promise<void> {
   const outcome = await contentStore.switchViewMode(entry.mode, {
@@ -53,8 +58,11 @@ function relativeTime(date: Date): string {
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2">
             <span class="font-mono text-xs text-primary shrink-0">{{ entry.number }}</span>
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <span class="text-xs text-foreground truncate" v-html="renderContent(entry.title)" />
+            <RuleContent
+              class="text-xs text-foreground truncate"
+              :content="entry.title"
+              :module-id="moduleIdFor(entry)"
+            />
             <span
               v-if="entry.mode === 'draft'"
               class="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400"

@@ -419,9 +419,9 @@ function playerBadge(player: SopStep['player']): string {
             <template v-for="(run, ri) in block.runs" :key="ri">
               <template v-if="runVisible(run)">
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <strong v-if="runBold(run)" v-html="render(run.text)" />
+                <strong v-if="runBold(run)" v-html="render(run.text).html" />
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-else v-html="render(run.text)" />
+                <span v-else v-html="render(run.text).html" />
               </template>
             </template>
           </p>
@@ -468,9 +468,9 @@ function playerBadge(player: SopStep['player']): string {
             <template v-for="(run, ri) in phase.description" :key="ri">
               <template v-if="runVisible(run)">
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <strong v-if="runBold(run)" v-html="render(run.text)" />
+                <strong v-if="runBold(run)" v-html="render(run.text).html" />
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-else v-html="render(run.text)" />
+                <span v-else v-html="render(run.text).html" />
               </template>
             </template>
           </p>
@@ -508,9 +508,9 @@ function playerBadge(player: SopStep['player']): string {
                           <template v-for="(run, ri) in block.runs" :key="ri">
                             <template v-if="runVisible(run)">
                               <!-- eslint-disable-next-line vue/no-v-html -->
-                              <strong v-if="runBold(run)" v-html="render(run.text)" />
+                              <strong v-if="runBold(run)" v-html="render(run.text).html" />
                               <!-- eslint-disable-next-line vue/no-v-html -->
-                              <span v-else v-html="render(run.text)" />
+                              <span v-else v-html="render(run.text).html" />
                             </template>
                           </template>
                         </p>

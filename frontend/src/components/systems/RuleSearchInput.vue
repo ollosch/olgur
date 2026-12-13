@@ -4,9 +4,9 @@ import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import type { Rule } from '@/types/domain'
 import { rankRule } from '@/lib/utils'
-import { renderContent } from '@/lib/renderContent'
 
 import { Input } from '@/components/ui/input'
+import RuleContent from '@/components/RuleContent.vue'
 
 interface Props {
   moduleId: string
@@ -106,16 +106,10 @@ function select(rule: Rule): void {
         >
           {{ moduleLabel(result) }}
         </span>
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <span
+        <RuleContent
           class="text-foreground/80 min-w-0 truncate"
-          :data-rule-context="result.module_id"
-          v-html="
-            renderContent(result.title, {
-              ruleLinkState: contentStore.ruleReferenceState,
-              ruleContext: result.module_id,
-            })
-          "
+          :content="result.title"
+          :module-id="result.module_id"
         />
       </button>
     </div>
