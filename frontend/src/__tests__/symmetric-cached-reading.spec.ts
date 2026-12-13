@@ -200,6 +200,35 @@ function seedCachedSystem(modules: Module[], withRelease = true): void {
   )
 }
 
+function seedCurrentModules(modules: Module[]): void {
+  const systemStore = useSystemStore()
+  systemStore.currentSystem = makeSystem()
+  systemStore.modulesBySystem['sys1'] = modules
+}
+
+/**
+ * A signed-in, online reader whose account no longer has Live permission but
+ * whose device has a Live Rules copy. Index and game data are intentionally
+ * missing from the Live cache.
+ */
+function seedRevokedLiveWithCachedRules(): ReturnType<typeof useContentStore> {
+  seedCurrentModules([makeModule('core', true, 0, releaseOnly)])
+  const store = useContentStore()
+  store.cachedLiveModuleIds = new Set(['core'])
+  store.setViewMode('draft')
+  cacheMock.getCachedLiveContent.mockImplementation(
+    (_systemId: string, _moduleId: string, kind: string) =>
+      kind === 'rules'
+        ? Promise.resolve({
+            cachedAt: 1,
+            items: [makeRule('core-live', 'core', 'Saved Live Rule')],
+          })
+        : Promise.resolve(undefined),
+  )
+  mockGet.mockResolvedValue({ ok: false, errors: { form: 'Forbidden' } })
+  return store
+}
+
 describe('useContentStore — symmetric cached reading', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -324,6 +353,62 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(result.ok).toBe(false)
     expect(mockPut).not.toHaveBeenCalled()
     expect(store.rulesByModule['core']?.[0]?.title).toBe('Saved Draft')
+  })
+
+  it('reads cached Live Rules without Live permission', async () => {
+    const store = seedRevokedLiveWithCachedRules()
+
+    await store.fetchRules('sys1', 'core')
+
+    expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Live Rule'])
+    expect(store.hasContentLoadFailures).toBe(false)
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('never downloads missing Live Rules without Live permission', async () => {
+    const store = seedRevokedLiveWithCachedRules()
+    cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
+
+    await store.fetchRules('sys1', 'core')
+
+    expect(store.rulesByModule['core']).toBeUndefined()
+    expect(store.hasContentLoadFailures).toBe(true)
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('reports missing Live Index as a load failure without Live permission or a request', async () => {
+    const store = seedRevokedLiveWithCachedRules()
+
+    await store.fetchIndexEntries('sys1', 'core')
+
+    expect(store.indexEntriesByModule['core']).toBeUndefined()
+    expect(store.hasContentLoadFailures).toBe(true)
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('reports missing Live game data without Live permission or a request', async () => {
+    const store = seedRevokedLiveWithCachedRules()
+
+    await store.fetchGameData('sys1', 'core')
+
+    expect(store.gameDataByModule['core']).toBeUndefined()
+    expect(store.hasGameDataLoadFailure('core')).toBe(true)
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('keeps the failure state after a partially unsuccessful Live refresh', async () => {
+    seedCurrentModules([
+      makeModule('core', true, 0, makePermissions({ 'content.view_live': true })),
+    ])
+    const store = useContentStore()
+    store.rulesByModule['core'] = [makeRule('core-live', 'core', 'Saved Live Rule')]
+    cacheMock.syncSystem.mockResolvedValue('up-to-date')
+    cacheMock.syncLiveSystem.mockResolvedValue('partial')
+
+    await store.syncOfflineCopy('sys1')
+
+    expect(store.offlineSyncError).toContain('Could not update the offline copy')
+    expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Live Rule'])
   })
 
   it('reports a missing selected source instead of falling through to Released', async () => {

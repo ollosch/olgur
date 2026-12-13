@@ -1155,7 +1155,8 @@ export const useContentStore = defineStore('content', () => {
       if (loadSeq !== systemLoadSeq) return null
 
       const releasedFailed = outcome === 'request-failed'
-      if (releasedFailed || liveOutcome === 'request-failed') {
+      const liveFailed = liveOutcome === 'request-failed' || liveOutcome === 'partial'
+      if (releasedFailed || liveFailed) {
         offlineSyncError.value =
           'Could not update the offline copy. Any copy already on this device is still available.'
       } else {
@@ -1163,7 +1164,7 @@ export const useContentStore = defineStore('content', () => {
       }
 
       if (!releasedFailed && !manifestLoadFailed.value) deviceCopyStale.value = false
-      if (liveOutcome === 'pinned') {
+      if (liveOutcome === 'pinned' || liveOutcome === 'partial') {
         await loadCachedLiveAvailability(systemId, loadSeq)
         if (loadSeq !== systemLoadSeq) return null
         // A Live-only System needs its own registry entry so it can be opened
@@ -1287,9 +1288,10 @@ export const useContentStore = defineStore('content', () => {
           return
         }
 
-        // A saved copy is missing. Load only while signed in and online;
-        // otherwise report the missing source rather than serving Released.
-        if (readOnly.value) {
+        // A saved copy is missing. A network fetch is allowed only while the
+        // server grants Live access; otherwise report the missing source rather
+        // than serving Released or downloading without permission.
+        if (readOnly.value || !canViewLive(moduleId)) {
           recordLoadFailure(moduleId, 'rules')
           return
         }
@@ -1443,7 +1445,7 @@ export const useContentStore = defineStore('content', () => {
           return
         }
 
-        if (readOnly.value) {
+        if (readOnly.value || !canViewLive(moduleId)) {
           recordLoadFailure(moduleId, 'index')
           return
         }
@@ -1531,7 +1533,7 @@ export const useContentStore = defineStore('content', () => {
           return
         }
 
-        if (readOnly.value) {
+        if (readOnly.value || !canViewLive(moduleId)) {
           recordLoadFailure(moduleId, 'game-data')
           return
         }

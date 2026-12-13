@@ -47,9 +47,10 @@ export interface CachedLiveContent<T> {
 
 /**
  * Result of a Live cache refresh. A failure leaves every earlier Live copy in
- * place; it never clears or rewrites Released content.
+ * place; it never clears or rewrites Released content. `partial` means some
+ * Modules were written while at least one failed.
  */
-export type LiveCacheOutcome = 'pinned' | 'no-content' | 'request-failed'
+export type LiveCacheOutcome = 'pinned' | 'partial' | 'no-content' | 'request-failed'
 
 export interface CachedSystemMeta {
   systemId: string
@@ -392,7 +393,7 @@ export const useCacheStore = defineStore('cache', () => {
 
     await assertStorageHeadroom(size)
     await writeRecords(records)
-    return 'pinned'
+    return failures > 0 ? 'partial' : 'pinned'
   }
 
   /**

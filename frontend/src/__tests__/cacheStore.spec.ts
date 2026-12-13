@@ -982,6 +982,20 @@ describe('useCacheStore — Live content caching', () => {
     expect(store.isCached('sys1')).toBe(false)
   })
 
+  it('reports a partial Live refresh when one Module fails', async () => {
+    const store = useCacheStore()
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/modules/mod1/')) {
+        return Promise.resolve({ ok: true, data: { data: [] } })
+      }
+      return Promise.resolve({ ok: false, errors: {} })
+    })
+
+    expect(await store.syncLiveSystem('sys1', ['mod1', 'mod2'])).toBe('partial')
+    expect(await store.getCachedLiveContent('sys1', 'mod1', 'rules')).toBeDefined()
+    expect(await store.getCachedLiveContent('sys1', 'mod2', 'rules')).toBeUndefined()
+  })
+
   it('registers a Live-only System and keeps its metadata reopenable', async () => {
     const system = makeSystem('sys1')
     const module = makeModule(
