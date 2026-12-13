@@ -40,7 +40,7 @@ const router = createRouter({
           name: 'system-rule',
           component: () => import('@/views/RuleDetailView.vue'),
         },
-        // Game data (tables and SOPs) — deep link from search
+        // Sequence of Play — deep link from search
         {
           path: 'game-data/:gameDatumId',
           name: 'system-game-datum',

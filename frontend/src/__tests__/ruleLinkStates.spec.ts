@@ -20,15 +20,12 @@ import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
-import TableBrowserModal from '@/components/game-data/TableBrowserModal.vue'
 import { useInteractionStore } from '@/stores/interaction'
-import { useGameDataModalStore } from '@/stores/gameDataModal'
-import { dialogStubs } from './helpers/dialogStubs'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
 import { useSystemStore } from '@/stores/system'
-import type { GameDatum, IndexEntry, Membership, Module, Rule, System } from '@/types/domain'
+import type { IndexEntry, Membership, Module, Rule, System } from '@/types/domain'
 
 function makeSystem(): System {
   return {
@@ -547,40 +544,6 @@ describe('rendered Rule link availability', () => {
     navigate.mockClear()
     await brokenLinks[0]!.trigger('click')
     expect(navigate).not.toHaveBeenCalled()
-  })
-
-  it('uses the source Module and availability state in table content', () => {
-    const contentStore = useContentStore()
-    const unitTable: GameDatum = {
-      id: 'table-1',
-      module_id: 'core',
-      type: 'table',
-      slug: 'table-1',
-      name: 'Table One',
-      content: {
-        kind: 'attribute_table',
-        columns: [{ id: 'c1', label: 'Column', tags: [] }],
-        rows: [
-          {
-            id: 'r1',
-            label: 'Row',
-            tags: [],
-            cells: { c1: { value: 'See {{L:exp:E.1}} and {{L:9.9}}' } },
-          },
-        ],
-      },
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-    contentStore.gameDataByModule['core'] = [unitTable]
-    useGameDataModalStore().selectTable('table-1')
-
-    const wrapper = mount(TableBrowserModal, {
-      global: { stubs: dialogStubs() },
-    })
-
-    expect(link(wrapper, 'data-rule-number="E.1"').attributes('data-rule-state')).toBe('inactive')
-    expect(link(wrapper, 'data-rule-number="9.9"').attributes('data-rule-disabled')).toBe('true')
   })
 
   it('keeps an inactive Index rule reference clickable and disables a broken one', () => {

@@ -11,7 +11,7 @@ The documentation is split across this index and four focused maps in `docs/refe
 - Vue 3.5.42 SPA with TypeScript 5.9.3 and Vite 8.2.2.
 - Cookie/session auth against the Laravel API. No bearer tokens.
 - Main logged-in experience is a persistent reading workspace for one system at a time.
-- Primary shell: left navigation panel, center content, and a top toolbar that opens full-screen modals (Sequence of Play, Table Browser). The former right game-data drawer, bottom unit-data panel, and standalone Tools are gone.
+- Primary shell: left navigation panel, center content, and a top toolbar that opens the full-screen Sequence of Play modal. The former right game-data drawer, bottom unit-data panel, standalone Tools, and standalone tables are gone.
 - Pinia 4.0.3 setup stores hold almost all domain and UI state.
 
 ## Stack
@@ -33,7 +33,6 @@ Important environment variables:
 | `VITE_API_BASE_URL` | Axios base URL, defaults to `http://localhost/api` in `src/lib/http.ts` |
 | `VITE_COOKIE_URL` | CSRF cookie endpoint used before auth mutations |
 | `VITE_APP_DEBUG` | Enables extra `console.error` output in the global error handler |
-| `VITE_FEATURE_ASL_TABLES` | `'true'` / `'false'` override for the unfinished ASL table kinds (`ift`, `cct`, `leader_creation`, `to_hit`, `to_kill`, `destruction`); defaults on in dev/test, off in production builds |
 
 ## Document Map
 
@@ -43,17 +42,14 @@ Important environment variables:
 | `docs/reference/frontend/stores.md` | Every Pinia store — auth, system, membership, content composition, cache, proofread, bookmarks, modal/UI state. |
 | `docs/reference/frontend/flows.md` | Boot and auth flow, HTTP and error handling, system session flow, content tiers and offline caching, connectivity, PWA, and the versioning workflow. |
 | `docs/reference/frontend/ui-shell.md` | Route map and guards, root shell, left panel, top toolbar, full-screen modals, search/popups/content rendering, forms, and theming. |
-| `docs/reference/frontend/tables.md` | ASL table shapes, renderers, import conventions, and toolbar behavior. |
 
 ## Current Non-Obvious Truths
 
 - `authStore.user` is not persisted anywhere; reloads always re-bootstrap from `/me`.
 - The active set (`activeModules`) scopes Rules, game data, search, and the Index to Core plus the selected Module. Index paths stay separate, and acronym popups show all matching active entries. Singular game-data surfaces use `singularModule`; the SOP falls back to Core and preserves loaded content with a warning on failure.
-- Selecting a table in the Table Browser hides the list/search panel and gives the table the full width. Top-bar table bookmarks open the same full-width view; the table header carries a Back-to-list control and a pin toggle.
-- Standalone Tools are retired. Their former components, stores, and helpers are archived under `frontend/archive/standalone-tools/` as dead reference code and are excluded from builds, type checks, lint, and test discovery. Vehicle and ordnance rows still arrive as game data and remain part of cached content, but they are not searchable, launchable, or proofreadable.
-- One frontend-only feature is behind a Vite build-time flag in `frontend/src/lib/features.ts` with production-safe defaults: ASL table kinds (`VITE_FEATURE_ASL_TABLES`). The backend has no tool knowledge.
+- Standalone Tools and standalone tables are retired. Their former components, stores, helpers, and table documentation are archived under `frontend/archive/standalone-tools/` and `frontend/archive/standalone-tables/` as dead reference code and are excluded from builds, type checks, lint, and test discovery. `table`, vehicle, and ordnance rows still arrive as game data and remain part of cached content, but they are not browsable, searchable, launchable, or proofreadable. Only the Sequence of Play has an active game-data surface.
 - All rendered text is strict Markdown (`markdown-it` with `html: false`) and sanitized with DOMPurify in `renderContent.ts`; raw HTML tags are escaped and displayed as literal text. Titles/labels use inline mode; rule content and index definitions use block mode.
-- Bookmarks and history show one ordered list. Each entry records the source (`mode`) it was created from; Draft entries are badged so draft and released items are never confused. The toolbar only exposes table bookmarks for the source currently displayed. Bookmarks are creatable from live drafts as well as released content. The content store exposes `usesLiveContent`, `contentModeFor`, `effectiveViewMode`, `hasReleasedContent`, and availability helpers for this.
+- Bookmarks and history show one ordered list. Each entry records the source (`mode`) it was created from; Draft entries are badged so draft and released items are never confused. Bookmarks are creatable from live drafts as well as released content. The content store exposes `usesLiveContent`, `contentModeFor`, `effectiveViewMode`, `hasReleasedContent`, and availability helpers for this.
 - Both live draft and released content are cached for the lifetime of the system session. Toggling Draft/Release restores the target source instead of re-fetching it; released cache entries are invalidated automatically when the module's manifest version/revision changes. An explicit reconnect or system exit clears both caches. When released snapshots lack live rule ids, switching modes re-resolves the open rule by its stable rule number and updates the route.
 - Offline routing is a whitelist: only `home` and pinned-system routes are reachable. Guest/auth/account screens are not reachable offline.
 - The Release dialog reviews pending draft changes, requires a note per semantic group, and publishes with the reviewed `draft_revision`. Back-editing the latest released snapshot works in both Draft and Release modes via the wrench action.
@@ -70,6 +66,6 @@ Important environment variables:
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`
 - Offline cache and connectivity: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`, `frontend/src/composables/useOnline.ts`, `frontend/src/stores/proofread.ts`, `frontend/vite.config.ts`
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
-- Game data surfaces and modals: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/TableBrowserModal.vue`, `frontend/src/stores/gameDataModal.ts`
-- Archived retired Tools: `frontend/archive/standalone-tools/`
+- Game data surface and modal: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/stores/gameDataModal.ts`
+- Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`

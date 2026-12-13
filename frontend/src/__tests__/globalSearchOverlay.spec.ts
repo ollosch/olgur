@@ -24,7 +24,6 @@ import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useShortcutStore } from '@/stores/shortcut'
-import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useMembershipStore } from '@/stores/membership'
 import type { GameDatum, Membership, System, Module, Rule } from '@/types/domain'
 
@@ -141,6 +140,11 @@ function buildRouter() {
         name: 'system-rule',
         component: { template: '<div />' },
       },
+      {
+        path: '/systems/:systemId/game-data/:gameDatumId',
+        name: 'system-game-datum',
+        component: { template: '<div />' },
+      },
     ],
   })
 }
@@ -162,22 +166,22 @@ function mountOverlay() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('GlobalSearchOverlay — tables group', () => {
+describe('GlobalSearchOverlay — results', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     mockGet.mockReset()
   })
 
-  it('renders the Tables group before the SOP group when both match', async () => {
+  it('renders SOP results but no retired table results', async () => {
     const wrapper = mountOverlay()
 
     await wrapper.find('input').setValue('fire')
 
     const headings = wrapper.findAll('p').map((p) => p.text().trim())
-    expect(headings).toContain('Tables')
     expect(headings).toContain('SOP')
-    expect(headings[0]).toBe('Tables')
-    expect(headings.indexOf('Tables')).toBeLessThan(headings.indexOf('SOP'))
+    expect(headings).not.toContain('Tables')
+    expect(wrapper.text()).toContain('Fire SOP')
+    expect(wrapper.text()).not.toContain('Fire Table')
   })
 
   it('searches only Core rules when no module is selected', async () => {
@@ -324,20 +328,36 @@ describe('GlobalSearchOverlay — tables group', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('opens the table browser when a table result is clicked', async () => {
-    const wrapper = mountOverlay()
-    const gameDataModalStore = useGameDataModalStore()
+  it('opens the SOP deep link when a SOP result is clicked', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    seedContent()
     const shortcutStore = useShortcutStore()
+    shortcutStore.overlayOpen = true
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ...dialogStubs(), IndexEntryResult: true },
+      },
+    })
 
     await wrapper.find('input').setValue('fire')
 
-    const tableRow = wrapper.findAll('[role="button"]').find((b) => b.text().includes('Fire Table'))
-    expect(tableRow).toBeTruthy()
+    const sopRow = wrapper.findAll('[role="button"]').find((b) => b.text().includes('Fire SOP'))
+    expect(sopRow).toBeTruthy()
 
-    await tableRow!.trigger('click')
+    await sopRow!.trigger('click')
 
-    expect(gameDataModalStore.selectedTableId).toBe('t1')
-    expect(gameDataModalStore.tableBrowserOpen).toBe(true)
+    expect(push).toHaveBeenCalledWith({
+      name: 'system-game-datum',
+      params: { systemId: 'sys1', gameDatumId: 'sop1' },
+    })
     expect(shortcutStore.overlayOpen).toBe(false)
   })
 

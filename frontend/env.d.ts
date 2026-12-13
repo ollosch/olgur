@@ -3,7 +3,6 @@
 
 interface ImportMetaEnv {
   readonly VITEST?: boolean
-  readonly VITE_FEATURE_ASL_TABLES?: string
 }
 
 declare module 'markdown-it-sup' {

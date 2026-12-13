@@ -1,14 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-
-const featureState = vi.hoisted(() => ({ aslTables: true }))
-
-vi.mock('@/lib/features', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/features')>()
-  return { ...actual, FEATURES: featureState }
-})
 
 import GameDataView from '@/views/GameDataView.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
@@ -56,7 +49,11 @@ function makeModule(): Module {
   }
 }
 
-function makeDatum(id: string, type: GameDatum['type'], content: Record<string, unknown> = {}): GameDatum {
+function makeDatum(
+  id: string,
+  type: GameDatum['type'],
+  content: Record<string, unknown> = {},
+): GameDatum {
   return {
     id,
     module_id: 'mod1',
@@ -98,9 +95,6 @@ async function mountView(gameDatumId: string, data: GameDatum[]) {
       plugins: [pinia, router],
       stubs: {
         SopViewer: true,
-        MatrixTable: true,
-        AttributeTable: true,
-        ModifierList: true,
       },
     },
   })
@@ -108,36 +102,25 @@ async function mountView(gameDatumId: string, data: GameDatum[]) {
 
 describe('GameDataView', () => {
   beforeEach(() => {
-    featureState.aslTables = true
+    setActivePinia(createPinia())
   })
 
-  it.each(['vehicle', 'ordnance'] as const)(
-    'treats a direct retired %s link as unavailable',
+  it.each(['table', 'vehicle', 'ordnance'] as const)(
+    'treats a direct %s link as unavailable',
     async (type) => {
       const wrapper = await mountView('retired1', [makeDatum('retired1', type)])
 
-      expect(wrapper.text()).toContain('Table not found.')
+      expect(wrapper.text()).toContain('Game data not found.')
       expect(wrapper.text()).not.toContain(`${type} retired1`)
       expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
     },
   )
 
-  it.each([
-    ['sop', {}, 'sop1'],
-    ['table', { kind: 'matrix', cells: {} }, 'table1'],
-  ] as const)('keeps %s game data available and proofreadable', async (type, content, id) => {
-    const wrapper = await mountView(id, [makeDatum(id, type, content)])
+  it('keeps SOP game data available and proofreadable', async () => {
+    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')])
 
-    expect(wrapper.text()).toContain(`${type} ${id}`)
-    expect(wrapper.text()).not.toContain('Table not found.')
+    expect(wrapper.text()).toContain('sop sop1')
+    expect(wrapper.text()).not.toContain('Game data not found.')
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(true)
-  })
-
-  it('keeps ASL-kind tables unavailable while the table flag is off', async () => {
-    featureState.aslTables = false
-    const wrapper = await mountView('ift1', [makeDatum('ift1', 'table', { kind: 'ift' })])
-
-    expect(wrapper.text()).toContain('Table not found.')
-    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })
 })

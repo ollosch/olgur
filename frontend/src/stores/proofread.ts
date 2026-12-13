@@ -4,7 +4,6 @@ import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
-import { FEATURES, isTableVisible } from '@/lib/features'
 import type {
   ApiResource,
   ProofreadEntityType,
@@ -119,12 +118,7 @@ export const useProofreadStore = defineStore('proofread', () => {
     }
 
     for (const datum of contentStore.allGameData) {
-      if (
-        datum.type !== 'sop' &&
-        !(datum.type === 'table' && isTableVisible(datum, FEATURES.aslTables))
-      ) {
-        continue
-      }
+      if (datum.type !== 'sop') continue
       const count = countFor(datum.id)
       if (count >= t) continue
       entries.push({

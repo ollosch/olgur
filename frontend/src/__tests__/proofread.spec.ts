@@ -8,13 +8,6 @@ const mockGet = vi.fn()
 const mockPost = vi.fn()
 const mockDel = vi.fn()
 const mockLoading = ref(false)
-const featureState = vi.hoisted(() => ({ aslTables: true }))
-
-vi.mock('@/lib/features', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/features')>()
-  return { ...actual, FEATURES: featureState }
-})
-
 vi.mock('@/composables/useApi', () => ({
   useApi: vi.fn(() => ({
     get: mockGet,
@@ -112,14 +105,14 @@ function makeIndexEntry(id: string): IndexEntry {
 function makeGameDatum(
   id: string,
   content: Record<string, unknown> = {},
-  type: GameDatum['type'] = 'table',
+  type: GameDatum['type'] = 'sop',
 ): GameDatum {
   return {
     id,
     module_id: 'mod1',
     type,
     slug: id,
-    name: `Table ${id}`,
+    name: `Game data ${id}`,
     content,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
@@ -137,7 +130,6 @@ function seedSystem(proofread = true): void {
 describe('useProofreadStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    featureState.aslTables = true
     mockGet.mockReset()
     mockPost.mockReset()
     mockDel.mockReset()
@@ -186,7 +178,7 @@ describe('useProofreadStore', () => {
   })
 
   describe('needsProofreading', () => {
-    it('lists rules, index entries and game data below the threshold', () => {
+    it('lists rules, index entries and SOP game data below the threshold', () => {
       seedSystem()
       const proofreadStore = useProofreadStore()
       const contentStore = useContentStore()
@@ -199,7 +191,7 @@ describe('useProofreadStore', () => {
       }
       contentStore.rulesByModule['mod1'] = [makeRule('r1'), makeRule('r2')]
       contentStore.indexEntriesByModule['mod1'] = [makeIndexEntry('e1')]
-      contentStore.gameDataByModule['mod1'] = [makeGameDatum('gd1')]
+      contentStore.gameDataByModule['mod1'] = [makeGameDatum('gd1', {}, 'sop')]
 
       const entries = proofreadStore.needsProofreading
       expect(entries.map((e) => `${e.type}:${e.id}`)).toEqual([
@@ -209,24 +201,7 @@ describe('useProofreadStore', () => {
       ])
     })
 
-    it('excludes hidden ASL tables while keeping other tables', () => {
-      seedSystem()
-      featureState.aslTables = false
-      const proofreadStore = useProofreadStore()
-      const contentStore = useContentStore()
-
-      proofreadStore.threshold = 3
-      contentStore.gameDataByModule['mod1'] = [
-        makeGameDatum('ift1', { kind: 'ift' }),
-        makeGameDatum('matrix1', { kind: 'matrix' }),
-      ]
-
-      expect(proofreadStore.needsProofreading.map((e) => `${e.type}:${e.id}`)).toEqual([
-        'game_datum:matrix1',
-      ])
-    })
-
-    it('does not expose retired vehicle or ordnance game data', () => {
+    it('does not expose retired table, vehicle or ordnance game data', () => {
       seedSystem()
       const proofreadStore = useProofreadStore()
       const contentStore = useContentStore()
@@ -239,7 +214,6 @@ describe('useProofreadStore', () => {
 
       expect(proofreadStore.needsProofreading.map((e) => `${e.type}:${e.id}`)).toEqual([
         'game_datum:sop1',
-        'game_datum:table1',
       ])
     })
 

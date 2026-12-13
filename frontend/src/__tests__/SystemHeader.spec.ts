@@ -97,7 +97,7 @@ import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
-import type { Module, ModulePermissions, System, Membership, GameDatum } from '@/types/domain'
+import type { Module, ModulePermissions, System, Membership } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -159,19 +159,6 @@ function makeMembership(bookmarks: Membership['config']): Membership {
     user_id: 'user1',
     admin: false,
     config: bookmarks,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeTable(id: string, moduleId: string, name: string): GameDatum {
-  return {
-    id,
-    module_id: moduleId,
-    type: 'table',
-    slug: id,
-    name,
-    content: {},
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -276,80 +263,6 @@ describe('SystemHeader — draft/release switch', () => {
     })
   })
 
-  describe('table bookmarks', () => {
-    beforeEach(() => {
-      setActivePinia(createPinia())
-      mockGet.mockReset()
-      useOnline().online.value = true
-    })
-
-    it('renders no bookmark buttons when there are no table bookmarks', () => {
-      seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader()
-
-      expect(wrapper.find('[data-test="inline-bookmark"]').exists()).toBe(false)
-      expect(wrapper.find('[data-test="bookmark-more"]').exists()).toBe(false)
-    })
-
-    it('renders a pinned table as a short slug button with the full name as tooltip', () => {
-      seedSystem({ 'content.view_released': true })
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = []
-      contentStore.indexEntriesByModule['mod1'] = []
-      contentStore.gameDataByModule['mod1'] = [makeTable('t1', 'mod1', 'Firepower Table')]
-      useMembershipStore().setMembership(
-        'sys1',
-        makeMembership({ bookmarks: [{ type: 'table', id: 't1' }] }),
-      )
-      const wrapper = mountHeader()
-
-      const button = wrapper.find('[data-test="inline-bookmark"]')
-      expect(button.exists()).toBe(true)
-      expect(button.text()).toContain('t1')
-      expect(button.attributes('title')).toBe('Firepower Table')
-    })
-
-    it('does not render unavailable table bookmarks in the toolbar', () => {
-      seedSystem({ 'content.view_released': true })
-      useMembershipStore().setMembership(
-        'sys1',
-        makeMembership({ bookmarks: [{ type: 'table', id: '01HZ8Q9X7K3M2N1P0R5T6V4W8Y' }] }),
-      )
-      const wrapper = mountHeader()
-
-      expect(wrapper.find('[data-test="inline-bookmark"]').exists()).toBe(false)
-      expect(wrapper.find('[data-test="bookmark-more"]').exists()).toBe(false)
-      expect(wrapper.text()).not.toContain('01HZ8Q9X7K3M2N1P0R5T6V4W8Y')
-    })
-  })
-
-  describe('table bookmarks overflow', () => {
-    beforeEach(() => {
-      setActivePinia(createPinia())
-      mockGet.mockReset()
-      useOnline().online.value = true
-    })
-
-    it('renders a bookmark button per pinned table', () => {
-      seedSystem({ 'content.view_released': true })
-      const contentStore = useContentStore()
-      contentStore.rulesByModule['mod1'] = []
-      contentStore.indexEntriesByModule['mod1'] = []
-      contentStore.gameDataByModule['mod1'] = Array.from({ length: 6 }, (_, i) =>
-        makeTable(`t${i + 1}`, 'mod1', `Table ${i + 1}`),
-      )
-      useMembershipStore().setMembership(
-        'sys1',
-        makeMembership({
-          bookmarks: Array.from({ length: 6 }, (_, i) => ({ type: 'table', id: `t${i + 1}` })),
-        }),
-      )
-      const wrapper = mountHeader()
-
-      expect(wrapper.findAll('[data-test="inline-bookmark"]')).toHaveLength(6)
-    })
-  })
-
   describe('module selector in system menu', () => {
     beforeEach(() => {
       setActivePinia(createPinia())
@@ -443,6 +356,23 @@ describe('SystemHeader — draft/release switch', () => {
         config: { selected_module_id: null },
       })
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
+    })
+  })
+
+  describe('retired table controls', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      mockGet.mockReset()
+      useOnline().online.value = true
+    })
+
+    it('does not render a Table Browser button or table bookmark controls', () => {
+      seedSystem({ 'content.view_released': true })
+      const wrapper = mountHeader()
+
+      expect(wrapper.find('button[title="Tables"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="inline-bookmark"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="bookmark-more"]').exists()).toBe(false)
     })
   })
 

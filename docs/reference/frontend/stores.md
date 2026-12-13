@@ -73,11 +73,11 @@ Derived state (composition model):
 - `flatRootRules` — top-level rules across the active modules, ordered module-first (core, then non-core by `sort_order`) then by `sort_order`; used only by `global_rule_numbers` systems to render one flat tree.
 - `allRules`, `allGameData` — flattened over `activeModules`.
 - `allIndexEntries` — core plus the singular module (deduped), so the system index stays visible when an expansion module is selected. `singularGameData` — from `singularModule` only; `SopModal` independently falls back to Core.
-- `allLoadedRules`, `rulesById`, `rulesByNumber`, and `rulesByModuleNumber` cover all loaded Rules, including inactive Modules. `moduleBySlug` covers System metadata; `moduleById`, `gameDataById`, `indexEntriesById`, and `indexEntriesByTerm` cover the active reading scope. `indexEntriesByTerm` returns every matching entry (duplicate terms are not collapsed), and the Index labels matching terms with their source Module when the same term appears in more than one Module.
+- `allLoadedRules`, `rulesById`, `rulesByNumber`, and `rulesByModuleNumber` cover all loaded Rules, including inactive Modules. `moduleBySlug` covers System metadata; `moduleById`, `indexEntriesById`, and `indexEntriesByTerm` cover the active reading scope. `indexEntriesByTerm` returns every matching entry (duplicate terms are not collapsed), and the Index labels matching terms with their source Module when the same term appears in more than one Module.
 - `resolveRuleReference(number, { moduleSlug?, moduleId? })` resolves bare links in the owning module (or system-wide when `globalRuleNumbers`) and qualified `slug:number` / `{{L:slug:n}}` links in the named module. `hasRuleReference` checks both endpoints of a range.
 - `ruleReferenceState(ref, { moduleSlug?, moduleId? })` classifies a rendered link as `active`, `inactive` (readable but unselected module), `unavailable` (does not resolve), `error` (a readable module's rules failed to load), or `ambiguous` (a global number has multiple targets). Global numbers are matched case-insensitively for ambiguity/navigation, mirroring the backend's case handling; the frontend does not claim to reproduce MariaDB's full accent-insensitive collation. `renderContent` uses it for link styling and disablement.
 - `hasContentLoadFailures` flags content-load failures globally. `hasGameDataLoadFailure(moduleId)` includes failed Release manifests, so `SopModal` distinguishes failure from absence and warns when showing cached content.
-- `usesLiveContent(moduleId)`, `contentModeFor(moduleId)`, `effectiveViewMode`, `hasReleasedContent(moduleId)`, `isRuleAvailable` / `isGameDatumAvailable` / `isBookmarkTargetAvailable` decide whether the current source is live draft or released and whether a bookmark target is resolvable.
+- `usesLiveContent(moduleId)`, `contentModeFor(moduleId)`, `effectiveViewMode`, and `hasReleasedContent(moduleId)` describe the content source and availability; `isRuleAvailable` checks whether a Rule is loaded.
 - `switchViewMode(mode)` is the UI-facing async mode switch: it sets `viewMode`, restores the cached source, and loads missing content for all readable modules. `setViewMode(mode)` only sets the flag and is used by tests. Both sources are cached per system session; release cache entries are invalidated when the manifest version/revision changes, and `refreshContent` or system exit clears both caches. `viewSwitching` exposes the in-flight state so the rule view can show a loading state instead of "not found".
 - `childrenMap` / `ruleDepths` compute `rule.depth` client-side; `flattenedRulesByModule` provides depth-first order per module.
 - `visibleIndexEntryIds` hides empty index branches unless they or their descendants have content; broken Rule references remain visible as disabled links.
@@ -115,21 +115,21 @@ File: `frontend/src/stores/proofread.ts`
 - `statusMap` — per-entity `{ count, me }` proofread counts; `threshold` — the system's proofread threshold.
 - `canProofread` — true when online and at least one module grants `content.proofread`.
 - `fetchStatus(systemId)`, `record(entityType, entityId)`, `remove(entityType, entityId)`; `remove()` re-fetches status from the server after a successful delete (server-authoritative).
-- `needsProofreading` derives the "needs proofreading" list from Rules, Index entries, SOP game data, and visible table game data. Retired unit game data is not listed. `countFor()`, `isDone()`, `hasMarked()` derive the per-entity proofread state.
+- `needsProofreading` derives the "needs proofreading" list from Rules, Index entries, and SOP game data. Retired table, unit, ordnance, and vehicle game data is not listed. `countFor()`, `isDone()`, `hasMarked()` derive the per-entity proofread state.
 - UI: `frontend/src/components/systems/ProofreadToggle.vue` (per-entity mark/remove button) and `frontend/src/components/systems/ProofreadDialog.vue` (needs-proofreading list opened from the System ▾ menu).
 
 ## Smaller Supporting Stores
 
-- `bookmarks.ts`: persists Rule bookmarks and pinned table bookmarks (`rule` | `table`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number/name and marks Draft entries; `availableBookmarks` feeds the toolbar with table bookmarks from the current source only. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are type- and mode-aware.
+- `bookmarks.ts`: persists Rule bookmarks (`rule`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number and marks Draft entries. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are mode-aware.
 - `history.ts`: in-memory per-system recent rule history in one newest-first list, with per-mode caps of 20 and a Draft marker; cleared on system exit.
 - `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, and sidebar pin state.
 - `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus; `shortcut.ts` also owns the Super-Search overlay flag.
-- `gameDataModal.ts`: full-screen game-data modal state — `sopOpen`, `tableBrowserOpen`, `selectedTableId`; `openSop`/`closeSop`, `openTableBrowser`/`closeTableBrowser`, `selectTable(id)`.
-- `gameDataPanel.ts`: per-record game-data UI state (active SOP/table id, SOP expand/collapse + search) so it survives a modal close/reopen.
+- `gameDataModal.ts`: full-screen Sequence of Play modal state — `sopOpen`; `openSop`/`closeSop`.
+- `gameDataPanel.ts`: per-record SOP UI state (active SOP id, expand/collapse + search) so it survives a modal close/reopen.
 - `interaction.ts`: shared popup state (rule/range/acronym) and navigation handlers; see "Rule Popup System" in `ui-shell.md`.
 - `memberManagement.ts`: member management dialog state.
 
-Retired standalone Tool stores (`toolModal`, `unitBrowser`, `unitSelection`, `formationManager`) are archived in `frontend/archive/standalone-tools/src/stores/`.
+Retired standalone Tool stores (`toolModal`, `unitBrowser`, `unitSelection`, `formationManager`) are archived in `frontend/archive/standalone-tools/src/stores/`. Retired table helpers, feature flag, and toolbar overflow code are archived in `frontend/archive/standalone-tables/`.
 
 ## Key Files
 

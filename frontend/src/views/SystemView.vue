@@ -19,7 +19,6 @@ import type { Rule, Module } from '@/types/domain'
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopModal from '@/components/game-data/SopModal.vue'
-import TableBrowserModal from '@/components/game-data/TableBrowserModal.vue'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 
 const route = useRoute()
@@ -62,7 +61,7 @@ const leftPanelStyle = computed(() => ({
 // System loading
 //
 // SystemView is mounted once per /systems/:systemId and stays mounted while
-// navigating between child routes (rule/:ruleId, future table/:tableId, etc.).
+// navigating between child routes (rule/:ruleId, game-data/:gameDatumId, etc.).
 // Re-enters the system only when systemId actually changes.
 // ---------------------------------------------------------------------------
 
@@ -316,12 +315,8 @@ useInteractionStore().registerNavigate(
 // ---------------------------------------------------------------------------
 // Toolbar actions
 //
-// SOP and the Table Browser open as full-screen modals.
+// SOP opens as a full-screen modal.
 // ---------------------------------------------------------------------------
-
-function openTableBrowser(): void {
-  gameDataModalStore.openTableBrowser()
-}
 
 function openSop(): void {
   gameDataModalStore.openSop()
@@ -338,7 +333,6 @@ function openSop(): void {
       @select="selectRule"
       @toggle-module="toggleModule"
       @toggle-pin="togglePin"
-      @open-table-browser="openTableBrowser"
       @open-sop="openSop"
     />
 
@@ -475,9 +469,8 @@ function openSop(): void {
           </div>
         </div>
 
-        <!-- Full-screen game-data modals (SOP + Table Browser) -->
+        <!-- Full-screen Sequence of Play modal -->
         <SopModal />
-        <TableBrowserModal />
       </div>
     </div>
   </div>

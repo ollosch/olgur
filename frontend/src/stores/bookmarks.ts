@@ -4,15 +4,7 @@ import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useContentStore } from '@/stores/content'
 import { useApi } from '@/composables/useApi'
-import { FEATURES, isTableVisible } from '@/lib/features'
-import type {
-  BookmarkEntry,
-  ContentMode,
-  GameDatum,
-  Membership,
-  Rule,
-  ApiResource,
-} from '@/types/domain'
+import type { ApiResource, BookmarkEntry, ContentMode, Membership, Rule } from '@/types/domain'
 
 export interface ResolvedBookmark {
   entry: BookmarkEntry
@@ -41,33 +33,19 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     (): BookmarkEntry[] => membershipStore.membership?.config?.bookmarks ?? [],
   )
 
-  /** O(1) lookup by game-datum id — used to resolve table bookmark labels. */
-  const gameDataById = computed((): Map<string, GameDatum> => {
-    const m = new Map<string, GameDatum>()
-    for (const d of contentStore.allGameData) m.set(d.id, d)
-    return m
-  })
-
-  function targetFor(entry: Pick<BookmarkEntry, 'type' | 'id'>): Rule | GameDatum | undefined {
-    return entry.type === 'rule'
-      ? contentStore.rulesById.get(entry.id)
-      : gameDataById.value.get(entry.id)
+  function targetFor(entry: BookmarkEntry): Rule | undefined {
+    return contentStore.rulesById.get(entry.id)
   }
 
   function labelParts(
     entry: BookmarkEntry,
-    target: Rule | GameDatum | undefined,
+    target: Rule | undefined,
   ): {
     label: string
     sublabel: string | null
   } {
-    if (target && entry.type === 'rule') {
-      const rule = target as Rule
-      return { label: `${rule.number} ${rule.title}`, sublabel: rule.number }
-    }
-
     if (target) {
-      return { label: (target as GameDatum).name, sublabel: null }
+      return { label: `${target.number} ${target.title}`, sublabel: target.number }
     }
 
     if (entry.label) {
@@ -78,51 +56,36 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   }
 
   const resolvedBookmarks = computed((): ResolvedBookmark[] => {
-    const resolved = bookmarks.value
-      .map((entry): ResolvedBookmark => {
-        const target = targetFor(entry)
-        const mode = modeOf(entry)
-        const currentMode = target
-          ? contentStore.contentModeFor(target.module_id)
-          : contentStore.effectiveViewMode
-        const isCurrentMode = mode === currentMode
-        const available = isCurrentMode ? target !== undefined : true
-        const { label, sublabel } = labelParts(entry, target)
+    const resolved = bookmarks.value.map((entry): ResolvedBookmark => {
+      const target = targetFor(entry)
+      const mode = modeOf(entry)
+      const currentMode = target
+        ? contentStore.contentModeFor(target.module_id)
+        : contentStore.effectiveViewMode
+      const isCurrentMode = mode === currentMode
+      const available = isCurrentMode ? target !== undefined : true
+      const { label, sublabel } = labelParts(entry, target)
 
-        return {
-          entry,
-          mode,
-          label,
-          sublabel,
-          sortKey: sublabel ?? label,
-          available,
-          isCurrentMode,
-        }
-      })
-      .filter((bookmark) => {
-        if (bookmark.entry.type !== 'table') return true
-        const datum = gameDataById.value.get(bookmark.entry.id)
-        return !datum || isTableVisible(datum, FEATURES.aslTables)
-      })
+      return {
+        entry,
+        mode,
+        label,
+        sublabel,
+        sortKey: sublabel ?? label,
+        available,
+        isCurrentMode,
+      }
+    })
 
     return resolved.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
   })
-
-  /**
-   * Bookmarks whose target resolves in the content source currently displayed.
-   * Used by the toolbar, which never mixes draft and release.
-   */
-  const availableBookmarks = computed((): ResolvedBookmark[] =>
-    resolvedBookmarks.value.filter((b) => b.isCurrentMode && b.available),
-  )
 
   function isBookmarked(type: BookmarkEntry['type'], id: string, mode: ContentMode): boolean {
     return bookmarks.value.some((b) => b.type === type && b.id === id && modeOf(b) === mode)
   }
 
-  function targetModuleId(type: BookmarkEntry['type'], id: string): string | null {
-    if (type === 'rule') return contentStore.rulesById.get(id)?.module_id ?? null
-    return gameDataById.value.get(id)?.module_id ?? null
+  function targetModuleId(id: string): string | null {
+    return contentStore.rulesById.get(id)?.module_id ?? null
   }
 
   async function addBookmark(type: BookmarkEntry['type'], id: string): Promise<void> {
@@ -130,7 +93,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     if (!systemId) return
 
     const target = targetFor({ type, id })
-    const moduleId = targetModuleId(type, id)
+    const moduleId = targetModuleId(id)
     if (!target || !moduleId) return
 
     const mode = contentStore.contentModeFor(moduleId)
@@ -178,7 +141,6 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   return {
     bookmarks,
     resolvedBookmarks,
-    availableBookmarks,
     isBookmarked,
     addBookmark,
     removeBookmark,

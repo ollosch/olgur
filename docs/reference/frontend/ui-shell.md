@@ -62,27 +62,25 @@ Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 
 - No child route: top-level TOC. Grouped by module, except for `global_rule_numbers` systems (e.g. ASL) where it renders one flat list. Release-status badges appear on flat (`global_rule_numbers`) TOC rows and left-panel module headers; per-module TOC rows have no badge.
 - `/rule/:ruleId`: `RuleDetailView`.
-- `/game-data/:gameDatumId`: `GameDataView` for tables and SOP content. Direct links to retired vehicle/ordnance records report not found.
+- `/game-data/:gameDatumId`: `GameDataView` for SOP content. Direct links to retired table, vehicle, or ordnance records report not found.
 
 ### Top Toolbar
 
 Component: `frontend/src/components/systems/SystemHeader.vue`
 
 - Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`.
-- Table Browser — opens `TableBrowserModal`.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
 - Sequence of Play — opens `SopModal`.
-- Inline pinned-table bookmarks with a More-bookmarks overflow.
 - System ▾ — active module (when >1 non-core), "Make available offline" toggle (`PinSystemControl`), exit system, manage members, broken links, proofread, profile, settings, logout.
 - Right side: Draft/Release tabs, only when `canSwitchView && !offline`. Switching sources keeps the open rule by re-resolving its number when snapshot and live ids differ.
 
 ### Full-Screen Modals
 
-The former right game-data drawer and bottom panel are replaced by full-screen modals (open/close state in the `gameDataModal` store):
+The former right game-data drawer and bottom panel are replaced by a full-screen modal (open/close state in the `gameDataModal` store):
 
-- `SopModal.vue` (Sequence of Play) and `TableBrowserModal.vue` (tables) — backed by `gameDataModalStore`. The SOP modal prefers selected-Module content, falls back to Core, shows an empty state when neither exists, and distinguishes load failures from absence while preserving cached content with a warning. The table browser lists all visible tables in the active set; each row can pin/unpin a `table` bookmark, and the toolbar "Table bookmarks ▾" lists pinned tables. Selecting a table (including from a top-bar bookmark) hides the search/list panel so the table uses the full width; a Back control and inline pin toggle live in the table header. While `VITE_FEATURE_ASL_TABLES` is off, ASL-kind tables are omitted from the list, stale selections render no table, pinned ASL bookmarks stay hidden, and ASL deep links report not found; the stored bookmarks are retained.
+- `SopModal.vue` (Sequence of Play) — backed by `gameDataModalStore`. It prefers selected-Module content, falls back to Core, shows an empty state when neither exists, and distinguishes load failures from absence while preserving cached content with a warning.
 
-The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Formation Manager) is retired and archived under `frontend/archive/standalone-tools/`.
+The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Formation Manager) is retired and archived under `frontend/archive/standalone-tools/`. The former `TableBrowserModal` and table renderers are retired and archived under `frontend/archive/standalone-tables/`.
 
 ## Search, Popups, And Content Rendering
 
@@ -90,7 +88,7 @@ The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Fo
 
 Renderer: `frontend/src/lib/renderContent.ts`
 
-Text is strict Markdown (`markdown-it` with `html: false`). Raw HTML tags are escaped and shown as literal text; markdown-it validates link schemes, and the result is still sanitized by DOMPurify as defence-in-depth. `renderContent` defaults to inline mode (titles, labels, table cells); pass `{ block: true }` for rule content, index definitions/notes, and other block text.
+Text is strict Markdown (`markdown-it` with `html: false`). Raw HTML tags are escaped and shown as literal text; markdown-it validates link schemes, and the result is still sanitized by DOMPurify as defence-in-depth. `renderContent` defaults to inline mode (titles, labels); pass `{ block: true }` for rule content, index definitions/notes, and other block text.
 
 Supported inline content tokens:
 
@@ -132,13 +130,12 @@ Searches the active scope only — Core-only when no Module is selected, otherwi
 
 - rules
 - visible index entries
-- `table` and `sop` game data
+- `sop` game data
 
 Selection behavior:
 
 - Rule result -> navigate to `system-rule`
 - SOP result -> navigate to `system-game-datum`
-- Table result -> `gameDataModalStore.selectTable(id)` (opens the Table Browser); ASL-kind table results are hidden while `VITE_FEATURE_ASL_TABLES` is off
 
 ## Forms And Validation
 
@@ -164,7 +161,7 @@ Selection behavior:
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
-- Game data surfaces and modals: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/TableBrowserModal.vue`, `frontend/src/stores/gameDataModal.ts`
-- Archived retired Tools: `frontend/archive/standalone-tools/`
+- Game data surface and modal: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/stores/gameDataModal.ts`
+- Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`

@@ -18,16 +18,11 @@ function createSopUiState(): SopUiState {
 }
 
 /**
- * Persists the right-hand Game Data drawer's UI state (active tab, and
- * per-SOP expand/collapse + search state) outside of the component tree, so
- * it survives the drawer's Sheet being closed and reopened (unpinned mode
- * unmounts its content) as well as switching between tabs.
- *
- * Extensible: Tables UI state (once it needs more than the active tab, e.g.
- * per-table expand/collapse) can be added here the same way SOP state is.
+ * Persists the SOP viewer's UI state (active SOP, and per-SOP expand/collapse +
+ * search state) outside of the component tree, so it survives the modal being
+ * closed and reopened as well as switching between SOP tabs.
  */
 export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
-  const activeTableId = ref('')
   const activeSopId = ref('')
   const sopUiState = ref<Record<string, SopUiState>>({})
 
@@ -38,5 +33,5 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     return sopUiState.value[sopId]
   }
 
-  return { activeTableId, activeSopId, sopUiState, getSopState }
+  return { activeSopId, sopUiState, getSopState }
 })

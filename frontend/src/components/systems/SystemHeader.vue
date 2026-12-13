@@ -7,8 +7,6 @@ import { useShortcutStore } from '@/stores/shortcut'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
-import { useBookmarkStore } from '@/stores/bookmarks'
-import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useProofreadStore } from '@/stores/proofread'
 import { useOnline } from '@/composables/useOnline'
 import { Button } from '@/components/ui/button'
@@ -22,23 +20,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {
-  Menu,
-  Search,
-  Table2,
-  ListOrdered,
-  TriangleAlert,
-  Bookmark,
-  MoreHorizontal,
-  Settings,
-} from '@lucide/vue'
+import { Menu, Search, ListOrdered, TriangleAlert, Settings } from '@lucide/vue'
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import PinSystemControl from '@/components/systems/PinSystemControl.vue'
 import { useBrokenLinks } from '@/composables/useBrokenLinks'
-import { useToolbarOverflow } from '@/composables/useToolbarOverflow'
 import type { Rule, Module } from '@/types/domain'
 import { ref, computed } from 'vue'
 
@@ -53,7 +41,6 @@ const emit = defineEmits<{
   select: [rule: Rule]
   toggleModule: [id: string]
   togglePin: []
-  openTableBrowser: []
   openSop: []
 }>()
 
@@ -65,8 +52,6 @@ const shortcutStore = useShortcutStore()
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
 const membershipStore = useMembershipStore()
-const bookmarkStore = useBookmarkStore()
-const gameDataModalStore = useGameDataModalStore()
 const proofreadStore = useProofreadStore()
 const { offline } = useOnline()
 
@@ -108,27 +93,6 @@ const systemName = computed(() => {
   if (!system) return ''
   return system.name.length <= 25 ? system.name : system.slug.toLocaleUpperCase()
 })
-
-const tableBookmarks = computed(() =>
-  bookmarkStore.availableBookmarks.filter((b) => b.entry.type === 'table'),
-)
-
-const bookmarkItems = computed(() => tableBookmarks.value.map((b) => ({ id: b.entry.id })))
-
-const { containerRef, registerBookmark, visibleBookmarkIds, hiddenBookmarkIds } =
-  useToolbarOverflow(bookmarkItems)
-
-const overflowBookmarkList = computed(() =>
-  tableBookmarks.value.filter((b) => hiddenBookmarkIds.value.includes(b.entry.id)),
-)
-
-function bookmarkSlug(tableId: string): string {
-  return contentStore.gameDataById.get(tableId)?.slug ?? ''
-}
-
-function openTableBookmark(tableId: string): void {
-  gameDataModalStore.selectTable(tableId)
-}
 
 async function onViewModeChange(value: string | number): Promise<void> {
   const previousRule = props.selectedRule
@@ -209,17 +173,6 @@ async function logout(): Promise<void> {
 
     <!-- Center: toolbar button bar -->
     <div class="flex-1 min-w-0 flex items-center justify-center gap-1 overflow-hidden">
-      <!-- Table Browser -->
-      <Button
-        variant="ghost"
-        size="icon"
-        class="w-8 h-8 shrink-0"
-        title="Tables"
-        @click="emit('openTableBrowser')"
-      >
-        <Table2 class="w-4 h-4" />
-      </Button>
-
       <!-- Super-Search -->
       <Button
         variant="ghost"
@@ -241,47 +194,6 @@ async function logout(): Promise<void> {
       >
         <ListOrdered class="w-4 h-4" />
       </Button>
-
-      <!-- Overflowable region: pinned table bookmarks -->
-      <div ref="containerRef" class="flex items-center gap-1 min-w-0 overflow-hidden">
-        <template v-for="bookmark in tableBookmarks" :key="bookmark.entry.id">
-          <Button
-            :ref="registerBookmark(bookmark.entry.id)"
-            v-show="visibleBookmarkIds.includes(bookmark.entry.id)"
-            variant="ghost"
-            class="h-8 px-2 text-xs gap-1 shrink-0 text-muted-foreground"
-            :title="bookmark.label"
-            data-test="inline-bookmark"
-            @click="openTableBookmark(bookmark.entry.id)"
-          >
-            <Bookmark class="w-3.5 h-3.5" />
-            {{ bookmarkSlug(bookmark.entry.id) }}
-          </Button>
-        </template>
-
-        <DropdownMenu v-if="overflowBookmarkList.length > 0">
-          <DropdownMenuTrigger as-child>
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-8 h-8 shrink-0"
-              title="More bookmarks"
-              data-test="bookmark-more"
-            >
-              <MoreHorizontal class="w-4 h-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent class="w-64">
-            <DropdownMenuItem
-              v-for="bookmark in overflowBookmarkList"
-              :key="bookmark.entry.id"
-              @click="openTableBookmark(bookmark.entry.id)"
-            >
-              {{ bookmark.label }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
 
       <!-- System ▾ -->
       <DropdownMenu>

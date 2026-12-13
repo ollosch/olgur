@@ -8,7 +8,7 @@ const ruleContentModuleKey: InjectionKey<ModuleIdGetter> = Symbol('rule-content-
 
 /**
  * Make a Module's Rule-link context available to nested content renderers
- * (tables, SOP blocks, etc.). Comparison views may provide their own context.
+ * (SOP blocks, etc.). Comparison views may provide their own context.
  */
 export function provideRuleRenderContext(
   moduleId: MaybeRefOrGetter<string | null | undefined>,

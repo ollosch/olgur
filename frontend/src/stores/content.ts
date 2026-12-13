@@ -20,7 +20,6 @@ import type {
   ModulePermissions,
   GameDatum,
   ManifestEntry,
-  BookmarkEntry,
   ContentMode,
   ApiCollection,
   ApiResource,
@@ -282,14 +281,6 @@ export const useContentStore = defineStore('content', () => {
 
   function isRuleAvailable(ruleId: string): boolean {
     return rulesById.value.has(ruleId)
-  }
-
-  function isGameDatumAvailable(id: string): boolean {
-    return gameDataById.value.has(id)
-  }
-
-  function isBookmarkTargetAvailable(entry: BookmarkEntry): boolean {
-    return entry.type === 'rule' ? isRuleAvailable(entry.id) : isGameDatumAvailable(entry.id)
   }
 
   function setViewMode(mode: ContentMode): void {
@@ -678,13 +669,6 @@ export const useContentStore = defineStore('content', () => {
   const allGameData = computed((): GameDatum[] =>
     activeModules.value.flatMap((m) => gameDataByModule.value[m.id] ?? []),
   )
-
-  /** O(1) lookup by game-datum id. */
-  const gameDataById = computed((): Map<string, GameDatum> => {
-    const m = new Map<string, GameDatum>()
-    for (const d of allGameData.value) m.set(d.id, d)
-    return m
-  })
 
   /** Game data from the singular module only — backs the SOP surface (never merged). */
   const singularGameData = computed((): GameDatum[] => {
@@ -1332,8 +1316,6 @@ export const useContentStore = defineStore('content', () => {
     hasContentLoadFailures,
     hasGameDataLoadFailure,
     isRuleAvailable,
-    isGameDatumAvailable,
-    isBookmarkTargetAvailable,
     setViewMode,
     switchViewMode,
     viewSwitching,
@@ -1359,7 +1341,6 @@ export const useContentStore = defineStore('content', () => {
     indexEntriesByParent,
     visibleIndexEntryIds,
     allGameData,
-    gameDataById,
     singularGameData,
     fetchManifest,
     fetchRules,

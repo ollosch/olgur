@@ -4,14 +4,12 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useBookmarkStore } from '@/stores/bookmarks'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
-import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { X } from '@lucide/vue'
 import type { ResolvedBookmark } from '@/stores/bookmarks'
 
 const bookmarkStore = useBookmarkStore()
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
-const gameDataModalStore = useGameDataModalStore()
 const router = useRouter()
 const route = useRoute()
 
@@ -28,16 +26,8 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
 
   const systemId = route.params['systemId'] as string
 
-  if (bookmark.entry.type === 'rule') {
-    router.push({ name: 'system-rule', params: { systemId, ruleId: bookmark.entry.id } })
-    panelStore.mobileOpen = false
-    return
-  }
-
-  if (bookmark.entry.type === 'table') {
-    gameDataModalStore.selectTable(bookmark.entry.id)
-    panelStore.mobileOpen = false
-  }
+  router.push({ name: 'system-rule', params: { systemId, ruleId: bookmark.entry.id } })
+  panelStore.mobileOpen = false
 }
 </script>
 

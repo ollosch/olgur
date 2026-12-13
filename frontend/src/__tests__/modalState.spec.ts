@@ -14,22 +14,6 @@ describe('modal state persistence', () => {
     setActivePinia(createPinia())
   })
 
-  it('table browser keeps its selected table across close and reopen', () => {
-    const store = useGameDataModalStore()
-
-    store.selectTable('t1')
-    expect(store.tableBrowserOpen).toBe(true)
-    expect(store.selectedTableId).toBe('t1')
-
-    store.closeTableBrowser()
-    expect(store.tableBrowserOpen).toBe(false)
-    expect(store.selectedTableId).toBe('t1')
-
-    store.openTableBrowser()
-    expect(store.tableBrowserOpen).toBe(true)
-    expect(store.selectedTableId).toBe('t1')
-  })
-
   it('SOP modal keeps the active SOP id across close and reopen', () => {
     const modal = useGameDataModalStore()
     const panel = useGameDataPanelStore()

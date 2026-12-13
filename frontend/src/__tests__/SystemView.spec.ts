@@ -297,7 +297,6 @@ async function mountSystemView(
         SystemHeader: true,
         LeftPanelContent: true,
         SopModal: true,
-        TableBrowserModal: true,
         VersionStatusBadge: true,
       },
     },

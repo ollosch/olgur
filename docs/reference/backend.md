@@ -79,7 +79,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 - Model: `backend/app/Models/GameDatum.php`
 - Structured non-rule content attached to a module.
-- Enum types: `sop`, `table`, `ordnance`, `vehicle`. The backend stores data only and knows nothing about tools. The active frontend renders `sop` and `table`; `ordnance` and `vehicle` records are retained but their standalone Tools are retired (archived under `frontend/archive/standalone-tools/`).
+- Enum types: `sop`, `table`, `ordnance`, `vehicle`. The backend stores data only and knows nothing about tools. The active frontend renders only `sop`; `table` records are retained but standalone tables are retired (archived under `frontend/archive/standalone-tables/`), and `ordnance` and `vehicle` records are retained but their standalone Tools are retired (archived under `frontend/archive/standalone-tools/`).
 - Fields: `type`, `slug`, `name`, `content`.
 - `slug` is unique per `module_id + type`.
 - A module has at most one `sop` row (enforced in `StoreGameDatumRequest` / `UpdateGameDatumRequest`).
@@ -111,7 +111,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 ### Tools
 
-The backend knows nothing about tools. There is no module tool registry, no tool-declaration validation, and no `tools` field on modules. Standalone Tools (`vehicle` Unit Data, `ordnance` Ordnance vs Armor, and the BCS Formation Manager) are retired on the frontend and archived under `frontend/archive/standalone-tools/`; their backend `game_data` records and cached data are untouched. The active frontend keeps the SOP viewer and table renderer only.
+The backend knows nothing about tools. There is no module tool registry, no tool-declaration validation, and no `tools` field on modules. Standalone Tools (`vehicle` Unit Data, `ordnance` Ordnance vs Armor, and the BCS Formation Manager) are retired on the frontend and archived under `frontend/archive/standalone-tools/`; their backend `game_data` records and cached data are untouched. The active frontend keeps the SOP viewer only; standalone tables are retired on the frontend and archived under `frontend/archive/standalone-tables/` with their records and cached data untouched.
 
 ## System Config
 
