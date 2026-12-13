@@ -36,7 +36,7 @@ const router = useRouter()
 
 async function logout() {
   await authStore.logout()
-  router.push('/login')
+  router.push({ name: 'home' })
 }
 </script>
 
@@ -70,7 +70,11 @@ async function logout() {
           <Button v-if="!offline" size="sm" @click="router.push({ name: 'login' })">Sign in</Button>
         </div>
         <p class="text-muted-foreground text-sm">
-          You are offline. Open a cached system to browse it read-only.
+          {{
+            offline
+              ? 'You are offline. Open a cached system to browse it read-only.'
+              : 'You are signed out. Cached systems on this device remain readable.'
+          }}
         </p>
         <CachedSystemsScreen />
       </div>
@@ -83,9 +87,7 @@ async function logout() {
 
         <!-- My Systems -->
         <div v-if="membershipStore.memberSystems.length > 0">
-          <div class="text-xs text-muted-foreground uppercase tracking-widest mb-3">
-            My Systems
-          </div>
+          <div class="text-xs text-muted-foreground uppercase tracking-widest mb-3">My Systems</div>
           <div class="space-y-2">
             <SystemCard
               v-for="system in membershipStore.memberSystems"

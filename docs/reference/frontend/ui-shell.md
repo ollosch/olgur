@@ -73,7 +73,7 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 - Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
 - Sequence of Play — opens the responsive, schema-agnostic SOP placeholder (`sopPlaceholderStore`). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower an unpinned placeholder is a full-screen modal. Pinning docks it at any width and unpinning returns it to the small-screen full-screen modal while open. The reader stays mounted and keeps its selection and scroll position.
-- System ▾ — active module (when >1 non-core), "Make available offline" toggle (`PinSystemControl`), exit system, manage members, broken links, proofread, profile, settings, logout.
+- System ▾ — active module (when >1 non-core), exit system, manage members, broken links, proofread, profile, settings, logout. Signed-out/offline readers see only read-only actions; the module selector and server-backed items are hidden.
 - Right side: Draft/Release tabs, only when `canSwitchView && !offline`. Switching sources keeps the open rule by re-resolving its number when snapshot and live ids differ.
 
 ### Full-Screen Modals And Panels
@@ -161,7 +161,7 @@ Selection behavior:
 
 - Routing: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 - Root shell: `frontend/src/App.vue`
-- UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
+- UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
 - Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/sopPlaceholder.ts`

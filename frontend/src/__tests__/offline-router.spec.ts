@@ -67,15 +67,25 @@ describe('router guard — cached systems offline/logged-out', () => {
     expect(router.currentRoute.value.path).toBe('/systems/abc')
   })
 
-  it('redirects a logged-out user to login for a cached system when online', async () => {
+  it('admits a cached system for a logged-out user when online', async () => {
     const authStore = useAuthStore()
     authStore.user = null
     useCacheStore().cachedSystems = [meta('abc')]
 
     await router.push('/systems/abc')
 
-    expect(router.currentRoute.value.path).toBe('/login')
-    expect(router.currentRoute.value.query.redirect).toBe('/systems/abc')
+    expect(router.currentRoute.value.name).toBe('system')
+    expect(router.currentRoute.value.path).toBe('/systems/abc')
+  })
+
+  it('admits a cached system rule child for a logged-out user when online', async () => {
+    const authStore = useAuthStore()
+    authStore.user = null
+    useCacheStore().cachedSystems = [meta('abc')]
+
+    await router.push('/systems/abc/rule/r1')
+
+    expect(router.currentRoute.value.name).toBe('system-rule')
   })
 
   it('redirects a logged-out user to login for an uncached system', async () => {
@@ -88,10 +98,20 @@ describe('router guard — cached systems offline/logged-out', () => {
     expect(router.currentRoute.value.query.redirect).toBe('/systems/xyz')
   })
 
-  it('still redirects a logged-out user to login for a cached system when online-auth is required elsewhere', async () => {
+  it('admits the home landing for a logged-out user when cached systems exist online', async () => {
     const authStore = useAuthStore()
     authStore.user = null
     useCacheStore().cachedSystems = [meta('abc')]
+
+    await router.push('/')
+
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it('redirects a logged-out user to login for home when nothing is cached', async () => {
+    const authStore = useAuthStore()
+    authStore.user = null
+    useCacheStore().cachedSystems = []
 
     await router.push('/')
 

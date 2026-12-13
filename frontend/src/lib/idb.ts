@@ -87,6 +87,37 @@ function runRequest<T>(
   )
 }
 
+export interface IdbWrite {
+  store: IdbStore
+  key: IDBValidKey
+  value: unknown
+}
+
+/**
+ * Write several records in one transaction. IndexedDB commits or aborts the
+ * whole batch, so a failed offline-cache refresh cannot leave a mix of old and
+ * new records behind.
+ */
+export function idbPutMany(records: IdbWrite[]): Promise<void> {
+  if (records.length === 0) return Promise.resolve()
+
+  const stores = [...new Set(records.map((record) => record.store))]
+
+  return openDatabase().then(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(stores, 'readwrite')
+        for (const record of records) {
+          tx.objectStore(record.store).put(record.value, record.key)
+        }
+
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB batch write failed'))
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB batch write aborted'))
+      }),
+  )
+}
+
 export function idbGet<T>(store: IdbStore, key: IDBValidKey): Promise<T | undefined> {
   return runRequest<T>(store, 'readonly', (objectStore) => objectStore.get(key))
 }

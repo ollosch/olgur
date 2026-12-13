@@ -90,7 +90,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
 
   async function addBookmark(type: BookmarkEntry['type'], id: string): Promise<void> {
     const systemId = systemStore.currentSystem?.id
-    if (!systemId) return
+    if (!systemId || contentStore.readOnly) return
 
     const target = targetFor({ type, id })
     const moduleId = targetModuleId(id)
@@ -112,7 +112,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     mode: ContentMode,
   ): Promise<void> {
     const systemId = systemStore.currentSystem?.id
-    if (!systemId) return
+    if (!systemId || contentStore.readOnly) return
     const updated = bookmarks.value.filter(
       (b) => !(b.type === type && b.id === id && modeOf(b) === mode),
     )

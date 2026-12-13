@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
-import { closeIdb } from '@/lib/idb'
+import { closeIdb, idbPut } from '@/lib/idb'
 
 // ─── Mock useApi for all stores that import it ────────────────────────────────
 const mockGet = vi.fn()
@@ -28,18 +28,21 @@ vi.mock('@/lib/http', async (importOriginal) => {
 })
 
 // ─── Mock idbPut so write failures can be injected while delegating by default ──
-const { mockIdbPut, idbPutHolder } = vi.hoisted(() => ({
-  mockIdbPut: vi.fn(),
-  idbPutHolder: { impl: null as null | ((...args: unknown[]) => Promise<unknown>) },
+const { mockIdbPutMany, idbPutManyHolder } = vi.hoisted(() => ({
+  mockIdbPutMany: vi.fn(),
+  idbPutManyHolder: { impl: null as null | ((...args: unknown[]) => Promise<unknown>) },
 }))
 
 vi.mock('@/lib/idb', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/idb')>()
-  idbPutHolder.impl = actual.idbPut as unknown as (...args: unknown[]) => Promise<unknown>
-  return { ...actual, idbPut: mockIdbPut }
+  idbPutManyHolder.impl = actual.idbPutMany as unknown as (...args: unknown[]) => Promise<unknown>
+  return { ...actual, idbPutMany: mockIdbPutMany }
 })
 
-import { useCacheStore, versionSignature } from '@/stores/cacheStore'
+import { useCacheStore } from '@/stores/cacheStore'
+import { useContentStore } from '@/stores/content'
+import { useSystemStore } from '@/stores/system'
+import { useOnline } from '@/composables/useOnline'
 import type {
   System,
   Module,
@@ -106,11 +109,15 @@ function makeModule(
   }
 }
 
-function makeManifestEntry(moduleId: string): ManifestEntry {
+function makeManifestEntry(
+  moduleId: string,
+  versionString = '1.0',
+  versionId = 'v1',
+): ManifestEntry {
   return {
     module_id: moduleId,
-    version_id: 'v1',
-    version_string: '1.0',
+    version_id: versionId,
+    version_string: versionString,
     released_at: '2024-01-01T00:00:00Z',
     revision: 0,
     content: {
@@ -204,8 +211,8 @@ describe('useCacheStore — offline pinning', () => {
     setActivePinia(createPinia())
     mockGet.mockReset()
     mockRequest.mockReset()
-    mockIdbPut.mockReset()
-    mockIdbPut.mockImplementation((...args: unknown[]) => idbPutHolder.impl!(...args))
+    mockIdbPutMany.mockReset()
+    mockIdbPutMany.mockImplementation((...args: unknown[]) => idbPutManyHolder.impl!(...args))
     await resetIndexedDb()
   })
 
@@ -308,6 +315,10 @@ describe('useCacheStore — offline pinning', () => {
     expect(await store.getCachedManifest('sys1', 'mod1')).toBeDefined()
     expect(await store.getCachedManifest('sys1', 'mod2')).toBeUndefined()
     expect(await store.getCachedContent('sys1', 'mod2', 'rules')).toBeUndefined()
+    const liveOnlyCached = (await store.getCachedSystem('sys1'))?.modules.find(
+      (module) => module.id === 'mod2',
+    )
+    expect(liveOnlyCached?.permissions?.['content.view_released']).toBe(false)
   })
 
   it('does not mark a system cached when no module has released content', async () => {
@@ -414,26 +425,85 @@ describe('useCacheStore — offline pinning', () => {
     expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
   })
 
-  it('rolls back partial writes when an IndexedDB write fails', async () => {
+  it('aborts an IndexedDB batch write without touching an existing copy', async () => {
     const system = makeSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
 
-    mockIdbPut.mockImplementation(async (store: unknown, key: unknown, value: unknown) => {
-      if (store === 'content' && key === 'sys1:mod1:rules') {
-        throw new Error('boom')
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+
+    // Pretend the newer release downloaded successfully but storage failed.
+    mockIdbPutMany.mockRejectedValue(new Error('quota changed'))
+
+    await expect(store.pinSystem('sys1')).rejects.toThrow('Failed to save the offline cache')
+
+    const rules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    expect(rules?.version_id).toBe('v1')
+    expect(rules?.items.map((r) => r.id)).toEqual(['r1'])
+    expect(store.cachedSystems).toHaveLength(1)
+    expect(store.cachedSystems[0]?.versionString).toBe('1.0')
+  })
+
+  it('keeps an older usable copy when a later download is incomplete', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule('mod1')
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+
+    // A refreshed download fails part-way through.
+    mockRequest.mockImplementation((config: { url: string }) =>
+      config.url.endsWith('index.json')
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve([]),
+    )
+
+    await expect(store.pinSystem('sys1')).rejects.toThrow('Failed to download content')
+
+    const rules = await store.getCachedContent<Rule>('sys1', 'mod1', 'rules')
+    expect(rules?.items.map((r) => r.id)).toEqual(['r1'])
+    expect(store.isCached('sys1')).toBe(true)
+  })
+
+  it('caches every readable released module, including inactive ones', async () => {
+    const system = makeSystem('sys1')
+    const core = makeModule('core')
+    const inactive = { ...makeModule('inactive'), is_core: false, sort_order: 1 }
+    seedApi(system, [core, inactive], [makeManifestEntry('core'), makeManifestEntry('inactive')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+
+    expect(await store.getCachedContent('sys1', 'core', 'rules')).toBeDefined()
+    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeDefined()
+  })
+
+  it('does not prefetch Rule images while caching content', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule('mod1')
+    const entry = makeManifestEntry('mod1')
+    seedApi(system, [module], [entry])
+    mockRequest.mockImplementation((config: { url: string }) => {
+      if (config.url.endsWith('rules.json')) {
+        return Promise.resolve([
+          { ...makeRule('r1'), content: 'See ![map](/rules/images/map.png)' },
+        ])
       }
-      await idbPutHolder.impl!(store, key, value)
+      return Promise.resolve([])
     })
 
     const store = useCacheStore()
-    await expect(store.pinSystem('sys1')).rejects.toThrow('Failed to save the offline cache')
+    await store.pinSystem('sys1')
 
-    expect(store.isCached('sys1')).toBe(false)
-    expect(store.cachedSystems).toEqual([])
-    expect(await store.getCachedSystem('sys1')).toBeUndefined()
-    expect(await store.getCachedManifest('sys1', 'mod1')).toBeUndefined()
-    expect(await store.getCachedContent('sys1', 'mod1', 'rules')).toBeUndefined()
+    const requested = mockRequest.mock.calls.map((call) => (call[0] as { url: string }).url)
+    expect(requested).toEqual([
+      entry.content!.rules,
+      entry.content!.index,
+      entry.content!['game-data'],
+    ])
+    expect(requested.some((url) => url.includes('/rules/images/'))).toBe(false)
   })
 
   it('aborts before writing when the pending size exceeds available quota', async () => {
@@ -456,48 +526,270 @@ describe('useCacheStore — offline pinning', () => {
     expect(await store.getCachedSystem('sys1')).toBeUndefined()
   })
 
-  it('re-pins when the cached version is stale', async () => {
-    const system = makeSystem('sys1')
+  it('reads a system cached by the earlier manual offline action', async () => {
+    const system = makeSystem('legacy')
     const module = makeModule('mod1')
-    seedApi(system, [module], [{ ...makeManifestEntry('mod1'), version_string: '2.0' }])
+    await idbPut('systems', 'legacy', { system, modules: [module] })
+    await idbPut('manifests', 'legacy:mod1', makeManifestEntry('mod1'))
+    await idbPut('content', 'legacy:mod1:rules', {
+      version_id: 'v1',
+      items: [makeRule('legacy-rule')],
+    })
+    await idbPut('meta', 'legacy', {
+      systemId: 'legacy',
+      name: 'System legacy',
+      versionString: '1.0',
+      cachedAt: 0,
+      size: 10,
+    })
 
     const store = useCacheStore()
-    store.cachedSystems = [
-      { systemId: 'sys1', name: 'System sys1', versionString: '1.0', cachedAt: 0, size: 10 },
-    ]
+    await store.loadRegistry()
 
-    await store.refreshIfStale('sys1', '2.0')
-
-    expect(store.cachedSystems[0]?.versionString).toBe('2.0')
-  })
-
-  it('no-ops when the cached version matches', async () => {
-    const store = useCacheStore()
-    store.cachedSystems = [
-      { systemId: 'sys1', name: 'System sys1', versionString: '1.0', cachedAt: 0, size: 10 },
-    ]
-
-    await store.refreshIfStale('sys1', '1.0')
-
-    expect(mockGet).not.toHaveBeenCalled()
-    expect(store.cachedSystems[0]?.versionString).toBe('1.0')
-  })
-
-  it('no-ops when the system is not cached', async () => {
-    const store = useCacheStore()
-
-    await store.refreshIfStale('sys1', '2.0')
-
-    expect(mockGet).not.toHaveBeenCalled()
-    expect(store.cachedSystems).toEqual([])
+    expect(store.isCached('legacy')).toBe(true)
+    expect((await store.getCachedSystem('legacy'))?.system.id).toBe('legacy')
+    expect((await store.getCachedManifest('legacy', 'mod1'))?.version_id).toBe('v1')
+    expect(
+      (await store.getCachedContent<Rule>('legacy', 'mod1', 'rules'))?.items.map((r) => r.id),
+    ).toEqual(['legacy-rule'])
   })
 })
 
-describe('versionSignature', () => {
-  it('normalizes version sets regardless of order or empty entries', () => {
-    expect(versionSignature('0.1, 0.2')).toBe('0.1, 0.2')
-    expect(versionSignature('0.2, 0.1')).toBe('0.1, 0.2')
-    expect(versionSignature('0.1, , ')).toBe('0.1')
-    expect(versionSignature('')).toBe('')
+describe('useCacheStore — automatic sync', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    mockGet.mockReset()
+    mockRequest.mockReset()
+    mockIdbPutMany.mockReset()
+    mockIdbPutMany.mockImplementation((...args: unknown[]) => idbPutManyHolder.impl!(...args))
+    useOnline().online.value = true
+    await resetIndexedDb()
+  })
+
+  afterEach(async () => {
+    useOnline().online.value = true
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    await resetIndexedDb()
+  })
+
+  it('pins a system that has no device copy yet', async () => {
+    seedApi(makeSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+
+    expect(await store.syncSystem('sys1', [{ moduleId: 'mod1', versionId: 'v1' }])).toBe('pinned')
+    expect(store.isCached('sys1')).toBe(true)
+  })
+
+  it('does nothing when every readable Module is already cached at its version', async () => {
+    const store = useCacheStore()
+    store.cachedSystems = [
+      {
+        systemId: 'sys1',
+        name: 'System sys1',
+        versionString: '1.0',
+        cachedAt: 0,
+        size: 10,
+        cachedReleases: { mod1: 'v1' },
+      },
+    ]
+
+    expect(await store.syncSystem('sys1', [{ moduleId: 'mod1', versionId: 'v1' }])).toBe(
+      'up-to-date',
+    )
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('caches a newly readable Module even when it shares the existing version label', async () => {
+    const system = makeSystem('sys1')
+    const core = makeModule('core')
+    const inactive = { ...makeModule('inactive'), is_core: false, sort_order: 1 }
+    seedApi(system, [core], [makeManifestEntry('core')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeUndefined()
+
+    // The account gains a Module whose release uses the same version label and
+    // version id as the already cached Module.
+    seedApi(
+      system,
+      [core, inactive],
+      [makeManifestEntry('core', '1.0', 'v1'), makeManifestEntry('inactive', '1.0', 'v1')],
+    )
+
+    const outcome = await store.syncSystem('sys1', [
+      { moduleId: 'core', versionId: 'v1' },
+      { moduleId: 'inactive', versionId: 'v1' },
+    ])
+
+    expect(outcome).toBe('pinned')
+    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeDefined()
+    expect((await store.getCachedSystem('sys1'))?.modules.map((m) => m.id)).toEqual([
+      'core',
+      'inactive',
+    ])
+  })
+
+  it('repairs a cache written before release completeness metadata existed', async () => {
+    const system = makeSystem('sys1')
+    const core = makeModule('core')
+    const inactive = { ...makeModule('inactive'), is_core: false, sort_order: 1 }
+    seedApi(system, [core], [makeManifestEntry('core')])
+
+    const store = useCacheStore()
+    await store.pinSystem('sys1')
+
+    // Simulate a cache written by the earlier build, which had no
+    // `cachedReleases` map.
+    await idbPut('meta', 'sys1', {
+      systemId: 'sys1',
+      name: 'System sys1',
+      versionString: '1.0',
+      cachedAt: 0,
+      size: 10,
+    })
+    await store.loadRegistry()
+
+    seedApi(
+      system,
+      [core, inactive],
+      [makeManifestEntry('core', '1.0', 'v1'), makeManifestEntry('inactive', '1.0', 'v1')],
+    )
+
+    expect(
+      await store.syncSystem('sys1', [
+        { moduleId: 'core', versionId: 'v1' },
+        { moduleId: 'inactive', versionId: 'v1' },
+      ]),
+    ).toBe('pinned')
+    expect(await store.getCachedContent('sys1', 'inactive', 'rules')).toBeDefined()
+  })
+
+  it('re-pins without removing other cached systems', async () => {
+    seedApi(makeSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1', '2.0', 'v2')])
+
+    const store = useCacheStore()
+    await idbPut('meta', 'sys1', {
+      systemId: 'sys1',
+      name: 'System sys1',
+      versionString: '1.0',
+      cachedAt: 0,
+      size: 10,
+      cachedReleases: { mod1: 'v1' },
+    })
+    await idbPut('meta', 'sys2', {
+      systemId: 'sys2',
+      name: 'System sys2',
+      versionString: '5.0',
+      cachedAt: 0,
+      size: 20,
+    })
+    await store.loadRegistry()
+
+    expect(await store.syncSystem('sys1', [{ moduleId: 'mod1', versionId: 'v2' }])).toBe('pinned')
+    expect(store.cachedSystems.map((entry) => entry.systemId).sort()).toEqual(['sys1', 'sys2'])
+    expect(store.cachedSystems.find((entry) => entry.systemId === 'sys2')?.versionString).toBe(
+      '5.0',
+    )
+    expect((await store.getCachedManifest('sys1', 'mod1'))?.version_id).toBe('v2')
+  })
+
+  it('keeps Modules cached by another account readable after a narrower account sync', async () => {
+    const system = makeSystem('sys1')
+    const core = makeModule('core')
+    const expansion = {
+      ...makeModule('exp', makePermissions({ 'content.view_released': true })),
+      is_core: false,
+      sort_order: 1,
+    }
+    seedApi(
+      system,
+      [core, expansion],
+      [makeManifestEntry('core', '1.0', 'v1'), makeManifestEntry('exp', '1.0', 'v1')],
+    )
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+
+    // A different account sees the same system but only the core release, and
+    // that release changed. The old expansion must remain on the device.
+    seedApi(
+      system,
+      [
+        core,
+        {
+          ...expansion,
+          permissions: makePermissions({ 'content.view_released': false }),
+        },
+      ],
+      [makeManifestEntry('core', '2.0', 'v2')],
+    )
+
+    expect(await store.syncSystem('sys1', [{ moduleId: 'core', versionId: 'v2' }])).toBe('pinned')
+
+    const cached = await store.getCachedSystem('sys1')
+    const cachedExp = cached?.modules.find((module) => module.id === 'exp')
+    expect(cachedExp?.permissions?.['content.view_released']).toBe(true)
+    expect(await store.getCachedManifest('sys1', 'exp')).toBeDefined()
+    expect((await store.getCachedContent<Rule>('sys1', 'exp', 'rules'))?.items).toHaveLength(1)
+    expect((await store.getCachedContent<Rule>('sys1', 'core', 'rules'))?.version_id).toBe('v2')
+  })
+
+  it('keeps the old device copy when all system metadata requests fail', async () => {
+    seedApi(makeSystem('sys1'), [makeModule('mod1')], [makeManifestEntry('mod1', '1.0', 'v1')])
+
+    const store = useCacheStore()
+    await store.pinSystem('sys1')
+
+    mockGet.mockResolvedValue({ ok: false, errors: {} })
+
+    expect(await store.syncSystem('sys1', [{ moduleId: 'mod1', versionId: 'v2' }])).toBe(
+      'request-failed',
+    )
+    expect((await store.getCachedContent<Rule>('sys1', 'mod1', 'rules'))?.version_id).toBe('v1')
+    expect((await store.getCachedSystem('sys1'))?.modules.map((m) => m.id)).toEqual(['mod1'])
+  })
+
+  it('loads a preserved Module from the real cache in a signed-out reader', async () => {
+    const system = makeSystem('sys1')
+    const core = makeModule('core')
+    const expansion = {
+      ...makeModule('exp', makePermissions({ 'content.view_released': true })),
+      is_core: false,
+      sort_order: 1,
+    }
+    seedApi(
+      system,
+      [core, expansion],
+      [makeManifestEntry('core', '1.0', 'v1'), makeManifestEntry('exp', '1.0', 'v1')],
+    )
+
+    const cache = useCacheStore()
+    await cache.pinSystem('sys1')
+
+    seedApi(system, [core], [makeManifestEntry('core', '2.0', 'v2')])
+    await cache.syncSystem('sys1', [{ moduleId: 'core', versionId: 'v2' }])
+
+    const cached = await cache.getCachedSystem('sys1')
+    expect(cached).toBeDefined()
+
+    mockGet.mockReset()
+
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = cached!.system
+    systemStore.modulesBySystem['sys1'] = cached!.modules
+    useOnline().online.value = false
+
+    const content = useContentStore()
+    await content.fetchManifest('sys1')
+    await content.fetchMissingModules('sys1', content.readableModules)
+
+    expect(content.readableModules.map((module) => module.id)).toEqual(['core', 'exp'])
+    expect(content.rulesByModule['core']).toHaveLength(1)
+    expect(content.rulesByModule['exp']).toHaveLength(1)
+    expect(content.hasContentLoadFailures).toBe(false)
+    expect(mockGet).not.toHaveBeenCalledWith('/systems/sys1/modules')
   })
 })

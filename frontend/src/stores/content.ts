@@ -7,6 +7,7 @@ import type { ApiResult } from '@/lib/http'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useCacheStore } from '@/stores/cacheStore'
+import type { CacheTarget } from '@/stores/cacheStore'
 import {
   parseRuleRange,
   parseRuleReference,
@@ -91,6 +92,10 @@ export const useContentStore = defineStore('content', () => {
   const manifestByModule = ref<Record<string, ManifestEntry>>({})
   const viewMode = ref<ContentMode>('draft')
   const liveSessionActive = ref(false)
+  // A signed-out device reader uses cached Released content only. The view sets
+  // this because only it knows the auth state; `offline` is handled alongside.
+  const localReader = ref(false)
+  const offlineSyncError = ref<string | null>(null)
 
   type ContentKind = 'rules' | 'index' | 'game-data'
   const contentLoadFailures = ref<Record<string, Partial<Record<ContentKind, true>>>>({})
@@ -205,6 +210,17 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
+   * Whether this reader may only use device-local Released content. Offline
+   * readers and signed-out guests have the same read-only capabilities: no new
+   * downloads, content updates, or server-backed changes.
+   */
+  const readOnly = computed((): boolean => offline.value || localReader.value)
+
+  function setLocalReader(value: boolean): void {
+    localReader.value = value
+  }
+
+  /**
    * Whether this module's content is currently served from the live draft
    * source (as opposed to a released snapshot). A Live session remains in
    * memory through a temporary disconnect; cold offline entry uses Release.
@@ -294,14 +310,14 @@ export const useContentStore = defineStore('content', () => {
    */
   async function switchViewMode(mode: ContentMode): Promise<void> {
     if (viewMode.value === mode) return
-    if (mode === 'draft' && (offline.value || !canSwitchView.value)) return
+    if (mode === 'draft' && (readOnly.value || !canSwitchView.value)) return
 
     const systemId = systemStore.currentSystem?.id
     const switchSeq = ++viewSwitchSeq
     viewSwitching.value = true
 
     try {
-      if (!offline.value) {
+      if (!readOnly.value) {
         if (viewMode.value === 'draft') stashDraftContent()
         else stashReleaseContent()
       }
@@ -343,14 +359,14 @@ export const useContentStore = defineStore('content', () => {
    * without a Live session uses Released cache.
    */
   const effectiveViewMode = computed((): ContentMode => {
-    const draft = viewMode.value === 'draft' && canSwitchView.value
+    const draft = viewMode.value === 'draft' && canSwitchView.value && !localReader.value
     return draft && (!offline.value || liveSessionActive.value) ? 'draft' : 'release'
   })
 
   watch(
-    [offline, viewMode, canSwitchView],
-    ([isOffline, mode, canSwitch]): void => {
-      if (!canSwitch || mode === 'release') {
+    [offline, viewMode, canSwitchView, localReader],
+    ([isOffline, mode, canSwitch, deviceLocal]): void => {
+      if (deviceLocal || !canSwitch || mode === 'release') {
         liveSessionActive.value = false
       } else if (!isOffline) {
         liveSessionActive.value = true
@@ -765,7 +781,7 @@ export const useContentStore = defineStore('content', () => {
    */
   async function fetchManifest(systemId: string): Promise<void> {
     try {
-      if (offline.value) {
+      if (readOnly.value) {
         const cached = await cacheStore.getCachedSystem(systemId)
         if (cached) {
           const map: Record<string, ManifestEntry> = {}
@@ -807,18 +823,48 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Re-pin the current system's offline copy in the background when it is
-   * cached but its stored version no longer matches the freshly loaded manifest.
-   * No-ops when offline or not cached.
+   * Released Modules the current account may read and therefore may refresh.
+   * Inactive Modules are included; Modules whose release the current account
+   * cannot read are left to the existing device copy.
    */
-  async function autoRefreshPin(systemId: string): Promise<void> {
-    if (offline.value) return
-    if (!cacheStore.isCached(systemId)) return
-    const versions = Object.values(manifestByModule.value)
-      .map((e) => e.version_string)
-      .filter((value): value is string => value != null)
-    const current = [...new Set(versions)].join(', ')
-    await cacheStore.refreshIfStale(systemId, current)
+  function releasedCacheTargets(): CacheTarget[] {
+    const targets: CacheTarget[] = []
+    for (const module of systemStore.modules) {
+      if (!canViewReleased(module.id)) continue
+      const entry = manifestByModule.value[module.id]
+      if (entry?.content != null && entry.version_id != null) {
+        targets.push({ moduleId: module.id, versionId: entry.version_id })
+      }
+    }
+    return targets
+  }
+
+  /**
+   * Keep this system's device-local Released copy up to date in the background.
+   * Only a signed-in online reader refreshes it; a local reader never requests
+   * new content. A failure is surfaced while leaving any older copy untouched.
+   */
+  async function syncOfflineCopy(systemId: string): Promise<void> {
+    if (readOnly.value) return
+
+    try {
+      const outcome = await cacheStore.syncSystem(systemId, releasedCacheTargets())
+      if (outcome === 'request-failed') {
+        offlineSyncError.value =
+          'Could not update the offline copy. Any copy already on this device is still available.'
+      } else {
+        offlineSyncError.value = null
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : ''
+      offlineSyncError.value = detail
+        ? `${detail} Any copy already on this device is still available.`
+        : 'Could not update the offline copy. Any copy already on this device is still available.'
+    }
+  }
+
+  function clearOfflineSyncError(): void {
+    offlineSyncError.value = null
   }
 
   /**
@@ -838,7 +884,7 @@ export const useContentStore = defineStore('content', () => {
     if (!canReadInCurrentMode(moduleId)) return
 
     try {
-      if (offline.value) {
+      if (readOnly.value) {
         if (usesLiveContent(moduleId)) {
           recordLoadFailure(moduleId, 'rules')
           return
@@ -951,7 +997,7 @@ export const useContentStore = defineStore('content', () => {
     if (!canReadInCurrentMode(moduleId)) return
 
     try {
-      if (offline.value) {
+      if (readOnly.value) {
         if (usesLiveContent(moduleId)) {
           recordLoadFailure(moduleId, 'index')
           return
@@ -1013,7 +1059,7 @@ export const useContentStore = defineStore('content', () => {
     if (!canReadInCurrentMode(moduleId)) return
 
     try {
-      if (offline.value) {
+      if (readOnly.value) {
         if (usesLiveContent(moduleId)) {
           recordLoadFailure(moduleId, 'game-data')
           return
@@ -1287,6 +1333,7 @@ export const useContentStore = defineStore('content', () => {
     manifestByModule.value = {}
     viewMode.value = 'draft'
     liveSessionActive.value = false
+    offlineSyncError.value = null
   }
 
   return {
@@ -1310,6 +1357,10 @@ export const useContentStore = defineStore('content', () => {
     contentModeFor,
     effectiveViewMode,
     liveSessionActive,
+    localReader,
+    readOnly,
+    setLocalReader,
+    offlineSyncError,
     hasReleasedContent,
     isUnavailable,
     canReadInCurrentMode,
@@ -1352,7 +1403,8 @@ export const useContentStore = defineStore('content', () => {
     deleteRule,
     fetchLint,
     refreshContent,
-    autoRefreshPin,
+    syncOfflineCopy,
+    clearOfflineSyncError,
     clear,
   }
 })

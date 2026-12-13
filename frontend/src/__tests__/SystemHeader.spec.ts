@@ -84,14 +84,6 @@ vi.mock('@/components/systems/ProofreadDialog.vue', () => ({
   default: passthrough('ProofreadDialogStub'),
 }))
 
-vi.mock('@/components/systems/PinSystemControl.vue', () => ({
-  default: defineComponent({
-    name: 'PinSystemControlStub',
-    props: { systemId: { type: String } },
-    template: '<div data-test="pin-control" />',
-  }),
-}))
-
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
@@ -221,23 +213,13 @@ describe('SystemHeader — draft/release switch', () => {
 
       expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(false)
     })
-  })
 
-  describe('pin control in system menu', () => {
-    it('is present regardless of view mode', () => {
+    it('hides the switch for a signed-out device-local reader', () => {
       seedSystem({ 'content.view_live': true, 'content.view_released': true })
-      const contentStore = useContentStore()
-      contentStore.setViewMode('draft')
+      useContentStore().setLocalReader(true)
       const wrapper = mountHeader()
 
-      expect(wrapper.find('[data-test="pin-control"]').exists()).toBe(true)
-    })
-
-    it('is present for a player', () => {
-      seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader()
-
-      expect(wrapper.find('[data-test="pin-control"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(false)
     })
   })
 

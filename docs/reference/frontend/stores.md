@@ -83,6 +83,8 @@ Derived state (composition model):
 - `visibleIndexEntryIds` hides empty index branches unless they or their descendants have content; broken Rule references remain visible as disabled links.
 - `canSwitchView` — true when any System module has `content.view_live`; gates the Draft/Release toggle. Ordinary subscribers stay in Release mode. `releaseViewEmpty` — true on the Release view when no active module has manifest content.
 - `liveSessionActive` — records that the current Draft/Live session was opened online. A temporary disconnect keeps it active in memory; a cold offline entry without one falls back to Released cache. `SystemView.reconnect()` retries missing content without clearing that Live session, preserving open editor state.
+- `localReader` / `readOnly` — `localReader` marks a signed-out device reader; `readOnly` is true while offline or signed out. Both use cached Released content, expose no Draft/Release switch, and hide server-backed edits, proofreading, bookmarks, and module changes. `SystemView` sets `localReader` from auth state.
+- `offlineSyncError` / `syncOfflineCopy()` — background automatic cache maintenance. `syncOfflineCopy()` builds targets from every released Module the current account may read and calls `cacheStore.syncSystem()`; local readers skip it entirely. Failures are surfaced in `SystemView` while any older device copy is left untouched.
 
 Content source and mode switching:
 
@@ -102,11 +104,13 @@ File: `frontend/src/stores/cacheStore.ts`
 
 Backed by IndexedDB via `frontend/src/lib/idb.ts` (see "Content Tiers And Offline Caching" in `flows.md`).
 
-- `cachedSystems` — registry of pinned systems (`CachedSystemMeta[]`), loaded on boot.
+- `cachedSystems` — registry of cached systems (`CachedSystemMeta[]`), loaded on boot.
 - `pinInProgress`, `bytesUsed`, `quota` — pin state and storage accounting.
 - `isCached(systemId)`, `loadRegistry()`, `estimateStorage()`, `pinSystem(systemId)`, `unpinSystem(systemId)`.
+- `syncSystem(systemId, targets)` — automatic maintenance used when a signed-in reader opens a system. `targets` lists each released Module the current account may read and its manifest `version_id`. It pins an uncached system, repairs a device copy missing any target Module/content, refreshes one whose target version changed (`'pinned'`), or returns `'up-to-date'`. Completeness comes from the device copy, not a deduplicated version-label string, so a newly readable Module is cached even when it shares another Module's version label. It never touches other cached systems.
 - `getCachedSystem()`, `getCachedManifest()`, `getCachedContent()` — offline reads.
-- `pinSystem()` returns a `PinOutcome` (`'pinned'`, `'skipped'`, `'request-failed'`, or `'no-content'`) instead of resolving silently. Content-download/storage/write failures throw and toast in `PinSystemControl`; write failures roll back records already written. It pre-checks storage quota and records a `meta` entry only after success.
+- `pinSystem()` returns a `PinOutcome` (`'pinned'`, `'skipped'`, `'request-failed'`, or `'no-content'`) instead of resolving silently. It caches every readable released Module, including inactive Modules. When a different account has narrower access, it merges the current Module metadata over the existing cached Modules, keeps previously cached Modules/readability/content, and only fetches what the current account may read. Content-download/storage/write failures throw and are surfaced by `SystemView`; records are written in one IndexedDB transaction, so a failed refresh leaves the previous device copy intact. It pre-checks storage quota and records a `meta` entry only after success.
+- There is no manual “make available offline” action; opening a system signed in and online maintains its copy automatically. `CachedSystemsScreen` still allows removing a device copy.
 
 ## `proofreadStore`
 

@@ -6,16 +6,19 @@ import { useContentStore } from '@/stores/content'
 const { offline } = useOnline()
 const contentStore = useContentStore()
 
-const message = computed(() =>
-  contentStore.liveSessionActive && contentStore.viewMode === 'draft'
-    ? 'You are offline — your current draft is kept in memory. Unsaved changes are not saved until you reconnect.'
-    : 'You are offline — showing cached released content in read-only mode.',
-)
+const message = computed(() => {
+  if (contentStore.liveSessionActive && contentStore.viewMode === 'draft') {
+    return 'You are offline — your current draft is kept in memory. Unsaved changes are not saved until you reconnect.'
+  }
+  return offline.value
+    ? 'You are offline — showing cached released content in read-only mode.'
+    : 'You are signed out — showing cached released content in read-only mode.'
+})
 </script>
 
 <template>
   <div
-    v-if="offline"
+    v-if="offline || contentStore.localReader"
     class="bg-amber-500/15 border-b border-amber-500/30 text-amber-400 text-xs font-medium px-4 py-1.5 text-center"
   >
     {{ message }}

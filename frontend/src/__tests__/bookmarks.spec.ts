@@ -183,6 +183,17 @@ describe('useBookmarkStore', () => {
     expect(bookmarkStore.bookmarks).toEqual([{ type: 'rule', id: 'r1', mode: 'release' }])
   })
 
+  it('does not queue or send bookmark changes in a signed-out or offline reader', async () => {
+    const { bookmarkStore } = setup([{ type: 'rule', id: 'r1', mode: 'release' }])
+    seedResolvedContent()
+    useContentStore().setLocalReader(true)
+
+    await bookmarkStore.addBookmark('rule', 'id-1')
+    await bookmarkStore.removeBookmark('rule', 'r1', 'release')
+
+    expect(mockPatch).not.toHaveBeenCalled()
+  })
+
   it('reports isBookmarked per mode', () => {
     const { bookmarkStore } = setup([
       { type: 'rule', id: 'r1', mode: 'release' },

@@ -57,12 +57,8 @@ export const useSystemStore = defineStore('system', () => {
     }
   }
 
-  async function fetchPresentation(
-    systemId: string,
-  ): Promise<ApiResult<PresentationSystem>> {
-    const result = await get<ApiResource<PresentationSystem>>(
-      `/systems/${systemId}/presentation`,
-    )
+  async function fetchPresentation(systemId: string): Promise<ApiResult<PresentationSystem>> {
+    const result = await get<ApiResource<PresentationSystem>>(`/systems/${systemId}/presentation`)
     if (!result.ok) return result
     presentations.value[systemId] = result.data.data
     return { ok: true, data: result.data.data }
@@ -148,8 +144,8 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   // ── System entry / exit ──────────────────────────────────────────────────────
-  async function enterSystem(systemId: string): Promise<void> {
-    if (useOnline().offline.value) {
+  async function enterSystem(systemId: string, localOnly = false): Promise<void> {
+    if (localOnly || useOnline().offline.value) {
       const cached = await useCacheStore().getCachedSystem(systemId)
       if (cached) {
         currentSystem.value = cached.system
@@ -215,10 +211,7 @@ export const useSystemStore = defineStore('system', () => {
     moduleId: string,
     payload: CreateVersionPayload,
   ): Promise<ApiResult<void>> {
-    const result = await post<void>(
-      `/systems/${systemId}/modules/${moduleId}/versions`,
-      payload,
-    )
+    const result = await post<void>(`/systems/${systemId}/modules/${moduleId}/versions`, payload)
     if (result.ok) {
       const { useContentStore } = await import('@/stores/content')
       await useContentStore().fetchManifest(systemId)

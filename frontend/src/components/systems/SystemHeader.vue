@@ -8,7 +8,6 @@ import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useProofreadStore } from '@/stores/proofread'
-import { useOnline } from '@/composables/useOnline'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -26,7 +25,6 @@ import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
-import PinSystemControl from '@/components/systems/PinSystemControl.vue'
 import { useBrokenLinks } from '@/composables/useBrokenLinks'
 import type { Rule, Module } from '@/types/domain'
 import { ref, computed } from 'vue'
@@ -56,7 +54,6 @@ const systemStore = useSystemStore()
 const contentStore = useContentStore()
 const membershipStore = useMembershipStore()
 const proofreadStore = useProofreadStore()
-const { offline } = useOnline()
 
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
@@ -76,8 +73,10 @@ const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftVi
 
 const { canLint } = useBrokenLinks()
 
-const canManageMembers = computed(() =>
-  Boolean(systemStore.currentSystem?.permissions?.['membership.manage']),
+const canManageMembers = computed(
+  () =>
+    !contentStore.readOnly &&
+    Boolean(systemStore.currentSystem?.permissions?.['membership.manage']),
 )
 
 const canProofread = computed(
@@ -145,7 +144,7 @@ function goToRootToc(): void {
 
 async function logout(): Promise<void> {
   await authStore.logout()
-  await router.push({ name: 'login' })
+  await router.push({ name: 'home' })
 }
 </script>
 
@@ -240,7 +239,7 @@ async function logout(): Promise<void> {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
-          <template v-if="selectableModules.length > 0">
+          <template v-if="!contentStore.readOnly && selectableModules.length > 0">
             <DropdownMenuLabel>Active module: {{ currentModuleLabel }}</DropdownMenuLabel>
             <DropdownMenuItem data-module-id="all" @click="selectModule(null)">
               Core only
@@ -255,17 +254,15 @@ async function logout(): Promise<void> {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </template>
-          <PinSystemControl
-            v-if="systemStore.currentSystem"
-            :system-id="systemStore.currentSystem.id"
-          />
-          <DropdownMenuSeparator />
           <DropdownMenuItem @click="router.push({ name: 'home' })"> Exit System </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem v-if="canManageMembers" @click="manageMembersOpen = true">
             Manage Members
           </DropdownMenuItem>
-          <DropdownMenuItem v-if="canLint" @click="brokenLinksOpen = true">
+          <DropdownMenuItem
+            v-if="canLint && !contentStore.readOnly"
+            @click="brokenLinksOpen = true"
+          >
             <TriangleAlert class="w-4 h-4" />
             Broken Links
           </DropdownMenuItem>
@@ -273,21 +270,23 @@ async function logout(): Promise<void> {
             Proofread
           </DropdownMenuItem>
           <DropdownMenuSeparator v-if="canManageMembers || canLint || canProofread" />
-          <DropdownMenuItem @click="router.push({ name: 'profile' })">
-            User Profile
-          </DropdownMenuItem>
-          <DropdownMenuItem @click="router.push({ name: 'settings' })">
-            App Settings
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem class="text-destructive" @click="logout"> Logout </DropdownMenuItem>
+          <template v-if="authStore.user">
+            <DropdownMenuItem @click="router.push({ name: 'profile' })">
+              User Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem @click="router.push({ name: 'settings' })">
+              App Settings
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem class="text-destructive" @click="logout"> Logout </DropdownMenuItem>
+          </template>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
 
     <!-- Right: draft/release tabs -->
     <Tabs
-      v-if="contentStore.canSwitchView && !offline"
+      v-if="contentStore.canSwitchView && !contentStore.readOnly"
       :model-value="contentStore.viewMode"
       class="shrink-0"
       @update:model-value="onViewModeChange"

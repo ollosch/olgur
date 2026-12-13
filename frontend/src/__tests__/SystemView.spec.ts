@@ -24,7 +24,7 @@ const cacheMock = vi.hoisted(() => ({
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
-  refreshIfStale: vi.fn(),
+  syncSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -38,6 +38,7 @@ import IndexTab from '@/components/systems/IndexTab.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import { useAppSettingsStore } from '@/stores/appSettings'
+import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useInteractionStore } from '@/stores/interaction'
@@ -47,7 +48,16 @@ import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useOnline } from '@/composables/useOnline'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
-import type { GameDatum, IndexEntry, Membership, Module, Rule, System } from '@/types/domain'
+import type {
+  GameDatum,
+  IndexEntry,
+  ManifestEntry,
+  Membership,
+  Module,
+  Rule,
+  System,
+  User,
+} from '@/types/domain'
 
 function makeSystem(id: string): System {
   return {
@@ -136,6 +146,32 @@ function makeMembership(): Membership {
     user_id: 'user1',
     admin: false,
     config: { selected_module_id: null },
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeManifestEntry(moduleId: string, versionString = '1.0'): ManifestEntry {
+  return {
+    module_id: moduleId,
+    version_id: `v-${moduleId}`,
+    version_string: versionString,
+    released_at: '2024-01-01T00:00:00Z',
+    revision: 0,
+    content: {
+      rules: `https://cdn.example.com/${moduleId}/rules.json`,
+      index: `https://cdn.example.com/${moduleId}/index.json`,
+      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
+    },
+  }
+}
+
+function makeUser(): User {
+  return {
+    id: 'user1',
+    name: 'Test User',
+    email: 'test@example.com',
+    super_admin: false,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -302,10 +338,12 @@ async function mountSystemView(
     realLeftPanel?: boolean
     realSystemHeader?: boolean
     withGlobalShortcuts?: boolean
+    signedIn?: boolean
   } = {},
 ) {
   setActivePinia(pinia)
   useOnline().online.value = true
+  useAuthStore().user = options.signedIn === false ? null : makeUser()
   useMembershipStore().setMembership('sys1', membership)
 
   const router = buildRouter()
@@ -346,12 +384,12 @@ function resetSystemMocks(): void {
   cacheMock.getCachedSystem.mockReset()
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()
-  cacheMock.refreshIfStale.mockReset()
+  cacheMock.syncSystem.mockReset()
   cacheMock.getCachedContent.mockResolvedValue(undefined)
   cacheMock.getCachedSystem.mockResolvedValue(null)
   cacheMock.getCachedManifest.mockResolvedValue(null)
   cacheMock.isCached.mockReturnValue(false)
-  cacheMock.refreshIfStale.mockResolvedValue(undefined)
+  cacheMock.syncSystem.mockResolvedValue('up-to-date')
   useOnline().online.value = true
 }
 
@@ -597,6 +635,73 @@ describe('SystemView content loading', () => {
     expect(wrapper.find('[data-test="content-load-error"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Some content failed to load')
     expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('error')
+  })
+
+  it('lets a signed-out guest read a cached system, including an inactive module, without server calls or downloads', async () => {
+    const core = {
+      ...makeModule('core', true, 0),
+      permissions: {
+        ...makeModule('core', true, 0).permissions,
+        'content.view_live': false,
+        'content.view_released': true,
+      },
+    }
+    const inactive = {
+      ...makeModule('inactive', false, 1),
+      permissions: {
+        ...makeModule('inactive', false, 1).permissions,
+        'content.view_live': false,
+        'content.view_released': true,
+      },
+    }
+    cacheMock.getCachedSystem.mockResolvedValue({
+      system: makeSystem('sys1'),
+      modules: [core, inactive],
+    })
+    cacheMock.getCachedManifest.mockImplementation((_systemId: string, moduleId: string) =>
+      Promise.resolve(makeManifestEntry(moduleId)),
+    )
+    cacheMock.getCachedContent.mockImplementation(
+      (_systemId: string, moduleId: string, kind: string) => {
+        if (kind === 'rules') {
+          return Promise.resolve({
+            version_id: `v-${moduleId}`,
+            items: [makeRule(`${moduleId}-1`, moduleId, moduleId === 'core' ? '1.1' : 'X.1')],
+          })
+        }
+        return Promise.resolve({ version_id: `v-${moduleId}`, items: [] })
+      },
+    )
+
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      signedIn: false,
+    })
+    const contentStore = useContentStore()
+
+    expect(useAuthStore().user).toBeNull()
+    expect(contentStore.localReader).toBe(true)
+    expect(contentStore.readOnly).toBe(true)
+    expect(mockGet).not.toHaveBeenCalled()
+    expect(cacheMock.syncSystem).not.toHaveBeenCalled()
+    expect(contentStore.rulesByModule['core']?.[0]?.id).toBe('core-1')
+    expect(contentStore.rulesByModule['inactive']?.[0]?.id).toBe('inactive-1')
+    expect(contentStore.ruleReferenceState('X.1', { moduleSlug: 'inactive' })).toBe('inactive')
+    expect(wrapper.text()).toContain('Rule 1.1')
+  })
+
+  it('surfaces a failed automatic cache update without hiding readable content', async () => {
+    mockSystemLoad()
+    cacheMock.syncSystem.mockRejectedValue(
+      new Error('Not enough storage space to cache this system offline.'),
+    )
+
+    const wrapper = await mountSystemView()
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-test="offline-cache-error"]').exists()).toBe(true)
+    })
+    expect(wrapper.text()).toContain('Not enough storage space')
+    expect(wrapper.text()).toContain('Rule 1.1')
   })
 
   it('opens and closes the SOP placeholder from the toolbar without opening the legacy viewer', async () => {

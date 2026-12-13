@@ -6,7 +6,6 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useBookmarkStore } from '@/stores/bookmarks'
 import { useContentStore } from '@/stores/content'
 import { useLeftPanelStore } from '@/stores/leftPanel'
-import { useOnline } from '@/composables/useOnline'
 import { Crosshair, Pencil, Star, Trash2, Wrench } from '@lucide/vue'
 import EditRuleDialog from '@/components/systems/EditRuleDialog.vue'
 import DeleteRuleDialog from '@/components/systems/DeleteRuleDialog.vue'
@@ -30,16 +29,15 @@ const appSettings = useAppSettingsStore()
 const bookmarkStore = useBookmarkStore()
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
-const { offline } = useOnline()
 
 const canProofread = computed(
   (): boolean =>
-    !offline.value &&
+    !contentStore.readOnly &&
     contentStore.viewMode === 'draft' &&
     (contentStore.permissionsFor(props.rule.module_id)?.['content.proofread'] ?? false),
 )
 
-const canBookmarkRule = computed((): boolean => !offline.value)
+const canBookmarkRule = computed((): boolean => !contentStore.readOnly)
 
 const bookmarkMode = computed(() => contentStore.contentModeFor(props.rule.module_id))
 
@@ -57,7 +55,7 @@ const canEditDraft = computed((): boolean => !!props.canEdit && contentStore.vie
 const canRetrofix = computed((): boolean => {
   const manifest = contentStore.manifestByModule[props.rule.module_id]
   return (
-    !offline.value &&
+    !contentStore.readOnly &&
     !!manifest?.content &&
     (contentStore.permissionsFor(props.rule.module_id)?.['version.amend_latest'] ?? false)
   )

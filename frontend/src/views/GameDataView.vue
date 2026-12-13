@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useContentStore } from '@/stores/content'
-import { useOnline } from '@/composables/useOnline'
 import { provideRuleRenderContext } from '@/composables/useRuleContentRenderer'
 import SopViewer from '@/components/game-data/SopViewer.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
@@ -10,7 +9,6 @@ import type { SopContent } from '@/types/domain'
 
 const route = useRoute()
 const contentStore = useContentStore()
-const { offline } = useOnline()
 
 const gameDatumId = computed(() => route.params['gameDatumId'] as string)
 
@@ -23,7 +21,7 @@ provideRuleRenderContext(() => gameDatum.value?.module_id)
 
 const canProofread = computed(
   (): boolean =>
-    !offline.value &&
+    !contentStore.readOnly &&
     contentStore.viewMode === 'draft' &&
     gameDatum.value !== null &&
     (contentStore.permissionsFor(gameDatum.value.module_id)?.['content.proofread'] ?? false),

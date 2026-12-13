@@ -2,8 +2,8 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { request } from '@/lib/http'
-import { idbDelete, idbGet, idbGetAll, idbGetAllKeys, idbPut } from '@/lib/idb'
-import type { IdbStore } from '@/lib/idb'
+import { idbDelete, idbGet, idbGetAll, idbGetAllKeys, idbPutMany } from '@/lib/idb'
+import type { IdbWrite } from '@/lib/idb'
 import type {
   System,
   Module,
@@ -23,6 +23,12 @@ export type ContentKind = 'rules' | 'index' | 'game-data'
  */
 export type PinOutcome = 'pinned' | 'skipped' | 'no-content' | 'request-failed'
 
+/**
+ * Result of a cache sync. Background callers can ignore it; UI callers use it
+ * to avoid reporting a false success.
+ */
+export type CacheSyncOutcome = PinOutcome | 'up-to-date'
+
 export interface CachedSystem {
   system: System
   modules: Module[]
@@ -39,6 +45,14 @@ export interface CachedSystemMeta {
   versionString: string
   cachedAt: number
   size: number
+  /** Module id → cached released version id. Absent on caches from older builds. */
+  cachedReleases?: Record<string, string>
+}
+
+/** A released Module the current account may read, with its manifest version. */
+export interface CacheTarget {
+  moduleId: string
+  versionId: string
 }
 
 const CONTENT_KINDS: ContentKind[] = ['rules', 'index', 'game-data']
@@ -66,23 +80,26 @@ function extractManifestEntries(
   return payload?.modules ?? []
 }
 
-/**
- * Normalize a comma-joined set of version strings into a canonical signature so
- * two sets can be compared regardless of member order or empty entries.
- */
-export function versionSignature(joined: string): string {
-  return joined
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .sort()
-    .join(', ')
+type WriteRecord = IdbWrite
+
+function moduleOrder(a: Module, b: Module): number {
+  if (a.is_core !== b.is_core) return a.is_core ? -1 : 1
+  return a.sort_order - b.sort_order
 }
 
-interface WriteRecord {
-  store: IdbStore
-  key: string
-  value: unknown
+/**
+ * Keep a Module readable in the device-local reader when its released content
+ * is cached. Online permissions are fetched separately and are never widened by
+ * this projection.
+ */
+function withDeviceReleaseRead(module: Module): Module {
+  return {
+    ...module,
+    permissions: {
+      ...module.permissions,
+      'content.view_released': true,
+    },
+  }
 }
 
 export const useCacheStore = defineStore('cache', () => {
@@ -173,9 +190,38 @@ export const useCacheStore = defineStore('cache', () => {
 
       if (viewable.length === 0) return 'no-content'
 
-      let size = jsonSize(system) + jsonSize(modules)
+      // The device copy belongs to the device, not the account. Merge the
+      // current account's Module metadata over whatever is already cached so a
+      // later account with fewer permissions cannot hide previously cached
+      // Modules. Only Modules this account can fetch are updated.
+      const existing = await getCachedSystem(systemId)
+      const modulesById = new Map<string, Module>()
+      for (const module of existing?.modules ?? []) modulesById.set(module.id, module)
+      for (const module of modules) modulesById.set(module.id, module)
+
+      const viewableIds = new Set(viewable.map((module) => module.id))
+      const releasedEntries = new Map<string, ManifestEntry>()
+      const cachedReleases: Record<string, string> = {}
+      for (const moduleId of modulesById.keys()) {
+        const current = manifestByModule.get(moduleId)
+        const cached = await getCachedManifest(systemId, moduleId)
+        const entry =
+          viewableIds.has(moduleId) && current?.content != null && current.version_id != null
+            ? current
+            : cached
+        if (entry?.content != null && entry.version_id != null) {
+          releasedEntries.set(moduleId, entry)
+          cachedReleases[moduleId] = entry.version_id
+        }
+      }
+
+      const mergedModules = [...modulesById.values()]
+        .map((module) => (releasedEntries.has(module.id) ? withDeviceReleaseRead(module) : module))
+        .sort(moduleOrder)
+
+      let size = jsonSize(system) + jsonSize(mergedModules)
       const records: WriteRecord[] = [
-        { store: 'systems', key: systemId, value: { system, modules } },
+        { store: 'systems', key: systemId, value: { system, modules: mergedModules } },
       ]
 
       for (const module of viewable) {
@@ -214,13 +260,14 @@ export const useCacheStore = defineStore('cache', () => {
         name: system.name,
         versionString: [
           ...new Set(
-            manifestEntries
+            [...releasedEntries.values()]
               .map((entry) => entry.version_string)
               .filter((value): value is string => value != null),
           ),
         ].join(', '),
         cachedAt: Date.now(),
         size,
+        cachedReleases,
       }
       records.push({ store: 'meta', key: systemId, value: meta })
 
@@ -236,14 +283,47 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Re-pin a cached system when its stored version no longer matches the given
-   * current version set. No-ops when the system is not cached or is up to date.
+   * Check a cache written before `cachedReleases` existed. Its manifest records
+   * and Module permissions are still sufficient to decide completeness.
    */
-  async function refreshIfStale(systemId: string, currentVersionString: string): Promise<void> {
+  async function legacyDeviceCopyIsComplete(
+    systemId: string,
+    targets: CacheTarget[],
+  ): Promise<boolean> {
+    const cached = await getCachedSystem(systemId)
+    if (!cached) return false
+
+    for (const target of targets) {
+      const module = cached.modules.find((entry) => entry.id === target.moduleId)
+      if (!module || !(module.permissions?.['content.view_released'] ?? false)) return false
+      const manifest = await getCachedManifest(systemId, target.moduleId)
+      if (manifest?.content == null || manifest.version_id !== target.versionId) return false
+    }
+
+    return true
+  }
+
+  /**
+   * Bring the device copy up to date automatically. Uncached systems are
+   * pinned; cached systems are re-pinned only when a released Module this
+   * account can read is missing from the device copy or has a different
+   * version. Other systems are never touched.
+   */
+  async function syncSystem(systemId: string, targets: CacheTarget[]): Promise<CacheSyncOutcome> {
     const meta = cachedSystems.value.find((entry) => entry.systemId === systemId)
-    if (meta === undefined) return
-    if (versionSignature(meta.versionString) === versionSignature(currentVersionString)) return
-    await pinSystem(systemId)
+
+    if (targets.length === 0) return meta ? 'up-to-date' : 'no-content'
+
+    if (meta?.cachedReleases) {
+      const complete = targets.every(
+        (target) => meta.cachedReleases?.[target.moduleId] === target.versionId,
+      )
+      if (complete) return 'up-to-date'
+    } else if (meta && (await legacyDeviceCopyIsComplete(systemId, targets))) {
+      return 'up-to-date'
+    }
+
+    return pinSystem(systemId)
   }
 
   async function assertStorageHeadroom(pendingSize: number): Promise<void> {
@@ -254,16 +334,9 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   async function writeRecords(records: WriteRecord[]): Promise<void> {
-    const written: WriteRecord[] = []
     try {
-      for (const record of records) {
-        await idbPut(record.store, record.key, record.value)
-        written.push(record)
-      }
+      await idbPutMany(records)
     } catch {
-      await Promise.all(
-        written.map((record) => idbDelete(record.store, record.key).catch(() => undefined)),
-      )
       throw new Error('Failed to save the offline cache. Please try again.')
     }
   }
@@ -320,7 +393,7 @@ export const useCacheStore = defineStore('cache', () => {
     estimateStorage,
     pinSystem,
     unpinSystem,
-    refreshIfStale,
+    syncSystem,
     getCachedSystem,
     getCachedManifest,
     getCachedContent,

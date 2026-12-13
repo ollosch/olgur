@@ -51,7 +51,8 @@ Important environment variables:
 - All rendered text is strict Markdown (`markdown-it` with `html: false`) and sanitized with DOMPurify in `renderContent.ts`; raw HTML tags are escaped and displayed as literal text. Titles/labels use inline mode; rule content and index definitions use block mode.
 - Bookmarks and history show one ordered list. Each entry records the source (`mode`) it was created from; Draft entries are badged so draft and released items are never confused. Bookmarks are creatable from live drafts as well as released content. The content store exposes `usesLiveContent`, `contentModeFor`, `effectiveViewMode`, `hasReleasedContent`, and availability helpers for this.
 - Both live draft and released content are cached for the lifetime of the system session. Toggling Draft/Release restores the target source instead of re-fetching it; released cache entries are invalidated automatically when the module's manifest version/revision changes. An explicit reconnect or system exit clears both caches. When released snapshots lack live rule ids, switching modes re-resolves the open rule by its stable rule number and updates the route.
-- Offline routing is a whitelist: only `home` and pinned-system routes are reachable. Guest/auth/account screens are not reachable offline.
+- Opening a System while signed in and online automatically maintains that system's device copy of readable released content, including inactive Modules; there is no manual “make available offline” action. Signed-out and offline readers use the same cached Released content, cannot request downloads or server-backed changes, and can still open Systems already cached on the device. Opening one system never evicts another system's copy, and a later account with narrower access never hides Modules already cached on the device.
+- Offline routing is a whitelist: only `home` and cached-system routes are reachable. A signed-out guest online may also reach those device-local routes. Guest/auth/account screens are not reachable offline.
 - The Release dialog reviews pending draft changes, requires a note per semantic group, and publishes with the reviewed `draft_revision`. Back-editing the latest released snapshot works in both Draft and Release modes via the wrench action.
 
 ## Read These Files First
@@ -65,7 +66,7 @@ Important environment variables:
 - Versioning and draft review: `frontend/src/components/systems/ReleaseVersionDialog.vue`, `frontend/src/composables/useDraftReview.ts`, `frontend/src/composables/useRetrofix.ts`, `frontend/src/components/versions/RetrofixDialog.vue`
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`
 - Offline cache and connectivity: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`, `frontend/src/composables/useOnline.ts`, `frontend/src/stores/proofread.ts`, `frontend/vite.config.ts`
-- UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
+- UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
 - Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/sopPlaceholder.ts`
 - Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`

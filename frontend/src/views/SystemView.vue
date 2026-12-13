@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppSettingsStore } from '@/stores/appSettings'
+import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
@@ -27,6 +28,7 @@ import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 const route = useRoute()
 const router = useRouter()
 const systemStore = useSystemStore()
+const authStore = useAuthStore()
 const contentStore = useContentStore()
 const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
@@ -37,7 +39,13 @@ const sopPlaceholderStore = useSopPlaceholderStore()
 const systemId = computed(() => route.params['systemId'] as string)
 const loading = ref(true)
 
-const { onOnline } = useOnline()
+const { onOnline, offline } = useOnline()
+
+/** Signed-out readers use the same device-local capabilities as offline ones. */
+const signedOutReader = computed((): boolean => !authStore.user)
+const deviceLocalReader = computed((): boolean => offline.value || signedOutReader.value)
+
+watch(signedOutReader, (value) => contentStore.setLocalReader(value), { immediate: true })
 
 // ---------------------------------------------------------------------------
 // Left panel resize
@@ -97,14 +105,16 @@ async function loadSystem(id: string): Promise<void> {
     // subscribed to in the meantime still needs its rules/index/game-data fetched.
     //
     // Re-fetch the manifest so a version released in the meantime is picked up,
-    // then refresh a stale offline copy in the background.
+    // then refresh the device-local copy in the background.
+    await systemStore.enterSystem(id, deviceLocalReader.value)
     await contentStore.fetchManifest(id)
-    void contentStore.autoRefreshPin(id)
+    if (deviceLocalReader.value) contentStore.clearOfflineSyncError()
+    else void contentStore.syncOfflineCopy(id)
     const loaded = await contentStore.fetchMissingModules(id, contentStore.readableModules)
     for (const m of loaded) {
       panelStore.expandedModuleIds.add(m.id)
     }
-    await fetchProofreadStatus(id)
+    if (!deviceLocalReader.value) await fetchProofreadStatus(id)
     loading.value = false
     return
   }
@@ -120,14 +130,16 @@ async function loadSystem(id: string): Promise<void> {
     contentStore.clear()
   }
 
-  await systemStore.enterSystem(id)
+  await systemStore.enterSystem(id, deviceLocalReader.value)
 
   // Fetch the versioned manifest before loading content so that fetchRules /
   // fetchIndexEntries / fetchGameData can route players to static file URLs.
   await contentStore.fetchManifest(id)
 
-  // Refresh a stale offline copy in the background (no-op when up to date).
-  void contentStore.autoRefreshPin(id)
+  // Maintain the device-local copy automatically while signed in and online.
+  // A local reader never requests new content.
+  if (deviceLocalReader.value) contentStore.clearOfflineSyncError()
+  else void contentStore.syncOfflineCopy(id)
 
   // Wait for every readable module, active or not, before showing the reader.
   // Cross-module Rule links must never be mistaken for broken links just
@@ -138,7 +150,7 @@ async function loadSystem(id: string): Promise<void> {
     panelStore.expandedModuleIds.add(m.id)
   }
 
-  await fetchProofreadStatus(id)
+  if (!deviceLocalReader.value) await fetchProofreadStatus(id)
 
   loading.value = false
 }
@@ -153,6 +165,11 @@ async function fetchProofreadStatus(id: string): Promise<void> {
 async function reconnect(): Promise<void> {
   const id = systemId.value
   if (systemStore.currentSystem?.id !== id) return
+  if (signedOutReader.value) {
+    await contentStore.fetchManifest(id)
+    await contentStore.fetchMissingModules(id, contentStore.readableModules)
+    return
+  }
 
   try {
     const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
@@ -163,11 +180,17 @@ async function reconnect(): Promise<void> {
     } else {
       await contentStore.refreshContent(id)
     }
-    void contentStore.autoRefreshPin(id)
+    void contentStore.syncOfflineCopy(id)
     await fetchProofreadStatus(id)
   } catch {
     // A failed reconnect leaves cached content in place.
   }
+}
+
+function retryOfflineSync(): void {
+  const id = systemId.value
+  contentStore.clearOfflineSyncError()
+  void contentStore.syncOfflineCopy(id)
 }
 
 let unregisterOnline: (() => void) | undefined
@@ -179,6 +202,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   unregisterOnline?.()
+  contentStore.setLocalReader(false)
 })
 
 // Handle direct URL navigation between different systems
@@ -378,6 +402,14 @@ function openSop(): void {
       >
         <span>Some content failed to load. Links to it are disabled until you reload.</span>
         <button class="underline hover:no-underline" @click="reconnect">Retry</button>
+      </div>
+      <div
+        v-if="contentStore.offlineSyncError"
+        data-test="offline-cache-error"
+        class="shrink-0 flex items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-400"
+      >
+        <span>{{ contentStore.offlineSyncError }}</span>
+        <button class="underline hover:no-underline" @click="retryOfflineSync">Retry</button>
       </div>
       <div class="flex flex-1 overflow-hidden relative">
         <!-- Left panel -->

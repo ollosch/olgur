@@ -125,6 +125,18 @@ router.beforeEach(async (to) => {
   }
 
   if (requiresAuth && !authStore.user) {
+    // Device-local reading remains available when signed out. A guest may open
+    // systems already cached on this device (and the cached-systems landing
+    // page), but cannot reach uncached systems or account screens.
+    const requiresSystemAccess = to.meta.requiresSystemAccess === true
+    const systemId = to.params['systemId'] as string | undefined
+    if (
+      (to.name === 'home' && useCacheStore().cachedSystems.length > 0) ||
+      (requiresSystemAccess && systemId && useCacheStore().isCached(systemId))
+    ) {
+      return true
+    }
+
     return {
       name: 'login',
       query: { redirect: to.fullPath },
