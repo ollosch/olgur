@@ -11,7 +11,7 @@ The documentation is split across this index and four focused maps in `docs/refe
 - Vue 3.5.42 SPA with TypeScript 5.9.3 and Vite 8.2.2.
 - Cookie/session auth against the Laravel API. No bearer tokens.
 - Main logged-in experience is a persistent reading workspace for one system at a time.
-- Primary shell: left navigation panel, center content, and a top toolbar that opens the full-screen Sequence of Play modal. The former right game-data drawer, bottom unit-data panel, standalone Tools, and standalone tables are gone.
+- Primary shell: left navigation panel, center content, and a top toolbar that opens a schema-agnostic Sequence of Play placeholder — a docked right panel strictly above 1500px and a full-screen modal at 1500px or narrower. Direct SOP links and SOP search results still open the existing SOP viewer. The former right game-data drawer, bottom unit-data panel, standalone Tools, and standalone tables are gone.
 - Pinia 4.0.3 setup stores hold almost all domain and UI state.
 
 ## Stack
@@ -41,12 +41,12 @@ Important environment variables:
 | `docs/reference/frontend/types.md` | Domain types exposed to the frontend, and the authorization/permission vocabulary. |
 | `docs/reference/frontend/stores.md` | Every Pinia store — auth, system, membership, content composition, cache, proofread, bookmarks, modal/UI state. |
 | `docs/reference/frontend/flows.md` | Boot and auth flow, HTTP and error handling, system session flow, content tiers and offline caching, connectivity, PWA, and the versioning workflow. |
-| `docs/reference/frontend/ui-shell.md` | Route map and guards, root shell, left panel, top toolbar, full-screen modals, search/popups/content rendering, forms, and theming. |
+| `docs/reference/frontend/ui-shell.md` | Route map and guards, root shell, left panel, top toolbar, responsive modals and panels, search/popups/content rendering, forms, and theming. |
 
 ## Current Non-Obvious Truths
 
 - `authStore.user` is not persisted anywhere; reloads always re-bootstrap from `/me`.
-- The active set (`activeModules`) scopes Rules, game data, search, and the Index to Core plus the selected Module. Index paths stay separate, and acronym popups show all matching active entries. Singular game-data surfaces use `singularModule`; the SOP falls back to Core and preserves loaded content with a warning on failure.
+- The active set (`activeModules`) scopes Rules, game data, search, and the Index to Core plus the selected Module. Index paths stay separate, and acronym popups show all matching active entries. Singular game-data surfaces use `singularModule`; the retained SOP viewer falls back to Core and preserves loaded content with a warning on failure, while the toolbar placeholder is schema-agnostic and independent of SOP content state.
 - Standalone Tools and standalone tables are retired. Their former components, stores, helpers, and table documentation are archived under `frontend/archive/standalone-tools/` and `frontend/archive/standalone-tables/` as dead reference code and are excluded from builds, type checks, lint, and test discovery. `table`, vehicle, and ordnance rows still arrive as game data and remain part of cached content, but they are not browsable, searchable, launchable, or proofreadable. Only the Sequence of Play has an active game-data surface.
 - All rendered text is strict Markdown (`markdown-it` with `html: false`) and sanitized with DOMPurify in `renderContent.ts`; raw HTML tags are escaped and displayed as literal text. Titles/labels use inline mode; rule content and index definitions use block mode.
 - Bookmarks and history show one ordered list. Each entry records the source (`mode`) it was created from; Draft entries are badged so draft and released items are never confused. Bookmarks are creatable from live drafts as well as released content. The content store exposes `usesLiveContent`, `contentModeFor`, `effectiveViewMode`, `hasReleasedContent`, and availability helpers for this.
@@ -66,6 +66,6 @@ Important environment variables:
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`
 - Offline cache and connectivity: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`, `frontend/src/composables/useOnline.ts`, `frontend/src/stores/proofread.ts`, `frontend/vite.config.ts`
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
-- Game data surface and modal: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/stores/gameDataModal.ts`
+- Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/sopPlaceholder.ts`
 - Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`

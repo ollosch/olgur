@@ -33,6 +33,17 @@ describe('useModalShortcutGuard', () => {
     expect(shortcutStore.modalCount).toBe(0)
   })
 
+  it('counts an initially open dialog and releases it on unmount', () => {
+    const shortcutStore = useShortcutStore()
+    const wrapper = mount(makeDialog(ref(true)))
+
+    expect(shortcutStore.modalCount).toBe(1)
+
+    wrapper.unmount()
+
+    expect(shortcutStore.modalCount).toBe(0)
+  })
+
   it('does not underflow when unmounting a closed dialog', async () => {
     const shortcutStore = useShortcutStore()
     const open = ref(false)

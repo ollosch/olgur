@@ -359,6 +359,23 @@ describe('SystemHeader — draft/release switch', () => {
     })
   })
 
+  describe('Sequence of Play toolbar button', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      mockGet.mockReset()
+      useOnline().online.value = true
+    })
+
+    it('emits openSop when clicked', async () => {
+      seedSystem({ 'content.view_released': true })
+      const wrapper = mountHeader()
+
+      await wrapper.find('button[title="SOP"]').trigger('click')
+
+      expect(wrapper.emitted('openSop')).toHaveLength(1)
+    })
+  })
+
   describe('retired table controls', () => {
     beforeEach(() => {
       setActivePinia(createPinia())

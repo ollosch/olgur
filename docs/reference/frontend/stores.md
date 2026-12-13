@@ -124,7 +124,8 @@ File: `frontend/src/stores/proofread.ts`
 - `history.ts`: in-memory per-system recent rule history in one newest-first list, with per-mode caps of 20 and a Draft marker; cleared on system exit.
 - `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, and sidebar pin state.
 - `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus; `shortcut.ts` also owns the Super-Search overlay flag.
-- `gameDataModal.ts`: full-screen Sequence of Play modal state — `sopOpen`; `openSop`/`closeSop`.
+- `gameDataModal.ts`: legacy full-screen Sequence of Play viewer state — `sopOpen`; `openSop`/`closeSop`. Retained for the deferred viewer work.
+- `sopPlaceholder.ts`: responsive, schema-agnostic Sequence of Play placeholder state — `isOpen`; `openPlaceholder`/`closePlaceholder`. The component chooses a docked right panel strictly above 1500px and a full-screen modal at 1500px or narrower.
 - `gameDataPanel.ts`: per-record SOP UI state (active SOP id, expand/collapse + search) so it survives a modal close/reopen.
 - `interaction.ts`: shared popup state (rule/range/acronym) and navigation handlers; see "Rule Popup System" in `ui-shell.md`.
 - `memberManagement.ts`: member management dialog state.

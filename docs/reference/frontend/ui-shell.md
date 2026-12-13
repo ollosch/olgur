@@ -70,15 +70,16 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 
 - Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
-- Sequence of Play — opens `SopModal`.
+- Sequence of Play — opens the responsive, schema-agnostic SOP placeholder (`sopPlaceholderStore`). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower it is a full-screen modal. The reader stays mounted and keeps its selection and scroll position.
 - System ▾ — active module (when >1 non-core), "Make available offline" toggle (`PinSystemControl`), exit system, manage members, broken links, proofread, profile, settings, logout.
 - Right side: Draft/Release tabs, only when `canSwitchView && !offline`. Switching sources keeps the open rule by re-resolving its number when snapshot and live ids differ.
 
-### Full-Screen Modals
+### Full-Screen Modals And Panels
 
-The former right game-data drawer and bottom panel are replaced by a full-screen modal (open/close state in the `gameDataModal` store):
+The former right game-data drawer and bottom panel are replaced by the responsive SOP placeholder:
 
-- `SopModal.vue` (Sequence of Play) — backed by `gameDataModalStore`. It prefers selected-Module content, falls back to Core, shows an empty state when neither exists, and distinguishes load failures from absence while preserving cached content with a warning.
+- `SopPlaceholder.vue` — schema-agnostic; it does not read SOP content, define a format, or depend on SOP loading state. Open state lives in the `sopPlaceholder` store. At 1500px or narrower the placeholder is a full-screen modal and blocks global shortcuts; above 1500px it is a docked right panel (issue 05 adds pin/resize behavior and the small-screen pinned override). Resizing across the threshold moves an open placeholder between surfaces without losing its open state.
+- `SopModal.vue` — the legacy Sequence of Play viewer, retained for the deferred viewer work. It is still backed by `gameDataModalStore`, prefers selected-Module content, falls back to Core, shows an empty state when neither exists, and distinguishes load failures from absence while preserving cached content with a warning. Direct SOP links (`GameDataView`) and SOP search results continue to use the current viewer unchanged.
 
 The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Formation Manager) is retired and archived under `frontend/archive/standalone-tools/`. The former `TableBrowserModal` and table renderers are retired and archived under `frontend/archive/standalone-tables/`.
 
@@ -161,7 +162,7 @@ Selection behavior:
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/components/systems/PinSystemControl.vue`, `frontend/src/composables/useModalShortcutGuard.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
-- Game data surface and modal: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/stores/gameDataModal.ts`
+- Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopModal.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/stores/gameDataModal.ts`, `frontend/src/stores/sopPlaceholder.ts`
 - Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule editing and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`

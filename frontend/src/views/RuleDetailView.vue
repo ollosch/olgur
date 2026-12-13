@@ -156,7 +156,7 @@ watch(ruleId, () => {
 </script>
 
 <template>
-  <div ref="scrollEl" class="overflow-auto p-6 h-full">
+  <div ref="scrollEl" data-test="rule-scroll" class="overflow-auto p-6 h-full">
     <!-- ------------------------------------------------------------------ -->
     <!-- Range mode                                                           -->
     <!-- ------------------------------------------------------------------ -->

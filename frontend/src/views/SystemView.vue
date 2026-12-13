@@ -7,7 +7,7 @@ import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useProofreadStore } from '@/stores/proofread'
 import { useSystemStore } from '@/stores/system'
-import { useGameDataModalStore } from '@/stores/gameDataModal'
+import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useResizablePanel } from '@/composables/useResizablePanel'
 import { useOnline } from '@/composables/useOnline'
@@ -19,6 +19,7 @@ import type { Rule, Module } from '@/types/domain'
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopModal from '@/components/game-data/SopModal.vue'
+import SopPlaceholder from '@/components/game-data/SopPlaceholder.vue'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 
 const route = useRoute()
@@ -29,7 +30,7 @@ const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
 const proofreadStore = useProofreadStore()
-const gameDataModalStore = useGameDataModalStore()
+const sopPlaceholderStore = useSopPlaceholderStore()
 
 const systemId = computed(() => route.params['systemId'] as string)
 const loading = ref(true)
@@ -315,11 +316,12 @@ useInteractionStore().registerNavigate(
 // ---------------------------------------------------------------------------
 // Toolbar actions
 //
-// SOP opens as a full-screen modal.
+// The SOP toolbar path opens a responsive placeholder. The legacy viewer is
+// retained for the deferred reader work.
 // ---------------------------------------------------------------------------
 
 function openSop(): void {
-  gameDataModalStore.openSop()
+  sopPlaceholderStore.openPlaceholder()
 }
 </script>
 
@@ -385,7 +387,7 @@ function openSop(): void {
         </div>
 
         <!-- Main area -->
-        <div class="flex-1 flex flex-col overflow-hidden relative">
+        <div data-test="reader-area" class="flex-1 flex flex-col overflow-hidden relative">
           <!-- Rule content -->
           <div class="flex-1 overflow-hidden">
             <RouterView v-slot="{ Component }">
@@ -469,7 +471,11 @@ function openSop(): void {
           </div>
         </div>
 
-        <!-- Full-screen Sequence of Play modal -->
+        <!-- Responsive Sequence of Play placeholder (right panel above 1500px,
+             full-screen modal at 1500px or narrower). -->
+        <SopPlaceholder />
+
+        <!-- Legacy Sequence of Play viewer, retained for the deferred viewer work -->
         <SopModal />
       </div>
     </div>

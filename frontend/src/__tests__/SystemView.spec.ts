@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
@@ -38,9 +38,13 @@ import IndexTab from '@/components/systems/IndexTab.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import { useContentStore } from '@/stores/content'
+import { useGameDataModalStore } from '@/stores/gameDataModal'
 import { useInteractionStore } from '@/stores/interaction'
+import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
+import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useOnline } from '@/composables/useOnline'
+import { installViewportMatchMedia } from './helpers/responsiveMedia'
 import type { GameDatum, IndexEntry, Membership, Module, Rule, System } from '@/types/domain'
 
 function makeSystem(id: string): System {
@@ -136,6 +140,12 @@ function makeMembership(): Membership {
 }
 
 const emptyGameData: GameDatum[] = []
+
+const SystemHeaderStub = defineComponent({
+  name: 'SystemHeader',
+  emits: ['openSop'],
+  template: '<button data-test="sop-toolbar-button" @click="$emit(\'openSop\')">SOP</button>',
+})
 
 function buildRouter() {
   return createRouter({
@@ -279,6 +289,7 @@ async function mountSystemView(
   path = '/systems/sys1',
   membership = makeMembership(),
   attachToBody = false,
+  options: { realSopPlaceholder?: boolean } = {},
 ) {
   setActivePinia(pinia)
   useOnline().online.value = true
@@ -294,10 +305,11 @@ async function mountSystemView(
       plugins: [pinia, router],
       stubs: {
         ...dialogStubs(),
-        SystemHeader: true,
+        SystemHeader: SystemHeaderStub,
         LeftPanelContent: true,
         SopModal: true,
         VersionStatusBadge: true,
+        ...(options.realSopPlaceholder ? {} : { SopPlaceholder: true }),
       },
     },
   })
@@ -307,6 +319,10 @@ async function mountSystemView(
 }
 
 describe('SystemView content loading', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
     mockGet.mockReset()
     mockPut.mockReset()
@@ -550,5 +566,87 @@ describe('SystemView content loading', () => {
     expect(wrapper.find('[data-test="content-load-error"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Some content failed to load')
     expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('error')
+  })
+
+  it('opens and closes the SOP placeholder from the toolbar without opening the legacy viewer', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      realSopPlaceholder: true,
+    })
+    const placeholderStore = useSopPlaceholderStore()
+    const legacyViewerStore = useGameDataModalStore()
+
+    expect(wrapper.text()).toContain('Rule 1.1')
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    expect(placeholderStore.isOpen).toBe(true)
+    expect(legacyViewerStore.sopOpen).toBe(false)
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Rule 1.1')
+
+    await wrapper.find('[data-test="sop-placeholder-close"]').trigger('click')
+    await nextTick()
+
+    expect(placeholderStore.isOpen).toBe(false)
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
+  })
+
+  it('keeps the docked placeholder in the reader flex row and preserves reader state and scroll', async () => {
+    const viewport = installViewportMatchMedia(1600)
+    mockSystemLoad()
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1/rule/exp-1',
+      { ...makeMembership(), config: { selected_module_id: 'exp' } },
+      false,
+      { realSopPlaceholder: true },
+    )
+    const contentStore = useContentStore()
+    const panelStore = useLeftPanelStore()
+    panelStore.activeTab = 'index'
+    panelStore.expandedModuleIds.add('core')
+    panelStore.expandedRuleIds.add('exp-1')
+    panelStore.mobileOpen = true
+
+    const reader = wrapper.find('[data-test="reader-area"]')
+    const scrollElement = wrapper.find('[data-test="rule-scroll"]').element as HTMLElement
+    scrollElement.scrollTop = 420
+
+    expect(contentStore.selectedModuleId).toBe('exp')
+    expect(contentStore.rulesById.get('exp-1')?.title).toBe('Rule E.1')
+    expect(reader.text()).toContain('E.1')
+    expect(scrollElement.scrollTop).toBe(420)
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="sop-placeholder-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.element.parentElement).toBe(reader.element.parentElement)
+    expect(panel.element.parentElement?.getAttribute('class')).toContain('flex')
+    expect(wrapper.find('[data-test="rule-scroll"]').element).toBe(scrollElement)
+    expect(scrollElement.scrollTop).toBe(420)
+    expect(contentStore.selectedModuleId).toBe('exp')
+    expect(contentStore.rulesById.get('exp-1')?.title).toBe('Rule E.1')
+    expect(panelStore.activeTab).toBe('index')
+    expect(panelStore.expandedModuleIds.has('core')).toBe(true)
+    expect(panelStore.expandedRuleIds.has('exp-1')).toBe(true)
+    expect(panelStore.mobileOpen).toBe(true)
+    expect(viewport.queries).toContain('(width > 1500px)')
+
+    await wrapper.find('[data-test="sop-placeholder-close"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="rule-scroll"]').element).toBe(scrollElement)
+    expect(scrollElement.scrollTop).toBe(420)
+    expect(contentStore.selectedModuleId).toBe('exp')
+    expect(panelStore.activeTab).toBe('index')
+    expect(panelStore.expandedModuleIds.has('core')).toBe(true)
   })
 })
