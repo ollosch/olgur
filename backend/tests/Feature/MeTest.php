@@ -254,7 +254,7 @@ it('rejects unknown bookmark modes on update membership config', function (): vo
     patchJson('/api/me/memberships/'.$system->id, [
         'config' => [
             'bookmarks' => [
-                ['type' => 'rule', 'id' => 'abc123', 'mode' => 'live'],
+                ['type' => 'rule', 'id' => 'abc123', 'mode' => 'invalid'],
             ],
         ],
     ])

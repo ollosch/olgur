@@ -65,7 +65,7 @@ function seedModule(): ReturnType<typeof useSystemStore> {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': true,
+      'content.view_draft': true,
       'content.view_released': false,
       'content.edit': true,
       'content.proofread': false,

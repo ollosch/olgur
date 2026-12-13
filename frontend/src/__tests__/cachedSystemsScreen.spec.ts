@@ -106,16 +106,16 @@ describe('CachedSystemsScreen', () => {
     expect(unpins).toHaveLength(2)
   })
 
-  it('lists a Live-only cached system without inventing a Released version', async () => {
-    useCacheStore().cachedSystems = [meta('sys-live', 256, '')]
+  it('lists a Draft-only cached system without inventing a Released version', async () => {
+    useCacheStore().cachedSystems = [meta('sys-draft', 256, '')]
 
     const wrapper = mount(CachedSystemsScreen, {
       global: { plugins: [buildRouter()] },
     })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('System sys-live')
-    expect(wrapper.text()).toContain('Live copy')
+    expect(wrapper.text()).toContain('System sys-draft')
+    expect(wrapper.text()).toContain('Draft copy')
     const unpins = wrapper.findAll('button').filter((b) => b.text() === 'Unpin')
     expect(unpins).toHaveLength(1)
   })

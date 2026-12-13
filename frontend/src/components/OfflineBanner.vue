@@ -7,7 +7,7 @@ const { offline } = useOnline()
 const contentStore = useContentStore()
 
 const message = computed(() => {
-  if (contentStore.liveSessionActive && contentStore.effectiveViewMode === 'draft') {
+  if (contentStore.draftSessionActive && contentStore.effectiveViewMode === 'draft') {
     return 'You are offline — your current draft is kept in memory. Unsaved changes are not saved until you reconnect.'
   }
   if (contentStore.effectiveViewMode === 'draft') {

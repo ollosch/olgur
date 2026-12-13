@@ -22,13 +22,13 @@ const {
   mockGetCachedSystem,
   mockGetCachedManifest,
   mockGetCachedContent,
-  mockGetCachedLiveContent,
+  mockGetCachedDraftContent,
   mockGetCachedSourceContent,
 } = vi.hoisted(() => ({
   mockGetCachedSystem: vi.fn(),
   mockGetCachedManifest: vi.fn(),
   mockGetCachedContent: vi.fn(),
-  mockGetCachedLiveContent: vi.fn(),
+  mockGetCachedDraftContent: vi.fn(),
   mockGetCachedSourceContent: vi.fn(),
 }))
 
@@ -74,7 +74,7 @@ function makeModule(id: string): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': false,
+      'content.view_draft': false,
       'content.view_released': true,
       'content.edit': false,
       'content.proofread': false,
@@ -155,12 +155,12 @@ describe('useContentStore — offline cache reads', () => {
     mockGetCachedSystem.mockReset()
     mockGetCachedManifest.mockReset()
     mockGetCachedContent.mockReset()
-    mockGetCachedLiveContent.mockReset()
+    mockGetCachedDraftContent.mockReset()
     mockGetCachedSourceContent.mockReset()
     mockGetCachedSourceContent.mockImplementation(
       (systemId: string, moduleId: string, source: string, kind: string) => {
         if (source === 'draft') {
-          return Promise.resolve(mockGetCachedLiveContent(systemId, moduleId, kind)).then(
+          return Promise.resolve(mockGetCachedDraftContent(systemId, moduleId, kind)).then(
             (cached: { cachedAt: number; items: unknown[] } | undefined) =>
               cached
                 ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
@@ -201,8 +201,8 @@ describe('useContentStore — offline cache reads', () => {
     mockGetCachedContent.mockResolvedValue({
       version_id: 'v1',
       items: [
-        { ...makeRule('snap-parent'), rule_id: 'live-parent' },
-        { ...makeRule('snap-child'), rule_id: 'live-child', parent_id: 'snap-parent' },
+        { ...makeRule('snap-parent'), rule_id: 'draft-parent' },
+        { ...makeRule('snap-child'), rule_id: 'draft-child', parent_id: 'snap-parent' },
       ],
     })
 
@@ -210,8 +210,8 @@ describe('useContentStore — offline cache reads', () => {
     await store.fetchRules('sys1', 'mod1')
 
     const rules = store.rulesByModule['mod1']!
-    expect(rules.map((r) => r.id)).toEqual(['live-parent', 'live-child'])
-    expect(rules[1]?.parent_id).toBe('live-parent')
+    expect(rules.map((r) => r.id)).toEqual(['draft-parent', 'draft-child'])
+    expect(rules[1]?.parent_id).toBe('draft-parent')
   })
 
   it('reads index entries from the cache when offline', async () => {
@@ -230,8 +230,12 @@ describe('useContentStore — offline cache reads', () => {
     mockGetCachedContent.mockResolvedValue({
       version_id: 'v1',
       items: [
-        { ...makeIndexEntry('snap-parent'), index_entry_id: 'live-parent' },
-        { ...makeIndexEntry('snap-child'), index_entry_id: 'live-child', parent_id: 'snap-parent' },
+        { ...makeIndexEntry('snap-parent'), index_entry_id: 'draft-parent' },
+        {
+          ...makeIndexEntry('snap-child'),
+          index_entry_id: 'draft-child',
+          parent_id: 'snap-parent',
+        },
       ],
     })
 
@@ -239,8 +243,8 @@ describe('useContentStore — offline cache reads', () => {
     await store.fetchIndexEntries('sys1', 'mod1')
 
     const entries = store.indexEntriesByModule['mod1']!
-    expect(entries.map((e) => e.id)).toEqual(['live-parent', 'live-child'])
-    expect(entries[1]?.parent_id).toBe('live-parent')
+    expect(entries.map((e) => e.id)).toEqual(['draft-parent', 'draft-child'])
+    expect(entries[1]?.parent_id).toBe('draft-parent')
   })
 
   it('reads game data from the cache when offline', async () => {
@@ -258,13 +262,13 @@ describe('useContentStore — offline cache reads', () => {
     useOnline().online.value = false
     mockGetCachedContent.mockResolvedValue({
       version_id: 'v1',
-      items: [{ ...makeGameDatum('snap-gd'), game_datum_id: 'live-gd' }],
+      items: [{ ...makeGameDatum('snap-gd'), game_datum_id: 'draft-gd' }],
     })
 
     const store = useContentStore()
     await store.fetchGameData('sys1', 'mod1')
 
-    expect(store.gameDataByModule['mod1']?.[0]?.id).toBe('live-gd')
+    expect(store.gameDataByModule['mod1']?.[0]?.id).toBe('draft-gd')
   })
 
   it('rebuilds the manifest from the cached system and manifests when offline', async () => {

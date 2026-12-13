@@ -60,7 +60,7 @@ function makeModule(id: string, isCore: boolean): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': true,
+      'content.view_draft': true,
       'content.view_released': false,
       'content.edit': false,
       'content.proofread': false,

@@ -26,13 +26,13 @@ vi.mock('@/lib/http', async (importOriginal) => {
 
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
-  getCachedLiveContent: vi.fn(),
+  getCachedDraftContent: vi.fn(),
   getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
   syncSystem: vi.fn(),
-  syncLiveSystem: vi.fn(),
+  syncDraftSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -59,7 +59,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -93,7 +93,7 @@ function makeModule(
   id: string,
   isCore: boolean,
   sortOrder: number,
-  permissions: ModulePermissions = makePermissions({ 'content.view_live': true }),
+  permissions: ModulePermissions = makePermissions({ 'content.view_draft': true }),
 ): Module {
   return {
     id,
@@ -151,8 +151,8 @@ function makeManifestEntry(
   }
 }
 
-/** Mock an online System entry whose core Module serves Live content. */
-function mockOnlineLiveSystem(): void {
+/** Mock an online System entry whose core Module serves Draft content. */
+function mockOnlineDraftSystem(): void {
   const core = makeModule('core', true, 0)
   mockGet.mockImplementation((url: string) => {
     if (url === '/systems/sys1') {
@@ -204,22 +204,22 @@ function resetMocks(): void {
   mockGet.mockReset()
   mockRequest.mockReset()
   cacheMock.getCachedContent.mockReset()
-  cacheMock.getCachedLiveContent.mockReset()
+  cacheMock.getCachedDraftContent.mockReset()
   cacheMock.getCachedSourceContent.mockReset()
   cacheMock.getCachedSystem.mockReset()
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()
   cacheMock.syncSystem.mockReset()
-  cacheMock.syncLiveSystem.mockReset()
+  cacheMock.syncDraftSystem.mockReset()
 
   cacheMock.getCachedSystem.mockResolvedValue(null)
   cacheMock.getCachedManifest.mockResolvedValue(null)
   cacheMock.getCachedContent.mockResolvedValue(undefined)
-  cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
+  cacheMock.getCachedDraftContent.mockResolvedValue(undefined)
   cacheMock.getCachedSourceContent.mockImplementation(
     (systemId: string, moduleId: string, source: string, kind: string) => {
       if (source === 'draft') {
-        return Promise.resolve(cacheMock.getCachedLiveContent(systemId, moduleId, kind)).then(
+        return Promise.resolve(cacheMock.getCachedDraftContent(systemId, moduleId, kind)).then(
           (cached: { cachedAt: number; items: unknown[] } | undefined) =>
             cached
               ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
@@ -236,7 +236,7 @@ function resetMocks(): void {
   )
   cacheMock.isCached.mockReturnValue(false)
   cacheMock.syncSystem.mockResolvedValue('up-to-date')
-  cacheMock.syncLiveSystem.mockResolvedValue('no-content')
+  cacheMock.syncDraftSystem.mockResolvedValue('no-content')
   useOnline().online.value = true
 }
 
@@ -255,7 +255,7 @@ describe('reader entry operation', () => {
   })
 
   it('loads a first online visit to completion', async () => {
-    mockOnlineLiveSystem()
+    mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
 
     const outcome = await entry.enter('sys1')
@@ -364,7 +364,7 @@ describe('reader entry operation', () => {
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Saved Rule')
     expect(mockGet).not.toHaveBeenCalled()
     expect(cacheMock.syncSystem).not.toHaveBeenCalled()
-    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
+    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
   })
 
   it('reports an unavailable System when there is no copy and nothing loadable', async () => {
@@ -424,7 +424,7 @@ describe('reader entry operation', () => {
           data: { data: [makeRule('exp-1', 'exp', 'E.1', 'Expansion Rule')] },
         })
       }
-      return mockOnlineLiveSystemFor(url, core, exp)
+      return mockOnlineDraftSystemFor(url, core, exp)
     })
 
     const outcome = await entry.enter('sys1', { retry: true })
@@ -490,7 +490,7 @@ describe('reader entry operation', () => {
   })
 
   it('rethrows an unexpected retry failure after settling the failed outcome', async () => {
-    mockOnlineLiveSystem()
+    mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
@@ -510,25 +510,25 @@ describe('reader entry operation', () => {
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Network Rule')
   })
 
-  it('reopens the same System with its loaded Live content instead of a cached read-only copy', async () => {
-    mockOnlineLiveSystem()
+  it('reopens the same System with its loaded Draft content instead of a cached read-only copy', async () => {
+    mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
     expect(await entry.enter('sys1')).toBe('complete')
-    expect(contentStore.liveSessionActive).toBe(true)
-    const liveRule = contentStore.rulesById.get('core-1')
-    expect(liveRule?.title).toBe('Network Rule')
+    expect(contentStore.draftSessionActive).toBe(true)
+    const draftRule = contentStore.rulesById.get('core-1')
+    expect(draftRule?.title).toBe('Network Rule')
 
     // Even if a released device copy exists, a same-System reopen keeps the
-    // loaded Live session rather than hydrating the read-only projection.
+    // loaded Draft session rather than hydrating the read-only projection.
     const core = makeReleaseModule('core', true, 0)
     seedDeviceCopy([core], { core: 'Device Copy Rule' })
 
     expect(await entry.enter('sys1')).toBe('complete')
-    expect(contentStore.rulesById.get('core-1')).toBe(liveRule)
+    expect(contentStore.rulesById.get('core-1')).toBe(draftRule)
     expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Network Rule')
-    expect(contentStore.liveSessionActive).toBe(true)
+    expect(contentStore.draftSessionActive).toBe(true)
     expect(contentStore.deviceCopyStale).toBe(false)
   })
 
@@ -595,7 +595,7 @@ describe('reader entry operation', () => {
   })
 
   it('clears the previous System history when a different System opens', async () => {
-    mockOnlineLiveSystem()
+    mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const historyStore = useHistoryStore()
 
@@ -661,14 +661,14 @@ describe('reader entry operation', () => {
   })
 
   it('does not report a failed same-System reopen refresh as complete', async () => {
-    mockOnlineLiveSystem()
+    mockOnlineDraftSystem()
     const entry = useReaderEntryStore()
     const contentStore = useContentStore()
 
     expect(await entry.enter('sys1')).toBe('complete')
-    expect(contentStore.liveSessionActive).toBe(true)
-    const liveRule = contentStore.rulesById.get('core-1')
-    expect(liveRule?.title).toBe('Network Rule')
+    expect(contentStore.draftSessionActive).toBe(true)
+    const draftRule = contentStore.rulesById.get('core-1')
+    expect(draftRule?.title).toBe('Network Rule')
 
     // The reopen has no device copy to hydrate, so the refresh runs against
     // content already loaded in this session.
@@ -677,14 +677,14 @@ describe('reader entry operation', () => {
     expect(await entry.enter('sys1')).toBe('complete')
     await vi.waitFor(() => expect(entry.outcome).toBe('saved-copy'))
 
-    expect(contentStore.rulesById.get('core-1')).toBe(liveRule)
-    expect(contentStore.liveSessionActive).toBe(true)
+    expect(contentStore.rulesById.get('core-1')).toBe(draftRule)
+    expect(contentStore.draftSessionActive).toBe(true)
     expect(contentStore.offlineSyncError).not.toBeNull()
   })
 })
 
 /** Online System metadata responses for the retry tests, with explicit modules. */
-function mockOnlineLiveSystemFor(url: string, ...modules: Module[]) {
+function mockOnlineDraftSystemFor(url: string, ...modules: Module[]) {
   if (url === '/systems/sys1') {
     return Promise.resolve({ ok: true, data: { data: makeSystem('sys1') } })
   }

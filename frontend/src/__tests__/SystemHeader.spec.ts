@@ -137,7 +137,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -256,8 +256,8 @@ describe('SystemHeader — draft/release switch', () => {
   })
 
   describe('view mode switch', () => {
-    it('shows the switch when the user can view live content', () => {
-      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+    it('shows the switch when the user can view draft content', () => {
+      seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       const wrapper = mountHeader()
 
       expect(wrapper.find('[data-test="view-switch"]').exists()).toBe(true)
@@ -265,7 +265,7 @@ describe('SystemHeader — draft/release switch', () => {
       expect(wrapper.text()).toContain('Release')
     })
 
-    it('hides the switch when the user has no live access', () => {
+    it('hides the switch when the user has no draft access', () => {
       seedSystem({ 'content.view_released': true })
       const wrapper = mountHeader()
 
@@ -273,7 +273,7 @@ describe('SystemHeader — draft/release switch', () => {
     })
 
     it('hides the switch when offline', () => {
-      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       useOnline().online.value = false
       const wrapper = mountHeader()
 
@@ -281,7 +281,7 @@ describe('SystemHeader — draft/release switch', () => {
     })
 
     it('hides the switch for a signed-out device-local reader', () => {
-      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       useContentStore().setLocalReader(true)
       const wrapper = mountHeader()
 
@@ -290,7 +290,7 @@ describe('SystemHeader — draft/release switch', () => {
 
     it('shows the switch offline when a Draft copy is saved on the device', () => {
       seedSystem({ 'content.view_released': true })
-      useContentStore().cachedLiveModuleIds = new Set(['mod1'])
+      useContentStore().cachedDraftModuleIds = new Set(['mod1'])
       useOnline().online.value = false
 
       const wrapper = mountHeader()
@@ -300,7 +300,7 @@ describe('SystemHeader — draft/release switch', () => {
     })
 
     it('keeps the outgoing label while a slow switch runs and commits the target atomically', async () => {
-      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       const store = useContentStore()
       store.manifestByModule['mod1'] = makeManifestEntry()
 
@@ -311,7 +311,7 @@ describe('SystemHeader — draft/release switch', () => {
             source: 'draft',
             versionId: null,
             cachedAt: null,
-            items: [makeRule('live-1', '1.1')],
+            items: [makeRule('draft-1', '1.1')],
           })
         }
         if (source === 'release' && kind === 'rules') {
@@ -329,7 +329,7 @@ describe('SystemHeader — draft/release switch', () => {
       const replace = vi.spyOn(router, 'replace')
       const wrapper = mount(SystemHeader, {
         props: {
-          selectedRule: makeRule('live-1', '1.1'),
+          selectedRule: makeRule('draft-1', '1.1'),
           getModuleRules: () => [],
           buildTopLevelRules: () => [],
         },
@@ -340,7 +340,7 @@ describe('SystemHeader — draft/release switch', () => {
       await flushPromises()
 
       expect(wrapper.find('[data-test="view-switch"]').attributes('data-mode')).toBe('draft')
-      expect(store.rulesById.has('live-1')).toBe(true)
+      expect(store.rulesById.has('draft-1')).toBe(true)
       expect(replace).not.toHaveBeenCalled()
 
       resolveReleasedRules?.({
@@ -361,7 +361,7 @@ describe('SystemHeader — draft/release switch', () => {
     })
 
     it('navigates with the outcome rule id without re-resolving after the switch', async () => {
-      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       const store = useContentStore()
       const switchSpy = vi.spyOn(store, 'switchViewMode').mockResolvedValue({
         ok: true,
@@ -371,7 +371,7 @@ describe('SystemHeader — draft/release switch', () => {
         failures: [],
       })
       const resolveSpy = vi.spyOn(store, 'resolveRuleReference')
-      const openRule = makeRule('live-1', '1.1')
+      const openRule = makeRule('draft-1', '1.1')
 
       const router = buildRouter()
       const replace = vi.spyOn(router, 'replace')
@@ -388,7 +388,7 @@ describe('SystemHeader — draft/release switch', () => {
       await flushPromises()
 
       expect(switchSpy).toHaveBeenCalledWith('release', {
-        openRule: { id: 'live-1', number: '1.1', moduleId: 'mod1' },
+        openRule: { id: 'draft-1', number: '1.1', moduleId: 'mod1' },
       })
       expect(replace).toHaveBeenCalledWith({
         name: 'system-rule',
@@ -399,7 +399,7 @@ describe('SystemHeader — draft/release switch', () => {
     })
 
     it('goes to the system TOC when the open Rule has no counterpart in the target source', async () => {
-      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       const store = useContentStore()
       vi.spyOn(store, 'switchViewMode').mockResolvedValue({
         ok: true,
@@ -413,7 +413,7 @@ describe('SystemHeader — draft/release switch', () => {
       const replace = vi.spyOn(router, 'replace')
       const wrapper = mount(SystemHeader, {
         props: {
-          selectedRule: makeRule('live-1', '1.1'),
+          selectedRule: makeRule('draft-1', '1.1'),
           getModuleRules: () => [],
           buildTopLevelRules: () => [],
         },
@@ -427,7 +427,7 @@ describe('SystemHeader — draft/release switch', () => {
     })
 
     it('does not navigate when the switch is refused', async () => {
-      seedSystem({ 'content.view_live': true, 'content.view_released': true })
+      seedSystem({ 'content.view_draft': true, 'content.view_released': true })
       const store = useContentStore()
       vi.spyOn(store, 'switchViewMode').mockResolvedValue({
         ok: false,
@@ -441,7 +441,7 @@ describe('SystemHeader — draft/release switch', () => {
       const replace = vi.spyOn(router, 'replace')
       const wrapper = mount(SystemHeader, {
         props: {
-          selectedRule: makeRule('live-1', '1.1'),
+          selectedRule: makeRule('draft-1', '1.1'),
           getModuleRules: () => [],
           buildTopLevelRules: () => [],
         },

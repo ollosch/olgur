@@ -13,7 +13,7 @@ interface Props {
   versionId: string
   /** Human-readable version string, e.g. "1.4" — displayed in the dual-editor header. */
   versionString: string
-  /** The live draft rule being amended. */
+  /** The draft rule being amended. */
   rule: Rule
 }
 
@@ -66,7 +66,7 @@ const draftChanged = computed(() => draftContent.value !== initialDraftContent.v
 const dirty = computed(() => releasedChanged.value || draftChanged.value)
 watch(dirty, (value) => emit('update:dirty', value))
 
-/** Single-editor mode: not diverged, or there is no Live draft to compare. */
+/** Single-editor mode: not diverged, or there is no draft Rule to compare. */
 const showSingleEditor = computed(() => !isDiverged.value || !hasDraft.value)
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ onUnmounted(() => cancel())
 /**
  * Applies the back-edit to the released snapshot. When the released and draft
  * fields matched before the amendment and the editor opted in, the same
- * correction is explicitly ported to the live draft.
+ * correction is explicitly ported to the draft.
  */
 async function handleSaveSingle(): Promise<void> {
   if (!releasedChanged.value || isSaving.value) return
@@ -148,14 +148,14 @@ async function handleSaveDraft(): Promise<void> {
 
   <!-- Editor -->
   <div v-else class="space-y-4">
-    <!-- ── Single editor (not diverged, or no Live draft) ─────────────────── -->
+    <!-- ── Single editor (not diverged, or no draft Rule) ─────────────────── -->
     <template v-if="showSingleEditor">
       <div
         class="rounded-md border border-yellow-500/40 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300"
       >
         <template v-if="hasDraft">Released version and current draft are identical.</template>
         <template v-else
-          >No Live draft is available to compare; this correction will amend only the released
+          >No draft Rule is available to compare; this correction will amend only the released
           version.</template
         >
       </div>

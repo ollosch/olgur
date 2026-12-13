@@ -117,7 +117,7 @@ export const useReaderSessionStore = defineStore('readerSession', () => {
     return startSession(systemId, mode === 'open')
   }
 
-  /** Whether the live session belongs to a different System than this run. */
+  /** Whether the draft session belongs to a different System than this run. */
   function hasActiveSessionForOtherSystem(systemId: string): boolean {
     return active !== null && !active.controller.signal.aborted && active.systemId !== systemId
   }
@@ -128,7 +128,7 @@ export const useReaderSessionStore = defineStore('readerSession', () => {
    * and only while its session stays current. A superseded run resolves to
    * `undefined` instead of returning a late value to its caller.
    *
-   * Background work never takes over another System's live reader: when a
+   * Background work never takes over another System's draft reader: when a
    * session for a different System is active, a background run resolves to
    * `undefined` without opening a session or resetting UI state. Only an
    * explicit open, switch, or sync may replace the active session.

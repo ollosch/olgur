@@ -42,7 +42,7 @@ export interface SystemPermissions {
 export interface ModulePermissions {
   'module.update': boolean
   'module.delete': boolean
-  'content.view_live': boolean
+  'content.view_draft': boolean
   'content.view_released': boolean
   'content.edit': boolean
   'content.proofread': boolean

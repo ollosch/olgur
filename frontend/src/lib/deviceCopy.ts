@@ -2,7 +2,7 @@ import type { Module, System } from '@/types/domain'
 
 /**
  * Project a cached Module for device-only reading. Only the released-read flag
- * survives, so a stale cached permission can never grant Live editing,
+ * survives, so a stale cached permission can never grant Draft editing,
  * proofreading, publishing, or Module management. The device copy itself
  * remains readable regardless of the current server permissions.
  */
@@ -13,7 +13,7 @@ export function deviceReadModule(module: Module): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': false,
+      'content.view_draft': false,
       'content.view_released': canReadRelease,
       'content.edit': false,
       'content.proofread': false,

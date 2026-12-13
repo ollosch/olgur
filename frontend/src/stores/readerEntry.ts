@@ -26,7 +26,7 @@ export type ReaderEntryOutcome = 'complete' | 'saved-copy' | 'partial' | 'failed
 export interface ReaderEntryOptions {
   /**
    * Retry the current entry from its failed state. Reuses the open session and
-   * the loaded reader, so a Live/Draft editor and its unsaved input survive.
+   * the loaded reader, so a Draft editor and its unsaved input survive.
    */
   retry?: boolean
 }
@@ -61,7 +61,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     if (!isCancellation(error)) throw error
   }
 
-  function isLiveRun(session: ReaderRunContext, run: number): boolean {
+  function isDraftRun(session: ReaderRunContext, run: number): boolean {
     return run === activeRun && session.isCurrent()
   }
 
@@ -70,7 +70,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     run: number,
     value: ReaderEntryOutcome,
   ): ReaderEntryOutcome {
-    if (isLiveRun(session, run)) outcome.value = value
+    if (isDraftRun(session, run)) outcome.value = value
     return value
   }
 
@@ -148,20 +148,20 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     systemId: string,
     session: ReaderRunContext,
     run: number,
-    options: { preserveLiveDraft?: boolean } = {},
+    options: { preserveDraft?: boolean } = {},
   ): Promise<PrepareOutcome> {
     await systemStore.enterSystem(systemId)
-    if (!isLiveRun(session, run)) return 'superseded'
+    if (!isDraftRun(session, run)) return 'superseded'
     if (contentStore.readOnly) return 'read-only'
 
     contentStore.beginReaderSession()
     await contentStore.fetchManifest(systemId)
-    if (!isLiveRun(session, run)) return 'superseded'
+    if (!isDraftRun(session, run)) return 'superseded'
     if (contentStore.readOnly) return 'read-only'
 
-    // A preserved Live/Draft session keeps its source; any other entry re-reads
+    // A preserved Draft session keeps its source; any other entry re-reads
     // the saved source choice before loading content.
-    if (!options.preserveLiveDraft) contentStore.initializeSourceMode()
+    if (!options.preserveDraft) contentStore.initializeSourceMode()
     return 'ready'
   }
 
@@ -181,14 +181,14 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     run: number,
   ): Promise<AdoptedCopy | null> {
     const cache = await contentStore.syncOfflineCopy(systemId)
-    if (!isLiveRun(session, run)) return null
+    if (!isDraftRun(session, run)) return null
     const refreshed = cache === 'pinned' || cache === 'up-to-date'
     if (refreshed) {
       await contentStore.reloadReleasedContent(systemId)
-      if (!isLiveRun(session, run)) return null
+      if (!isDraftRun(session, run)) return null
     }
     await fetchProofreadStatus(systemId)
-    if (!isLiveRun(session, run)) return null
+    if (!isDraftRun(session, run)) return null
     return { cache, refreshed }
   }
 
@@ -205,7 +205,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     contentStore.clearOfflineSyncError()
     if (!copyAvailable) {
       await contentStore.fetchManifest(systemId)
-      if (!isLiveRun(session, run)) return 'unavailable'
+      if (!isDraftRun(session, run)) return 'unavailable'
       session.ready()
     }
     return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
@@ -230,18 +230,18 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     }
 
     const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules)
-    if (!isLiveRun(session, run)) return 'unavailable'
+    if (!isDraftRun(session, run)) return 'unavailable'
     expandModules(loaded)
     session.ready()
     await fetchProofreadStatus(systemId)
-    if (!isLiveRun(session, run)) return 'unavailable'
+    if (!isDraftRun(session, run)) return 'unavailable'
 
     const initial = settle(session, run, assessOutcome(systemId, false, 'pending'))
     // Maintain the device copy without blocking the first read.
     void contentStore
       .syncOfflineCopy(systemId)
       .then(() => {
-        if (!isLiveRun(session, run)) return
+        if (!isDraftRun(session, run)) return
         const refresh: RefreshState = contentStore.offlineSyncError === null ? 'ok' : 'failed'
         outcome.value = assessOutcome(systemId, false, refresh)
       })
@@ -298,13 +298,13 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
     }
 
     // Local-first: a complete device copy is shown before any network work.
-    // Keep an already-loaded same-System context (including a Live/Draft
+    // Keep an already-loaded same-System context (including a Draft
     // session) instead of replacing it with the cached read-only projection.
     let copyAvailable = sameSystem && contentStore.hasLoadedContent()
     let loadedFromDevice = false
     if (!copyAvailable) {
       copyAvailable = await contentStore.loadDeviceCopy(systemId)
-      if (!isLiveRun(session, run)) return 'unavailable'
+      if (!isDraftRun(session, run)) return 'unavailable'
       loadedFromDevice = copyAvailable
     }
 
@@ -337,7 +337,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
 
   /**
    * Explicit Retry from a failed content load or failed device-copy refresh.
-   * Reuses the current reader session and loaded content: an open Live/Draft
+   * Reuses the current reader session and loaded content: an open Draft
    * editor and its unsaved input are preserved. Reconnect alone never retries.
    */
   async function retryEntry(
@@ -353,20 +353,20 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
 
     if (contentStore.readOnly) {
       await contentStore.fetchManifest(systemId)
-      if (!isLiveRun(session, run)) return 'unavailable'
+      if (!isDraftRun(session, run)) return 'unavailable'
       const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules)
-      if (!isLiveRun(session, run)) return 'unavailable'
+      if (!isDraftRun(session, run)) return 'unavailable'
       expandModules(loaded)
       session.ready()
       return settle(session, run, hasUsableContent(systemId) ? 'saved-copy' : 'unavailable')
     }
 
     try {
-      // A preserved Live/Draft session keeps its source and unsaved input;
+      // A preserved Draft session keeps its source and unsaved input;
       // every other retry re-reads the saved source choice.
-      const preserveLiveDraft = contentStore.liveSessionActive && contentStore.viewMode === 'draft'
+      const preserveDraft = contentStore.draftSessionActive && contentStore.viewMode === 'draft'
 
-      const prepared = await prepareReader(systemId, session, run, { preserveLiveDraft })
+      const prepared = await prepareReader(systemId, session, run, { preserveDraft })
       if (prepared === 'superseded') return 'unavailable'
       if (prepared === 'read-only') {
         session.ready()
@@ -374,7 +374,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
       }
 
       const loaded = await contentStore.fetchMissingModules(systemId, contentStore.readableModules)
-      if (!isLiveRun(session, run)) return 'unavailable'
+      if (!isDraftRun(session, run)) return 'unavailable'
       expandModules(loaded)
 
       const adopted = await syncAndAdopt(systemId, session, run)
@@ -391,7 +391,7 @@ export const useReaderEntryStore = defineStore('readerEntry', () => {
         ),
       )
     } catch (error) {
-      if (!isLiveRun(session, run)) return 'unavailable'
+      if (!isDraftRun(session, run)) return 'unavailable'
       // A failed retry leaves cached content and the failure banner in place.
       session.ready()
       const failed = settle(session, run, assessOutcome(systemId, shownDeviceCopy, 'failed'))

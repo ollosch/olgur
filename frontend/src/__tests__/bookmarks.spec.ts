@@ -64,7 +64,7 @@ function makeMembershipWithBookmarks(systemId: string, bookmarks: BookmarkEntry[
   return { ...makeMembership(systemId), config: { bookmarks } }
 }
 
-function makeModule(id: string, live = false): Module {
+function makeModule(id: string, draft = false): Module {
   return {
     id,
     system_id: 'sys1',
@@ -78,8 +78,8 @@ function makeModule(id: string, live = false): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': live,
-      'content.view_released': !live,
+      'content.view_draft': draft,
+      'content.view_released': !draft,
       'content.edit': false,
       'content.proofread': false,
       'version.publish': false,
@@ -126,9 +126,9 @@ describe('useBookmarkStore', () => {
     return { systemStore, membershipStore, bookmarkStore }
   }
 
-  function seedResolvedContent(live = false): void {
+  function seedResolvedContent(draft = false): void {
     const systemStore = useSystemStore()
-    systemStore.modulesBySystem['sys1'] = [makeModule('mod1', live)]
+    systemStore.modulesBySystem['sys1'] = [makeModule('mod1', draft)]
     const contentStore = useContentStore()
     contentStore.rulesByModule['mod1'] = [makeRule('id-1', 'mod1'), makeRule('r1', 'mod1')]
     contentStore.indexEntriesByModule['mod1'] = []
@@ -263,7 +263,7 @@ describe('useBookmarkStore', () => {
     expect(contentStore.isRuleAvailable('exp-1')).toBe(true)
   })
 
-  it('treats draft targets present in the live source as available', () => {
+  it('treats draft targets present in the draft source as available', () => {
     const { bookmarkStore } = setup([{ type: 'rule', id: 'r1', mode: 'draft' }])
     seedResolvedContent(true)
 
@@ -294,7 +294,7 @@ describe('useBookmarkStore', () => {
     expect(bookmarkStore.bookmarks).toEqual([])
   })
 
-  it('adds a draft bookmark while the module serves live content', async () => {
+  it('adds a draft bookmark while the module serves draft content', async () => {
     const { bookmarkStore } = setup()
     seedResolvedContent(true)
     const entry: BookmarkEntry = {

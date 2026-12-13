@@ -13,19 +13,19 @@ final readonly class IndexEntryPolicy
     public function __construct(private ModulePolicy $modulePolicy) {}
 
     /**
-     * Readers with Live access can list index entries.
+     * Readers with Draft access can list index entries.
      */
     public function viewAny(User $user, System $system, Module $module): bool
     {
-        return $this->modulePolicy->viewLive($user, $module);
+        return $this->modulePolicy->viewDraft($user, $module);
     }
 
     /**
-     * Readers with Live access can view an index entry.
+     * Readers with Draft access can view an index entry.
      */
     public function view(User $user, System $system, Module $module): bool
     {
-        return $this->modulePolicy->viewLive($user, $module);
+        return $this->modulePolicy->viewDraft($user, $module);
     }
 
     /**

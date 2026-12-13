@@ -340,7 +340,7 @@ test('store ignores superseded releases from another module when checking global
     ])->assertCreated();
 });
 
-test('store ignores another module live draft when checking released global rule numbers', function (): void {
+test('store ignores another module draft when checking released global rule numbers', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->withGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();

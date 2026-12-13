@@ -143,7 +143,7 @@ final class ImportGame extends Command
 
                 // Serialize every Rule-number writer for this System before
                 // validating or writing content. Concurrent imports, releases,
-                // and live Rule writes share this row lock.
+                // and draft Rule writes share this row lock.
                 $system = $this->ruleNumberIntegrity->lockSystem($system);
 
                 $usesGlobalRuleNumbers = $system->config instanceof SystemConfig

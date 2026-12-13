@@ -14,18 +14,18 @@ use App\Models\User;
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
 
-dataset('live content kinds', [
+dataset('draft content kinds', [
     'rules',
     'index entries',
     'game data',
 ]);
 
 /**
- * Seed one live record and return the list and show URLs for the given kind.
+ * Seed one draft record and return the list and show URLs for the given kind.
  *
  * @return array{list: string, show: string}
  */
-function liveContentEndpointUrls(System $system, Module $module, string $kind): array
+function draftContentEndpointUrls(System $system, Module $module, string $kind): array
 {
     $base = '/api/systems/'.$system->id.'/modules/'.$module->id;
 
@@ -45,7 +45,7 @@ function liveContentEndpointUrls(System $system, Module $module, string $kind): 
     };
 }
 
-test('an ordinary subscriber cannot read live content', function (string $kind): void {
+test('an ordinary subscriber cannot read draft content', function (string $kind): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $subscriber = User::factory()->create();
@@ -54,13 +54,13 @@ test('an ordinary subscriber cannot read live content', function (string $kind):
 
     actingAs($subscriber);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $module, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
 
     getJson($list)->assertForbidden();
     getJson($show)->assertForbidden();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('a module editor can read live content in the module they edit', function (string $kind): void {
+test('a module editor can read draft content in the module they edit', function (string $kind): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $editor = User::factory()->create();
@@ -69,13 +69,13 @@ test('a module editor can read live content in the module they edit', function (
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $module, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
 
     getJson($list)->assertSuccessful();
     getJson($show)->assertSuccessful();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('an editor can read live content in another module they subscribe to', function (string $kind): void {
+test('an editor can read draft content in another module they subscribe to', function (string $kind): void {
     $system = System::factory()->create();
     $target = Module::factory()->for($system)->create();
     $edited = Module::factory()->for($system)->create();
@@ -86,13 +86,13 @@ test('an editor can read live content in another module they subscribe to', func
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $target, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $target, $kind);
 
     getJson($list)->assertSuccessful();
     getJson($show)->assertSuccessful();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('an editor can read live content in the Core module', function (string $kind): void {
+test('an editor can read draft content in the Core module', function (string $kind): void {
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
     $edited = Module::factory()->for($system)->create();
@@ -103,13 +103,13 @@ test('an editor can read live content in the Core module', function (string $kin
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $core, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $core, $kind);
 
     getJson($list)->assertSuccessful();
     getJson($show)->assertSuccessful();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('an editor role in another system does not grant live access here', function (string $kind): void {
+test('an editor role in another system does not grant draft access here', function (string $kind): void {
     $system = System::factory()->create();
     $otherSystem = System::factory()->create();
     $target = Module::factory()->for($system)->create();
@@ -122,13 +122,13 @@ test('an editor role in another system does not grant live access here', functio
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $target, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $target, $kind);
 
     getJson($list)->assertForbidden();
     getJson($show)->assertForbidden();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('an editor cannot read live content in an unsubscribed module', function (string $kind): void {
+test('an editor cannot read draft content in an unsubscribed module', function (string $kind): void {
     $system = System::factory()->create();
     $target = Module::factory()->for($system)->create();
     $edited = Module::factory()->for($system)->create();
@@ -138,13 +138,13 @@ test('an editor cannot read live content in an unsubscribed module', function (s
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $target, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $target, $kind);
 
     getJson($list)->assertForbidden();
     getJson($show)->assertForbidden();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('a legacy proofreader flag grants no live read', function (string $kind): void {
+test('a legacy proofreader flag grants no draft read', function (string $kind): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $proofreader = User::factory()->create();
@@ -153,13 +153,13 @@ test('a legacy proofreader flag grants no live read', function (string $kind): v
 
     actingAs($proofreader);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $module, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
 
     getJson($list)->assertForbidden();
     getJson($show)->assertForbidden();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('a system admin without a subscription can read live content', function (string $kind): void {
+test('a system admin without a subscription can read draft content', function (string $kind): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $admin = User::factory()->create();
@@ -167,26 +167,26 @@ test('a system admin without a subscription can read live content', function (st
 
     actingAs($admin);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $module, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
 
     getJson($list)->assertSuccessful();
     getJson($show)->assertSuccessful();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('a super admin can read live content', function (string $kind): void {
+test('a super admin can read draft content', function (string $kind): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $admin = User::factory()->superAdmin()->create();
 
     actingAs($admin);
 
-    ['list' => $list, 'show' => $show] = liveContentEndpointUrls($system, $module, $kind);
+    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
 
     getJson($list)->assertSuccessful();
     getJson($show)->assertSuccessful();
-})->with('live content kinds');
+})->with('draft content kinds');
 
-test('a module without a release never falls back to live content', function (): void {
+test('a module without a release never falls back to draft content', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $subscriber = User::factory()->create();

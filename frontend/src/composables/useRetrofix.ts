@@ -33,19 +33,19 @@ export function useRetrofix(
   /**
    * The snapshot `id` of the released Rule. The backend amend endpoint resolves
    * `RuleVersion` by snapshot id, so this must be used as `entity_id` rather
-   * than the stable live `ruleId`.
+   * than the stable draft `ruleId`.
    */
   const releasedSnapshotId: Ref<string> = ref('')
 
   /**
-   * The live draft Rule captured from the comparison. Held here so porting a
-   * correction updates the live record rather than a released snapshot from
+   * The draft Rule captured from the comparison. Held here so porting a
+   * correction updates the draft record rather than a released snapshot from
    * the displayed reader content.
    */
-  const liveDraftRule: Ref<Rule | null> = ref(null)
+  const draftRule: Ref<Rule | null> = ref(null)
 
-  /** Whether the comparison found a Live draft to show or port a correction to. */
-  const hasDraft: ComputedRef<boolean> = computed(() => liveDraftRule.value !== null)
+  /** Whether the comparison found a draft Rule to show or port a correction to. */
+  const hasDraft: ComputedRef<boolean> = computed(() => draftRule.value !== null)
 
   /**
    * True when the released version text differs from the current draft text
@@ -70,8 +70,8 @@ export function useRetrofix(
   }
 
   /**
-   * Loads the Released snapshot and the Live draft as one comparison through
-   * the content store. The manifest URL and Live endpoint are no longer read
+   * Loads the Released snapshot and the draft Rule as one comparison through
+   * the content store. The manifest URL and Draft endpoint are no longer read
    * here, and the displayed Rule is never used as a fallback.
    */
   async function loadReleasedContent(): Promise<void> {
@@ -83,7 +83,7 @@ export function useRetrofix(
     releasedContent.value = ''
     draftContent.value = ''
     releasedSnapshotId.value = ''
-    liveDraftRule.value = null
+    draftRule.value = null
     expectedRevision.value = 0
     errors.value = null
     isLoading.value = true
@@ -101,7 +101,7 @@ export function useRetrofix(
 
       releasedSnapshotId.value = comparison.released.snapshotId
       releasedContent.value = comparison.released.content
-      liveDraftRule.value = comparison.draft?.rule ?? null
+      draftRule.value = comparison.draft?.rule ?? null
       draftContent.value = comparison.draft?.content ?? ''
       expectedRevision.value = comparison.expectedRevision
     } catch {
@@ -137,14 +137,14 @@ export function useRetrofix(
   }
 
   /**
-   * PATCHes the captured live draft rule via the content store. Preserves all
-   * other live fields and only updates the content text. A comparison without
-   * a Live draft has nothing to update.
+   * PATCHes the captured draft rule via the content store. Preserves all
+   * other draft fields and only updates the content text. A comparison without
+   * a draft Rule has nothing to update.
    */
   async function applyDraftFix(): Promise<void> {
     errors.value = null
 
-    const rule = liveDraftRule.value
+    const rule = draftRule.value
     if (!rule) return
 
     const result = await contentStore.updateRule(systemId, rule, {

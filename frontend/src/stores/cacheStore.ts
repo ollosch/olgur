@@ -44,22 +44,22 @@ export interface UpdateCachedSourceItemsOptions {
   expectedVersionId?: string
 }
 
-interface CachedContent<T> {
+interface CachedReleasedContent<T> {
   version_id: string
   items: T[]
 }
 
-/** A Live copy has no release version; it is replaced on each successful refresh. */
-interface CachedLiveContent<T> {
+/** A Draft copy has no release version; it is replaced on each successful refresh. */
+interface CachedDraftContent<T> {
   items: T[]
   cachedAt: number
 }
 
 /**
- * One content source's saved copy, as read by the reader. Live and Released
+ * One content source's saved copy, as read by the reader. Draft and Released
  * records stay separate in IndexedDB, but callers only name the source they
  * want. `versionId` is the Released snapshot the copy came from and is null for
- * Live; `cachedAt` is when the Live copy was written and is null for Released.
+ * Draft; `cachedAt` is when the Draft copy was written and is null for Released.
  */
 export interface CachedSourceContent<T> {
   source: ContentMode
@@ -69,11 +69,11 @@ export interface CachedSourceContent<T> {
 }
 
 /**
- * Result of a Live cache refresh. A failure leaves every earlier Live copy in
+ * Result of a Draft cache refresh. A failure leaves every earlier Draft copy in
  * place; it never clears or rewrites Released content. `partial` means some
  * Modules were written while at least one failed.
  */
-export type LiveCacheOutcome = 'pinned' | 'partial' | 'no-content' | 'request-failed'
+export type DraftCacheOutcome = 'pinned' | 'partial' | 'no-content' | 'request-failed'
 
 export interface CachedSystemMeta {
   systemId: string
@@ -86,11 +86,11 @@ export interface CachedSystemMeta {
   /** Module id → cached released revision. Absent on caches from older builds. */
   cachedRevisions?: Record<string, number | null>
   /**
-   * Module ids with a cached Live copy. A Live-only System therefore has a
+   * Module ids with a cached Draft copy. A Draft-only System therefore has a
    * registry entry even though it has no released content. Absent on caches
-   * from older builds; the Live records themselves are still readable.
+   * from older builds; the Draft records themselves are still readable.
    */
-  cachedLiveModules?: string[]
+  cachedDraftModules?: string[]
 }
 
 /**
@@ -110,15 +110,15 @@ function manifestKey(systemId: string, moduleId: string): string {
   return `${systemId}:${moduleId}`
 }
 
-function contentKey(systemId: string, moduleId: string, kind: ContentKind): string {
+function releasedContentKey(systemId: string, moduleId: string, kind: ContentKind): string {
   return `${systemId}:${moduleId}:${kind}`
 }
 
-function liveContentKey(systemId: string, moduleId: string, kind: ContentKind): string {
+function draftContentKey(systemId: string, moduleId: string, kind: ContentKind): string {
   return `${systemId}:${moduleId}:${kind}`
 }
 
-function liveEndpoint(moduleId: string, kind: ContentKind): string {
+function draftEndpoint(moduleId: string, kind: ContentKind): string {
   const suffix = kind === 'index' ? 'index-entries' : kind
   return `/modules/${moduleId}/${suffix}`
 }
@@ -192,21 +192,21 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Fetch one kind of a Module's Live content. A failed or malformed response
-   * aborts that Module's refresh so its earlier Live copy is kept.
+   * Fetch one kind of a Module's Draft content. A failed or malformed response
+   * aborts that Module's refresh so its earlier Draft copy is kept.
    */
-  async function fetchLiveCollection<T>(
+  async function fetchDraftCollection<T>(
     systemId: string,
     moduleId: string,
     kind: ContentKind,
     signal?: AbortSignal,
   ): Promise<T[]> {
     const result = await get<ApiCollection<T>>(
-      `/systems/${systemId}${liveEndpoint(moduleId, kind)}`,
+      `/systems/${systemId}${draftEndpoint(moduleId, kind)}`,
       { signal },
     )
     if (!result.ok || !Array.isArray(result.data.data)) {
-      throw new Error(`Failed to download Live ${kind} for ${moduleId}`)
+      throw new Error(`Failed to download Draft ${kind} for ${moduleId}`)
     }
     return result.data.data
   }
@@ -331,18 +331,18 @@ export const useCacheStore = defineStore('cache', () => {
           const items = byKind[kind]
           size += jsonSize(items)
           records.push({
-            store: 'content',
-            key: contentKey(systemId, module.id, kind),
+            store: 'releasedContent',
+            key: releasedContentKey(systemId, module.id, kind),
             value: { version_id: versionId, items },
           })
         }
       }
 
-      // Keep any existing Live copies registered when the Released copy is
-      // refreshed. Older caches may predate `cachedLiveModules`.
+      // Keep any existing Draft copies registered when the Released copy is
+      // refreshed. Older caches may predate `cachedDraftModules`.
       const previousMeta = await idbGet<CachedSystemMeta>('meta', systemId)
-      const cachedLiveModules =
-        previousMeta?.cachedLiveModules ?? (await liveModuleIdsFromStore(systemId))
+      const cachedDraftModules =
+        previousMeta?.cachedDraftModules ?? (await draftModuleIdsFromStore(systemId))
 
       const meta: CachedSystemMeta = {
         systemId,
@@ -358,7 +358,7 @@ export const useCacheStore = defineStore('cache', () => {
         size,
         cachedReleases,
         cachedRevisions,
-        ...(cachedLiveModules.length > 0 ? { cachedLiveModules } : {}),
+        ...(cachedDraftModules.length > 0 ? { cachedDraftModules } : {}),
       }
       records.push({ store: 'meta', key: systemId, value: meta })
 
@@ -376,16 +376,16 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Refresh the device's Live copies for the given Modules. Every requested
-   * Module is fetched independently: a failed Module keeps its earlier Live
+   * Refresh the device's Draft copies for the given Modules. Every requested
+   * Module is fetched independently: a failed Module keeps its earlier Draft
    * copy, while successful Modules are written together in one transaction.
-   * Released records are never touched, and Live records never overwrite them.
+   * Released records are never touched, and Draft records never overwrite them.
    */
-  async function syncLiveSystem(
+  async function syncDraftSystem(
     systemId: string,
     moduleIds: string[],
     signal?: AbortSignal,
-  ): Promise<LiveCacheOutcome> {
+  ): Promise<DraftCacheOutcome> {
     if (moduleIds.length === 0) return 'no-content'
 
     const records: WriteRecord[] = []
@@ -397,9 +397,9 @@ export const useCacheStore = defineStore('cache', () => {
       if (signal?.aborted) break
       try {
         const [rules, index, gameData] = await Promise.all([
-          fetchLiveCollection<Rule>(systemId, moduleId, 'rules', signal),
-          fetchLiveCollection<IndexEntry>(systemId, moduleId, 'index', signal),
-          fetchLiveCollection<GameDatum>(systemId, moduleId, 'game-data', signal),
+          fetchDraftCollection<Rule>(systemId, moduleId, 'rules', signal),
+          fetchDraftCollection<IndexEntry>(systemId, moduleId, 'index', signal),
+          fetchDraftCollection<GameDatum>(systemId, moduleId, 'game-data', signal),
         ])
 
         const byKind: Record<ContentKind, unknown[]> = {
@@ -412,8 +412,8 @@ export const useCacheStore = defineStore('cache', () => {
           const items = byKind[kind]
           size += jsonSize(items)
           records.push({
-            store: 'liveContent',
-            key: liveContentKey(systemId, moduleId, kind),
+            store: 'draftContent',
+            key: draftContentKey(systemId, moduleId, kind),
             value: { items, cachedAt },
           })
         }
@@ -434,13 +434,13 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Module ids that have any cached Live record, derived from the Live store
-   * itself. Used for caches written before `cachedLiveModules` existed and to
+   * Module ids that have any cached Draft record, derived from the Draft store
+   * itself. Used for caches written before `cachedDraftModules` existed and to
    * keep the registry accurate after a partial refresh.
    */
-  async function liveModuleIdsFromStore(systemId: string): Promise<string[]> {
+  async function draftModuleIdsFromStore(systemId: string): Promise<string[]> {
     const prefix = `${systemId}:`
-    const keys = await idbGetAllKeys('liveContent')
+    const keys = await idbGetAllKeys('draftContent')
     const moduleIds = new Set<string>()
     for (const key of keys) {
       if (typeof key !== 'string' || !key.startsWith(prefix)) continue
@@ -451,21 +451,21 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Record a Live-only device copy in the registry and in the System metadata
+   * Record a Draft-only device copy in the registry and in the System metadata
    * store so it can be opened after a cold restart. A System that also has a
    * Released copy keeps that copy; this only merges the current Module metadata
-   * and the Live module ids, preserving any earlier device-only read rights.
+   * and the Draft module ids, preserving any earlier device-only read rights.
    */
-  async function recordLiveSystemCopy(
+  async function recordDraftSystemCopy(
     systemId: string,
     system: System,
     modules: Module[],
-    liveModuleIds: string[],
+    draftModuleIds: string[],
   ): Promise<void> {
-    const [existingSystem, existingMeta, existingLiveModuleIds] = await Promise.all([
+    const [existingSystem, existingMeta, existingDraftModuleIds] = await Promise.all([
       getCachedSystem(systemId),
       idbGet<CachedSystemMeta>('meta', systemId),
-      liveModuleIdsFromStore(systemId),
+      draftModuleIdsFromStore(systemId),
     ])
 
     // Callers pass Pinia/Vue reactive objects. IndexedDB structured-clones its
@@ -488,7 +488,7 @@ export const useCacheStore = defineStore('cache', () => {
     }
     const mergedModules = [...modulesById.values()].sort(moduleOrder)
 
-    const cachedLiveModules = [...new Set([...existingLiveModuleIds, ...liveModuleIds])].sort()
+    const cachedDraftModules = [...new Set([...existingDraftModuleIds, ...draftModuleIds])].sort()
 
     const meta: CachedSystemMeta = {
       systemId,
@@ -498,7 +498,7 @@ export const useCacheStore = defineStore('cache', () => {
       size: existingMeta?.size ?? jsonSize(systemValue) + jsonSize(mergedModules),
       ...(existingMeta?.cachedReleases ? { cachedReleases: existingMeta.cachedReleases } : {}),
       ...(existingMeta?.cachedRevisions ? { cachedRevisions: existingMeta.cachedRevisions } : {}),
-      ...(cachedLiveModules.length > 0 ? { cachedLiveModules } : {}),
+      ...(cachedDraftModules.length > 0 ? { cachedDraftModules } : {}),
     }
 
     await writeRecords([
@@ -596,17 +596,19 @@ export const useCacheStore = defineStore('cache', () => {
 
   async function unpinSystem(systemId: string): Promise<void> {
     const prefix = `${systemId}:`
-    const [manifestKeys, contentKeys, liveContentKeys] = await Promise.all([
+    const [manifestKeys, releasedContentKeys, draftContentKeys] = await Promise.all([
       idbGetAllKeys('manifests'),
-      idbGetAllKeys('content'),
-      idbGetAllKeys('liveContent'),
+      idbGetAllKeys('releasedContent'),
+      idbGetAllKeys('draftContent'),
     ])
 
     const manifests = manifestKeys.filter(
       (key) => typeof key === 'string' && key.startsWith(prefix),
     )
-    const contents = contentKeys.filter((key) => typeof key === 'string' && key.startsWith(prefix))
-    const liveContents = liveContentKeys.filter(
+    const releasedContents = releasedContentKeys.filter(
+      (key) => typeof key === 'string' && key.startsWith(prefix),
+    )
+    const draftContents = draftContentKeys.filter(
       (key) => typeof key === 'string' && key.startsWith(prefix),
     )
 
@@ -614,8 +616,8 @@ export const useCacheStore = defineStore('cache', () => {
       idbDelete('systems', systemId),
       idbDelete('meta', systemId),
       ...manifests.map((key) => idbDelete('manifests', key)),
-      ...contents.map((key) => idbDelete('content', key)),
-      ...liveContents.map((key) => idbDelete('liveContent', key)),
+      ...releasedContents.map((key) => idbDelete('releasedContent', key)),
+      ...draftContents.map((key) => idbDelete('draftContent', key)),
     ])
 
     cachedSystems.value = cachedSystems.value.filter((e) => e.systemId !== systemId)
@@ -638,7 +640,7 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Read one saved content source for a Module. Live and Released copies remain
+   * Read one saved content source for a Module. Draft and Released copies remain
    * distinct records; callers name only the source they want to read.
    */
   async function getCachedSourceContent<T>(
@@ -648,15 +650,18 @@ export const useCacheStore = defineStore('cache', () => {
     kind: ContentKind,
   ): Promise<CachedSourceContent<T> | undefined> {
     if (source === 'draft') {
-      const live = await idbGet<CachedLiveContent<T>>(
-        'liveContent',
-        liveContentKey(systemId, moduleId, kind),
+      const draft = await idbGet<CachedDraftContent<T>>(
+        'draftContent',
+        draftContentKey(systemId, moduleId, kind),
       )
-      if (!live) return undefined
-      return { source, items: live.items, versionId: null, cachedAt: live.cachedAt }
+      if (!draft) return undefined
+      return { source, items: draft.items, versionId: null, cachedAt: draft.cachedAt }
     }
 
-    const released = await idbGet<CachedContent<T>>('content', contentKey(systemId, moduleId, kind))
+    const released = await idbGet<CachedReleasedContent<T>>(
+      'releasedContent',
+      releasedContentKey(systemId, moduleId, kind),
+    )
     if (!released) return undefined
     return { source, items: released.items, versionId: released.version_id, cachedAt: null }
   }
@@ -678,21 +683,21 @@ export const useCacheStore = defineStore('cache', () => {
     options: UpdateCachedSourceItemsOptions = {},
   ): Promise<void> {
     if (source === 'draft') {
-      const key = liveContentKey(systemId, moduleId, kind)
-      const live = await idbGet<CachedLiveContent<T>>('liveContent', key)
-      if (!live) return
+      const key = draftContentKey(systemId, moduleId, kind)
+      const draft = await idbGet<CachedDraftContent<T>>('draftContent', key)
+      if (!draft) return
       await idbPutMany([
         {
-          store: 'liveContent',
+          store: 'draftContent',
           key,
-          value: { items: toRaw(mutate(live.items)), cachedAt: live.cachedAt },
+          value: { items: toRaw(mutate(draft.items)), cachedAt: draft.cachedAt },
         },
       ])
       return
     }
 
-    const key = contentKey(systemId, moduleId, kind)
-    const released = await idbGet<CachedContent<T>>('content', key)
+    const key = releasedContentKey(systemId, moduleId, kind)
+    const released = await idbGet<CachedReleasedContent<T>>('releasedContent', key)
     if (!released) return
     if (
       options.expectedVersionId !== undefined &&
@@ -702,7 +707,7 @@ export const useCacheStore = defineStore('cache', () => {
     }
     await idbPutMany([
       {
-        store: 'content',
+        store: 'releasedContent',
         key,
         value: { version_id: released.version_id, items: toRaw(mutate(released.items)) },
       },
@@ -720,8 +725,8 @@ export const useCacheStore = defineStore('cache', () => {
     pinSystem,
     unpinSystem,
     syncSystem,
-    syncLiveSystem,
-    recordLiveSystemCopy,
+    syncDraftSystem,
+    recordDraftSystemCopy,
     getCachedSystem,
     getCachedSystemMeta,
     getCachedManifest,

@@ -1,6 +1,6 @@
 # Olgur
 
-Olgur is a web application for reading and maintaining tabletop and wargame reference content. A **System** is a ruleset; people hold **Memberships** in systems and **Subscriptions** to modules, and read either **Live content** or **Released content**.
+Olgur is a web application for reading and maintaining tabletop and wargame reference content. A **System** is a ruleset; people hold **Memberships** in systems and **Subscriptions** to modules, and read either **Draft content** or **Released content**.
 
 ## Language
 
@@ -45,7 +45,7 @@ A **System admin** or a **Module**'s **Editor** who reviews content; proofreadin
 _Avoid_: Reviewer
 
 **Editor**:
-A **Subscription** that may create, update, and delete that **Module**'s content. Its holder may also read **Live content** in other **Modules** of the same **System** to which they subscribe.
+A **Subscription** that may create, update, and delete that **Module**'s content. Its holder may also read **Draft content** in other **Modules** of the same **System** to which they subscribe.
 _Avoid_: Contributor, writer
 
 **Super admin**:
@@ -69,12 +69,12 @@ _Avoid_: Glossary item
 A **Module**'s content other than **Rules** and **Index entries**, including the Sequence of Play and data for **Tools** and tables.
 _Avoid_: Game item, asset
 
-**Live content**:
-The rules, index entries, and game data that **Editors** modify directly. An ordinary **Subscription** does not by itself grant access to it.
-_Avoid_: Draft content, working copy
+**Draft content**:
+The rules, index entries, and game data that **Editors** modify directly and that are not published yet. An ordinary **Subscription** does not by itself grant access to it.
+_Avoid_: Live content, working copy
 
 **Draft change**:
-An append-only record of a live create, update, or delete, with its before/after values and author.
+An append-only record of a draft create, update, or delete, with its before/after values and author.
 _Avoid_: Edit, revision
 
 **System resource**:
@@ -104,11 +104,11 @@ _Avoid_: Scenario
 ### Publishing and delivery
 
 **Released content**:
-The immutable snapshot of live content published as a module version, which players read.
+The immutable snapshot of draft content published as a module version, which players read.
 _Avoid_: Published content, production content
 
 **Snapshot**:
-A copy of live content made at publish time, with fresh identifiers and remapped parents.
+A copy of draft content made at publish time, with fresh identifiers and remapped parents.
 _Avoid_: Export, backup
 
 **Back-edit**:

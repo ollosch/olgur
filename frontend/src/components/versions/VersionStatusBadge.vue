@@ -7,7 +7,7 @@ const props = defineProps<{
   showDetails?: boolean
 }>()
 
-const { isLiveContent, hasReleasedVersion, displayVersion, releasedAt } = useVersionStatus(
+const { isDraftContent, hasReleasedVersion, displayVersion, releasedAt } = useVersionStatus(
   () => props.moduleId,
 )
 
@@ -15,7 +15,7 @@ const releasedDate = computed(() => (releasedAt.value ? releasedAt.value.slice(0
 </script>
 
 <template>
-  <span v-if="isLiveContent" class="ml-1.5 inline-flex items-center gap-1.5 align-middle">
+  <span v-if="isDraftContent" class="ml-1.5 inline-flex items-center gap-1.5 align-middle">
     <span
       :class="hasReleasedVersion ? 'bg-emerald-500' : 'bg-amber-500'"
       :title="hasReleasedVersion ? `Released: ${displayVersion}` : 'No released version'"

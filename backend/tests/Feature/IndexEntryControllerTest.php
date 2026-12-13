@@ -371,7 +371,7 @@ test('regular user cannot delete an index entry', function (): void {
 
 // ── module subscriber authorization ──────────────────────────────────────────
 
-test('module subscriber cannot list live index entries', function (): void {
+test('module subscriber cannot list draft index entries', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -383,7 +383,7 @@ test('module subscriber cannot list live index entries', function (): void {
         ->assertForbidden();
 });
 
-test('module subscriber cannot view a live index entry', function (): void {
+test('module subscriber cannot view a draft index entry', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();

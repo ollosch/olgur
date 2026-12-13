@@ -12,7 +12,7 @@ use App\Models\System;
 use App\Services\BrokenLinkLinter;
 
 /**
- * Loads a system's live content and runs the broken-link lint over it.
+ * Loads a system's draft content and runs the broken-link lint over it.
  *
  * The lint itself is a pure function ({@see BrokenLinkLinter}); this action is
  * responsible only for loading the system's modules, rules, and index entries

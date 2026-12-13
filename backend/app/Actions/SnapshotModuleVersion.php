@@ -17,7 +17,7 @@ use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 
 /**
- * Snapshots a module's current live content (rules, index entries and game
+ * Snapshots a module's current draft content (rules, index entries and game
  * data) into the version tables for a given module version.
  */
 final readonly class SnapshotModuleVersion

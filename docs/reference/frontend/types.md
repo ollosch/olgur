@@ -16,7 +16,7 @@ Main API-facing types:
 - `MembershipConfig` includes optional `bookmarks` (`BookmarkEntry[]`, type `rule`, optional `mode` `draft` | `release`, optional `label` / `sublabel` display snapshots), `ignored_tags`, `bold_tags`, and `selected_module_id` (`string | null`). The server also stores `acronym_popups`; the frontend type omits it. `Membership` does not expose `proofreader`. `Module` includes `draft_revision`, used for optimistic concurrency when releasing a version.
 - `Rule` has no `depth` property; depth lives separately in `contentStore.ruleDepths` (id → number).
 - `GameDatum.type` is one of `sop`, `table`, `ordnance`, `vehicle`. Only `sop` has an active frontend surface (the SOP viewer and its deep link); `table`, `vehicle`, and `ordnance` records still load as game data but are not browsable, searchable, or proofreadable (the retired Tools and standalone tables are archived under `frontend/archive/standalone-tools/` and `frontend/archive/standalone-tables/`).
-- `Rule`, `IndexEntry`, and `GameDatum` carry an optional stable reference to their original live entity — `rule_id`, `index_entry_id`, `game_datum_id` respectively — populated on released (snapshot) records so released content can be re-keyed to the live ids.
+- `Rule`, `IndexEntry`, and `GameDatum` carry an optional stable reference to their original draft entity — `rule_id`, `index_entry_id`, `game_datum_id` respectively — populated on released (snapshot) records so released content can be re-keyed to the draft ids.
 - `RuleDeletionMode` (`re_parent` | `recursive`) and `BrokenReference` describe the rule deletion operation and lint results.
 - `ModuleDraftChange` matches the API: `change_type` (`create` | `update` | `delete`), `classification` (`semantic` | `typo`), and nullable `content_before` / `content_after` snapshots.
 - `CreateVersionPayload` carries `version_string`, `notes`, `expected_draft_revision`, and `release_notes` (`{ entity_type, entity_id, note }[]`).
@@ -32,8 +32,8 @@ The API supplies a computed current-user permission map for each module. The fro
 
 - Backend policies resolve permissions from the existing role facts and remain authoritative for every request.
 - No role or permission database tables are needed.
-- Permission vocabulary: `system.manage`, `membership.manage`, `module.create`, `module.update`, `module.delete`, `content.view_live`, `content.view_released`, `content.edit`, `content.proofread`, `version.publish`, `version.amend_latest`, `subscription.manage`.
-- `content.view_live` projects read access to Live content. An Editor in a System may read Live content for every Module they subscribe to there (Core is auto-subscribed), but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain true only for Modules they edit. Ordinary subscribers receive no Live projection.
+- Permission vocabulary: `system.manage`, `membership.manage`, `module.create`, `module.update`, `module.delete`, `content.view_draft`, `content.view_released`, `content.edit`, `content.proofread`, `version.publish`, `version.amend_latest`, `subscription.manage`.
+- `content.view_draft` projects read access to Draft content. An Editor in a System may read Draft content for every Module they subscribe to there (Core is auto-subscribed), but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain true only for Modules they edit. Ordinary subscribers receive no Draft projection.
 - Module permission maps may be absent/null (e.g. before a module's permissions load); consumers null-guard `module.permissions` (`module.permissions?.['content.view_released']`) rather than assuming the object exists.
 
 The backend remains the source of truth for actual authorization. The frontend only mirrors or smooths some flows.

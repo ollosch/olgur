@@ -74,7 +74,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -259,16 +259,16 @@ describe('useContentStore — version-aware cache-first released reads', () => {
       mockGetCachedContent.mockResolvedValue({
         version_id: 'v1',
         items: [
-          { ...makeRule('snap-parent'), rule_id: 'live-parent' },
-          { ...makeRule('snap-child'), rule_id: 'live-child', parent_id: 'snap-parent' },
+          { ...makeRule('snap-parent'), rule_id: 'draft-parent' },
+          { ...makeRule('snap-child'), rule_id: 'draft-child', parent_id: 'snap-parent' },
         ],
       })
 
       await contentStore.fetchRules('sys1', 'mod1')
 
       const rules = contentStore.rulesByModule['mod1']!
-      expect(rules.map((r) => r.id)).toEqual(['live-parent', 'live-child'])
-      expect(rules[1]?.parent_id).toBe('live-parent')
+      expect(rules.map((r) => r.id)).toEqual(['draft-parent', 'draft-child'])
+      expect(rules[1]?.parent_id).toBe('draft-parent')
     })
   })
 

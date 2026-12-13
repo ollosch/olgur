@@ -117,7 +117,7 @@ function clearParent(): void {
 // ---------------------------------------------------------------------------
 // Released-version propagation
 //
-// In Draft mode the dialog edits the Live Rule. When the latest Released
+// In Draft mode the dialog edits the Draft Rule. When the latest Released
 // snapshot still has identical content, offer to apply the same content
 // correction to the release as well.
 // ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ use App\Models\User;
  * Deletes a rule and resolves its children according to the requested mode.
  *
  * In `re_parent` mode the rule's direct children are moved up to the deleted
- * rule's parent. In `recursive` mode the whole subtree is removed. Each live
+ * rule's parent. In `recursive` mode the whole subtree is removed. Each draft
  * mutation is recorded as a draft change through {@see RecordDraftChange}.
  */
 final readonly class DeleteRule

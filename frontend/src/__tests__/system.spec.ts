@@ -71,7 +71,7 @@ function makeModule(id: string, overrides: Partial<Module> = {}): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': false,
+      'content.view_draft': false,
       'content.view_released': false,
       'content.edit': false,
       'content.proofread': false,

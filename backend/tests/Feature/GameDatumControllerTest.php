@@ -345,7 +345,7 @@ test('regular user cannot delete a game datum', function (): void {
         ->assertForbidden();
 });
 
-test('module subscriber cannot list live game data', function (): void {
+test('module subscriber cannot list draft game data', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -437,7 +437,7 @@ test('system admin can create a game datum', function (): void {
         ->assertCreated();
 });
 
-test('module subscriber cannot view a live game datum', function (): void {
+test('module subscriber cannot view a draft game datum', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();

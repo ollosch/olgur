@@ -49,7 +49,7 @@ test('a super admin receives every module permission', function (): void {
     expect($permissions)->toBe([
         'module.update' => true,
         'module.delete' => true,
-        'content.view_live' => true,
+        'content.view_draft' => true,
         'content.view_released' => true,
         'content.edit' => true,
         'content.proofread' => true,
@@ -71,7 +71,7 @@ test('a system admin sees management permissions for a module', function (): voi
 
     expect($permissions['module.update'])->toBeTrue()
         ->and($permissions['module.delete'])->toBeTrue()
-        ->and($permissions['content.view_live'])->toBeTrue()
+        ->and($permissions['content.view_draft'])->toBeTrue()
         ->and($permissions['content.view_released'])->toBeTrue()
         ->and($permissions['content.edit'])->toBeTrue()
         ->and($permissions['version.publish'])->toBeTrue()
@@ -79,7 +79,7 @@ test('a system admin sees management permissions for a module', function (): voi
         ->and($permissions['subscription.manage'])->toBeTrue();
 });
 
-test('a module editor loads live content and can publish but cannot manage subscriptions', function (): void {
+test('a module editor loads draft content and can publish but cannot manage subscriptions', function (): void {
     $system = System::factory()->create();
     $editor = User::factory()->create();
     Membership::factory()->for($editor)->for($system)->create();
@@ -90,7 +90,7 @@ test('a module editor loads live content and can publish but cannot manage subsc
 
     $permissions = modulePermissions($system, $module);
 
-    expect($permissions['content.view_live'])->toBeTrue()
+    expect($permissions['content.view_draft'])->toBeTrue()
         ->and($permissions['content.edit'])->toBeTrue()
         ->and($permissions['module.update'])->toBeTrue()
         ->and($permissions['version.publish'])->toBeTrue()
@@ -100,7 +100,7 @@ test('a module editor loads live content and can publish but cannot manage subsc
         ->and($permissions['content.view_released'])->toBeTrue();
 });
 
-test('an editor reads live content for every subscribed module but only edits assigned modules', function (): void {
+test('an editor reads draft content for every subscribed module but only edits assigned modules', function (): void {
     $system = System::factory()->create();
     $editor = User::factory()->create();
     Membership::factory()->for($editor)->for($system)->create();
@@ -121,28 +121,28 @@ test('an editor reads live content for every subscribed module but only edits as
 
     $permissions = modulePermissionsById($system);
 
-    expect($permissions[$core->id]['content.view_live'])->toBeTrue()
+    expect($permissions[$core->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$core->id]['content.edit'])->toBeFalse()
         ->and($permissions[$core->id]['module.update'])->toBeFalse()
         ->and($permissions[$core->id]['version.publish'])->toBeFalse()
         ->and($permissions[$core->id]['version.amend_latest'])->toBeFalse()
-        ->and($permissions[$subscribed->id]['content.view_live'])->toBeTrue()
+        ->and($permissions[$subscribed->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$subscribed->id]['content.edit'])->toBeFalse()
         ->and($permissions[$subscribed->id]['module.update'])->toBeFalse()
         ->and($permissions[$subscribed->id]['version.publish'])->toBeFalse()
         ->and($permissions[$subscribed->id]['version.amend_latest'])->toBeFalse()
-        ->and($permissions[$assigned->id]['content.view_live'])->toBeTrue()
+        ->and($permissions[$assigned->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$assigned->id]['content.edit'])->toBeTrue()
         ->and($permissions[$assigned->id]['module.update'])->toBeTrue()
         ->and($permissions[$assigned->id]['version.publish'])->toBeTrue()
         ->and($permissions[$assigned->id]['version.amend_latest'])->toBeTrue()
         ->and($permissions[$assigned->id]['module.delete'])->toBeFalse()
         ->and($permissions[$assigned->id]['subscription.manage'])->toBeFalse()
-        ->and($permissions[$unsubscribed->id]['content.view_live'])->toBeFalse()
+        ->and($permissions[$unsubscribed->id]['content.view_draft'])->toBeFalse()
         ->and($permissions[$unsubscribed->id]['content.edit'])->toBeFalse();
 });
 
-test('an editor role in another system does not grant live reading here', function (): void {
+test('an editor role in another system does not grant draft reading here', function (): void {
     $system = System::factory()->create();
     $otherSystem = System::factory()->create();
     $user = User::factory()->create();
@@ -158,7 +158,7 @@ test('an editor role in another system does not grant live reading here', functi
 
     $permissions = modulePermissionsById($system);
 
-    expect($permissions[$module->id]['content.view_live'])->toBeFalse()
+    expect($permissions[$module->id]['content.view_draft'])->toBeFalse()
         ->and($permissions[$module->id]['content.edit'])->toBeFalse()
         ->and($permissions[$module->id]['version.publish'])->toBeFalse();
 });
@@ -174,11 +174,11 @@ test('a proofreader can proofread content but cannot manage it', function (): vo
     $permissions = modulePermissions($system, $module);
 
     expect($permissions['content.proofread'])->toBeTrue()
-        ->and($permissions['content.view_live'])->toBeFalse()
+        ->and($permissions['content.view_draft'])->toBeFalse()
         ->and($permissions['content.edit'])->toBeFalse();
 });
 
-test('a plain subscriber reads released content but cannot view or edit live content', function (): void {
+test('a plain subscriber reads released content but cannot view or edit draft content', function (): void {
     $system = System::factory()->create();
     $subscriber = User::factory()->create();
     Membership::factory()->for($subscriber)->for($system)->create();
@@ -189,7 +189,7 @@ test('a plain subscriber reads released content but cannot view or edit live con
 
     $permissions = modulePermissions($system, $module);
 
-    expect($permissions['content.view_live'])->toBeFalse()
+    expect($permissions['content.view_draft'])->toBeFalse()
         ->and($permissions['content.view_released'])->toBeTrue()
         ->and($permissions['content.edit'])->toBeFalse()
         ->and($permissions['content.proofread'])->toBeFalse()
@@ -209,7 +209,7 @@ test('a subscriber cannot read released content from a module without a snapshot
 
     $permissions = modulePermissions($system, $module);
 
-    expect($permissions['content.view_live'])->toBeFalse()
+    expect($permissions['content.view_draft'])->toBeFalse()
         ->and($permissions['content.view_released'])->toBeFalse();
 });
 
@@ -223,7 +223,7 @@ test('a member without a subscription receives no content permissions', function
 
     $permissions = modulePermissions($system, $module);
 
-    expect($permissions['content.view_live'])->toBeFalse()
+    expect($permissions['content.view_draft'])->toBeFalse()
         ->and($permissions['content.view_released'])->toBeFalse()
         ->and($permissions['content.edit'])->toBeFalse();
 });

@@ -19,7 +19,7 @@ vi.mock('@/composables/useApi', () => ({
 const cacheMock = vi.hoisted(() => ({
   getCachedSourceContent: vi.fn(),
   syncSystem: vi.fn(),
-  syncLiveSystem: vi.fn(),
+  syncDraftSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -38,7 +38,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -124,7 +124,7 @@ function sourceCopy(source: 'draft' | 'release', moduleId: string, title: string
 }
 
 const bothSources = makePermissions({
-  'content.view_live': true,
+  'content.view_draft': true,
   'content.view_released': true,
 })
 
@@ -136,8 +136,8 @@ beforeEach(() => {
   cacheMock.getCachedSourceContent.mockReset()
   cacheMock.getCachedSourceContent.mockResolvedValue(undefined)
   cacheMock.syncSystem.mockReset()
-  cacheMock.syncLiveSystem.mockReset()
-  cacheMock.syncLiveSystem.mockResolvedValue('no-content')
+  cacheMock.syncDraftSystem.mockReset()
+  cacheMock.syncDraftSystem.mockResolvedValue('no-content')
 })
 
 describe('reader session protocol', () => {

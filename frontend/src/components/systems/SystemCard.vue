@@ -44,7 +44,7 @@ const isCached = computed(() =>
 )
 
 function isUnavailable(mod: Module): boolean {
-  return !mod.permissions['content.view_live'] && !mod.permissions['content.view_released']
+  return !mod.permissions['content.view_draft'] && !mod.permissions['content.view_released']
 }
 
 const hasCoreModule = computed(() => modules.value.some((m) => m.is_core))

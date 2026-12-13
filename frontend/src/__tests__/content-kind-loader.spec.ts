@@ -59,7 +59,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -182,7 +182,7 @@ function seedCache(source: Source, kind: KindName, copy: CachedCopy): void {
 interface KindHarness {
   label: string
   kind: KindName
-  livePath: string
+  draftPath: string
   manifestUrl: string
   makeItem: (id: string) => Rule | IndexEntry | GameDatum
   load: (store: ContentStore) => Promise<void>
@@ -194,7 +194,7 @@ const kinds: KindHarness[] = [
   {
     label: 'Rules',
     kind: 'rules',
-    livePath: '/systems/sys1/modules/mod1/rules',
+    draftPath: '/systems/sys1/modules/mod1/rules',
     manifestUrl: 'https://cdn.example.com/mod1/rules.json',
     makeItem: makeRule,
     load: (store) => store.fetchRules('sys1', 'mod1'),
@@ -204,7 +204,7 @@ const kinds: KindHarness[] = [
   {
     label: 'Index entries',
     kind: 'index',
-    livePath: '/systems/sys1/modules/mod1/index-entries',
+    draftPath: '/systems/sys1/modules/mod1/index-entries',
     manifestUrl: 'https://cdn.example.com/mod1/index.json',
     makeItem: makeIndexEntry,
     load: (store) => store.fetchIndexEntries('sys1', 'mod1'),
@@ -214,7 +214,7 @@ const kinds: KindHarness[] = [
   {
     label: 'Game data',
     kind: 'game-data',
-    livePath: '/systems/sys1/modules/mod1/game-data',
+    draftPath: '/systems/sys1/modules/mod1/game-data',
     manifestUrl: 'https://cdn.example.com/mod1/game-data.json',
     makeItem: makeGameDatum,
     load: (store) => store.fetchGameData('sys1', 'mod1'),
@@ -259,70 +259,70 @@ describe.each(kinds)('content-kind loader — $label', (harness) => {
     useOnline().online.value = true
   })
 
-  // ── cached Live wins ────────────────────────────────────────────────────────
+  // ── cached Draft wins ────────────────────────────────────────────────────────
 
-  it('serves the cached Live copy without a network request', async () => {
-    seedModule({ 'content.view_live': true, 'content.view_released': true })
+  it('serves the cached Draft copy without a network request', async () => {
+    seedModule({ 'content.view_draft': true, 'content.view_released': true })
     seedCache('draft', harness.kind, {
       versionId: null,
-      items: [harness.makeItem('cached-live')],
+      items: [harness.makeItem('cached-draft')],
     })
     const store = useContentStore()
 
     await harness.load(store)
 
-    expect(harness.ids(store)).toEqual(['cached-live'])
+    expect(harness.ids(store)).toEqual(['cached-draft'])
     expect(mockGetCachedSourceContent).toHaveBeenCalledWith('sys1', 'mod1', 'draft', harness.kind)
     expect(harness.failed(store)).toBe(false)
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockRequest).not.toHaveBeenCalled()
   })
 
-  it('reads a cached Live copy without the current Live permission', async () => {
+  it('reads a cached Draft copy without the current Draft permission', async () => {
     seedModule({ 'content.view_released': true })
     seedCache('draft', harness.kind, {
       versionId: null,
-      items: [harness.makeItem('saved-live')],
+      items: [harness.makeItem('saved-draft')],
     })
     const store = useContentStore()
-    store.cachedLiveModuleIds = new Set(['mod1'])
+    store.cachedDraftModuleIds = new Set(['mod1'])
 
     await harness.load(store)
 
     expect(store.effectiveViewMode).toBe('draft')
-    expect(harness.ids(store)).toEqual(['saved-live'])
+    expect(harness.ids(store)).toEqual(['saved-draft'])
     expect(harness.failed(store)).toBe(false)
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockRequest).not.toHaveBeenCalled()
   })
 
-  // ── permitted Live fetch ────────────────────────────────────────────────────
+  // ── permitted Draft fetch ────────────────────────────────────────────────────
 
-  it('fetches Live from its endpoint when permitted and nothing is cached', async () => {
-    seedModule({ 'content.view_live': true })
-    mockGet.mockResolvedValue({ ok: true, data: { data: [harness.makeItem('live')] } })
+  it('fetches Draft from its endpoint when permitted and nothing is cached', async () => {
+    seedModule({ 'content.view_draft': true })
+    mockGet.mockResolvedValue({ ok: true, data: { data: [harness.makeItem('draft')] } })
     const store = useContentStore()
 
     await harness.load(store)
 
     expect(mockGet).toHaveBeenCalledWith(
-      harness.livePath,
+      harness.draftPath,
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
-    expect(harness.ids(store)).toEqual(['live'])
+    expect(harness.ids(store)).toEqual(['draft'])
     expect(mockRequest).not.toHaveBeenCalled()
   })
 
   // ── revoked permission fails without falling through ────────────────────────
 
-  it('reports a missing Live copy when Live permission is revoked, never reading Released', async () => {
+  it('reports a missing Draft copy when Draft permission is revoked, never reading Released', async () => {
     seedModule({ 'content.view_released': true })
     seedCache('release', harness.kind, {
       versionId: 'v1',
       items: [harness.makeItem('released')],
     })
     const store = useContentStore()
-    store.cachedLiveModuleIds = new Set(['mod1'])
+    store.cachedDraftModuleIds = new Set(['mod1'])
     store.manifestByModule['mod1'] = makeManifestEntry()
 
     await harness.load(store)
@@ -334,8 +334,8 @@ describe.each(kinds)('content-kind loader — $label', (harness) => {
     expect(mockRequest).not.toHaveBeenCalled()
   })
 
-  it('reports a failed permitted Live fetch instead of reading Released', async () => {
-    seedModule({ 'content.view_live': true, 'content.view_released': true })
+  it('reports a failed permitted Draft fetch instead of reading Released', async () => {
+    seedModule({ 'content.view_draft': true, 'content.view_released': true })
     seedCache('release', harness.kind, {
       versionId: 'v1',
       items: [harness.makeItem('released')],
@@ -504,15 +504,15 @@ describe.each(kinds)('content-kind loader — $label', (harness) => {
 
   // ── no cross-source fallthrough ─────────────────────────────────────────────
 
-  it('never serves the cached Live copy while Released is selected', async () => {
-    seedModule({ 'content.view_live': true, 'content.view_released': true })
+  it('never serves the cached Draft copy while Released is selected', async () => {
+    seedModule({ 'content.view_draft': true, 'content.view_released': true })
     seedCache('draft', harness.kind, {
       versionId: null,
-      items: [harness.makeItem('live')],
+      items: [harness.makeItem('draft')],
     })
     mockRequest.mockResolvedValue([harness.makeItem('released')])
     const store = useContentStore()
-    store.cachedLiveModuleIds = new Set(['mod1'])
+    store.cachedDraftModuleIds = new Set(['mod1'])
     store.manifestByModule['mod1'] = makeManifestEntry()
     store.setViewMode('release')
 
@@ -556,8 +556,8 @@ describe('content-kind loader — shared source switching', () => {
   })
 
   it('loads each switched source through the same cached-first precedence', async () => {
-    seedModule({ 'content.view_live': true, 'content.view_released': true })
-    seedEveryKind('draft', null, 'live')
+    seedModule({ 'content.view_draft': true, 'content.view_released': true })
+    seedEveryKind('draft', null, 'draft')
     seedEveryKind('release', 'v1', 'released')
     const store = useContentStore()
     store.manifestByModule['mod1'] = makeManifestEntry()
@@ -572,7 +572,7 @@ describe('content-kind loader — shared source switching', () => {
     await store.switchViewMode('draft')
 
     expect(store.effectiveViewMode).toBe('draft')
-    expect(store.rulesByModule['mod1']?.map((rule) => rule.id)).toEqual(['rules-live'])
+    expect(store.rulesByModule['mod1']?.map((rule) => rule.id)).toEqual(['rules-draft'])
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockRequest).not.toHaveBeenCalled()
   })

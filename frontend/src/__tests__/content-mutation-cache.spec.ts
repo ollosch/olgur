@@ -49,7 +49,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -91,7 +91,7 @@ function makeModule(id = 'mod1'): Module {
     sort_order: 0,
     draft_revision: 0,
     permissions: makePermissions({
-      'content.view_live': true,
+      'content.view_draft': true,
       'content.view_released': true,
     }),
     created_at: '2024-01-01T00:00:00Z',
@@ -163,16 +163,16 @@ function seedSystem(): void {
   systemStore.modulesBySystem['sys1'] = [makeModule()]
 }
 
-interface SeedLive {
+interface SeedDraft {
   rules: Rule[]
   index?: IndexEntry[]
   gameData?: GameDatum[]
 }
 
-async function seedLive({ rules, index = [], gameData = [] }: SeedLive): Promise<void> {
-  await idbPut('liveContent', 'sys1:mod1:rules', { items: rules, cachedAt: 1 })
-  await idbPut('liveContent', 'sys1:mod1:index', { items: index, cachedAt: 1 })
-  await idbPut('liveContent', 'sys1:mod1:game-data', { items: gameData, cachedAt: 1 })
+async function seedDraft({ rules, index = [], gameData = [] }: SeedDraft): Promise<void> {
+  await idbPut('draftContent', 'sys1:mod1:rules', { items: rules, cachedAt: 1 })
+  await idbPut('draftContent', 'sys1:mod1:index', { items: index, cachedAt: 1 })
+  await idbPut('draftContent', 'sys1:mod1:game-data', { items: gameData, cachedAt: 1 })
 }
 
 interface SeedReleased {
@@ -188,9 +188,9 @@ async function seedReleased({
   index = [],
   gameData = [],
 }: SeedReleased): Promise<void> {
-  await idbPut('content', 'sys1:mod1:rules', { version_id: versionId, items: rules })
-  await idbPut('content', 'sys1:mod1:index', { version_id: versionId, items: index })
-  await idbPut('content', 'sys1:mod1:game-data', { version_id: versionId, items: gameData })
+  await idbPut('releasedContent', 'sys1:mod1:rules', { version_id: versionId, items: rules })
+  await idbPut('releasedContent', 'sys1:mod1:index', { version_id: versionId, items: index })
+  await idbPut('releasedContent', 'sys1:mod1:game-data', { version_id: versionId, items: gameData })
 }
 
 function makeSnapshot(id: string, overrides: Partial<RawRule> = {}): RawRule {
@@ -220,7 +220,7 @@ describe('content mutations keep the saved copy current', () => {
 
   it('shows a Draft rule edit after switching to Release and back, without a refetch', async () => {
     seedSystem()
-    await seedLive({
+    await seedDraft({
       rules: [makeRule('r1', { title: 'Old title', content: 'old<br>text' })],
     })
     await seedReleased({ versionId: 'v1', rules: [makeSnapshot('r1')] })
@@ -250,15 +250,15 @@ describe('content mutations keep the saved copy current', () => {
     expect(store.rulesById.get('r1')?.title).toBe('New title')
     expect(store.rulesById.get('r1')?.content).toBe('new\ntext')
 
-    const liveRuleUrls = mockGet.mock.calls.filter(([url]) =>
+    const draftRuleUrls = mockGet.mock.calls.filter(([url]) =>
       String(url).endsWith('/modules/mod1/rules'),
     )
-    expect(liveRuleUrls).toHaveLength(0)
+    expect(draftRuleUrls).toHaveLength(0)
   })
 
   it('keeps a Draft rule deletion and its re-parented children after switching away and back', async () => {
     seedSystem()
-    await seedLive({
+    await seedDraft({
       rules: [
         makeRule('r1', { number: '1', title: 'Parent' }),
         makeRule('r2', { number: '1.1', title: 'Child', parent_id: 'r1' }),
@@ -285,7 +285,7 @@ describe('content mutations keep the saved copy current', () => {
 
   it('shows a Draft index entry edit after switching away and back', async () => {
     seedSystem()
-    await seedLive({ rules: [makeRule('r1')], index: [makeIndexEntry('e1', 'Old term')] })
+    await seedDraft({ rules: [makeRule('r1')], index: [makeIndexEntry('e1', 'Old term')] })
     await seedReleased({ versionId: 'v1', rules: [makeSnapshot('r1')] })
 
     const store = useContentStore()
@@ -313,7 +313,7 @@ describe('content mutations keep the saved copy current', () => {
 
   it('shows an amended Released rule after switching to Release', async () => {
     seedSystem()
-    await seedLive({ rules: [makeRule('r1', { content: 'draft<br>text' })] })
+    await seedDraft({ rules: [makeRule('r1', { content: 'draft<br>text' })] })
     await seedReleased({
       versionId: 'v1',
       rules: [makeSnapshot('r1', { content: 'old<br>text' })],
@@ -344,7 +344,7 @@ describe('content mutations keep the saved copy current', () => {
 
   it('leaves a Released copy from another version to the sync', async () => {
     seedSystem()
-    await seedLive({ rules: [makeRule('r1')] })
+    await seedDraft({ rules: [makeRule('r1')] })
     await seedReleased({
       versionId: 'v0',
       rules: [makeSnapshot('r1', { content: 'old<br>text' })],

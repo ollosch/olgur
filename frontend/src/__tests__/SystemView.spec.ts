@@ -28,13 +28,13 @@ vi.mock('@/lib/http', async (importOriginal) => {
 
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
-  getCachedLiveContent: vi.fn(),
+  getCachedDraftContent: vi.fn(),
   getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
   syncSystem: vi.fn(),
-  syncLiveSystem: vi.fn(),
+  syncDraftSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -106,7 +106,7 @@ function makeModule(id: string, isCore: boolean, sortOrder: number, canEdit = fa
     permissions: {
       'module.update': canEdit,
       'module.delete': false,
-      'content.view_live': true,
+      'content.view_draft': true,
       'content.view_released': false,
       'content.edit': canEdit,
       'content.proofread': false,
@@ -123,7 +123,7 @@ function makeReleaseModule(id: string, isCore: boolean, sortOrder: number): Modu
   const module = makeModule(id, isCore, sortOrder)
   module.permissions = {
     ...module.permissions,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': true,
   }
   return module
@@ -352,22 +352,22 @@ function mockNestedIndexScopeSystemLoad(): void {
 }
 
 /**
- * Seed the device's Live copies for every Module kind. The title map lets a
+ * Seed the device's Draft copies for every Module kind. The title map lets a
  * test change the cached copy between the local-first read and the background
  * refresh.
  */
-function seedCachedLive(
+function seedCachedDraft(
   titles: Record<string, string>,
   indexEntries: Record<string, IndexEntry[]> = {},
 ): void {
-  cacheMock.getCachedLiveContent.mockImplementation(
+  cacheMock.getCachedDraftContent.mockImplementation(
     (_systemId: string, moduleId: string, kind: string) => {
       const title = titles[moduleId]
       if (title === undefined) return Promise.resolve(undefined)
       if (kind === 'rules') {
         return Promise.resolve({
           cachedAt: 1,
-          items: [{ ...makeRule(`${moduleId}-live`, moduleId, 'X.1'), title }],
+          items: [{ ...makeRule(`${moduleId}-draft`, moduleId, 'X.1'), title }],
         })
       }
       if (kind === 'index') {
@@ -441,19 +441,19 @@ function resetSystemMocks(): void {
   mockPut.mockReset()
   mockRequest.mockReset()
   cacheMock.getCachedContent.mockReset()
-  cacheMock.getCachedLiveContent.mockReset()
+  cacheMock.getCachedDraftContent.mockReset()
   cacheMock.getCachedSourceContent.mockReset()
   cacheMock.getCachedSystem.mockReset()
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()
   cacheMock.syncSystem.mockReset()
-  cacheMock.syncLiveSystem.mockReset()
+  cacheMock.syncDraftSystem.mockReset()
   cacheMock.getCachedContent.mockResolvedValue(undefined)
-  cacheMock.getCachedLiveContent.mockResolvedValue(undefined)
+  cacheMock.getCachedDraftContent.mockResolvedValue(undefined)
   cacheMock.getCachedSourceContent.mockImplementation(
     (systemId: string, moduleId: string, source: string, kind: string) => {
       if (source === 'draft') {
-        return Promise.resolve(cacheMock.getCachedLiveContent(systemId, moduleId, kind)).then(
+        return Promise.resolve(cacheMock.getCachedDraftContent(systemId, moduleId, kind)).then(
           (cached: { cachedAt: number; items: unknown[] } | undefined) =>
             cached
               ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
@@ -472,7 +472,7 @@ function resetSystemMocks(): void {
   cacheMock.getCachedManifest.mockResolvedValue(null)
   cacheMock.isCached.mockReturnValue(false)
   cacheMock.syncSystem.mockResolvedValue('up-to-date')
-  cacheMock.syncLiveSystem.mockResolvedValue('no-content')
+  cacheMock.syncDraftSystem.mockResolvedValue('no-content')
   useOnline().online.value = true
 }
 
@@ -577,7 +577,7 @@ describe('SystemView content loading', () => {
     document.body.replaceChildren()
   })
 
-  it('keeps an open Live editor and unsaved input through disconnect and reconnect', async () => {
+  it('keeps an open Draft editor and unsaved input through disconnect and reconnect', async () => {
     mockSystemLoad({ editor: true, tocDepth: 0 })
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1/rule/core-1')
@@ -596,7 +596,7 @@ describe('SystemView content loading', () => {
     online.online.value = false
     await flushPromises()
 
-    expect(contentStore.liveSessionActive).toBe(true)
+    expect(contentStore.draftSessionActive).toBe(true)
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(contentStore.contentModeFor('core')).toBe('draft')
     expect(useSystemStore().currentSystem?.id).toBe('sys1')
@@ -639,7 +639,7 @@ describe('SystemView content loading', () => {
     vi.unstubAllGlobals()
   })
 
-  it('reports a failed Live save without closing the editor or claiming success', async () => {
+  it('reports a failed Draft save without closing the editor or claiming success', async () => {
     mockSystemLoad({ editor: true, tocDepth: 0 })
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-1')
     const contentStore = useContentStore()
@@ -667,12 +667,12 @@ describe('SystemView content loading', () => {
     expect(mockPut).toHaveBeenCalledTimes(1)
   })
 
-  it('caches Live content for every readable Module, including an inactive one', async () => {
+  it('caches Draft content for every readable Module, including an inactive one', async () => {
     mockSystemLoad({ editor: true })
     const wrapper = await mountSystemView()
 
     await vi.waitFor(() => {
-      expect(cacheMock.syncLiveSystem).toHaveBeenCalledWith(
+      expect(cacheMock.syncDraftSystem).toHaveBeenCalledWith(
         'sys1',
         ['core', 'exp'],
         expect.any(AbortSignal),
@@ -682,9 +682,9 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).toContain('Rule 1.1')
   })
 
-  it('opens an inactive Module’s Live Rule from the cached copy while the network stalls', async () => {
+  it('opens an inactive Module’s Draft Rule from the cached copy while the network stalls', async () => {
     mockSystemLoad({ editor: true })
-    seedCachedLive({ core: 'Cached Core Live', exp: 'Cached Inactive Live' })
+    seedCachedDraft({ core: 'Cached Core Draft', exp: 'Cached Inactive Draft' })
     const base = mockGet.getMockImplementation()
     expect(base).toBeDefined()
     mockGet.mockImplementation((url: string) => {
@@ -694,63 +694,63 @@ describe('SystemView content loading', () => {
       return base!(url)
     })
 
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/exp-live')
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/exp-draft')
     const contentStore = useContentStore()
 
     expect(wrapper.text()).not.toContain('Loading…')
     expect(contentStore.effectiveViewMode).toBe('draft')
-    expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Cached Core Live')
-    expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Cached Inactive Live')
+    expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Cached Core Draft')
+    expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Cached Inactive Draft')
     const contentRequests = mockGet.mock.calls
       .map((call) => call[0] as string)
       .filter((url) => url.endsWith('/rules') || url.endsWith('/index-entries'))
     expect(contentRequests).toEqual([])
   })
 
-  it('applies a background Live update in place without switching source', async () => {
+  it('applies a background Draft update in place without switching source', async () => {
     mockSystemLoad({ editor: true })
-    let liveTitle = 'Cached Live'
-    cacheMock.getCachedLiveContent.mockImplementation(
+    let draftTitle = 'Cached Draft'
+    cacheMock.getCachedDraftContent.mockImplementation(
       (_systemId: string, moduleId: string, kind: string) => {
         if (moduleId !== 'core') return Promise.resolve(undefined)
         if (kind === 'rules') {
           return Promise.resolve({
             cachedAt: 1,
-            items: [{ ...makeRule('core-live', 'core', '1.1'), title: liveTitle }],
+            items: [{ ...makeRule('core-draft', 'core', '1.1'), title: draftTitle }],
           })
         }
         return Promise.resolve({ cachedAt: 1, items: [] })
       },
     )
-    cacheMock.syncLiveSystem.mockImplementation(() => {
-      liveTitle = 'Updated Live'
+    cacheMock.syncDraftSystem.mockImplementation(() => {
+      draftTitle = 'Updated Draft'
       return Promise.resolve('pinned')
     })
 
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-live')
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-draft')
     const contentStore = useContentStore()
 
     await vi.waitFor(() => {
-      expect(contentStore.rulesById.get('core-live')?.title).toBe('Updated Live')
+      expect(contentStore.rulesById.get('core-draft')?.title).toBe('Updated Draft')
     })
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(contentStore.contentModeFor('core')).toBe('draft')
     expect(wrapper.text()).not.toContain('Rule not found.')
   })
 
-  it('keeps the cached Live copy and reports a failed background Live refresh', async () => {
+  it('keeps the cached Draft copy and reports a failed background Draft refresh', async () => {
     mockSystemLoad({ editor: true })
-    seedCachedLive({ core: 'Saved Live' })
-    cacheMock.syncLiveSystem.mockResolvedValue('request-failed')
+    seedCachedDraft({ core: 'Saved Draft' })
+    cacheMock.syncDraftSystem.mockResolvedValue('request-failed')
 
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-live')
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1/rule/core-draft')
     const contentStore = useContentStore()
 
     await vi.waitFor(() => {
       expect(wrapper.find('[data-test="offline-cache-error"]').exists()).toBe(true)
     })
     expect(wrapper.text()).toContain('Could not update the offline copy')
-    expect(contentStore.rulesById.get('core-live')?.title).toBe('Saved Live')
+    expect(contentStore.rulesById.get('core-draft')?.title).toBe('Saved Draft')
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(wrapper.text()).not.toContain('Rule not found.')
   })
@@ -864,7 +864,7 @@ describe('SystemView content loading', () => {
       ...makeModule('core', true, 0),
       permissions: {
         ...makeModule('core', true, 0).permissions,
-        'content.view_live': false,
+        'content.view_draft': false,
         'content.view_released': true,
       },
     }
@@ -872,7 +872,7 @@ describe('SystemView content loading', () => {
       ...makeModule('inactive', false, 1),
       permissions: {
         ...makeModule('inactive', false, 1).permissions,
-        'content.view_live': false,
+        'content.view_draft': false,
         'content.view_released': true,
       },
     }
@@ -905,7 +905,7 @@ describe('SystemView content loading', () => {
     expect(contentStore.readOnly).toBe(true)
     expect(mockGet).not.toHaveBeenCalled()
     expect(cacheMock.syncSystem).not.toHaveBeenCalled()
-    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
+    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
     expect(contentStore.rulesByModule['core']?.[0]?.id).toBe('core-1')
     expect(contentStore.rulesByModule['inactive']?.[0]?.id).toBe('inactive-1')
     expect(contentStore.ruleReferenceState('X.1', { moduleSlug: 'inactive' })).toBe('inactive')
@@ -975,7 +975,7 @@ describe('SystemView content loading', () => {
     expect(wrapper.find('[data-test="content-load-error"]').exists()).toBe(false)
   })
 
-  it('keeps a locally opened Released Rule in Release when delayed server permissions grant Live', async () => {
+  it('keeps a locally opened Released Rule in Release when delayed server permissions grant Draft', async () => {
     const cachedCore = makeReleaseModule('core', true, 0)
     cacheMock.getCachedSystem.mockResolvedValue({
       system: makeSystem('sys1'),
@@ -1018,7 +1018,7 @@ describe('SystemView content loading', () => {
       if (url === '/systems/sys1/modules/core/rules') {
         return Promise.resolve({
           ok: true,
-          data: { data: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Live Rule' }] },
+          data: { data: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }] },
         })
       }
       return Promise.resolve({ ok: true, data: { data: [] } })
@@ -1044,14 +1044,14 @@ describe('SystemView content loading', () => {
 
     expect(contentStore.effectiveViewMode).toBe('draft')
     expect(contentStore.contentModeFor('core')).toBe('draft')
-    expect(contentStore.rulesById.get('core-1')?.title).toBe('Live Rule')
+    expect(contentStore.rulesById.get('core-1')?.title).toBe('Draft Rule')
   })
 
   it('keeps an open Draft editor input through a Draft/Release source switch', async () => {
     const core = makeModule('core', true, 0, true)
     core.permissions = {
       ...core.permissions,
-      'content.view_live': true,
+      'content.view_draft': true,
       'content.view_released': true,
     }
     const system = makeSystem('sys1')
@@ -1070,12 +1070,12 @@ describe('SystemView content loading', () => {
             })
           : Promise.resolve({ version_id: 'v-core', items: [] }),
     )
-    cacheMock.getCachedLiveContent.mockImplementation(
+    cacheMock.getCachedDraftContent.mockImplementation(
       (_systemId: string, _moduleId: string, kind: string) =>
         kind === 'rules'
           ? Promise.resolve({
               cachedAt: 1,
-              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Live Rule' }],
+              items: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }],
             })
           : Promise.resolve({ cachedAt: 1, items: [] }),
     )
@@ -1095,7 +1095,7 @@ describe('SystemView content loading', () => {
       if (url === '/systems/sys1/modules/core/rules') {
         return Promise.resolve({
           ok: true,
-          data: { data: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Live Rule' }] },
+          data: { data: [{ ...makeRule('core-1', 'core', '1.1'), title: 'Draft Rule' }] },
         })
       }
       return Promise.resolve({ ok: true, data: { data: [] } })
@@ -1111,7 +1111,7 @@ describe('SystemView content loading', () => {
     await flushPromises()
 
     expect(contentStore.effectiveViewMode).toBe('draft')
-    expect(contentStore.rulesById.get('core-1')?.title).toBe('Live Rule')
+    expect(contentStore.rulesById.get('core-1')?.title).toBe('Draft Rule')
 
     await wrapper.find('button[title="Edit rule"]').trigger('click')
     await wrapper.find('#rule-content').setValue('Unsaved source-switch edit')

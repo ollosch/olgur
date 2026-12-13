@@ -23,8 +23,8 @@ const cacheMock = vi.hoisted(() => ({
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   syncSystem: vi.fn(),
-  syncLiveSystem: vi.fn(),
-  recordLiveSystemCopy: vi.fn(),
+  syncDraftSystem: vi.fn(),
+  recordDraftSystemCopy: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -49,7 +49,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -153,24 +153,24 @@ function makeGameDatum(id: string, moduleId: string): GameDatum {
 
 const releaseOnly = makePermissions({ 'content.view_released': true })
 
-function seedLiveContent(moduleId: string, title: string): void {
+function seedDraftContent(moduleId: string, title: string): void {
   cachedCopies.set(seededCopyKey(moduleId, 'draft', 'rules'), {
     source: 'draft',
     versionId: null,
     cachedAt: 1,
-    items: [makeRule(`${moduleId}-live`, moduleId, title)],
+    items: [makeRule(`${moduleId}-draft`, moduleId, title)],
   })
   cachedCopies.set(seededCopyKey(moduleId, 'draft', 'index'), {
     source: 'draft',
     versionId: null,
     cachedAt: 1,
-    items: [makeIndexEntry(`${moduleId}-live-index`, moduleId)],
+    items: [makeIndexEntry(`${moduleId}-draft-index`, moduleId)],
   })
   cachedCopies.set(seededCopyKey(moduleId, 'draft', 'game-data'), {
     source: 'draft',
     versionId: null,
     cachedAt: 1,
-    items: [makeGameDatum(`${moduleId}-live-sop`, moduleId)],
+    items: [makeGameDatum(`${moduleId}-draft-sop`, moduleId)],
   })
 }
 
@@ -224,14 +224,14 @@ function seedCurrentModules(modules: Module[]): void {
 }
 
 /**
- * A signed-in, online reader whose account no longer has Live permission but
- * whose device has a Live Rules copy. Index and game data are intentionally
- * missing from the Live cache.
+ * A signed-in, online reader whose account no longer has Draft permission but
+ * whose device has a Draft Rules copy. Index and game data are intentionally
+ * missing from the Draft cache.
  */
-function seedRevokedLiveWithCachedRules(): ReturnType<typeof useContentStore> {
+function seedRevokedDraftWithCachedRules(): ReturnType<typeof useContentStore> {
   seedCurrentModules([makeModule('core', true, 0, releaseOnly)])
   const store = useContentStore()
-  store.cachedLiveModuleIds = new Set(['core'])
+  store.cachedDraftModuleIds = new Set(['core'])
   store.setViewMode('draft')
   cacheMock.getCachedSourceContent.mockImplementation(
     (_systemId: string, _moduleId: string, source: string, kind: string) =>
@@ -240,7 +240,7 @@ function seedRevokedLiveWithCachedRules(): ReturnType<typeof useContentStore> {
             source,
             versionId: null,
             cachedAt: 1,
-            items: [makeRule('core-live', 'core', 'Saved Live Rule')],
+            items: [makeRule('core-draft', 'core', 'Saved Draft Rule')],
           })
         : Promise.resolve(undefined),
   )
@@ -258,13 +258,13 @@ describe('useContentStore — symmetric cached reading', () => {
     cacheMock.getCachedSystem.mockReset()
     cacheMock.getCachedManifest.mockReset()
     cacheMock.syncSystem.mockReset()
-    cacheMock.syncLiveSystem.mockReset()
-    cacheMock.recordLiveSystemCopy.mockReset()
+    cacheMock.syncDraftSystem.mockReset()
+    cacheMock.recordDraftSystemCopy.mockReset()
     cachedCopies.clear()
     cacheMock.getCachedSourceContent.mockImplementation(seededCopy)
     cacheMock.getCachedManifest.mockResolvedValue(undefined)
     cacheMock.syncSystem.mockResolvedValue('up-to-date')
-    cacheMock.syncLiveSystem.mockResolvedValue('no-content')
+    cacheMock.syncDraftSystem.mockResolvedValue('no-content')
     useOnline().online.value = true
   })
 
@@ -276,7 +276,7 @@ describe('useContentStore — symmetric cached reading', () => {
     const core = makeModule('core', true, 0, releaseOnly)
     seedCachedSystem([core])
     seedReleasedContent('core', 'Released Rule')
-    seedLiveContent('core', 'Draft Rule')
+    seedDraftContent('core', 'Draft Rule')
     useReaderContextStore().remember('sys1', {
       selectedModuleId: null,
       sourceMode: 'draft',
@@ -310,7 +310,7 @@ describe('useContentStore — symmetric cached reading', () => {
   it('prefers Released when both sources are cached and no source was saved', async () => {
     seedCachedSystem([makeModule('core', true, 0, releaseOnly)])
     seedReleasedContent('core', 'Released Rule')
-    seedLiveContent('core', 'Draft Rule')
+    seedDraftContent('core', 'Draft Rule')
 
     const store = useContentStore()
     store.setLocalReader(true)
@@ -324,7 +324,7 @@ describe('useContentStore — symmetric cached reading', () => {
 
   it('uses cached Draft-only content when no Released copy exists', async () => {
     seedCachedSystem([makeModule('core', true, 0, makePermissions())], false)
-    seedLiveContent('core', 'Draft Rule')
+    seedDraftContent('core', 'Draft Rule')
 
     const store = useContentStore()
     store.setLocalReader(true)
@@ -336,11 +336,11 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Draft Rule'])
   })
 
-  it('keeps a cached Draft readable when the server no longer grants Live access', async () => {
+  it('keeps a cached Draft readable when the server no longer grants Draft access', async () => {
     const core = makeModule('core', true, 0, releaseOnly)
     seedCachedSystem([core])
     seedReleasedContent('core', 'Released Rule')
-    seedLiveContent('core', 'Saved Draft')
+    seedDraftContent('core', 'Saved Draft')
     useReaderContextStore().remember('sys1', {
       selectedModuleId: null,
       sourceMode: 'draft',
@@ -352,12 +352,12 @@ describe('useContentStore — symmetric cached reading', () => {
 
     expect(store.effectiveViewMode).toBe('draft')
     expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Draft'])
-    expect(store.liveAccessUnverified).toBe(true)
+    expect(store.draftAccessUnverified).toBe(true)
 
     await store.syncOfflineCopy('sys1')
 
-    // A denied Live permission never triggers a new Live download.
-    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
+    // A denied Draft permission never triggers a new Draft download.
+    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
 
     const draftRule = store.rulesByModule['core']![0]!
     const result = await store.updateRule('sys1', draftRule, {
@@ -373,18 +373,18 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(store.rulesByModule['core']?.[0]?.title).toBe('Saved Draft')
   })
 
-  it('reads cached Live Rules without Live permission', async () => {
-    const store = seedRevokedLiveWithCachedRules()
+  it('reads cached Draft Rules without Draft permission', async () => {
+    const store = seedRevokedDraftWithCachedRules()
 
     await store.fetchRules('sys1', 'core')
 
-    expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Live Rule'])
+    expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Draft Rule'])
     expect(store.hasContentLoadFailures).toBe(false)
     expect(mockGet).not.toHaveBeenCalled()
   })
 
-  it('never downloads missing Live Rules without Live permission', async () => {
-    const store = seedRevokedLiveWithCachedRules()
+  it('never downloads missing Draft Rules without Draft permission', async () => {
+    const store = seedRevokedDraftWithCachedRules()
     cachedCopies.clear()
     cacheMock.getCachedSourceContent.mockImplementation(seededCopy)
 
@@ -395,8 +395,8 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(mockGet).not.toHaveBeenCalled()
   })
 
-  it('reports missing Live Index as a load failure without Live permission or a request', async () => {
-    const store = seedRevokedLiveWithCachedRules()
+  it('reports missing Draft Index as a load failure without Draft permission or a request', async () => {
+    const store = seedRevokedDraftWithCachedRules()
 
     await store.fetchIndexEntries('sys1', 'core')
 
@@ -405,8 +405,8 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(mockGet).not.toHaveBeenCalled()
   })
 
-  it('reports missing Live game data without Live permission or a request', async () => {
-    const store = seedRevokedLiveWithCachedRules()
+  it('reports missing Draft game data without Draft permission or a request', async () => {
+    const store = seedRevokedDraftWithCachedRules()
 
     await store.fetchGameData('sys1', 'core')
 
@@ -415,19 +415,19 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(mockGet).not.toHaveBeenCalled()
   })
 
-  it('keeps the failure state after a partially unsuccessful Live refresh', async () => {
+  it('keeps the failure state after a partially unsuccessful Draft refresh', async () => {
     seedCurrentModules([
-      makeModule('core', true, 0, makePermissions({ 'content.view_live': true })),
+      makeModule('core', true, 0, makePermissions({ 'content.view_draft': true })),
     ])
     const store = useContentStore()
-    store.rulesByModule['core'] = [makeRule('core-live', 'core', 'Saved Live Rule')]
+    store.rulesByModule['core'] = [makeRule('core-draft', 'core', 'Saved Draft Rule')]
     cacheMock.syncSystem.mockResolvedValue('up-to-date')
-    cacheMock.syncLiveSystem.mockResolvedValue('partial')
+    cacheMock.syncDraftSystem.mockResolvedValue('partial')
 
     await store.syncOfflineCopy('sys1')
 
     expect(store.offlineSyncError).toContain('Some Modules could not be updated')
-    expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Live Rule'])
+    expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['Saved Draft Rule'])
   })
 
   it('reports a missing selected source instead of falling through to Released', async () => {
@@ -451,27 +451,27 @@ describe('useContentStore — symmetric cached reading', () => {
     expect(mockGet).not.toHaveBeenCalled()
   })
 
-  it('registers a Live-only System after a successful Live refresh', async () => {
+  it('registers a Draft-only System after a successful Draft refresh', async () => {
     const systemStore = useSystemStore()
     systemStore.currentSystem = makeSystem()
     systemStore.modulesBySystem['sys1'] = [
-      makeModule('core', true, 0, makePermissions({ 'content.view_live': true })),
+      makeModule('core', true, 0, makePermissions({ 'content.view_draft': true })),
     ]
-    let liveSynced = false
+    let draftSynced = false
     cacheMock.syncSystem.mockResolvedValue('no-content')
-    cacheMock.syncLiveSystem.mockImplementation(() => {
-      liveSynced = true
+    cacheMock.syncDraftSystem.mockImplementation(() => {
+      draftSynced = true
       return Promise.resolve('pinned')
     })
     cacheMock.getCachedSourceContent.mockImplementation(
       (_systemId: string, _moduleId: string, source: string, kind: string) =>
         Promise.resolve(
-          liveSynced && source === 'draft' && kind === 'rules'
+          draftSynced && source === 'draft' && kind === 'rules'
             ? {
                 source,
                 versionId: null,
                 cachedAt: 1,
-                items: [makeRule('core-live', 'core', 'Live Rule')],
+                items: [makeRule('core-draft', 'core', 'Draft Rule')],
               }
             : undefined,
         ),
@@ -480,7 +480,7 @@ describe('useContentStore — symmetric cached reading', () => {
     const store = useContentStore()
     await store.syncOfflineCopy('sys1')
 
-    expect(cacheMock.recordLiveSystemCopy).toHaveBeenCalledWith(
+    expect(cacheMock.recordDraftSystemCopy).toHaveBeenCalledWith(
       'sys1',
       expect.objectContaining({ id: 'sys1' }),
       [expect.objectContaining({ id: 'core' })],

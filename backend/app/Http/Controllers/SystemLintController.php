@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Gate;
 final class SystemLintController
 {
     /**
-     * Report dangling rule references across the system's live content.
+     * Report dangling rule references across the system's draft content.
      */
     public function __invoke(System $system, ScanBrokenLinks $scan): AnonymousResourceCollection
     {

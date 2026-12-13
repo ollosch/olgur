@@ -347,12 +347,12 @@ function openSop(): void {
         </span>
       </div>
       <div
-        v-if="contentStore.liveAccessUnverified"
-        data-test="live-access-unverified"
+        v-if="contentStore.draftAccessUnverified"
+        data-test="draft-access-unverified"
         class="shrink-0 flex items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-400"
       >
         <span>
-          Showing the Draft copy saved on this device. Your account cannot currently verify Live
+          Showing the Draft copy saved on this device. Your account cannot currently verify Draft
           access, so Draft is read-only.
         </span>
       </div>

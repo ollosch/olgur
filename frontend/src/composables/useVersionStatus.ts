@@ -10,7 +10,7 @@ export function useVersionStatus(moduleId: MaybeRefOrGetter<string>): {
   revision: ComputedRef<number>
   hasReleasedVersion: ComputedRef<boolean>
   displayVersion: ComputedRef<string>
-  isLiveContent: ComputedRef<boolean>
+  isDraftContent: ComputedRef<boolean>
 } {
   const contentStore = useContentStore()
 
@@ -34,8 +34,8 @@ export function useVersionStatus(moduleId: MaybeRefOrGetter<string>): {
     return revision.value > 0 ? `${ver} rev${revision.value}` : ver
   })
 
-  const isLiveContent: ComputedRef<boolean> = computed(() =>
-    contentStore.canViewLive(toValue(moduleId)),
+  const isDraftContent: ComputedRef<boolean> = computed(() =>
+    contentStore.canViewDraft(toValue(moduleId)),
   )
 
   return {
@@ -44,6 +44,6 @@ export function useVersionStatus(moduleId: MaybeRefOrGetter<string>): {
     revision,
     hasReleasedVersion,
     displayVersion,
-    isLiveContent,
+    isDraftContent,
   }
 }

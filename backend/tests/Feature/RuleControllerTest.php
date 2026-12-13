@@ -440,7 +440,7 @@ test('regular user cannot delete a rule', function (): void {
 
 // ── module subscriber authorization ──────────────────────────────────────────
 
-test('module subscriber cannot list live rules', function (): void {
+test('module subscriber cannot list draft rules', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -452,7 +452,7 @@ test('module subscriber cannot list live rules', function (): void {
         ->assertForbidden();
 });
 
-test('module subscriber cannot view a live rule', function (): void {
+test('module subscriber cannot view a draft rule', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();

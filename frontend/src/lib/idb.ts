@@ -5,22 +5,26 @@
  * out-of-line:
  *   - `systems`  — keyed by system id, value `{ system, modules }`
  *   - `manifests` — keyed by `${systemId}:${moduleId}`
- *   - `content`  — keyed by `${systemId}:${moduleId}:${kind}`, value carries
- *     the `version_id` it was cached from
- *   - `liveContent` — keyed by `${systemId}:${moduleId}:${kind}`. Live and
+ *   - `releasedContent` — keyed by `${systemId}:${moduleId}:${kind}`, value
+ *     carries the `version_id` it was cached from
+ *   - `draftContent` — keyed by `${systemId}:${moduleId}:${kind}`. Draft and
  *     Released copies are deliberately separate, so one can never be served
  *     as the other.
  *   - `meta`     — keyed by system id, value is the registry entry
  *
- * Adding a store in a version bump leaves existing Released records intact.
+ * The v5 schema renamed the old `content`/`liveContent` stores to
+ * `releasedContent`/`draftContent`. Older copies are discarded on upgrade, not
+ * migrated; the next sync downloads them again.
  */
 
 const DB_NAME = 'olgur-offline'
-const DB_VERSION = 4
+const DB_VERSION = 5
 
-export type IdbStore = 'systems' | 'manifests' | 'content' | 'liveContent' | 'meta'
+export type IdbStore = 'systems' | 'manifests' | 'releasedContent' | 'draftContent' | 'meta'
 
-const STORES: IdbStore[] = ['systems', 'manifests', 'content', 'liveContent', 'meta']
+const STORES: IdbStore[] = ['systems', 'manifests', 'releasedContent', 'draftContent', 'meta']
+
+const LEGACY_STORES = ['content', 'liveContent']
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
@@ -30,8 +34,21 @@ function openDatabase(): Promise<IDBDatabase> {
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION)
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result
+      const oldVersion = (event as IDBVersionChangeEvent).oldVersion
+      for (const store of LEGACY_STORES) {
+        if (db.objectStoreNames.contains(store)) db.deleteObjectStore(store)
+      }
+      // The renamed content stores cannot take the old copies with them, so
+      // clear the rest of the cache too. Otherwise the registry would advertise
+      // Systems whose content records no longer exist.
+      if (oldVersion > 0) {
+        const tx = request.transaction
+        for (const store of ['systems', 'manifests', 'meta'] as const) {
+          if (tx && db.objectStoreNames.contains(store)) tx.objectStore(store).clear()
+        }
+      }
       for (const store of STORES) {
         if (!db.objectStoreNames.contains(store)) {
           db.createObjectStore(store)

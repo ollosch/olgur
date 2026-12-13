@@ -67,7 +67,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -144,7 +144,7 @@ function cachedRelease(items: Rule[], versionId = 'v1'): CachedSourceContent<Rul
   return { source: 'release', items, versionId, cachedAt: null }
 }
 
-function cachedLive(items: Rule[]): CachedSourceContent<Rule> {
+function cachedDraft(items: Rule[]): CachedSourceContent<Rule> {
   return { source: 'draft', items, versionId: null, cachedAt: Date.now() }
 }
 
@@ -211,8 +211,8 @@ describe('useContentStore — fetchRuleComparison', () => {
     })
   })
 
-  it('reads the Live draft from the cached Live rules before the network', async () => {
-    seedModule(makePermissions({ 'content.view_released': true, 'content.view_live': true }))
+  it('reads the draft Rule from the cached Draft rules before the network', async () => {
+    seedModule(makePermissions({ 'content.view_released': true, 'content.view_draft': true }))
     const contentStore = useContentStore()
     contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
@@ -221,7 +221,7 @@ describe('useContentStore — fetchRuleComparison', () => {
         if (source === 'release') {
           return Promise.resolve(cachedRelease([makeSnapshot()]))
         }
-        return Promise.resolve(cachedLive([makeRule({ content: 'draft<br>text' })]))
+        return Promise.resolve(cachedDraft([makeRule({ content: 'draft<br>text' })]))
       },
     )
 
@@ -232,8 +232,8 @@ describe('useContentStore — fetchRuleComparison', () => {
     expect(mockGet).not.toHaveBeenCalled()
   })
 
-  it('reads a permitted Live draft from the network when no Live copy is cached', async () => {
-    seedModule(makePermissions({ 'content.view_released': true, 'content.view_live': true }))
+  it('reads a permitted draft Rule from the network when no Draft copy is cached', async () => {
+    seedModule(makePermissions({ 'content.view_released': true, 'content.view_draft': true }))
     const contentStore = useContentStore()
     contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
@@ -247,7 +247,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     )
     mockGet.mockResolvedValue({
       ok: true,
-      data: { data: [makeRule({ content: 'live<br>draft' })] },
+      data: { data: [makeRule({ content: 'draft<br>draft' })] },
     })
 
     const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
@@ -255,7 +255,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     expect(mockGet).toHaveBeenCalledWith('/systems/sys1/modules/mod1/rules', {
       signal: expect.any(AbortSignal),
     })
-    expect(comparison?.draft?.content).toBe('live\ndraft')
+    expect(comparison?.draft?.content).toBe('draft\ndraft')
   })
 
   it('returns null when the manifest has no Released content', async () => {
@@ -292,7 +292,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     expect(comparison).toBeNull()
   })
 
-  it('never uses the displayed Rule as a Live draft fallback in Release mode', async () => {
+  it('never uses the displayed Rule as a draft Rule fallback in Release mode', async () => {
     seedModule(makePermissions({ 'content.view_released': true }))
     const contentStore = useContentStore()
     contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
@@ -310,7 +310,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     expect(mockGet).not.toHaveBeenCalled()
   })
 
-  it('reports whether Released and Live draft content are identical', () => {
+  it('reports whether Released and draft content are identical', () => {
     expect(
       isRuleComparisonIdentical({
         released: { snapshotId: 'snap1', content: ' same text ' },

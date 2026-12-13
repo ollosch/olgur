@@ -35,7 +35,7 @@ import type { Module, ModulePermissions, System } from '@/types/domain'
 const noModulePermissions: ModulePermissions = {
   'module.update': false,
   'module.delete': false,
-  'content.view_live': false,
+  'content.view_draft': false,
   'content.view_released': false,
   'content.edit': false,
   'content.proofread': false,

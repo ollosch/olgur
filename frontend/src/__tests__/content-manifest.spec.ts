@@ -74,7 +74,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -241,14 +241,14 @@ describe('useContentStore — manifest & content routing', () => {
   // ── per-module content source ───────────────────────────────────────────────
 
   describe('global content source', () => {
-    it('loads only live-readable modules in Draft, never falling back to Released content', async () => {
+    it('loads only draft-readable modules in Draft, never falling back to Released content', async () => {
       const systemStore = useSystemStore()
       systemStore.currentSystem = makeSystem('sys1')
       systemStore.modulesBySystem['sys1'] = [
         makeModule(
           'mod1',
           true,
-          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+          makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
         ),
         makeModule('mod2', false, makePermissions({ 'content.view_released': true })),
       ]
@@ -257,7 +257,7 @@ describe('useContentStore — manifest & content routing', () => {
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
       contentStore.manifestByModule['mod2'] = makeManifestEntry('mod2')
 
-      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('live-1')] } })
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('draft-1')] } })
       mockRequest.mockResolvedValue([makeRule('release-2')])
 
       await contentStore.fetchMissingModules('sys1', systemStore.modules)
@@ -278,7 +278,7 @@ describe('useContentStore — manifest & content routing', () => {
         makeModule(
           'mod1',
           true,
-          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+          makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
         ),
       ]
       const contentStore = useContentStore()
@@ -316,7 +316,7 @@ describe('useContentStore — manifest & content routing', () => {
         makeModule(
           'mod1',
           true,
-          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+          makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
         ),
       ]
       const contentStore = useContentStore()
@@ -327,7 +327,7 @@ describe('useContentStore — manifest & content routing', () => {
         if (url.endsWith('/index-entries') || url.endsWith('/game-data')) {
           return Promise.reject({ type: 'network' })
         }
-        return Promise.resolve({ ok: true, data: { data: [makeRule('live-1')] } })
+        return Promise.resolve({ ok: true, data: { data: [makeRule('draft-1')] } })
       })
       mockRequest.mockImplementation(({ url }: { url: string }) => {
         if (url === entry.content.index) return Promise.resolve([makeIndexEntry('release-e')])
@@ -353,7 +353,7 @@ describe('useContentStore — manifest & content routing', () => {
         makeModule(
           'mod1',
           true,
-          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+          makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
         ),
         makeModule('mod2', false, makePermissions({ 'content.view_released': true })),
       ]
@@ -362,7 +362,7 @@ describe('useContentStore — manifest & content routing', () => {
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
       contentStore.manifestByModule['mod2'] = makeManifestEntry('mod2')
 
-      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('live-1')] } })
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('draft-1')] } })
       mockRequest.mockImplementation(({ url }: { url: string }) =>
         Promise.resolve([
           {
@@ -390,15 +390,15 @@ describe('useContentStore — manifest & content routing', () => {
     })
   })
 
-  describe('live session across connectivity', () => {
-    function seedOneLiveModule(): ReturnType<typeof useContentStore> {
+  describe('draft session across connectivity', () => {
+    function seedOneDraftModule(): ReturnType<typeof useContentStore> {
       const systemStore = useSystemStore()
       systemStore.currentSystem = makeSystem('sys1')
       systemStore.modulesBySystem['sys1'] = [
         makeModule(
           'mod1',
           true,
-          makePermissions({ 'content.view_live': true, 'content.view_released': true }),
+          makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
         ),
       ]
       return useContentStore()
@@ -406,23 +406,23 @@ describe('useContentStore — manifest & content routing', () => {
 
     it('keeps an existing Draft session active through a disconnect', () => {
       useOnline().online.value = true
-      const store = seedOneLiveModule()
+      const store = seedOneDraftModule()
 
-      expect(store.liveSessionActive).toBe(true)
+      expect(store.draftSessionActive).toBe(true)
       expect(store.effectiveViewMode).toBe('draft')
 
       useOnline().online.value = false
 
-      expect(store.liveSessionActive).toBe(true)
+      expect(store.draftSessionActive).toBe(true)
       expect(store.effectiveViewMode).toBe('draft')
       useOnline().online.value = true
     })
 
     it('never injects Released cache into a preserved Draft session', async () => {
       useOnline().online.value = true
-      const store = seedOneLiveModule()
+      const store = seedOneDraftModule()
       store.manifestByModule['mod1'] = makeManifestEntry('mod1')
-      store.rulesByModule['mod1'] = [makeRule('live-rule')]
+      store.rulesByModule['mod1'] = [makeRule('draft-rule')]
       mockGetCachedSourceContent.mockImplementation(
         (_systemId: string, _moduleId: string, source: string) =>
           Promise.resolve(
@@ -441,7 +441,7 @@ describe('useContentStore — manifest & content routing', () => {
       await store.fetchIndexEntries('sys1', 'mod1')
 
       expect(store.effectiveViewMode).toBe('draft')
-      expect(store.rulesByModule['mod1']?.map((r) => r.id)).toEqual(['live-rule'])
+      expect(store.rulesByModule['mod1']?.map((r) => r.id)).toEqual(['draft-rule'])
       expect(store.indexEntriesByModule['mod1']).toBeUndefined()
       expect(store.hasContentLoadFailures).toBe(true)
       expect(mockGetCachedSourceContent).toHaveBeenCalledWith('sys1', 'mod1', 'draft', 'index')
@@ -454,11 +454,11 @@ describe('useContentStore — manifest & content routing', () => {
       useOnline().online.value = true
     })
 
-    it('uses Released on a cold offline entry with no Live session', () => {
+    it('uses Released on a cold offline entry with no Draft session', () => {
       useOnline().online.value = false
-      const store = seedOneLiveModule()
+      const store = seedOneDraftModule()
 
-      expect(store.liveSessionActive).toBe(false)
+      expect(store.draftSessionActive).toBe(false)
       expect(store.effectiveViewMode).toBe('release')
       useOnline().online.value = true
     })
@@ -467,8 +467,8 @@ describe('useContentStore — manifest & content routing', () => {
   // ── fetchRules ──────────────────────────────────────────────────────────────
 
   describe('fetchRules', () => {
-    it('view_live module fetches from the live endpoint, ignoring the manifest', async () => {
-      seedModules({ mod1: { 'content.view_live': true } })
+    it('view_draft module fetches from the draft endpoint, ignoring the manifest', async () => {
+      seedModules({ mod1: { 'content.view_draft': true } })
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
@@ -544,15 +544,15 @@ describe('useContentStore — manifest & content routing', () => {
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
       mockRequest.mockResolvedValue([
-        { ...makeRule('snap-parent'), rule_id: 'live-parent' },
-        { ...makeRule('snap-child'), rule_id: 'live-child', parent_id: 'snap-parent' },
+        { ...makeRule('snap-parent'), rule_id: 'draft-parent' },
+        { ...makeRule('snap-child'), rule_id: 'draft-child', parent_id: 'snap-parent' },
       ])
 
       await contentStore.fetchRules('sys1', 'mod1')
 
       const rules = contentStore.rulesByModule['mod1']!
-      expect(rules.map((r) => r.id)).toEqual(['live-parent', 'live-child'])
-      expect(rules[1]?.parent_id).toBe('live-parent')
+      expect(rules.map((r) => r.id)).toEqual(['draft-parent', 'draft-child'])
+      expect(rules[1]?.parent_id).toBe('draft-parent')
     })
   })
 
@@ -578,8 +578,8 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentStore.indexEntriesByModule['mod1']).toHaveLength(1)
     })
 
-    it('view_live module uses the live index-entries endpoint', async () => {
-      seedModules({ mod1: { 'content.view_live': true } })
+    it('view_draft module uses the draft index-entries endpoint', async () => {
+      seedModules({ mod1: { 'content.view_draft': true } })
       const contentStore = useContentStore()
 
       mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
@@ -609,15 +609,19 @@ describe('useContentStore — manifest & content routing', () => {
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
       mockRequest.mockResolvedValue([
-        { ...makeIndexEntry('snap-parent'), index_entry_id: 'live-parent' },
-        { ...makeIndexEntry('snap-child'), index_entry_id: 'live-child', parent_id: 'snap-parent' },
+        { ...makeIndexEntry('snap-parent'), index_entry_id: 'draft-parent' },
+        {
+          ...makeIndexEntry('snap-child'),
+          index_entry_id: 'draft-child',
+          parent_id: 'snap-parent',
+        },
       ])
 
       await contentStore.fetchIndexEntries('sys1', 'mod1')
 
       const entries = contentStore.indexEntriesByModule['mod1']!
-      expect(entries.map((e) => e.id)).toEqual(['live-parent', 'live-child'])
-      expect(entries[1]?.parent_id).toBe('live-parent')
+      expect(entries.map((e) => e.id)).toEqual(['draft-parent', 'draft-child'])
+      expect(entries[1]?.parent_id).toBe('draft-parent')
     })
   })
 
@@ -643,8 +647,8 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentStore.gameDataByModule['mod1']).toHaveLength(1)
     })
 
-    it('view_live module uses the live game-data endpoint', async () => {
-      seedModules({ mod1: { 'content.view_live': true } })
+    it('view_draft module uses the draft game-data endpoint', async () => {
+      seedModules({ mod1: { 'content.view_draft': true } })
       const contentStore = useContentStore()
 
       mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
@@ -673,19 +677,19 @@ describe('useContentStore — manifest & content routing', () => {
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
-      mockRequest.mockResolvedValue([{ ...makeGameDatum('snap-gd'), game_datum_id: 'live-gd' }])
+      mockRequest.mockResolvedValue([{ ...makeGameDatum('snap-gd'), game_datum_id: 'draft-gd' }])
 
       await contentStore.fetchGameData('sys1', 'mod1')
 
-      expect(contentStore.gameDataByModule['mod1']?.[0]?.id).toBe('live-gd')
+      expect(contentStore.gameDataByModule['mod1']?.[0]?.id).toBe('draft-gd')
     })
   })
 
   // ── view mode ────────────────────────────────────────────────────────────────
 
   describe('view mode', () => {
-    it('release view routes a live-capable module to the manifest URL', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+    it('release view routes a draft-capable module to the manifest URL', async () => {
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       const contentStore = useContentStore()
       const entry = makeManifestEntry('mod1')
       contentStore.manifestByModule['mod1'] = entry
@@ -705,8 +709,8 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
     })
 
-    it('draft view keeps a live-capable module on the live endpoint', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+    it('draft view keeps a draft-capable module on the draft endpoint', async () => {
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
@@ -721,7 +725,7 @@ describe('useContentStore — manifest & content routing', () => {
       expect(mockRequest).not.toHaveBeenCalled()
     })
 
-    it('a player without live access reads released content in every view mode', async () => {
+    it('a player without draft access reads released content in every view mode', async () => {
       seedModules({ mod1: { 'content.view_released': true } })
       const contentStore = useContentStore()
       const entry = makeManifestEntry('mod1')
@@ -743,7 +747,7 @@ describe('useContentStore — manifest & content routing', () => {
     })
 
     it('loads Draft from its source again after a Draft/Release toggle', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
@@ -751,23 +755,23 @@ describe('useContentStore — manifest & content routing', () => {
       mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('r1')] } })
       mockRequest.mockResolvedValue([makeRule('r2')])
 
-      const liveRuleCalls = (): number =>
+      const draftRuleCalls = (): number =>
         mockGet.mock.calls.filter(([url]) => url === '/systems/sys1/modules/mod1/rules').length
 
       await contentStore.fetchRules('sys1', 'mod1')
-      expect(liveRuleCalls()).toBe(1)
+      expect(draftRuleCalls()).toBe(1)
 
       await contentStore.switchViewMode('release')
       expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('r2')
 
       await contentStore.switchViewMode('draft')
       expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('r1')
-      expect(liveRuleCalls()).toBe(2)
+      expect(draftRuleCalls()).toBe(2)
       expect(mockGetCachedSourceContent).toHaveBeenCalledWith('sys1', 'mod1', 'draft', 'rules')
     })
 
     it('does not keep an unsaved in-memory Draft copy across a toggle', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
@@ -787,7 +791,7 @@ describe('useContentStore — manifest & content routing', () => {
     })
 
     it('re-reads Draft after a toggle and after an explicit refresh', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
@@ -795,26 +799,26 @@ describe('useContentStore — manifest & content routing', () => {
       mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('r1')] } })
       mockRequest.mockResolvedValue([makeRule('r2')])
 
-      const liveRuleCalls = (): number =>
+      const draftRuleCalls = (): number =>
         mockGet.mock.calls.filter(([url]) => url === '/systems/sys1/modules/mod1/rules').length
 
       await contentStore.fetchRules('sys1', 'mod1')
       await contentStore.switchViewMode('release')
       await contentStore.switchViewMode('draft')
-      expect(liveRuleCalls()).toBe(2)
+      expect(draftRuleCalls()).toBe(2)
 
       await contentStore.refreshContent('sys1')
-      expect(liveRuleCalls()).toBe(3)
+      expect(draftRuleCalls()).toBe(3)
     })
 
     it('loads Released from its source again after a Release/Draft toggle', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
       const entry = makeManifestEntry('mod1')
       contentStore.manifestByModule['mod1'] = entry
 
-      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('live-1')] } })
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('draft-1')] } })
       mockRequest.mockResolvedValue([makeRule('release-1')])
 
       const releaseRuleCalls = (): number =>
@@ -834,13 +838,13 @@ describe('useContentStore — manifest & content routing', () => {
     })
 
     it('refetches released content when the manifest version changes', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
       const entry = makeManifestEntry('mod1')
       contentStore.manifestByModule['mod1'] = entry
 
-      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('live-1')] } })
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeRule('draft-1')] } })
       mockRequest.mockResolvedValue([makeRule('release-1')])
 
       const releaseRuleCalls = (): number =>
@@ -858,24 +862,24 @@ describe('useContentStore — manifest & content routing', () => {
     })
 
     it('re-resolves an open rule by number when source ids differ', async () => {
-      seedModules({ mod1: { 'content.view_live': true, 'content.view_released': true } })
+      seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       useOnline().online.value = true
       const contentStore = useContentStore()
       contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
 
       mockGet.mockResolvedValue({
         ok: true,
-        data: { data: [{ ...makeRule('live-1'), number: '1.1' }] },
+        data: { data: [{ ...makeRule('draft-1'), number: '1.1' }] },
       })
       mockRequest.mockResolvedValue([{ ...makeRule('snap-1'), number: '1.1' }])
 
       await contentStore.fetchRules('sys1', 'mod1')
-      const openRule = contentStore.rulesById.get('live-1')
+      const openRule = contentStore.rulesById.get('draft-1')
       expect(openRule).toBeDefined()
 
       await contentStore.switchViewMode('release')
 
-      expect(contentStore.rulesById.has('live-1')).toBe(false)
+      expect(contentStore.rulesById.has('draft-1')).toBe(false)
       expect(contentStore.rulesById.has('snap-1')).toBe(true)
       expect(
         contentStore.resolveRuleReference(openRule!.number, {
@@ -957,7 +961,7 @@ describe('useContentStore — manifest & content routing', () => {
 
   describe('refreshContent', () => {
     it('clears per-module content before re-fetching', async () => {
-      seedModules({ mod1: { 'content.view_live': true } })
+      seedModules({ mod1: { 'content.view_draft': true } })
       const contentStore = useContentStore()
 
       contentStore.rulesByModule['mod1'] = [makeRule('stale')]
@@ -974,7 +978,7 @@ describe('useContentStore — manifest & content routing', () => {
     })
 
     it('discards out-of-order responses so the newest refresh wins', async () => {
-      seedModules({ mod1: { 'content.view_live': true } })
+      seedModules({ mod1: { 'content.view_draft': true } })
       const contentStore = useContentStore()
 
       contentStore.rulesByModule['mod1'] = [makeRule('stale')]
@@ -983,13 +987,13 @@ describe('useContentStore — manifest & content routing', () => {
       mockGet.mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
 
       const first = contentStore.refreshContent('sys1')
-      // Wait until the first Live fan-out is actually in flight, then start a
+      // Wait until the first Draft fan-out is actually in flight, then start a
       // newer refresh that must supersede it.
       await vi.waitFor(() => expect(pending).toHaveLength(3))
       const second = contentStore.refreshContent('sys1')
 
       // Each refresh fans out to rules/index/game-data, in that order. The
-      // Live cache is consulted first, so wait for the fetch fan-out to start.
+      // Draft cache is consulted first, so wait for the fetch fan-out to start.
       await vi.waitFor(() => expect(pending).toHaveLength(6))
 
       // Resolve the newer refresh first.

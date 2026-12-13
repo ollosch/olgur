@@ -98,14 +98,14 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 - Models: `backend/app/Models/ModuleVersion.php`, `RuleVersion.php`, `IndexEntryVersion.php`, `GameDatumVersion.php`
 - `ModuleVersion` is a released snapshot of ONE module. System admins and that module's editors may publish it.
-- Publishing copies live `rules`, `index_entries`, and `game_data` into version tables. It does not create static exports. Rule snapshots copy `number`/`title`/`content`/`sort_order` and remap parents.
+- Publishing copies draft `rules`, `index_entries`, and `game_data` into version tables. It does not create static exports. Rule snapshots copy `number`/`title`/`content`/`sort_order` and remap parents.
 - Only a module's latest released snapshot may receive constrained back-edits for typo-level corrections; the backend enforces this invariant. System admins and that module's editors may amend it. Each request updates one snapshot record atomically and includes the expected snapshot `revision`; a conflict requires the editor to reload before retrying. Publishing immediately makes the new snapshot the sole back-edit target and all earlier snapshots non-editable. Back-edits may change reader-facing text or content data in existing snapshot records, but never their tree structure, identifiers, or references. They create no amendment history or public changelog for now; each increments the snapshot's opaque `revision` cache revision. The frontend's optional draft port is a separate explicit update.
 - Snapshot records use fresh ULIDs and preserve tree structure through remapped parent IDs.
-- Live editing creates an append-only, editor-only draft change log for rules, index entries, and game data. Each entry captures the affected record, before and after values, author, timestamp, and an editor-selected `semantic` or `typo` classification. Editors may reclassify changes before publishing. Publishing retains the entries as editor-only provenance linked to the resulting version; subsequent live changes form the next draft cycle. Module metadata is outside this workflow for now. Modules expose `draft_revision`; `GET .../draft-changes?pending=1` returns only unpublished changes and includes the module's current `draft_revision` as a sibling of `data` for the review UI.
-- Publishing creates the snapshot from all live changes since the prior release. Semantic draft changes are grouped per affected rule, index entry, or game datum. The **client submits** one release note per semantic group; the backend rejects the publish unless the submitted groups exactly cover the pending semantic groups, and stores the notes verbatim. Typo changes are released but excluded from required notes.
+- Draft editing creates an append-only, editor-only draft change log for rules, index entries, and game data. Each entry captures the affected record, before and after values, author, timestamp, and an editor-selected `semantic` or `typo` classification. Editors may reclassify changes before publishing. Publishing retains the entries as editor-only provenance linked to the resulting version; subsequent draft changes form the next draft cycle. Module metadata is outside this workflow for now. Modules expose `draft_revision`; `GET .../draft-changes?pending=1` returns only unpublished changes and includes the module's current `draft_revision` as a sibling of `data` for the review UI.
+- Publishing creates the snapshot from all draft changes since the prior release. Semantic draft changes are grouped per affected rule, index entry, or game datum. The **client submits** one release note per semantic group; the backend rejects the publish unless the submitted groups exactly cover the pending semantic groups, and stores the notes verbatim. Typo changes are released but excluded from required notes.
 - A publish containing only typo-classified changes may have no public release notes.
-- Publishing uses optimistic concurrency: the publisher submits the draft revision they reviewed, and the backend rejects the publish when later live changes have advanced that revision.
-- The main reader uses one source at a time. In Draft mode, the frontend loads Live content only for modules where the permission map grants `content.view_live`; in Release mode it loads only the latest released snapshots. An Editor reads Live content for every Module they subscribe to in the same System (Core is auto-subscribed), while mutation permissions remain scoped to Modules they edit. A module without a snapshot is unavailable to non-editors in Release mode.
+- Publishing uses optimistic concurrency: the publisher submits the draft revision they reviewed, and the backend rejects the publish when later draft changes have advanced that revision.
+- The main reader uses one source at a time. In Draft mode, the frontend loads Draft content only for modules where the permission map grants `content.view_draft`; in Release mode it loads only the latest released snapshots. An Editor reads Draft content for every Module they subscribe to in the same System (Core is auto-subscribed), while mutation permissions remain scoped to Modules they edit. A module without a snapshot is unavailable to non-editors in Release mode.
 - Released-content endpoints use Laravel caching keyed by module-version ID, its `revision`, and content kind. The manifest includes `?rev=<revision>` on released-content URLs, so a back-edit's revision increment bypasses stale browser and server cache entries without changing `version_string`.
 - The versioned content endpoint paths remain `/versions/{version}/rules`, `/versions/{version}/index`, and `/versions/{version}/game-data`; their implementation reads snapshot tables rather than static files.
 
@@ -197,9 +197,9 @@ Sources: `backend/app/Http/Requests/StoreRuleRequest.php`, `backend/app/Http/Con
 - DB constraint: unique per module.
 - Additional validation: unique across sibling modules in the same system only when `SystemConfig::hasGlobalRuleNumbers()` returns true. `global_rule_numbers` systems (e.g. ASL) require system-wide uniqueness; otherwise numbers are unique only within each module.
 - Imports import inside one transaction and verify the actual final Rules state before commit; a duplicate rolls the whole transaction back without partial writes. Changed input between parse and insert therefore cannot bypass the guard.
-- Imports, releases, and live Rule create/update serialize through the System row lock. The import's first read is a locking read so MariaDB `REPEATABLE-READ` cannot validate a stale pre-lock snapshot.
-- Releases validate the proposed live Rule numbers against other Modules' latest released snapshots under the same System lock.
-- Live Rule create/update re-check cross-module duplicates under that lock.
+- Imports, releases, and draft Rule create/update serialize through the System row lock. The import's first read is a locking read so MariaDB `REPEATABLE-READ` cannot validate a stale pre-lock snapshot.
+- Releases validate the proposed draft Rule numbers against other Modules' latest released snapshots under the same System lock.
+- Draft Rule create/update re-check cross-module duplicates under that lock.
 - Comparisons use the Rule-number collation (`utf8mb4_unicode_ci` on MariaDB, `NOCASE` on the SQLite test connection), matching HTTP uniqueness behavior for case variants.
 
 ### Deleting A Rule
@@ -222,7 +222,7 @@ Endpoint: `DELETE /api/systems/{system}/modules/{module}/rules/{rule}` (optional
 Actions: `backend/app/Actions/PublishModuleVersion.php`, `backend/app/Actions/SnapshotModuleVersion.php`
 
 - `PublishModuleVersion` runs the full draft-review workflow — it locks the System and module, aborts on a stale draft revision (`409`), validates release-note coverage, and checks global Rule-number conflicts against other Modules' latest releases — then creates one `module_versions` row inside a DB transaction.
-- `SnapshotModuleVersion` holds the shared snapshot logic: it copies live rules, index entries, and game data into `RuleVersion` / `IndexEntryVersion` / `GameDatumVersion` (chunked inserts), stamping each snapshot row with the original live id (`rule_id` / `index_entry_id` / `game_datum_id`) and remapping `parent_id` from live ids to fresh snapshot ids. `PublishModuleVersion` delegates to it.
+- `SnapshotModuleVersion` holds the shared snapshot logic: it copies draft rules, index entries, and game data into `RuleVersion` / `IndexEntryVersion` / `GameDatumVersion` (chunked inserts), stamping each snapshot row with the original draft id (`rule_id` / `index_entry_id` / `game_datum_id`) and remapping `parent_id` from draft ids to fresh snapshot ids. `PublishModuleVersion` delegates to it.
 - There is no `ReleaseModuleVersion` action. The importer calls `PublishModuleVersion` with `expected_draft_revision = 0` and an empty `release_notes` array; that only succeeds while the module has no pending draft changes.
 
 ### Importing External Data
@@ -333,15 +333,15 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 - API serialization lives in `backend/app/Http/Resources`.
 - All domain models are `final` and use `HasUlids`.
 - `SystemConfig` is the typed source of truth for `systems.config`.
-- Tree structures exist in both live and versioned forms for rules and index entries.
+- Tree structures exist in both draft and versioned forms for rules and index entries.
 - There are no custom app jobs, events, or listeners defining core domain behavior right now.
 
 ## Current Non-Obvious Truths
 
 - `SystemManifestController` returns the latest released snapshot metadata and cached versioned API URLs for rules, index entries, and game data. It no longer refers to static files.
-- The reader is entirely Live or entirely Released by mode. Draft reads Live records for modules granted `content.view_live`; Release reads the latest snapshots. Publishing, draft history, public release notes, and constrained latest-snapshot back-edits follow the versioning workflow above.
+- The reader is entirely Draft or entirely Released by mode. Draft reads Draft records for modules granted `content.view_draft`; Release reads the latest snapshots. Publishing, draft history, public release notes, and constrained latest-snapshot back-edits follow the versioning workflow above.
 - A `versions.show` route is registered (`GET .../versions/{version}`), but `ModuleVersionController` has no `show()` method. Usable versioned content reads are the dedicated rules, index, and game-data endpoints.
-- `content.view_live` is a read projection: an Editor in a System may read Live content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and legacy proofreaders get no Live projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Live-read rule authoritatively through `ModulePolicy::viewLive()`.
+- `content.view_draft` is a read projection: an Editor in a System may read Draft content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and legacy proofreaders get no Draft projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Draft-read rule authoritatively through `ModulePolicy::viewDraft()`.
 
 ## Read These Files First
 

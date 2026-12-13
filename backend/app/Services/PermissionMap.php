@@ -52,14 +52,14 @@ final readonly class PermissionMap
         $isProofreader = $system->isProofreader($user);
         $isEditor = $module->isEditor($user);
         $isSubscriber = $module->isSubscriber($user);
-        $canReadLive = $this->modulePolicy->viewLive($user, $module);
+        $canReadDraft = $this->modulePolicy->viewDraft($user, $module);
         $canMutateModule = $isAdmin || $isEditor;
         $hasReleasedSnapshot = $module->versions()->whereNotNull('released_at')->exists();
 
         return [
             'module.update' => $canMutateModule,
             'module.delete' => $isAdmin,
-            'content.view_live' => $canReadLive,
+            'content.view_draft' => $canReadDraft,
             'content.view_released' => $hasReleasedSnapshot && ($isSubscriber || $isAdmin),
             'content.edit' => $canMutateModule,
             'content.proofread' => $isAdmin || $isProofreader,
@@ -77,7 +77,7 @@ final readonly class PermissionMap
         return [
             'module.update' => $value,
             'module.delete' => $value,
-            'content.view_live' => $value,
+            'content.view_draft' => $value,
             'content.view_released' => $value,
             'content.edit' => $value,
             'content.proofread' => $value,

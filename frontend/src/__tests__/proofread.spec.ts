@@ -61,7 +61,7 @@ function makeModule(id: string, proofread: boolean): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': true,
+      'content.view_draft': true,
       'content.view_released': false,
       'content.edit': false,
       'content.proofread': proofread,
@@ -372,7 +372,7 @@ describe('RuleDetailChildren proofread gating', () => {
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })
 
-  it('shows the bookmark button while the module serves live content', () => {
+  it('shows the bookmark button while the module serves draft content', () => {
     seedSystem(false)
     const wrapper = mountChildren(makeRule('r1'))
 
@@ -383,7 +383,7 @@ describe('RuleDetailChildren proofread gating', () => {
     const systemStore = useSystemStore()
     systemStore.currentSystem = makeSystem('sys1')
     const module = makeModule('mod1', false)
-    module.permissions['content.view_live'] = false
+    module.permissions['content.view_draft'] = false
     module.permissions['content.view_released'] = true
     systemStore.modulesBySystem['sys1'] = [module]
 

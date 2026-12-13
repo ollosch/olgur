@@ -22,13 +22,13 @@ vi.mock('@/composables/useApi', () => ({
 
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
-  getCachedLiveContent: vi.fn(),
+  getCachedDraftContent: vi.fn(),
   getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   isCached: vi.fn(),
   syncSystem: vi.fn(),
-  syncLiveSystem: vi.fn(),
+  syncDraftSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -106,7 +106,7 @@ function makeModule(id: string, isCore: boolean, sortOrder: number): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': false,
+      'content.view_draft': false,
       'content.view_released': true,
       'content.edit': false,
       'content.proofread': false,
@@ -238,22 +238,22 @@ function seedCache(): void {
   )
 }
 
-/** Seed a Live copy for the given Modules, next to the Released copy. */
-function seedCachedLive(titles: Record<string, string>): void {
-  cacheMock.getCachedLiveContent.mockImplementation(
+/** Seed a Draft copy for the given Modules, next to the Released copy. */
+function seedCachedDraft(titles: Record<string, string>): void {
+  cacheMock.getCachedDraftContent.mockImplementation(
     (_systemId: string, moduleId: string, kind: string) => {
       const title = titles[moduleId]
       if (title === undefined) return Promise.resolve(undefined)
       if (kind === 'rules') {
         return Promise.resolve({
           cachedAt: 1,
-          items: [makeRule(`${moduleId}-live`, moduleId, `L.${moduleId}`, title)],
+          items: [makeRule(`${moduleId}-draft`, moduleId, `L.${moduleId}`, title)],
         })
       }
       if (kind === 'index') {
         return Promise.resolve({
           cachedAt: 1,
-          items: [makeIndexEntry(`${moduleId}-live-index`, moduleId, 'Live term')],
+          items: [makeIndexEntry(`${moduleId}-draft-index`, moduleId, 'Draft term')],
         })
       }
       return Promise.resolve({ cachedAt: 1, items: emptyGameData })
@@ -387,12 +387,12 @@ beforeEach(() => {
   mockPost.mockReset()
   mockPatch.mockReset()
   cacheMock.getCachedContent.mockReset()
-  cacheMock.getCachedLiveContent.mockReset()
+  cacheMock.getCachedDraftContent.mockReset()
   cacheMock.getCachedSourceContent.mockReset()
   cacheMock.getCachedSourceContent.mockImplementation(
     (systemId: string, moduleId: string, source: string, kind: string) => {
       if (source === 'draft') {
-        return Promise.resolve(cacheMock.getCachedLiveContent(systemId, moduleId, kind)).then(
+        return Promise.resolve(cacheMock.getCachedDraftContent(systemId, moduleId, kind)).then(
           (cached: { cachedAt: number; items: unknown[] } | undefined) =>
             cached
               ? { source, items: cached.items, versionId: null, cachedAt: cached.cachedAt }
@@ -411,10 +411,10 @@ beforeEach(() => {
   cacheMock.getCachedManifest.mockReset()
   cacheMock.isCached.mockReset()
   cacheMock.syncSystem.mockReset()
-  cacheMock.syncLiveSystem.mockReset()
+  cacheMock.syncDraftSystem.mockReset()
   cacheMock.isCached.mockReturnValue(true)
   cacheMock.syncSystem.mockResolvedValue('up-to-date')
-  cacheMock.syncLiveSystem.mockResolvedValue('no-content')
+  cacheMock.syncDraftSystem.mockResolvedValue('no-content')
   useOnline().online.value = true
   seedCache()
 })
@@ -545,7 +545,7 @@ describe('signed-out and offline reader', () => {
   })
 
   it('opens a cached Draft source cold offline and switches between cached sources', async () => {
-    seedCachedLive({ core: 'Draft Core Rule', exp: 'Draft Expansion Rule' })
+    seedCachedDraft({ core: 'Draft Core Rule', exp: 'Draft Expansion Rule' })
     const { wrapper } = await mountSystem({
       signedIn: false,
       online: false,
@@ -567,7 +567,7 @@ describe('signed-out and offline reader', () => {
     expect(wrapper.text()).toContain('Draft Core Rule')
     expect(mockGet).not.toHaveBeenCalled()
     expect(cacheMock.syncSystem).not.toHaveBeenCalled()
-    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
+    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
 
     await contentStore.switchViewMode('release')
     await flushPromises()
@@ -659,8 +659,8 @@ describe('signed-out and offline reader', () => {
     panel.unmount()
   })
 
-  it('keeps a saved Draft readable when the server revokes Live access', async () => {
-    seedCachedLive({ core: 'Saved Draft Core', exp: 'Saved Draft Expansion' })
+  it('keeps a saved Draft readable when the server revokes Draft access', async () => {
+    seedCachedDraft({ core: 'Saved Draft Core', exp: 'Saved Draft Expansion' })
     mockOnlineSystem()
 
     const { wrapper } = await mountSystem({
@@ -675,16 +675,16 @@ describe('signed-out and offline reader', () => {
     expect(contentStore.rulesByModule['core']?.map((rule) => rule.title)).toEqual([
       'Saved Draft Core',
     ])
-    expect(contentStore.liveAccessUnverified).toBe(true)
-    expect(wrapper.find('[data-test="live-access-unverified"]').exists()).toBe(true)
+    expect(contentStore.draftAccessUnverified).toBe(true)
+    expect(wrapper.find('[data-test="draft-access-unverified"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Draft is read-only')
 
-    // Revoked Live permission never starts a new Live download.
-    expect(cacheMock.syncLiveSystem).not.toHaveBeenCalled()
-    const liveRequests = mockGet.mock.calls
+    // Revoked Draft permission never starts a new Draft download.
+    expect(cacheMock.syncDraftSystem).not.toHaveBeenCalled()
+    const draftRequests = mockGet.mock.calls
       .map((call) => call[0] as string)
       .filter((url) => url.endsWith('/rules') || url.endsWith('/index-entries'))
-    expect(liveRequests).toEqual([])
+    expect(draftRequests).toEqual([])
   })
 
   it('keeps the selection, content, and device copy after a reconnect without checking versions', async () => {

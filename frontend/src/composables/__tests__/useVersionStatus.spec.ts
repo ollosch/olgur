@@ -69,7 +69,7 @@ function makeModule(overrides: Partial<Module> & { id: string }): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': false,
+      'content.view_draft': false,
       'content.view_released': false,
       'content.edit': false,
       'content.proofread': false,
@@ -153,23 +153,23 @@ describe('useVersionStatus', () => {
     })
   })
 
-  // ── isLiveContent ──────────────────────────────────────────────────────────
+  // ── isDraftContent ──────────────────────────────────────────────────────────
 
-  describe('isLiveContent', () => {
+  describe('isDraftContent', () => {
     it('is false when the module has no permission map', () => {
-      const { isLiveContent } = useVersionStatus('mod1')
-      expect(isLiveContent.value).toBe(false)
+      const { isDraftContent } = useVersionStatus('mod1')
+      expect(isDraftContent.value).toBe(false)
     })
 
-    it('is true when the module grants content.view_live', () => {
+    it('is true when the module grants content.view_draft', () => {
       const systemStore = useSystemStore()
       systemStore.currentSystem = makeSystem('sys1')
       const module = makeModule({ id: 'mod1' })
-      module.permissions = { ...module.permissions, 'content.view_live': true }
+      module.permissions = { ...module.permissions, 'content.view_draft': true }
       systemStore.modulesBySystem['sys1'] = [module]
 
-      const { isLiveContent } = useVersionStatus('mod1')
-      expect(isLiveContent.value).toBe(true)
+      const { isDraftContent } = useVersionStatus('mod1')
+      expect(isDraftContent.value).toBe(true)
     })
   })
 })

@@ -198,7 +198,7 @@ test('updating a game datum records a draft change', function (): void {
         ->and($change->content_after['content'])->toBe(['updated' => true]);
 });
 
-test('each live mutation advances the module draft revision', function (): void {
+test('each draft mutation advances the module draft revision', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();

@@ -27,13 +27,13 @@ final class ModulePolicy
     }
 
     /**
-     * Whether the user may read this module's Live content.
+     * Whether the user may read this module's Draft content.
      *
      * System admins read every module in their system without a Subscription.
      * An Editor elsewhere in the system may read the modules they subscribe to,
-     * including Core. A legacy Proofreader flag grants no Live read.
+     * including Core. A legacy Proofreader flag grants no Draft read.
      */
-    public function viewLive(User $user, Module $module): bool
+    public function viewDraft(User $user, Module $module): bool
     {
         if ($module->system?->isAdmin($user) === true) {
             return true;

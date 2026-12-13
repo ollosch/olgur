@@ -80,7 +80,7 @@ function makeModule(id: string, isCore: boolean): Module {
     permissions: {
       'module.update': false,
       'module.delete': false,
-      'content.view_live': true,
+      'content.view_draft': true,
       'content.view_released': false,
       'content.edit': false,
       'content.proofread': false,
@@ -109,7 +109,7 @@ function makeSop(id: string, moduleId: string): GameDatum {
 function makeReleaseModules(): Module[] {
   const permissions: Module['permissions'] = {
     ...makeModule('mod1', true).permissions,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': true,
   }
   return [
@@ -605,7 +605,7 @@ describe('SopModal — SOP rendering', () => {
     expect(wrapper.text()).not.toContain('Could not load the Sequence of Play')
   })
 
-  it('does not let a failed manifest block loaded Live SOP content', async () => {
+  it('does not let a failed manifest block loaded Draft SOP content', async () => {
     const { wrapper, contentStore } = mountSopModalWithSelection('mod2', {
       mod1: [makeSop('sop1', 'mod1')],
       mod2: [makeSop('sop2', 'mod2')],

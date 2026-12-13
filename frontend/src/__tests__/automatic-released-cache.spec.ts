@@ -19,12 +19,12 @@ vi.mock('@/composables/useApi', () => ({
 
 const cacheMock = vi.hoisted(() => ({
   getCachedContent: vi.fn(),
-  getCachedLiveContent: vi.fn(),
+  getCachedDraftContent: vi.fn(),
   getCachedSourceContent: vi.fn(),
   getCachedSystem: vi.fn(),
   getCachedManifest: vi.fn(),
   syncSystem: vi.fn(),
-  syncLiveSystem: vi.fn(),
+  syncDraftSystem: vi.fn(),
 }))
 
 vi.mock('@/stores/cacheStore', () => ({
@@ -48,7 +48,7 @@ function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePerm
   return {
     'module.update': false,
     'module.delete': false,
-    'content.view_live': false,
+    'content.view_draft': false,
     'content.view_released': false,
     'content.edit': false,
     'content.proofread': false,
@@ -156,7 +156,7 @@ describe('useContentStore — automatic Released cache', () => {
     setActivePinia(createPinia())
     mockGet.mockReset()
     cacheMock.getCachedContent.mockReset()
-    cacheMock.getCachedLiveContent.mockReset()
+    cacheMock.getCachedDraftContent.mockReset()
     cacheMock.getCachedSourceContent.mockReset()
     cacheMock.getCachedSourceContent.mockImplementation(
       (systemId: string, moduleId: string, source: string, kind: string) => {
@@ -172,9 +172,9 @@ describe('useContentStore — automatic Released cache', () => {
     cacheMock.getCachedSystem.mockReset()
     cacheMock.getCachedManifest.mockReset()
     cacheMock.syncSystem.mockReset()
-    cacheMock.syncLiveSystem.mockReset()
+    cacheMock.syncDraftSystem.mockReset()
     cacheMock.syncSystem.mockResolvedValue('pinned')
-    cacheMock.syncLiveSystem.mockResolvedValue('no-content')
+    cacheMock.syncDraftSystem.mockResolvedValue('no-content')
     useOnline().online.value = true
   })
 

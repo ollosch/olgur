@@ -13,7 +13,7 @@ final class RuleNumberIntegrity
 {
     /**
      * Serialize Rule-number writers for one System. Every import, release, and
-     * live Rule-number mutation acquires this same row lock before checking or
+     * draft Rule-number mutation acquires this same row lock before checking or
      * writing, so a pre-check cannot be invalidated by a concurrent writer.
      */
     public function lockSystem(System $system): System

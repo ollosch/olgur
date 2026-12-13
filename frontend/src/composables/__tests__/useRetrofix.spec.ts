@@ -191,7 +191,7 @@ describe('useRetrofix', () => {
       expect(errors.value).toEqual({ load: 'Failed to load released version.' })
     })
 
-    it('captures no Live draft when the comparison has none', async () => {
+    it('captures no draft Rule when the comparison has none', async () => {
       mockContentStore.fetchRuleComparison.mockResolvedValue(makeComparison({ draft: null }))
 
       const { draftContent, hasDraft, loadReleasedContent } = useRetrofix(
@@ -339,14 +339,14 @@ describe('useRetrofix', () => {
   // ── applyDraftFix ────────────────────────────────────────────────────────────
 
   describe('applyDraftFix', () => {
-    it('updates the captured Live draft rule with the edited draft content', async () => {
-      const liveRule = makeRule({ title: 'Live title', sort_order: 2, content: 'Live content' })
+    it('updates the captured draft Rule rule with the edited draft content', async () => {
+      const draftRule = makeRule({ title: 'Draft title', sort_order: 2, content: 'Draft content' })
       mockContentStore.fetchRuleComparison.mockResolvedValue(
         makeComparison({
-          draft: { rule: liveRule, content: 'Live content' },
+          draft: { rule: draftRule, content: 'Draft content' },
         }),
       )
-      mockContentStore.updateRule.mockResolvedValue({ ok: true, data: liveRule })
+      mockContentStore.updateRule.mockResolvedValue({ ok: true, data: draftRule })
 
       const { draftContent, loadReleasedContent, applyDraftFix } = useRetrofix(
         'sys1',
@@ -361,16 +361,16 @@ describe('useRetrofix', () => {
 
       expect(mockContentStore.updateRule).toHaveBeenCalledWith(
         'sys1',
-        liveRule,
+        draftRule,
         expect.objectContaining({
-          title: 'Live title',
+          title: 'Draft title',
           sort_order: 2,
           content: 'Corrected',
         }),
       )
     })
 
-    it('does nothing when no Live draft was captured', async () => {
+    it('does nothing when no draft Rule was captured', async () => {
       mockContentStore.fetchRuleComparison.mockResolvedValue(makeComparison({ draft: null }))
 
       const { loadReleasedContent, applyDraftFix } = useRetrofix('sys1', 'mod1', 'v1', 'rule1')

@@ -14,7 +14,7 @@ use App\Models\User;
 /**
  * Records an append-only, editor-only draft change and advances the module's
  * draft revision. Callers must invoke this within the same transaction as the
- * live mutation it describes so the change log and revision stay consistent.
+ * draft mutation it describes so the change log and revision stay consistent.
  */
 final readonly class RecordDraftChange
 {

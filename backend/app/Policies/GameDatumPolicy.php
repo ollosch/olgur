@@ -13,19 +13,19 @@ final readonly class GameDatumPolicy
     public function __construct(private ModulePolicy $modulePolicy) {}
 
     /**
-     * Readers with Live access can view game data.
+     * Readers with Draft access can view game data.
      */
     public function viewAny(User $user, System $system, Module $module): bool
     {
-        return $this->modulePolicy->viewLive($user, $module);
+        return $this->modulePolicy->viewDraft($user, $module);
     }
 
     /**
-     * Readers with Live access can view a game datum.
+     * Readers with Draft access can view a game datum.
      */
     public function view(User $user, System $system, Module $module): bool
     {
-        return $this->modulePolicy->viewLive($user, $module);
+        return $this->modulePolicy->viewDraft($user, $module);
     }
 
     /**
