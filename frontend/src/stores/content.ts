@@ -126,13 +126,43 @@ export const useContentStore = defineStore('content', () => {
   // ---------------------------------------------------------------------------
 
   const selectedModuleId = computed((): string | null => {
+    const systemId = systemStore.currentSystem?.id ?? null
+    const sessionSelected = readerContextStore.sessionSelectedModuleId(systemId)
+    if (sessionSelected !== undefined) return sessionSelected
+
     const membership = membershipStore.membership
     if (membership) return membership.config?.selected_module_id ?? null
-    // No membership is loaded in a signed-out or cold-offline reader, or
-    // briefly after signing in. Fall back to the last selection made on this
-    // device so the browsing context is not reset.
-    return readerContextStore.selectedModuleId(systemStore.currentSystem?.id ?? null)
+    // No reader session and no membership: a signed-out or cold-offline reader
+    // keeps the last selection made on this device.
+    return readerContextStore.selectedModuleId(systemId)
   })
+
+  /**
+   * Start the reader session for the open System. A signed-in, online reader
+   * starts from the account membership (seeding the device copy only when it has
+   * none yet); a signed-out or offline reader starts from the device copy. Once
+   * started, later membership responses do not reset the active context.
+   */
+  function beginReaderSession(): void {
+    const systemId = systemStore.currentSystem?.id
+    if (!systemId) return
+    if (readerContextStore.sessionSelectedModuleId(systemId) !== undefined) return
+
+    const membership = membershipStore.membership
+    if (!readOnly.value && membership) {
+      const context = {
+        selectedModuleId: membership.config?.selected_module_id ?? null,
+        bookmarks: membership.config?.bookmarks ?? [],
+      }
+      readerContextStore.beginSession(systemId, context)
+      if (!readerContextStore.hasSavedContext(systemId)) {
+        readerContextStore.remember(systemId, context)
+      }
+      return
+    }
+
+    readerContextStore.beginSession(systemId, readerContextStore.savedContext(systemId))
+  }
 
   /** The system's single core module (guaranteed by the backend invariant). */
   const coreModule = computed((): Module | undefined => {
@@ -1341,6 +1371,7 @@ export const useContentStore = defineStore('content', () => {
     viewMode.value = 'draft'
     liveSessionActive.value = false
     offlineSyncError.value = null
+    readerContextStore.endSession()
   }
 
   return {
@@ -1353,6 +1384,7 @@ export const useContentStore = defineStore('content', () => {
     selectedModuleId,
     coreModule,
     activeModules,
+    beginReaderSession,
     readableModules,
     singularModule,
     flatRootRules,

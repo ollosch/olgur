@@ -128,6 +128,16 @@ export const useSystemStore = defineStore('system', () => {
   // ── Bootstrap ────────────────────────────────────────────────────────────────
   const initialized = ref(false)
 
+  /**
+   * Forget account-derived bootstrap state so the next sign-in fetches fresh
+   * memberships and subscriptions instead of reusing the previous account's.
+   * Device-local cached content is untouched.
+   */
+  function resetAccountState(): void {
+    initialized.value = false
+    useMembershipStore().resetAccount()
+  }
+
   async function init(force = false): Promise<void> {
     if (initialized.value && !force) return
 
@@ -240,6 +250,7 @@ export const useSystemStore = defineStore('system', () => {
     // bootstrap
     init,
     initialized,
+    resetAccountState,
     // system context
     enterSystem,
     exitSystem,

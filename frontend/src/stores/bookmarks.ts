@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useContentStore } from '@/stores/content'
@@ -24,6 +25,7 @@ function modeOf(entry: BookmarkEntry): ContentMode {
 }
 
 export const useBookmarkStore = defineStore('bookmarks', () => {
+  const authStore = useAuthStore()
   const systemStore = useSystemStore()
   const membershipStore = useMembershipStore()
   const contentStore = useContentStore()
@@ -31,14 +33,19 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   const { patch } = useApi()
 
   /**
-   * Current bookmarks from the active membership config, or the device's last
-   * saved copy when no membership is loaded (signed out, cold offline, or just
-   * after signing in before the membership arrives).
+   * Bookmarks shown in the active reader session first, then the current
+   * membership config, then the device's last saved copy. The session copy
+   * keeps the open list stable when a membership response arrives after sign-in
+   * or reconnect.
    */
   const bookmarks = computed((): BookmarkEntry[] => {
+    const systemId = systemStore.currentSystem?.id ?? null
+    const sessionBookmarks = readerContextStore.sessionBookmarks(systemId)
+    if (sessionBookmarks !== undefined) return sessionBookmarks
+
     const membership = membershipStore.membership
     if (membership) return membership.config?.bookmarks ?? []
-    return readerContextStore.bookmarks(systemStore.currentSystem?.id ?? null)
+    return readerContextStore.bookmarks(systemId)
   })
 
   function targetFor(entry: BookmarkEntry): Rule | undefined {
@@ -102,15 +109,25 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     return contentStore.rulesById.get(id)?.module_id ?? null
   }
 
+  function sameBookmark(entry: BookmarkEntry, type: BookmarkEntry['type'], id: string): boolean {
+    return entry.type === type && entry.id === id
+  }
+
   /**
    * Load the current account's membership before a bookmark mutation. Signing
-   * in while reading a device copy may not have fetched it yet; without it the
-   * update has no server-side bookmark list to merge into.
+   * in while reading a device copy may not have fetched it yet, and a stale
+   * membership from a previous account must never be patched.
    */
-  async function ensureMembership(systemId: string): Promise<boolean> {
-    if (membershipStore.membership) return true
-    await membershipStore.refreshMembership(systemId)
-    return membershipStore.membership !== null
+  async function currentMembership(systemId: string): Promise<Membership | null> {
+    const userId = authStore.user?.id
+    let membership = membershipStore.membership
+    if (!membership || (userId !== undefined && membership.user_id !== userId)) {
+      await membershipStore.refreshMembership(systemId)
+      membership = membershipStore.membership
+    }
+    if (!membership) return null
+    if (userId !== undefined && membership.user_id !== userId) return null
+    return membership
   }
 
   async function addBookmark(type: BookmarkEntry['type'], id: string): Promise<void> {
@@ -120,16 +137,31 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     const target = targetFor({ type, id })
     const moduleId = targetModuleId(id)
     if (!target || !moduleId) return
-    if (!(await ensureMembership(systemId))) return
+
+    const membership = await currentMembership(systemId)
+    if (!membership) return
 
     const mode = contentStore.contentModeFor(moduleId)
-    if (bookmarks.value.some((b) => b.type === type && b.id === id && modeOf(b) === mode)) return
+    const activeBookmarks = bookmarks.value
+    if (activeBookmarks.some((b) => sameBookmark(b, type, id) && modeOf(b) === mode)) return
 
     const { label, sublabel } = labelParts({ type, id }, target)
     const entry: BookmarkEntry = { type, id, mode, label, sublabel }
 
-    const updated: BookmarkEntry[] = [...bookmarks.value, entry]
-    await _patchConfig(systemId, updated)
+    // Update the account's list from its own copy; never replace it with the
+    // device/session list, which may belong to earlier signed-out reading.
+    const accountBookmarks = membership.config?.bookmarks ?? []
+    const accountHasEntry = accountBookmarks.some(
+      (bookmark) => sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode,
+    )
+    if (!accountHasEntry) {
+      const updated = [...accountBookmarks, entry]
+      if (!(await _patchConfig(systemId, membership, updated))) return
+    }
+
+    // The explicit action updates the active session and device copy while
+    // keeping the rest of the current reader's list intact.
+    readerContextStore.setBookmarks(systemId, [...activeBookmarks, entry])
   }
 
   async function removeBookmark(
@@ -139,16 +171,37 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   ): Promise<void> {
     const systemId = systemStore.currentSystem?.id
     if (!systemId || contentStore.readOnly) return
-    if (!(await ensureMembership(systemId))) return
-    const updated = bookmarks.value.filter(
-      (b) => !(b.type === type && b.id === id && modeOf(b) === mode),
+
+    const membership = await currentMembership(systemId)
+    if (!membership) return
+
+    const activeBookmarks = bookmarks.value
+    const accountBookmarks = membership.config?.bookmarks ?? []
+    const accountHasEntry = accountBookmarks.some(
+      (bookmark) => sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode,
     )
-    await _patchConfig(systemId, updated)
+    if (accountHasEntry) {
+      const updated = accountBookmarks.filter(
+        (bookmark) => !(sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode),
+      )
+      if (!(await _patchConfig(systemId, membership, updated))) return
+    }
+
+    readerContextStore.setBookmarks(
+      systemId,
+      activeBookmarks.filter(
+        (bookmark) => !(sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode),
+      ),
+    )
   }
 
-  async function _patchConfig(systemId: string, updatedBookmarks: BookmarkEntry[]): Promise<void> {
-    const membership = membershipStore.membership
-    if (!membership) return
+  async function _patchConfig(
+    systemId: string,
+    membership: Membership,
+    updatedBookmarks: BookmarkEntry[],
+  ): Promise<boolean> {
+    const userId = authStore.user?.id
+    if (userId !== undefined && membership.user_id !== userId) return false
 
     const newConfig = {
       ...membership.config,
@@ -160,9 +213,16 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
       { config: newConfig },
     )
 
-    if (result.ok) {
-      membershipStore.setMembership(systemId, result.data.data)
+    if (!result.ok) return false
+    const currentUserId = authStore.user?.id
+    if (
+      currentUserId !== undefined &&
+      (membership.user_id !== currentUserId || result.data.data.user_id !== currentUserId)
+    ) {
+      return false
     }
+    membershipStore.setMembership(systemId, result.data.data)
+    return true
   }
 
   return {

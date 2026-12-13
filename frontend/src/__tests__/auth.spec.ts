@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
-const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }))
+const { mockToastError, mockResetAccountState } = vi.hoisted(() => ({
+  mockToastError: vi.fn(),
+  mockResetAccountState: vi.fn(),
+}))
 
 // ─── Mock useApi composable ───────────────────────────────────────────────────
 const mockGet = vi.fn()
@@ -32,6 +35,7 @@ vi.mock('@/stores/cacheStore', () => ({
 vi.mock('@/stores/system', () => ({
   useSystemStore: vi.fn(() => ({
     init: vi.fn().mockResolvedValue(undefined),
+    resetAccountState: mockResetAccountState,
   })),
 }))
 
@@ -54,6 +58,7 @@ describe('useAuthStore', () => {
     mockPost.mockReset()
     mockPatch.mockReset()
     mockToastError.mockReset()
+    mockResetAccountState.mockReset()
     mockLoading.value = false
     useOnline().online.value = true
   })
@@ -65,6 +70,13 @@ describe('useAuthStore', () => {
       auth.user = mockUser
       auth.clear()
       expect(auth.user).toBeNull()
+    })
+
+    it('resets account-scoped bootstrap state', () => {
+      const auth = useAuthStore()
+      auth.user = mockUser
+      auth.clear()
+      expect(mockResetAccountState).toHaveBeenCalled()
     })
   })
 
@@ -271,7 +283,9 @@ describe('useAuthStore', () => {
     })
 
     it('surfaces a server error and retries once before staying logged out', async () => {
-      mockCookieThen(() => Promise.reject({ type: 'unknown', original: { message: 'Server error' } }))
+      mockCookieThen(() =>
+        Promise.reject({ type: 'unknown', original: { message: 'Server error' } }),
+      )
       const auth = useAuthStore()
 
       await auth.bootstrap()

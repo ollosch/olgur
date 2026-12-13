@@ -13,6 +13,7 @@ File: `frontend/src/stores/auth.ts`
 - Holds the authenticated `user` in memory.
 - Calls `/login`, `/register`, `/logout`, `/me`, `/forgot-password`, `/reset-password`, and full verify-email URLs.
 - Exposes `loading` and `errors` from its `useApi()` instance.
+- `clear()` / logout resets account-scoped membership, subscription, and system bootstrap state so the next sign-in refetches instead of reusing the previous account's data. Device-local content and reader data are untouched.
 
 ## `systemStore`
 
@@ -30,6 +31,7 @@ Key behaviors:
 - `init()` loads systems (memberships and subscriptions are loaded by `membershipStore`).
 - `enterSystem(systemId)` loads the system record and its modules (from the cache when offline).
 - `exitSystem()` clears the current system context.
+- `resetAccountState()` clears account-scoped bootstrap state (`initialized` and membership/subscription state), so a new sign-in refetches; device-local cached content is untouched.
 - `createSystem` / `deleteSystem` / `updateSystem` / `createModule` / `deleteModule` / `createVersion` — system/module lifecycle actions.
 - Holds raw systems/modules only; module composition (the "currently played" set) is derived in `contentStore` from `selected_module_id`, which is persisted by `membershipStore`.
 
@@ -47,8 +49,8 @@ Key behaviors:
 
 - `fetchMemberships()` / `fetchSubscriptions()` / `refreshMembership(systemId)` load the current user's memberships and subscriptions.
 - `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response.
-- `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model.
-- Mirrors `selected_module_id` and Rule bookmarks into the device-local `readerContext` store whenever a membership is loaded or changed.
+- `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model and updates the explicit selection in the device `readerContext` copy.
+- `resetAccount()` — clears memberships/subscriptions and ends the active reader session when the account changes; an epoch guard discards responses started before the reset.
 
 ## `contentStore`
 
@@ -64,7 +66,7 @@ Owns:
 
 Derived state (composition model):
 
-- `selectedModuleId` — the `selected_module_id` from the current membership config, or `null`. When no membership is loaded (signed out, cold offline, or briefly after signing in) it falls back to the device-local `readerContext` copy, so the restored browsing scope is not reset.
+- `selectedModuleId` — the active reader session's selection first, then the current membership config's `selected_module_id`, then the device-local `readerContext` value. `beginReaderSession()` starts the session from the membership for a signed-in online reader (seeding the device copy only if it has none) or from the device copy for a signed-out/offline reader. Later membership responses do not reset it, so sign-in and reconnect keep the open context.
 - `coreModule` — the system's single core module (`is_core`), or undefined if none exists.
 - `activeModules` — the browsing/search scope: core first, then the selected module if `selected_module_id` is set (even if unavailable). With no selection the reader is **Core-only**. Core is always first.
 - `readableModules` — every module the current user can read in the current source mode, including inactive modules. System entry loads all of them so cross-module Rule links resolve without changing the selection.
@@ -119,9 +121,9 @@ File: `frontend/src/stores/readerContext.ts`
 
 Device-local reading context backed by localStorage (`reader.context`), keyed by System id.
 
-- Stores the last selected Module and the last saved Rule bookmarks copied from a loaded membership.
-- `membershipStore` writes to it on membership load and every membership/config change; `contentStore.selectedModuleId` and `bookmarksStore.bookmarks` read it when no membership is loaded, preserving the browsing context and bookmark list while signed out, cold offline, or just after signing in.
-- It never performs server requests. Signing out, switching accounts, reconnect, or leaving the System does not clear it.
+- Keeps the saved device context (last selected Module and saved Rule bookmarks) plus the context the current reader session started with.
+- A signed-in online session starts from the account membership; a signed-out or offline session starts from the saved device copy. Later membership fetches do not reset the session. An explicit Module selection or bookmark change updates the session and the saved device copy.
+- It never performs server requests. Signing out or switching accounts ends the session but leaves the saved device copy; the shared device cache is not account-namespaced.
 
 ## `proofreadStore`
 
@@ -135,7 +137,7 @@ File: `frontend/src/stores/proofread.ts`
 
 ## Smaller Supporting Stores
 
-- `bookmarks.ts`: persists Rule bookmarks (`rule`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number and marks Draft entries. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are mode-aware. With no membership loaded it reads the device `readerContext` copy; a read-only reader sees earlier bookmarks but cannot add or remove them, and entries from the other source or with missing cached content stay visible and disabled rather than switching sources.
+- `bookmarks.ts`: persists Rule bookmarks (`rule`) into membership config via `PATCH /me/memberships/{system}`. Each entry carries a `mode` (`draft` | `release`), derived from the target module's real source at creation, plus display (`label`, `sublabel`) snapshots. `resolvedBookmarks` is one list ordered by rule number and marks Draft entries. Entries from the other mode are clickable and switch the view first. `isBookmarked` / `addBookmark` / `removeBookmark` are mode-aware. The active reader session's list is shown first, then the current membership, then the device `readerContext` copy. A read-only reader sees earlier bookmarks but cannot add or remove them, and entries from the other source or with missing cached content stay visible and disabled rather than switching sources. A mutation uses the current account's server bookmark list (never a stale membership or the device list) and updates the session/device copy explicitly only after success.
 - `history.ts`: in-memory per-system recent rule history in one newest-first list, with per-mode caps of 20 and a Draft marker; cleared on system exit.
 - `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, sidebar pin state, and SOP-panel pin state.
 - `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus, overlay open state, and the remembered `panelWidth` shared by the docked panel and overlay; `shortcut.ts` also owns the Super-Search overlay flag. Only the visible panel surface consumes a Tree focus request (the hidden docked copy ignores it while the overlay is open).

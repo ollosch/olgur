@@ -112,7 +112,11 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchUser() {
     const result = await get<ApiResource<User>>('/me')
     if (result.ok) {
-      user.value = result.data.data
+      const nextUser = result.data.data
+      if (user.value && user.value.id !== nextUser.id) {
+        useSystemStore().resetAccountState()
+      }
+      user.value = nextUser
     } else {
       clear()
     }
@@ -126,6 +130,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clear() {
     user.value = null
+    // Account-scoped membership/subscription and bootstrap state must not leak
+    // into the next account. Device-local cached content and reader data stay.
+    useSystemStore().resetAccountState()
   }
 
   return {

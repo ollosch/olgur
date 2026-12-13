@@ -107,6 +107,7 @@ async function loadSystem(id: string): Promise<void> {
     // Re-fetch the manifest so a version released in the meantime is picked up,
     // then refresh the device-local copy in the background.
     await systemStore.enterSystem(id, deviceLocalReader.value)
+    contentStore.beginReaderSession()
     await contentStore.fetchManifest(id)
     if (deviceLocalReader.value) contentStore.clearOfflineSyncError()
     else void contentStore.syncOfflineCopy(id)
@@ -131,6 +132,7 @@ async function loadSystem(id: string): Promise<void> {
   }
 
   await systemStore.enterSystem(id, deviceLocalReader.value)
+  contentStore.beginReaderSession()
 
   // Fetch the versioned manifest before loading content so that fetchRules /
   // fetchIndexEntries / fetchGameData can route players to static file URLs.

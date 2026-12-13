@@ -52,31 +52,34 @@ export const useMembershipStore = defineStore('membership', () => {
   )
 
   // ── Membership / subscription fetchers ────────────────────────────────────────
-  /**
-   * Mirror the reader-relevant parts of a membership onto the device so the
-   * signed-out or offline reader keeps the same browsing context and bookmarks.
-   */
-  function rememberReaderContext(membership: Membership): void {
-    readerContextStore.remember(membership.system_id, {
-      selectedModuleId: membership.config?.selected_module_id ?? null,
-      bookmarks: membership.config?.bookmarks ?? [],
-    })
+  // Guards against a response from a previous account landing after the account
+  // changed (logout, session switch). Reset bumps the epoch and clears state.
+  let accountEpoch = 0
+
+  function resetAccount(): void {
+    accountEpoch++
+    membershipsBySystem.value = {}
+    subscriptions.value = {}
+    readerContextStore.endSession()
   }
 
   async function fetchMemberships(): Promise<void> {
+    const epoch = accountEpoch
     const result = await get<ApiCollection<Membership>>('/me/memberships')
+    if (epoch !== accountEpoch) return
     if (result.ok) {
       const map: Record<string, Membership | null> = {}
       for (const m of result.data.data) {
         map[m.system_id] = m
-        rememberReaderContext(m)
       }
       membershipsBySystem.value = map
     }
   }
 
   async function fetchSubscriptions(): Promise<void> {
+    const epoch = accountEpoch
     const result = await get<ApiCollection<Subscription>>('/me/subscriptions')
+    if (epoch !== accountEpoch) return
     if (result.ok) {
       const map: Record<string, UserSubscription | null> = {}
       for (const s of result.data.data) {
@@ -87,11 +90,12 @@ export const useMembershipStore = defineStore('membership', () => {
   }
 
   async function refreshMembership(systemId: string): Promise<void> {
+    const epoch = accountEpoch
     const result = await get<ApiCollection<Membership>>('/me/memberships')
+    if (epoch !== accountEpoch) return
     if (result.ok) {
       const found = result.data.data.find((m) => m.system_id === systemId) ?? null
       membershipsBySystem.value[systemId] = found
-      if (found) rememberReaderContext(found)
     }
   }
 
@@ -150,13 +154,14 @@ export const useMembershipStore = defineStore('membership', () => {
     systemId: string,
     config: Record<string, unknown>,
   ): Promise<ApiResult<void>> {
+    const epoch = accountEpoch
     const result = await patch<ApiResource<Membership>, { config: Record<string, unknown> }>(
       `/me/memberships/${systemId}`,
       { config },
     )
+    if (epoch !== accountEpoch) return { ok: false, errors: {} }
     if (result.ok) {
       membershipsBySystem.value[systemId] = result.data.data
-      rememberReaderContext(result.data.data)
       return { ok: true, data: undefined }
     }
     return result
@@ -164,15 +169,17 @@ export const useMembershipStore = defineStore('membership', () => {
 
   function setMembership(systemId: string, newMembership: Membership): void {
     membershipsBySystem.value[systemId] = newMembership
-    rememberReaderContext(newMembership)
   }
 
   /**
    * Persist the single module currently being played for this system. `null`
-   * clears the selection (browsing is Core-only).
+   * clears the selection (browsing is Core-only). An explicit selection also
+   * updates the device reader context, including the active session.
    */
   async function selectModule(systemId: string, moduleId: string | null): Promise<ApiResult<void>> {
-    return updateMembership(systemId, { selected_module_id: moduleId })
+    const result = await updateMembership(systemId, { selected_module_id: moduleId })
+    if (result.ok) readerContextStore.setSelectedModuleId(systemId, moduleId)
+    return result
   }
 
   return {
@@ -196,5 +203,6 @@ export const useMembershipStore = defineStore('membership', () => {
     updateMembership,
     setMembership,
     selectModule,
+    resetAccount,
   }
 })

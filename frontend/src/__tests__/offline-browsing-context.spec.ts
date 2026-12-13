@@ -5,13 +5,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 const mockGet = vi.fn()
+const mockPost = vi.fn()
 const mockPatch = vi.fn()
 const mockLoading = ref(false)
 
 vi.mock('@/composables/useApi', () => ({
   useApi: vi.fn(() => ({
     get: mockGet,
-    post: vi.fn(),
+    post: mockPost,
     put: vi.fn(),
     del: vi.fn(),
     patch: mockPatch,
@@ -157,11 +158,11 @@ function makeManifestEntry(moduleId: string): ManifestEntry {
   }
 }
 
-function makeMembership(selectedModuleId: string | null): Membership {
+function makeMembership(selectedModuleId: string | null, userId = 'user1'): Membership {
   return {
-    id: 'mem1',
+    id: `mem-${userId}`,
     system_id: 'sys1',
-    user_id: 'user1',
+    user_id: userId,
     admin: false,
     config: { selected_module_id: selectedModuleId },
     created_at: '2024-01-01T00:00:00Z',
@@ -169,11 +170,11 @@ function makeMembership(selectedModuleId: string | null): Membership {
   }
 }
 
-function makeUser(): User {
+function makeUser(id = 'user1'): User {
   return {
-    id: 'user1',
-    name: 'Test User',
-    email: 'test@example.com',
+    id,
+    name: id === 'user1' ? 'Test User' : 'Other User',
+    email: `${id}@example.com`,
     super_admin: false,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
@@ -350,6 +351,7 @@ beforeEach(() => {
   localStorage.clear()
   setActivePinia(createPinia())
   mockGet.mockReset()
+  mockPost.mockReset()
   mockPatch.mockReset()
   cacheMock.getCachedContent.mockReset()
   cacheMock.getCachedSystem.mockReset()
@@ -370,27 +372,10 @@ afterEach(() => {
 })
 
 describe('device reader context', () => {
-  it('copies a fetched membership selection and bookmarks onto the device', async () => {
-    const membership: Membership = {
-      ...makeMembership('exp'),
-      config: {
-        selected_module_id: 'exp',
-        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
-      },
-    }
-    mockGet.mockResolvedValue({ ok: true, data: { data: [membership] } })
-
-    await useMembershipStore().fetchMemberships()
-
-    expect(useReaderContextStore().selectedModuleId('sys1')).toBe('exp')
-    expect(useReaderContextStore().bookmarks('sys1')).toEqual([
-      { type: 'rule', id: 'exp-1', mode: 'release' },
-    ])
-  })
-
-  it('persists the membership selection and bookmarks and restores them without a membership', () => {
-    const firstPinia = createPinia()
-    setActivePinia(firstPinia)
+  it('seeds the device copy from a signed-in reader session only when it has none', () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = modules
     useMembershipStore().setMembership('sys1', {
       ...makeMembership('exp'),
       config: {
@@ -399,6 +384,26 @@ describe('device reader context', () => {
       },
     })
 
+    useContentStore().beginReaderSession()
+
+    expect(useReaderContextStore().selectedModuleId('sys1')).toBe('exp')
+    expect(useReaderContextStore().bookmarks('sys1')).toEqual([
+      { type: 'rule', id: 'exp-1', mode: 'release' },
+    ])
+  })
+
+  it('persists an explicit selection and restored bookmarks across a reload without a membership', () => {
+    const firstPinia = createPinia()
+    setActivePinia(firstPinia)
+    const firstSystemStore = useSystemStore()
+    firstSystemStore.currentSystem = makeSystem('sys1')
+    firstSystemStore.modulesBySystem['sys1'] = modules
+    useMembershipStore().setMembership('sys1', {
+      ...makeMembership('exp'),
+      config: { selected_module_id: 'exp', bookmarks },
+    })
+    useContentStore().beginReaderSession()
+
     // A fresh store tree, as after a reload, has no membership loaded.
     setActivePinia(createPinia())
     const systemStore = useSystemStore()
@@ -406,7 +411,7 @@ describe('device reader context', () => {
     systemStore.modulesBySystem['sys1'] = modules
 
     expect(useContentStore().selectedModuleId).toBe('exp')
-    expect(useBookmarkStore().bookmarks).toEqual([{ type: 'rule', id: 'exp-1', mode: 'release' }])
+    expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
   })
 
   it('shows device bookmarks read-only and disables unavailable or non-cached sources', async () => {
@@ -567,28 +572,249 @@ describe('signed-out and offline reader', () => {
     expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
     expect(cacheMock.syncSystem).toHaveBeenCalled()
     expect(wrapper.text()).not.toContain('Loading…')
+
+    // Server membership state changed while offline. Fetching it must not reset
+    // the context the reader is already in or overwrite the device copy.
+    const changedMembership: Membership = {
+      ...makeMembership('inactive'),
+      config: {
+        selected_module_id: 'inactive',
+        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+      },
+    }
+    const systemLoad = mockGet.getMockImplementation()!
+    mockGet.mockImplementation((url: string) =>
+      url === '/me/memberships'
+        ? Promise.resolve({ ok: true, data: { data: [changedMembership] } })
+        : systemLoad(url),
+    )
+    await useMembershipStore().fetchMemberships()
+    await flushPromises()
+
+    expect(useMembershipStore().membership?.config?.selected_module_id).toBe('inactive')
+    expect(contentStore.selectedModuleId).toBe('exp')
+    expect(contentStore.activeModules.map((module) => module.id)).toEqual(['core', 'exp'])
+    expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
+    expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
+    expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
+    expect(mockPatch).not.toHaveBeenCalled()
   })
 
-  it('keeps the restored context when a signed-out reader signs in', async () => {
+  it('keeps the restored context when signing in fetches a different membership', async () => {
     const { wrapper } = await mountSystem({
       signedIn: false,
       selectedModuleId: 'exp',
       bookmarks,
     })
     const contentStore = useContentStore()
+    const membershipStore = useMembershipStore()
     const readerContextStore = useReaderContextStore()
 
     expect(contentStore.localReader).toBe(true)
     expect(contentStore.rulesByModule['exp']?.map((rule) => rule.id)).toEqual(['exp-1'])
 
+    const serverMembership: Membership = {
+      ...makeMembership(null),
+      config: {
+        selected_module_id: null,
+        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+      },
+    }
+    mockGet.mockResolvedValue({ ok: true, data: { data: [serverMembership] } })
+
     useAuthStore().user = makeUser()
+    await flushPromises()
+    await membershipStore.fetchMemberships()
     await flushPromises()
 
     expect(contentStore.localReader).toBe(false)
     expect(contentStore.readOnly).toBe(false)
+    expect(membershipStore.membership?.config?.selected_module_id).toBeNull()
+    expect(membershipStore.membership?.config?.bookmarks).toEqual(
+      serverMembership.config?.bookmarks,
+    )
+
+    // The open reader keeps its Module and bookmarks; the device copy is not
+    // overwritten and nothing is written back to the server.
     expect(contentStore.selectedModuleId).toBe('exp')
-    expect(contentStore.rulesByModule['exp']?.map((rule) => rule.id)).toEqual(['exp-1'])
+    expect(contentStore.activeModules.map((module) => module.id)).toEqual(['core', 'exp'])
+    expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
+    expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
     expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
+    expect(mockPatch).not.toHaveBeenCalled()
     expect(wrapper.text()).not.toContain('Loading…')
+  })
+
+  it('applies explicit selection and bookmark changes after sign-in from the account copy', async () => {
+    const { router } = await mountSystem({
+      signedIn: false,
+      selectedModuleId: 'exp',
+      bookmarks,
+    })
+    const contentStore = useContentStore()
+    const membershipStore = useMembershipStore()
+    const readerContextStore = useReaderContextStore()
+    const serverMembership: Membership = {
+      ...makeMembership(null),
+      config: {
+        selected_module_id: null,
+        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+      },
+    }
+    mockGet.mockResolvedValue({ ok: true, data: { data: [serverMembership] } })
+
+    useAuthStore().user = makeUser()
+    await flushPromises()
+    await membershipStore.fetchMemberships()
+
+    mockPatch.mockImplementation((_url: string, body: { config: Membership['config'] }) =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          data: {
+            ...serverMembership,
+            config: {
+              ...serverMembership.config,
+              ...body.config,
+            },
+          },
+        },
+      }),
+    )
+
+    await membershipStore.selectModule('sys1', 'inactive')
+    await flushPromises()
+
+    expect(contentStore.selectedModuleId).toBe('inactive')
+    expect(readerContextStore.selectedModuleId('sys1')).toBe('inactive')
+
+    await useBookmarkStore().addBookmark('rule', 'inactive-1')
+    await flushPromises()
+
+    const patchCalls = mockPatch.mock.calls
+    const patchPayload = patchCalls[patchCalls.length - 1]?.[1] as {
+      config: { bookmarks: BookmarkEntry[] }
+    }
+    expect(patchPayload.config.bookmarks.map((entry) => entry.id)).toEqual(['core-1', 'inactive-1'])
+    expect(useBookmarkStore().bookmarks).toEqual([
+      ...bookmarks,
+      expect.objectContaining({ id: 'inactive-1', mode: 'release' }),
+    ])
+    expect(readerContextStore.bookmarks('sys1')).toEqual(useBookmarkStore().bookmarks)
+    expect(router.currentRoute.value.name).toBe('system')
+  })
+})
+
+describe('account transition isolation', () => {
+  function seedBookmarkTarget(): void {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = modules
+    useContentStore().rulesByModule['core'] = [
+      makeRule('core-2', 'core', '1.2', 'Second Core Rule'),
+    ]
+  }
+
+  it('clears stale account state on logout and patches only the new account membership', async () => {
+    seedBookmarkTarget()
+    const authStore = useAuthStore()
+    const systemStore = useSystemStore()
+    const membershipStore = useMembershipStore()
+    const readerContextStore = useReaderContextStore()
+
+    authStore.user = makeUser('user1')
+    systemStore.initialized = true
+    membershipStore.setMembership('sys1', {
+      ...makeMembership('exp', 'user1'),
+      config: {
+        selected_module_id: 'exp',
+        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
+      },
+    })
+    membershipStore.subscriptions['mod1'] = { id: 'sub-1', editor: false }
+    readerContextStore.remember('sys1', { selectedModuleId: 'exp', bookmarks })
+
+    mockPost.mockResolvedValue({ ok: true, data: undefined })
+    await authStore.logout()
+
+    expect(authStore.user).toBeNull()
+    expect(membershipStore.membership).toBeNull()
+    expect(membershipStore.subscriptions).toEqual({})
+    expect(systemStore.initialized).toBe(false)
+    expect(readerContextStore.session).toBeNull()
+    expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
+
+    const userB = makeUser('user2')
+    const membershipB: Membership = {
+      ...makeMembership('core', 'user2'),
+      config: {
+        selected_module_id: 'core',
+        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+      },
+    }
+    mockPost.mockResolvedValue({ ok: true, data: undefined })
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/me') return Promise.resolve({ ok: true, data: { data: userB } })
+      if (url === '/me/memberships') {
+        return Promise.resolve({ ok: true, data: { data: [membershipB] } })
+      }
+      return Promise.resolve({ ok: true, data: { data: [] } })
+    })
+    await authStore.login({ email: 'user2@example.com', password: 'secret' })
+
+    mockPatch.mockResolvedValue({
+      ok: true,
+      data: {
+        data: {
+          ...membershipB,
+          config: {
+            ...membershipB.config,
+            bookmarks: [
+              ...(membershipB.config?.bookmarks ?? []),
+              { type: 'rule', id: 'core-2', mode: 'release' },
+            ],
+          },
+        },
+      },
+    })
+
+    await useBookmarkStore().addBookmark('rule', 'core-2')
+    await flushPromises()
+
+    expect(authStore.user?.id).toBe('user2')
+    expect(mockPatch).toHaveBeenCalledTimes(1)
+    const [url, body] = mockPatch.mock.calls[0] as [
+      string,
+      { config: { bookmarks: BookmarkEntry[] } },
+    ]
+    expect(url).toBe('/me/memberships/sys1')
+    expect(body.config.bookmarks.map((entry) => entry.id)).toEqual(['core-1', 'core-2'])
+    expect(membershipStore.membership?.user_id).toBe('user2')
+    expect(readerContextStore.bookmarks('sys1')).toContainEqual(
+      expect.objectContaining({ id: 'core-2' }),
+    )
+  })
+
+  it('refuses to patch a stale membership owned by another account', async () => {
+    seedBookmarkTarget()
+    const authStore = useAuthStore()
+    const membershipStore = useMembershipStore()
+
+    authStore.user = makeUser('user2')
+    membershipStore.setMembership('sys1', {
+      ...makeMembership('exp', 'user1'),
+      config: {
+        selected_module_id: 'exp',
+        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
+      },
+    })
+    mockGet.mockResolvedValue({ ok: true, data: { data: [] } })
+
+    await useBookmarkStore().addBookmark('rule', 'core-2')
+    await flushPromises()
+
+    expect(mockGet).toHaveBeenCalledWith('/me/memberships')
+    expect(mockPatch).not.toHaveBeenCalled()
+    expect(membershipStore.membership).toBeNull()
   })
 })

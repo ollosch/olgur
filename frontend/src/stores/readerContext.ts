@@ -5,13 +5,16 @@ import type { BookmarkEntry } from '@/types/domain'
 
 /**
  * Device-local reading context for one System: the last selected Module and the
- * last saved Rule bookmarks. Membership config is the authoritative source while
- * an account is loaded; this copy keeps the signed-out and offline reader in the
+ * last saved Rule bookmarks. It keeps the signed-out and offline reader in the
  * same browsing context and lets it show earlier bookmarks read-only.
  */
 export interface DeviceReaderContext {
   selectedModuleId: string | null
   bookmarks: BookmarkEntry[]
+}
+
+interface ReaderSession extends DeviceReaderContext {
+  systemId: string
 }
 
 const STORAGE_KEY = 'reader.context'
@@ -48,24 +51,91 @@ function loadContexts(): Record<string, DeviceReaderContext> {
 
 export const useReaderContextStore = defineStore('readerContext', () => {
   const contexts = ref<Record<string, DeviceReaderContext>>(loadContexts())
+  // The context the current reader session started with. It deliberately does
+  // not follow later membership responses, so signing in or reconnecting cannot
+  // reset the open browsing context. Explicit player actions update both this
+  // session and the saved device copy.
+  const session = ref<ReaderSession | null>(null)
 
-  function selectedModuleId(systemId: string | null): string | null {
-    if (!systemId) return null
-    return contexts.value[systemId]?.selectedModuleId ?? null
+  function savedContext(systemId: string | null): DeviceReaderContext {
+    if (!systemId) return { selectedModuleId: null, bookmarks: [] }
+    return contexts.value[systemId] ?? { selectedModuleId: null, bookmarks: [] }
   }
 
-  function bookmarks(systemId: string | null): BookmarkEntry[] {
-    if (!systemId) return []
-    return contexts.value[systemId]?.bookmarks ?? []
+  function hasSavedContext(systemId: string): boolean {
+    return contexts.value[systemId] !== undefined
   }
 
-  function remember(systemId: string, context: DeviceReaderContext): void {
+  /** Session selection, or `undefined` when this System has no active session. */
+  function sessionSelectedModuleId(systemId: string | null): string | null | undefined {
+    if (!systemId || session.value?.systemId !== systemId) return undefined
+    return session.value.selectedModuleId
+  }
+
+  /** Session bookmarks, or `undefined` when this System has no active session. */
+  function sessionBookmarks(systemId: string | null): BookmarkEntry[] | undefined {
+    if (!systemId || session.value?.systemId !== systemId) return undefined
+    return session.value.bookmarks
+  }
+
+  /**
+   * Start a reader session from the given context. Re-entering the same System
+   * keeps the existing session, so a later membership response cannot reset it.
+   */
+  function beginSession(systemId: string, context: DeviceReaderContext): void {
+    if (session.value?.systemId === systemId) return
+    session.value = { systemId, ...context }
+  }
+
+  function endSession(): void {
+    session.value = null
+  }
+
+  function updateSaved(systemId: string, context: DeviceReaderContext): void {
     contexts.value = { ...contexts.value, [systemId]: context }
     saveItem(STORAGE_KEY, JSON.stringify(contexts.value))
   }
 
+  function setSelectedModuleId(systemId: string, moduleId: string | null): void {
+    const current = savedContext(systemId)
+    updateSaved(systemId, { ...current, selectedModuleId: moduleId })
+    if (session.value?.systemId === systemId) {
+      session.value = { ...session.value, selectedModuleId: moduleId }
+    }
+  }
+
+  function setBookmarks(systemId: string, bookmarks: BookmarkEntry[]): void {
+    const current = savedContext(systemId)
+    updateSaved(systemId, { ...current, bookmarks })
+    if (session.value?.systemId === systemId) {
+      session.value = { ...session.value, bookmarks }
+    }
+  }
+
+  function selectedModuleId(systemId: string | null): string | null {
+    return savedContext(systemId).selectedModuleId
+  }
+
+  function bookmarks(systemId: string | null): BookmarkEntry[] {
+    return savedContext(systemId).bookmarks
+  }
+
+  /** Persist a device copy without touching the active session. */
+  function remember(systemId: string, context: DeviceReaderContext): void {
+    updateSaved(systemId, context)
+  }
+
   return {
     contexts,
+    session,
+    savedContext,
+    hasSavedContext,
+    sessionSelectedModuleId,
+    sessionBookmarks,
+    beginSession,
+    endSession,
+    setSelectedModuleId,
+    setBookmarks,
     selectedModuleId,
     bookmarks,
     remember,
