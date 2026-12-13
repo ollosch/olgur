@@ -277,344 +277,47 @@ describe('useContentStore', () => {
     })
   })
 
-  // ── resolveRuleReference ─────────────────────────────────────────────────────
+  // ── Rule-reference wiring ───────────────────────────────────────────────────
 
-  describe('resolveRuleReference', () => {
-    function seedModules(
-      systemStore: ReturnType<typeof useSystemStore>,
-      globalRuleNumbers: boolean,
-      modules: Module[],
-    ): void {
-      const system = makeSystem('sys1')
-      system.config!.global_rule_numbers = globalRuleNumbers
-      systemStore.currentSystem = system
-      systemStore.modulesBySystem['sys1'] = modules
-    }
-
-    it('resolves bare numbers system-wide when global rule numbers are enabled', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', true)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'r1', module_id: 'core', number: '1.2' }),
-      ]
-      contentStore.rulesByModule['exp'] = [makeRule({ id: 'r2', module_id: 'exp', number: '2.1' })]
-
-      expect(contentStore.resolveRuleReference('1.2')?.id).toBe('r1')
-      expect(contentStore.resolveRuleReference('2.1')?.id).toBe('r2')
-      expect(contentStore.resolveRuleReference('1.2', { moduleSlug: 'core' })?.id).toBe('r1')
-      expect(contentStore.resolveRuleReference('1.2', { moduleSlug: 'exp' })).toBeNull()
-    })
-
-    it('resolves bare numbers in the owning module when global rule numbers are disabled', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('a', true), makeModule('b', true)])
-      contentStore.rulesByModule['a'] = [makeRule({ id: 'rA', module_id: 'a', number: '1.2' })]
-      contentStore.rulesByModule['b'] = [makeRule({ id: 'rB', module_id: 'b', number: '1.2' })]
-
-      expect(contentStore.resolveRuleReference('1.2', { moduleId: 'a' })?.id).toBe('rA')
-      expect(contentStore.resolveRuleReference('1.2', { moduleId: 'b' })?.id).toBe('rB')
-      expect(contentStore.resolveRuleReference('1.2', { moduleSlug: 'b' })?.id).toBe('rB')
-      expect(contentStore.resolveRuleReference('1.2')).toBeNull()
-    })
-
-    it('returns null for an unknown module slug', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'r1', module_id: 'core', number: '1.2' }),
-      ]
-
-      expect(contentStore.resolveRuleReference('1.2', { moduleSlug: 'missing' })).toBeNull()
-    })
-
-    it('resolves bare numbers from loaded modules outside the active set (global)', () => {
+  describe('Rule-reference wiring', () => {
+    it('surfaces the resolver result for a single reference, a range, and validation', () => {
       const systemStore = useSystemStore()
       const membershipStore = useMembershipStore()
       const contentStore = useContentStore()
 
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
-      membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
-        selected_module_id: 'core',
-      })
+      seedModules(systemStore, [
+        { ...makeModule('core', true), sort_order: 0 },
+        { ...makeModule('exp', false), sort_order: 1 },
+      ])
+      select(membershipStore, 'core')
+      const expFrom = makeRule({ id: 'rExp1', module_id: 'exp', number: 'E.1' })
+      const expTo = makeRule({ id: 'rExp2', module_id: 'exp', number: 'E.2' })
       contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'r1', module_id: 'core', number: '1.2' }),
+        makeRule({ id: 'rCore', module_id: 'core', number: '1.1' }),
       ]
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'r2', module_id: 'exp', number: 'O.5.1' }),
-      ]
+      contentStore.rulesByModule['exp'] = [expFrom, expTo]
 
+      // The lookup covers every loaded Module, not only the active set.
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
-      expect(contentStore.resolveRuleReference('O.5.1')?.id).toBe('r2')
+      expect(contentStore.resolveRuleReference('E.1', { moduleSlug: 'exp' })?.id).toBe('rExp1')
+      expect(contentStore.ruleReferenceState('E.1', { moduleSlug: 'exp' })).toBe('inactive')
+      const range = contentStore.resolveRuleRange('E.1-E.2', { moduleSlug: 'exp' })
+      expect(range?.from.id).toBe('rExp1')
+      expect(range?.to.id).toBe('rExp2')
+      expect(contentStore.hasRuleReference('E.1', 'exp')).toBe(true)
+
+      // A target rendering disables is not navigable and does not validate.
+      expect(contentStore.resolveRuleRange('E.1-E.9', { moduleSlug: 'exp' })).toBeNull()
+      expect(contentStore.hasRuleReference('E.1-E.9', 'exp')).toBe(false)
     })
 
-    it('does not pick a winner for an ambiguous bare global number', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('a', true), makeModule('b', false)])
-      contentStore.rulesByModule['a'] = [makeRule({ id: 'rA', module_id: 'a', number: 'X.1' })]
-      contentStore.rulesByModule['b'] = [makeRule({ id: 'rB', module_id: 'b', number: 'X.1' })]
-
-      expect(contentStore.resolveRuleReference('X.1')).toBeNull()
-      expect(contentStore.resolveRuleReference('a:X.1')?.id).toBe('rA')
-      expect(contentStore.resolveRuleReference('b:X.1')?.id).toBe('rB')
-    })
-
-    it('does not change a link target when the selected module changes', () => {
+    it('reports a manifest load failure through the resolver', async () => {
       const systemStore = useSystemStore()
       const membershipStore = useMembershipStore()
       const contentStore = useContentStore()
 
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: '1.1' }),
-      ]
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp', module_id: 'exp', number: 'E.1' }),
-      ]
-
-      membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
-        selected_module_id: 'core',
-      })
-      expect(contentStore.resolveRuleReference('exp:E.1', { moduleId: 'core' })?.id).toBe('rExp')
-
-      membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
-        selected_module_id: 'exp',
-      })
-      expect(contentStore.resolveRuleReference('exp:E.1', { moduleId: 'core' })?.id).toBe('rExp')
-    })
-
-    it('honours a slug prefix stored on the reference itself (non-global)', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('o', false)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: '1.2' }),
-      ]
-      contentStore.rulesByModule['o'] = [makeRule({ id: 'rO', module_id: 'o', number: 'O.5.1' })]
-
-      // The prefix on the reference wins over link-context opts.
-      expect(contentStore.resolveRuleReference('o:O.5.1', { moduleId: 'core' })?.id).toBe('rO')
-      expect(contentStore.resolveRuleReference('o:O.5.1', { moduleSlug: 'core' })?.id).toBe('rO')
-      expect(contentStore.resolveRuleReference('o:O.5.2', { moduleId: 'core' })).toBeNull()
-    })
-  })
-
-  // ── resolveRuleRange ────────────────────────────────────────────────────────
-
-  describe('resolveRuleRange', () => {
-    function seedModules(
-      systemStore: ReturnType<typeof useSystemStore>,
-      globalRuleNumbers: boolean,
-      modules: Module[],
-    ): void {
-      const system = makeSystem('sys1')
-      system.config!.global_rule_numbers = globalRuleNumbers
-      systemStore.currentSystem = system
-      systemStore.modulesBySystem['sys1'] = modules
-    }
-
-    it('returns both endpoints for a navigable range', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true)])
-      const from = makeRule({ id: 'r1', module_id: 'core', number: '1.1' })
-      const to = makeRule({ id: 'r3', module_id: 'core', number: '1.3' })
-      contentStore.rulesByModule['core'] = [from, to]
-
-      expect(contentStore.resolveRuleRange('1.1-1.3')).toEqual({ from, to })
-    })
-
-    it('returns an inactive range so its popup can still list the rules', () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
-      select(membershipStore, 'core')
-      const from = makeRule({ id: 'e1', module_id: 'exp', number: 'E.1' })
-      const to = makeRule({ id: 'e2', module_id: 'exp', number: 'E.2' })
-      contentStore.rulesByModule['exp'] = [from, to]
-
-      expect(contentStore.resolveRuleRange('E.1-E.2')).toEqual({ from, to })
-      expect(contentStore.ruleReferenceState('E.1-E.2')).toBe('inactive')
-    })
-
-    it('returns null for a single reference', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'r1', module_id: 'core', number: '1.1' }),
-      ]
-
-      expect(contentStore.resolveRuleRange('1.1')).toBeNull()
-    })
-
-    it('returns null when an endpoint is missing', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'r1', module_id: 'core', number: '1.1' }),
-      ]
-
-      expect(contentStore.resolveRuleRange('1.1-9.9')).toBeNull()
-    })
-
-    it('returns null for a range spanning Modules', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'c1', module_id: 'core', number: 'A.1' }),
-      ]
-      contentStore.rulesByModule['exp'] = [makeRule({ id: 'e2', module_id: 'exp', number: 'A.2' })]
-
-      expect(contentStore.resolveRuleRange('A.1-A.2')).toBeNull()
-      expect(contentStore.ruleReferenceState('A.1-A.2')).toBe('unavailable')
-    })
-  })
-
-  // ── ruleReferenceState ───────────────────────────────────────────────────────
-
-  describe('ruleReferenceState', () => {
-    function seedModules(
-      systemStore: ReturnType<typeof useSystemStore>,
-      globalRuleNumbers: boolean,
-      modules: Module[],
-    ): void {
-      const system = makeSystem('sys1')
-      system.config!.global_rule_numbers = globalRuleNumbers
-      systemStore.currentSystem = system
-      systemStore.modulesBySystem['sys1'] = modules
-    }
-
-    it('distinguishes active, inactive and broken targets', () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
-      select(membershipStore, 'core')
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: '1.1' }),
-      ]
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp', module_id: 'exp', number: 'E.1' }),
-      ]
-
-      expect(contentStore.ruleReferenceState('1.1')).toBe('active')
-      expect(contentStore.ruleReferenceState('E.1')).toBe('inactive')
-      expect(contentStore.ruleReferenceState('9.9')).toBe('unavailable')
-    })
-
-    it('resolves bare local references in the source module and qualified references in the named module', () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
-      select(membershipStore, 'core')
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp', module_id: 'exp', number: 'E.1' }),
-      ]
-
-      expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('inactive')
-      expect(contentStore.ruleReferenceState('E.1', { moduleId: 'core' })).toBe('unavailable')
-      expect(contentStore.ruleReferenceState('exp:E.1', { moduleId: 'core' })).toBe('inactive')
-    })
-
-    it('requires every endpoint of a range to resolve in the same module', () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
-      select(membershipStore, 'core')
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp1', module_id: 'exp', number: 'E.1' }),
-        makeRule({ id: 'rExp2', module_id: 'exp', number: 'E.2' }),
-      ]
-
-      expect(contentStore.ruleReferenceState('E.1-E.2', { moduleId: 'exp' })).toBe('inactive')
-      expect(contentStore.ruleReferenceState('E.1-E.9', { moduleId: 'exp' })).toBe('unavailable')
-    })
-
-    it('marks an ambiguous bare global number as ambiguous and non-navigable', () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
-      select(membershipStore, 'core')
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
-      ]
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp', module_id: 'exp', number: 'a.1' }),
-      ]
-
-      expect(contentStore.ruleReferenceState('A.1')).toBe('ambiguous')
-      expect(contentStore.ruleReferenceState('a.1')).toBe('ambiguous')
-      expect(contentStore.ruleReferenceState('core:A.1')).toBe('active')
-      expect(contentStore.ruleReferenceState('exp:a.1')).toBe('inactive')
-      expect(contentStore.resolveRuleReference('A.1')).toBeNull()
-      expect(contentStore.resolveRuleReference('a.1')).toBeNull()
-      expect(contentStore.resolveRuleReference('core:A.1')?.id).toBe('rCore')
-      expect(contentStore.resolveRuleReference('exp:a.1')?.id).toBe('rExp')
-    })
-
-    it('keeps module-local Rule numbers case-sensitive', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
-      ]
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp', module_id: 'exp', number: 'a.1' }),
-      ]
-
-      expect(contentStore.resolveRuleReference('A.1', { moduleId: 'core' })?.id).toBe('rCore')
-      expect(contentStore.resolveRuleReference('a.1', { moduleId: 'exp' })?.id).toBe('rExp')
-      expect(contentStore.resolveRuleReference('a.1', { moduleId: 'core' })).toBeNull()
-      expect(contentStore.resolveRuleReference('A.1', { moduleId: 'exp' })).toBeNull()
-    })
-
-    it('resolves a single global number case-insensitively', () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true)])
-      select(membershipStore, 'core')
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
-      ]
-
-      expect(contentStore.resolveRuleReference('a.1')?.id).toBe('rCore')
-      expect(contentStore.ruleReferenceState('a.1')).toBe('active')
-    })
-
-    it('reports a manifest load failure instead of treating its rules as unavailable', async () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('core', true)])
+      seedModules(systemStore, [makeModule('core', true)])
+      systemStore.currentSystem!.config!.global_rule_numbers = false
       select(membershipStore, 'core')
       mockGet.mockRejectedValue({ type: 'network' })
 
@@ -624,12 +327,13 @@ describe('useContentStore', () => {
       expect(contentStore.ruleReferenceState('1.1', { moduleId: 'core' })).toBe('error')
     })
 
-    it('reports a load failure distinctly from an unavailable rule', async () => {
+    it('reports a rules load failure through the resolver', async () => {
       const systemStore = useSystemStore()
       const membershipStore = useMembershipStore()
       const contentStore = useContentStore()
 
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('exp', false)])
+      seedModules(systemStore, [makeModule('core', true), makeModule('exp', false)])
+      systemStore.currentSystem!.config!.global_rule_numbers = false
       select(membershipStore, 'core')
       mockGet.mockRejectedValue({ type: 'network' })
 
@@ -638,113 +342,6 @@ describe('useContentStore', () => {
       expect(contentStore.hasContentLoadFailures).toBe(true)
       expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('error')
       expect(contentStore.ruleReferenceState('9.9', { moduleId: 'exp' })).toBe('error')
-    })
-  })
-
-  // ── hasRuleReference ─────────────────────────────────────────────────────────
-
-  describe('hasRuleReference', () => {
-    function seedModules(
-      systemStore: ReturnType<typeof useSystemStore>,
-      globalRuleNumbers: boolean,
-      modules: Module[],
-    ): void {
-      const system = makeSystem('sys1')
-      system.config!.global_rule_numbers = globalRuleNumbers
-      systemStore.currentSystem = system
-      systemStore.modulesBySystem['sys1'] = modules
-    }
-
-    it('honours a slug prefix on a single reference', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('o', false)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: '1.2' }),
-      ]
-      contentStore.rulesByModule['o'] = [makeRule({ id: 'rO', module_id: 'o', number: 'O.5.1' })]
-
-      expect(contentStore.hasRuleReference('1.2', 'core')).toBe(true)
-      expect(contentStore.hasRuleReference('1.2', 'o')).toBe(false)
-      expect(contentStore.hasRuleReference('o:O.5.1', 'core')).toBe(true)
-      expect(contentStore.hasRuleReference('o:O.5.2', 'core')).toBe(false)
-    })
-
-    it('applies a range prefix to both endpoints and checks both', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, false, [makeModule('core', true), makeModule('o', false)])
-      contentStore.rulesByModule['o'] = [
-        makeRule({ id: 'rO1', module_id: 'o', number: 'O.5.1' }),
-        makeRule({ id: 'rO3', module_id: 'o', number: 'O.5.3' }),
-      ]
-
-      expect(contentStore.hasRuleReference('o:O.5.1-O.5.3', 'core')).toBe(true)
-      expect(contentStore.hasRuleReference('o:O.5.1-o:O.5.3', 'core')).toBe(true)
-      expect(contentStore.hasRuleReference('o:O.5.1-O.5.4', 'core')).toBe(false)
-    })
-
-    it('matches bare references system-wide when rule numbers are global', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp', module_id: 'exp', number: 'O.5.1' }),
-      ]
-
-      expect(contentStore.hasRuleReference('O.5.1', 'core')).toBe(true)
-      expect(contentStore.hasRuleReference('O.9.9', 'core')).toBe(false)
-    })
-
-    it('rejects the targets rendering disables: ambiguous and cross-Module ranges', () => {
-      const systemStore = useSystemStore()
-      const contentStore = useContentStore()
-
-      seedModules(systemStore, true, [makeModule('core', true), makeModule('exp', false)])
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'rCore', module_id: 'core', number: 'A.1' }),
-        makeRule({ id: 'rLocal', module_id: 'core', number: '1.1' }),
-      ]
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'rExp', module_id: 'exp', number: 'a.1' }),
-        makeRule({ id: 'rExpLocal', module_id: 'exp', number: 'E.1' }),
-      ]
-
-      expect(contentStore.ruleReferenceState('A.1')).toBe('ambiguous')
-      expect(contentStore.hasRuleReference('A.1', 'core')).toBe(false)
-
-      expect(contentStore.ruleReferenceState('core:1.1-exp:E.1')).toBe('unavailable')
-      expect(contentStore.hasRuleReference('core:1.1-exp:E.1', 'core')).toBe(false)
-    })
-  })
-
-  // ── lookups across loaded modules ───────────────────────────────────────────
-
-  describe('loaded-module lookups', () => {
-    it('resolves references from non-active loaded modules', () => {
-      const systemStore = useSystemStore()
-      const membershipStore = useMembershipStore()
-      const contentStore = useContentStore()
-
-      systemStore.currentSystem = makeSystem('sys1')
-      systemStore.modulesBySystem['sys1'] = [makeModule('core', true), makeModule('exp', false)]
-      membershipStore.membershipsBySystem['sys1'] = makeMembership('sys1', {
-        selected_module_id: 'core',
-      })
-      contentStore.rulesByModule['core'] = [
-        makeRule({ id: 'r1', module_id: 'core', number: '1.2' }),
-      ]
-      contentStore.rulesByModule['exp'] = [
-        makeRule({ id: 'r2', module_id: 'exp', number: 'O.5.1' }),
-      ]
-
-      expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
-      expect(contentStore.resolveRuleReference('O.5.1')?.id).toBe('r2')
-      expect(contentStore.resolveRuleReference('exp:O.5.1')?.id).toBe('r2')
-      expect(contentStore.ruleReferenceState('O.5.1')).toBe('inactive')
     })
   })
 

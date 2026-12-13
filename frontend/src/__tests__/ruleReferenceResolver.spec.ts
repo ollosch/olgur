@@ -119,6 +119,7 @@ describe('resolveRuleReference', () => {
     })
 
     expect(resolveRuleReference('exp:E.1', { moduleSlug: 'core' }, lookup).rule).toBe(expRule)
+    expect(resolveRuleReference('exp:E.1', { moduleId: 'core' }, lookup).rule).toBe(expRule)
   })
 
   it('uses the context slug when the reference has no qualifier', () => {
@@ -134,6 +135,22 @@ describe('resolveRuleReference', () => {
 
     expect(resolution.state).toBe('inactive')
     expect(resolution.rule).toBe(expRule)
+  })
+
+  it('lets a link-context slug take precedence over the global index', () => {
+    const coreRule = makeRule('core', '1.2')
+    const lookup = makeLookup({
+      globalRuleNumbers: true,
+      modules: [makeModule('core'), makeModule('exp')],
+      rules: [coreRule, makeRule('exp', '2.1')],
+    })
+
+    expect(resolveRuleReference('1.2', { moduleSlug: 'core' }, lookup).rule).toBe(coreRule)
+    expect(resolveRuleReference('1.2', { moduleSlug: 'exp' }, lookup)).toEqual({
+      state: 'unavailable',
+      rule: null,
+      range: null,
+    })
   })
 
   it('resolves a bare number in the owning Module when numbers are not global', () => {
@@ -195,6 +212,28 @@ describe('resolveRuleReference', () => {
 
     expect(resolveRuleReference('a.1', {}, lookup).rule).toBe(rule)
     expect(resolveRuleReference('A.1', {}, lookup).rule).toBe(rule)
+  })
+
+  it('keeps Module-local Rule numbers case-sensitive', () => {
+    const coreRule = makeRule('core', 'A.1')
+    const expRule = makeRule('exp', 'a.1')
+    const lookup = makeLookup({
+      modules: [makeModule('core'), makeModule('exp')],
+      rules: [coreRule, expRule],
+    })
+
+    expect(resolveRuleReference('A.1', { moduleId: 'core' }, lookup).rule).toBe(coreRule)
+    expect(resolveRuleReference('a.1', { moduleId: 'exp' }, lookup).rule).toBe(expRule)
+    expect(resolveRuleReference('a.1', { moduleId: 'core' }, lookup)).toEqual({
+      state: 'unavailable',
+      rule: null,
+      range: null,
+    })
+    expect(resolveRuleReference('A.1', { moduleId: 'exp' }, lookup)).toEqual({
+      state: 'unavailable',
+      rule: null,
+      range: null,
+    })
   })
 
   it('marks a global number claimed by case variants as ambiguous', () => {
