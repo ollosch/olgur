@@ -4,6 +4,8 @@ import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import { isCancellation, request } from '@/lib/http'
 import type { ApiResult } from '@/lib/http'
+import { draftCollectionUrl } from '@/lib/contentKinds'
+import type { ContentKind } from '@/lib/contentKinds'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderContextStore } from '@/stores/readerContext'
@@ -43,6 +45,22 @@ import type {
   RuleDeletionMode,
 } from '@/types/domain'
 
+export type { ContentKind }
+
+/**
+ * Released and Draft wire content encodes line breaks as `<br>`; the reader
+ * displays newlines. One conversion keeps normalization, edits, and the
+ * back-edit comparison from disagreeing about the saved text.
+ */
+function toDisplayContent(content: string): string {
+  return content.split('<br>').join('\n')
+}
+
+/** The inverse used when sending edited content back to the API. */
+function toWireContent(content: string): string {
+  return content.split('\n').join('<br>')
+}
+
 /**
  * Normalize released content entities so they are keyed by the original draft
  * entity id rather than the snapshot id. Released snapshots carry both the
@@ -63,7 +81,7 @@ function normalizeRules(items: Rule[]): Rule[] {
       id: rule.rule_id ?? rule.id,
       parent_id:
         rule.parent_id === null ? null : (idBySnapshot.get(rule.parent_id) ?? rule.parent_id),
-      content: rule.content.split('<br>').join('\n'),
+      content: toDisplayContent(rule.content),
     }),
   )
 }
@@ -120,8 +138,6 @@ function removeCachedRules(items: Rule[], deleted: Rule, mode: RuleDeletionMode)
   }
   return items.filter((rule) => !removed.has(rule.id))
 }
-
-export type ContentKind = 'rules' | 'index' | 'game-data'
 
 /** Per-Module content maps for whatever source the reader is displaying. */
 export interface ContentMaps {
@@ -264,7 +280,7 @@ export const contentKindAdapters = {
   rules: {
     kind: 'rules',
     draftUrl: (systemId: string, moduleId: string): string =>
-      `/systems/${systemId}/modules/${moduleId}/rules`,
+      draftCollectionUrl(systemId, moduleId, 'rules'),
     manifestUrl: (content: ManifestContent): string => content.rules,
     normalize: normalizeRules,
     target: (maps: ContentMaps): Record<string, Rule[]> => maps.rules,
@@ -272,7 +288,7 @@ export const contentKindAdapters = {
   index: {
     kind: 'index',
     draftUrl: (systemId: string, moduleId: string): string =>
-      `/systems/${systemId}/modules/${moduleId}/index-entries`,
+      draftCollectionUrl(systemId, moduleId, 'index'),
     manifestUrl: (content: ManifestContent): string => content.index,
     normalize: normalizeIndexEntries,
     target: (maps: ContentMaps): Record<string, IndexEntry[]> => maps.index,
@@ -280,12 +296,17 @@ export const contentKindAdapters = {
   gameData: {
     kind: 'game-data',
     draftUrl: (systemId: string, moduleId: string): string =>
-      `/systems/${systemId}/modules/${moduleId}/game-data`,
+      draftCollectionUrl(systemId, moduleId, 'game-data'),
     manifestUrl: (content: ManifestContent): string => content['game-data'],
     normalize: normalizeGameData,
     target: (maps: ContentMaps): Record<string, GameDatum[]> => maps.gameData,
   } satisfies ContentKindAdapter<GameDatum>,
 }
+
+/** One source-aware content read: saved or network items, or why it failed. */
+type SourceRead<T> =
+  | { ok: true; items: T[] }
+  | { ok: false; reason: 'unavailable' | 'missing' | 'failed' | 'stale' }
 
 export const useContentStore = defineStore('content', () => {
   const { get, put, patch, del, loading } = useApi()
@@ -1523,18 +1544,105 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
+   * Whether a cached Released copy belongs to the manifest's current version.
+   * A device-only Module and a permitted online read share this one rule.
+   */
+  function isCurrentRelease<T>(
+    cached: CachedSourceContent<T> | null,
+    moduleId: string,
+  ): cached is CachedSourceContent<T> {
+    return cached !== null && cached.versionId === manifestByModule.value[moduleId]?.version_id
+  }
+
+  /**
+   * Read one content kind from one source. This is the one saved-source
+   * precedence: a cached copy first, then a permitted network read, and never a
+   * fall-through to the other source.
+   *
+   * Draft reads the cached Draft copy (readable without current server
+   * permission) before a permitted Draft endpoint read. Released reads the
+   * permission-independent device copy for a device-only Module (only when its
+   * version matches the manifest) or a read-only reader, then a version-matched
+   * permitted cache, then the manifest URL while `content.view_released` is
+   * granted.
+   *
+   * The caller owns its guard and staleness predicate. The loader stops when
+   * the reader changes source; the comparison adds the editor's cancellation
+   * signal. `stale` means the caller must discard the result without reporting
+   * a load failure.
+   */
+  async function readSourceKind<T>(
+    systemId: string,
+    moduleId: string,
+    source: ContentMode,
+    adapter: ContentKindAdapter<T>,
+    context: { signal: AbortSignal; isStale: () => boolean },
+  ): Promise<SourceRead<T>> {
+    const { signal, isStale } = context
+    const kind = adapter.kind
+
+    try {
+      if (source === 'draft') {
+        const cached = await readCachedSource<T>(systemId, moduleId, 'draft', kind)
+        if (isStale()) return { ok: false, reason: 'stale' }
+        if (cached) return { ok: true, items: cached.items }
+
+        // A saved copy is missing. A network fetch is allowed only while the
+        // server grants Draft access; otherwise report the missing source
+        // rather than serving Released or downloading without permission.
+        if (readOnly.value || !canViewDraft(moduleId)) {
+          return { ok: false, reason: 'missing' }
+        }
+
+        const result = await get<ApiCollection<T>>(adapter.draftUrl(systemId, moduleId), { signal })
+        if (isStale() || readOnly.value) return { ok: false, reason: 'stale' }
+        return result.ok
+          ? { ok: true, items: result.data.data }
+          : { ok: false, reason: 'failed' }
+      }
+
+      // A device-only Module may never be fetched from the server. Its cached
+      // Released copy is complete or it reports a load failure.
+      if (systemStore.isDeviceOnlyModule(moduleId)) {
+        const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
+        if (isStale()) return { ok: false, reason: 'stale' }
+        return isCurrentRelease(cached, moduleId)
+          ? { ok: true, items: cached.items }
+          : { ok: false, reason: 'missing' }
+      }
+
+      // Signed-out and offline readers only use the copy already on the device.
+      if (readOnly.value) {
+        const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
+        if (isStale()) return { ok: false, reason: 'stale' }
+        return cached ? { ok: true, items: cached.items } : { ok: false, reason: 'missing' }
+      }
+
+      const entry = manifestByModule.value[moduleId]
+      if (!entry?.content) return { ok: false, reason: 'unavailable' }
+      if (!canViewReleased(moduleId)) return { ok: false, reason: 'missing' }
+
+      const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
+      if (isStale()) return { ok: false, reason: 'stale' }
+      if (isCurrentRelease(cached, moduleId)) return { ok: true, items: cached.items }
+
+      const items = await fetchAuthenticatedCollection<T>(
+        adapter.manifestUrl(entry.content),
+        signal,
+      )
+      if (isStale()) return { ok: false, reason: 'stale' }
+      return items !== null ? { ok: true, items } : { ok: false, reason: 'failed' }
+    } catch (error) {
+      if (isStale() || isCancellation(error)) return { ok: false, reason: 'stale' }
+      return { ok: false, reason: 'failed' }
+    }
+  }
+
+  /**
    * Load one content kind for a Module from the one source the reader has
-   * selected. The precedence lives here and only here:
-   *
-   * 1. the device's cached Draft copy (readable without server permission),
-   * 2. a Draft network fetch while the server grants `content.view_draft`,
-   * 3. the permission-independent cached Released copy (a device-only Module
-   *    requires its version to match the manifest),
-   * 4. a Released network fetch through the manifest URL while the server
-   *    grants `content.view_released`.
-   *
-   * A missing or failed kind is reported for that kind alone; it never falls
-   * through to the other source.
+   * selected through the shared saved-source read, then write it into the
+   * active or staged maps. A missing, unavailable, or failed kind is reported
+   * for that kind alone; it never falls through to the other source.
    */
   function loadContentKind<T>(
     systemId: string,
@@ -1551,96 +1659,26 @@ export const useContentStore = defineStore('content', () => {
       const source = options.source ?? effectiveViewMode.value
       const kind = adapter.kind
       const stale = (): boolean =>
-        !session.isCurrent() || (followsSelection && source !== effectiveViewMode.value)
-      const servesDraft = (): boolean => source === 'draft' && canReadDraft(moduleId)
-      const write = (items: T[]): void => {
-        adapter.target(maps)[moduleId] = adapter.normalize(items)
-        clearFailure(failures, moduleId, kind)
-      }
+        !session.isCurrent() ||
+        (followsSelection && source !== effectiveViewMode.value) ||
+        (source === 'draft' && !canReadDraft(moduleId))
 
       if (!canReadInSource(moduleId, source)) return
 
-      try {
-        // Draft is local-first: an existing device copy renders without waiting
-        // for the network, and only the background Draft refresh replaces it. It
-        // is never served from, or written over, Released records.
-        if (source === 'draft' && servesDraft()) {
-          const cached = await readCachedSource<T>(systemId, moduleId, 'draft', kind)
-          if (stale() || !servesDraft()) return
-          if (cached) {
-            write(cached.items)
-            return
-          }
+      const read = await readSourceKind(systemId, moduleId, source, adapter, {
+        signal: session.signal,
+        isStale: stale,
+      })
 
-          // A saved copy is missing. A network fetch is allowed only while the
-          // server grants Draft access; otherwise report the missing source rather
-          // than serving Released or downloading without permission.
-          if (readOnly.value || !canViewDraft(moduleId)) {
-            recordFailure(failures, moduleId, kind)
-            return
-          }
-
-          const result = await get<ApiCollection<T>>(adapter.draftUrl(systemId, moduleId), {
-            signal: session.signal,
-          })
-          if (stale() || readOnly.value || !servesDraft()) return
-          if (result.ok) write(result.data.data)
-          else recordFailure(failures, moduleId, kind)
-          return
-        }
-
-        // A device-only Module may never be fetched from the server. Its cached
-        // Released copy is complete or it reports a load failure; it never blocks
-        // local-first rendering.
-        if (systemStore.isDeviceOnlyModule(moduleId)) {
-          const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
-          if (stale()) return
-          if (cached && cached.versionId === manifestByModule.value[moduleId]?.version_id) {
-            write(cached.items)
-          } else {
-            recordFailure(failures, moduleId, kind)
-          }
-          return
-        }
-
-        // Signed-out and offline readers only use the copy already on the device.
-        if (readOnly.value) {
-          const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
-          if (stale()) return
-          if (cached) {
-            write(cached.items)
-          } else {
-            // The Module is readable on this device but its copy is missing or
-            // incomplete. Report that instead of pretending the content is absent.
-            recordFailure(failures, moduleId, kind)
-          }
-          return
-        }
-
-        // A permitted Released read is cache-first, then the manifest URL.
-        if (canViewReleased(moduleId)) {
-          const entry = manifestByModule.value[moduleId]
-          if (!entry?.content) {
-            clearFailure(failures, moduleId, kind)
-            return
-          }
-          const cached = await readCachedSource<T>(systemId, moduleId, 'release', kind)
-          if (stale()) return
-          if (cached && cached.versionId === entry.version_id) {
-            write(cached.items)
-            return
-          }
-          const data = await fetchAuthenticatedCollection<T>(
-            adapter.manifestUrl(entry.content),
-            session.signal,
-          )
-          if (stale()) return
-          if (data !== null) write(data)
-          else recordFailure(failures, moduleId, kind)
-        }
-      } catch (error) {
-        if (!stale() && !isCancellation(error)) recordFailure(failures, moduleId, kind)
+      if (!read.ok) {
+        if (read.reason === 'stale') return
+        if (read.reason === 'unavailable') clearFailure(failures, moduleId, kind)
+        else recordFailure(failures, moduleId, kind)
+        return
       }
+
+      adapter.target(maps)[moduleId] = adapter.normalize(read.items)
+      clearFailure(failures, moduleId, kind)
     })
   }
 
@@ -1670,7 +1708,7 @@ export const useContentStore = defineStore('content', () => {
       const raw = markRaw(result.data.data)
       const stored = markRaw({
         ...raw,
-        content: raw.content.split('<br>').join('\n'),
+        content: toDisplayContent(raw.content),
       })
       // Only replace the displayed rule when this module is currently served
       // from the draft source. In release mode a draft edit must not leak into
@@ -1731,7 +1769,7 @@ export const useContentStore = defineStore('content', () => {
       'rules',
       (items) => {
         if (!items.some((item) => item.id === snapshotId)) return items
-        const releasedContent = content.split('\n').join('<br>')
+        const releasedContent = toWireContent(content)
         return items.map((item) =>
           item.id === snapshotId ? { ...item, content: releasedContent } : item,
         )
@@ -1790,11 +1828,13 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Read one Rule from both content sources for a back-edit comparison. The
-   * read runs in the reader session so opening another System aborts it; an
-   * optional caller signal cancels the comparison on its own. The Released
-   * snapshot must be found by its stable `rule_id` and the draft Rule by its
-   * stable `id`; neither read falls back to the currently displayed Rule.
+   * Read one Rule from both content sources for a back-edit comparison. Both
+   * reads go through the same saved-source read as the reader, so the
+   * comparison can never disagree with it about the saved copy. The read runs
+   * in the reader session so opening another System aborts it; an optional
+   * caller signal cancels the comparison on its own. The Released snapshot must
+   * be found by its stable `rule_id` and the draft Rule by its stable `id`;
+   * neither read falls back to the currently displayed Rule.
    */
   async function fetchRuleComparison(
     systemId: string,
@@ -1809,65 +1849,39 @@ export const useContentStore = defineStore('content', () => {
       const entry = manifestByModule.value[moduleId]
       if (!entry?.content) return null
       if (stale()) return null
-      const expectedRevision = entry.revision ?? 0
 
-      // Released: a copy is authoritative only when it belongs to the manifest's
-      // current version. Otherwise the permitted manifest URL is read so a
-      // same-module older snapshot is never compared as if it were current.
-      let releasedItems: Rule[] | null = null
-      const cachedReleased = await readCachedSource<Rule>(systemId, moduleId, 'release', 'rules')
-      if (stale()) return null
-      if (cachedReleased && cachedReleased.versionId === entry.version_id) {
-        releasedItems = cachedReleased.items
-      } else if (!readOnly.value && canViewReleased(moduleId)) {
-        try {
-          releasedItems = await fetchAuthenticatedCollection<Rule>(
-            contentKindAdapters.rules.manifestUrl(entry.content),
-            signal,
-          )
-        } catch {
-          return null
-        }
-        if (stale()) return null
-      }
-
-      if (!releasedItems) return null
-      const releasedRule = releasedItems.find((rule) => rule.rule_id === ruleId)
+      const released = await readSourceKind(
+        systemId,
+        moduleId,
+        'release',
+        contentKindAdapters.rules,
+        { signal, isStale: stale },
+      )
+      if (!released.ok) return null
+      const releasedRule = released.items.find((rule) => rule.rule_id === ruleId)
       if (!releasedRule) return null
 
-      // Draft: the Draft source is cache-first, then a permitted Draft read. The
-      // displayed Rule is deliberately not consulted; in Release mode it is the
-      // released snapshot and would make the comparison meaningless.
-      let draftRule: Rule | null = null
-      const cachedDraft = await readCachedSource<Rule>(systemId, moduleId, 'draft', 'rules')
-      if (stale()) return null
-      if (cachedDraft) {
-        draftRule = cachedDraft.items.find((rule) => rule.id === ruleId) ?? null
-      } else if (!readOnly.value && canViewDraft(moduleId)) {
-        try {
-          const result = await get<ApiCollection<Rule>>(
-            contentKindAdapters.rules.draftUrl(systemId, moduleId),
-            { signal },
-          )
-          if (stale()) return null
-          if (result.ok) {
-            draftRule = result.data.data.find((rule) => rule.id === ruleId) ?? null
-          }
-        } catch {
-          if (stale()) return null
-          draftRule = null
-        }
-      }
+      // The displayed Rule is deliberately not consulted; in Release mode it is
+      // the released snapshot and would make the comparison meaningless.
+      const draft = await readSourceKind(
+        systemId,
+        moduleId,
+        'draft',
+        contentKindAdapters.rules,
+        { signal, isStale: stale },
+      )
+      if (!draft.ok && draft.reason === 'stale') return null
+      const draftRule = draft.ok ? (draft.items.find((rule) => rule.id === ruleId) ?? null) : null
 
       return {
         released: {
           snapshotId: releasedRule.id,
-          content: releasedRule.content.split('<br>').join('\n'),
+          content: toDisplayContent(releasedRule.content),
         },
         draft: draftRule
-          ? { rule: draftRule, content: draftRule.content.split('<br>').join('\n') }
+          ? { rule: draftRule, content: toDisplayContent(draftRule.content) }
           : null,
-        expectedRevision,
+        expectedRevision: entry.revision ?? 0,
       }
     })
     return comparison ?? null

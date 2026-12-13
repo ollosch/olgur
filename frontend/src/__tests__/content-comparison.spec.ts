@@ -211,6 +211,58 @@ describe('useContentStore — fetchRuleComparison', () => {
     })
   })
 
+  it('reads a version-matched device copy for a device-only Module without fetching', async () => {
+    seedModule(makePermissions({ 'content.view_released': true }))
+    useSystemStore().deviceOnlyModuleIds = new Set(['mod1'])
+    const contentStore = useContentStore()
+    contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
+    mockGetCachedSourceContent.mockImplementation(
+      (_systemId: string, _moduleId: string, source: string) =>
+        Promise.resolve(source === 'release' ? cachedRelease([makeSnapshot()]) : undefined),
+    )
+
+    const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
+
+    expect(comparison?.released.snapshotId).toBe('snap1')
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  it('never fetches a device-only Module whose device copy is from another version', async () => {
+    seedModule(makePermissions({ 'content.view_released': true }))
+    useSystemStore().deviceOnlyModuleIds = new Set(['mod1'])
+    const contentStore = useContentStore()
+    contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1', 'v2')
+    mockGetCachedSourceContent.mockImplementation(
+      (_systemId: string, _moduleId: string, source: string) =>
+        Promise.resolve(
+          source === 'release'
+            ? cachedRelease([makeSnapshot({ id: 'snap-stale' })], 'v1')
+            : undefined,
+        ),
+    )
+    mockRequest.mockResolvedValue([makeSnapshot({ id: 'snap-fresh' })])
+
+    const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
+
+    expect(mockRequest).not.toHaveBeenCalled()
+    expect(comparison).toBeNull()
+  })
+
+  it('does not compare a saved Released copy the account may not read', async () => {
+    seedModule(makePermissions({ 'content.view_draft': true }))
+    const contentStore = useContentStore()
+    contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
+    mockGetCachedSourceContent.mockImplementation(
+      (_systemId: string, _moduleId: string, source: string) =>
+        Promise.resolve(source === 'release' ? cachedRelease([makeSnapshot()]) : undefined),
+    )
+
+    const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
+
+    expect(comparison).toBeNull()
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
   it('reads the draft Rule from the cached Draft rules before the network', async () => {
     seedModule(makePermissions({ 'content.view_released': true, 'content.view_draft': true }))
     const contentStore = useContentStore()

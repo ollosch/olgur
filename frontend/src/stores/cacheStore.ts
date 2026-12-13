@@ -4,6 +4,8 @@ import { useApi } from '@/composables/useApi'
 import { isCancellation, request } from '@/lib/http'
 import { idbDelete, idbGet, idbGetAll, idbGetAllKeys, idbPutMany } from '@/lib/idb'
 import type { IdbWrite } from '@/lib/idb'
+import { CONTENT_KINDS, draftCollectionUrl } from '@/lib/contentKinds'
+import type { ContentKind } from '@/lib/contentKinds'
 import type {
   System,
   Module,
@@ -16,7 +18,7 @@ import type {
   ApiCollection,
 } from '@/types/domain'
 
-export type ContentKind = 'rules' | 'index' | 'game-data'
+export type { ContentKind }
 
 /**
  * Result of a pin attempt. Callers that only care about background refreshes
@@ -104,8 +106,6 @@ export interface CacheTarget {
   revision?: number | null
 }
 
-const CONTENT_KINDS: ContentKind[] = ['rules', 'index', 'game-data']
-
 function manifestKey(systemId: string, moduleId: string): string {
   return `${systemId}:${moduleId}`
 }
@@ -116,11 +116,6 @@ function releasedContentKey(systemId: string, moduleId: string, kind: ContentKin
 
 function draftContentKey(systemId: string, moduleId: string, kind: ContentKind): string {
   return `${systemId}:${moduleId}:${kind}`
-}
-
-function draftEndpoint(moduleId: string, kind: ContentKind): string {
-  const suffix = kind === 'index' ? 'index-entries' : kind
-  return `/modules/${moduleId}/${suffix}`
 }
 
 function jsonSize(value: unknown): number {
@@ -201,10 +196,9 @@ export const useCacheStore = defineStore('cache', () => {
     kind: ContentKind,
     signal?: AbortSignal,
   ): Promise<T[]> {
-    const result = await get<ApiCollection<T>>(
-      `/systems/${systemId}${draftEndpoint(moduleId, kind)}`,
-      { signal },
-    )
+    const result = await get<ApiCollection<T>>(draftCollectionUrl(systemId, moduleId, kind), {
+      signal,
+    })
     if (!result.ok || !Array.isArray(result.data.data)) {
       throw new Error(`Failed to download Draft ${kind} for ${moduleId}`)
     }
