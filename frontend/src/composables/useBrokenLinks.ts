@@ -1,26 +1,19 @@
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useContentStore } from '@/stores/content'
-import { useSystemStore } from '@/stores/system'
 import type { BrokenReference } from '@/types/domain'
 
 /**
  * State and access for the system-wide broken-link lint.
  *
- * `canLint` mirrors the backend authorization (system admin or module editor)
- * and is used to gate the lint entry point. `run()` fetches results through the
- * content store and swallows errors so a failed lint never crashes the editor.
+ * `run()` fetches results through the content store and swallows errors so a
+ * failed lint never crashes the editor. Whether the entry point is offered is
+ * a capability read (`contentStore.canLint`), not a property of this state.
  */
 export function useBrokenLinks() {
   const contentStore = useContentStore()
-  const systemStore = useSystemStore()
 
   const results = ref<BrokenReference[]>([])
   const loading = ref(false)
-
-  const canLint = computed((): boolean => {
-    if (systemStore.currentSystem?.permissions?.['system.manage']) return true
-    return systemStore.modules.some((m) => m.permissions?.['content.edit'] ?? false)
-  })
 
   async function run(systemId: string): Promise<void> {
     loading.value = true
@@ -34,5 +27,5 @@ export function useBrokenLinks() {
     }
   }
 
-  return { results, loading, canLint, run }
+  return { results, loading, run }
 }

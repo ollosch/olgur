@@ -739,13 +739,6 @@ export const useContentStore = defineStore('content', () => {
     )
   }
 
-  /**
-   * Whether the current user can edit this module's content.
-   */
-  function canEditModule(moduleId: string): boolean {
-    return permissionsFor(moduleId)?.['content.edit'] ?? false
-  }
-
   /** Whether the Draft source is readable on this device right now. */
   const draftSourceAvailable = computed((): boolean =>
     systemStore.modules.some((m) => canReadDraft(m.id)),
@@ -798,6 +791,95 @@ export const useContentStore = defineStore('content', () => {
     if (readOnly.value || effectiveViewMode.value !== 'draft') return false
     return [...cachedDraftModuleIds.value].some((moduleId) => !canViewDraft(moduleId))
   })
+
+  // ---------------------------------------------------------------------------
+  // Authoring capabilities
+  //
+  // Every authoring control asks one capability read. Each read combines the
+  // API permission, the read-only state, and the displayed source here, once,
+  // so no surface has to re-derive the conjunction.
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Whether this reader may write this Module's Draft content at all: a
+   * signed-in, connected reader whose displayed source for the Module is
+   * server-verified Draft content. Operation reads add their permission key.
+   */
+  function canAuthorDraft(moduleId: string): boolean {
+    return !readOnly.value && usesDraftContent(moduleId) && canViewDraft(moduleId)
+  }
+
+  /** Whether the API permission map grants one Module permission. */
+  function grants(moduleId: string, permission: keyof ModulePermissions): boolean {
+    return permissionsFor(moduleId)?.[permission] ?? false
+  }
+
+  /** Edit a Module's Draft Rule or Index content. */
+  function canEditContent(moduleId: string): boolean {
+    return canAuthorDraft(moduleId) && grants(moduleId, 'content.edit')
+  }
+
+  /** Delete Draft content; the backend authorizes deletion with `content.edit`. */
+  function canDeleteContent(moduleId: string): boolean {
+    return canAuthorDraft(moduleId) && grants(moduleId, 'content.edit')
+  }
+
+  /** Mark a Rule, Index entry, or game datum as proofread. */
+  function canProofread(moduleId: string): boolean {
+    return canAuthorDraft(moduleId) && grants(moduleId, 'content.proofread')
+  }
+
+  /** Whether at least one Module permits proofreading for this reader. */
+  const canProofreadAnyModule = computed(
+    (): boolean =>
+      !readOnly.value &&
+      systemStore.modules.some((m) => m.permissions?.['content.proofread'] ?? false),
+  )
+
+  /** The system-wide proofread list, offered when any Module can be proofread now. */
+  const canProofreadSystem = computed((): boolean =>
+    systemStore.modules.some((m) => canProofread(m.id)),
+  )
+
+  /** Amend the latest Released snapshot from the Released view (back-edit). */
+  function canAmendLatestRelease(moduleId: string): boolean {
+    return (
+      !readOnly.value &&
+      !usesDraftContent(moduleId) &&
+      hasReleasedContent(moduleId) &&
+      grants(moduleId, 'version.amend_latest')
+    )
+  }
+
+  /** Apply a Draft correction to the latest Released snapshot while editing Draft. */
+  function canPropagateToRelease(moduleId: string): boolean {
+    return (
+      canAuthorDraft(moduleId) &&
+      hasReleasedContent(moduleId) &&
+      grants(moduleId, 'version.amend_latest')
+    )
+  }
+
+  /** Publish this Module's Draft content as a new Released version. */
+  function canPublishRelease(moduleId: string): boolean {
+    return canAuthorDraft(moduleId) && grants(moduleId, 'version.publish')
+  }
+
+  /**
+   * Manage this Module's metadata. Module management is not source-scoped, so
+   * the displayed source is not part of this decision.
+   */
+  function canManageModule(moduleId: string): boolean {
+    return !readOnly.value && grants(moduleId, 'module.update')
+  }
+
+  /** Run the system-wide broken-link lint. */
+  const canLint = computed(
+    (): boolean =>
+      !readOnly.value &&
+      ((systemStore.currentSystem?.permissions?.['system.manage'] ?? false) ||
+        systemStore.modules.some((m) => m.permissions?.['content.edit'] ?? false)),
+  )
 
   watch(
     [offline, viewMode, canSwitchView, localReader],
@@ -2090,7 +2172,16 @@ export const useContentStore = defineStore('content', () => {
     viewSwitching,
     canSwitchView,
     releaseViewEmpty,
-    canEditModule,
+    canEditContent,
+    canDeleteContent,
+    canProofread,
+    canProofreadAnyModule,
+    canProofreadSystem,
+    canAmendLatestRelease,
+    canPropagateToRelease,
+    canPublishRelease,
+    canManageModule,
+    canLint,
     allRules,
     allLoadedRules,
     rulesById,

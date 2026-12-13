@@ -7,7 +7,6 @@ import { useShortcutStore } from '@/stores/shortcut'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
-import { useProofreadStore } from '@/stores/proofread'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -25,7 +24,6 @@ import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
-import { useBrokenLinks } from '@/composables/useBrokenLinks'
 import type { Rule, Module } from '@/types/domain'
 import { ref, computed } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
@@ -53,7 +51,6 @@ const shortcutStore = useShortcutStore()
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
 const membershipStore = useMembershipStore()
-const proofreadStore = useProofreadStore()
 
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
@@ -71,17 +68,13 @@ const {
 const isWideLeftViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
 const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftViewport.value)
 
-const { canLint } = useBrokenLinks()
-
 const canManageMembers = computed(
   () =>
     !contentStore.readOnly &&
     Boolean(systemStore.currentSystem?.permissions?.['membership.manage']),
 )
 
-const canProofread = computed(
-  () => proofreadStore.canProofread && contentStore.effectiveViewMode === 'draft',
-)
+const canProofread = computed(() => contentStore.canProofreadSystem)
 
 /**
  * The "currently played" module selector. Only the non-core modules are
@@ -266,17 +259,16 @@ async function logout(): Promise<void> {
           <DropdownMenuItem v-if="canManageMembers" @click="manageMembersOpen = true">
             Manage Members
           </DropdownMenuItem>
-          <DropdownMenuItem
-            v-if="canLint && !contentStore.readOnly"
-            @click="brokenLinksOpen = true"
-          >
+          <DropdownMenuItem v-if="contentStore.canLint" @click="brokenLinksOpen = true">
             <TriangleAlert class="w-4 h-4" />
             Broken Links
           </DropdownMenuItem>
           <DropdownMenuItem v-if="canProofread" @click="proofreadOpen = true">
             Proofread
           </DropdownMenuItem>
-          <DropdownMenuSeparator v-if="canManageMembers || canLint || canProofread" />
+          <DropdownMenuSeparator
+            v-if="canManageMembers || contentStore.canLint || canProofread"
+          />
           <template v-if="authStore.user">
             <DropdownMenuItem @click="router.push({ name: 'profile' })">
               User Profile

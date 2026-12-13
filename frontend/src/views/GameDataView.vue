@@ -20,11 +20,7 @@ const gameDatum = computed(
 provideRuleRenderContext(() => gameDatum.value?.module_id)
 
 const canProofread = computed(
-  (): boolean =>
-    !contentStore.readOnly &&
-    gameDatum.value !== null &&
-    contentStore.usesDraftContent(gameDatum.value.module_id) &&
-    (contentStore.permissionsFor(gameDatum.value.module_id)?.['content.proofread'] ?? false),
+  (): boolean => gameDatum.value !== null && contentStore.canProofread(gameDatum.value.module_id),
 )
 
 const content = computed((): SopContent | null => {

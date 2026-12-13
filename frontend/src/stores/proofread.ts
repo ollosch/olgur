@@ -29,12 +29,11 @@ export const useProofreadStore = defineStore('proofread', () => {
   const statusMap = ref<Record<string, ProofreadEntityStatus>>({})
   const threshold = ref(3)
 
-  /** Whether the current user can proofread at least one module of this system. */
-  const canProofread = computed(
-    (): boolean =>
-      !contentStore.readOnly &&
-      systemStore.modules.some((m) => m.permissions?.['content.proofread'] ?? false),
-  )
+  /**
+   * Whether the current user can proofread at least one module of this system.
+   * The content store owns the permission and read-only conjunction.
+   */
+  const canProofread = computed((): boolean => contentStore.canProofreadAnyModule)
 
   function applyStatus(status: ProofreadStatus): void {
     threshold.value = status.threshold

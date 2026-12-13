@@ -125,12 +125,8 @@ function clearParent(): void {
 const manifestEntry = computed(() => contentStore.manifestByModule[props.rule.module_id])
 const versionId = computed(() => manifestEntry.value?.version_id ?? '')
 
-const canPropagateToRelease = computed(
-  (): boolean =>
-    !contentStore.readOnly &&
-    contentStore.usesDraftContent(props.rule.module_id) &&
-    !!manifestEntry.value?.content &&
-    (contentStore.permissionsFor(props.rule.module_id)?.['version.amend_latest'] ?? false),
+const canPropagateToRelease = computed((): boolean =>
+  contentStore.canPropagateToRelease(props.rule.module_id),
 )
 
 const comparison = ref<RuleComparison | null>(null)

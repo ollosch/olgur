@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -66,7 +66,12 @@ function makeDatum(
   }
 }
 
-async function mountView(gameDatumId: string, data: GameDatum[], module: Module = makeModule()) {
+async function mountView(
+  gameDatumId: string,
+  data: GameDatum[],
+  module: Module = makeModule(),
+  canProofread?: boolean,
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
 
@@ -76,6 +81,9 @@ async function mountView(gameDatumId: string, data: GameDatum[], module: Module 
 
   const contentStore = useContentStore()
   contentStore.gameDataByModule['mod1'] = data
+  if (canProofread !== undefined) {
+    vi.spyOn(contentStore, 'canProofread').mockReturnValue(canProofread)
+  }
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -116,23 +124,16 @@ describe('GameDataView', () => {
     },
   )
 
-  it('keeps SOP game data available and proofreadable', async () => {
-    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')])
+  it('keeps SOP game data available and shows the toggle when the store grants proofreading', async () => {
+    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')], makeModule(), true)
 
     expect(wrapper.text()).toContain('sop sop1')
     expect(wrapper.text()).not.toContain('Game data not found.')
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(true)
   })
 
-  it('hides the proofread toggle while the Released source is displayed', async () => {
-    const releaseOnly = makeModule()
-    releaseOnly.permissions = {
-      ...releaseOnly.permissions,
-      'content.view_draft': false,
-      'content.view_released': true,
-    }
-
-    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')], releaseOnly)
+  it('hides the proofread toggle when the store denies proofreading', async () => {
+    const wrapper = await mountView('sop1', [makeDatum('sop1', 'sop')], makeModule(), false)
 
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })

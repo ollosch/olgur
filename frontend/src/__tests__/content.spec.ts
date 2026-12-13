@@ -24,7 +24,17 @@ vi.mock('@/composables/useApi', () => ({
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
-import type { Rule, IndexEntry, Module, System, Membership } from '@/types/domain'
+import { useReaderContextStore } from '@/stores/readerContext'
+import { useOnline } from '@/composables/useOnline'
+import type {
+  Rule,
+  IndexEntry,
+  Module,
+  ModulePermissions,
+  System,
+  Membership,
+  ManifestEntry,
+} from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -635,6 +645,325 @@ describe('useContentStore', () => {
         'e-m1-fire',
       ])
       expect(contentStore.indexEntriesByTerm.has('Other')).toBe(false)
+    })
+  })
+
+  // ── Authoring capabilities ─────────────────────────────────────────────────
+  //
+  // Every authoring control asks one of these reads. The conjunction of
+  // permission, read-only state, and displayed source is pinned here so
+  // component specs only prove that they consume the read.
+
+  describe('authoring capabilities', () => {
+    beforeEach(() => {
+      useOnline().online.value = true
+    })
+
+    function seedModule(
+      permissions: Partial<ModulePermissions> = {},
+      systemManage = false,
+    ): void {
+      const systemStore = useSystemStore()
+      const base = makeModule('mod1', true)
+      const system = makeSystem('sys1')
+      systemStore.currentSystem = {
+        ...system,
+        permissions: { ...system.permissions, 'system.manage': systemManage },
+      }
+      systemStore.modulesBySystem['sys1'] = [
+        { ...base, permissions: { ...base.permissions, ...permissions } },
+      ]
+    }
+
+    function displaySource(mode: 'draft' | 'release'): void {
+      useReaderContextStore().setSourceMode('sys1', mode)
+      useContentStore().initializeSourceMode()
+    }
+
+    function seedManifest(): ManifestEntry {
+      const entry: ManifestEntry = {
+        module_id: 'mod1',
+        version_id: 'v1',
+        version_string: '1.0',
+        released_at: '2024-01-01T00:00:00Z',
+        revision: 0,
+        content: {
+          rules: 'https://cdn.example.com/rules.json',
+          index: 'https://cdn.example.com/index.json',
+          'game-data': 'https://cdn.example.com/game-data.json',
+        },
+      }
+      useContentStore().manifestByModule = { mod1: entry }
+      return entry
+    }
+
+    describe('canEditContent', () => {
+      it('grants editing when content.edit is granted in a connected Draft session', () => {
+        seedModule({ 'content.edit': true })
+
+        expect(useContentStore().canEditContent('mod1')).toBe(true)
+      })
+
+      it('denies editing when content.edit is not granted', () => {
+        seedModule({ 'content.edit': false })
+
+        expect(useContentStore().canEditContent('mod1')).toBe(false)
+      })
+
+      it('denies editing while Released content is displayed', () => {
+        seedModule({ 'content.edit': true, 'content.view_released': true })
+        displaySource('release')
+
+        expect(useContentStore().canEditContent('mod1')).toBe(false)
+      })
+
+      it('denies editing while offline', () => {
+        seedModule({ 'content.edit': true })
+        useOnline().online.value = false
+
+        expect(useContentStore().canEditContent('mod1')).toBe(false)
+      })
+
+      it('denies editing for a signed-out device reader', () => {
+        seedModule({ 'content.edit': true })
+        useContentStore().setLocalReader(true)
+
+        expect(useContentStore().canEditContent('mod1')).toBe(false)
+      })
+
+      it('denies editing a saved Draft the account cannot verify', () => {
+        seedModule({
+          'content.edit': true,
+          'content.view_draft': false,
+          'content.view_released': true,
+        })
+        useContentStore().cachedDraftModuleIds = new Set(['mod1'])
+        displaySource('draft')
+
+        expect(useContentStore().effectiveViewMode).toBe('draft')
+        expect(useContentStore().draftAccessUnverified).toBe(true)
+        expect(useContentStore().canEditContent('mod1')).toBe(false)
+      })
+    })
+
+    describe('canDeleteContent', () => {
+      it('authorizes deletion with content.edit, matching the backend policy', () => {
+        seedModule({ 'content.edit': true, 'module.delete': false })
+
+        expect(useContentStore().canDeleteContent('mod1')).toBe(true)
+      })
+
+      it('denies deletion without content.edit', () => {
+        seedModule({ 'content.edit': false })
+
+        expect(useContentStore().canDeleteContent('mod1')).toBe(false)
+      })
+
+      it('denies deletion while Released content is displayed', () => {
+        seedModule({ 'content.edit': true, 'content.view_released': true })
+        displaySource('release')
+
+        expect(useContentStore().canDeleteContent('mod1')).toBe(false)
+      })
+    })
+
+    describe('canProofread', () => {
+      it('grants proofreading when content.proofread is granted in Draft view', () => {
+        seedModule({ 'content.proofread': true })
+
+        expect(useContentStore().canProofread('mod1')).toBe(true)
+      })
+
+      it('denies proofreading without content.proofread', () => {
+        seedModule({ 'content.proofread': false })
+
+        expect(useContentStore().canProofread('mod1')).toBe(false)
+      })
+
+      it('denies proofreading while Released content is displayed', () => {
+        seedModule({ 'content.proofread': true, 'content.view_released': true })
+        displaySource('release')
+
+        expect(useContentStore().canProofread('mod1')).toBe(false)
+      })
+
+      it('denies proofreading while offline', () => {
+        seedModule({ 'content.proofread': true })
+        useOnline().online.value = false
+
+        expect(useContentStore().canProofread('mod1')).toBe(false)
+      })
+    })
+
+    describe('canProofreadAnyModule and canProofreadSystem', () => {
+      it('offers the system proofread surface only while Draft is displayed', () => {
+        seedModule({ 'content.proofread': true, 'content.view_released': true })
+        const contentStore = useContentStore()
+
+        expect(contentStore.canProofreadAnyModule).toBe(true)
+        expect(contentStore.canProofreadSystem).toBe(true)
+
+        displaySource('release')
+
+        expect(contentStore.canProofreadAnyModule).toBe(true)
+        expect(contentStore.canProofreadSystem).toBe(false)
+      })
+
+      it('denies both reads when no Module grants content.proofread', () => {
+        seedModule({ 'content.proofread': false })
+
+        expect(useContentStore().canProofreadAnyModule).toBe(false)
+        expect(useContentStore().canProofreadSystem).toBe(false)
+      })
+
+      it('denies both reads while offline', () => {
+        seedModule({ 'content.proofread': true })
+        useOnline().online.value = false
+
+        expect(useContentStore().canProofreadAnyModule).toBe(false)
+        expect(useContentStore().canProofreadSystem).toBe(false)
+      })
+    })
+
+    describe('canAmendLatestRelease', () => {
+      it('grants the Released-view back-edit with amend permission and released content', () => {
+        seedModule({ 'version.amend_latest': true, 'content.view_released': true })
+        seedManifest()
+        displaySource('release')
+
+        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(true)
+      })
+
+      it('denies it while Draft is displayed', () => {
+        seedModule({ 'version.amend_latest': true })
+        seedManifest()
+
+        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
+      })
+
+      it('denies it without a released snapshot', () => {
+        seedModule({ 'version.amend_latest': true, 'content.view_released': true })
+        displaySource('release')
+
+        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
+      })
+
+      it('denies it without version.amend_latest', () => {
+        seedModule({ 'version.amend_latest': false, 'content.view_released': true })
+        seedManifest()
+        displaySource('release')
+
+        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
+      })
+
+      it('denies it while offline', () => {
+        seedModule({ 'version.amend_latest': true, 'content.view_released': true })
+        seedManifest()
+        displaySource('release')
+        useOnline().online.value = false
+
+        expect(useContentStore().canAmendLatestRelease('mod1')).toBe(false)
+      })
+    })
+
+    describe('canPropagateToRelease', () => {
+      it('grants Draft-to-Released propagation with amend permission and released content', () => {
+        seedModule({ 'version.amend_latest': true })
+        seedManifest()
+
+        expect(useContentStore().canPropagateToRelease('mod1')).toBe(true)
+      })
+
+      it('denies it while Released content is displayed', () => {
+        seedModule({ 'version.amend_latest': true, 'content.view_released': true })
+        seedManifest()
+        displaySource('release')
+
+        expect(useContentStore().canPropagateToRelease('mod1')).toBe(false)
+      })
+
+      it('denies it without a released snapshot', () => {
+        seedModule({ 'version.amend_latest': true })
+
+        expect(useContentStore().canPropagateToRelease('mod1')).toBe(false)
+      })
+
+      it('denies it without version.amend_latest', () => {
+        seedModule({ 'version.amend_latest': false })
+        seedManifest()
+
+        expect(useContentStore().canPropagateToRelease('mod1')).toBe(false)
+      })
+    })
+
+    describe('canPublishRelease', () => {
+      it('grants publishing with version.publish in Draft view', () => {
+        seedModule({ 'version.publish': true })
+
+        expect(useContentStore().canPublishRelease('mod1')).toBe(true)
+      })
+
+      it('denies publishing without version.publish', () => {
+        seedModule({ 'version.publish': false })
+
+        expect(useContentStore().canPublishRelease('mod1')).toBe(false)
+      })
+
+      it('denies publishing while Released content is displayed', () => {
+        seedModule({ 'version.publish': true, 'content.view_released': true })
+        displaySource('release')
+
+        expect(useContentStore().canPublishRelease('mod1')).toBe(false)
+      })
+    })
+
+    describe('canManageModule', () => {
+      it('grants Module management with module.update, independent of the displayed source', () => {
+        seedModule({ 'module.update': true, 'content.view_released': true })
+        displaySource('release')
+
+        expect(useContentStore().canManageModule('mod1')).toBe(true)
+      })
+
+      it('denies Module management without module.update', () => {
+        seedModule({ 'module.update': false })
+
+        expect(useContentStore().canManageModule('mod1')).toBe(false)
+      })
+
+      it('denies Module management while offline', () => {
+        seedModule({ 'module.update': true })
+        useOnline().online.value = false
+
+        expect(useContentStore().canManageModule('mod1')).toBe(false)
+      })
+    })
+
+    describe('canLint', () => {
+      it('grants lint to a system admin', () => {
+        seedModule({}, true)
+
+        expect(useContentStore().canLint).toBe(true)
+      })
+
+      it('grants lint to a Module editor', () => {
+        seedModule({ 'content.edit': true })
+
+        expect(useContentStore().canLint).toBe(true)
+      })
+
+      it('denies lint to a plain player', () => {
+        seedModule({ 'content.edit': false })
+
+        expect(useContentStore().canLint).toBe(false)
+      })
+
+      it('denies lint while offline', () => {
+        seedModule({ 'content.edit': true }, true)
+        useOnline().online.value = false
+
+        expect(useContentStore().canLint).toBe(false)
+      })
     })
   })
 })

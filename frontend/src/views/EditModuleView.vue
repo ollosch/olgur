@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
 import { toast } from 'vue-sonner'
 import { useSystemStore } from '@/stores/system'
+import { useContentStore } from '@/stores/content'
 import type { Module } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,7 @@ interface FormValues {
 const route = useRoute()
 const router = useRouter()
 const systemStore = useSystemStore()
+const contentStore = useContentStore()
 
 const systemId = computed(() => route.params.systemId as string)
 const moduleId = computed(() => route.params.moduleId as string)
@@ -31,7 +33,9 @@ const module = computed<Module | null>(
   () => systemStore.modulesBySystem[systemId.value]?.find((m) => m.id === moduleId.value) ?? null,
 )
 
-const canEdit = computed(() => module.value?.permissions?.['module.update'] ?? false)
+const canEdit = computed(() =>
+  module.value ? contentStore.canManageModule(module.value.id) : false,
+)
 
 const { defineField, handleSubmit, setErrors, errors, resetForm } = useForm<FormValues>({
   initialValues: { name: '', description: '', cover_image: '' },

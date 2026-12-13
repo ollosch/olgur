@@ -352,7 +352,6 @@ describe('RuleDetailChildren proofread gating', () => {
         childrenMap: new Map<string | null, Rule[]>(),
         depth: 0,
         tocDepth: 0,
-        canEdit: false,
       },
     })
     return wrapper

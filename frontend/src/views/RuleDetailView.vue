@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
-import { useAuthorization } from '@/composables/useAuthorization'
 import type { Rule } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
@@ -15,7 +14,6 @@ const route = useRoute()
 const router = useRouter()
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
-const { canEdit } = useAuthorization()
 
 const systemId = computed(() => route.params['systemId'] as string)
 const ruleId = computed(() => route.params['ruleId'] as string)
@@ -33,11 +31,6 @@ const toRule = computed((): Rule | null =>
 )
 
 const isRangeMode = computed(() => !!toRuleId.value)
-
-const canEditRules = computed((): boolean => {
-  if (!selectedRule.value) return false
-  return canEdit.value(selectedRule.value.module_id)
-})
 
 // ---------------------------------------------------------------------------
 // Range validation and slice
@@ -205,7 +198,6 @@ watch(ruleId, () => {
             :children-map="contentStore.childrenMap"
             :depth="contentStore.ruleDepths.get(rule.id) ?? 0"
             :toc-depth="tocDepth"
-            :can-edit="canEdit(rule.module_id)"
             :standalone="true"
             @select-rule="selectRule"
             @rule-deleted="handleRuleDeleted"
@@ -271,7 +263,6 @@ watch(ruleId, () => {
         :children-map="contentStore.childrenMap"
         :depth="0"
         :toc-depth="tocDepth"
-        :can-edit="canEditRules"
         @select-rule="selectRule"
         @rule-deleted="handleRuleDeleted"
       />

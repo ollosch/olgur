@@ -1032,7 +1032,7 @@ describe('SystemView content loading', () => {
     resolveModules?.({ ok: true, data: { data: [editorCore] } })
     await flushPromises()
 
-    expect(contentStore.canEditModule('core')).toBe(true)
+    expect(contentStore.permissionsFor('core')?.['content.edit']).toBe(true)
     expect(contentStore.rulesById.get('core-1')?.title).toBe('Released Rule')
     expect(contentStore.effectiveViewMode).toBe('release')
     expect(contentStore.contentModeFor('core')).toBe('release')
@@ -1570,7 +1570,7 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).toContain('X.1')
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.rulesByModule['inactive']?.map((rule) => rule.id)).toEqual(['inactive-1'])
-    expect(contentStore.canEditModule('inactive')).toBe(false)
+    expect(contentStore.permissionsFor('inactive')?.['content.edit']).toBe(false)
     expect(systemStore.currentSystem?.permissions['system.manage']).toBe(false)
     expect(wrapper.find('[data-test="device-copy-stale"]').exists()).toBe(true)
   })
@@ -1624,7 +1624,7 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).toContain('E.1')
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.canFetchReleased('exp')).toBe(false)
-    expect(contentStore.canEditModule('exp')).toBe(false)
+    expect(contentStore.permissionsFor('exp')?.['content.edit']).toBe(false)
     expect(cacheMock.syncSystem).toHaveBeenCalledWith(
       'sys1',
       [{ moduleId: 'core', versionId: 'v-core', revision: 0 }],

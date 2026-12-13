@@ -17,7 +17,6 @@ interface Props {
   childrenMap: Map<string | null, Rule[]>
   depth: number
   tocDepth: number
-  canEdit?: boolean
   /** When true, children are not rendered. Used when the parent is managing child rendering externally (e.g. range mode). */
   standalone?: boolean
 }
@@ -30,12 +29,7 @@ const bookmarkStore = useBookmarkStore()
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
 
-const canProofread = computed(
-  (): boolean =>
-    !contentStore.readOnly &&
-    contentStore.usesDraftContent(props.rule.module_id) &&
-    (contentStore.permissionsFor(props.rule.module_id)?.['content.proofread'] ?? false),
-)
+const canProofread = computed((): boolean => contentStore.canProofread(props.rule.module_id))
 
 const canBookmarkRule = computed((): boolean => !contentStore.readOnly)
 
@@ -50,19 +44,15 @@ const deletingRule = ref<Rule | null>(null)
 const retrofixDialogOpen = ref(false)
 const retrofixRule = ref<Rule | null>(null)
 
-const canEditDraft = computed(
-  (): boolean => !!props.canEdit && contentStore.usesDraftContent(props.rule.module_id),
+const canEditDraft = computed((): boolean => contentStore.canEditContent(props.rule.module_id))
+
+const canDeleteDraft = computed((): boolean =>
+  contentStore.canDeleteContent(props.rule.module_id),
 )
 
-const canRetrofix = computed((): boolean => {
-  const manifest = contentStore.manifestByModule[props.rule.module_id]
-  return (
-    !contentStore.readOnly &&
-    !contentStore.usesDraftContent(props.rule.module_id) &&
-    !!manifest?.content &&
-    (contentStore.permissionsFor(props.rule.module_id)?.['version.amend_latest'] ?? false)
-  )
-})
+const canRetrofix = computed((): boolean =>
+  contentStore.canAmendLatestRelease(props.rule.module_id),
+)
 
 function openEditDialog(rule: Rule): void {
   editingRule.value = rule
@@ -136,7 +126,7 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
         <Pencil class="w-3.5 h-3.5 text-muted-foreground" />
       </button>
       <button
-        v-if="canEditDraft"
+        v-if="canDeleteDraft"
         class="p-1 rounded hover:bg-muted/40 transition-colors"
         title="Delete rule"
         @click="openDeleteDialog(rule)"
@@ -211,7 +201,6 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
         :children-map="childrenMap"
         :depth="depth + 1"
         :toc-depth="tocDepth"
-        :can-edit="canEdit"
         @select-rule="emit('selectRule', $event)"
         @rule-deleted="emit('ruleDeleted')"
       />

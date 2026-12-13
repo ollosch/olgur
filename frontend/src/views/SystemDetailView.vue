@@ -124,7 +124,7 @@ function editSystem(): void {
               :key="mod.id"
               :module="mod"
               :active="activeModuleIds.has(mod.id)"
-              :can-edit="!!mod.permissions?.['module.update']"
+              :can-edit="contentStore.canManageModule(mod.id)"
               @select="openModule"
               @edit="editModule"
             />
@@ -144,7 +144,7 @@ function editSystem(): void {
               :key="mod.id"
               :module="mod"
               :active="activeModuleIds.has(mod.id)"
-              :can-edit="!!mod.permissions?.['module.update']"
+              :can-edit="contentStore.canManageModule(mod.id)"
               @select="openModule"
               @edit="editModule"
             />

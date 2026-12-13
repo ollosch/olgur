@@ -6,7 +6,6 @@ import { renderContent } from '@/lib/renderContent'
 import { displayRuleReference } from '@/lib/ruleReferences'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
-import { useAuthorization } from '@/composables/useAuthorization'
 import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 
@@ -20,13 +19,11 @@ const emit = defineEmits<{ seeAlsoClick: [term: string] }>()
 
 const appSettings = useAppSettingsStore()
 const contentStore = useContentStore()
-const { canEdit } = useAuthorization()
 
-const canProofread = computed(
-  (): boolean =>
-    !contentStore.readOnly &&
-    contentStore.usesDraftContent(props.entry.module_id) &&
-    (contentStore.permissionsFor(props.entry.module_id)?.['content.proofread'] ?? false),
+const canEdit = computed((): boolean => contentStore.canEditContent(props.entry.module_id))
+
+const canProofread = computed((): boolean =>
+  contentStore.canProofread(props.entry.module_id),
 )
 
 const expanded = ref(false)
@@ -100,7 +97,7 @@ function renderRuleRef(ref: string): string {
           {{ moduleLabel }}
         </span>
         <button
-          v-if="canEdit(entry.module_id) && contentStore.usesDraftContent(entry.module_id)"
+          v-if="canEdit"
           type="button"
           class="p-1 rounded hover:bg-muted/40 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
           title="Edit entry"

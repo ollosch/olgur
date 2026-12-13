@@ -145,7 +145,6 @@ describe('rendered Rule link availability', () => {
         childrenMap: contentStore.childrenMap,
         depth: 0,
         tocDepth: 3,
-        canEdit: false,
       },
     })
 
@@ -183,7 +182,6 @@ describe('rendered Rule link availability', () => {
         childrenMap: contentStore.childrenMap,
         depth: 0,
         tocDepth: 3,
-        canEdit: false,
       },
     })
 
@@ -207,7 +205,6 @@ describe('rendered Rule link availability', () => {
         childrenMap: contentStore.childrenMap,
         depth: 0,
         tocDepth: 3,
-        canEdit: false,
       },
     })
 
@@ -222,7 +219,6 @@ describe('rendered Rule link availability', () => {
         childrenMap: contentStore.childrenMap,
         depth: 0,
         tocDepth: 3,
-        canEdit: false,
       },
     })
 

@@ -26,7 +26,7 @@ Main API-facing types:
 
 ### Frontend Authorization Helper
 
-File: `frontend/src/composables/useAuthorization.ts`
+File: `frontend/src/stores/content.ts` (the capability reads)
 
 The API supplies a computed current-user permission map for each module. The frontend uses these named permissions only to gate actions and choose each module's content source; it must not derive permissions from `super_admin`, membership `admin`, or subscription `editor` flags.
 
@@ -34,11 +34,12 @@ The API supplies a computed current-user permission map for each module. The fro
 - No role or permission database tables are needed.
 - Permission vocabulary: `system.manage`, `membership.manage`, `module.create`, `module.update`, `module.delete`, `content.view_draft`, `content.view_released`, `content.edit`, `content.proofread`, `version.publish`, `version.amend_latest`, `subscription.manage`.
 - `content.view_draft` projects read access to Draft content. An Editor in a System may read Draft content for every Module they subscribe to there (Core is auto-subscribed), but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain true only for Modules they edit. Ordinary subscribers receive no Draft projection.
-- Module permission maps may be absent/null (e.g. before a module's permissions load); consumers null-guard `module.permissions` (`module.permissions?.['content.view_released']`) rather than assuming the object exists.
+- Module permission maps may be absent/null (e.g. before a module's permissions load); the content store's raw permission reads null-guard `module.permissions` rather than assuming the object exists.
+- Authoring surfaces do not read permission keys plus `readOnly` and the displayed source themselves. They ask one content-store capability read (`canEditContent`, `canDeleteContent`, `canProofread`, `canAmendLatestRelease`, `canPropagateToRelease`, `canPublishRelease`, `canManageModule`, `canLint`); the store combines the permission, read-only state, and source projection once. Read-only source selection and navigation still use the raw reads (`canViewDraft`, `canViewReleased`, `permissionsFor`).
 
 The backend remains the source of truth for actual authorization. The frontend only mirrors or smooths some flows.
 
 ## Key Files
 
 - Types: `frontend/src/types/domain.ts`
-- Authorization helper: `frontend/src/composables/useAuthorization.ts`
+- Authorization and authoring capabilities: `frontend/src/stores/content.ts`

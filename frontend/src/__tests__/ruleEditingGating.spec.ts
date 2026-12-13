@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { shallowMount } from '@vue/test-utils'
@@ -15,15 +15,13 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 import { useContentStore } from '@/stores/content'
-import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
-import { useOnline } from '@/composables/useOnline'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
-import type { IndexEntry, ManifestEntry, Module, Rule } from '@/types/domain'
+import type { IndexEntry, Module, Rule } from '@/types/domain'
 
-function makeModule(overrides: Partial<Module> = {}): Module {
+function makeModule(): Module {
   return {
     id: 'mod1',
     system_id: 'sys1',
@@ -39,15 +37,14 @@ function makeModule(overrides: Partial<Module> = {}): Module {
       'module.delete': false,
       'content.view_draft': true,
       'content.view_released': true,
-      'content.edit': true,
+      'content.edit': false,
       'content.proofread': false,
       'version.publish': false,
-      'version.amend_latest': true,
+      'version.amend_latest': false,
       'subscription.manage': false,
     },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
-    ...overrides,
   }
 }
 
@@ -79,40 +76,27 @@ function makeIndexEntry(): IndexEntry {
   }
 }
 
-function makeManifest(): ManifestEntry {
-  return {
-    module_id: 'mod1',
-    version_id: 'v1',
-    version_string: '1.0',
-    released_at: '2024-01-01T00:00:00Z',
-    revision: 0,
-    content: {
-      rules: 'https://cdn.example.com/rules.json',
-      index: 'https://cdn.example.com/index.json',
-      'game-data': 'https://cdn.example.com/game-data.json',
-    },
-  }
-}
-
-function mountRule(canEdit: boolean) {
+function mountRule() {
   return shallowMount(RuleDetailChildren, {
     props: {
       rule: makeRule(),
       childrenMap: new Map<string | null, Rule[]>(),
       depth: 0,
       tocDepth: 0,
-      canEdit,
     },
   })
 }
 
-/** Choose the displayed content source through the saved device choice. */
-function selectSource(mode: 'draft' | 'release'): void {
-  useReaderContextStore().setSourceMode('sys1', mode)
-  useContentStore().initializeSourceMode()
+function mountIndex() {
+  return shallowMount(IndexEntryResult, { props: { entry: makeIndexEntry() } })
 }
 
-describe('release-mode editing gates', () => {
+/**
+ * These specs prove each authoring control consumes one capability read. The
+ * permission/read-only/displayed-source conjunction is pinned in the content
+ * store's own spec; re-deriving it here would duplicate that coverage.
+ */
+describe('authoring controls consume capability reads', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
@@ -132,124 +116,79 @@ describe('release-mode editing gates', () => {
       updated_at: '2024-01-01T00:00:00Z',
     }
     systemStore.modulesBySystem = { sys1: [makeModule()] }
-    const contentStore = useContentStore()
-    contentStore.manifestByModule = { mod1: makeManifest() }
-    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   describe('RuleDetailChildren', () => {
-    it('shows edit and delete in Draft mode for an editor', () => {
-      const wrapper = mountRule(true)
+    it('shows edit and delete when the store grants content editing and deletion', () => {
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'canEditContent').mockReturnValue(true)
+      vi.spyOn(contentStore, 'canDeleteContent').mockReturnValue(true)
+
+      const wrapper = mountRule()
 
       expect(wrapper.find('button[title="Edit rule"]').exists()).toBe(true)
       expect(wrapper.find('button[title="Delete rule"]').exists()).toBe(true)
     })
 
-    it('hides edit and delete in Release mode', () => {
-      selectSource('release')
-      const wrapper = mountRule(true)
+    it('hides edit and delete when the store denies content editing and deletion', () => {
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'canEditContent').mockReturnValue(false)
+      vi.spyOn(contentStore, 'canDeleteContent').mockReturnValue(false)
+
+      const wrapper = mountRule()
 
       expect(wrapper.find('button[title="Edit rule"]').exists()).toBe(false)
       expect(wrapper.find('button[title="Delete rule"]').exists()).toBe(false)
     })
 
-    it('hides the back-edit wrench in Draft mode', () => {
-      const wrapper = mountRule(true)
+    it('shows the back-edit wrench only when the store grants release amendment', () => {
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'canAmendLatestRelease').mockReturnValue(true)
 
-      expect(wrapper.find('button[title="Back-edit released version"]').exists()).toBe(false)
+      expect(mountRule().find('button[title="Back-edit released version"]').exists()).toBe(true)
+
+      vi.mocked(contentStore.canAmendLatestRelease).mockReturnValue(false)
+
+      expect(mountRule().find('button[title="Back-edit released version"]').exists()).toBe(false)
     })
 
-    it('shows the back-edit wrench in Release mode', () => {
-      selectSource('release')
-      const wrapper = mountRule(false)
+    it('shows the proofread toggle only when the store grants proofreading', () => {
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'canProofread').mockReturnValue(true)
 
-      expect(wrapper.find('button[title="Back-edit released version"]').exists()).toBe(true)
-    })
+      expect(mountRule().findComponent(ProofreadToggle).exists()).toBe(true)
 
-    it('hides the wrench when offline or the module lacks amend permission', () => {
-      selectSource('release')
-      useOnline().online.value = false
-      const offlineWrapper = mountRule(false)
-      expect(offlineWrapper.find('button[title="Back-edit released version"]').exists()).toBe(false)
+      vi.mocked(contentStore.canProofread).mockReturnValue(false)
 
-      useOnline().online.value = true
-      const systemStore = useSystemStore()
-      systemStore.modulesBySystem = {
-        sys1: [
-          makeModule({
-            permissions: { ...makeModule().permissions, 'version.amend_latest': false },
-          }),
-        ],
-      }
-      const noPermissionWrapper = mountRule(false)
-      expect(noPermissionWrapper.find('button[title="Back-edit released version"]').exists()).toBe(
-        false,
-      )
+      expect(mountRule().findComponent(ProofreadToggle).exists()).toBe(false)
     })
   })
 
   describe('IndexEntryResult', () => {
-    function mountIndex() {
-      return shallowMount(IndexEntryResult, { props: { entry: makeIndexEntry() } })
-    }
+    it('shows the edit pencil only when the store grants content editing', () => {
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'canEditContent').mockReturnValue(true)
 
-    it('shows the edit pencil in Draft mode for an editor', () => {
       expect(mountIndex().find('button[title="Edit entry"]').exists()).toBe(true)
-    })
 
-    it('hides the edit pencil in Release mode', () => {
-      selectSource('release')
+      vi.mocked(contentStore.canEditContent).mockReturnValue(false)
 
       expect(mountIndex().find('button[title="Edit entry"]').exists()).toBe(false)
     })
-  })
 
-  describe('displayed-source gates', () => {
-    // The selected source is Draft, but no Draft source is readable on this
-    // device, so the reader displays the Released snapshot. Every authoring
-    // control must follow the displayed source, not the stale selection.
-    function seedUnavailableDraft(): void {
-      useSystemStore().modulesBySystem = {
-        sys1: [
-          makeModule({
-            permissions: {
-              ...makeModule().permissions,
-              'content.view_draft': false,
-              'content.view_released': true,
-              'content.proofread': true,
-            },
-          }),
-        ],
-      }
-      useContentStore().manifestByModule = { mod1: makeManifest() }
-    }
-
-    it('hides Draft authoring controls when the displayed source is Released', () => {
-      seedUnavailableDraft()
+    it('shows the proofread toggle only when the store grants proofreading', () => {
       const contentStore = useContentStore()
-      expect(contentStore.effectiveViewMode).toBe('release')
+      vi.spyOn(contentStore, 'canProofread').mockReturnValue(true)
 
-      const wrapper = mountRule(true)
+      expect(mountIndex().findComponent(ProofreadToggle).exists()).toBe(true)
 
-      expect(wrapper.find('button[title="Edit rule"]').exists()).toBe(false)
-      expect(wrapper.find('button[title="Delete rule"]').exists()).toBe(false)
-      expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
-    })
+      vi.mocked(contentStore.canProofread).mockReturnValue(false)
 
-    it('offers the Released amendment control when the displayed source is Released', () => {
-      seedUnavailableDraft()
-
-      const wrapper = mountRule(false)
-
-      expect(wrapper.find('button[title="Back-edit released version"]').exists()).toBe(true)
-    })
-
-    it('hides the Index entry pencil when the displayed source is Released', () => {
-      seedUnavailableDraft()
-
-      const wrapper = shallowMount(IndexEntryResult, { props: { entry: makeIndexEntry() } })
-
-      expect(wrapper.find('button[title="Edit entry"]').exists()).toBe(false)
+      expect(mountIndex().findComponent(ProofreadToggle).exists()).toBe(false)
     })
   })
 })

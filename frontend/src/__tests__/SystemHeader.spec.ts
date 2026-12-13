@@ -463,27 +463,44 @@ describe('SystemHeader — draft/release switch', () => {
       setActivePinia(createPinia())
       mockGet.mockReset()
       useOnline().online.value = true
+      seedSystem({ 'content.view_released': true })
     })
 
-    it('shows Proofread for a proofreader in draft view', () => {
-      seedSystem({ 'content.view_draft': true, 'content.proofread': true })
+    it('shows Proofread when the store offers the system proofread surface', () => {
+      vi.spyOn(useContentStore(), 'canProofreadSystem', 'get').mockReturnValue(true)
+
       const wrapper = mountHeader()
 
       expect(wrapper.text()).toContain('Proofread')
     })
 
-    it('hides Proofread while the Released source is displayed', () => {
-      seedSystem({ 'content.view_released': true, 'content.proofread': true })
+    it('hides Proofread when the store does not offer it', () => {
+      vi.spyOn(useContentStore(), 'canProofreadSystem', 'get').mockReturnValue(false)
+
       const wrapper = mountHeader()
 
       expect(wrapper.text()).not.toContain('Proofread')
     })
+  })
 
-    it('hides Proofread for a plain player', () => {
+  describe('broken links menu item', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      mockGet.mockReset()
+      useOnline().online.value = true
       seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader()
+    })
 
-      expect(wrapper.text()).not.toContain('Proofread')
+    it('shows Broken Links when the store grants lint', () => {
+      vi.spyOn(useContentStore(), 'canLint', 'get').mockReturnValue(true)
+
+      expect(mountHeader().text()).toContain('Broken Links')
+    })
+
+    it('hides Broken Links when the store denies lint', () => {
+      vi.spyOn(useContentStore(), 'canLint', 'get').mockReturnValue(false)
+
+      expect(mountHeader().text()).not.toContain('Broken Links')
     })
   })
 
