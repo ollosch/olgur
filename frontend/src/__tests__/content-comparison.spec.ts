@@ -182,6 +182,65 @@ describe('useContentStore — fetchRuleComparison', () => {
     expect(mockRequest).not.toHaveBeenCalled()
   })
 
+  it('matches an older Released snapshot without a stable rule_id by Rule number', async () => {
+    seedModule(makePermissions({ 'content.view_released': true }))
+    const contentStore = useContentStore()
+    contentStore.manifestByModule['mod1'] = makeManifestEntry('mod1')
+
+    mockGetCachedSourceContent.mockImplementation(
+      (_systemId: string, _moduleId: string, source: string) =>
+        Promise.resolve(
+          source === 'release'
+            ? cachedRelease([
+                makeRule({
+                  id: 'snap1',
+                  rule_id: undefined,
+                  number: '1.1',
+                  content: 'old<br>text',
+                }),
+              ])
+            : undefined,
+        ),
+    )
+
+    const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1', {
+      ruleNumber: '1.1',
+    })
+
+    expect(comparison?.released).toEqual({ snapshotId: 'snap1', content: 'old\ntext' })
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  it('falls through to the manifest URL when a matching cached copy lacks the Rule', async () => {
+    seedModule(makePermissions({ 'content.view_released': true }))
+    const contentStore = useContentStore()
+    const entry = makeManifestEntry('mod1')
+    contentStore.manifestByModule['mod1'] = entry
+
+    mockGetCachedSourceContent.mockImplementation(
+      (_systemId: string, _moduleId: string, source: string) =>
+        Promise.resolve(
+          source === 'release'
+            ? cachedRelease([makeRule({ id: 'snap-other', rule_id: 'other', number: '2.2' })])
+            : undefined,
+        ),
+    )
+    mockRequest.mockResolvedValue([
+      makeRule({ id: 'snap1', rule_id: undefined, number: '1.1', content: 'fresh' }),
+    ])
+
+    const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1', {
+      ruleNumber: '1.1',
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith({
+      method: 'GET',
+      url: entry.content.rules,
+      signal: expect.any(AbortSignal),
+    })
+    expect(comparison?.released).toEqual({ snapshotId: 'snap1', content: 'fresh' })
+  })
+
   it('falls through to the manifest URL when the cached Released version differs', async () => {
     seedModule(makePermissions({ 'content.view_released': true }))
     const contentStore = useContentStore()

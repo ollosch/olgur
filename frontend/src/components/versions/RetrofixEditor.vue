@@ -33,7 +33,7 @@ const {
   applyAmendment,
   applyDraftFix,
   cancel,
-} = useRetrofix(props.systemId, props.moduleId, props.versionId, props.rule.id)
+} = useRetrofix(props.systemId, props.moduleId, props.versionId, props.rule.id, props.rule.number)
 
 // ── Local state ──────────────────────────────────────────────────────────────
 

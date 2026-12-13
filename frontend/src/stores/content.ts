@@ -131,6 +131,11 @@ export interface SourceSwitchOptions {
 export interface RuleComparisonOptions {
   /** A caller-owned cancellation signal, combined with the reader session's. */
   signal?: AbortSignal
+  /**
+   * Stable Rule number, used to match older Released snapshots whose `rule_id`
+   * was not recorded when the version was released.
+   */
+  ruleNumber?: string
 }
 
 /** The Released snapshot text and its snapshot id (the amend `entity_id`). */
@@ -1695,11 +1700,19 @@ export const useContentStore = defineStore('content', () => {
       // Released: a copy is authoritative only when it belongs to the manifest's
       // current version. Otherwise the permitted manifest URL is read so a
       // same-module older snapshot is never compared as if it were current.
+      const findReleasedRule = (items: Rule[]): Rule | null =>
+        items.find((rule) => rule.rule_id === ruleId) ??
+        (options.ruleNumber
+          ? (items.find((rule) => rule.number === options.ruleNumber) ?? null)
+          : null)
+
       let releasedItems: Rule[] | null = null
+      let releasedFromCache = false
       const cachedReleased = await readCachedSource<Rule>(systemId, moduleId, 'release', 'rules')
       if (stale()) return null
       if (cachedReleased && cachedReleased.versionId === entry.version_id) {
         releasedItems = cachedReleased.items
+        releasedFromCache = true
       } else if (!readOnly.value && canViewReleased(moduleId)) {
         try {
           releasedItems = await fetchAuthenticatedCollection<Rule>(
@@ -1712,8 +1725,21 @@ export const useContentStore = defineStore('content', () => {
         if (stale()) return null
       }
 
-      if (!releasedItems) return null
-      const releasedRule = releasedItems.find((rule) => rule.rule_id === ruleId)
+      let releasedRule = releasedItems ? findReleasedRule(releasedItems) : null
+      // A matching cached version can still be incomplete. Read the manifest URL
+      // once before deciding the Rule is not part of the release.
+      if (!releasedRule && releasedFromCache && !readOnly.value && canViewReleased(moduleId)) {
+        try {
+          const fresh = await fetchAuthenticatedCollection<Rule>(
+            contentKindAdapters.rules.manifestUrl(entry.content),
+            signal,
+          )
+          if (stale()) return null
+          releasedRule = fresh ? findReleasedRule(fresh) : null
+        } catch {
+          return null
+        }
+      }
       if (!releasedRule) return null
 
       // Draft: the Live source is cache-first, then a permitted Live read. The

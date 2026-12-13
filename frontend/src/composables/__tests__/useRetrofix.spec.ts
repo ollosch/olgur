@@ -8,6 +8,7 @@ const { mockContentStore } = vi.hoisted(() => ({
     fetchRuleComparison: vi.fn(),
     fetchManifest: vi.fn(),
     updateRule: vi.fn(),
+    rulesById: new Map(),
   },
 }))
 
@@ -166,6 +167,18 @@ describe('useRetrofix', () => {
       expect(releasedContent.value).toBe('Released content')
       expect(draftContent.value).toBe('Draft content')
       expect(expectedRevision.value).toBe(3)
+    })
+
+    it('passes the stable Rule number for older Released snapshots', async () => {
+      mockContentStore.fetchRuleComparison.mockResolvedValue(makeComparison())
+
+      const { loadReleasedContent } = useRetrofix('sys1', 'mod1', 'v1', 'rule1', '1.1')
+      await loadReleasedContent()
+
+      expect(mockContentStore.fetchRuleComparison).toHaveBeenCalledWith('sys1', 'mod1', 'rule1', {
+        signal: expect.any(AbortSignal),
+        ruleNumber: '1.1',
+      })
     })
 
     it('sets isLoading while the comparison is in flight and clears it afterwards', async () => {
