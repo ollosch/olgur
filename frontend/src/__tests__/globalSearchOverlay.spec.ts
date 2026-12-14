@@ -23,7 +23,6 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
 import { useContentStore } from '@/stores/content'
-import { useShortcutStore } from '@/stores/shortcut'
 import { useMembershipStore } from '@/stores/membership'
 import {
   contentSource,
@@ -56,11 +55,6 @@ function buildRouter() {
     {
       path: '/systems/:systemId/rule/:ruleId',
       name: 'system-rule',
-      component: { template: '<div />' },
-    },
-    {
-      path: '/systems/:systemId/game-data/:gameDatumId',
-      name: 'system-game-datum',
       component: { template: '<div />' },
     },
   ])
@@ -128,7 +122,7 @@ describe('GlobalSearchOverlay — results', () => {
     contentSource.reset()
   })
 
-  it('renders SOP results but no retired table results', async () => {
+  it('excludes SOP and retired table game data from search results', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     await seedSearch(defaultContent)
@@ -137,10 +131,11 @@ describe('GlobalSearchOverlay — results', () => {
     await wrapper.find('input').setValue('fire')
 
     const headings = wrapper.findAll('p').map((p) => p.text().trim())
-    expect(headings).toContain('SOP')
+    expect(headings).not.toContain('SOP')
     expect(headings).not.toContain('Tables')
-    expect(wrapper.text()).toContain('Fire SOP')
+    expect(wrapper.text()).not.toContain('Fire SOP')
     expect(wrapper.text()).not.toContain('Fire Table')
+    expect(wrapper.text()).toContain('No results')
   })
 
   it('searches only Core rules when no module is selected', async () => {
@@ -293,34 +288,6 @@ describe('GlobalSearchOverlay — results', () => {
       params: { systemId: 'sys1', ruleId: 'core-1' },
       query: { to: 'core-2' },
     })
-  })
-
-  it('opens the SOP deep link when a SOP result is clicked', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch(defaultContent)
-    const shortcutStore = useShortcutStore()
-    shortcutStore.overlayOpen = true
-
-    const router = buildRouter()
-    await router.push('/systems/sys1')
-    await router.isReady()
-    const push = vi.spyOn(router, 'push')
-
-    const wrapper = mountOverlay(pinia, router)
-
-    await wrapper.find('input').setValue('fire')
-
-    const sopRow = wrapper.findAll('[role="button"]').find((b) => b.text().includes('Fire SOP'))
-    expect(sopRow).toBeTruthy()
-
-    await sopRow!.trigger('click')
-
-    expect(push).toHaveBeenCalledWith({
-      name: 'system-game-datum',
-      params: { systemId: 'sys1', gameDatumId: 'sop1' },
-    })
-    expect(shortcutStore.overlayOpen).toBe(false)
   })
 
   it('does not search retired vehicle or ordnance game data', async () => {

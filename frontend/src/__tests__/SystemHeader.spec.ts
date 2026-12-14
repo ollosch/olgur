@@ -118,10 +118,14 @@ function buildRouter() {
   ])
 }
 
-function mountHeader(selectedRule: ReturnType<typeof makeRule> | null = null) {
+function mountHeader(
+  selectedRule: ReturnType<typeof makeRule> | null = null,
+  hasSop = false,
+) {
   return mount(SystemHeader, {
     props: {
       selectedRule,
+      hasSop,
     },
     global: { plugins: [buildRouter()] },
   })
@@ -210,6 +214,7 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: makeRule('draft-1', { number: '1.1' }),
+          hasSop: false,
         },
         global: { plugins: [router] },
       })
@@ -251,6 +256,7 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: openRule,
+          hasSop: false,
         },
         global: { plugins: [router] },
       })
@@ -285,6 +291,7 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: makeRule('draft-1', { number: '1.1' }),
+          hasSop: false,
         },
         global: { plugins: [router] },
       })
@@ -311,6 +318,7 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: makeRule('draft-1', { number: '1.1' }),
+          hasSop: false,
         },
         global: { plugins: [router] },
       })
@@ -490,9 +498,16 @@ describe('SystemHeader — draft/release switch', () => {
       useOnline().online.value = true
     })
 
-    it('emits openSop when clicked', async () => {
+    it('is hidden when the active Modules provide no SOP', async () => {
       await seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader()
+      const wrapper = mountHeader(null, false)
+
+      expect(wrapper.find('button[title="SOP"]').exists()).toBe(false)
+    })
+
+    it('emits openSop when clicked with an active SOP', async () => {
+      await seedSystem({ 'content.view_released': true })
+      const wrapper = mountHeader(null, true)
 
       await wrapper.find('button[title="SOP"]').trigger('click')
 
@@ -532,6 +547,7 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mount(SystemHeader, {
         props: {
           selectedRule: null,
+          hasSop: false,
         },
         global: { plugins: [router] },
       })

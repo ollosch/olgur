@@ -4,7 +4,7 @@
 
 This file is the read-first map of the API-facing types and the frontend's authorization vocabulary. It complements `stores.md`, `flows.md`, and `ui-shell.md`.
 
-Source of truth for types: `frontend/src/types/domain.ts`.
+Source of truth for types: `frontend/src/types/domain.ts`. The generic Sequence of Play content contract (`SopDocument`, node/tree types, `SopPreferenceState`, and session `SopViewerState`) lives in `frontend/src/types/sop.ts`.
 
 ## Domain Types Exposed To The Frontend
 
@@ -15,7 +15,7 @@ Main API-facing types:
 - `ProofreadEntityType` (`rule` | `index_entry` | `game_datum`) and `ProofreadStatus` (`{ threshold, proofreads: Record<entity_id, { count, me }> }`) describe the proofread counter state.
 - `MembershipConfig` includes optional `bookmarks` (`BookmarkEntry[]`, type `rule`, optional `mode` `draft` | `release`, optional `label` / `sublabel` display snapshots), `ignored_tags`, `bold_tags`, and `selected_module_id` (`string | null`). The server also stores `acronym_popups`; the frontend type omits it. `Membership` does not expose `proofreader`. `Module` includes `draft_revision`, used for optimistic concurrency when releasing a version.
 - `Rule` has no `depth` property; depth lives separately in `contentStore.ruleDepths` (id → number).
-- `GameDatum.type` is one of `sop`, `table`, `ordnance`, `vehicle`. Only `sop` has an active frontend surface (the SOP viewer and its deep link); `table`, `vehicle`, and `ordnance` records still load as game data but are not browsable, searchable, or proofreadable (the retired Tools and standalone tables are archived under `frontend/archive/standalone-tools/` and `frontend/archive/standalone-tables/`).
+- `GameDatum.type` is one of `sop`, `table`, `ordnance`, `vehicle`. Only `sop` has an active frontend surface: the one responsive Sequence of Play surface, which resolves the selected Module's SOP first and falls back to Core and displays the record `name` (imported from the SOP source JSON `title`). There is no full-page SOP route or deep link; SOP records are not in global search and expose no proofread UI or navigation. `table`, `vehicle`, and `ordnance` records still load as game data but are not browsable, searchable, or proofreadable (the retired Tools and standalone tables are archived under `frontend/archive/standalone-tools/` and `frontend/archive/standalone-tables/`).
 - `Rule`, `IndexEntry`, and `GameDatum` carry an optional stable reference to their original draft entity — `rule_id`, `index_entry_id`, `game_datum_id` respectively — populated on released (snapshot) records so released content can be re-keyed to the draft ids.
 - `RuleDeletionMode` (`re_parent` | `recursive`) and `BrokenReference` describe the rule deletion operation and lint results.
 - `ModuleDraftChange` matches the API: `change_type` (`create` | `update` | `delete`), `classification` (`semantic` | `typo`), and nullable `content_before` / `content_after` snapshots.
@@ -42,4 +42,5 @@ The backend remains the source of truth for actual authorization. The frontend o
 ## Key Files
 
 - Types: `frontend/src/types/domain.ts`
+- Sequence of Play content and viewer state types: `frontend/src/types/sop.ts`
 - Authorization and authoring capabilities: `frontend/src/stores/content.ts`

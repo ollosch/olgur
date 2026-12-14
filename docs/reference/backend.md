@@ -111,7 +111,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 ### Tools
 
-The backend knows nothing about tools. There is no module tool registry, no tool-declaration validation, and no `tools` field on modules. Standalone Tools (`vehicle` Unit Data, `ordnance` Ordnance vs Armor, and the BCS Formation Manager) are retired on the frontend and archived under `frontend/archive/standalone-tools/`; their backend `game_data` records and cached data are untouched. The active frontend keeps the SOP viewer only; standalone tables are retired on the frontend and archived under `frontend/archive/standalone-tables/` with their records and cached data untouched.
+The backend knows nothing about tools. There is no module tool registry, no tool-declaration validation, and no `tools` field on modules. Standalone Tools (`vehicle` Unit Data, `ordnance` Ordnance vs Armor, and the BCS Formation Manager) are retired on the frontend and archived under `frontend/archive/standalone-tools/`; their backend `game_data` records and cached data are untouched. The active frontend keeps only the responsive Sequence of Play surface; standalone tables are retired on the frontend and archived under `frontend/archive/standalone-tables/` with their records and cached data untouched.
 
 ## System Config
 
@@ -235,9 +235,9 @@ Command: `backend/app/Console/Commands/ImportGame.php`
 - Imports the system-level index into the core module.
 - A module definition may declare its own `index` file; it is imported into that module (also when the module has no rules file), and `--fresh` clears only the affected module's index entries.
 - Declared Index JSON that cannot be parsed fails the import transaction instead of becoming an empty replacement. When the Core module's `index` and the system-level `index` are both declared but one source is missing during `--fresh`, the existing Core Index entries are preserved.
-- Imports `vehicles`, `ordnance`, and `sop` into the core module when present. SOP source data must follow the standard SOP schema used by the frontend viewer.
+- Imports `vehicles`, `ordnance`, and `sop` into the core module when present. SOP source data must follow the standard SOP schema used by the frontend viewer. The SOP source JSON `title` becomes the imported `game_data.name`; when the title is absent or empty the name falls back to `Sequence of Play`. The imported record keeps the known `id` `asop` and slug `sop-asop`.
 - Can optionally grant an existing user system-admin status and editor subscriptions to all modules.
-- `--create-version[=VALUE]` releases every module in the system after import by calling `PublishModuleVersion` (with `released_at`, `released_by` = the `--user`, and `version_string` = VALUE, or `"0.1"` when the option is passed without a value). It passes `expected_draft_revision = 0` and an empty `release_notes` array, so it only succeeds when the module has no pending draft changes. Requires a valid `--user`; warns and skips version creation otherwise.
+- `--create-version[=VALUE]` releases every module in the system after import by calling `PublishModuleVersion` with `version_string` = VALUE (or `"0.1"` when the option is passed without a value), using the module's current `draft_revision` and carrying unversioned pending semantic draft changes into the release notes. Fails if a module already has a version with that string; requires a valid `--user` and warns and skips version creation otherwise.
 - JSON reader tolerates line comments, block comments, and trailing commas left behind by commented-out lines.
 
 ## Auth And Authorization

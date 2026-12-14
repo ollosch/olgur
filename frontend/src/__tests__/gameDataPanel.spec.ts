@@ -8,10 +8,32 @@ describe('game data panel store', () => {
     setActivePinia(createPinia())
   })
 
-  it('returns reactive state when creating SOP UI state', () => {
+  it('returns reactive SOP viewer state with reactive section and group sets', () => {
     const state = useGameDataPanelStore().getSopState('sop-1')
 
     expect(isReactive(state)).toBe(true)
-    expect(isReactive(state.expandedPhases)).toBe(true)
+    expect(isReactive(state.expandedSections)).toBe(true)
+    expect(isReactive(state.expandedGroups)).toBe(true)
+    expect(state.searchQuery).toBe('')
+  })
+
+  it('keeps remembered state per SOP and starts fresh in a new store', () => {
+    const panel = useGameDataPanelStore()
+    const first = panel.getSopState('sop-1')
+    first.searchQuery = 'night'
+    first.expandedSections.add('phase:rally')
+    first.expandedGroups.add('terrain')
+
+    const second = panel.getSopState('sop-2')
+    expect(second).not.toBe(first)
+    expect(second.searchQuery).toBe('')
+    expect(second.expandedSections.size).toBe(0)
+    expect(second.expandedGroups.size).toBe(0)
+
+    setActivePinia(createPinia())
+    const fresh = useGameDataPanelStore().getSopState('sop-1')
+    expect(fresh.searchQuery).toBe('')
+    expect(fresh.expandedSections.size).toBe(0)
+    expect(fresh.expandedGroups.size).toBe(0)
   })
 })

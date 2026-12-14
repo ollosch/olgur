@@ -104,3 +104,13 @@ export interface SopPreferenceState {
   hiddenTopics: string[]
   nestedLists: SopNestedListMode | null
 }
+
+/**
+ * In-memory viewer UI state remembered per SOP for the current session.
+ * Serializes to plain JSON with arrays when future Tool/Scenario hooks persist it.
+ */
+export interface SopViewerState {
+  searchQuery: string
+  expandedSections: Set<string>
+  expandedGroups: Set<string>
+}

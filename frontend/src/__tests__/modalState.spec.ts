@@ -3,27 +3,29 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 
 /**
- * SOP panel state lives in a store so reopening the viewer reads the same state
- * object instead of destroying per-record expand/search state.
+ * SOP viewer state lives in a store so reopening the surface reads the same
+ * state object instead of destroying per-SOP search/expand state.
  */
-describe('SOP panel state persistence', () => {
+describe('SOP viewer state persistence', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
 
-  it('SOP expand/search state is stable across reopen', () => {
+  it('SOP search and expand state is stable across reopen', () => {
     const panel = useGameDataPanelStore()
 
     const state = panel.getSopState('sop-1')
     state.searchQuery = 'night'
-    state.expandedPhases.add('rally')
-    state.preGameExpanded = true
+    state.expandedSections.add('phase:rally')
+    state.expandedSections.add('pre-game')
+    state.expandedGroups.add('terrain')
 
     // Reopen reads the same backing state object, mutations intact.
     const reopened = panel.getSopState('sop-1')
     expect(reopened).toBe(state)
     expect(reopened.searchQuery).toBe('night')
-    expect(reopened.expandedPhases.has('rally')).toBe(true)
-    expect(reopened.preGameExpanded).toBe(true)
+    expect(reopened.expandedSections.has('phase:rally')).toBe(true)
+    expect(reopened.expandedSections.has('pre-game')).toBe(true)
+    expect(reopened.expandedGroups.has('terrain')).toBe(true)
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -10,17 +10,16 @@ import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
-import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { isCancellation } from '@/lib/http'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
-import type { Rule } from '@/types/domain'
+import type { GameDatum, Rule } from '@/types/domain'
 
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
-import SopPlaceholder from '@/components/game-data/SopPlaceholder.vue'
+import SopSurface from '@/components/game-data/SopSurface.vue'
 import RuleTocRow from '@/components/systems/RuleTocRow.vue'
 
 const route = useRoute()
@@ -33,7 +32,7 @@ const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
 const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
-const sopPlaceholderStore = useSopPlaceholderStore()
+const sopOpen = ref(false)
 
 const systemId = computed(() => route.params['systemId'] as string)
 
@@ -97,7 +96,7 @@ if (leftPanelDocked.value) panelStore.mobileOpen = false
 // System loading
 //
 // SystemView is mounted once per /systems/:systemId and stays mounted while
-// navigating between child routes (rule/:ruleId, game-data/:gameDatumId, etc.).
+// navigating between child routes (rule/:ruleId).
 // The entry operation re-enters the system only when systemId actually changes.
 // It owns local-first content, the background refresh, source restoration, and
 // proofreading status; the view keeps routing, history recording, and panels.
@@ -276,11 +275,18 @@ useRuleDelegation({
 // ---------------------------------------------------------------------------
 // Toolbar actions
 //
-// The SOP toolbar path opens a responsive placeholder.
+// The SOP toolbar path opens the real responsive viewer for the active SOP.
 // ---------------------------------------------------------------------------
 
+const activeSop = computed((): GameDatum | null => contentStore.activeSop)
+
+watch(activeSop, (sop) => {
+  if (!sop) sopOpen.value = false
+})
+
 function openSop(): void {
-  sopPlaceholderStore.openPlaceholder()
+  if (!activeSop.value) return
+  sopOpen.value = true
 }
 </script>
 
@@ -289,6 +295,7 @@ function openSop(): void {
     <!-- Header -->
     <SystemHeader
       :selected-rule="selectedRule"
+      :has-sop="activeSop !== null"
       @select="selectRule"
       @toggle-module="toggleModule"
       @toggle-pin="togglePin"
@@ -431,9 +438,14 @@ function openSop(): void {
           </div>
         </div>
 
-        <!-- Responsive Sequence of Play placeholder (right panel above 1500px,
-             full-screen modal at 1500px or narrower). -->
-        <SopPlaceholder />
+        <!-- Responsive Sequence of Play surface (right panel above 1500px or
+             when pinned, full-screen modal at 1500px or narrower when unpinned). -->
+        <SopSurface
+          v-if="activeSop"
+          :sop="activeSop"
+          :open="sopOpen"
+          @close="sopOpen = false"
+        />
       </div>
     </div>
   </div>

@@ -3,17 +3,28 @@ import { computed } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { Pin, PinOff, X } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import SequenceOfPlay from '@/components/game-data/SequenceOfPlay.vue'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { useResizablePanel } from '@/composables/useResizablePanel'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
+import type { GameDatum } from '@/types/domain'
+import type { SopDocument } from '@/types/sop'
+
+const props = defineProps<{
+  sop: GameDatum
+  open: boolean
+}>()
+const emit = defineEmits<{
+  close: []
+}>()
 
 // Strictly wider than 1500px, including fractional viewport widths such as
 // 1500.5px. The CSS range comparison excludes the 1500px boundary itself.
 const SOP_PANEL_QUERY = '(width > 1500px)'
 
-const store = useSopPlaceholderStore()
 const appSettings = useAppSettingsStore()
+const gameDataPanel = useGameDataPanelStore()
 const isWideViewport = useMediaQuery(SOP_PANEL_QUERY)
 
 // On wide viewports the panel docks automatically. Below the breakpoint it
@@ -25,7 +36,7 @@ const surface = computed(() =>
 
 // Only the full-screen surface is modal. A docked panel (including a pinned
 // small-screen panel) leaves global shortcuts available, matching the reader.
-useModalShortcutGuard(() => store.isOpen && surface.value === 'modal')
+useModalShortcutGuard(() => props.open && surface.value === 'modal')
 
 // Viewport-relative bounds keep a pinned panel usable on narrow screens and
 // make the displayed (clamped) width the starting point for a drag. The
@@ -64,20 +75,26 @@ const panelStyle = computed(() => ({
   width: `${panelWidth.value}px`,
 }))
 
+const title = computed(() => props.sop.name)
+const content = computed(() => props.sop.content as unknown as SopDocument)
+// Per-SOP viewer state lives in the in-memory panel store, so search and
+// expansion survive closing and reopening the surface in the same session.
+const viewerState = computed(() => gameDataPanel.getSopState(props.sop.id))
+
 function togglePinned(): void {
   appSettings.sopPanelPinned = !appSettings.sopPanelPinned
 }
 
 function onModalOpenChange(open: boolean): void {
-  if (!open) store.closePlaceholder()
+  if (!open) emit('close')
 }
 </script>
 
 <template>
   <aside
-    v-if="store.isOpen && surface === 'panel'"
-    data-test="sop-placeholder-panel"
-    aria-label="Sequence of Play"
+    v-if="props.open && surface === 'panel'"
+    data-test="sop-panel"
+    :aria-label="title"
     class="relative flex h-full shrink-0 flex-col border-l border-border bg-background"
     :style="panelStyle"
   >
@@ -85,7 +102,7 @@ function onModalOpenChange(open: boolean): void {
          browser's touch panning from taking over the horizontal drag; it is
          scoped to the handle so panel and reader scrolling are unaffected. -->
     <div
-      data-test="sop-placeholder-resize"
+      data-test="sop-panel-resize"
       class="absolute top-0 left-0 z-10 h-full w-1 cursor-ew-resize touch-none transition-colors"
       :class="isDragging ? 'bg-primary/40' : 'hover:bg-primary/30'"
       @pointerdown="startResize"
@@ -101,11 +118,11 @@ function onModalOpenChange(open: boolean): void {
         data-test="sop-panel-title"
         class="min-w-0 truncate text-sm font-semibold text-foreground"
       >
-        Sequence of Play
+        {{ title }}
       </span>
       <div data-test="sop-panel-controls" class="flex shrink-0 items-center gap-1">
         <button
-          data-test="sop-placeholder-pin"
+          data-test="sop-panel-pin"
           class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-muted/50"
           :title="appSettings.sopPanelPinned ? 'Unpin panel' : 'Pin panel'"
           @click="togglePinned"
@@ -114,43 +131,49 @@ function onModalOpenChange(open: boolean): void {
           <Pin v-else class="h-4 w-4 text-muted-foreground" />
         </button>
         <button
-          data-test="sop-placeholder-close"
+          data-test="sop-panel-close"
           class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-muted/50"
           title="Close"
-          @click="store.closePlaceholder()"
+          @click="emit('close')"
         >
           <X class="h-4 w-4 text-muted-foreground" />
         </button>
       </div>
     </div>
 
-    <div
-      data-test="sop-placeholder-body"
-      class="flex flex-1 items-center justify-center p-6 text-center"
-    >
-      <p class="text-sm text-muted-foreground">The Sequence of Play viewer will appear here.</p>
+    <div data-test="sop-panel-body" class="min-h-0 flex-1 overflow-auto p-4">
+      <SequenceOfPlay
+        :content="content"
+        :module-id="props.sop.module_id"
+        :viewer-state="viewerState"
+      />
     </div>
   </aside>
 
   <Dialog
-    v-else-if="store.isOpen"
+    v-else-if="props.open"
     :open="true"
     :unmount-on-hide="false"
     @update:open="onModalOpenChange"
   >
     <DialogContent
-      data-test="sop-placeholder-modal"
+      data-test="sop-modal"
       :show-close-button="false"
       class="top-0 left-0 flex h-full w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 shadow-none sm:max-w-none"
     >
-      <DialogTitle class="sr-only">Sequence of Play</DialogTitle>
-      <DialogDescription class="sr-only">Sequence of Play placeholder</DialogDescription>
+      <DialogTitle class="sr-only">{{ title }}</DialogTitle>
+      <DialogDescription class="sr-only">Sequence of Play</DialogDescription>
 
-      <div class="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
-        <span class="text-sm font-semibold text-foreground">Sequence of Play</span>
-        <div class="flex items-center gap-1">
+      <div
+        data-test="sop-panel-header"
+        class="flex h-12 shrink-0 items-center justify-between border-b border-border px-4"
+      >
+        <span data-test="sop-panel-title" class="text-sm font-semibold text-foreground">
+          {{ title }}
+        </span>
+        <div data-test="sop-panel-controls" class="flex items-center gap-1">
           <button
-            data-test="sop-placeholder-pin"
+            data-test="sop-panel-pin"
             class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-muted/50"
             :title="appSettings.sopPanelPinned ? 'Unpin panel' : 'Pin panel'"
             @click="togglePinned"
@@ -159,21 +182,22 @@ function onModalOpenChange(open: boolean): void {
             <Pin v-else class="h-4 w-4 text-muted-foreground" />
           </button>
           <button
-            data-test="sop-placeholder-close"
+            data-test="sop-panel-close"
             class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-muted/50"
             title="Close"
-            @click="store.closePlaceholder()"
+            @click="emit('close')"
           >
             <X class="h-4 w-4 text-muted-foreground" />
           </button>
         </div>
       </div>
 
-      <div
-        data-test="sop-placeholder-body"
-        class="flex flex-1 items-center justify-center p-6 text-center"
-      >
-        <p class="text-sm text-muted-foreground">The Sequence of Play viewer will appear here.</p>
+      <div data-test="sop-panel-body" class="min-h-0 flex-1 overflow-auto p-4">
+        <SequenceOfPlay
+          :content="content"
+          :module-id="props.sop.module_id"
+          :viewer-state="viewerState"
+        />
       </div>
     </DialogContent>
   </Dialog>

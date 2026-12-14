@@ -40,8 +40,6 @@ function navigate(entry: NeedsProofreadingEntry): void {
 
   if (entry.type === 'rule') {
     router.push({ name: 'system-rule', params: { systemId, ruleId: entry.id } })
-  } else if (entry.type === 'game_datum') {
-    router.push({ name: 'system-game-datum', params: { systemId, gameDatumId: entry.id } })
   } else {
     panelStore.openToTab('index')
   }

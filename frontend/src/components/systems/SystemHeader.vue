@@ -31,6 +31,7 @@ import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 
 interface Props {
   selectedRule: Rule | null
+  hasSop: boolean
 }
 
 const props = defineProps<Props>()
@@ -208,10 +209,12 @@ async function logout(): Promise<void> {
 
       <!-- Sequence of Play -->
       <Button
+        v-if="props.hasSop"
         variant="ghost"
         size="icon"
         class="w-8 h-8 shrink-0"
         title="SOP"
+        data-test="sop-toolbar-button"
         @click="emit('openSop')"
       >
         <ListOrdered class="w-4 h-4" />

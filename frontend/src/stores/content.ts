@@ -1084,10 +1084,20 @@ export const useContentStore = defineStore('content', () => {
     activeModules.value.flatMap((m) => gameDataByModule.value[m.id] ?? []),
   )
 
-  /** Game data from the singular module only — backs the SOP surface (never merged). */
-  const singularGameData = computed((): GameDatum[] => {
+  /**
+   * The active Sequence of Play: the selected Module's SOP first, otherwise
+   * the Core module's SOP. Null when neither has one.
+   */
+  const activeSop = computed((): GameDatum | null => {
     const singular = singularModule.value
-    return singular ? (gameDataByModule.value[singular.id] ?? []) : []
+    const singularSop = singular
+      ? (gameDataByModule.value[singular.id] ?? []).find((datum) => datum.type === 'sop')
+      : undefined
+    if (singularSop) return singularSop
+
+    const core = coreModule.value
+    if (!core || core.id === singular?.id) return null
+    return (gameDataByModule.value[core.id] ?? []).find((datum) => datum.type === 'sop') ?? null
   })
 
   /** O(1) lookup by indexEntry.term — includes every entry in the active Index. */
@@ -2202,7 +2212,7 @@ export const useContentStore = defineStore('content', () => {
     indexEntriesByParent,
     visibleIndexEntryIds,
     allGameData,
-    singularGameData,
+    activeSop,
     fetchManifest,
     loadCachedManifest,
     loadDeviceCopy,

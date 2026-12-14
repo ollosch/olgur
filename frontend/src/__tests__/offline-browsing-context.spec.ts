@@ -207,22 +207,17 @@ function buildRouter(): Router {
       path: '/systems/:systemId',
       name: 'system',
       component: SystemView,
-      children: [
-        { path: 'rule/:ruleId', name: 'system-rule', component: RuleDetailView },
-        {
-          path: 'game-data/:gameDatumId',
-          name: 'system-game-datum',
-          component: { template: '<div />' },
-        },
-      ],
+      children: [{ path: 'rule/:ruleId', name: 'system-rule', component: RuleDetailView }],
     },
   ])
 }
 
 const SystemHeaderStub = defineComponent({
   name: 'SystemHeader',
+  props: { hasSop: { type: Boolean, default: false } },
   emits: ['openSop'],
-  template: '<button data-test="sop-toolbar-button" @click="$emit(\'openSop\')">SOP</button>',
+  template:
+    '<button v-if="hasSop" data-test="sop-toolbar-button" @click="$emit(\'openSop\')">SOP</button>',
 })
 
 interface MountedSystem {
@@ -274,7 +269,7 @@ async function mountSystem(
       stubs: {
         ...dialogStubs(),
         SystemHeader: SystemHeaderStub,
-        SopPlaceholder: true,
+        SopSurface: true,
         VersionStatusBadge: true,
       },
     },

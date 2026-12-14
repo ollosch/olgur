@@ -1,6 +1,6 @@
 import { onTestFinished, vi } from 'vitest'
 
-/** Viewport width above which the SOP placeholder docks as a right panel. */
+/** Viewport width above which the SOP surface docks as a right panel. */
 export const SOP_PANEL_MIN_WIDTH = 1500
 
 const initialInnerWidth = window.innerWidth

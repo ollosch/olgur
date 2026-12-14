@@ -133,21 +133,6 @@ export const useProofreadStore = defineStore('proofread', () => {
       })
     }
 
-    for (const datum of contentStore.allGameData) {
-      if (datum.type !== 'sop') continue
-      const count = countFor(datum.id)
-      if (count >= t) continue
-      entries.push({
-        type: 'game_datum',
-        id: datum.id,
-        moduleId: datum.module_id,
-        label: datum.name,
-        sublabel: null,
-        sortKey: datum.name.toLowerCase(),
-        count,
-      })
-    }
-
     return entries.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
   })
 

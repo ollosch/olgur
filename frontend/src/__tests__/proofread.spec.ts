@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { shallowMount } from '@vue/test-utils'
+import { mount, shallowMount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
@@ -22,9 +23,12 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import { useProofreadStore } from '@/stores/proofread'
 import { useContentStore } from '@/stores/content'
+import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useSystemStore } from '@/stores/system'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
+import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
+import { dialogStubs } from './helpers/dialogStubs'
 import {
   contentSource,
   makeGameDatum,
@@ -116,7 +120,7 @@ describe('useProofreadStore', () => {
   })
 
   describe('needsProofreading', () => {
-    it('lists rules, index entries and SOP game data below the threshold', async () => {
+    it('lists only rules and index entries below the threshold', async () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()
       await seedContent()
@@ -129,17 +133,15 @@ describe('useProofreadStore', () => {
       }
 
       const entries = proofreadStore.needsProofreading
-      expect(entries.map((e) => `${e.type}:${e.id}`)).toEqual([
-        'rule:r1',
-        'game_datum:gd1',
-        'index_entry:e1',
-      ])
+      expect(entries.map((e) => `${e.type}:${e.id}`)).toEqual(['rule:r1', 'index_entry:e1'])
     })
 
-    it('does not expose retired table, vehicle or ordnance game data', async () => {
+    it('excludes SOP and retired table, vehicle or ordnance game data', async () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()
       contentSource.seedDraftContent({
+        rules: [makeRule('r1')],
+        index: [makeIndexEntry('e1')],
         gameData: [
           makeGameDatum('sop1', { type: 'sop' }),
           makeGameDatum('table1', { type: 'table', content: { kind: 'matrix' } }),
@@ -147,10 +149,16 @@ describe('useProofreadStore', () => {
           makeGameDatum('ordnance1', { type: 'ordnance' }),
         ],
       })
-      await useContentStore().fetchGameData('sys1', 'mod1')
+      const contentStore = useContentStore()
+      await Promise.all([
+        contentStore.fetchRules('sys1', 'mod1'),
+        contentStore.fetchIndexEntries('sys1', 'mod1'),
+        contentStore.fetchGameData('sys1', 'mod1'),
+      ])
 
       expect(proofreadStore.needsProofreading.map((e) => `${e.type}:${e.id}`)).toEqual([
-        'game_datum:sop1',
+        'rule:r1',
+        'index_entry:e1',
       ])
     })
 
@@ -267,6 +275,60 @@ describe('useProofreadStore', () => {
 })
 
 // ─── Component gating tests ───────────────────────────────────────────────────
+
+describe('ProofreadDialog', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+  })
+
+  it('lists only Rules and Index entries and exposes no SOP navigation', async () => {
+    await seedSystem()
+    contentSource.seedDraftContent({
+      rules: [makeRule('r1', { title: 'Rule one' })],
+      index: [makeIndexEntry('e1', { term: 'Index one', definition: 'Definition.' })],
+      gameData: [makeGameDatum('sop1', { type: 'sop', name: 'SOP only label' })],
+    })
+    const contentStore = useContentStore()
+    await Promise.all([
+      contentStore.fetchRules('sys1', 'mod1'),
+      contentStore.fetchIndexEntries('sys1', 'mod1'),
+      contentStore.fetchGameData('sys1', 'mod1'),
+    ])
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/systems/:systemId', name: 'system', component: { template: '<div />' } },
+        {
+          path: '/systems/:systemId/rule/:ruleId',
+          name: 'system-rule',
+          component: { template: '<div />' },
+        },
+      ],
+    })
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+
+    const wrapper = mount(ProofreadDialog, {
+      props: { open: true },
+      global: { plugins: [router], stubs: dialogStubs() },
+    })
+
+    expect(wrapper.text()).toContain('Rule one')
+    expect(wrapper.text()).toContain('Index one')
+    expect(wrapper.text()).not.toContain('SOP only label')
+    expect(useProofreadStore().needsProofreading.every((e) => e.type !== 'game_datum')).toBe(true)
+
+    const indexEntry = wrapper.findAll('button').find((b) => b.text().includes('Index one'))
+    await indexEntry!.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(push).not.toHaveBeenCalled()
+    expect(useLeftPanelStore().activeTab).toBe('index')
+  })
+})
 
 describe('RuleDetailChildren proofread gating', () => {
   beforeEach(() => {

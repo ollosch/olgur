@@ -8,22 +8,41 @@ import {
   filterSopPreGame,
   isConditionVisible,
 } from '@/lib/sopContent'
-import type { SopDocument, SopNestedListMode, SopPhase, SopPreferenceState } from '@/types/sop'
+import type {
+  SopDocument,
+  SopNestedListMode,
+  SopPhase,
+  SopPreferenceState,
+  SopViewerState,
+} from '@/types/sop'
 
 const props = withDefaults(
   defineProps<{
     content: SopDocument
     moduleId?: string | null
     preferences?: SopPreferenceState | null
+    viewerState?: SopViewerState | null
   }>(),
   {
     moduleId: null,
     preferences: null,
+    viewerState: null,
   },
 )
 
-const searchQuery = ref('')
-const expandedSections = ref<Set<string>>(new Set())
+const localViewerState = ref<SopViewerState>({
+  searchQuery: '',
+  expandedSections: new Set(),
+  expandedGroups: new Set(),
+})
+const viewerState = computed(() => props.viewerState ?? localViewerState.value)
+
+const searchQuery = computed({
+  get: () => viewerState.value.searchQuery,
+  set: (value: string) => {
+    viewerState.value.searchQuery = value
+  },
+})
 
 const hiddenTopics = computed(() => props.preferences?.hiddenTopics ?? [])
 const visibility = computed(() => createSopVisibility(props.content, hiddenTopics.value))
@@ -59,14 +78,14 @@ function sectionKey(kind: 'pre-game' | 'phase', slug = ''): string {
 
 /** Search auto-expands every matching section; manual state applies otherwise. */
 function isExpanded(key: string): boolean {
-  return query.value !== '' || expandedSections.value.has(key)
+  return query.value !== '' || viewerState.value.expandedSections.has(key)
 }
 
 function toggleSection(key: string): void {
-  const next = new Set(expandedSections.value)
+  const next = new Set(viewerState.value.expandedSections)
   if (next.has(key)) next.delete(key)
   else next.add(key)
-  expandedSections.value = next
+  viewerState.value.expandedSections = next
 }
 
 function markerVisible(phase: SopPhase): boolean {

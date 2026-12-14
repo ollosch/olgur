@@ -26,12 +26,19 @@ import { useReaderContextStore } from '@/stores/readerContext'
 import { useOnline } from '@/composables/useOnline'
 import {
   contentSource,
+  makeGameDatum,
   makeIndexEntry,
   makeMembership,
   makeRule,
 } from './helpers/fakeContentSource'
 import type { SeedModuleOptions } from './helpers/fakeContentSource'
-import type { IndexEntry, ModulePermissions, Rule, SystemConfig } from '@/types/domain'
+import type {
+  GameDatum,
+  IndexEntry,
+  ModulePermissions,
+  Rule,
+  SystemConfig,
+} from '@/types/domain'
 
 type ContentStore = ReturnType<typeof useContentStore>
 
@@ -78,6 +85,15 @@ async function loadIndex(
   entries: IndexEntry[],
 ): Promise<void> {
   await loadDraftKind(store, moduleId, 'index', entries)
+}
+
+async function loadGameData(
+  store: ContentStore,
+  moduleId: string,
+  items: GameDatum[],
+): Promise<void> {
+  contentSource.seedSavedCopy({ source: 'draft', kind: 'game-data', moduleId, items })
+  await store.fetchGameData('sys1', moduleId)
 }
 
 function emptyIndexEntry(id: string, overrides: Partial<IndexEntry> = {}): IndexEntry {
@@ -376,6 +392,64 @@ describe('useContentStore', () => {
       select('m1')
 
       expect(useContentStore().singularModule?.id).toBe('m1')
+    })
+  })
+
+  describe('activeSop', () => {
+    async function seedSopModules(): Promise<void> {
+      await seedModules([
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_draft': true } },
+        { id: 'm1', isCore: false, sortOrder: 1, permissions: { 'content.view_draft': true } },
+      ])
+    }
+
+    it('is null when neither the selected module nor core has a SOP', async () => {
+      await seedSopModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('table-1', { module_id: 'core', type: 'table' }),
+      ])
+
+      expect(contentStore.activeSop).toBeNull()
+    })
+
+    it('prefers the selected module SOP over the core SOP', async () => {
+      await seedSopModules()
+      select('m1')
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('core-sop', { module_id: 'core', type: 'sop', name: 'Core SOP' }),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        makeGameDatum('m1-sop', { module_id: 'm1', type: 'sop', name: 'Module SOP' }),
+      ])
+
+      expect(contentStore.activeSop?.id).toBe('m1-sop')
+    })
+
+    it('falls back to the core SOP when the selected module has none', async () => {
+      await seedSopModules()
+      select('m1')
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('core-sop', { module_id: 'core', type: 'sop', name: 'Core SOP' }),
+      ])
+      await loadGameData(contentStore, 'm1', [])
+
+      expect(contentStore.activeSop?.id).toBe('core-sop')
+    })
+
+    it('uses the core SOP when no module is selected', async () => {
+      await seedSopModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('core-sop', { module_id: 'core', type: 'sop', name: 'Core SOP' }),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        makeGameDatum('m1-sop', { module_id: 'm1', type: 'sop', name: 'Module SOP' }),
+      ])
+
+      expect(contentStore.activeSop?.id).toBe('core-sop')
     })
   })
 

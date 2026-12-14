@@ -1586,8 +1586,9 @@ test('missing ordnance file warns and continues without aborting', function () u
     removeGameDir($dir);
 });
 
-test('sop is imported when manifest has a sop key', function () use ($simpleGameRules): void {
+test('sop is imported when manifest has a sop key and takes its name from the source title', function () use ($simpleGameRules): void {
     $sop = [
+        'title' => 'Portable Sequence of Play',
         'topics' => ['A' => 'Rally'],
         'pre_game' => ['setup' => 'Place units'],
         'phases' => [['name' => 'Rally Phase']],
@@ -1618,7 +1619,44 @@ test('sop is imported when manifest has a sop key', function () use ($simpleGame
     expect(GameDatum::query()->where('slug', 'sop-asop')->exists())->toBeTrue();
 
     $datum = GameDatum::query()->where('slug', 'sop-asop')->first();
-    expect($datum->name)->toBe('Advanced Sequence of Play');
+    expect($datum->name)->toBe('Portable Sequence of Play');
+    expect($datum->content['title'])->toBe('Portable Sequence of Play');
+    expect($datum->content['id'])->toBe('asop');
+
+    removeGameDir($dir);
+});
+
+test('sop import falls back to a generic name when the source title is absent', function () use ($simpleGameRules): void {
+    $sop = [
+        'title' => '',
+        'topics' => [],
+        'pre_game' => [],
+        'phases' => [],
+    ];
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Untitled SOP Game',
+            'slug' => 'untitled-sop-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+            ],
+            'index' => 'idx.json',
+            'sop' => 'sop.json',
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+            'sop.json' => $sop,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Imported 1 sop');
+
+    $datum = GameDatum::query()->where('slug', 'sop-asop')->first();
+    expect($datum->name)->toBe('Sequence of Play');
 
     removeGameDir($dir);
 });

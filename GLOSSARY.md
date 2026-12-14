@@ -65,6 +65,10 @@ A reference from **Module** content to a **Rule**, independent of which **Module
 A term with a definition inside a hierarchical glossary tree in a **Module**.
 _Avoid_: Glossary item
 
+**Sequence of Play** (SOP):
+A **System**'s ordered pre-game and game phases, supplied by a **Module** as **Game data** and opened from the toolbar in one responsive surface. The selected **Module**'s Sequence of Play takes precedence over the **Core module**'s. Its display title comes from the source content's title; only ASL uses the **Advanced Sequence of Play (ASOP)**.
+_Avoid_: Turn sequence, SOP document
+
 **Game data**:
 A **Module**'s content other than **Rules** and **Index entries**, including the Sequence of Play and data for **Tools** and tables.
 _Avoid_: Game item, asset

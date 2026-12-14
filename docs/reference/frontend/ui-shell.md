@@ -23,7 +23,8 @@ Router files: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 - `/settings` -> `AppSettingsView`
 - `/systems/:systemId` -> `SystemView`
 - `/systems/:systemId/rule/:ruleId` -> `RuleDetailView`
-- `/systems/:systemId/game-data/:gameDatumId` -> `GameDataView`
+
+There is no route for the Sequence of Play; it opens only in the responsive surface from the System toolbar.
 
 ### Guard Behavior
 
@@ -33,7 +34,7 @@ The policy is one pure decision, `decideAccess(target, snapshot)` in `frontend/s
 - Signed out, `requiresAuth` allows only `home` when at least one system is cached, or a cached System route. Every other guarded route redirects to `login?redirect=<fullPath>`.
 - `requiresGuest` with a signed-in user redirects to `home`.
 - Routes with no guard meta are allowed.
-- Child routes (`system-rule`, `system-game-datum`) inherit `requiresSystemAccess` from the `system` route and read `to.params.systemId`, so cached systems remain browsable offline.
+- Child routes (`system-rule`) inherit `requiresSystemAccess` from the `system` route and read `to.params.systemId`, so cached systems remain browsable offline.
 - The guard waits for `authStore.initialized` before deciding, so deep links opened while the app is still bootstrapping are handled correctly.
 - `LoginView` reads the `redirect` query after a successful login and navigates there; falls back to `home`.
 
@@ -67,7 +68,7 @@ Primary component: `frontend/src/components/systems/LeftPanelContent.vue`
 
 - No child route: top-level TOC. Grouped by module, except for `global_rule_numbers` systems (e.g. ASL) where it renders one flat list. Both shapes render through one `RuleTocRow` (number + `RuleContent` title); the badge is a row option, so Release-status badges appear on flat (`global_rule_numbers`) TOC rows and left-panel module headers, while per-module TOC rows and the in-rule child TOC have none. Root Rules come from the store's `rootRulesFor`/`flatRootRules` projection, not props.
 - `/rule/:ruleId`: `RuleDetailView`.
-- `/game-data/:gameDatumId`: `GameDataView` for SOP content. Direct links to retired table, vehicle, or ordnance records report not found.
+- There is no full-page SOP/game-data route or deep link; the Sequence of Play is only the responsive surface opened from the toolbar.
 - The reader shows the device copy immediately when one exists. While it is being refreshed, a saved-copy/stale banner says it is checking for updates; a failed refresh adds a retryable cache-error banner while the existing content stays open. A missing/incomplete readable Module reports a load failure rather than an unavailable Rule link.
 
 ### Top Toolbar
@@ -76,16 +77,16 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 
 - Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`. Signed-out/offline readers see the restored selection as a label but cannot change it.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
-- Sequence of Play — opens the responsive, schema-agnostic SOP placeholder (`sopPlaceholderStore`). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower an unpinned placeholder is a full-screen modal. Pinning docks it at any width and unpinning returns it to the small-screen full-screen modal while open. The reader stays mounted and keeps its selection and scroll position.
+- Sequence of Play — hidden unless `contentStore.activeSop` resolves one (selected Module's SOP first, then Core). Opens the real responsive surface (`SopSurface`) on the active SOP record. Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower an unpinned surface is a full-screen modal. Pinning docks it at any width and unpinning returns it to the small-screen full-screen modal while open. The panel/modal title is the game-data record `name` (imported from the SOP JSON `title`); the reader stays mounted and keeps its selection and scroll position.
 - System ▾ — active module (when >1 non-core), exit system, manage members, broken links, proofread, profile, settings, logout. Signed-out/offline readers see only read-only actions and the restored active-module label; the module choices and server-backed items are hidden.
 - Right side: Draft/Release tabs, only when `contentStore.canSwitchView`. The tabs reflect `effectiveViewMode` (the displayed source), not the requested source. The header awaits `switchViewMode`'s outcome and replaces the route with the translated Rule id only when the switch committed, or opens the system TOC when the open Rule has no counterpart in the target source. It never re-resolves the Rule after the switch, and the label does not flip before the target maps are ready. The Proofread and Broken Links menu items ask content-store capability reads (`canProofreadSystem`, `canLint`); every authoring control in the reader asks a capability read rather than combining a permission with read-only state and the displayed source itself.
 
 ### Full-Screen Modals And Panels
 
-The former right game-data drawer and bottom panel are replaced by the responsive SOP placeholder:
+The former right game-data drawer and bottom panel are replaced by one real responsive SOP surface:
 
-- `SopPlaceholder.vue` — schema-agnostic; it does not read SOP content, define a format, or depend on SOP loading state. Open state lives in the `sopPlaceholder` store and is separate from the persisted pin preference (`appSettings.sopPanelPinned`). At 1500px or narrower an unpinned placeholder is a full-screen modal and blocks global shortcuts; pinning docks it as a right panel at any width, and unpinning returns it to the modal while open. Above 1500px it always docks, with or without a pin. The docked panel is resizable (`panel-right-width`, drag the left edge; right-anchored) with viewport-clamped bounds, and a drag starts from the width actually displayed. Resizing across the threshold moves an open placeholder between surfaces without losing its open state.
-Direct SOP links (`GameDataView`) and SOP search results render the selected record through `SopViewer.vue`.
+- `SopSurface.vue` — renders `SequenceOfPlay` with the active SOP record's `content` cast to `SopDocument` and its owning `module_id`. Open state lives in `SystemView` and is separate from the persisted pin preference (`appSettings.sopPanelPinned`). At 1500px or narrower an unpinned surface is a full-screen modal with accessible `DialogTitle`/`DialogDescription` and blocks global shortcuts; pinning docks it as a right panel at any width, and unpinning returns it to the modal while open. Above 1500px it always docks, with or without a pin. The panel header shows the SOP record `name` and keeps pin/close controls reachable at the narrowest docked width. The docked panel is resizable (`panel-right-width`, drag the left edge; right-anchored) with viewport-clamped bounds, and a drag starts from the width actually displayed. Resizing across the threshold moves an open surface between surfaces without losing its open state.
+- `SequenceOfPlay.vue` accepts an optional reactive `SopViewerState`; `SopSurface` supplies `gameDataPanelStore.getSopState(sop.id)`, so search, expanded phases/pre-game, and expanded topic groups survive close/reopen in the same session but reset on reload. Viewer state is keyed per SOP id.
 
 The former full-screen `ToolModal` (Unit Data, Ordnance vs Armor, and the BCS Formation Manager) is retired and archived under `frontend/archive/standalone-tools/`. The former `TableBrowserModal` and table renderers are retired and archived under `frontend/archive/standalone-tables/`.
 
@@ -145,13 +146,17 @@ Searches the active scope only — Core-only when no Module is selected, otherwi
 
 - rules
 - visible index entries
-- `sop` game data
+
+Game data is not searched: SOP records never appear in global search, and there is no game-data search hook.
 
 Selection behavior:
 
 - Rule result -> navigate to `system-rule`
-- SOP result -> navigate to `system-game-datum`
 - A Rule or range link inside a result resolves through `useRuleLinkTargets`; search keeps its own route push and overlay close, and only rendered anchors are treated as links (a result row's Rule-number span still selects the row).
+
+### Proofreading
+
+`ProofreadDialog.vue` and `stores/proofread.ts` list only Rules and Index entries; SOP/game-data records expose no proofread entry, toggle, or navigation. Backend proofread support for game data remains until the later proofreading redesign.
 
 ## Forms And Validation
 
@@ -181,7 +186,7 @@ Selection behavior:
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`, `frontend/src/composables/useDialogMechanics.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelContent.vue`
 - Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleLinkTargets.ts`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
-- Game data surfaces: `frontend/src/views/GameDataView.vue`, `frontend/src/components/game-data/SopPlaceholder.vue`, `frontend/src/components/game-data/SopViewer.vue`, `frontend/src/stores/sopPlaceholder.ts`
+- Game data surfaces: `frontend/src/components/game-data/SopSurface.vue`, `frontend/src/components/game-data/SequenceOfPlay.vue`, `frontend/src/components/game-data/SopNodes.vue`, `frontend/src/lib/sopContent.ts`, `frontend/src/types/sop.ts`, `frontend/src/stores/gameDataPanel.ts`
 - Archived retired Tools and standalone tables: `frontend/archive/standalone-tools/`, `frontend/archive/standalone-tables/`
 - Rule and Index editing: `frontend/src/components/systems/EditRuleDialog.vue`, `frontend/src/components/systems/EditIndexEntryDialog.vue`, shared parent picker `frontend/src/components/systems/ParentPicker.vue` (with `frontend/src/composables/useParentSelection.ts`); delete and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`

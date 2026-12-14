@@ -2,7 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import SequenceOfPlay from '@/components/game-data/SequenceOfPlay.vue'
-import type { SopDocument, SopNestedListMode, SopPreferenceState } from '@/types/sop'
+import type {
+  SopDocument,
+  SopNestedListMode,
+  SopPreferenceState,
+  SopViewerState,
+} from '@/types/sop'
 
 const content: SopDocument = {
   title: 'Portable Sequence of Play',
@@ -210,6 +215,7 @@ function mountSop(
     content?: SopDocument
     moduleId?: string | null
     preferences?: SopPreferenceState | null
+    viewerState?: SopViewerState | null
   } = {},
 ) {
   const pinia = createPinia()
@@ -220,6 +226,7 @@ function mountSop(
       content: options.content ?? content,
       moduleId: options.moduleId === undefined ? 'module-core' : options.moduleId,
       preferences: options.preferences ?? preferences(),
+      viewerState: options.viewerState ?? null,
     },
     global: { plugins: [pinia] },
   })
@@ -508,6 +515,25 @@ describe('SequenceOfPlay', () => {
     await wrapper.find('[data-sop-search]').setValue('')
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeTruthy()
     expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+  })
+
+  it('reads and writes a supplied session viewer state', async () => {
+    const viewerState: SopViewerState = {
+      searchQuery: '',
+      expandedSections: new Set(['phase:rally']),
+      expandedGroups: new Set(),
+    }
+    const wrapper = mountSop({ viewerState })
+
+    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    expect(paragraph(wrapper, 'Roll for reinforcements')).toBeTruthy()
+
+    await wrapper.find('[data-sop-search]').setValue('PF markers')
+    expect(viewerState.searchQuery).toBe('PF markers')
+
+    await wrapper.find('[data-sop-search]').setValue('')
+    await section(wrapper, 'phase:rally').trigger('click')
+    expect(viewerState.expandedSections.has('phase:rally')).toBe(false)
   })
 
   it('search ignores hidden-topic text and finds nested-list item text', async () => {

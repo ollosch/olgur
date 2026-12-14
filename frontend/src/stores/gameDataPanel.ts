@@ -1,37 +1,29 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import type { SopViewerState } from '@/types/sop'
 
-export interface SopUiState {
-  searchQuery: string
-  expandedPhases: Set<string>
-  preGameExpanded: boolean
-  expandedGroups: Set<string>
-}
-
-function createSopUiState(): SopUiState {
+function createSopViewerState(): SopViewerState {
   return {
     searchQuery: '',
-    expandedPhases: new Set(),
-    preGameExpanded: false,
+    expandedSections: new Set(),
     expandedGroups: new Set(),
   }
 }
 
 /**
- * Persists the SOP viewer's UI state (active SOP, and per-SOP expand/collapse +
- * search state) outside of the component tree, so it survives the modal being
- * closed and reopened as well as switching between SOP tabs.
+ * Remembers each SOP viewer's session UI state (search, expanded sections, and
+ * expanded topic groups) in memory, keyed by SOP id, so it survives closing
+ * and reopening the surface but resets on reload.
  */
 export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
-  const activeSopId = ref('')
-  const sopUiState = ref<Record<string, SopUiState>>({})
+  const sopStates = ref<Record<string, SopViewerState>>({})
 
-  function getSopState(sopId: string): SopUiState {
-    if (!sopUiState.value[sopId]) {
-      sopUiState.value[sopId] = createSopUiState()
+  function getSopState(sopId: string): SopViewerState {
+    if (!sopStates.value[sopId]) {
+      sopStates.value[sopId] = createSopViewerState()
     }
-    return sopUiState.value[sopId]
+    return sopStates.value[sopId]
   }
 
-  return { activeSopId, sopUiState, getSopState }
+  return { sopStates, getSopState }
 })

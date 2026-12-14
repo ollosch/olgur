@@ -37,13 +37,13 @@ import { useMembershipStore } from '@/stores/membership'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useProofreadStore } from '@/stores/proofread'
-import { useSopPlaceholderStore } from '@/stores/sopPlaceholder'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
 import {
   contentSource,
+  makeGameDatum,
   makeIndexEntry as sharedIndexEntry,
   makeMembership as sharedMembership,
   makeModule as sharedModule,
@@ -51,6 +51,7 @@ import {
   makeSystem as sharedSystem,
 } from './helpers/fakeContentSource'
 import type {
+  GameDatum,
   IndexEntry,
   Membership,
   Module,
@@ -59,6 +60,7 @@ import type {
   System,
   User,
 } from '@/types/domain'
+import type { SopDocument } from '@/types/sop'
 
 function makeSystem(id: string): System {
   const system = sharedSystem(id)
@@ -131,9 +133,76 @@ const draftPermissions: Partial<ModulePermissions> = {
 
 const SystemHeaderStub = defineComponent({
   name: 'SystemHeader',
+  props: { hasSop: { type: Boolean, default: false } },
   emits: ['openSop'],
-  template: '<button data-test="sop-toolbar-button" @click="$emit(\'openSop\')">SOP</button>',
+  template:
+    '<button v-if="hasSop" data-test="sop-toolbar-button" @click="$emit(\'openSop\')">SOP</button>',
 })
+
+const portableSopContent: SopDocument = {
+  title: 'Portable Sequence of Play',
+  presentation: { nestedLists: 'inline' },
+  topics: {
+    groups: [{ slug: 'terrain', label: 'Terrain', ref: 'B', topics: [] }],
+  },
+  pre_game: {
+    label: 'Pre-game Sequence',
+    description: [{ nodes: [{ text: 'Pre-game note.' }] }],
+  },
+  phases: [
+    {
+      slug: 'rally',
+      label: 'RALLY PHASE',
+      parts: [
+        {
+          slug: 'start',
+          label: 'START',
+          steps: [{ ref: '1.1', lines: [{ nodes: [{ text: 'Rally step.' }] }] }],
+        },
+      ],
+    },
+  ],
+}
+
+function makeSopContent(label: string, line: string): SopDocument {
+  return {
+    ...portableSopContent,
+    phases: [
+      {
+        slug: 'rally',
+        label: `${label} PHASE`,
+        parts: [
+          {
+            slug: 'start',
+            label: 'START',
+            steps: [{ ref: '1.1', lines: [{ nodes: [{ text: line }] }] }],
+          },
+        ],
+      },
+    ],
+  }
+}
+
+function makeSopDatum(
+  id: string,
+  moduleId: string,
+  name = 'Portable Sequence of Play',
+  content: SopDocument = portableSopContent,
+): GameDatum {
+  return makeGameDatum(id, {
+    module_id: moduleId,
+    type: 'sop',
+    slug: 'asop',
+    name,
+    content: content as unknown as Record<string, unknown>,
+  })
+}
+
+function seedSop(moduleId = 'core', name = 'Portable Sequence of Play', id = `${moduleId}-sop`): GameDatum {
+  const datum = makeSopDatum(id, moduleId, name)
+  contentSource.seedDraftContent({ moduleId, gameData: [datum] })
+  return datum
+}
 
 function buildRouter() {
   return createRouter({
@@ -149,11 +218,6 @@ function buildRouter() {
             path: 'rule/:ruleId',
             name: 'system-rule',
             component: RuleDetailView,
-          },
-          {
-            path: 'game-data/:gameDatumId',
-            name: 'system-game-datum',
-            component: { template: '<div />' },
           },
         ],
       },
@@ -300,7 +364,7 @@ async function mountSystemView(
   membership = makeMembership(),
   attachToBody = false,
   options: {
-    realSopPlaceholder?: boolean
+    realSopSurface?: boolean
     realLeftPanel?: boolean
     realSystemHeader?: boolean
     withGlobalShortcuts?: boolean
@@ -334,7 +398,7 @@ async function mountSystemView(
         ...(options.realSystemHeader ? {} : { SystemHeader: SystemHeaderStub }),
         ...(options.realLeftPanel ? {} : { LeftPanelContent: true }),
         VersionStatusBadge: true,
-        ...(options.realSopPlaceholder ? {} : { SopPlaceholder: true }),
+        ...(options.realSopSurface ? {} : { SopSurface: true }),
       },
     },
   })
@@ -1459,41 +1523,211 @@ describe('SystemView content loading', () => {
     expect(contentSource.syncCalls.length).toBe(syncCalls)
   })
 
-  it('opens and closes the SOP placeholder from the toolbar', async () => {
+  it('hides the toolbar SOP button when the active Modules provide no SOP', async () => {
     installViewportMatchMedia(1600)
     mockSystemLoad()
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSopPlaceholder: true,
+      realSystemHeader: true,
     })
-    const placeholderStore = useSopPlaceholderStore()
+
+    expect(wrapper.find('[data-test="sop-toolbar-button"]').exists()).toBe(false)
+  })
+
+  it('prefers the selected Module SOP over the Core SOP and shows its record name', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      gameData: [
+        makeSopDatum(
+          'core-sop',
+          'core',
+          'Core Sequence',
+          makeSopContent('CORE', 'Core step.'),
+        ),
+      ],
+    })
+    contentSource.seedDraftContent({
+      moduleId: 'exp',
+      gameData: [
+        makeSopDatum(
+          'exp-sop',
+          'exp',
+          'Module Sequence',
+          makeSopContent('MODULE', 'Module step.'),
+        ),
+      ],
+    })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      { ...makeMembership(), config: { selected_module_id: 'exp' } },
+      false,
+      { realSopSurface: true },
+    )
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="sop-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.find('[data-test="sop-panel-title"]').text()).toBe('Module Sequence')
+    expect(panel.text()).toContain('MODULE PHASE')
+    expect(panel.text()).not.toContain('CORE PHASE')
+  })
+
+  it('falls back to the Core SOP when the selected Module has none', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      gameData: [
+        makeSopDatum(
+          'core-sop',
+          'core',
+          'Core Sequence',
+          makeSopContent('CORE', 'Core step.'),
+        ),
+      ],
+    })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      { ...makeMembership(), config: { selected_module_id: 'exp' } },
+      false,
+      { realSopSurface: true },
+    )
+
+    expect(wrapper.find('[data-test="sop-toolbar-button"]').exists()).toBe(true)
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="sop-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.find('[data-test="sop-panel-title"]').text()).toBe('Core Sequence')
+    expect(panel.text()).toContain('CORE PHASE')
+  })
+
+  it('opens and closes the real SOP panel from the toolbar', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      realSopSurface: true,
+    })
 
     expect(wrapper.text()).toContain('Rule 1.1')
 
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
 
-    expect(placeholderStore.isOpen).toBe(true)
-    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
+    expect(wrapper.find('[data-sop-search]').exists()).toBe(true)
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Rule 1.1')
 
-    await wrapper.find('[data-test="sop-placeholder-close"]').trigger('click')
+    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
     await nextTick()
 
-    expect(placeholderStore.isOpen).toBe(false)
-    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
   })
 
-  it('keeps the docked placeholder in the reader flex row and preserves reader state and scroll', async () => {
+  it('opens the real SOP as a full-screen modal on narrow screens and closes it', async () => {
+    installViewportMatchMedia(1200)
+    mockSystemLoad()
+    seedSop('core', 'Narrow Sequence')
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      realSopSurface: true,
+    })
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    const modal = wrapper.find('[data-test="sop-modal"]')
+    expect(modal.exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+    expect(modal.find('[data-test="sop-panel-title"]').text()).toBe('Narrow Sequence')
+
+    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
+  })
+
+  it('retains SOP search and expanded sections across close and reopen', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedSop('core', 'Retained Sequence')
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      realSopSurface: true,
+    })
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    await wrapper.find('[data-sop-section="pre-game"]').trigger('click')
+    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+    await wrapper.find('[data-sop-search]').setValue('Rally')
+
+    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    const search = wrapper.find('[data-sop-search]')
+    expect((search.element as HTMLInputElement).value).toBe('Rally')
+    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+      'true',
+    )
+
+    await search.setValue('')
+    expect(wrapper.find('[data-sop-section="pre-game"]').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+      'true',
+    )
+  })
+
+  it('starts a fresh session with collapsed SOP state', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedSop('core', 'Fresh Sequence')
+
+    const first = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      realSopSurface: true,
+    })
+    await first.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+    await first.find('[data-sop-section="phase:rally"]').trigger('click')
+    await first.find('[data-sop-search]').setValue('Rally')
+    first.unmount()
+    mountedWrappers.splice(0)
+
+    const second = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      realSopSurface: true,
+    })
+    await second.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    expect((second.find('[data-sop-search]').element as HTMLInputElement).value).toBe('')
+    expect(second.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+      'false',
+    )
+  })
+
+  it('keeps the docked SOP surface in the reader flex row and preserves reader state and scroll', async () => {
     const viewport = installViewportMatchMedia(1600)
     mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
     const wrapper = await mountSystemView(
       createPinia(),
       '/systems/sys1/rule/exp-1',
       { ...makeMembership(), config: { selected_module_id: 'exp' } },
       false,
-      { realSopPlaceholder: true },
+      { realSopSurface: true },
     )
     const contentStore = useContentStore()
     const panelStore = useLeftPanelStore()
@@ -1514,7 +1748,7 @@ describe('SystemView content loading', () => {
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
 
-    const panel = wrapper.find('[data-test="sop-placeholder-panel"]')
+    const panel = wrapper.find('[data-test="sop-panel"]')
     expect(panel.exists()).toBe(true)
     expect(panel.element.parentElement).toBe(reader.element.parentElement)
     expect(panel.element.parentElement?.getAttribute('class')).toContain('flex')
@@ -1528,10 +1762,10 @@ describe('SystemView content loading', () => {
     expect(panelStore.mobileOpen).toBe(true)
     expect(viewport.queries).toContain('(width > 1500px)')
 
-    await wrapper.find('[data-test="sop-placeholder-close"]').trigger('click')
+    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
     await nextTick()
 
-    expect(wrapper.find('[data-test="sop-placeholder-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="rule-scroll"]').element).toBe(scrollElement)
     expect(scrollElement.scrollTop).toBe(420)
     expect(contentStore.selectedModuleId).toBe('exp')
@@ -1686,10 +1920,11 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     localStorage.setItem('panel-left-width', '350')
     localStorage.setItem('panel-right-width', '500')
     mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
       realLeftPanel: true,
-      realSopPlaceholder: true,
+      realSopSurface: true,
     })
 
     expect(styleWidth(leftPanel(wrapper))).toBe('350px')
@@ -1697,7 +1932,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
 
-    const rightPanel = wrapper.find('[data-test="sop-placeholder-panel"]')
+    const rightPanel = wrapper.find('[data-test="sop-panel"]')
     expect(rightPanel.exists()).toBe(true)
     expect(styleWidth(rightPanel)).toBe('500px')
     expect(styleWidth(leftPanel(wrapper))).toBe('350px')
@@ -1740,7 +1975,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     pinia = createPinia(),
     path = '/systems/sys1',
     options: {
-      realSopPlaceholder?: boolean
+      realSopSurface?: boolean
       withGlobalShortcuts?: boolean
     } = {},
   ) {
@@ -1843,10 +2078,11 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     localStorage.setItem('panel-left-width', '480')
     localStorage.setItem('panel-right-width', '500')
     mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
       realLeftPanel: true,
-      realSopPlaceholder: true,
+      realSopSurface: true,
     })
 
     const left = wrapper.find('[data-test="left-panel"]')
@@ -1860,32 +2096,33 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
 
-    const right = wrapper.find('[data-test="sop-placeholder-panel"]')
+    const right = wrapper.find('[data-test="sop-panel"]')
     expect(right.exists()).toBe(true)
     expect(styleWidth(right)).toBe('112px')
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
     expect(right.find('[data-test="sop-panel-title"]').classes()).toContain('truncate')
     expect(right.find('[data-test="sop-panel-controls"]').classes()).toContain('shrink-0')
-    expect(right.find('[data-test="sop-placeholder-pin"]').exists()).toBe(true)
-    expect(right.find('[data-test="sop-placeholder-close"]').exists()).toBe(true)
+    expect(right.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
+    expect(right.find('[data-test="sop-panel-close"]').exists()).toBe(true)
   })
 
   it('keeps the right header controls reachable at the docked minimum width', async () => {
     installViewportMatchMedia(320)
     localStorage.setItem('settings.sopPanelPinned', 'true')
     mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
-      realSopPlaceholder: true,
+      realSopSurface: true,
     })
 
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
 
-    const right = wrapper.find('[data-test="sop-placeholder-panel"]')
+    const right = wrapper.find('[data-test="sop-panel"]')
     expect((right.element as HTMLElement).style.width).toBe('112px')
 
-    const handle = right.find('[data-test="sop-placeholder-resize"]')
+    const handle = right.find('[data-test="sop-panel-resize"]')
     handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
     document.dispatchEvent(new MouseEvent('pointermove', { clientX: 260 }))
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 260 }))
@@ -1897,7 +2134,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const controls = right.find('[data-test="sop-panel-controls"]')
     expect(controls.classes()).toContain('shrink-0')
 
-    for (const control of ['sop-placeholder-pin', 'sop-placeholder-close']) {
+    for (const control of ['sop-panel-pin', 'sop-panel-close']) {
       const button = right.find(`[data-test="${control}"]`)
       expect(button.exists()).toBe(true)
       expect(button.classes()).toEqual(expect.arrayContaining(['h-6', 'w-6']))
@@ -1908,18 +2145,19 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     installViewportMatchMedia(280)
     localStorage.setItem('settings.sopPanelPinned', 'true')
     mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
-      realSopPlaceholder: true,
+      realSopSurface: true,
     })
 
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
 
-    const right = wrapper.find('[data-test="sop-placeholder-panel"]')
+    const right = wrapper.find('[data-test="sop-panel"]')
     expect((right.element as HTMLElement).style.width).toBe('98px')
 
-    const handle = right.find('[data-test="sop-placeholder-resize"]')
+    const handle = right.find('[data-test="sop-panel-resize"]')
     handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
     document.dispatchEvent(new MouseEvent('pointermove', { clientX: 240 }))
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 240 }))
@@ -1927,7 +2165,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     expect((right.element as HTMLElement).style.width).toBe('80px')
     expect(right.find('[data-test="sop-panel-controls"]').classes()).toContain('shrink-0')
-    for (const control of ['sop-placeholder-pin', 'sop-placeholder-close']) {
+    for (const control of ['sop-panel-pin', 'sop-panel-close']) {
       const button = right.find(`[data-test="${control}"]`)
       expect(button.exists()).toBe(true)
       expect(button.classes()).toEqual(expect.arrayContaining(['h-6', 'w-6']))

@@ -347,13 +347,18 @@ final class ImportGame extends Command
 
                     $rawData = $this->readJson($filePath);
 
-                    // SOP is a single object — wrap it as one record with a known slug/name.
+                    // SOP is a single object — wrap it as one record with the known
+                    // `asop` id/slug and the source title as its display name.
                     // All other game data types are arrays of items.
                     if ($gameDataType === GameDataType::Sop) {
                         /** @var array<string, mixed> $sopObject */
                         $sopObject = is_array($rawData) ? $rawData : [];
+                        $sourceTitle = is_string($sopObject['title'] ?? null) ? mb_trim($sopObject['title']) : '';
                         $gameDataItems = [
-                            array_merge($sopObject, ['id' => 'asop', 'name' => 'Advanced Sequence of Play']),
+                            array_merge($sopObject, [
+                                'id' => 'asop',
+                                'name' => $sourceTitle !== '' ? $sourceTitle : 'Sequence of Play',
+                            ]),
                         ];
                     } else {
                         /** @var array<int, array<string, mixed>> $gameDataItems */

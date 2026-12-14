@@ -108,6 +108,19 @@ describe('Router navigation guards', () => {
       expect(router.currentRoute.value.name).toBe('profile')
       expect(router.currentRoute.value.path).toBe('/profile')
     })
+
+    it('no longer registers the full-page game-data route', async () => {
+      const authStore = useAuthStore()
+      authStore.user = mockUser
+
+      expect(router.hasRoute('system-game-datum')).toBe(false)
+      expect(router.getRoutes().some((route) => route.path.includes('game-data'))).toBe(false)
+
+      await router.push('/systems/abc/game-data/gd1')
+
+      expect(router.currentRoute.value.name).not.toBe('system-game-datum')
+      expect(router.currentRoute.value.name).toBe('home')
+    })
   })
 
   // ── Initialization gate ──────────────────────────────────────────────────────
