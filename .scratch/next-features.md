@@ -20,6 +20,7 @@
 
 - **Existing embedded HTML tables:** Their known rendering issue is deferred. Do not remove or convert that content as part of other work.
 - **Proofreading:** Temporary and experimental; postpone for now. Preserve the existing legacy flag and stored role data; do not redesign permissions as part of it.
+  - **Later:** Decide whether a proofreader should read Draft content. Today a legacy proofreader can proofread Released content but has no Draft access; granting Draft access is a permission change and needs its own decision.
 - **Offline Rule images:** Not important for now. Preserve existing on-demand image caching; automatic prefetching is postponed.
 - **Name-first sign-in:** Explore asking for the user's name first, then showing available offline Systems when offline or asking for a password when online. Decide how user selection and offline identity relate to device-owned cached content.
 - **Multiple active Modules:** Revisit Core plus several optional Modules when a concrete use case needs them; Core plus at most one is the current direction.
