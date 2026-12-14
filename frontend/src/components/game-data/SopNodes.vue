@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
 import {
   isNestedListNode,
-  isNodeVisible,
+  isNodeDisplayed,
   isSpanNode,
   isTermNode,
   isTextNode,
@@ -52,7 +52,7 @@ function visibleItems(node: SopNode): ReturnType<typeof visibleNestedListLines> 
 
 <template>
   <template v-for="(node, index) in nodes" :key="index">
-    <template v-if="isNodeVisible(node, visibility)">
+    <template v-if="isNodeDisplayed(node, visibility)">
       <RuleContent v-if="isTextNode(node)" :content="node.text" :module-id="moduleId" />
 
       <span v-else-if="isSpanNode(node)" data-sop-span>

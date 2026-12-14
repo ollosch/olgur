@@ -111,6 +111,26 @@ export function isNodeVisible(node: SopNode, visibility: SopVisibilityContext): 
   )
 }
 
+/**
+ * Whether a node should be rendered at all. Unlike `isNodeVisible`, visible
+ * whitespace counts: a tagged space between two visible fragments belongs to
+ * its condition and must survive so punctuation and words do not run together.
+ */
+export function isNodeDisplayed(node: SopNode, visibility: SopVisibilityContext): boolean {
+  if (isTextNode(node)) return isConditionVisible(node.tags, visibility)
+  if (isSpanNode(node)) {
+    return (
+      isConditionVisible(node.tags, visibility) &&
+      node.nodes.some((child) => isNodeDisplayed(child, visibility))
+    )
+  }
+  if (isTermNode(node)) return visibleTermRefs(node, visibility).length > 0
+  return (
+    isConditionVisible(node.tags, visibility) &&
+    visibleNestedListLines(node, visibility).length > 0
+  )
+}
+
 /** Searchable text for a line, including rule tokens and nested-list items. */
 export function lineText(line: SopLine, visibility: SopVisibilityContext): string {
   return line.nodes.map((node) => nodeText(node, visibility)).join('')

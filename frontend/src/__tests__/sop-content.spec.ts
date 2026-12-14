@@ -8,6 +8,7 @@ import {
   filterSopStep,
   isConditionVisible,
   isNestedListNode,
+  isNodeDisplayed,
   isNodeVisible,
   isSpanNode,
   isTermNode,
@@ -168,6 +169,14 @@ describe('node visibility and text', () => {
     expect(lineHasContent(onlyConditionalLine, hidden())).toBe(true)
     expect(lineHasContent(onlyConditionalLine, hidden('night'))).toBe(false)
     expect(isNodeVisible(onlyConditionalLine.nodes[0]!, hidden('night'))).toBe(false)
+  })
+
+  it('displays visible whitespace without counting it as line content', () => {
+    const space = { text: ' ', tags: 'entry' }
+
+    expect(isNodeDisplayed(space, hidden())).toBe(true)
+    expect(isNodeDisplayed(space, hidden('entry'))).toBe(false)
+    expect(lineHasContent(line([space]), hidden())).toBe(false)
   })
 })
 

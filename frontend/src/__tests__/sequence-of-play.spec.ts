@@ -272,6 +272,50 @@ describe('SequenceOfPlay', () => {
     expect(paragraph(wrapper, 'Advance')!.text()).not.toContain('through woods')
   })
 
+  it('keeps a visible tagged space and removes it with its topic', async () => {
+    const spaced: SopDocument = {
+      title: 'Spacing',
+      topics: { groups: [{ slug: 'entry', label: 'Entry', ref: 'A', topics: [] }] },
+      phases: [
+        {
+          slug: 'p',
+          label: 'PHASE',
+          parts: [
+            {
+              slug: 'part',
+              label: 'PART',
+              steps: [
+                {
+                  ref: '1',
+                  lines: [
+                    {
+                      nodes: [
+                        { text: 'Alpha' },
+                        { text: ' ', tags: 'entry' },
+                        { text: 'Beta', tags: 'entry' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const visible = mountSop({ content: spaced })
+    await visible.find('[data-sop-section="phase:p"]').trigger('click')
+    expect(paragraph(visible, 'Alpha')!.text()).toBe('Alpha Beta')
+
+    const hiddenSpace = mountSop({
+      content: spaced,
+      preferences: preferences(['entry']),
+    })
+    await hiddenSpace.find('[data-sop-section="phase:p"]').trigger('click')
+    expect(paragraph(hiddenSpace, 'Alpha')!.text()).toBe('Alpha')
+  })
+
   it('removes a line, step, part, and phase when nothing visible remains', async () => {
     const wrapper = mountSop({ preferences: preferences(['night']) })
     await expandPhase(wrapper)
