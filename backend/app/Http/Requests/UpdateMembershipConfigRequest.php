@@ -34,8 +34,7 @@ final class UpdateMembershipConfigRequest extends FormRequest
             'config.bookmarks.*.sublabel' => ['sometimes', 'nullable', 'string', 'max:64'],
             'config.ignored_tags' => ['sometimes', 'array'],
             'config.ignored_tags.*' => ['string'],
-            'config.bold_tags' => ['sometimes', 'array'],
-            'config.bold_tags.*' => ['string'],
+            'config.sop_nested_lists' => ['sometimes', 'nullable', 'string', 'in:inline,popup'],
             'config.selected_module_id' => ['sometimes', 'nullable', 'string', 'max:26'],
         ];
     }

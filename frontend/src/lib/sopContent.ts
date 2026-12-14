@@ -73,6 +73,33 @@ export function isNestedListNode(node: SopNode): node is SopNestedListNode {
   return 'list' in node
 }
 
+function nodeHasNestedList(node: SopNode): boolean {
+  if (isNestedListNode(node)) return true
+  if (isSpanNode(node)) return node.nodes.some((child) => nodeHasNestedList(child))
+  return false
+}
+
+function lineHasNestedList(line: SopLine): boolean {
+  return line.nodes.some((node) => nodeHasNestedList(node))
+}
+
+/** Whether any renderable line in the document contains a structured nested list. */
+export function contentHasNestedLists(content: SopDocument): boolean {
+  const lineGroups: SopLine[][] = [
+    content.intro ?? [],
+    content.pre_game?.description ?? [],
+    ...(content.pre_game?.items ?? []).map((item) => item.lines),
+  ]
+  for (const phase of content.phases) {
+    lineGroups.push(phase.description ?? [])
+    for (const part of phase.parts) {
+      for (const step of part.steps) lineGroups.push(step.lines)
+    }
+  }
+
+  return lineGroups.some((lines) => lines.some((line) => lineHasNestedList(line)))
+}
+
 export function visibleTermRefs(
   node: SopTermNode,
   visibility: SopVisibilityContext,

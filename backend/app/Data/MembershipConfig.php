@@ -19,19 +19,18 @@ final readonly class MembershipConfig implements Castable
     /**
      * @param  array<int, array{type: string, id: string, mode?: string, label?: string, sublabel?: string}>  $bookmarks
      * @param  array<int, string>  $ignoredTags
-     * @param  array<int, string>  $boldTags
      */
     public function __construct(
         /** Per-system rule bookmarks stored by the frontend. */
         public array $bookmarks,
-        /** Tag slugs ignored in the ASOP view for this user. */
+        /** Topic slugs hidden in the Sequence of Play for this user. */
         public array $ignoredTags,
-        /** Tag slugs bolded in the ASOP view for this user. */
-        public array $boldTags,
         /** Whether acronym popups are enabled for this user. */
         public bool $acronymPopups,
         /** The single module currently selected, or null when all subscribed modules are active. */
         public ?string $selectedModuleId = null,
+        /** The member's SOP nested-list presentation override, or null to use the content default. */
+        public ?string $sopNestedLists = null,
     ) {}
 
     /**
@@ -79,9 +78,10 @@ final readonly class MembershipConfig implements Castable
             ? array_values(array_filter($data['ignored_tags'], is_string(...)))
             : [];
 
-        $boldTags = is_array($data['bold_tags'] ?? null)
-            ? array_values(array_filter($data['bold_tags'], is_string(...)))
-            : [];
+        $sopNestedLists = is_string($data['sop_nested_lists'] ?? null)
+            && in_array($data['sop_nested_lists'], ['inline', 'popup'], true)
+            ? $data['sop_nested_lists']
+            : null;
 
         $selectedModuleId = is_string($data['selected_module_id'] ?? null)
             ? $data['selected_module_id']
@@ -90,9 +90,9 @@ final readonly class MembershipConfig implements Castable
         return new self(
             bookmarks: $bookmarks,
             ignoredTags: $ignoredTags,
-            boldTags: $boldTags,
             acronymPopups: (bool) ($data['acronym_popups'] ?? false),
             selectedModuleId: $selectedModuleId,
+            sopNestedLists: $sopNestedLists,
         );
     }
 
@@ -140,9 +140,9 @@ final readonly class MembershipConfig implements Castable
         return [
             'bookmarks' => $this->bookmarks,
             'ignored_tags' => $this->ignoredTags,
-            'bold_tags' => $this->boldTags,
             'acronym_popups' => $this->acronymPopups,
             'selected_module_id' => $this->selectedModuleId,
+            'sop_nested_lists' => $this->sopNestedLists,
         ];
     }
 }

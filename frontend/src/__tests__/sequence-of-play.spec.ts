@@ -1,6 +1,18 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+
+const { mockToastSuccess, mockToastError } = vi.hoisted(() => ({
+  mockToastSuccess: vi.fn(),
+  mockToastError: vi.fn(),
+}))
+
+vi.mock('vue-sonner', () => ({
+  toast: { success: mockToastSuccess, error: mockToastError },
+}))
+
 import SequenceOfPlay from '@/components/game-data/SequenceOfPlay.vue'
 import type {
   SopDocument,
@@ -216,6 +228,7 @@ function mountSop(
     moduleId?: string | null
     preferences?: SopPreferenceState | null
     viewerState?: SopViewerState | null
+    savePreferences?: ((state: SopPreferenceState) => boolean | Promise<boolean>) | null
   } = {},
 ) {
   const pinia = createPinia()
@@ -227,9 +240,15 @@ function mountSop(
       moduleId: options.moduleId === undefined ? 'module-core' : options.moduleId,
       preferences: options.preferences ?? preferences(),
       viewerState: options.viewerState ?? null,
+      savePreferences: options.savePreferences ?? null,
     },
     global: { plugins: [pinia] },
   })
+}
+
+async function openSettings(wrapper: ReturnType<typeof mountSop>) {
+  await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+  return wrapper.find('[data-sop-settings]')
 }
 
 function section(wrapper: ReturnType<typeof mountSop>, key: string) {
@@ -582,6 +601,8 @@ describe('SequenceOfPlay', () => {
     expect(wrapper.text()).toContain('Minimal step.')
     expect(wrapper.find('[data-sop-nested-list]').exists()).toBe(false)
     expect(wrapper.find('[data-sop-empty]').exists()).toBe(false)
+    expect(wrapper.find('[data-sop-settings-trigger]').exists()).toBe(false)
+    expect(wrapper.find('[data-sop-settings]').exists()).toBe(false)
   })
 
   it('renders a muted message when nothing is visible', () => {
@@ -590,5 +611,331 @@ describe('SequenceOfPlay', () => {
     const empty = wrapper.find('[data-sop-empty]')
     expect(empty.exists()).toBe(true)
     expect(empty.text()).toBe('No sequence of play data available.')
+  })
+})
+
+describe('SequenceOfPlay — topic and settings popover', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    mockToastSuccess.mockReset()
+    mockToastError.mockReset()
+  })
+
+  const noTopicsWithNestedList: SopDocument = {
+    title: 'No topics with nested list',
+    phases: [
+      {
+        slug: 'phase',
+        label: 'PHASE',
+        parts: [
+          {
+            slug: 'part',
+            label: 'PART',
+            steps: [
+              {
+                ref: '1',
+                lines: [
+                  {
+                    nodes: [
+                      { text: 'Nested' },
+                      {
+                        prefix: ' (',
+                        suffix: ')',
+                        list: [{ nodes: [{ text: 'Only item' }] }],
+                      },
+                      { text: '.' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+
+  it('offers a visible/hidden checkbox per leaf topic and filters content when hidden', async () => {
+    const wrapper = mountSop()
+    const popover = await openSettings(wrapper)
+
+    expect(popover.find('[data-sop-topics]').exists()).toBe(true)
+    expect(popover.text().toLowerCase()).not.toContain('bold')
+    const night = popover.find('[data-sop-topic-checkbox="night"]')
+    expect(night.exists()).toBe(true)
+    expect((night.element as HTMLInputElement).checked).toBe(true)
+
+    await night.setValue(false)
+    expect((night.element as HTMLInputElement).checked).toBe(false)
+
+    await expandPhase(wrapper)
+    expect(paragraph(wrapper, 'Night-only note.')).toBeUndefined()
+    expect(wrapper.text()).not.toContain('NIGHT PART')
+    expect(wrapper.text()).not.toContain('EMPTY PHASE')
+
+    await night.setValue(true)
+    expect((night.element as HTMLInputElement).checked).toBe(true)
+    expect(paragraph(wrapper, 'Night-only note.')).toBeTruthy()
+  })
+
+  it('toggles all child topics from a group checkbox and shows an indeterminate partial state', async () => {
+    const wrapper = mountSop()
+    const popover = await openSettings(wrapper)
+
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(false)
+    await popover.find('[data-sop-group-expand="terrain"]').trigger('click')
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(true)
+
+    const groupCheckbox = () =>
+      wrapper.find('[data-sop-group-checkbox="terrain"]')
+    const bridgeCheckbox = () => wrapper.find('[data-sop-topic-checkbox="bridge"]')
+    const woodsCheckbox = () => wrapper.find('[data-sop-topic-checkbox="woods"]')
+
+    expect((groupCheckbox().element as HTMLInputElement).checked).toBe(true)
+    expect((groupCheckbox().element as HTMLInputElement).indeterminate).toBe(false)
+
+    await bridgeCheckbox().setValue(false)
+    expect((groupCheckbox().element as HTMLInputElement).indeterminate).toBe(true)
+    expect((groupCheckbox().element as HTMLInputElement).checked).toBe(false)
+    expect((woodsCheckbox().element as HTMLInputElement).checked).toBe(true)
+
+    await groupCheckbox().setValue(true)
+    expect((groupCheckbox().element as HTMLInputElement).indeterminate).toBe(false)
+    expect((groupCheckbox().element as HTMLInputElement).checked).toBe(true)
+    expect((bridgeCheckbox().element as HTMLInputElement).checked).toBe(true)
+    expect((woodsCheckbox().element as HTMLInputElement).checked).toBe(true)
+
+    await groupCheckbox().setValue(false)
+    expect((groupCheckbox().element as HTMLInputElement).indeterminate).toBe(false)
+    expect((groupCheckbox().element as HTMLInputElement).checked).toBe(false)
+    expect((bridgeCheckbox().element as HTMLInputElement).checked).toBe(false)
+    expect((woodsCheckbox().element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('makes a group without subtopics a directly checkable leaf topic', async () => {
+    const wrapper = mountSop()
+    const popover = await openSettings(wrapper)
+
+    expect(wrapper.find('[data-sop-group-expand="design-your-own"]').exists()).toBe(false)
+    const leaf = popover.find('[data-sop-topic-checkbox="design-your-own"]')
+    expect(leaf.exists()).toBe(true)
+    expect((leaf.element as HTMLInputElement).checked).toBe(true)
+
+    await leaf.setValue(false)
+    await section(wrapper, 'pre-game').trigger('click')
+
+    expect(wrapper.text()).toContain('Base setup.')
+    expect(wrapper.text()).not.toContain('Design your own setup.')
+  })
+
+  it('filters fragments, shared-term refs, nested-list items, and empty containers from the popover', async () => {
+    const wrapper = mountSop()
+    const popover = await openSettings(wrapper)
+
+    await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
+    await popover.find('[data-sop-topic-checkbox="japanese"]').setValue(false)
+    await popover.find('[data-sop-topic-checkbox="seaborne-assault"]').setValue(false)
+    await popover.find('[data-sop-topic-checkbox="dd-tanks"]').setValue(false)
+    await expandPhase(wrapper)
+
+    expect(paragraph(wrapper, 'Roll for reinforcements')!.text().trim()).toBe(
+      'Roll for reinforcements',
+    )
+    const landing = paragraph(wrapper, 'Landing craft')!
+    expect(landing.text()).not.toContain('LC,')
+    expect(landing.findAll('a[data-rule-number]')).toHaveLength(0)
+    expect(paragraph(wrapper, 'Set up')!.text().trim()).toBe('Set up (Cloaking).')
+    expect(paragraph(wrapper, 'Set up')!.text()).not.toContain('DD tanks')
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list]').exists()).toBe(true)
+
+    await popover.find('[data-sop-topic-checkbox="night"]').setValue(false)
+    expect(paragraph(wrapper, 'Set up')!.text().trim()).toBe('Set up.')
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Night-only note.')
+    expect(wrapper.text()).not.toContain('NIGHT PART')
+    expect(wrapper.text()).not.toContain('EMPTY PHASE')
+  })
+
+  it('initializes editable state from supplied preferences and resyncs when they change', async () => {
+    const wrapper = mountSop({ preferences: preferences(['night'], 'popup') })
+    const popover = await openSettings(wrapper)
+
+    expect(
+      (popover.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(false)
+    expect(popover.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
+    await expandPhase(wrapper)
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(true)
+
+    await wrapper.setProps({ preferences: preferences(['entry'], 'inline') })
+
+    expect(
+      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (wrapper.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
+    ).toBe(false)
+    expect(wrapper.find('[data-sop-nested-mode="inline"]').attributes('aria-pressed')).toBe('true')
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
+      true,
+    )
+  })
+
+  it('updates effective nested-list rendering immediately from the Inline/Popup control', async () => {
+    const wrapper = mountSop()
+    await expandPhase(wrapper)
+    const popover = await openSettings(wrapper)
+
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
+      true,
+    )
+
+    await popover.find('[data-sop-nested-mode="popup"]').trigger('click')
+
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
+      false,
+    )
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(true)
+    expect(popover.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
+
+    await popover.find('[data-sop-nested-mode="inline"]').trigger('click')
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
+      true,
+    )
+  })
+
+  it('resolves nested-list mode as member override, then content default, then inline', async () => {
+    const popupDefault: SopDocument = {
+      ...content,
+      presentation: { nestedLists: 'popup' },
+    }
+
+    const defaulted = mountSop({ content: popupDefault, preferences: null })
+    await expandPhase(defaulted)
+    expect(paragraph(defaulted, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(true)
+
+    const overridden = mountSop({
+      content: popupDefault,
+      preferences: preferences([], 'inline'),
+    })
+    await expandPhase(overridden)
+    expect(paragraph(overridden, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
+      true,
+    )
+    expect(paragraph(overridden, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(false)
+
+    const noDefault: SopDocument = { ...content, presentation: undefined }
+    const inlineFallback = mountSop({ content: noDefault, preferences: null })
+    await expandPhase(inlineFallback)
+    expect(
+      paragraph(inlineFallback, 'Set up')!.find('[data-sop-nested-list="inline"]').exists(),
+    ).toBe(true)
+  })
+
+  it('saves the exact serializable state through the adapter and reports success', async () => {
+    const savePreferences = vi.fn().mockResolvedValue(true)
+    const wrapper = mountSop({
+      preferences: preferences(['night'], 'popup'),
+      savePreferences,
+    })
+    const popover = await openSettings(wrapper)
+
+    await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
+    await popover.find('[data-sop-nested-mode="inline"]').trigger('click')
+    await popover.find('[data-sop-save]').trigger('click')
+    await flushPromises()
+
+    expect(savePreferences).toHaveBeenCalledTimes(1)
+    const payload = savePreferences.mock.calls[0]![0] as SopPreferenceState
+    expect(payload).toEqual({ hiddenTopics: ['night', 'entry'], nestedLists: 'inline' })
+    expect(JSON.parse(JSON.stringify(payload))).toEqual(payload)
+    expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it('reports a failure when the save adapter resolves false', async () => {
+    const savePreferences = vi.fn().mockResolvedValue(false)
+    const wrapper = mountSop({ savePreferences })
+    const popover = await openSettings(wrapper)
+
+    await popover.find('[data-sop-save]').trigger('click')
+    await flushPromises()
+
+    expect(savePreferences).toHaveBeenCalledTimes(1)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledTimes(1)
+  })
+
+  it('resets hidden topics locally without calling the adapter or resetting the nested-list override', async () => {
+    const savePreferences = vi.fn().mockResolvedValue(true)
+    const wrapper = mountSop({
+      preferences: preferences(['night'], 'popup'),
+      savePreferences,
+    })
+    const popover = await openSettings(wrapper)
+
+    await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
+    await popover.find('[data-sop-reset]').trigger('click')
+
+    expect(savePreferences).not.toHaveBeenCalled()
+    expect(
+      (popover.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (popover.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(popover.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
+
+    await expandPhase(wrapper)
+    expect(paragraph(wrapper, 'Night-only note.')).toBeTruthy()
+  })
+
+  it('renders no topic filter when content has no topics, but keeps nested-list settings reachable', async () => {
+    const wrapper = mountSop({ content: noTopicsWithNestedList })
+    const popover = await openSettings(wrapper)
+
+    expect(popover.find('[data-sop-topics]').exists()).toBe(false)
+    expect(popover.find('[data-sop-nested-lists]').exists()).toBe(true)
+    expect(popover.find('[data-sop-nested-mode="inline"]').exists()).toBe(true)
+    expect(popover.find('[data-sop-nested-mode="popup"]').exists()).toBe(true)
+  })
+
+  it('retains expanded topic groups in supplied session viewer state and falls back locally', async () => {
+    const viewerState: SopViewerState = {
+      searchQuery: '',
+      expandedSections: new Set(),
+      expandedGroups: new Set(),
+    }
+    const wrapper = mountSop({ viewerState })
+    const popover = await openSettings(wrapper)
+
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(false)
+    await popover.find('[data-sop-group-expand="terrain"]').trigger('click')
+    expect(viewerState.expandedGroups.has('terrain')).toBe(true)
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(true)
+
+    await wrapper.find('[data-sop-group-expand="terrain"]').trigger('click')
+    expect(viewerState.expandedGroups.has('terrain')).toBe(false)
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(false)
+
+    const local = mountSop()
+    const localPopover = await openSettings(local)
+    await localPopover.find('[data-sop-group-expand="terrain"]').trigger('click')
+    expect(local.find('[data-sop-group-topics="terrain"]').exists()).toBe(true)
+  })
+
+  it('does not import or write the membership store from the viewer', () => {
+    for (const file of ['SequenceOfPlay.vue', 'SopSettingsPopover.vue']) {
+      const source = readFileSync(
+        resolve(process.cwd(), 'src/components/game-data', file),
+        'utf8',
+      )
+      expect(source).not.toContain('useMembershipStore')
+      expect(source).not.toContain('membershipStore')
+      expect(source).not.toContain('updateMembership')
+      expect(source).not.toContain(['bold', 'tags'].join('_'))
+      expect(source).not.toContain(['bold', 'Tags'].join(''))
+      expect(source).not.toMatch(new RegExp([ 'bold', 'topic' ].join('[- ]'), 'i'))
+    }
   })
 })

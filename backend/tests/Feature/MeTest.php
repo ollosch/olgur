@@ -317,7 +317,7 @@ it('member can update ignored_tags in membership config', function (): void {
     expect($fresh?->config?->ignoredTags)->toBe(['topic-alpha', 'topic-beta']);
 });
 
-it('member can update bold_tags in membership config', function (): void {
+it('member can update sop_nested_lists in membership config', function (string $mode): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $membership = Membership::factory()->for($user)->for($system)->create();
@@ -325,15 +325,60 @@ it('member can update bold_tags in membership config', function (): void {
 
     $response = patchJson('/api/me/memberships/'.$system->id, [
         'config' => [
-            'bold_tags' => ['topic-alpha', 'topic-beta'],
+            'sop_nested_lists' => $mode,
         ],
     ])->assertSuccessful();
 
-    $response->assertJsonPath('data.config.bold_tags', ['topic-alpha', 'topic-beta']);
+    $response->assertJsonPath('data.config.sop_nested_lists', $mode);
 
     $fresh = $membership->fresh();
-    expect($fresh?->config?->boldTags)->toBe(['topic-alpha', 'topic-beta']);
+    expect($fresh?->config?->sopNestedLists)->toBe($mode);
+})->with(['inline', 'popup']);
+
+it('member can clear sop_nested_lists by passing null', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $membership = Membership::factory()->for($user)->for($system)->create([
+        'config' => ['sop_nested_lists' => 'popup'],
+    ]);
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['sop_nested_lists' => null],
+    ])->assertSuccessful();
+
+    $fresh = $membership->fresh();
+    expect($fresh?->config?->sopNestedLists)->toBeNull();
 });
+
+it('sop_nested_lists defaults to null when not set', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    $response = patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['bookmarks' => []],
+    ])->assertSuccessful();
+
+    $response->assertJsonPath('data.config.sop_nested_lists', null);
+});
+
+it('rejects invalid sop_nested_lists values', function (mixed $value): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['sop_nested_lists' => $value],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.sop_nested_lists']);
+})->with([
+    'invalid string' => ['grid'],
+    'non-string' => [123],
+]);
 
 it('ignored_tags defaults to empty array when not set', function (): void {
     $user = User::factory()->create();
@@ -346,19 +391,6 @@ it('ignored_tags defaults to empty array when not set', function (): void {
     ])->assertSuccessful();
 
     $response->assertJsonPath('data.config.ignored_tags', []);
-});
-
-it('bold_tags defaults to empty array when not set', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    Membership::factory()->for($user)->for($system)->create();
-    actingAs($user);
-
-    $response = patchJson('/api/me/memberships/'.$system->id, [
-        'config' => ['bookmarks' => []],
-    ])->assertSuccessful();
-
-    $response->assertJsonPath('data.config.bold_tags', []);
 });
 
 it('updating a partial config merges with existing config fields', function (): void {
@@ -391,21 +423,6 @@ it('rejects non-string values in ignored_tags', function (): void {
     ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['config.ignored_tags.0']);
-});
-
-it('rejects non-string values in bold_tags', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    Membership::factory()->for($user)->for($system)->create();
-    actingAs($user);
-
-    patchJson('/api/me/memberships/'.$system->id, [
-        'config' => [
-            'bold_tags' => [123, 456],
-        ],
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['config.bold_tags.0']);
 });
 
 it('member can set selected_module_id in membership config', function (): void {

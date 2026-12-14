@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
+import { useMembershipStore } from '@/stores/membership'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
@@ -16,6 +17,7 @@ import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConf
 import { isCancellation } from '@/lib/http'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { GameDatum, Rule } from '@/types/domain'
+import type { SopPreferenceState } from '@/types/sop'
 
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
@@ -32,6 +34,7 @@ const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
 const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
+const membershipStore = useMembershipStore()
 const sopOpen = ref(false)
 
 const systemId = computed(() => route.params['systemId'] as string)
@@ -284,6 +287,22 @@ watch(activeSop, (sop) => {
   if (!sop) sopOpen.value = false
 })
 
+// SOP preferences are membership-scoped. The viewer only sees serializable
+// state plus this persistence adapter, so future Scenario/Tool hooks can
+// supply and save the same shape without touching the viewer.
+const sopPreferences = computed((): SopPreferenceState => ({
+  hiddenTopics: membershipStore.membership?.config?.ignored_tags ?? [],
+  nestedLists: membershipStore.membership?.config?.sop_nested_lists ?? null,
+}))
+
+async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
+  const result = await membershipStore.updateMembership(systemId.value, {
+    ignored_tags: state.hiddenTopics,
+    sop_nested_lists: state.nestedLists,
+  })
+  return result.ok
+}
+
 function openSop(): void {
   if (!activeSop.value) return
   sopOpen.value = true
@@ -444,6 +463,8 @@ function openSop(): void {
           v-if="activeSop"
           :sop="activeSop"
           :open="sopOpen"
+          :preferences="sopPreferences"
+          :save-preferences="saveSopPreferences"
           @close="sopOpen = false"
         />
       </div>

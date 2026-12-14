@@ -412,6 +412,36 @@ describe('SopSurface — retained session state', () => {
     )
   })
 
+  it('retains expanded topic groups per SOP across close and reopen', async () => {
+    const groupedContent: SopDocument = {
+      ...portableSop,
+      topics: {
+        groups: [
+          {
+            slug: 'terrain',
+            label: 'Terrain',
+            ref: 'B',
+            topics: [{ slug: 'bridge', label: 'Bridge', ref: 'B.6' }],
+          },
+        ],
+      },
+    }
+    const { wrapper, open } = mountSurface({ sop: makeSop('sop-1', 'Grouped SOP', groupedContent) })
+
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(false)
+    await wrapper.find('[data-sop-group-expand="terrain"]').trigger('click')
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(true)
+
+    open.value = false
+    await nextTick()
+    open.value = true
+    await nextTick()
+
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+    expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(true)
+  })
+
   it('scopes remembered state to its SOP and resets with a fresh store', async () => {
     const { wrapper, sop } = mountSurface()
 

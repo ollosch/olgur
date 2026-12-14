@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { Settings } from '@lucide/vue'
+import { toast } from 'vue-sonner'
 import SopNodes from '@/components/game-data/SopNodes.vue'
+import SopSettingsPopover from '@/components/game-data/SopSettingsPopover.vue'
 import {
+  contentHasNestedLists,
   createSopVisibility,
   filterSopLines,
   filterSopPhase,
@@ -16,17 +20,21 @@ import type {
   SopViewerState,
 } from '@/types/sop'
 
+type SaveSopPreferences = (state: SopPreferenceState) => boolean | Promise<boolean>
+
 const props = withDefaults(
   defineProps<{
     content: SopDocument
     moduleId?: string | null
     preferences?: SopPreferenceState | null
     viewerState?: SopViewerState | null
+    savePreferences?: SaveSopPreferences | null
   }>(),
   {
     moduleId: null,
     preferences: null,
     viewerState: null,
+    savePreferences: null,
   },
 )
 
@@ -44,11 +52,73 @@ const searchQuery = computed({
   },
 })
 
-const hiddenTopics = computed(() => props.preferences?.hiddenTopics ?? [])
-const visibility = computed(() => createSopVisibility(props.content, hiddenTopics.value))
-const nestedListMode = computed<SopNestedListMode>(
-  () => props.preferences?.nestedLists ?? props.content.presentation?.nestedLists ?? 'inline',
+// The viewer owns only an editable serializable copy. Persistence is a
+// separate adapter supplied by the surface so Scenario/Tool hooks can replace
+// membership storage later.
+const localHiddenTopics = ref<string[]>([])
+const localNestedLists = ref<SopNestedListMode | null>(null)
+const settingsOpen = ref(false)
+const savingPreferences = ref(false)
+
+watch(
+  () => props.preferences,
+  (value) => {
+    localHiddenTopics.value = [...(value?.hiddenTopics ?? [])]
+    localNestedLists.value = value?.nestedLists ?? null
+  },
+  { immediate: true, deep: true },
 )
+
+const visibility = computed(() => createSopVisibility(props.content, localHiddenTopics.value))
+const nestedListMode = computed<SopNestedListMode>(
+  () => localNestedLists.value ?? props.content.presentation?.nestedLists ?? 'inline',
+)
+const topicGroups = computed(() => props.content.topics?.groups ?? [])
+const hasTopics = computed(() => topicGroups.value.length > 0)
+const hasNestedLists = computed(() => contentHasNestedLists(props.content))
+const hasSettings = computed(() => hasTopics.value || hasNestedLists.value)
+
+function updateHiddenTopics(next: string[]): void {
+  localHiddenTopics.value = [...next]
+}
+
+function updateNestedLists(mode: SopNestedListMode): void {
+  localNestedLists.value = mode
+}
+
+function resetTopics(): void {
+  localHiddenTopics.value = []
+}
+
+async function savePreferencesState(): Promise<void> {
+  if (savingPreferences.value) return
+
+  if (!props.savePreferences) {
+    toast.error('Could not save SOP preferences.')
+    return
+  }
+
+  savingPreferences.value = true
+  try {
+    const saved = await props.savePreferences({
+      hiddenTopics: [...localHiddenTopics.value],
+      nestedLists: localNestedLists.value,
+    })
+    if (saved) toast.success('SOP preferences saved.')
+    else toast.error('Could not save SOP preferences.')
+  } catch {
+    toast.error('Could not save SOP preferences.')
+  } finally {
+    savingPreferences.value = false
+  }
+}
+
+function toggleGroupExpanded(slug: string): void {
+  const next = new Set(viewerState.value.expandedGroups)
+  if (next.has(slug)) next.delete(slug)
+  else next.add(slug)
+  viewerState.value.expandedGroups = next
+}
 
 const query = computed(() => searchQuery.value.trim())
 
@@ -95,14 +165,44 @@ function markerVisible(phase: SopPhase): boolean {
 
 <template>
   <div class="space-y-4" data-sop-viewer>
-    <input
-      v-model="searchQuery"
-      type="search"
-      placeholder="Search…"
-      aria-label="Search sequence of play"
-      data-sop-search
-      class="h-8 w-full rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-    />
+    <div class="flex items-center gap-2">
+      <input
+        v-model="searchQuery"
+        type="search"
+        placeholder="Search…"
+        aria-label="Search sequence of play"
+        data-sop-search
+        class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+      />
+      <div v-if="hasSettings" class="relative shrink-0">
+        <button
+          type="button"
+          data-sop-settings-trigger
+          aria-label="Sequence of Play settings"
+          :aria-expanded="settingsOpen"
+          title="Topics and display settings"
+          class="flex h-8 w-8 items-center justify-center rounded-md border border-input text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          :class="settingsOpen ? 'bg-muted text-foreground' : ''"
+          @click="settingsOpen = !settingsOpen"
+        >
+          <Settings class="h-4 w-4" />
+        </button>
+        <SopSettingsPopover
+          v-if="settingsOpen"
+          :groups="topicGroups"
+          :hidden-topics="localHiddenTopics"
+          :effective-nested-list-mode="nestedListMode"
+          :has-nested-lists="hasNestedLists"
+          :expanded-groups="viewerState.expandedGroups"
+          :saving="savingPreferences"
+          @update:hidden-topics="updateHiddenTopics"
+          @update:nested-lists="updateNestedLists"
+          @toggle-group-expand="toggleGroupExpanded"
+          @save="savePreferencesState"
+          @reset="resetTopics"
+        />
+      </div>
+    </div>
 
     <div v-if="introLines.length > 0" data-sop-intro class="space-y-1">
       <p

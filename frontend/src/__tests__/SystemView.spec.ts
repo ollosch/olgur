@@ -6,6 +6,15 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
+const { mockToastSuccess, mockToastError } = vi.hoisted(() => ({
+  mockToastSuccess: vi.fn(),
+  mockToastError: vi.fn(),
+}))
+
+vi.mock('vue-sonner', () => ({
+  toast: { success: mockToastSuccess, error: mockToastError },
+}))
+
 vi.mock('@/composables/useApi', async () => {
   const { contentSource } = await import('./helpers/fakeContentSource')
   return { useApi: vi.fn(() => contentSource.api()) }
@@ -181,6 +190,54 @@ function makeSopContent(label: string, line: string): SopDocument {
       },
     ],
   }
+}
+
+const preferenceSopContent: SopDocument = {
+  title: 'Preference Sequence',
+  presentation: { nestedLists: 'inline' },
+  topics: {
+    groups: [
+      {
+        slug: 'terrain',
+        label: 'Terrain',
+        ref: 'B',
+        topics: [{ slug: 'bridge', label: 'Bridge', ref: 'B.6' }],
+      },
+      { slug: 'night', label: 'Night', ref: 'E', topics: [] },
+    ],
+  },
+  phases: [
+    {
+      slug: 'rally',
+      label: 'RALLY PHASE',
+      parts: [
+        {
+          slug: 'start',
+          label: 'START',
+          steps: [
+            {
+              ref: '1.1',
+              lines: [
+                { nodes: [{ text: 'Always visible.' }] },
+                { nodes: [{ text: 'Night only.', tags: 'night' }] },
+                {
+                  nodes: [
+                    { text: 'Set up' },
+                    {
+                      prefix: ' (',
+                      suffix: ')',
+                      list: [{ nodes: [{ text: 'List item' }] }],
+                    },
+                    { text: '.' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
 }
 
 function makeSopDatum(
@@ -1716,6 +1773,101 @@ describe('SystemView content loading', () => {
     expect(second.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
       'false',
     )
+  })
+
+  it('initializes SOP preferences from membership and saves the explicit payload through the adapter', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      gameData: [
+        makeSopDatum('core-sop', 'core', 'Preference Sequence', preferenceSopContent),
+      ],
+    })
+    const membership: Membership = {
+      ...makeMembership(),
+      config: { selected_module_id: null, ignored_tags: ['night'], sop_nested_lists: 'popup' },
+    }
+    const updatedConfig = {
+      selected_module_id: null,
+      ignored_tags: [],
+      sop_nested_lists: 'inline' as const,
+    }
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: true,
+      data: { data: { ...membership, config: updatedConfig } },
+    })
+    mockToastSuccess.mockReset()
+
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', membership, false, {
+      realSopSurface: true,
+    })
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+
+    expect(wrapper.text()).not.toContain('Night only.')
+    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(true)
+
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+    expect(
+      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(false)
+    expect(wrapper.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
+
+    await wrapper.find('[data-sop-topic-checkbox="night"]').setValue(true)
+    expect(wrapper.text()).toContain('Night only.')
+    await wrapper.find('[data-sop-nested-mode="inline"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
+    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(false)
+
+    await wrapper.find('[data-sop-save]').trigger('click')
+    await flushPromises()
+
+    const patches = contentSource.calls.apiWrite.filter((call) => call.method === 'patch')
+    expect(patches).toHaveLength(1)
+    expect(patches[0]!.url).toBe('/me/memberships/sys1')
+    expect(patches[0]!.body).toEqual({
+      config: { ignored_tags: [], sop_nested_lists: 'inline' },
+    })
+    expect(useMembershipStore().membership?.config).toMatchObject(updatedConfig)
+    expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it('resets SOP topics locally without issuing a membership PATCH', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      gameData: [
+        makeSopDatum('core-sop', 'core', 'Preference Sequence', preferenceSopContent),
+      ],
+    })
+    const membership: Membership = {
+      ...makeMembership(),
+      config: { selected_module_id: null, ignored_tags: ['night'], sop_nested_lists: 'popup' },
+    }
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', membership, false, {
+      realSopSurface: true,
+    })
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+
+    expect(wrapper.text()).not.toContain('Night only.')
+    await wrapper.find('[data-sop-reset]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Night only.')
+    expect(
+      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(wrapper.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(true)
+    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
   })
 
   it('keeps the docked SOP surface in the reader flex row and preserves reader state and scroll', async () => {

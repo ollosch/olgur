@@ -48,7 +48,7 @@ Owns:
 Key behaviors:
 
 - `fetchMemberships()` / `fetchSubscriptions()` / `refreshMembership(systemId)` load the current user's memberships and subscriptions.
-- `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response.
+- `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response. `SystemView` uses it as the SOP preference adapter, sending `{ ignored_tags, sop_nested_lists }`; the viewer itself never imports the membership store and accepts the same serializable state through its props/adapter seam.
 - `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model and updates the explicit selection in the device `readerContext` copy.
 - `resetAccount()` — clears memberships/subscriptions and ends the active reader session when the account changes; an epoch guard discards responses started before the reset.
 
@@ -234,7 +234,7 @@ File: `frontend/src/stores/proofread.ts`
 - `history.ts`: in-memory per-system recent rule history in one newest-first list, with per-mode caps of 20 and a Draft marker; cleared on system exit. `HistoryTab` opens an entry through the same switch outcome and navigates only after it commits.
 - `appSettings.ts`: localStorage-backed acronym popup toggle, theme hue, sidebar pin state, and SOP-panel pin state.
 - `leftPanel.ts`, `shortcut.ts`: UI shell state — left-panel tab, module/rule expansion, focus, overlay open state, and the remembered `panelWidth` shared by the docked panel and overlay; `shortcut.ts` also owns the Super-Search overlay flag. `modalCount` counts every open dialog (the shared dialog mechanics increments it via `useModalShortcutGuard`, including a discard confirmation on top of a form dialog), and `shortcutsBlocked` is true while any dialog or the search overlay is open. Only the visible panel surface consumes a Tree focus request (the hidden docked copy ignores it while the overlay is open).
-- `gameDataPanel.ts`: in-memory per-SOP viewer state (`searchQuery`, `expandedSections`, `expandedGroups`) keyed by SOP id, so search/expand state survives closing and reopening the surface in the same session but resets on reload. `SopSurface` supplies it to `SequenceOfPlay` through the optional `SopViewerState` prop. Surface open state lives in `SystemView` and is independent of the pin preference (`appSettings.sopPanelPinned`).
+- `gameDataPanel.ts`: in-memory per-SOP viewer state (`searchQuery`, `expandedSections`, `expandedGroups`) keyed by SOP id, so search/phase expansion and topic-group expansion in the settings popover survive closing and reopening the surface in the same session but reset on reload. `SopSurface` supplies it to `SequenceOfPlay` through the optional `SopViewerState` prop. Surface open state lives in `SystemView` and is independent of the pin preference (`appSettings.sopPanelPinned`).
 - `interaction.ts`: shared popup state (rule/range/acronym) plus the one Rule-link navigation registration — `registerNavigation({ navigateRule, navigateRange })` returns a disposer, and `navigateRule`/`navigateRange` hide the popup before invoking the registered outcome. Link reading and resolution stay in `useRuleLinkTargets`; see "Rule Popup System" in `ui-shell.md`.
 - `memberManagement.ts`: member management dialog state.
 

@@ -17,6 +17,16 @@ _Avoid_: Game, ruleset
 **System configuration**:
 Shared settings that govern a **System** itself. They are never part of a **Scenario** or **Save game**.
 
+**Olgur preferences**:
+App or device UI preferences stored for the reader on this device.
+
+**Membership preferences**:
+Per-user, per-**System** preferences stored on the **Membership**, such as hidden **Sequence of Play** topics and the nested-list presentation override.
+_Avoid_: System configuration, user settings
+
+**Module configuration**:
+Shared settings that govern a **Module** itself. They are never part of a **Scenario** or **Save game**.
+
 **Module**:
 A content container inside a **System**. Exactly one module is the **Core module**; other modules can hold expansions or content for individual games.
 _Avoid_: Package, section

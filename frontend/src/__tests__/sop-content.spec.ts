@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  contentHasNestedLists,
   createSopVisibility,
   filterSopLines,
   filterSopPart,
@@ -177,6 +178,52 @@ describe('node visibility and text', () => {
     expect(isNodeDisplayed(space, hidden())).toBe(true)
     expect(isNodeDisplayed(space, hidden('entry'))).toBe(false)
     expect(lineHasContent(line([space]), hidden())).toBe(false)
+  })
+})
+
+describe('nested-list content detection', () => {
+  const list = { prefix: ' (', suffix: ')', list: [{ nodes: [{ text: 'Item' }] }] }
+
+  it('detects nested lists in intro, pre-game, spans, and steps', () => {
+    expect(contentHasNestedLists(taxonomy)).toBe(false)
+    expect(contentHasNestedLists({ ...taxonomy, intro: [line([list])] })).toBe(true)
+    expect(
+      contentHasNestedLists({
+        ...taxonomy,
+        pre_game: { label: 'Pre-game', items: [{ lines: [line([list])] }] },
+      }),
+    ).toBe(true)
+    expect(
+      contentHasNestedLists({
+        ...taxonomy,
+        phases: [
+          {
+            slug: 'phase',
+            label: 'PHASE',
+            description: [line([{ tags: 'night', nodes: [list] }])],
+            parts: [],
+          },
+        ],
+      }),
+    ).toBe(true)
+    expect(
+      contentHasNestedLists({
+        ...taxonomy,
+        phases: [
+          {
+            slug: 'phase',
+            label: 'PHASE',
+            parts: [
+              {
+                slug: 'part',
+                label: 'PART',
+                steps: [{ ref: '1', lines: [line([list])] }],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toBe(true)
   })
 })
 

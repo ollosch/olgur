@@ -9,12 +9,22 @@ import { useResizablePanel } from '@/composables/useResizablePanel'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import type { GameDatum } from '@/types/domain'
-import type { SopDocument } from '@/types/sop'
+import type { SopDocument, SopPreferenceState } from '@/types/sop'
 
-const props = defineProps<{
-  sop: GameDatum
-  open: boolean
-}>()
+type SaveSopPreferences = (state: SopPreferenceState) => boolean | Promise<boolean>
+
+const props = withDefaults(
+  defineProps<{
+    sop: GameDatum
+    open: boolean
+    preferences?: SopPreferenceState | null
+    savePreferences?: SaveSopPreferences | null
+  }>(),
+  {
+    preferences: null,
+    savePreferences: null,
+  },
+)
 const emit = defineEmits<{
   close: []
 }>()
@@ -146,6 +156,8 @@ function onModalOpenChange(open: boolean): void {
         :content="content"
         :module-id="props.sop.module_id"
         :viewer-state="viewerState"
+        :preferences="props.preferences"
+        :save-preferences="props.savePreferences"
       />
     </div>
   </aside>
@@ -197,6 +209,8 @@ function onModalOpenChange(open: boolean): void {
           :content="content"
           :module-id="props.sop.module_id"
           :viewer-state="viewerState"
+          :preferences="props.preferences"
+          :save-preferences="props.savePreferences"
         />
       </div>
     </DialogContent>
