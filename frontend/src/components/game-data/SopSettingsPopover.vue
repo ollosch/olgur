@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineComponent, h } from 'vue'
 import type { SopNestedListMode, SopTopicGroup } from '@/types/sop'
 
 const props = withDefaults(
@@ -66,6 +66,47 @@ function toggleGroup(group: SopTopicGroup): void {
 function selectNestedListMode(mode: SopNestedListMode): void {
   emit('update:nestedLists', mode)
 }
+
+const nestedListModes: readonly { value: SopNestedListMode; label: string }[] = [
+  { value: 'inline', label: 'Inline' },
+  { value: 'popup', label: 'Popup' },
+]
+
+function nestedListButtonClass(mode: SopNestedListMode): string {
+  return mode === props.effectiveNestedListMode
+    ? 'bg-primary text-primary-foreground'
+    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+}
+
+const TopicCheckbox = defineComponent({
+  name: 'SopTopicCheckbox',
+  props: {
+    slug: { type: String, required: true },
+    label: { type: String, required: true },
+    reference: { type: String, required: true },
+    checked: { type: Boolean, required: true },
+    indeterminate: { type: Boolean, default: false },
+    group: { type: Boolean, default: false },
+  },
+  emits: ['toggle'],
+  setup(componentProps, { emit: emitTopic }) {
+    return () =>
+      h('label', { class: 'flex min-w-0 cursor-pointer items-center gap-2' }, [
+        h('input', {
+          type: 'checkbox',
+          ...(componentProps.group
+            ? { 'data-sop-group-checkbox': componentProps.slug }
+            : { 'data-sop-topic-checkbox': componentProps.slug }),
+          checked: componentProps.checked,
+          indeterminate: componentProps.indeterminate,
+          class: 'size-3.5 shrink-0 accent-primary',
+          onChange: () => emitTopic('toggle'),
+        }),
+        h('span', { class: 'truncate' }, componentProps.label),
+        h('span', { class: 'shrink-0 text-muted-foreground' }, componentProps.reference),
+      ])
+  },
+})
 </script>
 
 <template>
@@ -107,52 +148,41 @@ function selectNestedListMode(mode: SopNestedListMode): void {
               <path d="m9 18 6-6-6-6" />
             </svg>
           </button>
-          <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              :data-sop-group-checkbox="group.slug"
-              :checked="groupAllVisible(group)"
-              :indeterminate.prop="groupPartiallyHidden(group)"
-              class="size-3.5 shrink-0 accent-primary"
-              @change="toggleGroup(group)"
-            />
-            <span class="truncate">{{ group.label }}</span>
-            <span class="shrink-0 text-muted-foreground">{{ group.ref }}</span>
-          </label>
+          <TopicCheckbox
+            class="flex-1"
+            :group="true"
+            :slug="group.slug"
+            :label="group.label"
+            :reference="group.ref"
+            :checked="groupAllVisible(group)"
+            :indeterminate="groupPartiallyHidden(group)"
+            @toggle="toggleGroup(group)"
+          />
         </div>
 
-        <label v-else class="flex min-w-0 cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            :data-sop-topic-checkbox="group.slug"
-            :checked="isVisible(group.slug)"
-            class="size-3.5 shrink-0 accent-primary"
-            @change="toggleTopic(group.slug)"
-          />
-          <span class="truncate">{{ group.label }}</span>
-          <span class="shrink-0 text-muted-foreground">{{ group.ref }}</span>
-        </label>
+        <TopicCheckbox
+          v-else
+          :slug="group.slug"
+          :label="group.label"
+          :reference="group.ref"
+          :checked="isVisible(group.slug)"
+          @toggle="toggleTopic(group.slug)"
+        />
 
         <div
           v-if="group.topics.length > 0 && expandedGroups.has(group.slug)"
           :data-sop-group-topics="group.slug"
           class="ml-6 space-y-1"
         >
-          <label
+          <TopicCheckbox
             v-for="topic in group.topics"
             :key="topic.slug"
-            class="flex min-w-0 cursor-pointer items-center gap-2"
-          >
-            <input
-              type="checkbox"
-              :data-sop-topic-checkbox="topic.slug"
-              :checked="isVisible(topic.slug)"
-              class="size-3.5 shrink-0 accent-primary"
-              @change="toggleTopic(topic.slug)"
-            />
-            <span class="truncate">{{ topic.label }}</span>
-            <span class="shrink-0 text-muted-foreground">{{ topic.ref }}</span>
-          </label>
+            :slug="topic.slug"
+            :label="topic.label"
+            :reference="topic.ref"
+            :checked="isVisible(topic.slug)"
+            @toggle="toggleTopic(topic.slug)"
+          />
         </div>
       </div>
     </div>
@@ -172,32 +202,16 @@ function selectNestedListMode(mode: SopNestedListMode): void {
         class="inline-flex overflow-hidden rounded-md border border-border"
       >
         <button
+          v-for="mode in nestedListModes"
+          :key="mode.value"
           type="button"
-          data-sop-nested-mode="inline"
-          :aria-pressed="effectiveNestedListMode === 'inline'"
+          :data-sop-nested-mode="mode.value"
+          :aria-pressed="effectiveNestedListMode === mode.value"
           class="px-2 py-1 transition-colors"
-          :class="
-            effectiveNestedListMode === 'inline'
-              ? 'bg-primary text-primary-foreground'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-          "
-          @click="selectNestedListMode('inline')"
+          :class="nestedListButtonClass(mode.value)"
+          @click="selectNestedListMode(mode.value)"
         >
-          Inline
-        </button>
-        <button
-          type="button"
-          data-sop-nested-mode="popup"
-          :aria-pressed="effectiveNestedListMode === 'popup'"
-          class="px-2 py-1 transition-colors"
-          :class="
-            effectiveNestedListMode === 'popup'
-              ? 'bg-primary text-primary-foreground'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-          "
-          @click="selectNestedListMode('popup')"
-        >
-          Popup
+          {{ mode.label }}
         </button>
       </div>
     </div>

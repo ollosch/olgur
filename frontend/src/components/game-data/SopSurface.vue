@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineComponent, h, type PropType } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { Pin, PinOff, X } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -9,7 +9,7 @@ import { useResizablePanel } from '@/composables/useResizablePanel'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import type { GameDatum } from '@/types/domain'
-import type { SopDocument, SopPreferenceState } from '@/types/sop'
+import type { SopDocument, SopPreferenceState, SopViewerState } from '@/types/sop'
 
 type SaveSopPreferences = (state: SopPreferenceState) => boolean | Promise<boolean>
 
@@ -98,6 +98,101 @@ function togglePinned(): void {
 function onModalOpenChange(open: boolean): void {
   if (!open) emit('close')
 }
+
+const SopSurfaceHeader = defineComponent({
+  name: 'SopSurfaceHeader',
+  props: {
+    title: { type: String, required: true },
+    pinned: { type: Boolean, required: true },
+    compact: { type: Boolean, default: false },
+  },
+  emits: ['toggle-pinned', 'close'],
+  setup(headerProps, { emit: emitHeader }) {
+    return () => {
+      const buttonSize = headerProps.compact ? 'h-6 w-6' : 'h-8 w-8'
+
+      return h(
+        'div',
+        {
+          'data-test': 'sop-panel-header',
+          class: headerProps.compact
+            ? 'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-2'
+            : 'flex h-12 shrink-0 items-center justify-between border-b border-border px-4',
+        },
+        [
+          h(
+            'span',
+            {
+              'data-test': 'sop-panel-title',
+              class: headerProps.compact
+                ? 'min-w-0 truncate text-sm font-semibold text-foreground'
+                : 'text-sm font-semibold text-foreground',
+            },
+            headerProps.title,
+          ),
+          h(
+            'div',
+            {
+              'data-test': 'sop-panel-controls',
+              class: headerProps.compact
+                ? 'flex shrink-0 items-center gap-1'
+                : 'flex items-center gap-1',
+            },
+            [
+              h(
+                'button',
+                {
+                  'data-test': 'sop-panel-pin',
+                  class: `flex ${buttonSize} items-center justify-center rounded transition-colors hover:bg-muted/50`,
+                  title: headerProps.pinned ? 'Unpin panel' : 'Pin panel',
+                  onClick: () => emitHeader('toggle-pinned'),
+                },
+                [
+                  headerProps.pinned
+                    ? h(PinOff, { class: 'h-4 w-4 text-primary' })
+                    : h(Pin, { class: 'h-4 w-4 text-muted-foreground' }),
+                ],
+              ),
+              h(
+                'button',
+                {
+                  'data-test': 'sop-panel-close',
+                  class: `flex ${buttonSize} items-center justify-center rounded transition-colors hover:bg-muted/50`,
+                  title: 'Close',
+                  onClick: () => emitHeader('close'),
+                },
+                [h(X, { class: 'h-4 w-4 text-muted-foreground' })],
+              ),
+            ],
+          ),
+        ],
+      )
+    }
+  },
+})
+
+const SopSurfaceBody = defineComponent({
+  name: 'SopSurfaceBody',
+  props: {
+    content: { type: Object as PropType<SopDocument>, required: true },
+    moduleId: { type: String, required: true },
+    viewerState: { type: Object as PropType<SopViewerState>, required: true },
+    preferences: { type: Object as PropType<SopPreferenceState | null>, default: null },
+    savePreferences: { type: Object as PropType<SaveSopPreferences | null>, default: null },
+  },
+  setup(bodyProps) {
+    return () =>
+      h('div', { 'data-test': 'sop-panel-body', class: 'min-h-0 flex-1 overflow-auto p-4' }, [
+        h(SequenceOfPlay, {
+          content: bodyProps.content,
+          moduleId: bodyProps.moduleId,
+          viewerState: bodyProps.viewerState,
+          preferences: bodyProps.preferences,
+          savePreferences: bodyProps.savePreferences,
+        }),
+      ])
+  },
+})
 </script>
 
 <template>
@@ -120,46 +215,21 @@ function onModalOpenChange(open: boolean): void {
 
     <!-- Compact header so pin/close stay reachable at the narrowest docked
          width; the title truncates instead of pushing the controls out. -->
-    <div
-      data-test="sop-panel-header"
-      class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-2"
-    >
-      <span
-        data-test="sop-panel-title"
-        class="min-w-0 truncate text-sm font-semibold text-foreground"
-      >
-        {{ title }}
-      </span>
-      <div data-test="sop-panel-controls" class="flex shrink-0 items-center gap-1">
-        <button
-          data-test="sop-panel-pin"
-          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-muted/50"
-          :title="appSettings.sopPanelPinned ? 'Unpin panel' : 'Pin panel'"
-          @click="togglePinned"
-        >
-          <PinOff v-if="appSettings.sopPanelPinned" class="h-4 w-4 text-primary" />
-          <Pin v-else class="h-4 w-4 text-muted-foreground" />
-        </button>
-        <button
-          data-test="sop-panel-close"
-          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-muted/50"
-          title="Close"
-          @click="emit('close')"
-        >
-          <X class="h-4 w-4 text-muted-foreground" />
-        </button>
-      </div>
-    </div>
+    <SopSurfaceHeader
+      :title="title"
+      :pinned="appSettings.sopPanelPinned"
+      compact
+      @toggle-pinned="togglePinned"
+      @close="emit('close')"
+    />
 
-    <div data-test="sop-panel-body" class="min-h-0 flex-1 overflow-auto p-4">
-      <SequenceOfPlay
-        :content="content"
-        :module-id="props.sop.module_id"
-        :viewer-state="viewerState"
-        :preferences="props.preferences"
-        :save-preferences="props.savePreferences"
-      />
-    </div>
+    <SopSurfaceBody
+      :content="content"
+      :module-id="props.sop.module_id"
+      :viewer-state="viewerState"
+      :preferences="props.preferences"
+      :save-preferences="props.savePreferences"
+    />
   </aside>
 
   <Dialog
@@ -176,43 +246,20 @@ function onModalOpenChange(open: boolean): void {
       <DialogTitle class="sr-only">{{ title }}</DialogTitle>
       <DialogDescription class="sr-only">Sequence of Play</DialogDescription>
 
-      <div
-        data-test="sop-panel-header"
-        class="flex h-12 shrink-0 items-center justify-between border-b border-border px-4"
-      >
-        <span data-test="sop-panel-title" class="text-sm font-semibold text-foreground">
-          {{ title }}
-        </span>
-        <div data-test="sop-panel-controls" class="flex items-center gap-1">
-          <button
-            data-test="sop-panel-pin"
-            class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-muted/50"
-            :title="appSettings.sopPanelPinned ? 'Unpin panel' : 'Pin panel'"
-            @click="togglePinned"
-          >
-            <PinOff v-if="appSettings.sopPanelPinned" class="h-4 w-4 text-primary" />
-            <Pin v-else class="h-4 w-4 text-muted-foreground" />
-          </button>
-          <button
-            data-test="sop-panel-close"
-            class="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-muted/50"
-            title="Close"
-            @click="emit('close')"
-          >
-            <X class="h-4 w-4 text-muted-foreground" />
-          </button>
-        </div>
-      </div>
+      <SopSurfaceHeader
+        :title="title"
+        :pinned="appSettings.sopPanelPinned"
+        @toggle-pinned="togglePinned"
+        @close="emit('close')"
+      />
 
-      <div data-test="sop-panel-body" class="min-h-0 flex-1 overflow-auto p-4">
-        <SequenceOfPlay
-          :content="content"
-          :module-id="props.sop.module_id"
-          :viewer-state="viewerState"
-          :preferences="props.preferences"
-          :save-preferences="props.savePreferences"
-        />
-      </div>
+      <SopSurfaceBody
+        :content="content"
+        :module-id="props.sop.module_id"
+        :viewer-state="viewerState"
+        :preferences="props.preferences"
+        :save-preferences="props.savePreferences"
+      />
     </DialogContent>
   </Dialog>
 </template>

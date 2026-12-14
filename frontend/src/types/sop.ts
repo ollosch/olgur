@@ -106,8 +106,7 @@ export interface SopPreferenceState {
 }
 
 /**
- * In-memory viewer UI state remembered per SOP for the current session.
- * Serializes to plain JSON with arrays when future Tool/Scenario hooks persist it.
+ * In-memory session viewer UI state remembered per SOP while the app is open.
  */
 export interface SopViewerState {
   searchQuery: string

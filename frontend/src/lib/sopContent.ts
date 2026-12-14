@@ -114,28 +114,48 @@ export function visibleNestedListLines(
   return node.list.filter((line) => lineHasContent(line, visibility))
 }
 
+type NodeVisitor<T> = {
+  text: (node: SopTextNode) => T
+  span: (node: SopSpanNode) => T
+  term: (node: SopTermNode) => T
+  nestedList: (node: SopNestedListNode) => T
+}
+
+function dispatchNode<T>(node: SopNode, visitor: NodeVisitor<T>): T {
+  if (isTextNode(node)) return visitor.text(node)
+  if (isSpanNode(node)) return visitor.span(node)
+  if (isTermNode(node)) return visitor.term(node)
+  return visitor.nestedList(node)
+}
+
+function isNodeRenderable(
+  node: SopNode,
+  visibility: SopVisibilityContext,
+  allowWhitespaceOnlyText: boolean,
+): boolean {
+  return dispatchNode(node, {
+    text: (textNode) =>
+      isConditionVisible(textNode.tags, visibility) &&
+      (allowWhitespaceOnlyText || textNode.text.trim().length > 0),
+    span: (spanNode) =>
+      isConditionVisible(spanNode.tags, visibility) &&
+      spanNode.nodes.some((child) =>
+        isNodeRenderable(child, visibility, allowWhitespaceOnlyText),
+      ),
+    term: (termNode) => visibleTermRefs(termNode, visibility).length > 0,
+    nestedList: (listNode) =>
+      isConditionVisible(listNode.tags, visibility) &&
+      visibleNestedListLines(listNode, visibility).length > 0,
+  })
+}
+
 /**
  * Whether a node produces any rendered content. Text nodes need non-blank
  * text; spans need at least one visible child; terms need at least one visible
  * reference; nested lists need at least one visible item.
  */
 export function isNodeVisible(node: SopNode, visibility: SopVisibilityContext): boolean {
-  if (isTextNode(node)) {
-    return isConditionVisible(node.tags, visibility) && node.text.trim().length > 0
-  }
-  if (isSpanNode(node)) {
-    return (
-      isConditionVisible(node.tags, visibility) &&
-      node.nodes.some((child) => isNodeVisible(child, visibility))
-    )
-  }
-  if (isTermNode(node)) {
-    return visibleTermRefs(node, visibility).length > 0
-  }
-  return (
-    isConditionVisible(node.tags, visibility) &&
-    visibleNestedListLines(node, visibility).length > 0
-  )
+  return isNodeRenderable(node, visibility, false)
 }
 
 /**
@@ -144,18 +164,7 @@ export function isNodeVisible(node: SopNode, visibility: SopVisibilityContext): 
  * its condition and must survive so punctuation and words do not run together.
  */
 export function isNodeDisplayed(node: SopNode, visibility: SopVisibilityContext): boolean {
-  if (isTextNode(node)) return isConditionVisible(node.tags, visibility)
-  if (isSpanNode(node)) {
-    return (
-      isConditionVisible(node.tags, visibility) &&
-      node.nodes.some((child) => isNodeDisplayed(child, visibility))
-    )
-  }
-  if (isTermNode(node)) return visibleTermRefs(node, visibility).length > 0
-  return (
-    isConditionVisible(node.tags, visibility) &&
-    visibleNestedListLines(node, visibility).length > 0
-  )
+  return isNodeRenderable(node, visibility, true)
 }
 
 /** Searchable text for a line, including rule tokens and nested-list items. */
@@ -164,26 +173,25 @@ export function lineText(line: SopLine, visibility: SopVisibilityContext): strin
 }
 
 function nodeText(node: SopNode, visibility: SopVisibilityContext): string {
-  if (isTextNode(node)) {
-    return isConditionVisible(node.tags, visibility) ? node.text : ''
-  }
-  if (isSpanNode(node)) {
-    return isConditionVisible(node.tags, visibility)
-      ? lineText({ nodes: node.nodes }, visibility)
-      : ''
-  }
-  if (isTermNode(node)) {
-    const refs = visibleTermRefs(node, visibility)
-    if (refs.length === 0) return ''
-    return `${node.term}${refs.map((ref) => ref.ref).join(', ')}`
-  }
-  if (isNestedListNode(node)) {
-    if (!isConditionVisible(node.tags, visibility)) return ''
-    return visibleNestedListLines(node, visibility)
-      .map((item) => lineText(item, visibility))
-      .join(node.separator ?? ', ')
-  }
-  return ''
+  return dispatchNode(node, {
+    text: (textNode) =>
+      isConditionVisible(textNode.tags, visibility) ? textNode.text : '',
+    span: (spanNode) =>
+      isConditionVisible(spanNode.tags, visibility)
+        ? lineText({ nodes: spanNode.nodes }, visibility)
+        : '',
+    term: (termNode) => {
+      const refs = visibleTermRefs(termNode, visibility)
+      if (refs.length === 0) return ''
+      return `${termNode.term}${refs.map((ref) => ref.ref).join(', ')}`
+    },
+    nestedList: (listNode) => {
+      if (!isConditionVisible(listNode.tags, visibility)) return ''
+      return visibleNestedListLines(listNode, visibility)
+        .map((item) => lineText(item, visibility))
+        .join(listNode.separator ?? ', ')
+    },
+  })
 }
 
 export function lineHasContent(line: SopLine, visibility: SopVisibilityContext): boolean {

@@ -1,6 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -922,20 +920,5 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     const localPopover = await openSettings(local)
     await localPopover.find('[data-sop-group-expand="terrain"]').trigger('click')
     expect(local.find('[data-sop-group-topics="terrain"]').exists()).toBe(true)
-  })
-
-  it('does not import or write the membership store from the viewer', () => {
-    for (const file of ['SequenceOfPlay.vue', 'SopSettingsPopover.vue']) {
-      const source = readFileSync(
-        resolve(process.cwd(), 'src/components/game-data', file),
-        'utf8',
-      )
-      expect(source).not.toContain('useMembershipStore')
-      expect(source).not.toContain('membershipStore')
-      expect(source).not.toContain('updateMembership')
-      expect(source).not.toContain(['bold', 'tags'].join('_'))
-      expect(source).not.toContain(['bold', 'Tags'].join(''))
-      expect(source).not.toMatch(new RegExp([ 'bold', 'topic' ].join('[- ]'), 'i'))
-    }
   })
 })

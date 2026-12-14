@@ -77,6 +77,11 @@ const topicGroups = computed(() => props.content.topics?.groups ?? [])
 const hasTopics = computed(() => topicGroups.value.length > 0)
 const hasNestedLists = computed(() => contentHasNestedLists(props.content))
 const hasSettings = computed(() => hasTopics.value || hasNestedLists.value)
+const sopNodeProps = computed(() => ({
+  visibility: visibility.value,
+  moduleId: props.moduleId,
+  nestedListMode: nestedListMode.value,
+}))
 
 function updateHiddenTopics(next: string[]): void {
   localHiddenTopics.value = [...next]
@@ -210,12 +215,7 @@ function markerVisible(phase: SopPhase): boolean {
         :key="index"
         class="text-sm text-foreground/90"
       >
-        <SopNodes
-          :nodes="line.nodes"
-          :visibility="visibility"
-          :module-id="moduleId"
-          :nested-list-mode="nestedListMode"
-        />
+        <SopNodes :nodes="line.nodes" v-bind="sopNodeProps" />
       </p>
     </div>
 
@@ -250,12 +250,7 @@ function markerVisible(phase: SopPhase): boolean {
           :key="`description-${index}`"
           class="text-sm text-foreground/90"
         >
-          <SopNodes
-            :nodes="line.nodes"
-            :visibility="visibility"
-            :module-id="moduleId"
-            :nested-list-mode="nestedListMode"
-          />
+          <SopNodes :nodes="line.nodes" v-bind="sopNodeProps" />
         </p>
 
         <div
@@ -269,12 +264,7 @@ function markerVisible(phase: SopPhase): boolean {
             :key="lineIndex"
             class="text-sm text-foreground/90"
           >
-            <SopNodes
-              :nodes="line.nodes"
-              :visibility="visibility"
-              :module-id="moduleId"
-              :nested-list-mode="nestedListMode"
-            />
+            <SopNodes :nodes="line.nodes" v-bind="sopNodeProps" />
           </p>
         </div>
       </div>
@@ -327,12 +317,7 @@ function markerVisible(phase: SopPhase): boolean {
             :key="lineIndex"
             class="text-sm text-foreground/90"
           >
-            <SopNodes
-              :nodes="line.nodes"
-              :visibility="visibility"
-              :module-id="moduleId"
-              :nested-list-mode="nestedListMode"
-            />
+            <SopNodes :nodes="line.nodes" v-bind="sopNodeProps" />
           </p>
         </div>
 
@@ -364,12 +349,7 @@ function markerVisible(phase: SopPhase): boolean {
                   :key="lineIndex"
                   class="text-sm text-foreground/90"
                 >
-                  <SopNodes
-                    :nodes="line.nodes"
-                    :visibility="visibility"
-                    :module-id="moduleId"
-                    :nested-list-mode="nestedListMode"
-                  />
+                  <SopNodes :nodes="line.nodes" v-bind="sopNodeProps" />
                 </p>
               </div>
             </div>

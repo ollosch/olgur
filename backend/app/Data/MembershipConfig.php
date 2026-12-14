@@ -17,6 +17,13 @@ use Illuminate\Database\Eloquent\Model;
 final readonly class MembershipConfig implements Castable
 {
     /**
+     * Allowed SOP nested-list presentation modes.
+     *
+     * @var list<string>
+     */
+    public const array SOP_NESTED_LIST_MODES = ['inline', 'popup'];
+
+    /**
      * @param  array<int, array{type: string, id: string, mode?: string, label?: string, sublabel?: string}>  $bookmarks
      * @param  array<int, string>  $ignoredTags
      */
@@ -79,7 +86,7 @@ final readonly class MembershipConfig implements Castable
             : [];
 
         $sopNestedLists = is_string($data['sop_nested_lists'] ?? null)
-            && in_array($data['sop_nested_lists'], ['inline', 'popup'], true)
+            && in_array($data['sop_nested_lists'], self::SOP_NESTED_LIST_MODES, true)
             ? $data['sop_nested_lists']
             : null;
 

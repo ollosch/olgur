@@ -83,6 +83,65 @@ $simpleGameIndex = [
     ['term' => 'Beta', 'definition' => 'The second', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
 ];
 
+$portableSop = [
+    'title' => 'Portable Sequence of Play',
+    'presentation' => ['nestedLists' => 'inline'],
+    'topics' => [
+        'groups' => [
+            [
+                'slug' => 'setup',
+                'label' => 'Setup',
+                'ref' => 'SR',
+                'topics' => [
+                    ['slug' => 'setup-general', 'label' => 'General', 'ref' => 'SR1'],
+                ],
+            ],
+        ],
+    ],
+    'intro' => [
+        ['nodes' => [['text' => 'This is the portable sequence of play.']]],
+    ],
+    'pre_game' => [
+        'label' => 'Pre-game',
+        'description' => [
+            ['nodes' => [['text' => 'Prepare the map.', 'tags' => 'setup-general']]],
+        ],
+        'items' => [
+            [
+                'indent' => 0,
+                'lines' => [
+                    ['nodes' => [['text' => 'Place units.']]],
+                ],
+            ],
+        ],
+    ],
+    'phases' => [
+        [
+            'slug' => 'rally',
+            'label' => 'Rally Phase',
+            'marker' => ['text' => 'Rally'],
+            'description' => [
+                ['nodes' => [['text' => 'Rally broken units.']]],
+            ],
+            'parts' => [
+                [
+                    'slug' => 'rally-part',
+                    'label' => 'Rally',
+                    'steps' => [
+                        [
+                            'ref' => '1',
+                            'actor' => 'Player',
+                            'lines' => [
+                                ['nodes' => [['text' => 'Rally each unit.']]],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ],
+];
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -1586,13 +1645,8 @@ test('missing ordnance file warns and continues without aborting', function () u
     removeGameDir($dir);
 });
 
-test('sop is imported when manifest has a sop key and takes its name from the source title', function () use ($simpleGameRules): void {
-    $sop = [
-        'title' => 'Portable Sequence of Play',
-        'topics' => ['A' => 'Rally'],
-        'pre_game' => ['setup' => 'Place units'],
-        'phases' => [['name' => 'Rally Phase']],
-    ];
+test('sop is imported when manifest has a sop key and takes its name from the source title', function () use ($simpleGameRules, $portableSop): void {
+    $sop = $portableSop;
 
     $dir = makeGameDir(
         [
@@ -1626,13 +1680,8 @@ test('sop is imported when manifest has a sop key and takes its name from the so
     removeGameDir($dir);
 });
 
-test('sop import falls back to a generic name when the source title is absent', function () use ($simpleGameRules): void {
-    $sop = [
-        'title' => '',
-        'topics' => [],
-        'pre_game' => [],
-        'phases' => [],
-    ];
+test('sop import falls back to a generic name when the source title is absent', function () use ($simpleGameRules, $portableSop): void {
+    $sop = [...$portableSop, 'title' => ''];
 
     $dir = makeGameDir(
         [
@@ -1661,8 +1710,8 @@ test('sop import falls back to a generic name when the source title is absent', 
     removeGameDir($dir);
 });
 
-test('--fresh flag deletes and reimports sop', function () use ($simpleGameRules): void {
-    $sop = ['topics' => [], 'pre_game' => [], 'phases' => []];
+test('--fresh flag deletes and reimports sop', function () use ($simpleGameRules, $portableSop): void {
+    $sop = [...$portableSop, 'title' => 'Fresh Sequence of Play'];
 
     $dir = makeGameDir(
         [
