@@ -212,11 +212,12 @@ export function filterSopPhase(
   query: string,
   visibility: SopVisibilityContext,
 ): SopPhase | null {
+  const description = filterSopLines(phase.description ?? [], query, visibility)
   const parts = phase.parts
     .map((part) => filterSopPart(part, query, visibility))
     .filter((part): part is SopPart => part !== null)
 
-  return parts.length > 0 ? { ...phase, parts } : null
+  return description.length > 0 || parts.length > 0 ? { ...phase, description, parts } : null
 }
 
 export function filterSopPreGame(

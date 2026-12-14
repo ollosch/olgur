@@ -48,6 +48,7 @@ const content: SopDocument = {
       slug: 'rally',
       label: 'RALLY PHASE',
       marker: { text: '†', tags: 'snipers' },
+      description: [{ nodes: [{ text: 'Rally phase note.' }] }],
       parts: [
         {
           slug: 'start',
@@ -453,7 +454,17 @@ describe('SequenceOfPlay', () => {
 
     await section(wrapper, 'phase:rally').trigger('click')
     expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.text()).toContain('Rally phase note.')
     expect(wrapper.text()).toContain('START of RPh')
+  })
+
+  it('finds a phase description in search and expands the phase', async () => {
+    const wrapper = mountSop()
+    await wrapper.find('[data-sop-search]').setValue('Rally phase note')
+
+    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('[data-sop-phase-description]').text()).toContain('Rally phase note.')
+    expect(paragraph(wrapper, 'Roll for reinforcements')).toBeUndefined()
   })
 
   it('auto-expands matching phases during search and filters out other lines', async () => {

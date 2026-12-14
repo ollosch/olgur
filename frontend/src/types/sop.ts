@@ -85,6 +85,7 @@ export interface SopPhase {
   slug: string
   label: string
   marker?: SopMarker
+  description?: SopLine[]
   parts: SopPart[]
 }
 

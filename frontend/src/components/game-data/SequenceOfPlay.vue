@@ -198,6 +198,25 @@ function markerVisible(phase: SopPhase): boolean {
       </button>
 
       <div v-if="isExpanded(sectionKey('phase', phase.slug))" class="divide-y divide-border">
+        <div
+          v-if="(phase.description ?? []).length > 0"
+          class="space-y-1 px-4 py-3"
+          data-sop-phase-description
+        >
+          <p
+            v-for="(line, lineIndex) in phase.description ?? []"
+            :key="lineIndex"
+            class="text-sm text-foreground/90"
+          >
+            <SopNodes
+              :nodes="line.nodes"
+              :visibility="visibility"
+              :module-id="moduleId"
+              :nested-list-mode="nestedListMode"
+            />
+          </p>
+        </div>
+
         <div v-for="part in phase.parts" :key="part.slug" class="px-4 py-3" data-sop-part>
           <p
             class="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground"

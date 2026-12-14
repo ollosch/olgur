@@ -280,4 +280,24 @@ describe('line and container filtering', () => {
     expect(result?.parts[0]?.steps[0]?.lines).toHaveLength(1)
     expect(filterSopPhase(phase, 'Night-only', hidden('night'))).toBeNull()
   })
+
+  it('filters a phase description and keeps a description-only phase', () => {
+    const described: SopPhase = {
+      slug: 'described',
+      label: 'DESCRIBED',
+      description: [line([{ text: 'Phase note.' }]), line([{ text: 'Night note.', tags: 'night' }])],
+      parts: [],
+    }
+
+    expect(filterSopPhase(described, '', hidden('night'))?.description).toHaveLength(1)
+    expect(filterSopPhase(described, 'Phase note', hidden())?.parts).toEqual([])
+    expect(filterSopPhase(described, '', hidden('night'))).not.toBeNull()
+    expect(
+      filterSopPhase(
+        { ...described, description: [line([{ text: 'Night only.', tags: 'night' }])] },
+        '',
+        hidden('night'),
+      ),
+    ).toBeNull()
+  })
 })
