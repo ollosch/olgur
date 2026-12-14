@@ -154,6 +154,7 @@ Used when a designer applies a post-release editorial amendment to the latest re
 - The snapshot is matched by stable `rule_id` and its snapshot `id` is kept for the amend endpoint; the draft Rule is matched by stable `id`. The displayed reader Rule is never used as a fallback, and a missing/unreadable Released snapshot reports a load failure.
 - If the relevant reader-facing fields in the released record and draft record are equal before the amendment, the editor is explicitly asked whether to port the correction to the draft. This prevents the correction being overwritten by the next publish.
 - If they have diverged, both are shown side by side so the designer can decide whether to apply the same fix to the draft. If no draft Rule is available, the editor shows the Released text alone.
+- A successful save closes the editor and updates the displayed Released Rule immediately; the saved Released copy is patched at the same time, so the reader never needs a source switch to see the amendment.
 - Closing the editor cancels both comparison reads; late responses are dropped and cannot mutate the editor.
 - The designer's choice is always explicit; no automatic back-propagation occurs.
 

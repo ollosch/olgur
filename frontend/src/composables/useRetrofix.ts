@@ -127,6 +127,7 @@ export function useRetrofix(
       releasedSnapshotId.value,
       expectedRevision.value,
       releasedContent.value,
+      ruleId,
     )
 
     if (!result.ok) {

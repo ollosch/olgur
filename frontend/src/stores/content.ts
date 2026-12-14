@@ -779,9 +779,14 @@ export const useContentStore = defineStore('content', () => {
     return canAuthorDraft(moduleId) && grants(moduleId, 'content.edit')
   }
 
-  /** Mark a Rule, Index entry, or game datum as proofread. */
+  /**
+   * Mark a Rule, Index entry, or game datum as proofread. Proofreading follows
+   * the permission rather than the displayed source: the backend authorizes it
+   * against the target entity's Module, so a proofreader may review Released
+   * content without Draft read access.
+   */
   function canProofread(moduleId: string): boolean {
-    return canAuthorDraft(moduleId) && grants(moduleId, 'content.proofread')
+    return !readOnly.value && grants(moduleId, 'content.proofread')
   }
 
   /** Whether at least one Module permits proofreading for this reader. */
@@ -1817,6 +1822,7 @@ export const useContentStore = defineStore('content', () => {
     snapshotId: string,
     expectedRevision: number,
     content: string,
+    liveRuleId: string | null = null,
   ): Promise<ApiResult<{ revision: number }>> {
     if (readOnly.value || !canViewDraft(moduleId)) {
       return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
@@ -1838,13 +1844,22 @@ export const useContentStore = defineStore('content', () => {
 
     // The amended content belongs to the snapshot the reader can switch to, so
     // patch the saved Released copy when it was cached from that same version.
-    // The displayed source is left alone; a copy from another release is left
-    // to the offline sync.
+    // When Released is the displayed source, also update the reader's Rule now;
+    // a Draft-displayed amendment (the follow-up to a Draft edit) leaves the
+    // Draft view alone. A copy from another release is left to the offline sync.
+    const releaseIsDisplayed = !usesDraftContent(moduleId)
     await mutations.editRule(
       systemId,
       moduleId,
       snapshotId,
-      { saved: (rule) => ({ ...rule, content: toWireContent(content) }) },
+      {
+        live:
+          releaseIsDisplayed && liveRuleId !== null
+            ? (rule) => ({ ...rule, content })
+            : undefined,
+        liveId: liveRuleId ?? undefined,
+        saved: (rule) => ({ ...rule, content: toWireContent(content) }),
+      },
       { source: 'release', expectedVersionId: versionId },
     )
 

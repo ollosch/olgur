@@ -82,6 +82,12 @@ export interface EntityEdit<T> {
    * again on the next source switch).
    */
   live?: EntityChange<T>
+  /**
+   * The id that locates the loaded entity when it differs from the id in the
+   * written source. Released snapshots carry a snapshot id while the reader
+   * keys the loaded Rule by its stable draft id.
+   */
+  liveId?: string
   /** The device's saved copy in the written source. */
   saved: EntityChange<T>
 }
@@ -167,7 +173,12 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
     async editRule(systemId, moduleId, ruleId, edit, source) {
       if (edit.live !== undefined) {
         const loaded = deps.loadedRules(moduleId)
-        if (loaded) deps.storeRules(moduleId, locateAndReplace(loaded, ruleId, edit.live))
+        if (loaded) {
+          deps.storeRules(
+            moduleId,
+            locateAndReplace(loaded, edit.liveId ?? ruleId, edit.live),
+          )
+        }
       }
       await mirrorSavedCopy(
         systemId,

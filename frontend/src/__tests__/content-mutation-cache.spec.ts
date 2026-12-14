@@ -270,6 +270,37 @@ describe('content mutations keep the saved copy current', () => {
     expect(store.rulesById.get('r1')?.content).toBe('new\ncontent')
   })
 
+  it('updates the displayed Released rule immediately after an amendment', async () => {
+    const store = await seedLoadedDraft({
+      rules: [makeRule('r1', { content: 'draft<br>text' })],
+      releasedRules: [makeSnapshot('r1', { content: 'old<br>text' })],
+    })
+    await store.switchViewMode('release')
+    expect(store.rulesById.get('r1')?.content).toBe('old\ntext')
+
+    contentSource.seedManifest({ moduleId: 'mod1', versionId: 'v1', revision: 1 })
+    contentSource.respondTo('patch', '/systems/sys1/modules/mod1/versions/v1/amend', {
+      ok: true,
+      data: { data: { revision: 1 } },
+    })
+
+    const result = await store.amendReleasedRule(
+      'sys1',
+      'mod1',
+      'v1',
+      'snap-r1',
+      0,
+      'new\ncontent',
+      'r1',
+    )
+
+    expect(result.ok).toBe(true)
+    expect(store.rulesById.get('r1')?.content).toBe('new\ncontent')
+    expect(contentSource.savedCopy('release', 'rules')?.items[0]).toMatchObject({
+      content: 'new<br>content',
+    })
+  })
+
   it('leaves a Released copy from another version to the sync', async () => {
     const store = await seedLoadedDraft({
       rules: [makeRule('r1')],

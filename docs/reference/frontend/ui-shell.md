@@ -158,7 +158,7 @@ Selection behavior:
 - Forms use `vee-validate` without client-side schemas.
 - Validation is server-driven.
 - Dialog mechanics live in `frontend/src/composables/useDialogMechanics.ts`, which composes `useModalShortcutGuard` and `useUnsavedChangesGuard`. It owns the guarded `@update:open` handler (Escape and the X), the guarded Cancel handler, the discard confirmation (`confirmOpen` for the single `DiscardChangesDialog`), submit loading (`submitting`), and close-on-success (`runSubmit`). A failed or rejected submit leaves the dialog open so `setErrors(...)` can render field errors.
-- The authoring dialogs `EditRuleDialog`, `EditIndexEntryDialog`, `ReleaseVersionDialog`, `CreateModuleDialog`, `CreateSystemDialog`, and `RetrofixDialog` all use that interface. `RetrofixDialog` uses only the open/close/dirty mechanics; its editor owns saving.
+- The authoring dialogs `EditRuleDialog`, `EditIndexEntryDialog`, `ReleaseVersionDialog`, `CreateModuleDialog`, `CreateSystemDialog`, and `RetrofixDialog` all use that interface. `RetrofixDialog` uses only the open/close/dirty mechanics; its editor owns saving and closes the dialog after a successful save.
 - Every modal blocks global shortcuts. Dialog components call the modal guard while open; the view-level simulated-payment/subscription dialogs in `SystemPresentationView` and `ModuleDetailView` guard their combined open state; `GlobalSearchOverlay` blocks through `shortcutStore.overlayOpen`; and the open `DiscardChangesDialog` counts as its own modal.
 - Pattern used throughout:
   - submit through a store action inside `runSubmit(...)`

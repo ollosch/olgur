@@ -284,6 +284,7 @@ describe('useRetrofix', () => {
         'snap1',
         3,
         'Fixed content',
+        'rule1',
       )
       expect(expectedRevision.value).toBe(4)
     })
@@ -306,6 +307,7 @@ describe('useRetrofix', () => {
         '',
         0,
         'line1\nline2',
+        'rule1',
       )
     })
 

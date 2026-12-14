@@ -298,6 +298,31 @@ describe('RuleDetailChildren proofread gating', () => {
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })
 
+  it('shows the proofread toggle for a proofreader reading released content', async () => {
+    await contentSource.seedSystem({
+      modules: [
+        {
+          id: 'mod1',
+          permissions: {
+            'content.view_draft': false,
+            'content.view_released': true,
+            'content.proofread': true,
+          },
+        },
+      ],
+    })
+
+    const wrapper = shallowMount(RuleDetailChildren, {
+      props: {
+        rule: makeRule('r1'),
+        childrenMap: new Map<string | null, Rule[]>(),
+        depth: 0,
+      },
+    })
+
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(true)
+  })
+
   it('shows the bookmark button while the module serves draft content', async () => {
     const wrapper = await mountChildren(makeRule('r1'), false)
 

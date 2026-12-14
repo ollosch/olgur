@@ -12,8 +12,9 @@ import { dialogStubs } from './helpers/dialogStubs'
 const RetrofixEditorStub = defineComponent({
   name: 'RetrofixEditor',
   props: { dirty: { type: Boolean, default: false } },
-  emits: ['update:dirty'],
-  template: '<button data-test="edit" @click="$emit(\'update:dirty\', true)">Edit</button>',
+  emits: ['update:dirty', 'close'],
+  template:
+    '<div><button data-test="edit" @click="$emit(\'update:dirty\', true)">Edit</button><button data-test="close" @click="$emit(\'close\')">Close</button></div>',
 })
 
 function makeRule(): Rule {
@@ -61,6 +62,16 @@ describe('RetrofixDialog', () => {
     const wrapper = mountDialog()
 
     wrapper.findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
+    await flushPromises()
+
+    expect(wrapper.emitted('update:open')).toContainEqual([false])
+  })
+
+  it('closes after a successful save from the editor', async () => {
+    const wrapper = mountDialog()
+
+    await wrapper.find('[data-test="edit"]').trigger('click')
+    await wrapper.find('[data-test="close"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.emitted('update:open')).toContainEqual([false])

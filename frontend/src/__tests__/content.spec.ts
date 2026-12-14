@@ -626,11 +626,11 @@ describe('useContentStore', () => {
         expect(useContentStore().canProofread('mod1')).toBe(false)
       })
 
-      it('denies proofreading while Released content is displayed', async () => {
+      it('grants proofreading while Released content is displayed', async () => {
         await seedModule({ 'content.proofread': true, 'content.view_released': true })
         displaySource('release')
 
-        expect(useContentStore().canProofread('mod1')).toBe(false)
+        expect(useContentStore().canProofread('mod1')).toBe(true)
       })
 
       it('denies proofreading while offline', async () => {
@@ -642,7 +642,7 @@ describe('useContentStore', () => {
     })
 
     describe('canProofreadAnyModule and canProofreadSystem', () => {
-      it('offers the system proofread surface only while Draft is displayed', async () => {
+      it('offers the system proofread surface in either displayed source', async () => {
         await seedModule({ 'content.proofread': true, 'content.view_released': true })
         const contentStore = useContentStore()
 
@@ -652,7 +652,7 @@ describe('useContentStore', () => {
         displaySource('release')
 
         expect(contentStore.canProofreadAnyModule).toBe(true)
-        expect(contentStore.canProofreadSystem).toBe(false)
+        expect(contentStore.canProofreadSystem).toBe(true)
       })
 
       it('denies both reads when no Module grants content.proofread', async () => {

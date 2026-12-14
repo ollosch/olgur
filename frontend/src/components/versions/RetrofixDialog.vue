@@ -30,7 +30,7 @@ const contentStore = useContentStore()
 
 const isDirty = ref(false)
 
-const { confirmOpen, onOpenChange, onConfirmDiscard } = useDialogMechanics({
+const { confirmOpen, onOpenChange, onConfirmDiscard, close } = useDialogMechanics({
   open: () => props.open,
   dirty: () => isDirty.value,
   emitOpen: (open) => emit('update:open', open),
@@ -60,6 +60,7 @@ const versionString = computed(() => manifestEntry.value?.version_string ?? '')
         :version-id="versionId"
         :version-string="versionString"
         :rule="props.rule"
+        @close="close"
       />
     </DialogContent>
   </Dialog>

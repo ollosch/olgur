@@ -20,6 +20,7 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits<{
   'update:dirty': [value: boolean]
+  close: []
 }>()
 
 const {
@@ -103,6 +104,7 @@ async function handleSaveSingle(): Promise<void> {
     if (!errors.value) {
       initialReleasedContent.value = releasedContent.value
       initialDraftContent.value = draftContent.value
+      emit('close')
     }
   } finally {
     isSaving.value = false
@@ -114,7 +116,10 @@ async function handleSaveAmendment(): Promise<void> {
   isSaving.value = true
   try {
     await applyAmendment()
-    if (!errors.value) initialReleasedContent.value = releasedContent.value
+    if (!errors.value) {
+      initialReleasedContent.value = releasedContent.value
+      emit('close')
+    }
   } finally {
     isSaving.value = false
   }
@@ -125,7 +130,10 @@ async function handleSaveDraft(): Promise<void> {
   isSaving.value = true
   try {
     await applyDraftFix()
-    if (!errors.value) initialDraftContent.value = draftContent.value
+    if (!errors.value) {
+      initialDraftContent.value = draftContent.value
+      emit('close')
+    }
   } finally {
     isSaving.value = false
   }
