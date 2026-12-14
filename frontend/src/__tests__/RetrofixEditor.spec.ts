@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 
 const releasedContent = ref('')
 const draftContent = ref('')
 const errors = ref<Record<string, string> | null>(null)
 const hasDraft = ref(true)
-const isDiverged = ref(false)
+const isDiverged = computed(
+  () => releasedContent.value.trim() !== draftContent.value.trim(),
+)
 const isLoading = ref(false)
 const expectedRevision = ref(0)
 const loadReleasedContent = vi.fn(async () => {})
@@ -64,7 +66,6 @@ describe('RetrofixEditor', () => {
     draftContent.value = 'old'
     errors.value = null
     hasDraft.value = true
-    isDiverged.value = false
     isLoading.value = false
     expectedRevision.value = 0
   })
@@ -101,5 +102,48 @@ describe('RetrofixEditor', () => {
 
     expect(wrapper.emitted('close')).toBeUndefined()
     expect(wrapper.text()).toContain('Conflict.')
+  })
+
+  it('uses the Draft edit dialog helper text instead of the orange notice', async () => {
+    const wrapper = mountEditor()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Also apply this correction to the current draft')
+    expect(wrapper.text()).toContain('The released and draft content are identical.')
+    expect(wrapper.text()).not.toContain('Released version and current draft are identical.')
+  })
+
+  it('shows a muted message when no draft Rule is available', async () => {
+    hasDraft.value = false
+    draftContent.value = ''
+
+    const wrapper = mountEditor()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="no-draft-notice"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Released version and current draft are identical.')
+  })
+
+  it('keeps both panels open when the released text becomes identical to the draft', async () => {
+    releasedContent.value = 'released text'
+    draftContent.value = 'draft text'
+
+    const wrapper = mountEditor()
+    await flushPromises()
+
+    expect(wrapper.findAll('textarea')).toHaveLength(2)
+    expect(wrapper.find('[data-test="identical-notice"]').exists()).toBe(false)
+
+    releasedContent.value = 'draft text'
+    await flushPromises()
+
+    expect(wrapper.findAll('textarea')).toHaveLength(2)
+    expect(wrapper.find('[data-test="identical-notice"]').exists()).toBe(true)
+
+    releasedContent.value = 'draft tex'
+    await flushPromises()
+
+    expect(wrapper.findAll('textarea')).toHaveLength(2)
+    expect(wrapper.find('[data-test="identical-notice"]').exists()).toBe(false)
   })
 })

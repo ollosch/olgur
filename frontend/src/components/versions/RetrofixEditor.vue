@@ -40,6 +40,7 @@ const {
 
 const isSaving = ref(false)
 const loadFailed = ref(false)
+const loaded = ref(false)
 const portToDraft = ref(false)
 
 /** Snapshots captured once loading succeeds — used for change-detection. */
@@ -63,12 +64,19 @@ const singleEditorContent = computed({
 
 const releasedChanged = computed(() => releasedContent.value !== initialReleasedContent.value)
 const draftChanged = computed(() => draftContent.value !== initialDraftContent.value)
+const contentIsIdentical = computed(() => hasDraft.value && !isDiverged.value)
 
 const dirty = computed(() => releasedChanged.value || draftChanged.value)
 watch(dirty, (value) => emit('update:dirty', value))
 
-/** Single-editor mode: not diverged, or there is no draft Rule to compare. */
-const showSingleEditor = computed(() => !isDiverged.value || !hasDraft.value)
+/**
+ * The editor layout is chosen from the comparison loaded on open and stays
+ * fixed. A dual editor whose sides become equal keeps both panels open, so the
+ * designer can keep editing either side; switching to a single editor here
+ * would also mirror later keystrokes into both sides and make the panels
+ * unrecoverable.
+ */
+const showSingleEditor = ref(true)
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 
@@ -80,7 +88,10 @@ onMounted(async () => {
   } else {
     initialReleasedContent.value = releasedContent.value
     initialDraftContent.value = draftContent.value
+    showSingleEditor.value = !isDiverged.value || !hasDraft.value
   }
+
+  loaded.value = true
 })
 
 onUnmounted(() => cancel())
@@ -142,7 +153,7 @@ async function handleSaveDraft(): Promise<void> {
 
 <template>
   <!-- Loading state -->
-  <div v-if="isLoading" class="flex items-center justify-center py-8">
+  <div v-if="isLoading || !loaded" class="flex items-center justify-center py-8">
     <div class="h-6 w-6 animate-spin rounded-full border-2 border-muted border-t-primary" />
   </div>
 
@@ -158,24 +169,31 @@ async function handleSaveDraft(): Promise<void> {
   <div v-else class="space-y-4">
     <!-- ── Single editor (not diverged, or no draft Rule) ─────────────────── -->
     <template v-if="showSingleEditor">
-      <div
-        class="rounded-md border border-yellow-500/40 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300"
+      <p
+        v-if="!hasDraft"
+        class="text-xs text-muted-foreground"
+        data-test="no-draft-notice"
       >
-        <template v-if="hasDraft">Released version and current draft are identical.</template>
-        <template v-else
-          >No draft Rule is available to compare; this correction will amend only the released
-          version.</template
-        >
-      </div>
+        No draft Rule is available to compare; this correction will amend only the released
+        version.
+      </p>
 
       <Textarea v-model="singleEditorContent" rows="8" />
 
-      <label v-if="hasDraft" class="flex items-center gap-2 text-sm text-foreground">
+      <label
+        v-if="hasDraft"
+        class="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-foreground"
+      >
         <Checkbox
           :model-value="portToDraft"
           @update:model-value="portToDraft = $event as boolean"
         />
-        Also apply this correction to the current draft
+        <span>
+          Also apply this correction to the current draft
+          <span class="block text-muted-foreground text-xs">
+            The released and draft content are identical.
+          </span>
+        </span>
       </label>
     </template>
 
@@ -198,6 +216,10 @@ async function handleSaveDraft(): Promise<void> {
           <Textarea v-model="draftContent" rows="10" />
         </div>
       </div>
+
+      <p v-if="contentIsIdentical" class="text-xs text-muted-foreground" data-test="identical-notice">
+        Released and draft content are now identical.
+      </p>
     </template>
 
     <!-- API errors -->
