@@ -2,14 +2,13 @@
 
 ## Core baseline completion
 
-No remaining baseline features. The shared Sequence of Play viewer, content format, ASOP conversion/import, responsive surface, and membership preferences are implemented; the placeholder, full-page SOP route, SOP search results, and SOP proofreading are removed.
+No remaining baseline features.
 
 ## Next features after the baseline
 
 - **ASOP content review:** Manually review the 9 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import; `asop_converter.py` is a one-shot generator that overwrites it.
 - **SOP popup/presentation follow-ups:** Consider routing popup nested lists and the settings popover through the shared rule-popup/portal seam so positioning, collision, dismissal, and narrow-panel fit match rule popups; nested-list triggers currently use a local hover/click panel. Revisit intro presentation if needed (intro is now hideable via its topic).
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
-- **Matrix theme:** Try the proposed Matrix-inspired palette, including the tactical-paper colors, on actual Olgur screens. Decide how it relates to the existing theme settings after seeing it.
 - **Data manifests:** Update `data/*/index.json` to a better format. Investigate Holland '44 import/index issues before using its data.
 - **Reader panel refinement:** The panel sizes and left-panel dock threshold are provisional; refine them through use.
 
@@ -31,10 +30,6 @@ No remaining baseline features. The shared Sequence of Play viewer, content form
 ## Not Olgur core
 
 - **Scenarios and Save games:** Depend on Tools being available and are not part of Olgur core. Revisit only after the Tool/table architecture exists; do not invent a format or workflow now. The SOP viewer already exposes serializable preference state and a replaceable save adapter for future Scenario/Tool init/save hooks.
-
-## Architecture notes
-
-- **Content store decomposition:** Tickets 12–18 are complete (ticket files removed after completion; see git history). The ownership map is in `docs/reference/frontend/stores.md`, the decision is [ADR-0001](../docs/adr/0001-content-store-seams.md), and tests/build pass. Remaining seams extract only when their trigger fires: editor mutations next (a second write path or bulk reparent), then device-copy lifecycle (a storage-backed reader capability), and composition/permissions last (multiple active Modules or a richer permission model).
 
 ## Standing constraints
 
