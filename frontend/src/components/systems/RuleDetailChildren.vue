@@ -70,6 +70,7 @@ function openRetrofixDialog(rule: Rule): void {
 
 function showInTree(rule: Rule): void {
   panelStore.revealRuleId = rule.id
+  panelStore.highlightRule(rule.id)
   panelStore.openToTab('tree')
   panelStore.treeActivatedTick++
 }

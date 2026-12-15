@@ -2496,6 +2496,43 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(styleWidth(docked)).toBe('112px')
   })
 
+  it('highlights a Rule revealed from the Show in tree button for two seconds', async () => {
+    installViewportMatchMedia(900)
+    mockSystemLoad({ tocDepth: 0 })
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia, '/systems/sys1/rule/core-1')
+    const panelStore = useLeftPanelStore(pinia)
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    vi.useFakeTimers()
+    try {
+      await wrapper.find('button[title="Show in tree"]').trigger('click')
+      await nextTick()
+      await nextTick()
+      await nextTick()
+
+      expect(panelStore.open).toBe(true)
+      expect(panelStore.activeTab).toBe('tree')
+      const node = wrapper
+        .find('[data-test="left-panel"]')
+        .find('button[data-tree-node][data-rule-id="core-1"]')
+      expect(node.exists()).toBe(true)
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' })
+      expect(node.attributes('data-highlighted')).toBe('true')
+
+      vi.advanceTimersByTime(1999)
+      await nextTick()
+      expect(node.attributes('data-highlighted')).toBe('true')
+
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(node.attributes('data-highlighted')).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+      scrollIntoView.mockRestore()
+    }
+  })
+
   it('focuses the Tree in the visible overlay from the real keyboard shortcut', async () => {
     installViewportMatchMedia(600)
     mockSystemLoad()

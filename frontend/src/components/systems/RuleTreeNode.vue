@@ -20,6 +20,8 @@ const panelStore = useLeftPanelStore()
 
 const open = computed(() => panelStore.expandedRuleIds.has(props.rule.id))
 
+const highlighted = computed((): boolean => panelStore.highlightedRuleId === props.rule.id)
+
 const children = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?? [])
 
 const hasChildren = computed(() => children.value.length > 0)
@@ -93,10 +95,12 @@ function onKeyDown(e: KeyboardEvent): void {
           cn(
             'flex-1 flex items-baseline gap-1.5 px-1 py-0.5 text-sm rounded text-left hover:bg-muted/30 transition-colors truncate focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
             selectedId === rule.id ? 'text-primary bg-muted/50' : 'text-foreground/80',
+            highlighted ? 'bg-primary/20 text-primary ring-2 ring-primary' : '',
           )
         "
         tabindex="0"
         data-tree-node
+        :data-highlighted="highlighted ? 'true' : undefined"
         :data-rule-id="rule.id"
         :data-depth="depth"
         @click="emit('select', rule)"

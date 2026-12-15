@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { loadNumber } from '@/lib/storage'
 import { isLeftPanelViewportDocked } from '@/lib/utils'
 
 export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history' | 'proofread'
+
+const RULE_HIGHLIGHT_MS = 2000
 
 export const useLeftPanelStore = defineStore('leftPanel', () => {
   const appSettings = useAppSettingsStore()
@@ -44,6 +46,23 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
    */
   const revealRuleId = ref<string | null>(null)
 
+  /** Rule node temporarily flashed in the tree after "Show in tree". */
+  const highlightedRuleId = ref<string | null>(null)
+  let highlightTimer: ReturnType<typeof setTimeout> | null = null
+
+  function highlightRule(ruleId: string): void {
+    highlightedRuleId.value = ruleId
+    if (highlightTimer !== null) clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => {
+      highlightedRuleId.value = null
+      highlightTimer = null
+    }, RULE_HIGHLIGHT_MS)
+  }
+
+  onScopeDispose(() => {
+    if (highlightTimer !== null) clearTimeout(highlightTimer)
+  })
+
   function openToTab(tab: PanelTab): void {
     activeTab.value = tab
     open.value = true
@@ -65,6 +84,8 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
     pendingFocusRuleId,
     treeActivatedTick,
     revealRuleId,
+    highlightedRuleId,
+    highlightRule,
     openToTab,
     closeOverlay,
   }

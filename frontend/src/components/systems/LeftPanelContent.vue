@@ -76,9 +76,9 @@ function onTreeKeyDown(e: KeyboardEvent): void {
 // ---------------------------------------------------------------------------
 
 watch(
-  () => panelStore.pendingFocusRuleId,
-  async (ruleId) => {
-    if (ruleId === null || !props.focusTarget) return
+  () => [panelStore.pendingFocusRuleId, props.focusTarget] as const,
+  async ([ruleId, focusTarget]) => {
+    if (ruleId === null || !focusTarget) return
     // Clear immediately so repeated same-rule focus still triggers a re-watch
     panelStore.pendingFocusRuleId = null
     await nextTick()
@@ -91,9 +91,10 @@ watch(
     const target = nodes.find((n) => n.dataset['ruleId'] === ruleId)
     if (target) {
       target.focus()
-      target.scrollIntoView({ block: 'nearest' })
+      target.scrollIntoView({ block: 'center', inline: 'nearest' })
     }
   },
+  { immediate: true },
 )
 </script>
 
