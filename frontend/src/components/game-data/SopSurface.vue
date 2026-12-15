@@ -192,7 +192,7 @@ const SopSurfaceBody = defineComponent({
   },
   setup(bodyProps) {
     return () =>
-      h('div', { 'data-test': 'sop-panel-body', class: 'min-h-0 flex-1 overflow-auto' }, [
+      h('div', { 'data-test': 'sop-panel-body', class: 'min-h-0 flex flex-1 flex-col overflow-hidden' }, [
         h(SequenceOfPlay, {
           content: bodyProps.content,
           moduleId: bodyProps.moduleId,

@@ -153,10 +153,10 @@ function markerVisible(phase: SopPhase): boolean {
 </script>
 
 <template>
-  <div data-sop-viewer>
+  <div data-sop-viewer class="flex min-h-0 flex-1 flex-col">
     <div
       data-sop-toolbar
-      class="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background px-4 py-3"
+      class="flex shrink-0 items-center gap-2 border-b border-border bg-background px-4 py-3"
     >
       <input
         v-model="searchQuery"
@@ -194,7 +194,7 @@ function markerVisible(phase: SopPhase): boolean {
       </div>
     </div>
 
-    <div class="space-y-4 p-4">
+    <div data-sop-scroll class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
     <div v-if="introLines.length > 0" data-sop-intro class="space-y-1">
       <p v-for="(line, index) in introLines" :key="index" class="text-sm text-foreground/90">
         <SopNodes :nodes="line" v-bind="sopNodeProps" />
