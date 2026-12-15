@@ -42,9 +42,9 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "php-fpm-healthcheck"]
-      start_period: 10s
-      interval: 5s
-      timeout: 3s
+      start_period: 3s
+      interval: 2s
+      timeout: 2s
       retries: 3
     deploy:
       resources:
@@ -67,10 +67,10 @@ services:
       - olgur-dev
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      start_period: 10s
+      start_period: 3s
       interval: 2s
       timeout: 2s
-      retries: 5
+      retries: 3
     deploy:
       resources:
         limits:
