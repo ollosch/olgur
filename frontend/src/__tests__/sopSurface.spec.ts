@@ -129,6 +129,21 @@ describe('SopSurface — responsive surfaces', () => {
     expect(panel.text()).toContain('RALLY PHASE')
   })
 
+  it('keeps the search and topics toolbar sticky inside the scrolling SOP body', () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+
+    const body = wrapper.find('[data-test="sop-panel-body"]')
+    expect(body.classes()).toContain('overflow-auto')
+    const toolbar = body.find('[data-sop-toolbar]')
+    expect(toolbar.exists()).toBe(true)
+    expect(toolbar.classes()).toEqual(
+      expect.arrayContaining(['sticky', 'top-0', 'z-20', 'bg-background']),
+    )
+    expect(toolbar.find('[data-sop-search]').exists()).toBe(true)
+    expect(toolbar.find('[data-sop-settings-trigger]').exists()).toBe(true)
+  })
+
   it.each([
     [1500, 'sop-modal'],
     [1500.5, 'sop-panel'],

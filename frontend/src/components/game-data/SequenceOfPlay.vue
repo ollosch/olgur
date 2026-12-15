@@ -153,8 +153,11 @@ function markerVisible(phase: SopPhase): boolean {
 </script>
 
 <template>
-  <div class="space-y-4" data-sop-viewer>
-    <div class="flex items-center gap-2">
+  <div data-sop-viewer>
+    <div
+      data-sop-toolbar
+      class="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background px-4 py-3"
+    >
       <input
         v-model="searchQuery"
         type="search"
@@ -191,6 +194,7 @@ function markerVisible(phase: SopPhase): boolean {
       </div>
     </div>
 
+    <div class="space-y-4 p-4">
     <div v-if="introLines.length > 0" data-sop-intro class="space-y-1">
       <p v-for="(line, index) in introLines" :key="index" class="text-sm text-foreground/90">
         <SopNodes :nodes="line" v-bind="sopNodeProps" />
@@ -331,5 +335,6 @@ function markerVisible(phase: SopPhase): boolean {
     <p v-if="!hasVisibleContent" data-sop-empty class="text-sm italic text-muted-foreground">
       No sequence of play data available.
     </p>
+    </div>
   </div>
 </template>
