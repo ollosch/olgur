@@ -22,3 +22,4 @@
 - Approved spec: `.scratch/sop-format-simplification/spec.md`.
 - Do not preserve or migrate old data or files; the filesystem is snapshotted hourly.
 - Resolved. Simplified `frontend/src/types/sop.ts` to explicit node types and `SopLine = SopNode[]`; updated `sopContent.ts` helpers and viewer components (`SopNodes.vue`, new `SopStepItem.vue`, `SequenceOfPlay.vue`, `SopSettingsPopover.vue`) for rules/links/lists, optional step numbers, phase steps/parts, and position-derived phase keys. Reworked portable-fixture tests in `sop-content.spec.ts`, `sequence-of-play.spec.ts`, `sopSurface.spec.ts`, `SystemView.spec.ts`, and updated frontend reference docs. Verified: `bunx vitest run` (85 files / 1041 tests), `bun run type-check`, `bunx oxlint .`, `bunx eslint . --cache`.
+- Code-review follow-up: simplified `SopNodes.vue` helpers to call typed `sopContent` functions directly; added `SopStepItem.vue` to `docs/reference/frontend/ui-shell.md` Key Files.

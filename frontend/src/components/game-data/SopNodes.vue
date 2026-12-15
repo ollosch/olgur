@@ -22,7 +22,7 @@ import type { SopNestedListMode, SopNode } from '@/types/sop'
 
 defineOptions({ name: 'SopNodes' })
 
-const props = defineProps<{
+defineProps<{
   nodes: SopNode[]
   visibility: SopVisibilityContext
   moduleId: string | null
@@ -47,31 +47,6 @@ function openList(index: number): void {
   setOpen(index, true)
 }
 
-function visibleItems(node: SopNode) {
-  return isListNode(node) ? visibleListItems(node, props.visibility) : []
-}
-
-function visibleRefs(node: SopNode) {
-  return isLinksNode(node) ? visibleLinkRefs(node, props.visibility) : []
-}
-
-function listDelimiter(node: SopNode, side: 'open' | 'close'): string {
-  if (!isListNode(node)) return ''
-  return SOP_LIST_DELIMITERS[node.delimiter][side]
-}
-
-function linkLabel(node: SopNode): string {
-  if (!isLinksNode(node) || !linksHasLabel(node)) return ''
-  return node.label ?? ''
-}
-
-function linkLabelSeparator(node: SopNode): string {
-  return isLinksNode(node) ? linksLabelSeparator(node) : ''
-}
-
-function linkSeparator(node: SopNode): string {
-  return isLinksNode(node) ? linksSeparator(node) : ''
-}
 </script>
 
 <template>
@@ -96,22 +71,27 @@ function linkSeparator(node: SopNode): string {
       />
 
       <span v-else-if="isLinksNode(node)" data-sop-links>
-        <template v-for="(ref, refIndex) in visibleRefs(node)" :key="`${ref.ref}-${refIndex}`">
+        <template
+          v-for="(ref, refIndex) in visibleLinkRefs(node, visibility)"
+          :key="`${ref.ref}-${refIndex}`"
+        >
           <template v-if="refIndex === 0">
-            <span v-if="linkLabel(node)" data-sop-links-label>{{ linkLabel(node) }}</span>
-            <span v-if="linkLabel(node)" data-sop-links-label-separator>{{
-              linkLabelSeparator(node)
+            <span v-if="linksHasLabel(node)" data-sop-links-label>{{ node.label }}</span>
+            <span v-if="linksHasLabel(node)" data-sop-links-label-separator>{{
+              linksLabelSeparator(node)
             }}</span>
           </template>
-          <span v-else data-sop-links-separator>{{ linkSeparator(node) }}</span>
+          <span v-else data-sop-links-separator>{{ linksSeparator(node) }}</span>
           <RuleContent :content="ruleLinkToken(ref.ref)" :module-id="moduleId" />
         </template>
       </span>
 
       <template v-else-if="isListNode(node)">
         <span v-if="nestedListMode === 'inline'" data-sop-nested-list="inline">
-          <template v-for="(item, itemIndex) in visibleItems(node)" :key="itemIndex">
-            <span v-if="itemIndex === 0" data-sop-list-open>{{ listDelimiter(node, 'open') }}</span>
+          <template v-for="(item, itemIndex) in visibleListItems(node, visibility)" :key="itemIndex">
+            <span v-if="itemIndex === 0" data-sop-list-open>{{
+              SOP_LIST_DELIMITERS[node.delimiter].open
+            }}</span>
             <span v-else data-sop-list-separator>{{ SOP_LIST_SEPARATOR }}</span>
             <SopNodes
               :nodes="item"
@@ -120,7 +100,7 @@ function linkSeparator(node: SopNode): string {
               :nested-list-mode="nestedListMode"
             />
           </template>
-          <span data-sop-list-close>{{ listDelimiter(node, 'close') }}</span>
+          <span data-sop-list-close>{{ SOP_LIST_DELIMITERS[node.delimiter].close }}</span>
         </span>
 
         <span
@@ -149,7 +129,11 @@ function linkSeparator(node: SopNode): string {
             data-sop-list-panel
             class="absolute left-0 top-full z-50 mt-1 block min-w-48 rounded-md border border-border bg-popover p-2 text-sm text-popover-foreground shadow-md"
           >
-            <span v-for="(item, itemIndex) in visibleItems(node)" :key="itemIndex" class="block">
+            <span
+              v-for="(item, itemIndex) in visibleListItems(node, visibility)"
+              :key="itemIndex"
+              class="block"
+            >
               <SopNodes
                 :nodes="item"
                 :visibility="visibility"
