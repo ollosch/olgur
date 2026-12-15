@@ -39,20 +39,19 @@ export function useGlobalShortcuts(): void {
         break
       case 'i':
         e.preventDefault()
-        panelStore.openToTab('index')
+        panelStore.toggleTab('index')
         break
       case 'b':
         e.preventDefault()
-        panelStore.openToTab('bookmarks')
+        panelStore.toggleTab('bookmarks')
         break
       case 'h':
         e.preventDefault()
-        panelStore.openToTab('history')
+        panelStore.toggleTab('history')
         break
       case 't':
         e.preventDefault()
-        panelStore.openToTab('tree')
-        panelStore.treeActivatedTick++
+        if (panelStore.toggleTab('tree')) panelStore.treeActivatedTick++
         break
     }
   }

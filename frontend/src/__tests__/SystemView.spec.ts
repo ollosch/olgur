@@ -2592,7 +2592,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(document.activeElement).not.toBe(hiddenNode.element)
   })
 
-  it('keeps the other panel shortcuts opening the requested tabs', async () => {
+  it('toggles the other panel shortcuts closed when their tab is already open', async () => {
     installViewportMatchMedia(600)
     mockSystemLoad()
     const pinia = createPinia()
@@ -2606,10 +2606,46 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     ] as const) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
       await flushPromises()
-
       expect(panelStore.activeTab).toBe(tab)
       expect(panelStore.open).toBe(true)
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      await flushPromises()
+      expect(panelStore.activeTab).toBe(tab)
+      expect(panelStore.open).toBe(false)
     }
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', bubbles: true }))
+    await flushPromises()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }))
+    await flushPromises()
+    expect(panelStore.activeTab).toBe('history')
+    expect(panelStore.open).toBe(true)
+  })
+
+  it('toggles the Tree shortcut closed without requesting a new tree activation', async () => {
+    installViewportMatchMedia(600)
+    mockSystemLoad()
+    const pinia = createPinia()
+    await mountRealShell(pinia, '/systems/sys1/rule/core-1', { withGlobalShortcuts: true })
+    const panelStore = useLeftPanelStore(pinia)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    await flushPromises()
+    expect(panelStore.open).toBe(true)
+    expect(panelStore.activeTab).toBe('tree')
+    expect(panelStore.treeActivatedTick).toBe(1)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    await flushPromises()
+    await nextTick()
+    expect(panelStore.open).toBe(false)
+    expect(panelStore.treeActivatedTick).toBe(1)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    await flushPromises()
+    expect(panelStore.open).toBe(true)
+    expect(panelStore.treeActivatedTick).toBe(2)
   })
 
   it('resizes the overlay with a touch pointer and cancels cleanly', async () => {

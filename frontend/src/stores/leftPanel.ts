@@ -68,6 +68,19 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
     open.value = true
   }
 
+  /**
+   * Open a tab, or close the panel when that tab is already open and visible.
+   * Returns true when the panel was opened or switched, false when it closed.
+   */
+  function toggleTab(tab: PanelTab): boolean {
+    if (open.value && activeTab.value === tab) {
+      open.value = false
+      return false
+    }
+    openToTab(tab)
+    return true
+  }
+
   /** Close the narrow-screen overlay after navigating, leaving a docked panel open. */
   function closeOverlay(): void {
     if (!appSettings.sidebarPinned && !isLeftPanelViewportDocked()) {
@@ -87,6 +100,7 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
     highlightedRuleId,
     highlightRule,
     openToTab,
+    toggleTab,
     closeOverlay,
   }
 })
