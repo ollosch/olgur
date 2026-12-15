@@ -299,6 +299,10 @@ const sopPreferences = computed((): SopPreferenceState => ({
     readerContextStore.hiddenTopics(systemId.value),
 }))
 
+function updateSopPreferences(state: SopPreferenceState): void {
+  readerContextStore.setHiddenTopics(systemId.value, state.hiddenTopics)
+}
+
 async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
   const result = await membershipStore.updateMembership(systemId.value, {
     ignored_tags: state.hiddenTopics,
@@ -471,6 +475,7 @@ function openSop(): void {
           :open="sopOpen"
           :preferences="sopPreferences"
           :save-preferences="saveSopPreferences"
+          :update-preferences="updateSopPreferences"
           @close="sopOpen = false"
         />
       </div>

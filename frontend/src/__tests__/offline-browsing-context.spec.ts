@@ -427,6 +427,18 @@ describe('device reader context', () => {
     expect(
       (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
     ).toBe(false)
+
+    await wrapper.find('[data-sop-topic-checkbox="night"]').setValue(true)
+    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Night line.')
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+    expect(
+      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(true)
   })
 
   it('shows device bookmarks read-only and disables unavailable or non-cached sources', async () => {

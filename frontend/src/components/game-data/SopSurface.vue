@@ -12,6 +12,7 @@ import type { GameDatum } from '@/types/domain'
 import type { SopDocument, SopPreferenceState, SopViewerState } from '@/types/sop'
 
 type SaveSopPreferences = (state: SopPreferenceState) => boolean | Promise<boolean>
+type UpdateSopPreferences = (state: SopPreferenceState) => void
 
 const props = withDefaults(
   defineProps<{
@@ -19,10 +20,12 @@ const props = withDefaults(
     open: boolean
     preferences?: SopPreferenceState | null
     savePreferences?: SaveSopPreferences | null
+    updatePreferences?: UpdateSopPreferences | null
   }>(),
   {
     preferences: null,
     savePreferences: null,
+    updatePreferences: null,
   },
 )
 const emit = defineEmits<{
@@ -182,6 +185,10 @@ const SopSurfaceBody = defineComponent({
       type: Function as unknown as PropType<SaveSopPreferences | null>,
       default: null,
     },
+    updatePreferences: {
+      type: Function as unknown as PropType<UpdateSopPreferences | null>,
+      default: null,
+    },
   },
   setup(bodyProps) {
     return () =>
@@ -192,6 +199,7 @@ const SopSurfaceBody = defineComponent({
           viewerState: bodyProps.viewerState,
           preferences: bodyProps.preferences,
           savePreferences: bodyProps.savePreferences,
+          updatePreferences: bodyProps.updatePreferences,
         }),
       ])
   },
@@ -232,6 +240,7 @@ const SopSurfaceBody = defineComponent({
       :viewer-state="viewerState"
       :preferences="props.preferences"
       :save-preferences="props.savePreferences"
+      :update-preferences="props.updatePreferences"
     />
   </aside>
 
@@ -262,6 +271,7 @@ const SopSurfaceBody = defineComponent({
         :viewer-state="viewerState"
         :preferences="props.preferences"
         :save-preferences="props.savePreferences"
+        :update-preferences="props.updatePreferences"
       />
     </DialogContent>
   </Dialog>

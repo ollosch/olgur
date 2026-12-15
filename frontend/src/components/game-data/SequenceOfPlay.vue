@@ -15,6 +15,7 @@ import {
 import type { SopDocument, SopPhase, SopPreferenceState, SopViewerState } from '@/types/sop'
 
 type SaveSopPreferences = (state: SopPreferenceState) => boolean | Promise<boolean>
+type UpdateSopPreferences = (state: SopPreferenceState) => void
 
 const props = withDefaults(
   defineProps<{
@@ -23,12 +24,14 @@ const props = withDefaults(
     preferences?: SopPreferenceState | null
     viewerState?: SopViewerState | null
     savePreferences?: SaveSopPreferences | null
+    updatePreferences?: UpdateSopPreferences | null
   }>(),
   {
     moduleId: null,
     preferences: null,
     viewerState: null,
     savePreferences: null,
+    updatePreferences: null,
   },
 )
 
@@ -70,12 +73,17 @@ const sopNodeProps = computed(() => ({
   moduleId: props.moduleId,
 }))
 
-function updateHiddenTopics(next: string[]): void {
+function applyHiddenTopics(next: string[]): void {
   localHiddenTopics.value = [...next]
+  props.updatePreferences?.({ hiddenTopics: [...next] })
+}
+
+function updateHiddenTopics(next: string[]): void {
+  applyHiddenTopics(next)
 }
 
 function resetTopics(): void {
-  localHiddenTopics.value = []
+  applyHiddenTopics([])
 }
 
 async function savePreferencesState(): Promise<void> {
