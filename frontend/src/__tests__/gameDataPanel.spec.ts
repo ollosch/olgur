@@ -18,6 +18,18 @@ describe('game data panel store', () => {
     expect(state.scrollTop).toBe(0)
   })
 
+  it('owns the session-local SOP surface open state', () => {
+    const panel = useGameDataPanelStore()
+
+    expect(panel.sopOpen).toBe(false)
+    expect(panel.sopModalOpen).toBe(false)
+
+    panel.toggleSop()
+    expect(panel.sopOpen).toBe(true)
+    panel.toggleSop()
+    expect(panel.sopOpen).toBe(false)
+  })
+
   it('keeps remembered state per SOP and starts fresh in a new store', () => {
     const panel = useGameDataPanelStore()
     const first = panel.getSopState('sop-1')

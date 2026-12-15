@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, type PropType } from 'vue'
+import { computed, defineComponent, h, onBeforeUnmount, watch, type PropType } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { Pin, PinOff, X } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -51,7 +51,20 @@ const surface = computed(() =>
 
 // Only the full-screen surface is modal. A docked panel (including a pinned
 // small-screen panel) leaves global shortcuts available, matching the reader.
-useModalShortcutGuard(() => props.open && surface.value === 'modal')
+const isModalOpen = computed(() => props.open && surface.value === 'modal')
+useModalShortcutGuard(isModalOpen)
+
+watch(
+  isModalOpen,
+  (open) => {
+    gameDataPanel.sopModalOpen = open
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  gameDataPanel.sopModalOpen = false
+})
 
 // Viewport-relative bounds keep a pinned panel usable on narrow screens and
 // make the displayed (clamped) width the starting point for a drag. The

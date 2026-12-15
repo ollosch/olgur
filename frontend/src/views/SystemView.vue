@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
@@ -31,6 +32,7 @@ const router = useRouter()
 const systemStore = useSystemStore()
 const authStore = useAuthStore()
 const contentStore = useContentStore()
+const gameDataPanel = useGameDataPanelStore()
 const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
@@ -41,7 +43,7 @@ const membershipStore = useMembershipStore()
 const { online } = useOnline()
 // A pinned SOP panel starts open on mount/reload; closing it stays session-local
 // and does not clear the persisted pin preference.
-const sopOpen = ref(appSettings.sopPanelPinned)
+gameDataPanel.sopOpen = appSettings.sopPanelPinned
 
 const systemId = computed(() => route.params['systemId'] as string)
 
@@ -276,7 +278,7 @@ useRuleDelegation({
 const activeSop = computed((): GameDatum | null => contentStore.activeSop)
 
 watch(activeSop, (sop) => {
-  if (!sop) sopOpen.value = false
+  if (!sop) gameDataPanel.sopOpen = false
 })
 
 // SOP preferences are membership-scoped. The viewer only sees serializable
@@ -316,7 +318,7 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
 
 function toggleSop(): void {
   if (!activeSop.value) return
-  sopOpen.value = !sopOpen.value
+  gameDataPanel.toggleSop()
 }
 </script>
 
@@ -326,7 +328,7 @@ function toggleSop(): void {
     <SystemHeader
       :selected-rule="selectedRule"
       :has-sop="activeSop !== null"
-      :sop-open="sopOpen"
+      :sop-open="gameDataPanel.sopOpen"
       @select="selectRule"
       @toggle-module="toggleModule"
       @toggle-pin="togglePin"
@@ -474,12 +476,12 @@ function toggleSop(): void {
         <SopSurface
           v-if="activeSop"
           :sop="activeSop"
-          :open="sopOpen"
+          :open="gameDataPanel.sopOpen"
           :preferences="sopPreferences"
           :saved-preferences="sopSavedPreferences"
           :save-preferences="canPersistSopPreferences ? saveSopPreferences : null"
           :update-preferences="updateSopPreferences"
-          @close="sopOpen = false"
+          @close="gameDataPanel.sopOpen = false"
         />
       </div>
     </div>

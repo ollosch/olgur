@@ -41,6 +41,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useInteractionStore } from '@/stores/interaction'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderSessionStore } from '@/stores/readerSession'
@@ -2694,6 +2695,77 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await flushPromises()
     expect(panelStore.open).toBe(true)
     expect(panelStore.treeActivatedTick).toBe(2)
+  })
+
+  it('toggles the SOP with the s shortcut on wide screens', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia, '/systems/sys1', {
+      realSopSurface: true,
+      withGlobalShortcuts: true,
+    })
+
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-toolbar-button"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="sop-toolbar-button"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+  })
+
+  it('toggles the full-screen SOP modal with the s shortcut and blocks it in inputs', async () => {
+    installViewportMatchMedia(1200)
+    mockSystemLoad()
+    seedSop('core', 'Narrow Sequence')
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia, '/systems/sys1', {
+      realSopSurface: true,
+      withGlobalShortcuts: true,
+    })
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+
+    const search = wrapper.find('[data-sop-search]').element as HTMLInputElement
+    search.focus()
+    expect(document.activeElement).toBe(search)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+
+    search.blur()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
+  })
+
+  it('ignores the s shortcut when no SOP is active', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia, '/systems/sys1', {
+      realSopSurface: true,
+      withGlobalShortcuts: true,
+    })
+    const gameDataPanel = useGameDataPanelStore(pinia)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="sop-toolbar-button"]').exists()).toBe(false)
+    expect(gameDataPanel.sopOpen).toBe(false)
   })
 
   it('resizes the overlay with a touch pointer and cancels cleanly', async () => {
