@@ -5,7 +5,7 @@ import { useLeftPanelStore, type PanelTab } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, X } from '@lucide/vue'
+import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, X, TreePine, NotebookText } from '@lucide/vue'
 import RuleTreeNode from '@/components/systems/RuleTreeNode.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
 import HistoryTab from '@/components/systems/HistoryTab.vue'
@@ -95,45 +95,36 @@ watch(
 </script>
 
 <template>
-  <Tabs
-    :model-value="panelStore.activeTab"
-    class="flex flex-col h-full"
-    @update:model-value="
-      (v) => {
-        panelStore.activeTab = v as PanelTab
-      }
-    "
-  >
+  <Tabs :model-value="panelStore.activeTab" class="flex flex-col h-full" @update:model-value="
+    (v) => {
+      panelStore.activeTab = v as PanelTab
+    }
+  ">
     <!-- Tabs wrap instead of overflowing when the panel is pinned narrower than
          the full control row; the pin/close group stays intact and reachable. -->
-    <TabsList
-      data-test="left-panel-tablist"
-      class="shrink-0 w-full h-auto min-h-9 flex-wrap rounded-none border-b border-border justify-start px-2 py-1 gap-1"
-    >
-      <TabsTrigger value="tree" class="text-xs px-3 h-7">Tree</TabsTrigger>
-      <TabsTrigger value="index" class="text-xs px-3 h-7">Index</TabsTrigger>
-      <TabsTrigger value="bookmarks" class="text-xs px-2 h-7">
+    <TabsList data-test="left-panel-tablist"
+      class="shrink-0 w-full h-auto min-h-9 flex-wrap rounded-none border-b border-border justify-start px-2 py-1 gap-1">
+      <TabsTrigger value="tree" class="text-xs px-2 h-7" aria-label="Tree" title="Tree">
+        <TreePine class="w-3 h-3" />
+      </TabsTrigger>
+      <TabsTrigger value="index" class="text-xs px-2 h-7" aria-label="Index" title="Index">
+        <NotebookText class="w-3 h-3" />
+      </TabsTrigger>
+      <TabsTrigger value="bookmarks" class="text-xs px-2 h-7" aria-label="Bookmarks" title="Bookmarks">
         <Bookmark class="w-3 h-3" />
       </TabsTrigger>
-      <TabsTrigger value="history" class="text-xs px-2 h-7">
+      <TabsTrigger value="history" class="text-xs px-2 h-7" aria-label="History" title="History">
         <History class="w-3 h-3" />
       </TabsTrigger>
       <div data-test="left-panel-controls" class="ml-auto flex shrink-0 items-center gap-1">
-        <button
-          class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
-          :title="pinned ? 'Unpin panel' : 'Pin panel'"
-          @click.stop="emit('togglePin')"
-        >
+        <button class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
+          :title="pinned ? 'Unpin panel' : 'Pin panel'" @click.stop="emit('togglePin')">
           <PinOff v-if="pinned" class="w-3 h-3 text-primary" />
           <Pin v-else class="w-3 h-3 text-muted-foreground" />
         </button>
-        <button
-          v-if="closable"
-          data-test="left-panel-close"
+        <button v-if="closable" data-test="left-panel-close"
           class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
-          title="Close panel"
-          @click.stop="emit('close')"
-        >
+          title="Close panel" @click.stop="emit('close')">
           <X class="w-3 h-3 text-muted-foreground" />
         </button>
       </div>
@@ -146,28 +137,18 @@ watch(
         <div ref="treeContainerRef" class="py-4" data-tree-container @keydown="onTreeKeyDown">
           <!-- Flat tree for systems with globally unique rule numbers -->
           <template v-if="contentStore.globalRuleNumbers">
-            <RuleTreeNode
-              v-for="rule in contentStore.flatRootRules"
-              :key="rule.id"
-              :rule="rule"
-              :children-map="contentStore.childrenMap"
-              :selected-id="selectedRule?.id ?? null"
-              :depth="1"
-              @select="emit('select', $event)"
-            />
+            <RuleTreeNode v-for="rule in contentStore.flatRootRules" :key="rule.id" :rule="rule"
+              :children-map="contentStore.childrenMap" :selected-id="selectedRule?.id ?? null" :depth="1"
+              @select="emit('select', $event)" />
           </template>
 
           <!-- Per-module tree otherwise -->
           <template v-else>
             <div v-for="mod in contentStore.activeModules" :key="mod.id" class="mb-2">
-              <button
-                class="w-full flex items-center gap-2 px-4 py-2 hover:bg-muted/30 transition-colors text-left"
-                @click="emit('toggleModule', mod.id)"
-              >
-                <component
-                  :is="expandedModules.has(mod.id) ? ChevronDown : ChevronRight"
-                  class="w-3.5 h-3.5 text-muted-foreground shrink-0"
-                />
+              <button class="w-full flex items-center gap-2 px-4 py-2 hover:bg-muted/30 transition-colors text-left"
+                @click="emit('toggleModule', mod.id)">
+                <component :is="expandedModules.has(mod.id) ? ChevronDown : ChevronRight"
+                  class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <span class="text-xs text-primary font-semibold uppercase tracking-wide">
                   {{ mod.name }}
                   <VersionStatusBadge :module-id="mod.id" />
@@ -175,23 +156,14 @@ watch(
               </button>
 
               <div v-if="expandedModules.has(mod.id)">
-                <RuleTreeNode
-                  v-for="rule in contentStore.rootRulesFor(mod.id)"
-                  :key="rule.id"
-                  :rule="rule"
-                  :children-map="contentStore.childrenMap"
-                  :selected-id="selectedRule?.id ?? null"
-                  :depth="1"
-                  @select="emit('select', $event)"
-                />
+                <RuleTreeNode v-for="rule in contentStore.rootRulesFor(mod.id)" :key="rule.id" :rule="rule"
+                  :children-map="contentStore.childrenMap" :selected-id="selectedRule?.id ?? null" :depth="1"
+                  @select="emit('select', $event)" />
               </div>
             </div>
           </template>
 
-          <div
-            v-if="contentStore.activeModules.length === 0"
-            class="px-4 text-xs text-muted-foreground"
-          >
+          <div v-if="contentStore.activeModules.length === 0" class="px-4 text-xs text-muted-foreground">
             No active modules.
           </div>
         </div>

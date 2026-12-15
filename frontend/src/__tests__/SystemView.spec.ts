@@ -1969,9 +1969,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     expect(leftPanel(wrapper).classes()).toContain('flex')
 
     panelStore.activeTab = 'index'
-    const treeTab = leftPanel(wrapper)
-      .findAll('button')
-      .find((button) => button.text() === 'Tree')
+    const treeTab = leftPanel(wrapper).find('button[aria-label="Tree"]')
     expect(treeTab).toBeDefined()
     await treeTab!.trigger('mousedown')
     expect(panelStore.activeTab).toBe('tree')
