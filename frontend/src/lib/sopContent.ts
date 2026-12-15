@@ -1,28 +1,51 @@
 /**
- * Pure Sequence of Play helpers: condition evaluation, visible text, and
- * visible-container filtering. No Vue imports.
+ * Pure Sequence of Play helpers: condition evaluation, visible text, delimiter
+ * punctuation, and visible-container filtering. No Vue imports.
  */
 
 import type {
   SopCondition,
   SopDocument,
+  SopGroupNode,
   SopLine,
-  SopNestedListNode,
+  SopLinksNode,
+  SopListDelimiter,
+  SopListNode,
   SopNode,
   SopPart,
   SopPhase,
   SopPreGame,
   SopPreGameItem,
-  SopSpanNode,
+  SopRuleNode,
+  SopRuleRef,
   SopStep,
-  SopTermNode,
-  SopTermRef,
   SopTextNode,
 } from '@/types/sop'
 
 export interface SopVisibilityContext {
   hiddenTopics: ReadonlySet<string>
   knownTopics: ReadonlySet<string>
+}
+
+export const SOP_LINK_SEPARATOR = ', '
+export const SOP_LIST_SEPARATOR = '; '
+
+export const SOP_LIST_DELIMITERS: Record<
+  SopListDelimiter,
+  { readonly open: string; readonly close: string }
+> = {
+  brace: { open: ' {', close: '}' },
+  bracket: { open: ' [', close: ']' },
+  parenthesis: { open: ' (', close: ')' },
+  none: { open: '', close: '' },
+}
+
+/**
+ * Build the labeled Rule-link token for one rule reference. Content stores a
+ * structured `ref`; the renderer seam still receives the shared token syntax.
+ */
+export function ruleLinkToken(ref: string): string {
+  return `{{L:${ref}#${ref}}}`
 }
 
 /**
@@ -58,32 +81,48 @@ export function isConditionVisible(
 }
 
 export function isTextNode(node: SopNode): node is SopTextNode {
-  return 'text' in node
+  return node.type === 'text'
 }
 
-export function isSpanNode(node: SopNode): node is SopSpanNode {
-  return 'nodes' in node
+export function isGroupNode(node: SopNode): node is SopGroupNode {
+  return node.type === 'group'
 }
 
-export function isTermNode(node: SopNode): node is SopTermNode {
-  return 'term' in node
+export function isRuleNode(node: SopNode): node is SopRuleNode {
+  return node.type === 'rule'
 }
 
-export function isNestedListNode(node: SopNode): node is SopNestedListNode {
-  return 'list' in node
+export function isLinksNode(node: SopNode): node is SopLinksNode {
+  return node.type === 'links'
+}
+
+export function isListNode(node: SopNode): node is SopListNode {
+  return node.type === 'list'
+}
+
+export function linksSeparator(node: SopLinksNode): string {
+  return node.separator ?? SOP_LINK_SEPARATOR
+}
+
+export function linksLabelSeparator(node: SopLinksNode): string {
+  return node.labelSeparator ?? linksSeparator(node)
+}
+
+export function linksHasLabel(node: SopLinksNode): boolean {
+  return node.label !== undefined && node.label !== ''
 }
 
 function nodeHasNestedList(node: SopNode): boolean {
-  if (isNestedListNode(node)) return true
-  if (isSpanNode(node)) return node.nodes.some((child) => nodeHasNestedList(child))
+  if (isListNode(node)) return true
+  if (isGroupNode(node)) return node.nodes.some((child) => nodeHasNestedList(child))
   return false
 }
 
 function lineHasNestedList(line: SopLine): boolean {
-  return line.nodes.some((node) => nodeHasNestedList(node))
+  return line.some((node) => nodeHasNestedList(node))
 }
 
-/** Whether any renderable line in the document contains a structured nested list. */
+/** Whether any renderable line in the document contains a structured list. */
 export function contentHasNestedLists(content: SopDocument): boolean {
   const lineGroups: SopLine[][] = [
     content.intro ?? [],
@@ -92,7 +131,8 @@ export function contentHasNestedLists(content: SopDocument): boolean {
   ]
   for (const phase of content.phases) {
     lineGroups.push(phase.description ?? [])
-    for (const part of phase.parts) {
+    for (const step of phase.steps ?? []) lineGroups.push(step.lines)
+    for (const part of phase.parts ?? []) {
       for (const step of part.steps) lineGroups.push(step.lines)
     }
   }
@@ -100,32 +140,38 @@ export function contentHasNestedLists(content: SopDocument): boolean {
   return lineGroups.some((lines) => lines.some((line) => lineHasNestedList(line)))
 }
 
-export function visibleTermRefs(
-  node: SopTermNode,
+export function visibleLinkRefs(
+  node: SopLinksNode,
   visibility: SopVisibilityContext,
-): SopTermRef[] {
+): SopRuleRef[] {
   return node.refs.filter((ref) => isConditionVisible(ref.tags, visibility))
 }
 
-export function visibleNestedListLines(
-  node: SopNestedListNode,
-  visibility: SopVisibilityContext,
-): SopLine[] {
-  return node.list.filter((line) => lineHasContent(line, visibility))
+export function visibleListItems(node: SopListNode, visibility: SopVisibilityContext): SopLine[] {
+  return node.items.filter((line) => lineHasContent(line, visibility))
 }
 
 type NodeVisitor<T> = {
   text: (node: SopTextNode) => T
-  span: (node: SopSpanNode) => T
-  term: (node: SopTermNode) => T
-  nestedList: (node: SopNestedListNode) => T
+  group: (node: SopGroupNode) => T
+  rule: (node: SopRuleNode) => T
+  links: (node: SopLinksNode) => T
+  list: (node: SopListNode) => T
 }
 
 function dispatchNode<T>(node: SopNode, visitor: NodeVisitor<T>): T {
-  if (isTextNode(node)) return visitor.text(node)
-  if (isSpanNode(node)) return visitor.span(node)
-  if (isTermNode(node)) return visitor.term(node)
-  return visitor.nestedList(node)
+  switch (node.type) {
+    case 'text':
+      return visitor.text(node)
+    case 'group':
+      return visitor.group(node)
+    case 'rule':
+      return visitor.rule(node)
+    case 'links':
+      return visitor.links(node)
+    case 'list':
+      return visitor.list(node)
+  }
 }
 
 function isNodeRenderable(
@@ -136,23 +182,26 @@ function isNodeRenderable(
   return dispatchNode(node, {
     text: (textNode) =>
       isConditionVisible(textNode.tags, visibility) &&
-      (allowWhitespaceOnlyText || textNode.text.trim().length > 0),
-    span: (spanNode) =>
-      isConditionVisible(spanNode.tags, visibility) &&
-      spanNode.nodes.some((child) =>
-        isNodeRenderable(child, visibility, allowWhitespaceOnlyText),
-      ),
-    term: (termNode) => visibleTermRefs(termNode, visibility).length > 0,
-    nestedList: (listNode) =>
+      (allowWhitespaceOnlyText || textNode.content.trim().length > 0),
+    group: (groupNode) =>
+      isConditionVisible(groupNode.tags, visibility) &&
+      groupNode.nodes.some((child) => isNodeRenderable(child, visibility, allowWhitespaceOnlyText)),
+    rule: (ruleNode) =>
+      isConditionVisible(ruleNode.tags, visibility) && ruleNode.ref.trim().length > 0,
+    links: (linksNode) =>
+      isConditionVisible(linksNode.tags, visibility) &&
+      visibleLinkRefs(linksNode, visibility).length > 0,
+    list: (listNode) =>
       isConditionVisible(listNode.tags, visibility) &&
-      visibleNestedListLines(listNode, visibility).length > 0,
+      visibleListItems(listNode, visibility).length > 0,
   })
 }
 
 /**
  * Whether a node produces any rendered content. Text nodes need non-blank
- * text; spans need at least one visible child; terms need at least one visible
- * reference; nested lists need at least one visible item.
+ * content; groups need at least one visible child; rules need a reference;
+ * link groups need at least one visible reference; lists need at least one
+ * visible item.
  */
 export function isNodeVisible(node: SopNode, visibility: SopVisibilityContext): boolean {
   return isNodeRenderable(node, visibility, false)
@@ -167,40 +216,45 @@ export function isNodeDisplayed(node: SopNode, visibility: SopVisibilityContext)
   return isNodeRenderable(node, visibility, true)
 }
 
-/** Searchable text for a line, including rule tokens and nested-list items. */
+/** Searchable text for a line, including rule references, link groups, and lists. */
 export function lineText(line: SopLine, visibility: SopVisibilityContext): string {
-  return line.nodes.map((node) => nodeText(node, visibility)).join('')
+  return line.map((node) => nodeText(node, visibility)).join('')
 }
 
 function nodeText(node: SopNode, visibility: SopVisibilityContext): string {
   return dispatchNode(node, {
-    text: (textNode) =>
-      isConditionVisible(textNode.tags, visibility) ? textNode.text : '',
-    span: (spanNode) =>
-      isConditionVisible(spanNode.tags, visibility)
-        ? lineText({ nodes: spanNode.nodes }, visibility)
-        : '',
-    term: (termNode) => {
-      const refs = visibleTermRefs(termNode, visibility)
-      if (refs.length === 0) return ''
-      return `${termNode.term}${refs.map((ref) => ref.ref).join(', ')}`
+    text: (textNode) => (isConditionVisible(textNode.tags, visibility) ? textNode.content : ''),
+    group: (groupNode) =>
+      isConditionVisible(groupNode.tags, visibility) ? lineText(groupNode.nodes, visibility) : '',
+    rule: (ruleNode) => {
+      if (!isConditionVisible(ruleNode.tags, visibility)) return ''
+      return ruleNode.ref.trim().length > 0 ? ruleNode.ref : ''
     },
-    nestedList: (listNode) => {
+    links: (linksNode) => {
+      if (!isConditionVisible(linksNode.tags, visibility)) return ''
+      const refs = visibleLinkRefs(linksNode, visibility)
+      if (refs.length === 0) return ''
+      const refText = refs.map((ref) => ref.ref).join(linksSeparator(linksNode))
+      return linksHasLabel(linksNode)
+        ? `${linksNode.label}${linksLabelSeparator(linksNode)}${refText}`
+        : refText
+    },
+    list: (listNode) => {
       if (!isConditionVisible(listNode.tags, visibility)) return ''
-      return visibleNestedListLines(listNode, visibility)
+      return visibleListItems(listNode, visibility)
         .map((item) => lineText(item, visibility))
-        .join(listNode.separator ?? ', ')
+        .join(SOP_LIST_SEPARATOR)
     },
   })
 }
 
 export function lineHasContent(line: SopLine, visibility: SopVisibilityContext): boolean {
-  return line.nodes.some((node) => isNodeVisible(node, visibility))
+  return line.some((node) => isNodeVisible(node, visibility))
 }
 
 /**
- * Whether a line is visible and contains the search query. Nested-list item
- * text always participates so popup items remain findable.
+ * Whether a line is visible and contains the search query. List item text
+ * always participates so popup items remain findable.
  */
 export function matchesQuery(
   line: SopLine,
@@ -248,11 +302,47 @@ export function filterSopPhase(
   visibility: SopVisibilityContext,
 ): SopPhase | null {
   const description = filterSopLines(phase.description ?? [], query, visibility)
-  const parts = phase.parts
-    .map((part) => filterSopPart(part, query, visibility))
-    .filter((part): part is SopPart => part !== null)
+  const { steps: phaseSteps, parts: phaseParts, ...base } = phase
+  const steps =
+    phaseSteps
+      ?.map((step) => filterSopStep(step, query, visibility))
+      .filter((step): step is SopStep => step !== null) ?? undefined
+  const parts =
+    phaseParts
+      ?.map((part) => filterSopPart(part, query, visibility))
+      .filter((part): part is SopPart => part !== null) ?? undefined
 
-  return description.length > 0 || parts.length > 0 ? { ...phase, description, parts } : null
+  if (description.length === 0 && (steps?.length ?? 0) === 0 && (parts?.length ?? 0) === 0) {
+    return null
+  }
+
+  if (steps !== undefined) return { ...base, description, steps }
+  if (parts !== undefined) return { ...base, description, parts }
+  return { ...base, description }
+}
+
+export function sopPhaseKey(index: number): string {
+  return `phase:${index}`
+}
+
+export interface FilteredSopPhase {
+  key: string
+  phase: SopPhase
+}
+
+/**
+ * Filter phases while keeping each phase's source-position key, so hiding an
+ * earlier phase never changes the identity of a later one.
+ */
+export function filterSopPhases(
+  phases: readonly SopPhase[],
+  query: string,
+  visibility: SopVisibilityContext,
+): FilteredSopPhase[] {
+  return phases.flatMap((phase, index) => {
+    const filtered = filterSopPhase(phase, query, visibility)
+    return filtered === null ? [] : [{ key: sopPhaseKey(index), phase: filtered }]
+  })
 }
 
 export function filterSopPreGame(

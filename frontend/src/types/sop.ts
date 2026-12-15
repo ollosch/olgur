@@ -1,51 +1,62 @@
 /**
  * System-agnostic Sequence of Play content contract.
  *
- * Node kinds are discriminated structurally (no `type` field), matching the
- * stored JSON shape. Every `SopLine` is one original sentence rendered as one
- * block line.
+ * Every inline node declares an explicit `type`. A `SopLine` is one original
+ * sentence rendered as one block line, stored as a plain node array.
  */
 
 export type SopCondition = string | SopCondition[] | { any: SopCondition[] }
 
+/** One sentence line = array of inline nodes. */
+export type SopLine = SopNode[]
+
+export type SopNode = SopTextNode | SopGroupNode | SopRuleNode | SopLinksNode | SopListNode
+
 export interface SopTextNode {
-  text: string
+  type: 'text'
+  content: string
   tags?: SopCondition
 }
 
-export interface SopSpanNode {
-  tags: SopCondition
+export interface SopGroupNode {
+  type: 'group'
   nodes: SopNode[]
+  tags?: SopCondition
 }
 
-export interface SopTermRef {
+export interface SopRuleNode {
+  type: 'rule'
   ref: string
   tags?: SopCondition
 }
 
-export interface SopTermNode {
-  term: string
-  refs: SopTermRef[]
-}
-
-export interface SopNestedListNode {
-  list: SopLine[]
+export interface SopRuleRef {
+  ref: string
   tags?: SopCondition
-  prefix?: string
-  suffix?: string
-  separator?: string
 }
 
-export type SopNode = SopTextNode | SopSpanNode | SopTermNode | SopNestedListNode
+export interface SopLinksNode {
+  type: 'links'
+  label?: string
+  labelSeparator?: string
+  separator?: string
+  refs: SopRuleRef[]
+  tags?: SopCondition
+}
 
-export interface SopLine {
-  nodes: SopNode[]
+export type SopListDelimiter = 'brace' | 'bracket' | 'parenthesis' | 'none'
+
+export interface SopListNode {
+  type: 'list'
+  delimiter: SopListDelimiter
+  items: SopLine[]
+  tags?: SopCondition
 }
 
 export interface SopTopic {
   slug: string
   label: string
-  ref: string
+  ref?: string
 }
 
 export interface SopTopicGroup extends SopTopic {
@@ -70,23 +81,22 @@ export interface SopMarker {
 }
 
 export interface SopStep {
-  ref: string
+  number?: string
   actor?: string | null
   lines: SopLine[]
 }
 
 export interface SopPart {
-  slug: string
   label: string
   steps: SopStep[]
 }
 
 export interface SopPhase {
-  slug: string
   label: string
   marker?: SopMarker
   description?: SopLine[]
-  parts: SopPart[]
+  steps?: SopStep[]
+  parts?: SopPart[]
 }
 
 export interface SopDocument {

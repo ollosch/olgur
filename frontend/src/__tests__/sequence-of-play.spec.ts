@@ -39,136 +39,140 @@ const content: SopDocument = {
       { slug: 'dd-tanks', label: 'DD Tanks', ref: 'D.16', topics: [] },
       { slug: 'japanese', label: 'Japanese', ref: 'G.1', topics: [] },
       { slug: 'seaborne-assault', label: 'Seaborne Assault', ref: 'G.14', topics: [] },
-      { slug: 'design-your-own', label: 'Design your own', ref: 'H', topics: [] },
+      { slug: 'design-your-own', label: 'Design your own', topics: [] },
     ],
   },
   intro: [
-    { nodes: [{ text: 'Intro sentence one.' }] },
-    { nodes: [{ text: 'Intro sniper note.', tags: 'snipers' }] },
+    [{ type: 'text', content: 'Intro sentence one.' }],
+    [{ type: 'text', content: 'Intro sniper note.', tags: 'snipers' }],
   ],
   pre_game: {
     label: 'Pre-game Sequence',
-    description: [{ nodes: [{ text: 'Pre-game description.' }] }],
+    description: [[{ type: 'text', content: 'Pre-game description.' }]],
     items: [
-      { indent: 0, lines: [{ nodes: [{ text: 'Base setup.' }] }] },
+      { indent: 0, lines: [[{ type: 'text', content: 'Base setup.' }]] },
       {
         indent: 1,
-        lines: [{ nodes: [{ text: 'Design your own setup.', tags: 'design-your-own' }] }],
+        lines: [[{ type: 'text', content: 'Design your own setup.', tags: 'design-your-own' }]],
       },
-      { indent: 1, lines: [{ nodes: [{ text: 'Night setup.', tags: 'night' }] }] },
+      { indent: 1, lines: [[{ type: 'text', content: 'Night setup.', tags: 'night' }]] },
     ],
   },
   phases: [
     {
-      slug: 'rally',
       label: 'RALLY PHASE',
       marker: { text: '†', tags: 'snipers' },
-      description: [{ nodes: [{ text: 'Rally phase note.' }] }],
+      description: [[{ type: 'text', content: 'Rally phase note.' }]],
       parts: [
         {
-          slug: 'start',
           label: 'START of RPh',
           steps: [
             {
-              ref: '1.11',
+              number: '1.11',
               actor: 'A',
               lines: [
-                {
-                  nodes: [
-                    { text: 'Roll for reinforcements' },
-                    {
-                      tags: 'entry',
-                      nodes: [{ text: ' (' }, { text: 'DD tanks' }, { text: ').' }],
-                    },
-                  ],
-                },
-                { nodes: [{ text: 'Remove PF markers {{L:A.2.5}}.' }] },
-                {
-                  nodes: [
-                    { text: 'Landing craft ' },
-                    {
-                      term: 'LC, ',
-                      refs: [
-                        { ref: 'G.1.6.6.4', tags: 'japanese' },
-                        { ref: 'G.14.2.3', tags: 'seaborne-assault' },
-                      ],
-                    },
-                    { text: ' arrive.' },
-                  ],
-                },
-                {
-                  nodes: [
-                    { text: 'Advance' },
-                    { tags: 'woods', nodes: [{ text: ', through woods' }] },
-                    { text: '.' },
-                  ],
-                },
+                [
+                  { type: 'text', content: 'Roll for reinforcements' },
+                  {
+                    type: 'group',
+                    tags: 'entry',
+                    nodes: [{ type: 'text', content: ' (DD tanks).' }],
+                  },
+                ],
+                [
+                  { type: 'text', content: 'Remove PF markers ' },
+                  { type: 'rule', ref: 'A.2.5' },
+                  { type: 'text', content: '.' },
+                ],
+                [
+                  { type: 'text', content: 'Landing craft ' },
+                  {
+                    type: 'links',
+                    label: 'LC',
+                    refs: [
+                      { ref: 'G.1.6.6.4', tags: 'japanese' },
+                      { ref: 'G.14.2.3', tags: 'seaborne-assault' },
+                    ],
+                  },
+                  { type: 'text', content: ' arrive.' },
+                ],
+                [
+                  { type: 'text', content: 'Advance' },
+                  {
+                    type: 'group',
+                    tags: 'woods',
+                    nodes: [{ type: 'text', content: ', through woods' }],
+                  },
+                  { type: 'text', content: '.' },
+                ],
               ],
             },
             {
-              ref: '1.12',
+              number: '1.12',
               actor: 'D',
               lines: [
-                {
-                  nodes: [
-                    { text: 'Set up' },
-                    {
-                      prefix: ' (',
-                      suffix: ')',
-                      list: [
-                        { nodes: [{ text: 'DD tanks', tags: 'dd-tanks' }] },
-                        { nodes: [{ text: 'Cloaking', tags: 'night' }] },
-                      ],
-                    },
-                    { text: '.' },
-                  ],
-                },
+                [
+                  { type: 'text', content: 'Set up' },
+                  {
+                    type: 'list',
+                    delimiter: 'parenthesis',
+                    items: [
+                      [{ type: 'text', content: 'DD tanks', tags: 'dd-tanks' }],
+                      [{ type: 'text', content: 'Cloaking', tags: 'night' }],
+                    ],
+                  },
+                  { type: 'text', content: '.' },
+                ],
               ],
             },
             {
-              ref: '1.13',
+              number: '1.13',
               actor: null,
-              lines: [{ nodes: [{ tags: 'night', nodes: [{ text: 'Night-only note.' }] }] }],
+              lines: [
+                [
+                  {
+                    type: 'group',
+                    tags: 'night',
+                    nodes: [{ type: 'text', content: 'Night-only note.' }],
+                  },
+                ],
+              ],
             },
           ],
         },
         {
-          slug: 'empty-start',
           label: 'SPECIAL START',
           steps: [
             {
-              ref: '9.1',
+              number: '9.1',
               actor: 'B',
               lines: [
-                { nodes: [{ text: 'Unknown tag line.', tags: 'unknown-tag' }] },
-                { nodes: [{ text: 'TODO line.', tags: 'TODO' }] },
+                [{ type: 'text', content: 'Unknown tag line.', tags: 'unknown-tag' }],
+                [{ type: 'text', content: 'TODO line.', tags: 'TODO' }],
               ],
             },
           ],
         },
         {
-          slug: 'night-part',
           label: 'NIGHT PART',
           steps: [
             {
-              ref: '9.2',
-              lines: [{ nodes: [{ text: 'Night part line.', tags: 'night' }] }],
+              number: '9.2',
+              lines: [[{ type: 'text', content: 'Night part line.', tags: 'night' }]],
             },
           ],
         },
       ],
     },
     {
-      slug: 'empty-phase',
       label: 'EMPTY PHASE',
       parts: [
         {
-          slug: 'empty-part',
           label: 'EMPTY PART',
           steps: [
             {
-              ref: '9.9',
-              lines: [{ nodes: [{ text: 'Night-only phase line.', tags: 'night' }] }],
+              number: '9.9',
+              lines: [[{ type: 'text', content: 'Night-only phase line.', tags: 'night' }]],
             },
           ],
         },
@@ -179,18 +183,11 @@ const content: SopDocument = {
 
 const minimal: SopDocument = {
   title: 'Minimal Sequence of Play',
-  intro: [{ nodes: [{ text: 'Minimal intro.' }] }],
+  intro: [[{ type: 'text', content: 'Minimal intro.' }]],
   phases: [
     {
-      slug: 'one',
       label: 'ONE PHASE',
-      parts: [
-        {
-          slug: 'part',
-          label: 'PART',
-          steps: [{ ref: '1', lines: [{ nodes: [{ text: 'Minimal step.' }] }] }],
-        },
-      ],
+      steps: [{ lines: [[{ type: 'text', content: 'Minimal step.' }]] }],
     },
   ],
 }
@@ -200,15 +197,8 @@ const nightOnly: SopDocument = {
   topics: { groups: [{ slug: 'night', label: 'Night', ref: 'E', topics: [] }] },
   phases: [
     {
-      slug: 'night-phase',
       label: 'NIGHT PHASE',
-      parts: [
-        {
-          slug: 'part',
-          label: 'PART',
-          steps: [{ ref: '1', lines: [{ nodes: [{ text: 'Night only.', tags: 'night' }] }] }],
-        },
-      ],
+      steps: [{ number: '1', lines: [[{ type: 'text', content: 'Night only.', tags: 'night' }]] }],
     },
   ],
 }
@@ -253,11 +243,8 @@ function section(wrapper: ReturnType<typeof mountSop>, key: string) {
   return wrapper.find(`[data-sop-section="${key}"]`)
 }
 
-async function expandPhase(
-  wrapper: ReturnType<typeof mountSop>,
-  slug = 'rally',
-): Promise<void> {
-  await section(wrapper, `phase:${slug}`).trigger('click')
+async function expandPhase(wrapper: ReturnType<typeof mountSop>, index = 0): Promise<void> {
+  await section(wrapper, `phase:${index}`).trigger('click')
 }
 
 function paragraphs(wrapper: ReturnType<typeof mountSop>): string[] {
@@ -285,7 +272,7 @@ describe('SequenceOfPlay', () => {
     )
   })
 
-  it('removes a hidden tagged span and the punctuation it owns', async () => {
+  it('removes a hidden tagged group and the punctuation it owns', async () => {
     const wrapper = mountSop({ preferences: preferences(['entry', 'woods']) })
     await expandPhase(wrapper)
 
@@ -303,25 +290,15 @@ describe('SequenceOfPlay', () => {
       topics: { groups: [{ slug: 'entry', label: 'Entry', ref: 'A', topics: [] }] },
       phases: [
         {
-          slug: 'p',
           label: 'PHASE',
-          parts: [
+          steps: [
             {
-              slug: 'part',
-              label: 'PART',
-              steps: [
-                {
-                  ref: '1',
-                  lines: [
-                    {
-                      nodes: [
-                        { text: 'Alpha' },
-                        { text: ' ', tags: 'entry' },
-                        { text: 'Beta', tags: 'entry' },
-                      ],
-                    },
-                  ],
-                },
+              lines: [
+                [
+                  { type: 'text', content: 'Alpha' },
+                  { type: 'text', content: ' ', tags: 'entry' },
+                  { type: 'text', content: 'Beta', tags: 'entry' },
+                ],
               ],
             },
           ],
@@ -330,14 +307,14 @@ describe('SequenceOfPlay', () => {
     }
 
     const visible = mountSop({ content: spaced })
-    await visible.find('[data-sop-section="phase:p"]').trigger('click')
+    await visible.find('[data-sop-section="phase:0"]').trigger('click')
     expect(paragraph(visible, 'Alpha')!.text()).toBe('Alpha Beta')
 
     const hiddenSpace = mountSop({
       content: spaced,
       preferences: preferences(['entry']),
     })
-    await hiddenSpace.find('[data-sop-section="phase:p"]').trigger('click')
+    await hiddenSpace.find('[data-sop-section="phase:0"]').trigger('click')
     expect(paragraph(hiddenSpace, 'Alpha')!.text()).toBe('Alpha')
   })
 
@@ -371,15 +348,98 @@ describe('SequenceOfPlay', () => {
 
     const line = paragraph(wrapper, 'Landing craft')!
     expect(line.text()).not.toContain('LC,')
+    expect(line.find('[data-sop-links]').exists()).toBe(false)
     expect(line.findAll('a[data-rule-number]')).toHaveLength(0)
   })
 
-  it('renders inline nested lists with their prefix, separator, and suffix', async () => {
+  it('renders structured rule links and link groups with separator defaults and overrides', async () => {
+    const links: SopDocument = {
+      title: 'Links',
+      topics: {
+        groups: [
+          { slug: 'japanese', label: 'Japanese', ref: 'G', topics: [] },
+          { slug: 'other', label: 'Other', ref: 'O', topics: [] },
+        ],
+      },
+      phases: [
+        {
+          label: 'PHASE',
+          steps: [
+            {
+              lines: [
+                [
+                  {
+                    type: 'links',
+                    label: 'LC',
+                    refs: [{ ref: 'G.1', tags: 'japanese' }, { ref: 'G.2' }],
+                  },
+                ],
+                [
+                  {
+                    type: 'links',
+                    label: 'Term',
+                    separator: ' / ',
+                    refs: [{ ref: 'T.1' }, { ref: 'T.2', tags: 'other' }],
+                  },
+                ],
+                [
+                  {
+                    type: 'links',
+                    label: 'See',
+                    labelSeparator: ': ',
+                    refs: [{ ref: 'S.1', tags: 'japanese' }, { ref: 'S.2' }],
+                  },
+                ],
+                [{ type: 'links', label: '(', labelSeparator: '', refs: [{ ref: 'P.1' }] }],
+                [{ type: 'links', label: 'Only hidden', refs: [{ ref: 'H.1', tags: 'other' }] }],
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const visible = mountSop({ content: links })
+    await expandPhase(visible)
+
+    expect(paragraph(visible, 'LC')!.text().trim()).toBe('LC, G.1, G.2')
+    expect(paragraph(visible, 'Term')!.text().trim()).toBe('Term / T.1 / T.2')
+    expect(paragraph(visible, 'See')!.text().trim()).toBe('See: S.1, S.2')
+    expect(paragraph(visible, 'P.1')!.text().trim()).toBe('(P.1')
+    expect(paragraph(visible, 'Only hidden')!.text().trim()).toBe('Only hidden, H.1')
+
+    const filtered = mountSop({
+      content: links,
+      preferences: preferences(['japanese', 'other']),
+    })
+    await expandPhase(filtered)
+
+    expect(paragraph(filtered, 'LC')!.text().trim()).toBe('LC, G.2')
+    expect(paragraph(filtered, 'Term')!.text().trim()).toBe('Term / T.1')
+    expect(paragraph(filtered, 'See')!.text().trim()).toBe('See: S.2')
+    expect(paragraph(filtered, 'P.1')!.text().trim()).toBe('(P.1')
+    expect(paragraph(filtered, 'Only hidden')).toBeUndefined()
+    expect(filtered.find('[data-sop-links]').exists()).toBe(true)
+    expect(filtered.text()).not.toContain('H.1')
+  })
+
+  it('renders link groups through the owning Module rule link context', async () => {
+    const wrapper = mountSop({ moduleId: 'module-core' })
+    await expandPhase(wrapper)
+
+    const link = wrapper.find('a[data-rule-number="G.1.6.6.4"]')
+    expect(link.exists()).toBe(true)
+    expect(link.element.closest('[data-rule-context]')?.getAttribute('data-rule-context')).toBe(
+      'module-core',
+    )
+  })
+
+  it('renders inline nested lists with their delimiters and separator', async () => {
     const wrapper = mountSop()
     await expandPhase(wrapper)
 
     const line = paragraph(wrapper, 'Set up')!
-    expect(line.text().trim()).toBe('Set up (DD tanks, Cloaking).')
+    expect(line.text().trim()).toBe('Set up (DD tanks; Cloaking).')
     expect(line.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
   })
 
@@ -390,6 +450,157 @@ describe('SequenceOfPlay', () => {
     const line = paragraph(wrapper, 'Set up')!
     expect(line.text().trim()).toBe('Set up.')
     expect(line.find('[data-sop-nested-list]').exists()).toBe(false)
+  })
+
+  it('renders all four list delimiter styles and code-owned separators', async () => {
+    const list = (delimiter: 'brace' | 'bracket' | 'parenthesis' | 'none') => ({
+      type: 'list' as const,
+      delimiter,
+      items: [[{ type: 'text' as const, content: 'A' }], [{ type: 'text' as const, content: 'B' }]],
+    })
+    const lists: SopDocument = {
+      title: 'Lists',
+      phases: [
+        {
+          label: 'PHASE',
+          steps: [
+            {
+              lines: [
+                [{ type: 'text', content: 'Brace' }, list('brace')],
+                [{ type: 'text', content: 'Bracket' }, list('bracket')],
+                [{ type: 'text', content: 'Paren' }, list('parenthesis')],
+                [{ type: 'text', content: 'None: ' }, list('none')],
+                [
+                  { type: 'text', content: 'Nested' },
+                  {
+                    type: 'list',
+                    delimiter: 'brace',
+                    items: [
+                      [
+                        { type: 'text', content: 'Outer' },
+                        {
+                          type: 'list',
+                          delimiter: 'bracket',
+                          items: [[{ type: 'text', content: 'Inner' }]],
+                        },
+                      ],
+                    ],
+                  },
+                ],
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const wrapper = mountSop({ content: lists })
+    await expandPhase(wrapper)
+
+    expect(paragraph(wrapper, 'Brace')!.text().trim()).toBe('Brace {A; B}')
+    expect(paragraph(wrapper, 'Bracket')!.text().trim()).toBe('Bracket [A; B]')
+    expect(paragraph(wrapper, 'Paren')!.text().trim()).toBe('Paren (A; B)')
+    expect(paragraph(wrapper, 'None:')!.text().trim()).toBe('None: A; B')
+    expect(paragraph(wrapper, 'Nested')!.text().trim()).toBe('Nested {Outer [Inner]}')
+  })
+
+  it('hides list delimiters and separators when items are hidden or all gone', async () => {
+    const lists: SopDocument = {
+      title: 'Filtered lists',
+      topics: {
+        groups: [
+          { slug: 'a', label: 'A', topics: [] },
+          { slug: 'b', label: 'B', topics: [] },
+        ],
+      },
+      phases: [
+        {
+          label: 'PHASE',
+          steps: [
+            {
+              lines: [
+                [
+                  { type: 'text', content: 'Items' },
+                  {
+                    type: 'list',
+                    delimiter: 'brace',
+                    items: [
+                      [{ type: 'text', content: 'A', tags: 'a' }],
+                      [{ type: 'text', content: 'B', tags: 'b' }],
+                    ],
+                  },
+                ],
+                [
+                  { type: 'text', content: 'Tagged' },
+                  {
+                    type: 'list',
+                    delimiter: 'parenthesis',
+                    tags: 'a',
+                    items: [[{ type: 'text', content: 'X' }]],
+                  },
+                ],
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const hideA = mountSop({ content: lists, preferences: preferences(['a']) })
+    await expandPhase(hideA)
+    expect(paragraph(hideA, 'Items')!.text().trim()).toBe('Items {B}')
+    expect(paragraph(hideA, 'Tagged')!.text().trim()).toBe('Tagged')
+
+    const hideB = mountSop({ content: lists, preferences: preferences(['b']) })
+    await expandPhase(hideB)
+    expect(paragraph(hideB, 'Items')!.text().trim()).toBe('Items {A}')
+
+    const hiddenAll = mountSop({ content: lists, preferences: preferences(['a', 'b']) })
+    await expandPhase(hiddenAll)
+    expect(paragraph(hiddenAll, 'Items')!.text().trim()).toBe('Items')
+    expect(paragraph(hiddenAll, 'Items')!.text()).not.toContain('{')
+    expect(paragraph(hiddenAll, 'Items')!.text()).not.toContain(';')
+    expect(paragraph(hiddenAll, 'Items')!.find('[data-sop-nested-list]').exists()).toBe(false)
+  })
+
+  it('keeps literal punctuation and does not infer grammar or append full stops', async () => {
+    const punctuation: SopDocument = {
+      title: 'Punctuation',
+      topics: { groups: [{ slug: 'night', label: 'Night', ref: 'E', topics: [] }] },
+      phases: [
+        {
+          label: 'PHASE',
+          steps: [
+            {
+              lines: [
+                [{ type: 'text', content: 'No period' }],
+                [{ type: 'text', content: 'Ends once.' }],
+                [
+                  { type: 'text', content: 'Before' },
+                  {
+                    type: 'group',
+                    tags: 'night',
+                    nodes: [{ type: 'text', content: ' (parenthetical),' }],
+                  },
+                  { type: 'text', content: ' after.' },
+                ],
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const visible = mountSop({ content: punctuation })
+    await expandPhase(visible)
+    expect(paragraph(visible, 'No period')!.text().trim()).toBe('No period')
+    expect(paragraph(visible, 'Ends once.')!.text().trim()).toBe('Ends once.')
+    expect(paragraph(visible, 'Before')!.text().trim()).toBe('Before (parenthetical), after.')
+
+    const hidden = mountSop({ content: punctuation, preferences: preferences(['night']) })
+    await expandPhase(hidden)
+    expect(paragraph(hidden, 'No period')!.text().trim()).toBe('No period')
+    expect(paragraph(hidden, 'Before')!.text().trim()).toBe('Before after.')
   })
 
   it('renders a popup nested list trigger that opens on click with visible items only', async () => {
@@ -448,15 +659,97 @@ describe('SequenceOfPlay', () => {
 
     expect(wrapper.find('[data-sop-actor="A"]').exists()).toBe(true)
     expect(wrapper.find('[data-sop-actor="D"]').exists()).toBe(true)
-    expect(section(wrapper, 'phase:rally').text()).toContain('†')
+    expect(section(wrapper, 'phase:0').text()).toContain('†')
     expect(wrapper.find('[data-sop-marker]').text()).toBe('†')
 
     const hidden = mountSop({ preferences: preferences(['snipers']) })
     await expandPhase(hidden)
 
-    expect(section(hidden, 'phase:rally').text()).not.toContain('†')
+    expect(section(hidden, 'phase:0').text()).not.toContain('†')
     expect(hidden.find('[data-sop-marker]').exists()).toBe(false)
     expect(hidden.text()).not.toContain('Intro sniper note.')
+  })
+
+  it('renders step numbers when present and omits the number column when absent', async () => {
+    const stepNumbers: SopDocument = {
+      title: 'Step numbers',
+      phases: [
+        {
+          label: 'PHASE',
+          steps: [
+            {
+              number: '2.1',
+              actor: 'A',
+              lines: [[{ type: 'text', content: 'Numbered.' }]],
+            },
+            { actor: 'B', lines: [[{ type: 'text', content: 'Unnumbered.' }]] },
+            { lines: [[{ type: 'text', content: 'Plain.' }]] },
+          ],
+        },
+      ],
+    }
+    const wrapper = mountSop({ content: stepNumbers })
+    await expandPhase(wrapper)
+
+    const steps = wrapper.findAll('[data-sop-step]')
+    expect(steps).toHaveLength(3)
+    expect(steps[0]!.find('[data-sop-step-number]').text().trim()).toBe('2.1')
+    expect(steps[1]!.find('[data-sop-step-number]').exists()).toBe(false)
+    expect(steps[1]!.find('[data-sop-actor="B"]').exists()).toBe(true)
+    expect(steps[2]!.find('[data-sop-step-number]').exists()).toBe(false)
+    expect(steps[2]!.find('[data-sop-actor]').exists()).toBe(false)
+    expect(paragraph(wrapper, 'Unnumbered.')!.text().trim()).toBe('Unnumbered.')
+  })
+
+  it('renders and filters direct phase steps while preserving phase identity', async () => {
+    const directPhases: SopDocument = {
+      title: 'Direct phases',
+      topics: {
+        groups: [{ slug: 'night', label: 'Night', ref: 'E', topics: [] }],
+      },
+      phases: [
+        {
+          label: 'NIGHT PHASE',
+          steps: [
+            {
+              number: '1',
+              lines: [[{ type: 'text', content: 'Night step.', tags: 'night' }]],
+            },
+          ],
+        },
+        {
+          label: 'DIRECT PHASE',
+          description: [[{ type: 'text', content: 'Direct description.' }]],
+          steps: [
+            { number: '2', lines: [[{ type: 'text', content: 'Always step.' }]] },
+            {
+              number: '3',
+              lines: [[{ type: 'text', content: 'Night-only step.', tags: 'night' }]],
+            },
+          ],
+        },
+      ],
+    }
+
+    const wrapper = mountSop({ content: directPhases })
+    await section(wrapper, 'phase:1').trigger('click')
+
+    const direct = wrapper.find('[data-sop-section="phase:1"]').element.closest('section')!
+    expect(direct.textContent).toContain('Direct description.')
+    expect(direct.textContent).toContain('Always step.')
+    expect(direct.textContent).toContain('Night-only step.')
+    expect(wrapper.find('[data-sop-part]').exists()).toBe(false)
+
+    const popover = await openSettings(wrapper)
+    await popover.find('[data-sop-topic-checkbox="night"]').setValue(false)
+
+    expect(section(wrapper, 'phase:0').exists()).toBe(false)
+    expect(section(wrapper, 'phase:1').attributes('aria-expanded')).toBe('true')
+    const filtered = wrapper.find('[data-sop-section="phase:1"]').element.closest('section')!
+    expect(filtered.textContent).toContain('Direct description.')
+    expect(filtered.textContent).toContain('Always step.')
+    expect(filtered.textContent).not.toContain('Night-only step.')
+    expect(filtered.querySelectorAll('[data-sop-step]')).toHaveLength(1)
   })
 
   it('starts the pre-game section and phases collapsed and expands them on click', async () => {
@@ -464,7 +757,7 @@ describe('SequenceOfPlay', () => {
 
     expect(section(wrapper, 'pre-game').attributes('aria-expanded')).toBe('false')
     expect(wrapper.text()).not.toContain('Pre-game description.')
-    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('false')
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('false')
     expect(wrapper.text()).not.toContain('START of RPh')
 
     await section(wrapper, 'pre-game').trigger('click')
@@ -476,8 +769,8 @@ describe('SequenceOfPlay', () => {
       .find((item) => item.text().includes('Design your own setup.'))
     expect(indented?.attributes('style')).toContain('1rem')
 
-    await section(wrapper, 'phase:rally').trigger('click')
-    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    await section(wrapper, 'phase:0').trigger('click')
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
     expect(wrapper.text()).toContain('Rally phase note.')
     expect(wrapper.text()).toContain('START of RPh')
   })
@@ -486,7 +779,7 @@ describe('SequenceOfPlay', () => {
     const wrapper = mountSop()
     await wrapper.find('[data-sop-search]').setValue('Rally phase note')
 
-    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('[data-sop-phase-description]').text()).toContain('Rally phase note.')
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeUndefined()
   })
@@ -495,10 +788,10 @@ describe('SequenceOfPlay', () => {
     const wrapper = mountSop()
     await wrapper.find('[data-sop-search]').setValue('PF markers')
 
-    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
     expect(paragraph(wrapper, 'Remove PF markers')).toBeTruthy()
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeUndefined()
-    expect(section(wrapper, 'phase:empty-phase').exists()).toBe(false)
+    expect(section(wrapper, 'phase:1').exists()).toBe(false)
   })
 
   it('auto-expands matching pre-game content during search', async () => {
@@ -507,7 +800,7 @@ describe('SequenceOfPlay', () => {
 
     expect(section(wrapper, 'pre-game').attributes('aria-expanded')).toBe('true')
     expect(paragraph(wrapper, 'Base setup.')).toBeTruthy()
-    expect(section(wrapper, 'phase:rally').exists()).toBe(false)
+    expect(section(wrapper, 'phase:0').exists()).toBe(false)
   })
 
   it('uses the content nested-list default when no preference overrides it', async () => {
@@ -531,26 +824,26 @@ describe('SequenceOfPlay', () => {
 
     await wrapper.find('[data-sop-search]').setValue('')
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeTruthy()
-    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
   })
 
   it('reads and writes a supplied session viewer state', async () => {
     const viewerState: SopViewerState = {
       searchQuery: '',
-      expandedSections: new Set(['phase:rally']),
+      expandedSections: new Set(['phase:0']),
       expandedGroups: new Set(),
     }
     const wrapper = mountSop({ viewerState })
 
-    expect(section(wrapper, 'phase:rally').attributes('aria-expanded')).toBe('true')
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeTruthy()
 
     await wrapper.find('[data-sop-search]').setValue('PF markers')
     expect(viewerState.searchQuery).toBe('PF markers')
 
     await wrapper.find('[data-sop-search]').setValue('')
-    await section(wrapper, 'phase:rally').trigger('click')
-    expect(viewerState.expandedSections.has('phase:rally')).toBe(false)
+    await section(wrapper, 'phase:0').trigger('click')
+    expect(viewerState.expandedSections.has('phase:0')).toBe(false)
   })
 
   it('search ignores hidden-topic text and finds nested-list item text', async () => {
@@ -563,7 +856,7 @@ describe('SequenceOfPlay', () => {
     const popup = mountSop({ preferences: preferences([], 'popup') })
     await popup.find('[data-sop-search]').setValue('Cloaking')
 
-    expect(section(popup, 'phase:rally').exists()).toBe(true)
+    expect(section(popup, 'phase:0').exists()).toBe(true)
     const trigger = paragraph(popup, 'Set up')!.find('[data-sop-list-trigger]')
     expect(trigger.exists()).toBe(true)
     await trigger.trigger('click')
@@ -593,10 +886,12 @@ describe('SequenceOfPlay', () => {
 
   it('renders content without topics and without nested lists', async () => {
     const wrapper = mountSop({ content: minimal, preferences: preferences(['night']) })
-    await wrapper.find('[data-sop-section="phase:one"]').trigger('click')
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
 
     expect(wrapper.text()).toContain('Minimal intro.')
     expect(wrapper.text()).toContain('Minimal step.')
+    expect(wrapper.find('[data-sop-part]').exists()).toBe(false)
+    expect(wrapper.find('[data-sop-step-number]').exists()).toBe(false)
     expect(wrapper.find('[data-sop-nested-list]').exists()).toBe(false)
     expect(wrapper.find('[data-sop-empty]').exists()).toBe(false)
     expect(wrapper.find('[data-sop-settings-trigger]').exists()).toBe(false)
@@ -623,29 +918,19 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     title: 'No topics with nested list',
     phases: [
       {
-        slug: 'phase',
         label: 'PHASE',
-        parts: [
+        steps: [
           {
-            slug: 'part',
-            label: 'PART',
-            steps: [
-              {
-                ref: '1',
-                lines: [
-                  {
-                    nodes: [
-                      { text: 'Nested' },
-                      {
-                        prefix: ' (',
-                        suffix: ')',
-                        list: [{ nodes: [{ text: 'Only item' }] }],
-                      },
-                      { text: '.' },
-                    ],
-                  },
-                ],
-              },
+            lines: [
+              [
+                { type: 'text', content: 'Nested' },
+                {
+                  type: 'list',
+                  delimiter: 'parenthesis',
+                  items: [[{ type: 'text', content: 'Only item' }]],
+                },
+                { type: 'text', content: '.' },
+              ],
             ],
           },
         ],
@@ -676,6 +961,24 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(paragraph(wrapper, 'Night-only note.')).toBeTruthy()
   })
 
+  it('renders topic refs as rule links in the settings popover when present', async () => {
+    const wrapper = mountSop({ moduleId: 'module-core' })
+    const popover = await openSettings(wrapper)
+    await popover.find('[data-sop-group-expand="terrain"]').trigger('click')
+
+    const groupLink = popover.find('a[data-rule-number="B"]')
+    const topicLink = popover.find('a[data-rule-number="B.6"]')
+    expect(groupLink.exists()).toBe(true)
+    expect(topicLink.exists()).toBe(true)
+    expect(
+      topicLink.element.closest('[data-rule-context]')?.getAttribute('data-rule-context'),
+    ).toBe('module-core')
+
+    const noRef = popover.find('[data-sop-topic-checkbox="design-your-own"]')
+    expect(noRef.exists()).toBe(true)
+    expect(noRef.element.closest('div')?.querySelector('a[data-rule-number]')).toBeNull()
+  })
+
   it('toggles all child topics from a group checkbox and shows an indeterminate partial state', async () => {
     const wrapper = mountSop()
     const popover = await openSettings(wrapper)
@@ -684,8 +987,7 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     await popover.find('[data-sop-group-expand="terrain"]').trigger('click')
     expect(wrapper.find('[data-sop-group-topics="terrain"]').exists()).toBe(true)
 
-    const groupCheckbox = () =>
-      wrapper.find('[data-sop-group-checkbox="terrain"]')
+    const groupCheckbox = () => wrapper.find('[data-sop-group-checkbox="terrain"]')
     const bridgeCheckbox = () => wrapper.find('[data-sop-topic-checkbox="bridge"]')
     const woodsCheckbox = () => wrapper.find('[data-sop-topic-checkbox="woods"]')
 

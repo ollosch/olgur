@@ -21,17 +21,20 @@ const portableSop: SopDocument = {
   },
   pre_game: {
     label: 'Pre-game Sequence',
-    description: [{ nodes: [{ text: 'Pre-game note.' }] }],
+    description: [[{ type: 'text', content: 'Pre-game note.' }]],
   },
   phases: [
     {
-      slug: 'rally',
       label: 'RALLY PHASE',
       parts: [
         {
-          slug: 'start',
           label: 'START',
-          steps: [{ ref: '1.1', lines: [{ nodes: [{ text: 'Rally step.' }] }] }],
+          steps: [
+            {
+              number: '1.1',
+              lines: [[{ type: 'text', content: 'Rally step.' }]],
+            },
+          ],
         },
       ],
     },
@@ -390,10 +393,10 @@ describe('SopSurface — retained session state', () => {
   it('retains search and expanded sections per SOP across close and reopen', async () => {
     const { wrapper, open } = mountSurface()
 
-    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
     await wrapper.find('[data-sop-search]').setValue('Rally')
 
-    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'true',
     )
 
@@ -407,7 +410,7 @@ describe('SopSurface — retained session state', () => {
     expect(
       (wrapper.find('[data-sop-search]').element as HTMLInputElement).value,
     ).toBe('Rally')
-    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'true',
     )
   })
@@ -445,14 +448,14 @@ describe('SopSurface — retained session state', () => {
   it('scopes remembered state to its SOP and resets with a fresh store', async () => {
     const { wrapper, sop } = mountSurface()
 
-    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
     await wrapper.find('[data-sop-search]').setValue('Rally')
 
     sop.value = makeSop('sop-2', 'Second Sequence of Play')
     await nextTick()
 
     expect((wrapper.find('[data-sop-search]').element as HTMLInputElement).value).toBe('')
-    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'false',
     )
 
@@ -462,7 +465,7 @@ describe('SopSurface — retained session state', () => {
     expect(
       (wrapper.find('[data-sop-search]').element as HTMLInputElement).value,
     ).toBe('Rally')
-    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'true',
     )
 
@@ -470,7 +473,7 @@ describe('SopSurface — retained session state', () => {
     await nextTick()
     expect((fresh.wrapper.find('[data-sop-search]').element as HTMLInputElement).value).toBe('')
     expect(
-      fresh.wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded'),
+      fresh.wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded'),
     ).toBe('false')
   })
 })

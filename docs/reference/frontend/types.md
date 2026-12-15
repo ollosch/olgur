@@ -4,7 +4,7 @@
 
 This file is the read-first map of the API-facing types and the frontend's authorization vocabulary. It complements `stores.md`, `flows.md`, and `ui-shell.md`.
 
-Source of truth for types: `frontend/src/types/domain.ts`. The generic Sequence of Play content contract (`SopDocument`, node/tree types, `SopPreferenceState`, and session `SopViewerState`) lives in `frontend/src/types/sop.ts`. `SopPreferenceState` is the serializable viewer input (`hiddenTopics`, `nestedLists` override); the viewer edits it locally and persists it only through a supplied adapter.
+Source of truth for types: `frontend/src/types/domain.ts`. The generic Sequence of Play content contract (`SopDocument`, node/tree types, `SopPreferenceState`, and session `SopViewerState`) lives in `frontend/src/types/sop.ts`. Every node carries an explicit `type` discriminant (`text`, `group`, `rule`, `links`, `list`), and `SopLine` is `SopNode[]`. `SopPreferenceState` is the serializable viewer input (`hiddenTopics`, `nestedLists` override); the viewer edits it locally and persists it only through a supplied adapter.
 
 ## Domain Types Exposed To The Frontend
 

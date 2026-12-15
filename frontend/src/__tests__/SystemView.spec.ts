@@ -156,17 +156,20 @@ const portableSopContent: SopDocument = {
   },
   pre_game: {
     label: 'Pre-game Sequence',
-    description: [{ nodes: [{ text: 'Pre-game note.' }] }],
+    description: [[{ type: 'text', content: 'Pre-game note.' }]],
   },
   phases: [
     {
-      slug: 'rally',
       label: 'RALLY PHASE',
       parts: [
         {
-          slug: 'start',
           label: 'START',
-          steps: [{ ref: '1.1', lines: [{ nodes: [{ text: 'Rally step.' }] }] }],
+          steps: [
+            {
+              number: '1.1',
+              lines: [[{ type: 'text', content: 'Rally step.' }]],
+            },
+          ],
         },
       ],
     },
@@ -178,13 +181,16 @@ function makeSopContent(label: string, line: string): SopDocument {
     ...portableSopContent,
     phases: [
       {
-        slug: 'rally',
         label: `${label} PHASE`,
         parts: [
           {
-            slug: 'start',
             label: 'START',
-            steps: [{ ref: '1.1', lines: [{ nodes: [{ text: line }] }] }],
+            steps: [
+              {
+                number: '1.1',
+                lines: [[{ type: 'text', content: line }]],
+              },
+            ],
           },
         ],
       },
@@ -208,29 +214,25 @@ const preferenceSopContent: SopDocument = {
   },
   phases: [
     {
-      slug: 'rally',
       label: 'RALLY PHASE',
       parts: [
         {
-          slug: 'start',
           label: 'START',
           steps: [
             {
-              ref: '1.1',
+              number: '1.1',
               lines: [
-                { nodes: [{ text: 'Always visible.' }] },
-                { nodes: [{ text: 'Night only.', tags: 'night' }] },
-                {
-                  nodes: [
-                    { text: 'Set up' },
-                    {
-                      prefix: ' (',
-                      suffix: ')',
-                      list: [{ nodes: [{ text: 'List item' }] }],
-                    },
-                    { text: '.' },
-                  ],
-                },
+                [{ type: 'text', content: 'Always visible.' }],
+                [{ type: 'text', content: 'Night only.', tags: 'night' }],
+                [
+                  { type: 'text', content: 'Set up' },
+                  {
+                    type: 'list',
+                    delimiter: 'parenthesis',
+                    items: [[{ type: 'text', content: 'List item' }]],
+                  },
+                  { type: 'text', content: '.' },
+                ],
               ],
             },
           ],
@@ -1725,7 +1727,7 @@ describe('SystemView content loading', () => {
     await nextTick()
 
     await wrapper.find('[data-sop-section="pre-game"]').trigger('click')
-    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
     await wrapper.find('[data-sop-search]').setValue('Rally')
 
     await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
@@ -1737,13 +1739,13 @@ describe('SystemView content loading', () => {
 
     const search = wrapper.find('[data-sop-search]')
     expect((search.element as HTMLInputElement).value).toBe('Rally')
-    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'true',
     )
 
     await search.setValue('')
     expect(wrapper.find('[data-sop-section="pre-game"]').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'true',
     )
   })
@@ -1758,7 +1760,7 @@ describe('SystemView content loading', () => {
     })
     await first.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
-    await first.find('[data-sop-section="phase:rally"]').trigger('click')
+    await first.find('[data-sop-section="phase:0"]').trigger('click')
     await first.find('[data-sop-search]').setValue('Rally')
     first.unmount()
     mountedWrappers.splice(0)
@@ -1770,7 +1772,7 @@ describe('SystemView content loading', () => {
     await nextTick()
 
     expect((second.find('[data-sop-search]').element as HTMLInputElement).value).toBe('')
-    expect(second.find('[data-sop-section="phase:rally"]').attributes('aria-expanded')).toBe(
+    expect(second.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'false',
     )
   })
@@ -1804,7 +1806,7 @@ describe('SystemView content loading', () => {
     })
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
-    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
 
     expect(wrapper.text()).not.toContain('Night only.')
     expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(true)
@@ -1854,7 +1856,7 @@ describe('SystemView content loading', () => {
     })
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()
-    await wrapper.find('[data-sop-section="phase:rally"]').trigger('click')
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
     await wrapper.find('[data-sop-settings-trigger]').trigger('click')
 
     expect(wrapper.text()).not.toContain('Night only.')

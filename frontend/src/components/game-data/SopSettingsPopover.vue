@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, defineComponent, h } from 'vue'
+import { computed, defineComponent, h, type PropType } from 'vue'
+import RuleContent from '@/components/RuleContent.vue'
+import { ruleLinkToken } from '@/lib/sopContent'
 import type { SopNestedListMode, SopTopicGroup } from '@/types/sop'
 
 const props = withDefaults(
@@ -9,9 +11,10 @@ const props = withDefaults(
     effectiveNestedListMode: SopNestedListMode
     hasNestedLists: boolean
     expandedGroups: ReadonlySet<string>
+    moduleId?: string | null
     saving?: boolean
   }>(),
-  { saving: false },
+  { moduleId: null, saving: false },
 )
 
 const emit = defineEmits<{
@@ -83,7 +86,8 @@ const TopicCheckbox = defineComponent({
   props: {
     slug: { type: String, required: true },
     label: { type: String, required: true },
-    reference: { type: String, required: true },
+    reference: { type: String, default: undefined },
+    moduleId: { type: String as PropType<string | null>, default: null },
     checked: { type: Boolean, required: true },
     indeterminate: { type: Boolean, default: false },
     group: { type: Boolean, default: false },
@@ -91,19 +95,27 @@ const TopicCheckbox = defineComponent({
   emits: ['toggle'],
   setup(componentProps, { emit: emitTopic }) {
     return () =>
-      h('label', { class: 'flex min-w-0 cursor-pointer items-center gap-2' }, [
-        h('input', {
-          type: 'checkbox',
-          ...(componentProps.group
-            ? { 'data-sop-group-checkbox': componentProps.slug }
-            : { 'data-sop-topic-checkbox': componentProps.slug }),
-          checked: componentProps.checked,
-          indeterminate: componentProps.indeterminate,
-          class: 'size-3.5 shrink-0 accent-primary',
-          onChange: () => emitTopic('toggle'),
-        }),
-        h('span', { class: 'truncate' }, componentProps.label),
-        h('span', { class: 'shrink-0 text-muted-foreground' }, componentProps.reference),
+      h('div', { class: 'flex min-w-0 items-center gap-2' }, [
+        h('label', { class: 'flex min-w-0 flex-1 cursor-pointer items-center gap-2' }, [
+          h('input', {
+            type: 'checkbox',
+            ...(componentProps.group
+              ? { 'data-sop-group-checkbox': componentProps.slug }
+              : { 'data-sop-topic-checkbox': componentProps.slug }),
+            checked: componentProps.checked,
+            indeterminate: componentProps.indeterminate,
+            class: 'size-3.5 shrink-0 accent-primary',
+            onChange: () => emitTopic('toggle'),
+          }),
+          h('span', { class: 'truncate' }, componentProps.label),
+        ]),
+        componentProps.reference
+          ? h(RuleContent, {
+              content: ruleLinkToken(componentProps.reference),
+              moduleId: componentProps.moduleId,
+              class: 'shrink-0 text-muted-foreground',
+            })
+          : null,
       ])
   },
 })
@@ -154,6 +166,7 @@ const TopicCheckbox = defineComponent({
             :slug="group.slug"
             :label="group.label"
             :reference="group.ref"
+            :module-id="moduleId"
             :checked="groupAllVisible(group)"
             :indeterminate="groupPartiallyHidden(group)"
             @toggle="toggleGroup(group)"
@@ -165,6 +178,7 @@ const TopicCheckbox = defineComponent({
           :slug="group.slug"
           :label="group.label"
           :reference="group.ref"
+          :module-id="moduleId"
           :checked="isVisible(group.slug)"
           @toggle="toggleTopic(group.slug)"
         />
@@ -180,6 +194,7 @@ const TopicCheckbox = defineComponent({
             :slug="topic.slug"
             :label="topic.label"
             :reference="topic.ref"
+            :module-id="moduleId"
             :checked="isVisible(topic.slug)"
             @toggle="toggleTopic(topic.slug)"
           />
