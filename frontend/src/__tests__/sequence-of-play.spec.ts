@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -921,6 +922,25 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     await night.setValue(true)
     expect((night.element as HTMLInputElement).checked).toBe(true)
     expect(paragraph(wrapper, 'Night-only note.')).toBeTruthy()
+  })
+
+  it('closes the settings popover on Escape and outside clicks', async () => {
+    const wrapper = mountSop()
+    await openSettings(wrapper)
+    expect(wrapper.find('[data-sop-settings]').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    expect(wrapper.find('[data-sop-settings]').exists()).toBe(false)
+
+    await openSettings(wrapper)
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    expect(wrapper.find('[data-sop-settings]').exists()).toBe(false)
+
+    await openSettings(wrapper)
+    await wrapper.find('[data-sop-topic-checkbox="night"]').trigger('click')
+    expect(wrapper.find('[data-sop-settings]').exists()).toBe(true)
   })
 
   it('renders topic refs as rule links in the settings popover when present', async () => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onClickOutside } from '@vueuse/core'
 import { Settings } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import SopNodes from '@/components/game-data/SopNodes.vue'
@@ -59,8 +60,29 @@ const savedHiddenTopics = ref<string[]>([
   ...(props.savedPreferences?.hiddenTopics ?? props.preferences?.hiddenTopics ?? []),
 ])
 const settingsOpen = ref(false)
+const settingsRoot = ref<HTMLElement | null>(null)
 const savingPreferences = ref(false)
 const canPersistPreferences = computed((): boolean => props.savePreferences !== null)
+
+onClickOutside(settingsRoot, () => {
+  settingsOpen.value = false
+})
+
+// Capture Escape so an open topic selector closes before a surrounding modal.
+// `preventDefault` tells the modal's dismissable layer not to close as well.
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !settingsOpen.value) return
+  event.preventDefault()
+  settingsOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('keydown', onKeyDown, { capture: true })
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeyDown, { capture: true })
+})
 
 watch(
   () => props.preferences,
@@ -184,11 +206,12 @@ function markerVisible(phase: SopPhase): boolean {
         data-sop-search
         class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
       />
-      <div v-if="hasSettings" class="relative shrink-0">
+      <div v-if="hasSettings" ref="settingsRoot" class="relative shrink-0">
         <button
           type="button"
           data-sop-settings-trigger
           aria-label="Sequence of Play settings"
+          aria-haspopup="dialog"
           :aria-expanded="settingsOpen"
           title="Topics and display settings"
           class="flex h-8 w-8 items-center justify-center rounded-md border border-input text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
