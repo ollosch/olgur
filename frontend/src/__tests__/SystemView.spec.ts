@@ -2070,6 +2070,22 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     expect(useLeftPanelStore(pinia).mobileOpen).toBe(false)
   })
 
+  it('opens the remembered pinned right panel on the next mount', async () => {
+    installViewportMatchMedia(600)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
+    const pinia = createPinia()
+    const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
+      realSopSurface: true,
+    })
+
+    const right = wrapper.find('[data-test="sop-panel"]')
+    expect(useAppSettingsStore(pinia).sopPanelPinned).toBe(true)
+    expect(right.exists()).toBe(true)
+    expect(right.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
+  })
+
   it('keeps the left-panel shortcuts from opening an overlay while the panel is docked', async () => {
     const viewport = installViewportMatchMedia(900)
     mockSystemLoad()
@@ -2269,9 +2285,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(leftControls.classes()).toContain('shrink-0')
     expect(leftControls.find('button[title="Unpin panel"]').exists()).toBe(true)
 
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-
     const right = wrapper.find('[data-test="sop-panel"]')
     expect(right.exists()).toBe(true)
     expect(styleWidth(right)).toBe('160px')
@@ -2291,9 +2304,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
       realSopSurface: true,
     })
-
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
 
     const right = wrapper.find('[data-test="sop-panel"]')
     expect((right.element as HTMLElement).style.width).toBe('160px')
@@ -2326,9 +2336,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
       realSopSurface: true,
     })
-
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
 
     const right = wrapper.find('[data-test="sop-panel"]')
     expect((right.element as HTMLElement).style.width).toBe('140px')

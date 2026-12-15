@@ -37,7 +37,9 @@ const readerContextStore = useReaderContextStore()
 const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
 const membershipStore = useMembershipStore()
-const sopOpen = ref(false)
+// A pinned SOP panel starts open on mount/reload; closing it stays session-local
+// and does not clear the persisted pin preference.
+const sopOpen = ref(appSettings.sopPanelPinned)
 
 const systemId = computed(() => route.params['systemId'] as string)
 
