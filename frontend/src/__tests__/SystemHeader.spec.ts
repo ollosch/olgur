@@ -3,6 +3,15 @@ import { defineComponent } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
+const { mockToastSuccess, mockToastError } = vi.hoisted(() => ({
+  mockToastSuccess: vi.fn(),
+  mockToastError: vi.fn(),
+}))
+
+vi.mock('vue-sonner', () => ({
+  toast: { success: mockToastSuccess, error: mockToastError },
+}))
+
 // ─── Install the fake content source at both read boundaries ─────────────────
 
 vi.mock('@/composables/useApi', async () => {
@@ -498,6 +507,8 @@ describe('SystemHeader — draft/release switch', () => {
       setActivePinia(createPinia())
       contentSource.reset()
       useOnline().online.value = true
+      mockToastSuccess.mockReset()
+      mockToastError.mockReset()
     })
 
     afterEach(() => {
@@ -531,9 +542,11 @@ describe('SystemHeader — draft/release switch', () => {
       )
       expect(useOnline().online.value).toBe(true)
       expect(wrapper.find('[data-test="retry-connection"]').exists()).toBe(false)
+      expect(mockToastSuccess).toHaveBeenCalledWith('Back online.')
+      expect(mockToastError).not.toHaveBeenCalled()
     })
 
-    it('keeps the retry item when connectivity is still unavailable', async () => {
+    it('keeps the retry item and reports failure when connectivity is still unavailable', async () => {
       useOnline().online.value = false
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
       const wrapper = mountHeader()
@@ -544,6 +557,8 @@ describe('SystemHeader — draft/release switch', () => {
       expect(useOnline().online.value).toBe(false)
       expect(wrapper.find('[data-test="retry-connection"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="retry-connection"]').text()).toBe('Retry connection')
+      expect(mockToastError).toHaveBeenCalledWith('Still offline — could not reach the server.')
+      expect(mockToastSuccess).not.toHaveBeenCalled()
     })
   })
 

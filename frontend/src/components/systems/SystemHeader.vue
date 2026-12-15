@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Menu, Search, ListOrdered, TriangleAlert, Settings } from '@lucide/vue'
+import { toast } from 'vue-sonner'
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
@@ -65,7 +66,9 @@ async function retryConnection(): Promise<void> {
   if (retryingConnection.value) return
   retryingConnection.value = true
   try {
-    await probe()
+    const online = await probe()
+    if (online) toast.success('Back online.')
+    else toast.error('Still offline — could not reach the server.')
   } finally {
     retryingConnection.value = false
   }
