@@ -1,6 +1,6 @@
 # Sequence of Play viewer and format — spec
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-14
 Source: design grilling from the legacy ASOP HTML/JS, the authoritative ASOP PDF, and the current viewer/placeholder code

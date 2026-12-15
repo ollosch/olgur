@@ -1,6 +1,6 @@
 # Frontend deepening — spec
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-13
 Source: architecture review of `frontend/src` (9 candidates + 4 quick wins)
