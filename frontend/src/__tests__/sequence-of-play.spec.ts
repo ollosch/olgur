@@ -990,6 +990,25 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(wrapper.text()).not.toContain('Design your own setup.')
   })
 
+  it('reserves the chevron gutter so leaf topics line up with expandable groups', async () => {
+    const wrapper = mountSop()
+    const popover = await openSettings(wrapper)
+
+    const groupRow = popover.find('[data-sop-topic-group="terrain"] > div')
+    const leafRow = popover.find('[data-sop-topic-group="design-your-own"] > div')
+    const groupGutter = groupRow.element.firstElementChild
+    const leafGutter = leafRow.element.firstElementChild
+
+    expect(groupGutter?.classList.contains('w-5')).toBe(true)
+    expect(leafGutter?.tagName).toBe('SPAN')
+    expect(Array.from(leafGutter?.classList ?? [])).toEqual(
+      expect.arrayContaining(['h-5', 'w-5', 'shrink-0']),
+    )
+
+    await popover.find('[data-sop-group-expand="terrain"]').trigger('click')
+    expect(popover.find('[data-sop-group-topics="terrain"]').classes()).toContain('ml-10')
+  })
+
   it('filters fragments, shared-term refs, nested-list items, and empty containers from the popover', async () => {
     const wrapper = mountSop()
     const popover = await openSettings(wrapper)

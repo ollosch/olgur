@@ -121,8 +121,9 @@ const TopicCheckbox = defineComponent({
         :data-sop-topic-group="group.slug"
         class="space-y-1"
       >
-        <div v-if="group.topics.length > 0" class="flex items-center gap-1">
+        <div class="flex items-center gap-1">
           <button
+            v-if="group.topics.length > 0"
             type="button"
             :data-sop-group-expand="group.slug"
             :aria-expanded="expandedGroups.has(group.slug)"
@@ -142,33 +143,24 @@ const TopicCheckbox = defineComponent({
               <path d="m9 18 6-6-6-6" />
             </svg>
           </button>
+          <span v-else class="h-5 w-5 shrink-0" aria-hidden="true" />
           <TopicCheckbox
             class="flex-1"
-            :group="true"
+            :group="group.topics.length > 0"
             :slug="group.slug"
             :label="group.label"
             :reference="group.ref"
             :module-id="moduleId"
-            :checked="groupAllVisible(group)"
-            :indeterminate="groupPartiallyHidden(group)"
-            @toggle="toggleGroup(group)"
+            :checked="group.topics.length > 0 ? groupAllVisible(group) : isVisible(group.slug)"
+            :indeterminate="group.topics.length > 0 ? groupPartiallyHidden(group) : false"
+            @toggle="group.topics.length > 0 ? toggleGroup(group) : toggleTopic(group.slug)"
           />
         </div>
-
-        <TopicCheckbox
-          v-else
-          :slug="group.slug"
-          :label="group.label"
-          :reference="group.ref"
-          :module-id="moduleId"
-          :checked="isVisible(group.slug)"
-          @toggle="toggleTopic(group.slug)"
-        />
 
         <div
           v-if="group.topics.length > 0 && expandedGroups.has(group.slug)"
           :data-sop-group-topics="group.slug"
-          class="ml-6 space-y-1"
+          class="ml-10 space-y-1"
         >
           <TopicCheckbox
             v-for="topic in group.topics"
