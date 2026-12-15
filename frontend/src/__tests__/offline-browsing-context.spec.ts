@@ -215,10 +215,13 @@ function buildRouter(): Router {
 
 const SystemHeaderStub = defineComponent({
   name: 'SystemHeader',
-  props: { hasSop: { type: Boolean, default: false } },
+  props: {
+    hasSop: { type: Boolean, default: false },
+    sopOpen: { type: Boolean, default: false },
+  },
   emits: ['openSop'],
   template:
-    '<button v-if="hasSop" data-test="sop-toolbar-button" @click="$emit(\'openSop\')">SOP</button>',
+    '<button v-if="hasSop" data-test="sop-toolbar-button" :aria-pressed="sopOpen" @click="$emit(\'openSop\')">SOP</button>',
 })
 
 interface MountedSystem {

@@ -32,9 +32,12 @@ import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 interface Props {
   selectedRule: Rule | null
   hasSop: boolean
+  sopOpen?: boolean
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  sopOpen: false,
+})
 const emit = defineEmits<{
   select: [rule: Rule]
   toggleModule: [id: string]
@@ -213,6 +216,8 @@ async function logout(): Promise<void> {
         variant="ghost"
         size="icon"
         class="w-8 h-8 shrink-0"
+        :class="props.sopOpen ? 'bg-muted text-primary hover:bg-muted hover:text-primary' : ''"
+        :aria-pressed="props.sopOpen"
         title="SOP"
         data-test="sop-toolbar-button"
         @click="emit('openSop')"

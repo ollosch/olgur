@@ -121,11 +121,13 @@ function buildRouter() {
 function mountHeader(
   selectedRule: ReturnType<typeof makeRule> | null = null,
   hasSop = false,
+  sopOpen = false,
 ) {
   return mount(SystemHeader, {
     props: {
       selectedRule,
       hasSop,
+      sopOpen,
     },
     global: { plugins: [buildRouter()] },
   })
@@ -512,6 +514,15 @@ describe('SystemHeader — draft/release switch', () => {
       await wrapper.find('button[title="SOP"]').trigger('click')
 
       expect(wrapper.emitted('openSop')).toHaveLength(1)
+    })
+
+    it('highlights the button while the SOP surface is open', async () => {
+      await seedSystem({ 'content.view_released': true })
+      const wrapper = mountHeader(null, true, true)
+      const button = wrapper.find('button[title="SOP"]')
+
+      expect(button.attributes('aria-pressed')).toBe('true')
+      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
     })
   })
 

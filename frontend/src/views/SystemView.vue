@@ -313,9 +313,9 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
   return result.ok
 }
 
-function openSop(): void {
+function toggleSop(): void {
   if (!activeSop.value) return
-  sopOpen.value = true
+  sopOpen.value = !sopOpen.value
 }
 </script>
 
@@ -325,10 +325,11 @@ function openSop(): void {
     <SystemHeader
       :selected-rule="selectedRule"
       :has-sop="activeSop !== null"
+      :sop-open="sopOpen"
       @select="selectRule"
       @toggle-module="toggleModule"
       @toggle-pin="togglePin"
-      @open-sop="openSop"
+      @open-sop="toggleSop"
     />
 
     <div

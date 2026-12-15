@@ -142,10 +142,13 @@ const draftPermissions: Partial<ModulePermissions> = {
 
 const SystemHeaderStub = defineComponent({
   name: 'SystemHeader',
-  props: { hasSop: { type: Boolean, default: false } },
+  props: {
+    hasSop: { type: Boolean, default: false },
+    sopOpen: { type: Boolean, default: false },
+  },
   emits: ['openSop'],
   template:
-    '<button v-if="hasSop" data-test="sop-toolbar-button" @click="$emit(\'openSop\')">SOP</button>',
+    '<button v-if="hasSop" data-test="sop-toolbar-button" :aria-pressed="sopOpen" @click="$emit(\'openSop\')">SOP</button>',
 })
 
 const portableSopContent: SopDocument = {
@@ -1692,6 +1695,33 @@ describe('SystemView content loading', () => {
 
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
+  })
+
+  it('highlights the toolbar button while the real SOP is open and toggles closed on a second click', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
+    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
+      realSystemHeader: true,
+      realSopSurface: true,
+    })
+    const button = () => wrapper.find('[data-test="sop-toolbar-button"]')
+
+    expect(button().attributes('aria-pressed')).toBe('false')
+
+    await button().trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
+    expect(button().attributes('aria-pressed')).toBe('true')
+    expect(button().classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
+
+    await button().trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+    expect(button().attributes('aria-pressed')).toBe('false')
+    expect(button().classes()).not.toContain('bg-muted')
   })
 
   it('opens the real SOP as a full-screen modal on narrow screens and closes it', async () => {
