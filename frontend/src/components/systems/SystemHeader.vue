@@ -72,7 +72,15 @@ const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftVi
 const leftOverlayOpen = computed(() => panelStore.open && !leftPanelDocked.value)
 
 function toggleLeftPanel(): void {
-  panelStore.open = !panelStore.open
+  if (panelStore.open) {
+    // Closing a pinned panel from the top-bar toggle also unpins it. On a narrow
+    // screen reopening returns to the hovering overlay; on a wide screen it
+    // still reopens docked.
+    panelStore.open = false
+    appSettings.sidebarPinned = false
+  } else {
+    panelStore.open = true
+  }
 }
 
 function onLeftOverlayOpenChange(open: boolean): void {
@@ -186,6 +194,7 @@ async function logout(): Promise<void> {
             :selected-rule="selectedRule"
             :pinned="appSettings.sidebarPinned"
             :focus-target="leftOverlayOpen"
+            pinnable
             closable
             @toggle-module="emit('toggleModule', $event)"
             @select="emit('select', $event)"

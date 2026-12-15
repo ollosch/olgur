@@ -18,12 +18,15 @@ interface Props {
   pinned: boolean
   /** Only the visible surface may consume a shared Tree focus request. */
   focusTarget?: boolean
+  /** Show the pin control only on the hovering overlay surface. */
+  pinnable?: boolean
   /** Show the overlay-only close control. */
   closable?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   focusTarget: true,
+  pinnable: false,
   closable: false,
 })
 const emit = defineEmits<{
@@ -117,7 +120,8 @@ watch(
         <History class="w-3 h-3" />
       </TabsTrigger>
       <div data-test="left-panel-controls" class="ml-auto flex shrink-0 items-center gap-1">
-        <button class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
+        <button v-if="pinnable"
+          class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
           :title="pinned ? 'Unpin panel' : 'Pin panel'" @click.stop="emit('togglePin')">
           <PinOff v-if="pinned" class="w-3 h-3 text-primary" />
           <Pin v-else class="w-3 h-3 text-muted-foreground" />

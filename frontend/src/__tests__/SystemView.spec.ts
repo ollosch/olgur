@@ -2011,11 +2011,11 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     await treeTab!.trigger('mousedown')
     expect(panelStore.activeTab).toBe('tree')
     expect(wrapper.find('[data-test="left-panel-resize"]').classes()).toContain('touch-none')
+    expect(leftPanel(wrapper).find('button[title="Unpin panel"]').exists()).toBe(false)
 
-    await wrapper.find('button[title="Unpin panel"]').trigger('click')
+    appSettings.sidebarPinned = false
     await nextTick()
 
-    expect(appSettings.sidebarPinned).toBe(false)
     expect(panelStore.open).toBe(true)
     expect(leftPanel(wrapper).classes()).toContain('hidden')
   })
@@ -2043,6 +2043,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
 
   it('keeps a pinned left panel docked when the viewport shrinks to small widths', async () => {
     const viewport = installViewportMatchMedia(900)
+    localStorage.setItem('settings.sidebarPinned', 'true')
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
@@ -2050,11 +2051,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     })
     const appSettings = useAppSettingsStore(pinia)
     const panelStore = useLeftPanelStore(pinia)
-    panelStore.open = true
-    await nextTick()
 
-    await wrapper.find('button[title="Pin panel"]').trigger('click')
-    await nextTick()
     expect(appSettings.sidebarPinned).toBe(true)
     expect(panelStore.open).toBe(true)
     expect(leftPanel(wrapper).classes()).toContain('flex')
@@ -2237,11 +2234,20 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const docked = wrapper.find('[data-test="left-panel"]')
     expect(docked.classes()).toContain('flex')
     expect(styleWidth(docked)).toBe('210px')
+    expect(docked.find('button[title="Unpin panel"]').exists()).toBe(false)
 
-    await wrapper.find('button[title="Unpin panel"]').trigger('click')
+    const trigger = wrapper.find('[data-test="left-panel-trigger"]')
+    await trigger.trigger('click')
     await flushPromises()
 
     expect(appSettings.sidebarPinned).toBe(false)
+    expect(panelStore.open).toBe(false)
+    expect(isOverlayOpen(wrapper)).toBe(false)
+    expect(docked.classes()).toContain('hidden')
+
+    await trigger.trigger('click')
+    await flushPromises()
+
     expect(panelStore.open).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(true)
     expect(styleWidth(openOverlay()!)).toBe('250px')
@@ -2325,6 +2331,36 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(left.classes()).toContain('hidden')
   })
 
+  it('unpins a closed wide-screen panel but still reopens it docked', async () => {
+    installViewportMatchMedia(900)
+    localStorage.setItem('settings.sidebarPinned', 'true')
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia)
+    const appSettings = useAppSettingsStore(pinia)
+    const panelStore = useLeftPanelStore(pinia)
+    const trigger = wrapper.find('[data-test="left-panel-trigger"]')
+    const left = wrapper.find('[data-test="left-panel"]')
+
+    expect(appSettings.sidebarPinned).toBe(true)
+    expect(panelStore.open).toBe(true)
+    expect(left.classes()).toContain('flex')
+
+    await trigger.trigger('click')
+    await flushPromises()
+
+    expect(appSettings.sidebarPinned).toBe(false)
+    expect(panelStore.open).toBe(false)
+    expect(left.classes()).toContain('hidden')
+
+    await trigger.trigger('click')
+    await flushPromises()
+
+    expect(panelStore.open).toBe(true)
+    expect(left.classes()).toContain('flex')
+    expect(isOverlayOpen(wrapper)).toBe(false)
+  })
+
   it('keeps pinned left and right panels within a narrow viewport', async () => {
     installViewportMatchMedia(320)
     localStorage.setItem('settings.sidebarPinned', 'true')
@@ -2345,7 +2381,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(left.find('[data-test="left-panel-tablist"]').classes()).toContain('flex-wrap')
     const leftControls = left.find('[data-test="left-panel-controls"]')
     expect(leftControls.classes()).toContain('shrink-0')
-    expect(leftControls.find('button[title="Unpin panel"]').exists()).toBe(true)
+    expect(leftControls.find('button').exists()).toBe(false)
 
     const right = wrapper.find('[data-test="sop-panel"]')
     expect(right.exists()).toBe(true)
@@ -2425,11 +2461,21 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
     const panelStore = useLeftPanelStore(pinia)
+    const appSettings = useAppSettingsStore(pinia)
+    const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
     const docked = wrapper.find('[data-test="left-panel"]')
     expect(styleWidth(docked)).toBe('112px')
+    expect(docked.find('button[title="Unpin panel"]').exists()).toBe(false)
 
-    await wrapper.find('button[title="Unpin panel"]').trigger('click')
+    await trigger.trigger('click')
+    await flushPromises()
+
+    expect(appSettings.sidebarPinned).toBe(false)
+    expect(panelStore.open).toBe(false)
+    expect(isOverlayOpen(wrapper)).toBe(false)
+
+    await trigger.trigger('click')
     await flushPromises()
 
     expect(panelStore.open).toBe(true)
@@ -2445,6 +2491,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await flushPromises()
 
     expect(panelStore.open).toBe(true)
+    expect(appSettings.sidebarPinned).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(false)
     expect(styleWidth(docked)).toBe('112px')
   })
