@@ -497,6 +497,30 @@ describe('SopSurface — retained session state', () => {
     )
   })
 
+  it('retains the SOP scroll position per SOP across close and reopen', async () => {
+    const { wrapper, open, sop } = mountSurface()
+
+    const scroll = wrapper.find('[data-sop-scroll]')
+    ;(scroll.element as HTMLElement).scrollTop = 180
+    await scroll.trigger('scroll')
+
+    open.value = false
+    await nextTick()
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+
+    open.value = true
+    await nextTick()
+    expect((wrapper.find('[data-sop-scroll]').element as HTMLElement).scrollTop).toBe(180)
+
+    sop.value = makeSop('sop-2', 'Second Sequence of Play')
+    await nextTick()
+    expect((wrapper.find('[data-sop-scroll]').element as HTMLElement).scrollTop).toBe(0)
+
+    sop.value = makeSop('sop-1', 'Portable Sequence of Play')
+    await nextTick()
+    expect((wrapper.find('[data-sop-scroll]').element as HTMLElement).scrollTop).toBe(180)
+  })
+
   it('retains expanded topic groups per SOP across close and reopen', async () => {
     const groupedContent: SopDocument = {
       ...portableSop,

@@ -2298,6 +2298,54 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(isOverlayOpen(wrapper)).toBe(false)
   })
 
+  it('restores the left-panel Tree scroll position after closing and reopening the overlay', async () => {
+    installViewportMatchMedia(600)
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia)
+
+    const overlay = await openFromHeader(wrapper)
+    const viewport = overlay.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
+    expect(viewport).not.toBeNull()
+    viewport!.scrollTop = 180
+    viewport!.dispatchEvent(new Event('scroll'))
+
+    overlay.querySelector<HTMLElement>('[data-test="left-panel-close"]')!.click()
+    await flushPromises()
+    expect(useLeftPanelStore(pinia).open).toBe(false)
+    viewport!.scrollTop = 0
+
+    const reopened = await openFromHeader(wrapper)
+    const restored = reopened.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
+    expect(restored!.scrollTop).toBe(180)
+  })
+
+  it('restores the docked Tree scroll position after closing and reopening the panel', async () => {
+    installViewportMatchMedia(900)
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia)
+    const trigger = wrapper.find('[data-test="left-panel-trigger"]')
+
+    await trigger.trigger('click')
+    await flushPromises()
+    const viewport = wrapper.find(
+      '[data-test="left-panel"] [data-slot="scroll-area-viewport"]',
+    ).element as HTMLElement
+    viewport.scrollTop = 220
+    viewport.dispatchEvent(new Event('scroll'))
+
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(viewport.scrollTop).toBe(220)
+    // Browsers may drop the offset while the panel is hidden.
+    viewport.scrollTop = 0
+
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(viewport.scrollTop).toBe(220)
+  })
+
   it('moves an open docked panel into the overlay when the viewport shrinks below the breakpoint', async () => {
     const viewport = installViewportMatchMedia(900)
     mockSystemLoad()

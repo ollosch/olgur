@@ -42,6 +42,7 @@ const localViewerState = ref<SopViewerState>({
   searchQuery: '',
   expandedSections: new Set(),
   expandedGroups: new Set(),
+  scrollTop: 0,
 })
 const viewerState = computed(() => props.viewerState ?? localViewerState.value)
 
@@ -61,6 +62,7 @@ const savedHiddenTopics = ref<string[]>([
 ])
 const settingsOpen = ref(false)
 const settingsRoot = ref<HTMLElement | null>(null)
+const scrollRef = ref<HTMLElement | null>(null)
 const savingPreferences = ref(false)
 const canPersistPreferences = computed((): boolean => props.savePreferences !== null)
 
@@ -76,13 +78,31 @@ function onKeyDown(event: KeyboardEvent): void {
   settingsOpen.value = false
 }
 
+function saveScrollPosition(): void {
+  if (scrollRef.value) viewerState.value.scrollTop = scrollRef.value.scrollTop
+}
+
+function restoreScrollPosition(): void {
+  if (scrollRef.value) scrollRef.value.scrollTop = viewerState.value.scrollTop
+}
+
 onMounted(() => {
   document.addEventListener('keydown', onKeyDown, { capture: true })
+  restoreScrollPosition()
 })
 
 onBeforeUnmount(() => {
+  saveScrollPosition()
   document.removeEventListener('keydown', onKeyDown, { capture: true })
 })
+
+// Switching to another SOP while the surface stays open supplies a different
+// viewer state; restore its offset after the new content has rendered.
+watch(
+  () => viewerState.value,
+  restoreScrollPosition,
+  { flush: 'post' },
+)
 
 watch(
   () => props.preferences,
@@ -236,7 +256,8 @@ function markerVisible(phase: SopPhase): boolean {
       </div>
     </div>
 
-    <div data-sop-scroll class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+    <div ref="scrollRef" data-sop-scroll class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+      @scroll="saveScrollPosition">
     <div v-if="introLines.length > 0" data-sop-intro class="space-y-1">
       <p
         v-for="(line, index) in introLines"

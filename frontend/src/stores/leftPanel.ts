@@ -27,6 +27,9 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
   /** Rule node state — which rule nodes are expanded in the tree */
   const expandedRuleIds = ref<Set<string>>(new Set())
 
+  /** Remembered Tree scroll offset, shared by the docked and overlay surfaces. */
+  const treeScrollTop = ref(0)
+
   /**
    * When set, the tree tab should scroll to and focus the node with this rule ID.
    * Consumers clear this after focusing.
@@ -94,6 +97,7 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
     panelWidth,
     expandedModuleIds,
     expandedRuleIds,
+    treeScrollTop,
     pendingFocusRuleId,
     treeActivatedTick,
     revealRuleId,

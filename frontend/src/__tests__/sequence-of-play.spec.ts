@@ -798,6 +798,7 @@ describe('SequenceOfPlay', () => {
       searchQuery: '',
       expandedSections: new Set(['phase:0']),
       expandedGroups: new Set(),
+      scrollTop: 0,
     }
     const wrapper = mountSop({ viewerState })
 
@@ -1184,6 +1185,7 @@ describe('SequenceOfPlay — topic and settings popover', () => {
       searchQuery: '',
       expandedSections: new Set(),
       expandedGroups: new Set(),
+      scrollTop: 0,
     }
     const wrapper = mountSop({ viewerState })
     const popover = await openSettings(wrapper)

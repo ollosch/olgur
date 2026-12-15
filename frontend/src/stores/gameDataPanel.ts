@@ -7,13 +7,14 @@ function createSopViewerState(): SopViewerState {
     searchQuery: '',
     expandedSections: new Set(),
     expandedGroups: new Set(),
+    scrollTop: 0,
   }
 }
 
 /**
- * Remembers each SOP viewer's session UI state (search, expanded sections, and
- * expanded topic groups) in memory, keyed by SOP id, so it survives closing
- * and reopening the surface but resets on reload.
+ * Remembers each SOP viewer's session UI state (search, expanded sections,
+ * expanded topic groups, and scroll offset) in memory, keyed by SOP id, so it
+ * survives closing and reopening the surface but resets on reload.
  */
 export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const sopStates = ref<Record<string, SopViewerState>>({})

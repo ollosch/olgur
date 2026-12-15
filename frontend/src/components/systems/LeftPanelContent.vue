@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import type { Rule } from '@/types/domain'
 import { useLeftPanelStore, type PanelTab } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
@@ -44,11 +44,42 @@ const contentStore = useContentStore()
 // ---------------------------------------------------------------------------
 
 const treeContainerRef = ref<HTMLElement | null>(null)
+const treeScrollRef = ref<HTMLElement | null>(null)
+
+function getTreeViewport(): HTMLElement | null {
+  return treeScrollRef.value?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null
+}
 
 function getTreeNodes(): HTMLElement[] {
   if (!treeContainerRef.value) return []
   return Array.from(treeContainerRef.value.querySelectorAll<HTMLElement>('button[data-tree-node]'))
 }
+
+// ---------------------------------------------------------------------------
+// Tree scroll restoration across close/reopen and docked/overlay surfaces
+// ---------------------------------------------------------------------------
+
+function saveTreeScroll(): void {
+  const viewport = getTreeViewport()
+  if (viewport) panelStore.treeScrollTop = viewport.scrollTop
+}
+
+function restoreTreeScroll(): void {
+  const viewport = getTreeViewport()
+  if (viewport) viewport.scrollTop = panelStore.treeScrollTop
+}
+
+onMounted(restoreTreeScroll)
+
+// Restore only when the Tree is actually visible: the hidden docked copy cannot
+// apply scrollTop until the panel opens or the tab switches back.
+watch(
+  () => [props.focusTarget, panelStore.activeTab] as const,
+  ([focusTarget, tab]) => {
+    if (focusTarget && tab === 'tree') restoreTreeScroll()
+  },
+  { flush: 'post' },
+)
 
 // ---------------------------------------------------------------------------
 // ↑ / ↓ keyboard navigation within the tree
@@ -137,6 +168,7 @@ watch(
 
     <!-- Tree tab -->
     <TabsContent value="tree" class="flex-1 overflow-hidden mt-0">
+      <div ref="treeScrollRef" class="h-full" @scroll.capture="saveTreeScroll">
       <ScrollArea class="h-full">
         <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
         <div ref="treeContainerRef" class="py-4" data-tree-container @keydown="onTreeKeyDown">
@@ -173,6 +205,7 @@ watch(
           </div>
         </div>
       </ScrollArea>
+      </div>
     </TabsContent>
 
     <!-- Index tab -->

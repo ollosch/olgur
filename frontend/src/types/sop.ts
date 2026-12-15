@@ -118,4 +118,5 @@ export interface SopViewerState {
   searchQuery: string
   expandedSections: Set<string>
   expandedGroups: Set<string>
+  scrollTop: number
 }
