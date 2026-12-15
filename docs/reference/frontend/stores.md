@@ -48,7 +48,7 @@ Owns:
 Key behaviors:
 
 - `fetchMemberships()` / `fetchSubscriptions()` / `refreshMembership(systemId)` load the current user's memberships and subscriptions.
-- `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response. `SystemView` uses it as the SOP preference adapter, sending `{ ignored_tags, sop_nested_lists }`; the viewer itself never imports the membership store and accepts the same serializable state through its props/adapter seam.
+- `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response. `SystemView` uses it as the SOP preference adapter, sending `{ ignored_tags }`; the viewer itself never imports the membership store and accepts the same serializable state through its props/adapter seam.
 - `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model and updates the explicit selection in the device `readerContext` copy.
 - `resetAccount()` — clears memberships/subscriptions and ends the active reader session when the account changes; an epoch guard discards responses started before the reset.
 

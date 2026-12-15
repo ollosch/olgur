@@ -85,7 +85,6 @@ $simpleGameIndex = [
 
 $portableSop = [
     'title' => 'Portable Sequence of Play',
-    'presentation' => ['nestedLists' => 'inline'],
     'topics' => [
         'groups' => [
             [

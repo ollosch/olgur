@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
-use App\Data\MembershipConfig;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 final class UpdateMembershipConfigRequest extends FormRequest
 {
@@ -36,12 +34,6 @@ final class UpdateMembershipConfigRequest extends FormRequest
             'config.bookmarks.*.sublabel' => ['sometimes', 'nullable', 'string', 'max:64'],
             'config.ignored_tags' => ['sometimes', 'array'],
             'config.ignored_tags.*' => ['string'],
-            'config.sop_nested_lists' => [
-                'sometimes',
-                'nullable',
-                'string',
-                Rule::in(MembershipConfig::SOP_NESTED_LIST_MODES),
-            ],
             'config.selected_module_id' => ['sometimes', 'nullable', 'string', 'max:26'],
         ];
     }

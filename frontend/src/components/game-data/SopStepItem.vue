@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SopNodes from '@/components/game-data/SopNodes.vue'
 import type { SopVisibilityContext } from '@/lib/sopContent'
-import type { SopNestedListMode, SopStep } from '@/types/sop'
+import type { SopStep } from '@/types/sop'
 
 defineOptions({ name: 'SopStepItem' })
 
@@ -9,7 +9,6 @@ defineProps<{
   step: SopStep
   visibility: SopVisibilityContext
   moduleId: string | null
-  nestedListMode: SopNestedListMode
 }>()
 </script>
 
@@ -38,12 +37,7 @@ defineProps<{
         :key="lineIndex"
         class="text-sm text-foreground/90"
       >
-        <SopNodes
-          :nodes="line"
-          :visibility="visibility"
-          :module-id="moduleId"
-          :nested-list-mode="nestedListMode"
-        />
+        <SopNodes :nodes="line" :visibility="visibility" :module-id="moduleId" />
       </p>
     </div>
   </div>

@@ -6,20 +6,13 @@ import SopNodes from '@/components/game-data/SopNodes.vue'
 import SopSettingsPopover from '@/components/game-data/SopSettingsPopover.vue'
 import SopStepItem from '@/components/game-data/SopStepItem.vue'
 import {
-  contentHasNestedLists,
   createSopVisibility,
   filterSopLines,
   filterSopPhases,
   filterSopPreGame,
   isConditionVisible,
 } from '@/lib/sopContent'
-import type {
-  SopDocument,
-  SopNestedListMode,
-  SopPhase,
-  SopPreferenceState,
-  SopViewerState,
-} from '@/types/sop'
+import type { SopDocument, SopPhase, SopPreferenceState, SopViewerState } from '@/types/sop'
 
 type SaveSopPreferences = (state: SopPreferenceState) => boolean | Promise<boolean>
 
@@ -57,7 +50,6 @@ const searchQuery = computed({
 // separate adapter supplied by the surface so Scenario/Tool hooks can replace
 // membership storage later.
 const localHiddenTopics = ref<string[]>([])
-const localNestedLists = ref<SopNestedListMode | null>(null)
 const settingsOpen = ref(false)
 const savingPreferences = ref(false)
 
@@ -65,31 +57,21 @@ watch(
   () => props.preferences,
   (value) => {
     localHiddenTopics.value = [...(value?.hiddenTopics ?? [])]
-    localNestedLists.value = value?.nestedLists ?? null
   },
   { immediate: true, deep: true },
 )
 
 const visibility = computed(() => createSopVisibility(props.content, localHiddenTopics.value))
-const nestedListMode = computed<SopNestedListMode>(
-  () => localNestedLists.value ?? props.content.presentation?.nestedLists ?? 'inline',
-)
 const topicGroups = computed(() => props.content.topics?.groups ?? [])
 const hasTopics = computed(() => topicGroups.value.length > 0)
-const hasNestedLists = computed(() => contentHasNestedLists(props.content))
-const hasSettings = computed(() => hasTopics.value || hasNestedLists.value)
+const hasSettings = computed(() => hasTopics.value)
 const sopNodeProps = computed(() => ({
   visibility: visibility.value,
   moduleId: props.moduleId,
-  nestedListMode: nestedListMode.value,
 }))
 
 function updateHiddenTopics(next: string[]): void {
   localHiddenTopics.value = [...next]
-}
-
-function updateNestedLists(mode: SopNestedListMode): void {
-  localNestedLists.value = mode
 }
 
 function resetTopics(): void {
@@ -108,7 +90,6 @@ async function savePreferencesState(): Promise<void> {
   try {
     const saved = await props.savePreferences({
       hiddenTopics: [...localHiddenTopics.value],
-      nestedLists: localNestedLists.value,
     })
     if (saved) toast.success('SOP preferences saved.')
     else toast.error('Could not save SOP preferences.')
@@ -191,13 +172,10 @@ function markerVisible(phase: SopPhase): boolean {
           v-if="settingsOpen"
           :groups="topicGroups"
           :hidden-topics="localHiddenTopics"
-          :effective-nested-list-mode="nestedListMode"
-          :has-nested-lists="hasNestedLists"
           :expanded-groups="viewerState.expandedGroups"
           :module-id="moduleId"
           :saving="savingPreferences"
           @update:hidden-topics="updateHiddenTopics"
-          @update:nested-lists="updateNestedLists"
           @toggle-group-expand="toggleGroupExpanded"
           @save="savePreferencesState"
           @reset="resetTopics"

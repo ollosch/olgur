@@ -14,14 +14,12 @@ vi.mock('vue-sonner', () => ({
 import SequenceOfPlay from '@/components/game-data/SequenceOfPlay.vue'
 import type {
   SopDocument,
-  SopNestedListMode,
   SopPreferenceState,
   SopViewerState,
 } from '@/types/sop'
 
 const content: SopDocument = {
   title: 'Portable Sequence of Play',
-  presentation: { nestedLists: 'inline' },
   topics: {
     groups: [
       {
@@ -203,11 +201,8 @@ const nightOnly: SopDocument = {
   ],
 }
 
-function preferences(
-  hiddenTopics: string[] = [],
-  nestedLists: SopNestedListMode | null = null,
-): SopPreferenceState {
-  return { hiddenTopics, nestedLists }
+function preferences(hiddenTopics: string[] = []): SopPreferenceState {
+  return { hiddenTopics }
 }
 
 function mountSop(
@@ -603,163 +598,6 @@ describe('SequenceOfPlay', () => {
     expect(paragraph(hidden, 'Before')!.text().trim()).toBe('Before after.')
   })
 
-  it('renders a popup nested list trigger that opens on click', async () => {
-    const wrapper = mountSop({ preferences: preferences([], 'popup') })
-    await expandPhase(wrapper)
-
-    const line = paragraph(wrapper, 'Set up')!
-    const trigger = line.find('[data-sop-list-trigger]')
-    expect(trigger.exists()).toBe(true)
-    expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(line.find('[data-sop-list-panel]').exists()).toBe(false)
-
-    await trigger.trigger('click')
-
-    expect(trigger.attributes('aria-expanded')).toBe('true')
-    const panel = line.find('[data-sop-list-panel]')
-    expect(panel.exists()).toBe(true)
-    expect(panel.text()).toContain('DD tanks')
-    expect(panel.text()).toContain('Cloaking')
-    expect(line.text()).not.toContain('{')
-  })
-
-  it('shows only visible items in a popup list panel', async () => {
-    const popupList: SopDocument = {
-      title: 'Popup list',
-      topics: { groups: [{ slug: 'night', label: 'Night', topics: [] }] },
-      phases: [
-        {
-          label: 'PHASE',
-          steps: [
-            {
-              lines: [
-                [
-                  { type: 'text', content: 'Items' },
-                  {
-                    type: 'list',
-                    delimiter: 'brace',
-                    items: [
-                      [{ type: 'text', content: 'One' }],
-                      [{ type: 'text', content: 'Hidden', tags: 'night' }],
-                      [{ type: 'text', content: 'Two' }],
-                    ],
-                  },
-                ],
-              ],
-            },
-          ],
-        },
-      ],
-    }
-    const wrapper = mountSop({ content: popupList, preferences: preferences(['night'], 'popup') })
-    await expandPhase(wrapper)
-
-    const line = paragraph(wrapper, 'Items')!
-    const trigger = line.find('[data-sop-list-trigger]')
-    expect(trigger.exists()).toBe(true)
-    await trigger.trigger('click')
-    const panel = line.find('[data-sop-list-panel]')
-    expect(panel.text()).toContain('One')
-    expect(panel.text()).toContain('Two')
-    expect(panel.text()).not.toContain('Hidden')
-  })
-
-  it('keeps non-brace lists and single-item lists inline even in popup mode', async () => {
-    const lists: SopDocument = {
-      title: 'List popup rules',
-      phases: [
-        {
-          label: 'PHASE',
-          steps: [
-            {
-              lines: [
-                [
-                  { type: 'text', content: 'Paren' },
-                  {
-                    type: 'list',
-                    delimiter: 'parenthesis',
-                    items: [
-                      [{ type: 'text', content: 'A' }],
-                      [{ type: 'text', content: 'B' }],
-                    ],
-                  },
-                ],
-                [
-                  { type: 'text', content: 'Bracket' },
-                  {
-                    type: 'list',
-                    delimiter: 'bracket',
-                    items: [
-                      [{ type: 'text', content: 'A' }],
-                      [{ type: 'text', content: 'B' }],
-                    ],
-                  },
-                ],
-                [
-                  { type: 'text', content: 'None: ' },
-                  {
-                    type: 'list',
-                    delimiter: 'none',
-                    items: [
-                      [{ type: 'text', content: 'A' }],
-                      [{ type: 'text', content: 'B' }],
-                    ],
-                  },
-                ],
-                [
-                  { type: 'text', content: 'Single' },
-                  {
-                    type: 'list',
-                    delimiter: 'brace',
-                    items: [[{ type: 'text', content: 'A' }]],
-                  },
-                ],
-              ],
-            },
-          ],
-        },
-      ],
-    }
-    const wrapper = mountSop({ content: lists, preferences: preferences([], 'popup') })
-    await expandPhase(wrapper)
-
-    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(false)
-    expect(wrapper.findAll('[data-sop-nested-list="inline"]')).toHaveLength(4)
-    expect(paragraph(wrapper, 'Paren')!.text().trim()).toBe('Paren (A; B)')
-    expect(paragraph(wrapper, 'Bracket')!.text().trim()).toBe('Bracket [A; B]')
-    expect(paragraph(wrapper, 'None:')!.text().trim()).toBe('None: A; B')
-    expect(paragraph(wrapper, 'Single')!.text().trim()).toBe('Single {A}')
-  })
-
-  it('keeps a brace list inline when filtering leaves only one visible item', async () => {
-    const wrapper = mountSop({ preferences: preferences(['night'], 'popup') })
-    await expandPhase(wrapper)
-
-    const line = paragraph(wrapper, 'Set up')!
-    expect(line.find('[data-sop-list-trigger]').exists()).toBe(false)
-    expect(line.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
-    expect(line.text().trim()).toBe('Set up {DD tanks}.')
-  })
-
-  it('opens a popup nested list on hover', async () => {
-    const wrapper = mountSop({ preferences: preferences([], 'popup') })
-    await expandPhase(wrapper)
-
-    const line = paragraph(wrapper, 'Set up')!
-    const trigger = line.find('[data-sop-list-trigger]')
-    await trigger.trigger('mouseenter')
-
-    expect(trigger.attributes('aria-expanded')).toBe('true')
-    expect(line.find('[data-sop-list-panel]').text()).toContain('Cloaking')
-  })
-
-  it('renders no popup trigger when every nested-list item is hidden', async () => {
-    const wrapper = mountSop({ preferences: preferences(['dd-tanks', 'night'], 'popup') })
-    await expandPhase(wrapper)
-
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(false)
-  })
-
   it('renders rule links with the owning Module context', async () => {
     const wrapper = mountSop({ moduleId: 'module-core' })
     await expandPhase(wrapper)
@@ -921,17 +759,6 @@ describe('SequenceOfPlay', () => {
     expect(section(wrapper, 'phase:0').exists()).toBe(false)
   })
 
-  it('uses the content nested-list default when no preference overrides it', async () => {
-    const popupDefault: SopDocument = {
-      ...content,
-      presentation: { nestedLists: 'popup' },
-    }
-    const wrapper = mountSop({ content: popupDefault, preferences: null })
-    await expandPhase(wrapper)
-
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(true)
-  })
-
   it('restores manual collapse state when the search query is cleared', async () => {
     const wrapper = mountSop()
     await expandPhase(wrapper)
@@ -971,14 +798,11 @@ describe('SequenceOfPlay', () => {
     expect(hidden.find('[data-sop-empty]').exists()).toBe(true)
     expect(hidden.find('[data-sop-empty]').text()).toContain('No sequence of play data available.')
 
-    const popup = mountSop({ preferences: preferences([], 'popup') })
-    await popup.find('[data-sop-search]').setValue('Cloaking')
+    const visible = mountSop({ preferences: preferences([]) })
+    await visible.find('[data-sop-search]').setValue('Cloaking')
 
-    expect(section(popup, 'phase:0').exists()).toBe(true)
-    const trigger = paragraph(popup, 'Set up')!.find('[data-sop-list-trigger]')
-    expect(trigger.exists()).toBe(true)
-    await trigger.trigger('click')
-    expect(paragraph(popup, 'Set up')!.find('[data-sop-list-panel]').text()).toContain('Cloaking')
+    expect(section(visible, 'phase:0').exists()).toBe(true)
+    expect(paragraph(visible, 'Set up')!.text()).toContain('Cloaking')
   })
 
   it('keeps unknown tags and the TODO review marker visible', async () => {
@@ -1175,20 +999,18 @@ describe('SequenceOfPlay — topic and settings popover', () => {
   })
 
   it('initializes editable state from supplied preferences and resyncs when they change', async () => {
-    const wrapper = mountSop({ preferences: preferences(['night'], 'popup') })
+    const wrapper = mountSop({ preferences: preferences(['night']) })
     const popover = await openSettings(wrapper)
 
     expect(
       (popover.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
     ).toBe(false)
-    expect(popover.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
     await expandPhase(wrapper)
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(false)
     expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
       true,
     )
 
-    await wrapper.setProps({ preferences: preferences(['entry'], 'inline') })
+    await wrapper.setProps({ preferences: preferences(['entry']) })
 
     expect(
       (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
@@ -1196,79 +1018,26 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(
       (wrapper.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
     ).toBe(false)
-    expect(wrapper.find('[data-sop-nested-mode="inline"]').attributes('aria-pressed')).toBe('true')
     expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
       true,
     )
-  })
-
-  it('updates effective nested-list rendering immediately from the Inline/Popup control', async () => {
-    const wrapper = mountSop()
-    await expandPhase(wrapper)
-    const popover = await openSettings(wrapper)
-
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
-      true,
-    )
-
-    await popover.find('[data-sop-nested-mode="popup"]').trigger('click')
-
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
-      false,
-    )
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(true)
-    expect(popover.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
-
-    await popover.find('[data-sop-nested-mode="inline"]').trigger('click')
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
-      true,
-    )
-  })
-
-  it('resolves nested-list mode as member override, then content default, then inline', async () => {
-    const popupDefault: SopDocument = {
-      ...content,
-      presentation: { nestedLists: 'popup' },
-    }
-
-    const defaulted = mountSop({ content: popupDefault, preferences: null })
-    await expandPhase(defaulted)
-    expect(paragraph(defaulted, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(true)
-
-    const overridden = mountSop({
-      content: popupDefault,
-      preferences: preferences([], 'inline'),
-    })
-    await expandPhase(overridden)
-    expect(paragraph(overridden, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
-      true,
-    )
-    expect(paragraph(overridden, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(false)
-
-    const noDefault: SopDocument = { ...content, presentation: undefined }
-    const inlineFallback = mountSop({ content: noDefault, preferences: null })
-    await expandPhase(inlineFallback)
-    expect(
-      paragraph(inlineFallback, 'Set up')!.find('[data-sop-nested-list="inline"]').exists(),
-    ).toBe(true)
   })
 
   it('saves the exact serializable state through the adapter and reports success', async () => {
     const savePreferences = vi.fn().mockResolvedValue(true)
     const wrapper = mountSop({
-      preferences: preferences(['night'], 'popup'),
+      preferences: preferences(['night']),
       savePreferences,
     })
     const popover = await openSettings(wrapper)
 
     await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
-    await popover.find('[data-sop-nested-mode="inline"]').trigger('click')
     await popover.find('[data-sop-save]').trigger('click')
     await flushPromises()
 
     expect(savePreferences).toHaveBeenCalledTimes(1)
     const payload = savePreferences.mock.calls[0]![0] as SopPreferenceState
-    expect(payload).toEqual({ hiddenTopics: ['night', 'entry'], nestedLists: 'inline' })
+    expect(payload).toEqual({ hiddenTopics: ['night', 'entry'] })
     expect(JSON.parse(JSON.stringify(payload))).toEqual(payload)
     expect(mockToastSuccess).toHaveBeenCalledTimes(1)
     expect(mockToastError).not.toHaveBeenCalled()
@@ -1287,10 +1056,10 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(mockToastError).toHaveBeenCalledTimes(1)
   })
 
-  it('resets hidden topics locally without calling the adapter or resetting the nested-list override', async () => {
+  it('resets hidden topics locally without calling the adapter', async () => {
     const savePreferences = vi.fn().mockResolvedValue(true)
     const wrapper = mountSop({
-      preferences: preferences(['night'], 'popup'),
+      preferences: preferences(['night']),
       savePreferences,
     })
     const popover = await openSettings(wrapper)
@@ -1305,20 +1074,17 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(
       (popover.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
     ).toBe(true)
-    expect(popover.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
 
     await expandPhase(wrapper)
     expect(paragraph(wrapper, 'Night-only note.')).toBeTruthy()
   })
 
-  it('renders no topic filter when content has no topics, but keeps nested-list settings reachable', async () => {
+  it('renders no settings trigger when content has no topics', async () => {
     const wrapper = mountSop({ content: noTopicsWithNestedList })
-    const popover = await openSettings(wrapper)
 
-    expect(popover.find('[data-sop-topics]').exists()).toBe(false)
-    expect(popover.find('[data-sop-nested-lists]').exists()).toBe(true)
-    expect(popover.find('[data-sop-nested-mode="inline"]').exists()).toBe(true)
-    expect(popover.find('[data-sop-nested-mode="popup"]').exists()).toBe(true)
+    expect(wrapper.find('[data-sop-settings-trigger]').exists()).toBe(false)
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
+    expect(paragraph(wrapper, 'Nested')!.text().trim()).toBe('Nested (Only item).')
   })
 
   it('retains expanded topic groups in supplied session viewer state and falls back locally', async () => {

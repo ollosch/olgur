@@ -292,13 +292,11 @@ watch(activeSop, (sop) => {
 // supply and save the same shape without touching the viewer.
 const sopPreferences = computed((): SopPreferenceState => ({
   hiddenTopics: membershipStore.membership?.config?.ignored_tags ?? [],
-  nestedLists: membershipStore.membership?.config?.sop_nested_lists ?? null,
 }))
 
 async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
   const result = await membershipStore.updateMembership(systemId.value, {
     ignored_tags: state.hiddenTopics,
-    sop_nested_lists: state.nestedLists,
   })
   return result.ok
 }

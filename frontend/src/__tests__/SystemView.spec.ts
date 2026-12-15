@@ -150,7 +150,6 @@ const SystemHeaderStub = defineComponent({
 
 const portableSopContent: SopDocument = {
   title: 'Portable Sequence of Play',
-  presentation: { nestedLists: 'inline' },
   topics: {
     groups: [{ slug: 'terrain', label: 'Terrain', ref: 'B', topics: [] }],
   },
@@ -200,7 +199,6 @@ function makeSopContent(label: string, line: string): SopDocument {
 
 const preferenceSopContent: SopDocument = {
   title: 'Preference Sequence',
-  presentation: { nestedLists: 'inline' },
   topics: {
     groups: [
       {
@@ -1791,12 +1789,11 @@ describe('SystemView content loading', () => {
     })
     const membership: Membership = {
       ...makeMembership(),
-      config: { selected_module_id: null, ignored_tags: ['night'], sop_nested_lists: 'popup' },
+      config: { selected_module_id: null, ignored_tags: ['night'] },
     }
     const updatedConfig = {
       selected_module_id: null,
       ignored_tags: [],
-      sop_nested_lists: 'inline' as const,
     }
     contentSource.respondTo('patch', '/me/memberships/sys1', {
       ok: true,
@@ -1812,20 +1809,15 @@ describe('SystemView content loading', () => {
     await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
 
     expect(wrapper.text()).not.toContain('Night only.')
-    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(true)
+    expect(wrapper.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
 
     await wrapper.find('[data-sop-settings-trigger]').trigger('click')
     expect(
       (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
     ).toBe(false)
-    expect(wrapper.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
 
     await wrapper.find('[data-sop-topic-checkbox="night"]').setValue(true)
     expect(wrapper.text()).toContain('Night only.')
-    await wrapper.find('[data-sop-nested-mode="inline"]').trigger('click')
-    await nextTick()
-    expect(wrapper.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
-    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(false)
 
     await wrapper.find('[data-sop-save]').trigger('click')
     await flushPromises()
@@ -1834,7 +1826,7 @@ describe('SystemView content loading', () => {
     expect(patches).toHaveLength(1)
     expect(patches[0]!.url).toBe('/me/memberships/sys1')
     expect(patches[0]!.body).toEqual({
-      config: { ignored_tags: [], sop_nested_lists: 'inline' },
+      config: { ignored_tags: [] },
     })
     expect(useMembershipStore().membership?.config).toMatchObject(updatedConfig)
     expect(mockToastSuccess).toHaveBeenCalledTimes(1)
@@ -1852,7 +1844,7 @@ describe('SystemView content loading', () => {
     })
     const membership: Membership = {
       ...makeMembership(),
-      config: { selected_module_id: null, ignored_tags: ['night'], sop_nested_lists: 'popup' },
+      config: { selected_module_id: null, ignored_tags: ['night'] },
     }
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1', membership, false, {
       realSopSurface: true,
@@ -1870,8 +1862,7 @@ describe('SystemView content loading', () => {
     expect(
       (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
     ).toBe(true)
-    expect(wrapper.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(true)
+    expect(wrapper.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
     expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
   })
 

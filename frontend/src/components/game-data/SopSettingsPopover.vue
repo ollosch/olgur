@@ -2,14 +2,12 @@
 import { computed, defineComponent, h, type PropType } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
 import { ruleLinkToken } from '@/lib/sopContent'
-import type { SopNestedListMode, SopTopicGroup } from '@/types/sop'
+import type { SopTopicGroup } from '@/types/sop'
 
 const props = withDefaults(
   defineProps<{
     groups: SopTopicGroup[]
     hiddenTopics: string[]
-    effectiveNestedListMode: SopNestedListMode
-    hasNestedLists: boolean
     expandedGroups: ReadonlySet<string>
     moduleId?: string | null
     saving?: boolean
@@ -19,7 +17,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:hiddenTopics': [hiddenTopics: string[]]
-  'update:nestedLists': [mode: SopNestedListMode]
   toggleGroupExpand: [slug: string]
   save: []
   reset: []
@@ -64,21 +61,6 @@ function toggleGroup(group: SopTopicGroup): void {
     else next.delete(topic.slug)
   }
   emitHidden(next)
-}
-
-function selectNestedListMode(mode: SopNestedListMode): void {
-  emit('update:nestedLists', mode)
-}
-
-const nestedListModes: readonly { value: SopNestedListMode; label: string }[] = [
-  { value: 'inline', label: 'Inline' },
-  { value: 'popup', label: 'Popup' },
-]
-
-function nestedListButtonClass(mode: SopNestedListMode): string {
-  return mode === props.effectiveNestedListMode
-    ? 'bg-primary text-primary-foreground'
-    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
 }
 
 const TopicCheckbox = defineComponent({
@@ -199,35 +181,6 @@ const TopicCheckbox = defineComponent({
             @toggle="toggleTopic(topic.slug)"
           />
         </div>
-      </div>
-    </div>
-
-    <div
-      v-if="hasNestedLists"
-      data-sop-nested-lists
-      class="space-y-2"
-      :class="groups.length > 0 ? 'mt-3 border-t border-border pt-3' : ''"
-    >
-      <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
-        Nested lists
-      </p>
-      <div
-        role="group"
-        aria-label="Nested list presentation"
-        class="inline-flex overflow-hidden rounded-md border border-border"
-      >
-        <button
-          v-for="mode in nestedListModes"
-          :key="mode.value"
-          type="button"
-          :data-sop-nested-mode="mode.value"
-          :aria-pressed="effectiveNestedListMode === mode.value"
-          class="px-2 py-1 transition-colors"
-          :class="nestedListButtonClass(mode.value)"
-          @click="selectNestedListMode(mode.value)"
-        >
-          {{ mode.label }}
-        </button>
       </div>
     </div>
 

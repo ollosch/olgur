@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import {
-  contentHasNestedLists,
   createSopVisibility,
   filterSopLines,
   filterSopPart,
@@ -249,64 +248,6 @@ describe('node visibility and text', () => {
     expect(isNodeDisplayed(space, hidden())).toBe(true)
     expect(isNodeDisplayed(space, hidden('entry'))).toBe(false)
     expect(lineHasContent([space], hidden())).toBe(false)
-  })
-})
-
-describe('nested-list content detection', () => {
-  const list: SopListNode = {
-    type: 'list',
-    delimiter: 'parenthesis',
-    items: [[{ type: 'text', content: 'Item' }]],
-  }
-
-  it('detects lists in intro, pre-game, groups, direct steps, and parts', () => {
-    expect(contentHasNestedLists(taxonomy)).toBe(false)
-    expect(contentHasNestedLists({ ...taxonomy, intro: [[list]] })).toBe(true)
-    expect(
-      contentHasNestedLists({
-        ...taxonomy,
-        pre_game: { label: 'Pre-game', items: [{ lines: [[list]] }] },
-      }),
-    ).toBe(true)
-    expect(
-      contentHasNestedLists({
-        ...taxonomy,
-        phases: [
-          {
-            label: 'PHASE',
-            description: [[{ type: 'group', tags: 'night', nodes: [list] }]],
-            steps: [],
-          },
-        ],
-      }),
-    ).toBe(true)
-    expect(
-      contentHasNestedLists({
-        ...taxonomy,
-        phases: [
-          {
-            label: 'PHASE',
-            steps: [{ number: '1', lines: [[list]] }],
-          },
-        ],
-      }),
-    ).toBe(true)
-    expect(
-      contentHasNestedLists({
-        ...taxonomy,
-        phases: [
-          {
-            label: 'PHASE',
-            parts: [
-              {
-                label: 'PART',
-                steps: [{ number: '1', lines: [[list]] }],
-              },
-            ],
-          },
-        ],
-      }),
-    ).toBe(true)
   })
 })
 

@@ -112,34 +112,6 @@ export function linksHasLabel(node: SopLinksNode): boolean {
   return node.label !== undefined && node.label !== ''
 }
 
-function nodeHasNestedList(node: SopNode): boolean {
-  if (isListNode(node)) return true
-  if (isGroupNode(node)) return node.nodes.some((child) => nodeHasNestedList(child))
-  return false
-}
-
-function lineHasNestedList(line: SopLine): boolean {
-  return line.some((node) => nodeHasNestedList(node))
-}
-
-/** Whether any renderable line in the document contains a structured list. */
-export function contentHasNestedLists(content: SopDocument): boolean {
-  const lineGroups: SopLine[][] = [
-    content.intro ?? [],
-    content.pre_game?.description ?? [],
-    ...(content.pre_game?.items ?? []).map((item) => item.lines),
-  ]
-  for (const phase of content.phases) {
-    lineGroups.push(phase.description ?? [])
-    for (const step of phase.steps ?? []) lineGroups.push(step.lines)
-    for (const part of phase.parts ?? []) {
-      for (const step of part.steps) lineGroups.push(step.lines)
-    }
-  }
-
-  return lineGroups.some((lines) => lines.some((line) => lineHasNestedList(line)))
-}
-
 export function visibleLinkRefs(
   node: SopLinksNode,
   visibility: SopVisibilityContext,
@@ -254,7 +226,7 @@ export function lineHasContent(line: SopLine, visibility: SopVisibilityContext):
 
 /**
  * Whether a line is visible and contains the search query. List item text
- * always participates so popup items remain findable.
+ * always participates so nested-list items remain findable.
  */
 export function matchesQuery(
   line: SopLine,

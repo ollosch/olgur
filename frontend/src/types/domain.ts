@@ -154,7 +154,6 @@ export interface UserSubscription {
 export interface MembershipConfig {
   bookmarks?: BookmarkEntry[]
   ignored_tags?: string[]
-  sop_nested_lists?: 'inline' | 'popup' | null
   selected_module_id?: string | null
 }
 

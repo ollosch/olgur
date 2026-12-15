@@ -101,18 +101,14 @@ export interface SopPhase {
 
 export interface SopDocument {
   title: string
-  presentation?: { nestedLists?: SopNestedListMode }
   topics?: { groups: SopTopicGroup[] }
   intro?: SopLine[]
   pre_game?: SopPreGame
   phases: SopPhase[]
 }
 
-export type SopNestedListMode = 'inline' | 'popup'
-
 export interface SopPreferenceState {
   hiddenTopics: string[]
-  nestedLists: SopNestedListMode | null
 }
 
 /**

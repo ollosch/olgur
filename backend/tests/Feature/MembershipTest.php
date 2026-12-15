@@ -109,14 +109,13 @@ test('isMember returns true when user has a membership', function (): void {
 
 test('membership config is cast to MembershipConfig instance', function (): void {
     $membership = Membership::factory()->create([
-        'config' => ['bookmarks' => [], 'ignored_tags' => ['tag-a'], 'sop_nested_lists' => 'popup'],
+        'config' => ['bookmarks' => [], 'ignored_tags' => ['tag-a']],
     ]);
 
     $fresh = $membership->fresh();
     expect($fresh?->config)->toBeInstanceOf(MembershipConfig::class)
         ->and($fresh?->config?->bookmarks)->toBe([])
-        ->and($fresh?->config?->ignoredTags)->toBe(['tag-a'])
-        ->and($fresh?->config?->sopNestedLists)->toBe('popup');
+        ->and($fresh?->config?->ignoredTags)->toBe(['tag-a']);
 });
 
 test('MembershipConfig::fromArray uses defaults for missing keys', function (): void {
@@ -124,8 +123,7 @@ test('MembershipConfig::fromArray uses defaults for missing keys', function (): 
 
     expect($config->bookmarks)->toBe([])
         ->and($config->ignoredTags)->toBe([])
-        ->and($config->selectedModuleId)->toBeNull()
-        ->and($config->sopNestedLists)->toBeNull();
+        ->and($config->selectedModuleId)->toBeNull();
 });
 
 test('MembershipConfig::fromArray filters malformed bookmarks', function (): void {
@@ -165,28 +163,10 @@ test('MembershipConfig::fromArray filters non-string ignored tags', function ():
     expect($config->ignoredTags)->toBe(['tag-a', 'tag-b']);
 });
 
-test('MembershipConfig::fromArray accepts inline and popup sop_nested_lists', function (): void {
-    expect(MembershipConfig::fromArray(['sop_nested_lists' => 'inline'])->sopNestedLists)
-        ->toBe('inline')
-        ->and(MembershipConfig::fromArray(['sop_nested_lists' => 'popup'])->sopNestedLists)
-        ->toBe('popup');
-});
-
-test('MembershipConfig::fromArray ignores invalid sop_nested_lists values', function (mixed $value): void {
-    $config = MembershipConfig::fromArray(['sop_nested_lists' => $value]);
-
-    expect($config->sopNestedLists)->toBeNull();
-})->with([
-    'missing' => [null],
-    'non-string' => [123],
-    'invalid string' => ['grid'],
-]);
-
 test('MembershipConfig::toArray serialises to the expected shape', function (): void {
     $config = MembershipConfig::fromArray([
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
         'ignored_tags' => ['tag-a'],
-        'sop_nested_lists' => 'inline',
     ]);
 
     expect($config->toArray())->toBe([
@@ -194,20 +174,16 @@ test('MembershipConfig::toArray serialises to the expected shape', function (): 
         'ignored_tags' => ['tag-a'],
         'acronym_popups' => false,
         'selected_module_id' => null,
-        'sop_nested_lists' => 'inline',
     ]);
 });
 
-test('MembershipConfig round-trips sop_nested_lists and ignored_tags', function (): void {
+test('MembershipConfig round-trips ignored_tags', function (): void {
     $config = MembershipConfig::fromArray([
         'ignored_tags' => ['topic-alpha'],
-        'sop_nested_lists' => 'popup',
     ]);
     $roundTripped = MembershipConfig::fromArray($config->toArray());
 
-    expect($roundTripped->ignoredTags)->toBe(['topic-alpha'])
-        ->and($roundTripped->sopNestedLists)->toBe('popup')
-        ->and($roundTripped->toArray()['sop_nested_lists'])->toBe('popup');
+    expect($roundTripped->ignoredTags)->toBe(['topic-alpha']);
 });
 
 test('MembershipConfig round-trips selected_module_id', function (): void {

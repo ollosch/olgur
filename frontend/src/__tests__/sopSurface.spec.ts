@@ -15,7 +15,6 @@ import type { SopDocument } from '@/types/sop'
 
 const portableSop: SopDocument = {
   title: 'Portable Sequence of Play',
-  presentation: { nestedLists: 'inline' },
   topics: {
     groups: [{ slug: 'terrain', label: 'Terrain', ref: 'B', topics: [] }],
   },
