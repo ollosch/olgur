@@ -115,7 +115,7 @@ const content: SopDocument = {
                   { type: 'text', content: 'Set up' },
                   {
                     type: 'list',
-                    delimiter: 'parenthesis',
+                    delimiter: 'brace',
                     items: [
                       [{ type: 'text', content: 'DD tanks', tags: 'dd-tanks' }],
                       [{ type: 'text', content: 'Cloaking', tags: 'night' }],
@@ -439,7 +439,7 @@ describe('SequenceOfPlay', () => {
     await expandPhase(wrapper)
 
     const line = paragraph(wrapper, 'Set up')!
-    expect(line.text().trim()).toBe('Set up (DD tanks; Cloaking).')
+    expect(line.text().trim()).toBe('Set up {DD tanks; Cloaking}.')
     expect(line.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
   })
 
@@ -603,8 +603,8 @@ describe('SequenceOfPlay', () => {
     expect(paragraph(hidden, 'Before')!.text().trim()).toBe('Before after.')
   })
 
-  it('renders a popup nested list trigger that opens on click with visible items only', async () => {
-    const wrapper = mountSop({ preferences: preferences(['night'], 'popup') })
+  it('renders a popup nested list trigger that opens on click', async () => {
+    const wrapper = mountSop({ preferences: preferences([], 'popup') })
     await expandPhase(wrapper)
 
     const line = paragraph(wrapper, 'Set up')!
@@ -619,8 +619,126 @@ describe('SequenceOfPlay', () => {
     const panel = line.find('[data-sop-list-panel]')
     expect(panel.exists()).toBe(true)
     expect(panel.text()).toContain('DD tanks')
-    expect(panel.text()).not.toContain('Cloaking')
-    expect(line.text()).not.toContain('(')
+    expect(panel.text()).toContain('Cloaking')
+    expect(line.text()).not.toContain('{')
+  })
+
+  it('shows only visible items in a popup list panel', async () => {
+    const popupList: SopDocument = {
+      title: 'Popup list',
+      topics: { groups: [{ slug: 'night', label: 'Night', topics: [] }] },
+      phases: [
+        {
+          label: 'PHASE',
+          steps: [
+            {
+              lines: [
+                [
+                  { type: 'text', content: 'Items' },
+                  {
+                    type: 'list',
+                    delimiter: 'brace',
+                    items: [
+                      [{ type: 'text', content: 'One' }],
+                      [{ type: 'text', content: 'Hidden', tags: 'night' }],
+                      [{ type: 'text', content: 'Two' }],
+                    ],
+                  },
+                ],
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const wrapper = mountSop({ content: popupList, preferences: preferences(['night'], 'popup') })
+    await expandPhase(wrapper)
+
+    const line = paragraph(wrapper, 'Items')!
+    const trigger = line.find('[data-sop-list-trigger]')
+    expect(trigger.exists()).toBe(true)
+    await trigger.trigger('click')
+    const panel = line.find('[data-sop-list-panel]')
+    expect(panel.text()).toContain('One')
+    expect(panel.text()).toContain('Two')
+    expect(panel.text()).not.toContain('Hidden')
+  })
+
+  it('keeps non-brace lists and single-item lists inline even in popup mode', async () => {
+    const lists: SopDocument = {
+      title: 'List popup rules',
+      phases: [
+        {
+          label: 'PHASE',
+          steps: [
+            {
+              lines: [
+                [
+                  { type: 'text', content: 'Paren' },
+                  {
+                    type: 'list',
+                    delimiter: 'parenthesis',
+                    items: [
+                      [{ type: 'text', content: 'A' }],
+                      [{ type: 'text', content: 'B' }],
+                    ],
+                  },
+                ],
+                [
+                  { type: 'text', content: 'Bracket' },
+                  {
+                    type: 'list',
+                    delimiter: 'bracket',
+                    items: [
+                      [{ type: 'text', content: 'A' }],
+                      [{ type: 'text', content: 'B' }],
+                    ],
+                  },
+                ],
+                [
+                  { type: 'text', content: 'None: ' },
+                  {
+                    type: 'list',
+                    delimiter: 'none',
+                    items: [
+                      [{ type: 'text', content: 'A' }],
+                      [{ type: 'text', content: 'B' }],
+                    ],
+                  },
+                ],
+                [
+                  { type: 'text', content: 'Single' },
+                  {
+                    type: 'list',
+                    delimiter: 'brace',
+                    items: [[{ type: 'text', content: 'A' }]],
+                  },
+                ],
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const wrapper = mountSop({ content: lists, preferences: preferences([], 'popup') })
+    await expandPhase(wrapper)
+
+    expect(wrapper.find('[data-sop-list-trigger]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-sop-nested-list="inline"]')).toHaveLength(4)
+    expect(paragraph(wrapper, 'Paren')!.text().trim()).toBe('Paren (A; B)')
+    expect(paragraph(wrapper, 'Bracket')!.text().trim()).toBe('Bracket [A; B]')
+    expect(paragraph(wrapper, 'None:')!.text().trim()).toBe('None: A; B')
+    expect(paragraph(wrapper, 'Single')!.text().trim()).toBe('Single {A}')
+  })
+
+  it('keeps a brace list inline when filtering leaves only one visible item', async () => {
+    const wrapper = mountSop({ preferences: preferences(['night'], 'popup') })
+    await expandPhase(wrapper)
+
+    const line = paragraph(wrapper, 'Set up')!
+    expect(line.find('[data-sop-list-trigger]').exists()).toBe(false)
+    expect(line.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
+    expect(line.text().trim()).toBe('Set up {DD tanks}.')
   })
 
   it('opens a popup nested list on hover', async () => {
@@ -1044,7 +1162,7 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     const landing = paragraph(wrapper, 'Landing craft')!
     expect(landing.text()).not.toContain('LC,')
     expect(landing.findAll('a[data-rule-number]')).toHaveLength(0)
-    expect(paragraph(wrapper, 'Set up')!.text().trim()).toBe('Set up (Cloaking).')
+    expect(paragraph(wrapper, 'Set up')!.text().trim()).toBe('Set up {Cloaking}.')
     expect(paragraph(wrapper, 'Set up')!.text()).not.toContain('DD tanks')
     expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list]').exists()).toBe(true)
 
@@ -1065,7 +1183,10 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     ).toBe(false)
     expect(popover.find('[data-sop-nested-mode="popup"]').attributes('aria-pressed')).toBe('true')
     await expandPhase(wrapper)
-    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(true)
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-list-trigger]').exists()).toBe(false)
+    expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list="inline"]').exists()).toBe(
+      true,
+    )
 
     await wrapper.setProps({ preferences: preferences(['entry'], 'inline') })
 

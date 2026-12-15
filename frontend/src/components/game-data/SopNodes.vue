@@ -18,7 +18,7 @@ import {
   visibleListItems,
   type SopVisibilityContext,
 } from '@/lib/sopContent'
-import type { SopNestedListMode, SopNode } from '@/types/sop'
+import type { SopListNode, SopNestedListMode, SopNode } from '@/types/sop'
 
 defineOptions({ name: 'SopNodes' })
 
@@ -47,6 +47,18 @@ function openList(index: number): void {
   setOpen(index, true)
 }
 
+/** Only multi-item brace lists become popups; every other list stays inline. */
+function usesListPopup(
+  node: SopListNode,
+  mode: SopNestedListMode,
+  visibility: SopVisibilityContext,
+): boolean {
+  return (
+    mode === 'popup' &&
+    node.delimiter === 'brace' &&
+    visibleListItems(node, visibility).length > 1
+  )
+}
 </script>
 
 <template>
@@ -87,7 +99,7 @@ function openList(index: number): void {
       </span>
 
       <template v-else-if="isListNode(node)">
-        <span v-if="nestedListMode === 'inline'" data-sop-nested-list="inline">
+        <span v-if="!usesListPopup(node, nestedListMode, visibility)" data-sop-nested-list="inline">
           <template v-for="(item, itemIndex) in visibleListItems(node, visibility)" :key="itemIndex">
             <span v-if="itemIndex === 0" data-sop-list-open>{{
               SOP_LIST_DELIMITERS[node.delimiter].open

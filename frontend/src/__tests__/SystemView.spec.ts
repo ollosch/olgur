@@ -228,8 +228,11 @@ const preferenceSopContent: SopDocument = {
                   { type: 'text', content: 'Set up' },
                   {
                     type: 'list',
-                    delimiter: 'parenthesis',
-                    items: [[{ type: 'text', content: 'List item' }]],
+                    delimiter: 'brace',
+                    items: [
+                      [{ type: 'text', content: 'List item' }],
+                      [{ type: 'text', content: 'Second item' }],
+                    ],
                   },
                   { type: 'text', content: '.' },
                 ],
