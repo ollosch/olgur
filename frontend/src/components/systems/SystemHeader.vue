@@ -10,7 +10,7 @@ import { useMembershipStore } from '@/stores/membership'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,10 +65,19 @@ const {
   startResize: onLeftPanelDragStart,
 } = useLeftPanelResize('overlay')
 
-// Same predicate as the shell and shortcuts: the trigger exists only while the
-// panel cannot be docked by the viewport.
+// Same predicate as the shell and shortcuts: while open, the panel is docked
+// above the breakpoint or when pinned, and otherwise opens as an overlay.
 const isWideLeftViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
 const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftViewport.value)
+const leftOverlayOpen = computed(() => panelStore.open && !leftPanelDocked.value)
+
+function toggleLeftPanel(): void {
+  panelStore.open = !panelStore.open
+}
+
+function onLeftOverlayOpenChange(open: boolean): void {
+  if (!open) panelStore.open = false
+}
 
 const canManageMembers = computed(
   () =>
@@ -148,19 +157,23 @@ async function logout(): Promise<void> {
 
 <template>
   <header class="border-b border-border px-3 py-2 flex items-center gap-2 shrink-0 h-[40px]">
-    <!-- Left: mobile toggle + system name -->
+    <!-- Left: panel toggle + system name -->
     <div class="flex items-center gap-2 shrink-0">
-      <Sheet v-model:open="panelStore.mobileOpen">
-        <SheetTrigger as-child>
-          <Button
-            data-test="left-panel-trigger"
-            variant="ghost"
-            size="icon"
-            :class="['w-8 h-8', leftPanelDocked ? 'hidden' : '']"
-          >
-            <Menu class="w-4 h-4" />
-          </Button>
-        </SheetTrigger>
+      <Button
+        data-test="left-panel-trigger"
+        variant="ghost"
+        size="icon"
+        :class="[
+          'w-8 h-8',
+          panelStore.open ? 'bg-muted text-primary hover:bg-muted hover:text-primary' : '',
+        ]"
+        :aria-pressed="panelStore.open"
+        title="Left panel"
+        @click="toggleLeftPanel"
+      >
+        <Menu class="w-4 h-4" />
+      </Button>
+      <Sheet :open="leftOverlayOpen" @update:open="onLeftOverlayOpenChange">
         <SheetContent
           side="left"
           :show-close-button="false"
@@ -172,12 +185,12 @@ async function logout(): Promise<void> {
             :expanded-modules="panelStore.expandedModuleIds"
             :selected-rule="selectedRule"
             :pinned="appSettings.sidebarPinned"
-            :focus-target="panelStore.mobileOpen"
+            :focus-target="leftOverlayOpen"
             closable
             @toggle-module="emit('toggleModule', $event)"
             @select="emit('select', $event)"
             @toggle-pin="emit('togglePin')"
-            @close="panelStore.mobileOpen = false"
+            @close="panelStore.open = false"
           />
           <div
             data-test="left-panel-overlay-resize"

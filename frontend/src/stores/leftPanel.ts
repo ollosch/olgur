@@ -9,7 +9,9 @@ export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history' | 'proofread'
 export const useLeftPanelStore = defineStore('leftPanel', () => {
   const appSettings = useAppSettingsStore()
   const activeTab = ref<PanelTab>('tree')
-  const mobileOpen = ref(false)
+  // Session-local open state. A pinned panel starts open on mount/reload;
+  // closing it does not clear the persisted pin preference.
+  const open = ref(appSettings.sidebarPinned)
 
   /**
    * Remembered panel width shared by the docked and overlay surfaces. The
@@ -44,14 +46,19 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
 
   function openToTab(tab: PanelTab): void {
     activeTab.value = tab
+    open.value = true
+  }
+
+  /** Close the narrow-screen overlay after navigating, leaving a docked panel open. */
+  function closeOverlay(): void {
     if (!appSettings.sidebarPinned && !isLeftPanelViewportDocked()) {
-      mobileOpen.value = true
+      open.value = false
     }
   }
 
   return {
     activeTab,
-    mobileOpen,
+    open,
     panelWidth,
     expandedModuleIds,
     expandedRuleIds,
@@ -59,5 +66,6 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
     treeActivatedTick,
     revealRuleId,
     openToTab,
+    closeOverlay,
   }
 })

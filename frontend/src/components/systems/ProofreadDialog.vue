@@ -44,7 +44,7 @@ function navigate(entry: NeedsProofreadingEntry): void {
     panelStore.openToTab('index')
   }
 
-  panelStore.mobileOpen = false
+  panelStore.closeOverlay()
   close()
 }
 </script>

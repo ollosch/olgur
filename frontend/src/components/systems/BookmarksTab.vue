@@ -35,7 +35,7 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
 
   const systemId = route.params['systemId'] as string
   router.push({ name: 'system-rule', params: { systemId, ruleId: outcome.ruleId } })
-  panelStore.mobileOpen = false
+  panelStore.closeOverlay()
 }
 </script>
 

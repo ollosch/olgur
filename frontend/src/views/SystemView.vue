@@ -78,26 +78,15 @@ const leftPanelStyle = computed(() => ({
 // ---------------------------------------------------------------------------
 // Left panel surface
 //
-// Above the (provisional) breakpoint the left panel is always docked and pushes
-// the Rules aside. Below it, an unpinned panel opens from the toolbar as an
-// overlay over the Rules, while pinning docks it. The open overlay state lives
-// in the store and stays distinct from the persisted pin preference.
+// The top-bar toggle controls whether the panel is open. While open, it docks
+// and pushes the Rules aside above the (provisional) breakpoint or when pinned,
+// and otherwise opens as an overlay over the Rules. The open state lives in the
+// store and stays distinct from the persisted pin preference.
 // ---------------------------------------------------------------------------
 
 const isWideLeftViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
 
 const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftViewport.value)
-
-// Preserve the visible panel across responsive changes: entering the docked
-// layout closes the overlay, while leaving it (unpinning a small-screen panel
-// or shrinking a docked one) reopens the panel as the overlay instead of
-// hiding it.
-watch(leftPanelDocked, (docked) => {
-  panelStore.mobileOpen = !docked
-})
-
-// A Sheet left open by an earlier mount must not float over a docked panel.
-if (leftPanelDocked.value) panelStore.mobileOpen = false
 
 // ---------------------------------------------------------------------------
 // System loading
@@ -250,14 +239,11 @@ watch(
 
 function selectRule(rule: Rule): void {
   router.push({ name: 'system-rule', params: { systemId: systemId.value, ruleId: rule.id } })
-  panelStore.mobileOpen = false
+  panelStore.closeOverlay()
 }
 
 function togglePin(): void {
   appSettings.sidebarPinned = !appSettings.sidebarPinned
-  if (appSettings.sidebarPinned) {
-    panelStore.mobileOpen = false
-  }
 }
 
 function toggleModule(moduleId: string): void {
@@ -401,7 +387,7 @@ function toggleSop(): void {
           data-test="left-panel"
           :class="[
             'border-r border-border shrink-0 h-full flex-col relative',
-            leftPanelDocked ? 'flex' : 'hidden',
+            panelStore.open && leftPanelDocked ? 'flex' : 'hidden',
           ]"
           :style="leftPanelStyle"
         >
@@ -409,7 +395,7 @@ function toggleSop(): void {
             :expanded-modules="panelStore.expandedModuleIds"
             :selected-rule="selectedRule"
             :pinned="appSettings.sidebarPinned"
-            :focus-target="leftPanelDocked"
+            :focus-target="panelStore.open && leftPanelDocked"
             @toggle-module="toggleModule"
             @select="selectRule"
             @toggle-pin="togglePin"
