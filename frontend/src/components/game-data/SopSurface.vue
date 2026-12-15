@@ -178,7 +178,10 @@ const SopSurfaceBody = defineComponent({
     moduleId: { type: String, required: true },
     viewerState: { type: Object as PropType<SopViewerState>, required: true },
     preferences: { type: Object as PropType<SopPreferenceState | null>, default: null },
-    savePreferences: { type: Object as PropType<SaveSopPreferences | null>, default: null },
+    savePreferences: {
+      type: Function as unknown as PropType<SaveSopPreferences | null>,
+      default: null,
+    },
   },
   setup(bodyProps) {
     return () =>

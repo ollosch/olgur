@@ -86,6 +86,36 @@ describe('SopSurface — responsive surfaces', () => {
     vi.unstubAllGlobals()
   })
 
+  it('passes the savePreferences adapter without a prop warning', async () => {
+    installViewportMatchMedia(1600)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const savePreferences = vi.fn().mockResolvedValue(true)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(
+      defineComponent({
+        components: { SopSurface },
+        setup: () => ({
+          open: ref(true),
+          sop: makeSop(),
+          preferences: { hiddenTopics: ['terrain'] },
+          savePreferences,
+        }),
+        template: `<SopSurface :sop="sop" :open="open" :preferences="preferences" :save-preferences="savePreferences" />`,
+      }),
+      { global: { plugins: [pinia], stubs: { ...dialogStubs() } } },
+    )
+
+    expect(
+      warn.mock.calls.some((call) => String(call[0]).includes('Invalid prop')),
+    ).toBe(false)
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+    await wrapper.find('[data-sop-save]').trigger('click')
+    await Promise.resolve()
+    expect(savePreferences).toHaveBeenCalledWith({ hiddenTopics: ['terrain'] })
+    warn.mockRestore()
+  })
+
   it('opens as a right panel above 1500px and renders the real viewer with the SOP name', async () => {
     installViewportMatchMedia(1600)
     const { wrapper } = mountSurface()

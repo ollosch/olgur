@@ -190,8 +190,8 @@ File: `frontend/src/stores/readerContext.ts`
 
 Device-local reading context backed by localStorage (`reader.context`), keyed by System id.
 
-- Keeps the saved device context (last selected Module, last selected content source, and saved Rule bookmarks) plus the context the current reader session started with.
-- A signed-in online session starts from the account membership; a signed-out or offline session starts from the saved device copy. Later membership fetches do not reset the session. An explicit Module selection, source change, or bookmark change updates the session and the saved device copy.
+- Keeps the saved device context (last selected Module, last selected content source, saved Rule bookmarks, and saved SOP hidden topics) plus the context the current reader session started with.
+- A signed-in online session starts from the account membership; a signed-out or offline session starts from the saved device copy. Later membership fetches do not reset the session. An explicit Module selection, source change, bookmark change, or successful SOP Save updates the session and the saved device copy; offline SOP topic selection is restored from this device copy.
 - It never performs server requests. Signing out or switching accounts ends the session but leaves the saved device copy; the shared device cache is not account-namespaced.
 
 ## `readerSessionStore`

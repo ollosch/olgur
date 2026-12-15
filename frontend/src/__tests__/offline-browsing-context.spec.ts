@@ -38,6 +38,7 @@ import { useSystemStore } from '@/stores/system'
 import {
   contentSource,
   createTestRouter,
+  makeGameDatum,
   makeIndexEntry as sharedIndexEntry,
   makeMembership as sharedMembership,
   makeModule as sharedModule,
@@ -238,6 +239,7 @@ async function mountSystem(
     bookmarks?: BookmarkEntry[]
     membership?: Membership | null
     attachToBody?: boolean
+    realSopSurface?: boolean
   } = {},
 ): Promise<MountedSystem> {
   const pinia = createPinia()
@@ -269,7 +271,7 @@ async function mountSystem(
       stubs: {
         ...dialogStubs(),
         SystemHeader: SystemHeaderStub,
-        SopSurface: true,
+        ...(options.realSopSurface ? {} : { SopSurface: true }),
         VersionStatusBadge: true,
       },
     },
@@ -348,6 +350,83 @@ describe('device reader context', () => {
 
     expect(useContentStore().selectedModuleId).toBe('exp')
     expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
+  })
+
+  it('persists SOP hidden topics across a reload without a membership', () => {
+    const firstPinia = createPinia()
+    setActivePinia(firstPinia)
+    const firstSystemStore = useSystemStore()
+    firstSystemStore.currentSystem = makeSystem('sys1')
+    firstSystemStore.modulesBySystem['sys1'] = modules
+    useMembershipStore().setMembership('sys1', {
+      ...makeMembership('exp'),
+      config: { selected_module_id: 'exp', bookmarks: [], ignored_tags: ['night'] },
+    })
+    useContentStore().beginReaderSession()
+
+    // A fresh store tree, as after a reload, has no membership loaded.
+    setActivePinia(createPinia())
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = modules
+
+    expect(useReaderContextStore().hiddenTopics('sys1')).toEqual(['night'])
+  })
+
+  it('restores SOP topic selection offline when the server is down', async () => {
+    const sop = makeGameDatum('core-sop', {
+      module_id: 'core',
+      type: 'sop',
+      slug: 'sop-asop',
+      name: 'Offline Sequence of Play',
+      content: {
+        title: 'Offline Sequence of Play',
+        topics: { groups: [{ slug: 'night', label: 'Night', topics: [] }] },
+        phases: [
+          {
+            label: 'PHASE',
+            steps: [
+              {
+                lines: [
+                  [{ type: 'text', content: 'Visible line.' }],
+                  [{ type: 'text', content: 'Night line.', tags: 'night' }],
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'game-data',
+      moduleId: 'core',
+      versionId: 'v-core',
+      items: [sop],
+    })
+    useReaderContextStore().remember('sys1', {
+      selectedModuleId: null,
+      bookmarks: [],
+      hiddenTopics: ['night'],
+    })
+
+    const { wrapper } = await mountSystem({
+      signedIn: true,
+      online: false,
+      realSopSurface: true,
+    })
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Visible line.')
+    expect(wrapper.text()).not.toContain('Night line.')
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+    expect(
+      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(false)
   })
 
   it('shows device bookmarks read-only and disables unavailable or non-cached sources', async () => {

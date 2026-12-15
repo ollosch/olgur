@@ -8,6 +8,7 @@ import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
@@ -32,6 +33,7 @@ const contentStore = useContentStore()
 const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
+const readerContextStore = useReaderContextStore()
 const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
 const membershipStore = useMembershipStore()
@@ -291,13 +293,19 @@ watch(activeSop, (sop) => {
 // state plus this persistence adapter, so future Scenario/Tool hooks can
 // supply and save the same shape without touching the viewer.
 const sopPreferences = computed((): SopPreferenceState => ({
-  hiddenTopics: membershipStore.membership?.config?.ignored_tags ?? [],
+  hiddenTopics:
+    readerContextStore.sessionHiddenTopics(systemId.value) ??
+    membershipStore.membership?.config?.ignored_tags ??
+    readerContextStore.hiddenTopics(systemId.value),
 }))
 
 async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
   const result = await membershipStore.updateMembership(systemId.value, {
     ignored_tags: state.hiddenTopics,
   })
+  if (result.ok) {
+    readerContextStore.setHiddenTopics(systemId.value, state.hiddenTopics)
+  }
   return result.ok
 }
 

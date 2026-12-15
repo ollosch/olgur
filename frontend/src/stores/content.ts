@@ -374,10 +374,13 @@ export const useContentStore = defineStore('content', () => {
       const context = {
         selectedModuleId: membership.config?.selected_module_id ?? null,
         bookmarks: membership.config?.bookmarks ?? [],
+        hiddenTopics: membership.config?.ignored_tags ?? [],
       }
       readerContextStore.beginSession(systemId, context)
       if (!readerContextStore.hasSavedContext(systemId)) {
         readerContextStore.remember(systemId, context)
+      } else {
+        readerContextStore.setHiddenTopics(systemId, context.hiddenTopics)
       }
       return
     }
