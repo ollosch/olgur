@@ -2244,7 +2244,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     const right = wrapper.find('[data-test="sop-panel"]')
     expect(right.exists()).toBe(true)
-    expect(styleWidth(right)).toBe('112px')
+    expect(styleWidth(right)).toBe('160px')
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
     expect(right.find('[data-test="sop-panel-title"]').classes()).toContain('truncate')
     expect(right.find('[data-test="sop-panel-controls"]').classes()).toContain('shrink-0')
@@ -2266,7 +2266,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await nextTick()
 
     const right = wrapper.find('[data-test="sop-panel"]')
-    expect((right.element as HTMLElement).style.width).toBe('112px')
+    expect((right.element as HTMLElement).style.width).toBe('160px')
 
     const handle = right.find('[data-test="sop-panel-resize"]')
     handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
@@ -2274,7 +2274,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 260 }))
     await nextTick()
 
-    expect((right.element as HTMLElement).style.width).toBe('80px')
+    expect((right.element as HTMLElement).style.width).toBe('100px')
     expect(right.find('[data-test="sop-panel-title"]').classes()).toContain('truncate')
     expect(right.find('[data-test="sop-panel-header"]').classes()).toContain('px-2')
     const controls = right.find('[data-test="sop-panel-controls"]')
@@ -2301,7 +2301,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await nextTick()
 
     const right = wrapper.find('[data-test="sop-panel"]')
-    expect((right.element as HTMLElement).style.width).toBe('98px')
+    expect((right.element as HTMLElement).style.width).toBe('140px')
 
     const handle = right.find('[data-test="sop-panel-resize"]')
     handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
@@ -2309,7 +2309,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 240 }))
     await nextTick()
 
-    expect((right.element as HTMLElement).style.width).toBe('80px')
+    expect((right.element as HTMLElement).style.width).toBe('100px')
     expect(right.find('[data-test="sop-panel-controls"]').classes()).toContain('shrink-0')
     for (const control of ['sop-panel-pin', 'sop-panel-close']) {
       const button = right.find(`[data-test="${control}"]`)

@@ -363,7 +363,7 @@ describe('SopSurface — pinning and resizing', () => {
     await nextTick()
 
     const panel = wrapper.find('[data-test="sop-panel"]')
-    expect((panel.element as HTMLElement).style.width).toBe('384px')
+    expect((panel.element as HTMLElement).style.width).toBe('500px')
 
     const handle = wrapper.find('[data-test="sop-panel-resize"]')
     expect(handle.classes()).toContain('touch-none')
@@ -371,11 +371,11 @@ describe('SopSurface — pinning and resizing', () => {
     document.dispatchEvent(new MouseEvent('pointermove', { clientX: 840 }))
     await nextTick()
 
-    expect((panel.element as HTMLElement).style.width).toBe('444px')
+    expect((panel.element as HTMLElement).style.width).toBe('560px')
 
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 840 }))
 
-    expect(localStorage.getItem('panel-right-width')).toBe('444')
+    expect(localStorage.getItem('panel-right-width')).toBe('560')
     expect(localStorage.getItem('panel-left-width')).toBe('300')
 
     wrapper.unmount()
@@ -384,7 +384,7 @@ describe('SopSurface — pinning and resizing', () => {
     await nextTick()
     expect(
       (reopened.wrapper.find('[data-test="sop-panel"]').element as HTMLElement).style.width,
-    ).toBe('444px')
+    ).toBe('560px')
   })
 
   it('clamps a remembered width on a narrow viewport and drags from the displayed width', async () => {
@@ -395,7 +395,7 @@ describe('SopSurface — pinning and resizing', () => {
     await nextTick()
 
     const panel = wrapper.find('[data-test="sop-panel"]')
-    expect((panel.element as HTMLElement).style.width).toBe('112px')
+    expect((panel.element as HTMLElement).style.width).toBe('160px')
 
     const handle = wrapper.find('[data-test="sop-panel-resize"]')
     handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
@@ -403,8 +403,42 @@ describe('SopSurface — pinning and resizing', () => {
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 220 }))
     await nextTick()
 
-    expect((panel.element as HTMLElement).style.width).toBe('92px')
-    expect(localStorage.getItem('panel-right-width')).toBe('92')
+    expect((panel.element as HTMLElement).style.width).toBe('140px')
+    expect(localStorage.getItem('panel-right-width')).toBe('140')
+  })
+
+  it('caps the docked width at 800px even on a wide viewport', async () => {
+    installViewportMatchMedia(1920)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    const { wrapper } = mountSurface()
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="sop-panel"]')
+    const handle = wrapper.find('[data-test="sop-panel-resize"]')
+    handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 900 }))
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 100 }))
+    document.dispatchEvent(new MouseEvent('pointerup', { clientX: 100 }))
+    await nextTick()
+
+    expect((panel.element as HTMLElement).style.width).toBe('800px')
+    expect(localStorage.getItem('panel-right-width')).toBe('800')
+  })
+
+  it('caps the docked width at half the viewport below 1600px', async () => {
+    installViewportMatchMedia(1200)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    const { wrapper } = mountSurface()
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="sop-panel"]')
+    const handle = wrapper.find('[data-test="sop-panel-resize"]')
+    handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 900 }))
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 100 }))
+    document.dispatchEvent(new MouseEvent('pointerup', { clientX: 100 }))
+    await nextTick()
+
+    expect((panel.element as HTMLElement).style.width).toBe('600px')
+    expect(localStorage.getItem('panel-right-width')).toBe('600')
   })
 })
 

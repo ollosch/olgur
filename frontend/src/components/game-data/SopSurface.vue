@@ -56,9 +56,9 @@ useModalShortcutGuard(() => props.open && surface.value === 'modal')
 // compact header (16px padding + 8px gap + two 24px buttons + 4px gap) needs
 // 76px, so both bounds stay at or above 80px to keep pin/close reachable.
 // Exact values are provisional.
-const MAX_WIDTH = 720
+const MAX_WIDTH = 800
 const MIN_CONTROL_WIDTH = 80
-const MAX_VIEWPORT_FRACTION = 0.35
+const MAX_VIEWPORT_FRACTION = 0.5
 const MIN_VIEWPORT_FRACTION = 0.25
 
 function maxWidth(): number {
@@ -77,7 +77,7 @@ const {
   startResize,
 } = useResizablePanel({
   storageKey: 'panel-right-width',
-  defaultSize: 384,
+  defaultSize: 500,
   min: minWidth,
   max: maxWidth,
   direction: 'horizontal',
