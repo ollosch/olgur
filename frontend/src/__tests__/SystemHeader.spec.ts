@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
@@ -490,6 +490,60 @@ describe('SystemHeader — draft/release switch', () => {
         }),
       )
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
+    })
+  })
+
+  describe('retry connection in system menu', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      contentSource.reset()
+      useOnline().online.value = true
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      useOnline().online.value = true
+    })
+
+    it('hides the retry item while online and shows it when offline', () => {
+      const onlineHeader = mountHeader()
+      expect(onlineHeader.find('[data-test="retry-connection"]').exists()).toBe(false)
+
+      useOnline().online.value = false
+      const offlineHeader = mountHeader()
+      const retry = offlineHeader.find('[data-test="retry-connection"]')
+      expect(retry.exists()).toBe(true)
+      expect(retry.text()).toBe('Retry connection')
+    })
+
+    it('probes connectivity and clears the retry item when back online', async () => {
+      useOnline().online.value = false
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+      vi.stubGlobal('fetch', fetchMock)
+      const wrapper = mountHeader()
+
+      await wrapper.find('[data-test="retry-connection"]').trigger('click')
+      await flushPromises()
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ method: 'HEAD' }),
+      )
+      expect(useOnline().online.value).toBe(true)
+      expect(wrapper.find('[data-test="retry-connection"]').exists()).toBe(false)
+    })
+
+    it('keeps the retry item when connectivity is still unavailable', async () => {
+      useOnline().online.value = false
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+      const wrapper = mountHeader()
+
+      await wrapper.find('[data-test="retry-connection"]').trigger('click')
+      await flushPromises()
+
+      expect(useOnline().online.value).toBe(false)
+      expect(wrapper.find('[data-test="retry-connection"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="retry-connection"]').text()).toBe('Retry connection')
     })
   })
 

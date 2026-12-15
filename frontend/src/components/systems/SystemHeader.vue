@@ -8,6 +8,7 @@ import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
+import { useOnline } from '@/composables/useOnline'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -53,10 +54,22 @@ const shortcutStore = useShortcutStore()
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
 const membershipStore = useMembershipStore()
+const { offline, probe } = useOnline()
 
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
 const proofreadOpen = ref(false)
+const retryingConnection = ref(false)
+
+async function retryConnection(): Promise<void> {
+  if (retryingConnection.value) return
+  retryingConnection.value = true
+  try {
+    await probe()
+  } finally {
+    retryingConnection.value = false
+  }
+}
 
 // Shares the docked panel's remembered width and viewport bounds.
 const {
@@ -280,6 +293,14 @@ async function logout(): Promise<void> {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </template>
+          <DropdownMenuItem
+            v-if="offline"
+            data-test="retry-connection"
+            :disabled="retryingConnection"
+            @click="retryConnection"
+          >
+            {{ retryingConnection ? 'Retrying connection…' : 'Retry connection' }}
+          </DropdownMenuItem>
           <DropdownMenuItem @click="router.push({ name: 'home' })"> Exit System </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem v-if="canManageMembers" @click="manageMembersOpen = true">
