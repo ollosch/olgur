@@ -196,7 +196,11 @@ function markerVisible(phase: SopPhase): boolean {
 
     <div data-sop-scroll class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
     <div v-if="introLines.length > 0" data-sop-intro class="space-y-1">
-      <p v-for="(line, index) in introLines" :key="index" class="text-sm text-foreground/90">
+      <p
+        v-for="(line, index) in introLines"
+        :key="index"
+        class="pl-4 text-sm text-foreground/90 [text-indent:-1rem]"
+      >
         <SopNodes :nodes="line" v-bind="sopNodeProps" />
       </p>
     </div>
@@ -230,7 +234,7 @@ function markerVisible(phase: SopPhase): boolean {
         <p
           v-for="(line, index) in preGame.description ?? []"
           :key="`description-${index}`"
-          class="text-sm text-foreground/90"
+          class="pl-4 text-sm text-foreground/90 [text-indent:-1rem]"
         >
           <SopNodes :nodes="line" v-bind="sopNodeProps" />
         </p>
@@ -244,7 +248,7 @@ function markerVisible(phase: SopPhase): boolean {
           <p
             v-for="(line, lineIndex) in item.lines"
             :key="lineIndex"
-            class="text-sm text-foreground/90"
+            class="pl-4 text-sm text-foreground/90 [text-indent:-1rem]"
           >
             <SopNodes :nodes="line" v-bind="sopNodeProps" />
           </p>
@@ -293,7 +297,7 @@ function markerVisible(phase: SopPhase): boolean {
           <p
             v-for="(line, lineIndex) in entry.phase.description ?? []"
             :key="lineIndex"
-            class="text-sm text-foreground/90"
+            class="pl-4 text-sm text-foreground/90 [text-indent:-1rem]"
           >
             <SopNodes :nodes="line" v-bind="sopNodeProps" />
           </p>

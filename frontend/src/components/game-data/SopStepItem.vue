@@ -35,7 +35,7 @@ defineProps<{
       <p
         v-for="(line, lineIndex) in step.lines"
         :key="lineIndex"
-        class="text-sm text-foreground/90"
+        class="pl-4 text-sm text-foreground/90 [text-indent:-1rem]"
       >
         <SopNodes :nodes="line" :visibility="visibility" :module-id="moduleId" />
       </p>

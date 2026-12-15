@@ -255,6 +255,26 @@ describe('SequenceOfPlay', () => {
     setActivePinia(createPinia())
   })
 
+  it('hangs wrapped entry lines with a 1rem indent', async () => {
+    const wrapper = mountSop()
+    await wrapper.find('[data-sop-section="pre-game"]').trigger('click')
+    await expandPhase(wrapper)
+
+    const entries = [
+      wrapper.find('[data-sop-intro] p'),
+      wrapper.find('[data-sop-pregame-body] > p'),
+      wrapper.find('[data-sop-pregame-item] p'),
+      wrapper.find('[data-sop-phase-description] p'),
+      wrapper.find('[data-sop-step] p'),
+    ]
+    for (const entry of entries) {
+      expect(entry.exists()).toBe(true)
+      expect(entry.classes()).toEqual(
+        expect.arrayContaining(['pl-4', '[text-indent:-1rem]']),
+      )
+    }
+  })
+
   it('renders the introduction and one original sentence per block line', async () => {
     const wrapper = mountSop()
     await expandPhase(wrapper)
