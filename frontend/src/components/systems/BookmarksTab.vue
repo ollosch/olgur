@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useBookmarkStore } from '@/stores/bookmarks'
@@ -8,11 +9,60 @@ import { X } from '@lucide/vue'
 import RuleContent from '@/components/RuleContent.vue'
 import type { ResolvedBookmark } from '@/stores/bookmarks'
 
+interface Props {
+  /** Focus the first entry when this tab is opened in the visible panel. */
+  focusTarget?: boolean
+}
+
+const props = withDefaults(defineProps<Props>(), { focusTarget: false })
 const bookmarkStore = useBookmarkStore()
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
 const router = useRouter()
 const route = useRoute()
+const listRef = ref<HTMLElement | null>(null)
+
+function getEntryButtons(): HTMLButtonElement[] {
+  if (!listRef.value) return []
+  return Array.from(
+    listRef.value.querySelectorAll<HTMLButtonElement>('button[data-panel-entry]'),
+  ).filter((button) => !button.disabled)
+}
+
+function focusFirstEntry(): void {
+  getEntryButtons()[0]?.focus()
+}
+
+function onEntryKeyDown(event: KeyboardEvent): void {
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+  const entries = getEntryButtons()
+  if (entries.length === 0) return
+
+  const current = document.activeElement as HTMLElement | null
+  const index = current ? entries.indexOf(current as HTMLButtonElement) : -1
+  event.preventDefault()
+
+  if (event.key === 'ArrowUp') {
+    const target = index > 0 ? entries[index - 1] : entries[entries.length - 1]
+    target?.focus()
+  } else {
+    const target = index >= 0 && index < entries.length - 1 ? entries[index + 1] : entries[0]
+    target?.focus()
+  }
+}
+
+onMounted(() => {
+  if (props.focusTarget) focusFirstEntry()
+})
+
+watch(
+  () => props.focusTarget,
+  async (focusTarget) => {
+    if (!focusTarget) return
+    await nextTick()
+    focusFirstEntry()
+  },
+)
 
 function displayTitle(bookmark: ResolvedBookmark): string {
   return bookmark.sublabel ? bookmark.label.replace(bookmark.sublabel + ' ', '') : bookmark.label
@@ -41,7 +91,7 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
 
 <template>
   <ScrollArea class="h-full">
-    <div class="py-2">
+    <div ref="listRef" class="py-2">
       <div
         v-if="contentStore.readOnly && bookmarkStore.resolvedBookmarks.length > 0"
         data-test="bookmarks-readonly"
@@ -65,10 +115,12 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
         :class="{ 'opacity-60': !bookmark.available }"
       >
         <button
+          data-panel-entry
           class="flex items-baseline gap-2 flex-1 min-w-0 text-left disabled:cursor-not-allowed"
           :disabled="!bookmark.available"
           :title="bookmark.available ? undefined : 'Unavailable bookmark'"
           @click="navigate(bookmark)"
+          @keydown="onEntryKeyDown"
         >
           <span
             v-if="bookmark.sublabel"

@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, onBeforeUnmount, watch, type PropType } from 'vue'
+import {
+  computed,
+  defineComponent,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  watch,
+  type PropType,
+} from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { Pin, PinOff, X } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -109,6 +118,19 @@ const content = computed(() => props.sop.content as unknown as SopDocument)
 // expansion survive closing and reopening the surface in the same session.
 const viewerState = computed(() => gameDataPanel.getSopState(props.sop.id))
 
+const bodyRef = ref<{ focusSearch: () => void } | null>(null)
+
+// Opening the surface puts focus in the search input so the reader can type
+// immediately. An initially open pinned panel does not steal focus on mount.
+watch(
+  () => props.open,
+  async (open, wasOpen) => {
+    if (!open || wasOpen) return
+    await nextTick()
+    bodyRef.value?.focusSearch()
+  },
+)
+
 function togglePinned(): void {
   appSettings.sopPanelPinned = !appSettings.sopPanelPinned
 }
@@ -206,9 +228,16 @@ const SopSurfaceBody = defineComponent({
       default: null,
     },
   },
-  setup(bodyProps) {
+  setup(bodyProps, { expose }) {
+    const rootRef = ref<HTMLElement | null>(null)
+
+    function focusSearch(): void {
+      rootRef.value?.querySelector<HTMLInputElement>('[data-sop-search]')?.focus()
+    }
+    expose({ focusSearch })
+
     return () =>
-      h('div', { 'data-test': 'sop-panel-body', class: 'min-h-0 flex flex-1 flex-col overflow-hidden' }, [
+      h('div', { ref: rootRef, 'data-test': 'sop-panel-body', class: 'min-h-0 flex flex-1 flex-col overflow-hidden' }, [
         h(SequenceOfPlay, {
           content: bodyProps.content,
           moduleId: bodyProps.moduleId,
@@ -252,6 +281,7 @@ const SopSurfaceBody = defineComponent({
     />
 
     <SopSurfaceBody
+      ref="bodyRef"
       :content="content"
       :module-id="props.sop.module_id"
       :viewer-state="viewerState"
@@ -284,6 +314,7 @@ const SopSurfaceBody = defineComponent({
       />
 
       <SopSurfaceBody
+        ref="bodyRef"
         :content="content"
         :module-id="props.sop.module_id"
         :viewer-state="viewerState"

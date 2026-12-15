@@ -42,6 +42,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useInteractionStore } from '@/stores/interaction'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
+import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderSessionStore } from '@/stores/readerSession'
@@ -2123,6 +2124,106 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     expect(right.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
   })
 
+  it('focuses the Index search input when the Index tab opens and refocuses on reopen', async () => {
+    installViewportMatchMedia(900)
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), true, {
+      realLeftPanel: true,
+    })
+    const panelStore = useLeftPanelStore(pinia)
+
+    panelStore.openToTab('index')
+    await flushPromises()
+    await nextTick()
+
+    const search = leftPanel(wrapper).find('[data-test="index-search"]').element
+    expect(document.activeElement).toBe(search)
+
+    panelStore.open = false
+    await flushPromises()
+    panelStore.open = true
+    await flushPromises()
+    await nextTick()
+
+    expect(document.activeElement).toBe(search)
+  })
+
+  it('focuses the first available bookmark or history entry and navigates with arrow keys', async () => {
+    installViewportMatchMedia(900)
+    mockSystemLoad()
+    const membership = sharedMembership('sys1', {
+      selected_module_id: null,
+      bookmarks: [
+        { type: 'rule', id: 'missing', mode: 'draft', label: '0 Missing', sublabel: '0' },
+        { type: 'rule', id: 'core-1', mode: 'draft' },
+        { type: 'rule', id: 'exp-1', mode: 'draft' },
+      ],
+    })
+    const pinia = createPinia()
+    const wrapper = await mountSystemView(pinia, '/systems/sys1', membership, true, {
+      realLeftPanel: true,
+    })
+    const panelStore = useLeftPanelStore(pinia)
+    const historyStore = useHistoryStore(pinia)
+
+    historyStore.record({
+      type: 'rule',
+      id: 'core-1',
+      systemId: 'sys1',
+      mode: 'draft',
+      title: 'Rule 1.1',
+      number: '1.1',
+    })
+    historyStore.record({
+      type: 'rule',
+      id: 'exp-1',
+      systemId: 'sys1',
+      mode: 'draft',
+      title: 'Rule E.1',
+      number: 'E.1',
+    })
+
+    panelStore.openToTab('bookmarks')
+    await flushPromises()
+    await nextTick()
+
+    const bookmarkEntries = Array.from(
+      leftPanel(wrapper).element.querySelectorAll<HTMLButtonElement>('button[data-panel-entry]'),
+    )
+    expect(bookmarkEntries).toHaveLength(3)
+    expect(bookmarkEntries[0]!.disabled).toBe(true)
+    expect(document.activeElement).toBe(bookmarkEntries[1])
+
+    bookmarkEntries[1]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    )
+    expect(document.activeElement).toBe(bookmarkEntries[2])
+    bookmarkEntries[2]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    )
+    expect(document.activeElement).toBe(bookmarkEntries[1])
+
+    panelStore.openToTab('history')
+    await flushPromises()
+    await nextTick()
+
+    const historyEntries = Array.from(
+      leftPanel(wrapper).element.querySelectorAll<HTMLButtonElement>('button[data-panel-entry]'),
+    )
+    expect(historyEntries).toHaveLength(2)
+    expect(document.activeElement).toBe(historyEntries[0])
+
+    historyEntries[0]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    )
+    expect(document.activeElement).toBe(historyEntries[1])
+    historyEntries[1]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }),
+    )
+    expect(document.activeElement).toBe(historyEntries[0])
+  })
+
   it('opens the left panel from shortcuts without changing its docked or overlay surface', async () => {
     const viewport = installViewportMatchMedia(900)
     mockSystemLoad()
@@ -2658,6 +2759,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
       expect(panelStore.activeTab).toBe(tab)
       expect(panelStore.open).toBe(true)
 
+      ;(document.activeElement as HTMLElement | null)?.blur()
       document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
       await flushPromises()
       expect(panelStore.activeTab).toBe(tab)
@@ -2666,6 +2768,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', bubbles: true }))
     await flushPromises()
+    ;(document.activeElement as HTMLElement | null)?.blur()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }))
     await flushPromises()
     expect(panelStore.activeTab).toBe('history')
@@ -2716,6 +2819,10 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
       'true',
     )
 
+    const search = wrapper.find('[data-sop-search]').element as HTMLInputElement
+    expect(document.activeElement).toBe(search)
+    search.blur()
+
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
     await flushPromises()
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
@@ -2739,7 +2846,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
 
     const search = wrapper.find('[data-sop-search]').element as HTMLInputElement
-    search.focus()
     expect(document.activeElement).toBe(search)
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
     await flushPromises()

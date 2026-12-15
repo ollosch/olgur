@@ -210,17 +210,17 @@ watch(
 
     <!-- Index tab -->
     <TabsContent value="index" class="flex-1 overflow-hidden mt-0">
-      <IndexTab @select-rule="emit('select', $event)" />
+      <IndexTab :focus-target="props.focusTarget" @select-rule="emit('select', $event)" />
     </TabsContent>
 
     <!-- Bookmarks tab -->
     <TabsContent value="bookmarks" class="flex-1 overflow-hidden mt-0">
-      <BookmarksTab />
+      <BookmarksTab :focus-target="props.focusTarget" />
     </TabsContent>
 
     <!-- History tab -->
     <TabsContent value="history" class="flex-1 overflow-hidden mt-0">
-      <HistoryTab />
+      <HistoryTab :focus-target="props.focusTarget" />
     </TabsContent>
   </Tabs>
 </template>

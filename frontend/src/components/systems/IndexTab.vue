@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { refDebounced } from '@vueuse/core'
 import { Input } from '@/components/ui/input'
 import { compareIndexEntries, rankMatchLower, SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useContentStore } from '@/stores/content'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 
+interface Props {
+  /** Focus the search input when this tab is opened in the visible panel. */
+  focusTarget?: boolean
+}
+
+const props = withDefaults(defineProps<Props>(), { focusTarget: false })
 const contentStore = useContentStore()
 
+const rootRef = ref<HTMLElement | null>(null)
 const search = ref('')
 const debouncedSearch = refDebounced(search, SEARCH_DEBOUNCE_MS)
 const activeLetter = ref<string | null>(null)
@@ -81,13 +88,35 @@ const visibleNested = computed(() => (showNested.value ? nestedResults.value : [
 function toggleLetter(letter: string): void {
   activeLetter.value = activeLetter.value === letter ? null : letter
 }
+
+function focusSearch(): void {
+  rootRef.value?.querySelector<HTMLInputElement>('[data-test="index-search"]')?.focus()
+}
+
+onMounted(() => {
+  if (props.focusTarget) focusSearch()
+})
+
+watch(
+  () => props.focusTarget,
+  async (focusTarget) => {
+    if (!focusTarget) return
+    await nextTick()
+    focusSearch()
+  },
+)
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
+  <div ref="rootRef" class="flex flex-col h-full">
     <!-- Search -->
     <div class="px-3 pt-3 pb-2 shrink-0">
-      <Input v-model="search" placeholder="Search index…" class="h-8 text-xs" />
+      <Input
+        v-model="search"
+        data-test="index-search"
+        placeholder="Search index…"
+        class="h-8 text-xs"
+      />
     </div>
 
     <!-- Letter filter (shown when search is empty) -->
