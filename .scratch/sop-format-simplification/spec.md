@@ -1,6 +1,6 @@
 # Sequence of Play format simplification — spec
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-15
 Source: design grilling on the Sequence of Play content contract, the shared viewer, and the generated ASL Advanced Sequence of Play data
