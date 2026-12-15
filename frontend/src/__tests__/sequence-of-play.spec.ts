@@ -1095,7 +1095,7 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(mockToastError).toHaveBeenCalledTimes(1)
   })
 
-  it('resets hidden topics locally without calling the adapter', async () => {
+  it('resets hidden topics to the last saved state without calling the adapter', async () => {
     const savePreferences = vi.fn().mockResolvedValue(true)
     const wrapper = mountSop({
       preferences: preferences(['night']),
@@ -1109,13 +1109,46 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(savePreferences).not.toHaveBeenCalled()
     expect(
       (popover.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
-    ).toBe(true)
+    ).toBe(false)
     expect(
       (popover.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
     ).toBe(true)
 
     await expandPhase(wrapper)
-    expect(paragraph(wrapper, 'Night-only note.')).toBeTruthy()
+    expect(paragraph(wrapper, 'Night-only note.')).toBeUndefined()
+    expect(wrapper.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
+  })
+
+  it('restores the most recent successful save with Reset', async () => {
+    const savePreferences = vi.fn().mockResolvedValue(true)
+    const wrapper = mountSop({
+      preferences: preferences(['night']),
+      savePreferences,
+    })
+    const popover = await openSettings(wrapper)
+
+    await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
+    await popover.find('[data-sop-save]').trigger('click')
+    await flushPromises()
+
+    await popover.find('[data-sop-topic-checkbox="night"]').setValue(true)
+    await popover.find('[data-sop-reset]').trigger('click')
+
+    expect(savePreferences).toHaveBeenCalledTimes(1)
+    expect(
+      (popover.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+    ).toBe(false)
+    expect(
+      (popover.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
+    ).toBe(false)
+  })
+
+  it('disables Reset and Save when preferences cannot be persisted', async () => {
+    const wrapper = mountSop()
+    const popover = await openSettings(wrapper)
+
+    expect(popover.find('[data-sop-reset]').attributes('disabled')).toBeDefined()
+    expect(popover.find('[data-sop-save]').attributes('disabled')).toBeDefined()
   })
 
   it('renders no settings trigger when content has no topics', async () => {

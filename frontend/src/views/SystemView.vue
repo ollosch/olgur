@@ -15,6 +15,7 @@ import { useSystemStore } from '@/stores/system'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
+import { useOnline } from '@/composables/useOnline'
 import { isCancellation } from '@/lib/http'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { GameDatum, Rule } from '@/types/domain'
@@ -37,6 +38,7 @@ const readerContextStore = useReaderContextStore()
 const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
 const membershipStore = useMembershipStore()
+const { online } = useOnline()
 // A pinned SOP panel starts open on mount/reload; closing it stays session-local
 // and does not clear the persisted pin preference.
 const sopOpen = ref(appSettings.sopPanelPinned)
@@ -287,6 +289,17 @@ const sopPreferences = computed((): SopPreferenceState => ({
     readerContextStore.hiddenTopics(systemId.value),
 }))
 
+const canPersistSopPreferences = computed(
+  (): boolean => online.value && !signedOutReader.value && membershipStore.membership !== null,
+)
+
+const sopSavedPreferences = computed((): SopPreferenceState | null => {
+  if (!canPersistSopPreferences.value) return null
+  return {
+    hiddenTopics: membershipStore.membership?.config?.ignored_tags ?? [],
+  }
+})
+
 function updateSopPreferences(state: SopPreferenceState): void {
   readerContextStore.setHiddenTopics(systemId.value, state.hiddenTopics)
 }
@@ -463,7 +476,8 @@ function toggleSop(): void {
           :sop="activeSop"
           :open="sopOpen"
           :preferences="sopPreferences"
-          :save-preferences="saveSopPreferences"
+          :saved-preferences="sopSavedPreferences"
+          :save-preferences="canPersistSopPreferences ? saveSopPreferences : null"
           :update-preferences="updateSopPreferences"
           @close="sopOpen = false"
         />

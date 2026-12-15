@@ -11,8 +11,9 @@ const props = withDefaults(
     expandedGroups: ReadonlySet<string>
     moduleId?: string | null
     saving?: boolean
+    canPersist?: boolean
   }>(),
-  { moduleId: null, saving: false },
+  { moduleId: null, saving: false, canPersist: true },
 )
 
 const emit = defineEmits<{
@@ -180,7 +181,9 @@ const TopicCheckbox = defineComponent({
       <button
         type="button"
         data-sop-reset
-        class="rounded px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        :disabled="!canPersist"
+        :title="canPersist ? undefined : 'Available when signed in and online'"
+        class="rounded px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 disabled:hover:bg-transparent"
         @click="emit('reset')"
       >
         Reset
@@ -188,8 +191,9 @@ const TopicCheckbox = defineComponent({
       <button
         type="button"
         data-sop-save
-        :disabled="saving"
-        class="rounded bg-primary px-2 py-1 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+        :disabled="saving || !canPersist"
+        :title="canPersist ? undefined : 'Available when signed in and online'"
+        class="rounded bg-primary px-2 py-1 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 disabled:hover:opacity-100"
         @click="emit('save')"
       >
         {{ saving ? 'Saving…' : 'Save' }}

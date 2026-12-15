@@ -19,11 +19,13 @@ const props = withDefaults(
     sop: GameDatum
     open: boolean
     preferences?: SopPreferenceState | null
+    savedPreferences?: SopPreferenceState | null
     savePreferences?: SaveSopPreferences | null
     updatePreferences?: UpdateSopPreferences | null
   }>(),
   {
     preferences: null,
+    savedPreferences: null,
     savePreferences: null,
     updatePreferences: null,
   },
@@ -181,6 +183,7 @@ const SopSurfaceBody = defineComponent({
     moduleId: { type: String, required: true },
     viewerState: { type: Object as PropType<SopViewerState>, required: true },
     preferences: { type: Object as PropType<SopPreferenceState | null>, default: null },
+    savedPreferences: { type: Object as PropType<SopPreferenceState | null>, default: null },
     savePreferences: {
       type: Function as unknown as PropType<SaveSopPreferences | null>,
       default: null,
@@ -198,6 +201,7 @@ const SopSurfaceBody = defineComponent({
           moduleId: bodyProps.moduleId,
           viewerState: bodyProps.viewerState,
           preferences: bodyProps.preferences,
+          savedPreferences: bodyProps.savedPreferences,
           savePreferences: bodyProps.savePreferences,
           updatePreferences: bodyProps.updatePreferences,
         }),
@@ -239,6 +243,7 @@ const SopSurfaceBody = defineComponent({
       :module-id="props.sop.module_id"
       :viewer-state="viewerState"
       :preferences="props.preferences"
+      :saved-preferences="props.savedPreferences"
       :save-preferences="props.savePreferences"
       :update-preferences="props.updatePreferences"
     />
@@ -270,6 +275,7 @@ const SopSurfaceBody = defineComponent({
         :module-id="props.sop.module_id"
         :viewer-state="viewerState"
         :preferences="props.preferences"
+        :saved-preferences="props.savedPreferences"
         :save-preferences="props.savePreferences"
         :update-preferences="props.updatePreferences"
       />

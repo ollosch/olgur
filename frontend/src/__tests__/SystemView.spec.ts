@@ -1863,7 +1863,7 @@ describe('SystemView content loading', () => {
     expect(mockToastError).not.toHaveBeenCalled()
   })
 
-  it('resets SOP topics locally without issuing a membership PATCH', async () => {
+  it('resets SOP topics to the last saved state without issuing a membership PATCH', async () => {
     installViewportMatchMedia(1600)
     mockSystemLoad()
     contentSource.seedDraftContent({
@@ -1885,15 +1885,42 @@ describe('SystemView content loading', () => {
     await wrapper.find('[data-sop-settings-trigger]').trigger('click')
 
     expect(wrapper.text()).not.toContain('Night only.')
+    await wrapper.find('[data-sop-topic-checkbox="night"]').setValue(true)
+    expect(wrapper.text()).toContain('Night only.')
+
     await wrapper.find('[data-sop-reset]').trigger('click')
     await nextTick()
 
-    expect(wrapper.text()).toContain('Night only.')
+    expect(wrapper.text()).not.toContain('Night only.')
     expect(
       (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
-    ).toBe(true)
+    ).toBe(false)
     expect(wrapper.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
     expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
+  })
+
+  it('disables SOP Reset and Save while offline', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSopSurface: true },
+    )
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
+
+    const online = useOnline()
+    online.online.value = false
+    await nextTick()
+
+    expect(wrapper.find('[data-sop-reset]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-sop-save]').attributes('disabled')).toBeDefined()
+    online.online.value = true
   })
 
   it('keeps the docked SOP surface in the reader flex row and preserves reader state and scroll', async () => {

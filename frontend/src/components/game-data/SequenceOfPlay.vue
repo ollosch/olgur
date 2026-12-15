@@ -22,6 +22,7 @@ const props = withDefaults(
     content: SopDocument
     moduleId?: string | null
     preferences?: SopPreferenceState | null
+    savedPreferences?: SopPreferenceState | null
     viewerState?: SopViewerState | null
     savePreferences?: SaveSopPreferences | null
     updatePreferences?: UpdateSopPreferences | null
@@ -29,6 +30,7 @@ const props = withDefaults(
   {
     moduleId: null,
     preferences: null,
+    savedPreferences: null,
     viewerState: null,
     savePreferences: null,
     updatePreferences: null,
@@ -53,13 +55,25 @@ const searchQuery = computed({
 // separate adapter supplied by the surface so Scenario/Tool hooks can replace
 // membership storage later.
 const localHiddenTopics = ref<string[]>([])
+const savedHiddenTopics = ref<string[]>([
+  ...(props.savedPreferences?.hiddenTopics ?? props.preferences?.hiddenTopics ?? []),
+])
 const settingsOpen = ref(false)
 const savingPreferences = ref(false)
+const canPersistPreferences = computed((): boolean => props.savePreferences !== null)
 
 watch(
   () => props.preferences,
   (value) => {
     localHiddenTopics.value = [...(value?.hiddenTopics ?? [])]
+  },
+  { immediate: true, deep: true },
+)
+
+watch(
+  () => props.savedPreferences,
+  (value) => {
+    if (value) savedHiddenTopics.value = [...value.hiddenTopics]
   },
   { immediate: true, deep: true },
 )
@@ -83,7 +97,7 @@ function updateHiddenTopics(next: string[]): void {
 }
 
 function resetTopics(): void {
-  applyHiddenTopics([])
+  applyHiddenTopics([...savedHiddenTopics.value])
 }
 
 async function savePreferencesState(): Promise<void> {
@@ -99,8 +113,12 @@ async function savePreferencesState(): Promise<void> {
     const saved = await props.savePreferences({
       hiddenTopics: [...localHiddenTopics.value],
     })
-    if (saved) toast.success('SOP preferences saved.')
-    else toast.error('Could not save SOP preferences.')
+    if (saved) {
+      savedHiddenTopics.value = [...localHiddenTopics.value]
+      toast.success('SOP preferences saved.')
+    } else {
+      toast.error('Could not save SOP preferences.')
+    }
   } catch {
     toast.error('Could not save SOP preferences.')
   } finally {
@@ -186,6 +204,7 @@ function markerVisible(phase: SopPhase): boolean {
           :expanded-groups="viewerState.expandedGroups"
           :module-id="moduleId"
           :saving="savingPreferences"
+          :can-persist="canPersistPreferences"
           @update:hidden-topics="updateHiddenTopics"
           @toggle-group-expand="toggleGroupExpanded"
           @save="savePreferencesState"
