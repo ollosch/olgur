@@ -66,9 +66,24 @@ async function retryConnection(): Promise<void> {
   if (retryingConnection.value) return
   retryingConnection.value = true
   try {
-    const online = await probe()
-    if (online) toast.success('Back online.')
-    else toast.error('Still offline — could not reach the server.')
+    const reconnected = await probe()
+    if (!reconnected) {
+      toast.error('Still offline — could not reach the server.')
+      return
+    }
+
+    const systemId = systemStore.currentSystem?.id ?? null
+    if (!authStore.user) {
+      await authStore.bootstrap()
+      if (offline.value) {
+        toast.error('Still offline — could not reach the server.')
+        return
+      }
+    }
+    if (systemId) await systemStore.enterSystem(systemId)
+    toast.success('Back online.')
+  } catch {
+    toast.error('Still offline — could not reach the server.')
   } finally {
     retryingConnection.value = false
   }

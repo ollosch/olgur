@@ -94,15 +94,18 @@ vi.mock('@/components/systems/ProofreadDialog.vue', () => ({
 }))
 
 import SystemHeader from '@/components/systems/SystemHeader.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderContextStore } from '@/stores/readerContext'
+import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
 import {
   contentSource,
   createTestRouter,
   makeMembership,
   makeRule,
+  makeSystem,
 } from './helpers/fakeContentSource'
 import type { ModulePermissions } from '@/types/domain'
 
@@ -527,10 +530,15 @@ describe('SystemHeader — draft/release switch', () => {
       expect(retry.text()).toBe('Retry connection')
     })
 
-    it('probes connectivity and clears the retry item when back online', async () => {
+    it('probes connectivity, restores account/session state, and clears the retry item when back online', async () => {
       useOnline().online.value = false
       const fetchMock = vi.fn().mockResolvedValue({ ok: true })
       vi.stubGlobal('fetch', fetchMock)
+      const authStore = useAuthStore()
+      const systemStore = useSystemStore()
+      systemStore.currentSystem = makeSystem('sys1')
+      const bootstrap = vi.spyOn(authStore, 'bootstrap').mockResolvedValue()
+      const enterSystem = vi.spyOn(systemStore, 'enterSystem').mockResolvedValue()
       const wrapper = mountHeader()
 
       await wrapper.find('[data-test="retry-connection"]').trigger('click')
@@ -540,20 +548,52 @@ describe('SystemHeader — draft/release switch', () => {
         expect.any(String),
         expect.objectContaining({ method: 'HEAD' }),
       )
+      expect(bootstrap).toHaveBeenCalledTimes(1)
+      expect(enterSystem).toHaveBeenCalledWith('sys1')
       expect(useOnline().online.value).toBe(true)
       expect(wrapper.find('[data-test="retry-connection"]').exists()).toBe(false)
       expect(mockToastSuccess).toHaveBeenCalledWith('Back online.')
       expect(mockToastError).not.toHaveBeenCalled()
     })
 
-    it('keeps the retry item and reports failure when connectivity is still unavailable', async () => {
+    it('refreshes the current system without re-bootstrapping an existing account', async () => {
       useOnline().online.value = false
-      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
+      const authStore = useAuthStore()
+      const systemStore = useSystemStore()
+      authStore.user = {
+        id: 'user1',
+        name: 'Test User',
+        email: 'test@example.com',
+        super_admin: false,
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      }
+      systemStore.currentSystem = makeSystem('sys1')
+      const bootstrap = vi.spyOn(authStore, 'bootstrap').mockResolvedValue()
+      const enterSystem = vi.spyOn(systemStore, 'enterSystem').mockResolvedValue()
       const wrapper = mountHeader()
 
       await wrapper.find('[data-test="retry-connection"]').trigger('click')
       await flushPromises()
 
+      expect(bootstrap).not.toHaveBeenCalled()
+      expect(enterSystem).toHaveBeenCalledWith('sys1')
+      expect(useOnline().online.value).toBe(true)
+      expect(mockToastSuccess).toHaveBeenCalledWith('Back online.')
+    })
+
+    it('keeps the retry item and reports failure when connectivity is still unavailable', async () => {
+      useOnline().online.value = false
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+      const authStore = useAuthStore()
+      const bootstrap = vi.spyOn(authStore, 'bootstrap').mockResolvedValue()
+      const wrapper = mountHeader()
+
+      await wrapper.find('[data-test="retry-connection"]').trigger('click')
+      await flushPromises()
+
+      expect(bootstrap).not.toHaveBeenCalled()
       expect(useOnline().online.value).toBe(false)
       expect(wrapper.find('[data-test="retry-connection"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="retry-connection"]').text()).toBe('Retry connection')
