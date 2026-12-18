@@ -414,6 +414,320 @@ test('accepts valid labeled qualified range and acronym tokens', function (): vo
     expect((new TableContentValidator())->errors($content))->toBe([]);
 });
 
+test('accepts valid table-level choice and number context inputs', function (): void {
+    $content = validAmbushTableContent();
+    $content['contexts'] = [
+        [
+            'id' => 'target-type',
+            'label' => 'Target type',
+            'type' => 'choice',
+            'choices' => [
+                ['value' => 'vehicle', 'label' => 'Vehicle'],
+                ['value' => 'infantry', 'label' => 'Infantry'],
+            ],
+        ],
+        [
+            'id' => 'range-band',
+            'label' => 'Range band',
+            'type' => 'choice',
+            'choices' => [
+                ['value' => 'band-0-6', 'label' => '0–6', 'min' => 0, 'max' => 6],
+                ['value' => 'band-over-54', 'label' => '> 54', 'min' => 55],
+            ],
+        ],
+        [
+            'id' => 'range',
+            'label' => 'Range in hexes',
+            'type' => 'number',
+            'min' => 0,
+            'max' => 200,
+        ],
+    ];
+
+    $validator = new TableContentValidator();
+
+    expect($validator->errors($content))->toBe([]);
+    $validator->assertValid($content);
+});
+
+test('rejects malformed context inputs and choice shapes', function (): void {
+    $content = validAmbushTableContent();
+    $content['contexts'] = 'bad';
+    expectTableErrors((new TableContentValidator())->errors($content), 'contexts must be a list');
+
+    $content['contexts'] = [
+        'bad',
+        ['id' => 'Bad', 'label' => '', 'type' => 'chart'],
+        ['id' => 'dup', 'label' => 'One', 'type' => 'number', 'extra' => true],
+        ['id' => 'dup', 'label' => 'Two', 'type' => 'choice', 'choices' => []],
+        ['id' => 'choice-bad', 'label' => 'Choice', 'type' => 'choice', 'choices' => 'bad'],
+        ['id' => 'choice-items', 'label' => 'Choice', 'type' => 'choice', 'choices' => [
+            'bad',
+            ['id' => 'x', 'value' => 'Bad Value', 'label' => 'X'],
+            ['value' => 'ok', 'label' => '', 'min' => '0', 'max' => 5],
+            ['value' => 'ok', 'label' => 'Duplicate', 'min' => 9, 'max' => 3],
+            ['value' => 'missing-label'],
+        ]],
+        ['id' => 'number-bad', 'label' => 'Number', 'type' => 'number', 'min' => '0', 'max' => 5],
+        ['id' => 'number-bad-max', 'label' => 'Number', 'type' => 'number', 'min' => 0, 'max' => '5'],
+        ['id' => 'number-bounds', 'label' => 'Number', 'type' => 'number', 'min' => 9, 'max' => 3],
+        ['id' => 'number-choices', 'label' => 'Number', 'type' => 'number', 'choices' => []],
+        ['id' => 'choice-missing', 'label' => 'Choice', 'type' => 'choice'],
+    ];
+
+    $errors = (new TableContentValidator())->errors($content);
+
+    expectTableErrors($errors, 'contexts[0] must be an object');
+    expectTableErrors($errors, 'contexts[1].type must be "choice" or "number"');
+    expectTableErrors($errors, 'contexts[2].extra is not a recognized key');
+    expectTableErrors($errors, 'contexts[3].id duplicates "dup"');
+    expectTableErrors($errors, 'contexts[3].choices must contain at least one choice');
+    expectTableErrors($errors, 'contexts[4].choices must be a list');
+    expectTableErrors($errors, 'contexts[5].choices[0] must be an object');
+    expectTableErrors($errors, 'contexts[5].choices[1].id is not a recognized key');
+    expectTableErrors($errors, 'contexts[5].choices[2].label must be a non-empty string');
+    expectTableErrors($errors, 'contexts[5].choices[2].min must be an integer');
+    expectTableErrors($errors, 'contexts[5].choices[3].value duplicates "ok"');
+    expectTableErrors($errors, 'contexts[5].choices[3].min must not be greater than max');
+    expectTableErrors($errors, 'contexts[5].choices[4].label is required');
+    expectTableErrors($errors, 'contexts[6].min must be an integer');
+    expectTableErrors($errors, 'contexts[7].max must be an integer');
+    expectTableErrors($errors, 'contexts[8].min must not be greater than max');
+    expectTableErrors($errors, 'contexts[9].choices is not a recognized key');
+    expectTableErrors($errors, 'contexts[10].choices is required');
+});
+
+test('rejects malformed context labels, ids, and choice values', function (): void {
+    $content = validAmbushTableContent();
+    $content['contexts'] = [
+        'bad',
+        ['id' => 'Bad', 'label' => '', 'type' => 'number'],
+        ['id' => 'choices', 'label' => 'Choices', 'type' => 'choice', 'choices' => [
+            ['value' => 'Bad', 'label' => 'Bad'],
+        ]],
+    ];
+
+    $errors = (new TableContentValidator())->errors($content);
+
+    expectTableErrors($errors, 'contexts[0] must be an object');
+    expectTableErrors($errors, 'contexts[1].id must be a kebab-case id');
+    expectTableErrors($errors, 'contexts[1].label must be a non-empty string');
+    expectTableErrors($errors, 'contexts[2].choices[0].value must be a kebab-case id');
+});
+
+test('accepts valid picker metadata, multi-part grid cells, and row refs', function (): void {
+    $content = validAmbushTableContent();
+    $content['contexts'] = [
+        ['id' => 'target-type', 'label' => 'Target type', 'type' => 'choice', 'choices' => [
+            ['value' => 'vehicle', 'label' => 'Vehicle'],
+            ['value' => 'infantry', 'label' => 'Infantry'],
+        ]],
+        ['id' => 'range-band', 'label' => 'Range band', 'type' => 'choice', 'choices' => [
+            ['value' => 'band-a', 'label' => 'Band A', 'min' => 0, 'max' => 6],
+            ['value' => 'band-b', 'label' => 'Band B', 'min' => 7],
+        ]],
+        ['id' => 'count', 'label' => 'Count', 'type' => 'number'],
+    ];
+    $content['blocks'][0]['entries'] = [
+        ['id' => 'fixed', 'label' => 'Fixed', 'value' => '+2', 'picker' => ['type' => 'fixed', 'value' => 2]],
+        ['id' => 'choice', 'label' => 'Choice', 'value' => '+2/+3', 'picker' => [
+            'type' => 'choice',
+            'options' => [
+                ['id' => 'standard', 'label' => '+2', 'value' => 2],
+                ['id' => 'heavy', 'label' => '+3', 'value' => 3],
+            ],
+        ]],
+        ['id' => 'quantity', 'label' => 'Quantity', 'value' => '-1 each', 'picker' => ['type' => 'quantity', 'per_unit' => -1]],
+        ['id' => 'lookup', 'label' => 'Lookup', 'value' => '+1/+2', 'picker' => [
+            'type' => 'context_lookup',
+            'context' => 'range-band',
+            'values' => ['band-a' => 1, 'band-b' => 2],
+        ]],
+    ];
+    $content['blocks'][] = [
+        'id' => 'grid',
+        'kind' => 'grid',
+        'title' => 'Grid',
+        'columns' => ['band-a', 'band-b'],
+        'header' => [
+            ['label' => 'Range', 'cells' => [
+                ['col' => 'band-a', 'value' => 'A'],
+                ['col' => 'band-b', 'value' => 'B'],
+            ]],
+        ],
+        'rows' => [
+            [
+                'id' => 'lookup-row',
+                'label' => 'Row',
+                'refs' => ['night'],
+                'style' => 'orange',
+                'picker' => ['type' => 'context_lookup', 'context' => 'range-band'],
+                'cells' => [['value' => 1], 2],
+            ],
+            [
+                'id' => 'parts-row',
+                'label' => 'Parts',
+                'cells' => [
+                    ['parts' => [
+                        ['key' => 'black', 'value' => 1],
+                        ['key' => 'red', 'value' => 2, 'style' => 'red', 'refs' => ['night']],
+                    ]],
+                    2,
+                ],
+            ],
+        ],
+    ];
+
+    $validator = new TableContentValidator();
+
+    expect($validator->errors($content))->toBe([]);
+    $validator->assertValid($content);
+});
+
+test('rejects malformed picker metadata on modifier entries', function (mixed $picker, string $expected): void {
+    $content = validAmbushTableContent();
+    $content['contexts'] = [
+        ['id' => 'target-type', 'label' => 'Target type', 'type' => 'choice', 'choices' => [
+            ['value' => 'vehicle', 'label' => 'Vehicle'],
+            ['value' => 'infantry', 'label' => 'Infantry'],
+        ]],
+        ['id' => 'count', 'label' => 'Count', 'type' => 'number'],
+    ];
+    $content['blocks'][0]['entries'][0]['picker'] = $picker;
+
+    expectTableErrors(
+        (new TableContentValidator())->errors($content),
+        $expected,
+    );
+})->with([
+    'not an object' => ['bad', 'blocks[0].entries[0].picker must be an object'],
+    'missing type' => [['value' => 1], 'blocks[0].entries[0].picker.type is required'],
+    'unknown type' => [['type' => 'formula'], 'blocks[0].entries[0].picker.type must be one of: fixed, choice, quantity, context_lookup'],
+    'fixed missing value' => [['type' => 'fixed'], 'blocks[0].entries[0].picker.value is required'],
+    'fixed unknown key' => [['type' => 'fixed', 'value' => 1, 'extra' => true], 'blocks[0].entries[0].picker.extra is not a recognized key'],
+    'fixed non-integer' => [['type' => 'fixed', 'value' => true], 'blocks[0].entries[0].picker.value must be an integer'],
+    'choice missing options' => [['type' => 'choice'], 'blocks[0].entries[0].picker.options is required'],
+    'choice options not list' => [['type' => 'choice', 'options' => 'bad'], 'blocks[0].entries[0].picker.options must be a list'],
+    'choice options empty' => [['type' => 'choice', 'options' => []], 'blocks[0].entries[0].picker.options must contain at least one option'],
+    'choice option not object' => [['type' => 'choice', 'options' => ['bad']], 'blocks[0].entries[0].picker.options[0] must be an object'],
+    'choice option missing fields' => [['type' => 'choice', 'options' => [['id' => 'one']]], 'blocks[0].entries[0].picker.options[0].label is required'],
+    'choice option invalid id' => [['type' => 'choice', 'options' => [['id' => 'Bad', 'label' => 'One', 'value' => 1]]], 'blocks[0].entries[0].picker.options[0].id must be a kebab-case id'],
+    'choice option duplicate id' => [['type' => 'choice', 'options' => [
+        ['id' => 'one', 'label' => 'One', 'value' => 1],
+        ['id' => 'one', 'label' => 'Again', 'value' => 2],
+    ]], 'blocks[0].entries[0].picker.options[1].id duplicates "one"'],
+    'choice option empty label' => [['type' => 'choice', 'options' => [['id' => 'one', 'label' => '', 'value' => 1]]], 'blocks[0].entries[0].picker.options[0].label must be a non-empty string'],
+    'choice option non-integer' => [['type' => 'choice', 'options' => [['id' => 'one', 'label' => 'One', 'value' => '1']]], 'blocks[0].entries[0].picker.options[0].value must be an integer'],
+    'quantity missing per-unit' => [['type' => 'quantity'], 'blocks[0].entries[0].picker.per_unit is required'],
+    'quantity non-integer' => [['type' => 'quantity', 'per_unit' => 1.5], 'blocks[0].entries[0].picker.per_unit must be an integer'],
+    'lookup missing context' => [['type' => 'context_lookup', 'values' => ['vehicle' => 1]], 'blocks[0].entries[0].picker.context is required'],
+    'lookup missing values' => [['type' => 'context_lookup', 'context' => 'target-type'], 'blocks[0].entries[0].picker.values is required'],
+    'lookup unknown context' => [['type' => 'context_lookup', 'context' => 'missing', 'values' => ['vehicle' => 1]], 'blocks[0].entries[0].picker.context references unknown context "missing"'],
+    'lookup number context' => [['type' => 'context_lookup', 'context' => 'count', 'values' => ['vehicle' => 1]], 'blocks[0].entries[0].picker.context must reference a choice context'],
+    'lookup values not mapping' => [['type' => 'context_lookup', 'context' => 'target-type', 'values' => ['vehicle', 'infantry']], 'blocks[0].entries[0].picker.values must map each choice value to an integer'],
+    'lookup values empty list' => [['type' => 'context_lookup', 'context' => 'target-type', 'values' => []], 'blocks[0].entries[0].picker.values must map each choice value to an integer'],
+    'lookup unknown choice' => [['type' => 'context_lookup', 'context' => 'target-type', 'values' => ['vehicle' => 1, 'infantry' => 2, 'aircraft' => 3]], 'blocks[0].entries[0].picker.values.aircraft does not match a choice value'],
+    'lookup non-integer value' => [['type' => 'context_lookup', 'context' => 'target-type', 'values' => ['vehicle' => '1', 'infantry' => 2]], 'blocks[0].entries[0].picker.values.vehicle must be an integer'],
+    'lookup missing choice' => [['type' => 'context_lookup', 'context' => 'target-type', 'values' => ['vehicle' => 1]], 'blocks[0].entries[0].picker.values is missing choice value "infantry"'],
+]);
+
+test('rejects malformed picker metadata on grid rows', function (mixed $extra, string $expected): void {
+    $content = validAmbushTableContent();
+    $content['contexts'] = [
+        ['id' => 'range-band', 'label' => 'Range band', 'type' => 'choice', 'choices' => [
+            ['value' => 'band-a', 'label' => 'A'],
+            ['value' => 'band-b', 'label' => 'B'],
+        ]],
+        ['id' => 'count', 'label' => 'Count', 'type' => 'number'],
+    ];
+    $content['blocks'][] = [
+        'id' => 'grid',
+        'kind' => 'grid',
+        'title' => 'Grid',
+        'columns' => ['band-a', 'band-b'],
+        'header' => [['label' => 'R', 'cells' => [['col' => 'band-a', 'value' => 'A']]]],
+        'rows' => [array_merge([
+            'id' => 'row',
+            'label' => 'Row',
+            'cells' => [1, 2],
+            'picker' => ['type' => 'context_lookup', 'context' => 'range-band'],
+        ], $extra)],
+    ];
+
+    expectTableErrors((new TableContentValidator())->errors($content), $expected);
+})->with([
+    'unknown context' => [['picker' => ['type' => 'context_lookup', 'context' => 'missing']], 'blocks[1].rows[0].picker.context references unknown context "missing"'],
+    'number context' => [['picker' => ['type' => 'context_lookup', 'context' => 'count']], 'blocks[1].rows[0].picker.context must reference a choice context'],
+    'values key' => [['picker' => ['type' => 'context_lookup', 'context' => 'range-band', 'values' => ['band-a' => 1]]], 'blocks[1].rows[0].picker.values is not a recognized key'],
+    'missing column' => [['picker' => ['type' => 'context_lookup', 'context' => 'range-band'], 'cells' => [1, 'bad']], 'blocks[1].rows[0].picker context choice "band-b" has no integer grid cell'],
+    'parts cell' => [['picker' => ['type' => 'context_lookup', 'context' => 'range-band'], 'cells' => [1, ['parts' => [['key' => 'red', 'value' => 2]]]]], 'blocks[1].rows[0].picker context choice "band-b" has no integer grid cell'],
+]);
+
+test('rejects malformed grid row refs, styles, and multi-part cells', function (): void {
+    $content = validAmbushTableContent();
+    $content['blocks'][] = [
+        'id' => 'grid',
+        'kind' => 'grid',
+        'title' => 'Grid',
+        'columns' => ['a', 'b', 'c'],
+        'header' => [['label' => '', 'cells' => []]],
+        'rows' => [
+            ['id' => 'id-row', 'label' => 'Refs', 'cells' => ['x', 'y', 'z'], 'refs' => ['missing'], 'style' => 'plaid'],
+            ['id' => 'parts-row', 'label' => 'Parts', 'cells' => [
+                ['parts' => 'bad'],
+                ['parts' => []],
+                ['parts' => [
+                    'bad',
+                    ['key' => 'Bad', 'value' => 1, 'style' => 'plaid', 'refs' => ['missing']],
+                    ['key' => 'ok', 'value' => true],
+                    ['key' => 'ok', 'value' => 2],
+                    ['key' => 'extra', 'value' => 3, 'extra' => true],
+                ]],
+            ]],
+            ['id' => 'mixed-cell', 'label' => 'Mixed', 'cells' => [
+                ['value' => 1, 'parts' => []],
+                2,
+                3,
+            ]],
+        ],
+    ];
+
+    $errors = (new TableContentValidator())->errors($content);
+
+    expectTableErrors($errors, 'blocks[1].rows[0].refs[0] references unknown note "missing"');
+    expectTableErrors($errors, 'blocks[1].rows[0].style must be one of');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[0].parts must be a list');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[1].parts must contain at least one part');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[2].parts[0] must be an object');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[2].parts[1].key must be a kebab-case id');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[2].parts[1].style must be one of');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[2].parts[1].refs[0] references unknown note "missing"');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[2].parts[2].value must be a string or number');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[2].parts[3].key duplicates "ok"');
+    expectTableErrors($errors, 'blocks[1].rows[1].cells[2].parts[4].extra is not a recognized key');
+    expectTableErrors($errors, 'blocks[1].rows[2].cells[0].value is not a recognized key');
+});
+
+test('rejects parts as a non-list and invalid part values', function (): void {
+    $content = validAmbushTableContent();
+    $content['blocks'][] = [
+        'id' => 'grid',
+        'kind' => 'grid',
+        'title' => 'Grid',
+        'columns' => ['a'],
+        'header' => [['label' => '', 'cells' => []]],
+        'rows' => [
+            ['id' => 'row', 'label' => 'Row', 'cells' => [
+                ['parts' => [['value' => 1]]],
+            ]],
+        ],
+    ];
+
+    $errors = (new TableContentValidator())->errors($content);
+
+    expectTableErrors($errors, 'blocks[1].rows[0].cells[0].parts[0].key is required');
+});
+
 test('assertValid throws a clear DomainException', function (): void {
     $content = validAmbushTableContent();
     $content['title'] = '';

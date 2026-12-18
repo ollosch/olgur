@@ -211,6 +211,146 @@ test('committed IFT YAML compiles to canonical table JSON with grid and separate
         ->and($drmEntries['thrown-dc']['value'])->toBe('(+3 vs Thrower) +2');
 });
 
+test('committed To Hit YAML compiles one document with C3-C6 blocks, contexts, and picker metadata', function (): void {
+    $tables = (new TableSourceCompiler())->compilePath(base_path('resources/tables/asl/to-hit.yaml'));
+
+    expect($tables)->toHaveCount(1);
+
+    $table = $tables[0];
+    expect($table['slug'])->toBe('to-hit')
+        ->and($table['name'])->toBe('C3–C6 To Hit Table')
+        ->and(array_keys($table['content']))->toBe(['title', 'notes', 'contexts', 'blocks'])
+        ->and($table['content']['title'])->toBe('C3–C6 To Hit Table');
+
+    $notes = collect($table['content']['notes'])->keyBy('id');
+    expect($notes)->toHaveCount(8)
+        ->and($notes['na-area'])->toBe(['id' => 'na-area', 'marker' => '†', 'text' => 'NA when using Area Target Type.', 'style' => 'red'])
+        ->and($notes['aerial'])->toMatchArray(['marker' => '@', 'style' => 'indigo'])
+        ->and($notes['latw'])->toMatchArray(['marker' => 'l', 'style' => 'green'])
+        ->and($notes['atr-mg-black'])->toMatchArray(['marker' => '•', 'style' => 'red'])
+        ->and($notes['hull-hit'])->toMatchArray(['marker' => 'HH', 'style' => 'red'])
+        ->and($notes['na-non-mortar-sw'])->toMatchArray(['marker' => 'g', 'style' => 'indigo'])
+        ->and($notes['na-sw'])->toMatchArray(['marker' => 's', 'style' => 'fuchsia'])
+        ->and($notes['area-red-only']['text'])->toContain('{{L:C.3.3#C3.3}}');
+
+    $contexts = collect($table['content']['contexts'])->keyBy('id');
+    expect(array_column($table['content']['contexts'], 'id'))->toBe(['target-type', 'range-band', 'th-color', 'turret-type'])
+        ->and(array_column($contexts['target-type']['choices'], 'value'))->toBe(['vehicle', 'infantry', 'area'])
+        ->and(array_column($contexts['range-band']['choices'], 'value'))->toBe([
+            'range-0-6',
+            'range-7-12',
+            'range-13-18',
+            'range-19-24',
+            'range-25-30',
+            'range-31-36',
+            'range-37-42',
+            'range-43-48',
+            'range-49-54',
+            'range-over-54',
+        ])
+        ->and($contexts['range-band']['choices'][0])->toBe(['value' => 'range-0-6', 'label' => '0-6', 'min' => 0, 'max' => 6])
+        ->and($contexts['range-band']['choices'][9])->toBe(['value' => 'range-over-54', 'label' => '> 54', 'min' => 55])
+        ->and(array_column($contexts['th-color']['choices'], 'value'))->toBe(['black', 'red'])
+        ->and(array_column($contexts['turret-type']['choices'], 'value'))->toBe(['t', 'st', 'nt']);
+
+    $blocks = $table['content']['blocks'];
+    expect(array_column($blocks, 'id'))->toBe(['c3-to-hit', 'c4-gun-ammo', 'c5-firer-drm', 'c6-target-drm'])
+        ->and(array_column($blocks, 'kind'))->toBe(['grid', 'grid', 'modifier_list', 'modifier_list'])
+        ->and($blocks[0]['title'])->toBe('[color:red]C3[/color] TO HIT TABLE')
+        ->and($blocks[1]['title'])->toBe('[color:red]C4[/color] GUN & AMMO BASIC TO HIT NUMBER MODIFICATIONS')
+        ->and($blocks[2]['title'])->toBe('[color:red]C5[/color] FIRER-BASED HIT DETERMINATION DRM')
+        ->and($blocks[3]['title'])->toBe('[color:red]C6[/color] TARGET-BASED HIT DETERMINATION DRM');
+
+    $c3 = $blocks[0];
+    expect($c3['columns'])->toBe([
+        'range-0-6',
+        'range-7-12',
+        'range-13-18',
+        'range-19-24',
+        'range-25-30',
+        'range-31-36',
+        'range-37-42',
+        'range-43-48',
+        'range-49-54',
+        'range-over-54',
+    ])
+        ->and($c3['header'][0]['label'])->toBe('TARGET TYPE/RANGE')
+        ->and(array_column($c3['rows'], 'id'))->toBe(['vehicle', 'infantry', 'area']);
+    $c3Rows = collect($c3['rows'])->keyBy('id');
+    expect($c3Rows['vehicle']['refs'])->toBe(['atr-mg-black'])
+        ->and($c3Rows['vehicle']['cells'][0])->toBe(['parts' => [
+            ['key' => 'black', 'value' => 10],
+            ['key' => 'red', 'value' => 10, 'style' => 'red'],
+        ]])
+        ->and($c3Rows['vehicle']['cells'][9])->toBe(['parts' => [
+            ['key' => 'black', 'value' => 2],
+            ['key' => 'red', 'value' => 0, 'style' => 'red'],
+        ]])
+        ->and($c3Rows['infantry']['cells'][0])->toBe(['parts' => [
+            ['key' => 'black', 'value' => 8],
+            ['key' => 'red', 'value' => 8, 'style' => 'red'],
+        ]])
+        ->and($c3Rows['infantry']['cells'][9])->toBe(['parts' => [
+            ['key' => 'black', 'value' => -1],
+            ['key' => 'red', 'value' => -2, 'style' => 'red'],
+        ]])
+        ->and($c3Rows['area']['cells'][2])->toBe(['parts' => [
+            ['key' => 'red', 'value' => 8, 'style' => 'red'],
+        ]])
+        ->and($c3Rows['area']['cells'][9])->toBe(['parts' => [
+            ['key' => 'red', 'value' => 5, 'style' => 'red'],
+        ]]);
+
+    $c4 = $blocks[1];
+    expect(array_column($c4['rows'], 'id'))->toBe([
+        'barrel-short',
+        'barrel-long',
+        'barrel-extra-long',
+        'ammo-apds-apcr',
+        'smoke',
+        'caliber-57mm',
+        'caliber-40mm',
+    ]);
+    $c4Rows = collect($c4['rows'])->keyBy('id');
+    foreach ($c4['rows'] as $row) {
+        expect($row['picker'])->toBe(['type' => 'context_lookup', 'context' => 'range-band']);
+    }
+
+    expect($c4Rows['barrel-extra-long']['cells'])->toBe([0, 0, 1, 1, 2, 2, 2, 2, 2, 2])
+        ->and($c4Rows['smoke']['cells'])->toBe([2, 2, 0, 0, 0, 0, 0, 0, 0, 0])
+        ->and($c4Rows['caliber-57mm']['cells'])->toBe([0, 0, -1, -1, -2, -2, -3, -3, -4, -4])
+        ->and($c4Rows['caliber-40mm']['cells'])->toBe([0, 0, -1, -1, -1, -1, -1, -1, -1, -1]);
+
+    $c5 = collect($blocks[2]['entries'])->keyBy('id');
+    expect($blocks[2]['entries'])->toHaveCount(23)
+        ->and($c5['case-a-first-hexspine']['picker'])->toBe([
+            'type' => 'context_lookup',
+            'context' => 'turret-type',
+            'values' => ['t' => 1, 'st' => 2, 'nt' => 3],
+        ])
+        ->and($c5['case-a-first-hexspine']['refs'])->toBe(['na-sw'])
+        ->and($c5['case-a-additional-hexspine']['picker'])->toBe(['type' => 'quantity', 'per_unit' => 1])
+        ->and($c5['case-b-afph']['picker']['type'])->toBe('choice')
+        ->and($c5['case-c-bounding-firer']['picker']['options'][0])->toBe(['id' => 'stabilized', 'label' => 'Stabilized (+3 total)', 'value' => 3])
+        ->and($c5['case-d-pinned']['picker'])->toBe(['type' => 'fixed', 'value' => 2])
+        ->and($c5['case-c4-motion-firer'])->not->toHaveKey('picker')
+        ->and($c5['case-g-deliberate-immobilization']['refs'])->toBe(['latw', 'hull-hit'])
+        ->and($c5['leadership'])->not->toHaveKey('picker');
+
+    $c6 = collect($blocks[3]['entries'])->keyBy('id');
+    expect($blocks[3]['entries'])->toHaveCount(19)
+        ->and($c6['case-j-moving']['picker'])->toBe(['type' => 'fixed', 'value' => 2])
+        ->and($c6['case-j-moving']['refs'])->toBe(['aerial', 'latw'])
+        ->and($c6['case-l-point-blank']['picker']['options'])->toBe([
+            ['id' => 'two-hex-range', 'label' => '2-hex range (-1)', 'value' => -1],
+            ['id' => 'one-hex-range', 'label' => '1-hex range (-2)', 'value' => -2],
+        ])
+        ->and($c6['case-n-acquired']['refs'])->toBe(['na-non-mortar-sw'])
+        ->and($c6['case-p-target-size']['picker']['options'])->toHaveCount(5)
+        ->and($c6['case-q-tem']['picker'])->toBe(['type' => 'quantity', 'per_unit' => 1])
+        ->and($c6['vs-overstacked-personnel']['picker'])->toBe(['type' => 'quantity', 'per_unit' => -1]);
+});
+
 test('compiles a directory of YAML sources sorted by slug with canonical key order', function (): void {
     $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
     mkdir($dir, 0o755, true);
@@ -280,6 +420,130 @@ test('canonicalizes optional keys and grid shapes', function (): void {
         ]);
 
     unlink($dir.'/grid.yaml');
+    rmdir($dir);
+});
+
+test('compiles context inputs, picker metadata, row refs, and multi-part cells canonically', function (): void {
+    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
+    mkdir($dir, 0o755, true);
+    writeTableSource($dir.'/picker.yaml', [
+        'slug' => 'picker-table',
+        'name' => 'Picker Table',
+        'title' => 'Picker Table',
+        'notes' => [['id' => 'night', 'marker' => '†', 'text' => 'Night note']],
+        'contexts' => [
+            [
+                'id' => 'range-band',
+                'label' => 'Range band',
+                'type' => 'choice',
+                'choices' => [
+                    ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
+                    ['value' => 'band-b', 'label' => 'B', 'min' => 7],
+                ],
+            ],
+            ['id' => 'count', 'label' => 'Count', 'type' => 'number', 'min' => 0],
+        ],
+        'blocks' => [
+            [
+                'id' => 'drm',
+                'kind' => 'modifier_list',
+                'title' => 'Modifiers',
+                'columns' => [
+                    ['field' => 'label', 'label' => 'Modifier'],
+                    ['field' => 'value', 'label' => 'DRM'],
+                ],
+                'entries' => [
+                    ['id' => 'fixed', 'label' => 'Fixed', 'value' => 1, 'picker' => ['type' => 'fixed', 'value' => 1]],
+                    ['id' => 'choice', 'label' => 'Choice', 'value' => '+1/+2', 'picker' => [
+                        'type' => 'choice',
+                        'options' => [['id' => 'one', 'label' => '+1', 'value' => 1]],
+                    ]],
+                    ['id' => 'quantity', 'label' => 'Quantity', 'value' => 'each', 'picker' => ['type' => 'quantity', 'per_unit' => 2]],
+                    ['id' => 'lookup', 'label' => 'Lookup', 'value' => '+1/+2', 'refs' => [], 'picker' => [
+                        'type' => 'context_lookup',
+                        'context' => 'range-band',
+                        'values' => ['band-a' => 1, 'band-b' => 2],
+                    ]],
+                ],
+            ],
+            [
+                'id' => 'grid',
+                'kind' => 'grid',
+                'title' => 'Grid',
+                'columns' => ['band-a', 'band-b'],
+                'header' => [['label' => 'R', 'cells' => [['col' => 'band-a', 'value' => 'A']]]],
+                'rows' => [
+                    [
+                        'id' => 'lookup-row',
+                        'label' => 'Row',
+                        'refs' => ['night'],
+                        'style' => 'orange',
+                        'picker' => ['type' => 'context_lookup', 'context' => 'range-band'],
+                        'cells' => [1, 2],
+                    ],
+                    [
+                        'id' => 'parts-row',
+                        'label' => 'Parts',
+                        'cells' => [
+                            ['parts' => [
+                                ['key' => 'black', 'value' => 1],
+                                ['key' => 'red', 'value' => 2, 'style' => 'red', 'refs' => ['night']],
+                            ]],
+                            ['value' => 3, 'style' => 'blue', 'refs' => ['night']],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ]);
+
+    $table = (new TableSourceCompiler())->compilePath($dir)[0];
+
+    expect($table['content']['contexts'])->toBe([
+        [
+            'id' => 'range-band',
+            'label' => 'Range band',
+            'type' => 'choice',
+            'choices' => [
+                ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
+                ['value' => 'band-b', 'label' => 'B', 'min' => 7],
+            ],
+        ],
+        ['id' => 'count', 'label' => 'Count', 'type' => 'number', 'min' => 0],
+    ])
+        ->and($table['content']['blocks'][0]['entries'][0]['picker'])->toBe(['type' => 'fixed', 'value' => 1])
+        ->and($table['content']['blocks'][0]['entries'][1]['picker'])->toBe([
+            'type' => 'choice',
+            'options' => [['id' => 'one', 'label' => '+1', 'value' => 1]],
+        ])
+        ->and($table['content']['blocks'][0]['entries'][2]['picker'])->toBe(['type' => 'quantity', 'per_unit' => 2])
+        ->and($table['content']['blocks'][0]['entries'][3])->toBe([
+            'id' => 'lookup',
+            'label' => 'Lookup',
+            'value' => '+1/+2',
+            'picker' => [
+                'type' => 'context_lookup',
+                'context' => 'range-band',
+                'values' => ['band-a' => 1, 'band-b' => 2],
+            ],
+        ])
+        ->and($table['content']['blocks'][1]['rows'][0])->toBe([
+            'id' => 'lookup-row',
+            'label' => 'Row',
+            'cells' => [1, 2],
+            'refs' => ['night'],
+            'style' => 'orange',
+            'picker' => ['type' => 'context_lookup', 'context' => 'range-band'],
+        ])
+        ->and($table['content']['blocks'][1]['rows'][1]['cells'])->toBe([
+            ['parts' => [
+                ['key' => 'black', 'value' => 1],
+                ['key' => 'red', 'value' => 2, 'style' => 'red', 'refs' => ['night']],
+            ]],
+            ['value' => 3, 'style' => 'blue', 'refs' => ['night']],
+        ]);
+
+    unlink($dir.'/picker.yaml');
     rmdir($dir);
 });
 
@@ -401,6 +665,53 @@ test('rejects invalid table sources with clear errors', function (): void {
             ]),
             'malformed rule token',
         ],
+        'unknown-context' => [
+            [
+                ...portableTableSource(),
+                'contexts' => [],
+                'blocks' => [[
+                    'id' => 'drm',
+                    'kind' => 'modifier_list',
+                    'title' => 'Modifiers',
+                    'columns' => [
+                        ['field' => 'value', 'label' => 'DRM'],
+                        ['field' => 'label', 'label' => 'Cause'],
+                    ],
+                    'entries' => [[
+                        'id' => 'one',
+                        'label' => 'One',
+                        'value' => '+1',
+                        'picker' => [
+                            'type' => 'context_lookup',
+                            'context' => 'missing',
+                            'values' => ['a' => 1],
+                        ],
+                    ]],
+                ]],
+            ],
+            'references unknown context "missing"',
+        ],
+        'invalid-picker-value' => [
+            [
+                ...portableTableSource(),
+                'blocks' => [[
+                    'id' => 'drm',
+                    'kind' => 'modifier_list',
+                    'title' => 'Modifiers',
+                    'columns' => [
+                        ['field' => 'value', 'label' => 'DRM'],
+                        ['field' => 'label', 'label' => 'Cause'],
+                    ],
+                    'entries' => [[
+                        'id' => 'one',
+                        'label' => 'One',
+                        'value' => '+1',
+                        'picker' => ['type' => 'fixed', 'value' => '1'],
+                    ]],
+                ]],
+            ],
+            'picker.value must be an integer',
+        ],
     ];
 
     mkdir($invalidDir);
@@ -432,14 +743,14 @@ test('rejects invalid table sources with clear errors', function (): void {
 test('tables:compile defaults to committed ASL sources and the ignored tables artifact', function (): void {
     artisan('tables:compile')
         ->assertSuccessful()
-        ->expectsOutputToContain('Compiled 2 table(s)');
+        ->expectsOutputToContain('Compiled 3 table(s)');
 
     $output = base_path('data/asl/asl_tables.json');
     expect(is_file($output))->toBeTrue();
 
     $decoded = json_decode((string) file_get_contents($output), true);
-    expect($decoded)->toHaveCount(2)
-        ->and(array_column($decoded, 'slug'))->toBe(['ambush', 'ift']);
+    expect($decoded)->toHaveCount(3)
+        ->and(array_column($decoded, 'slug'))->toBe(['ambush', 'ift', 'to-hit']);
 });
 
 test('tables:compile writes canonical JSON and fails clearly on invalid input', function (): void {

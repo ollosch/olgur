@@ -74,13 +74,159 @@ final class TableContentValidator
      */
     private function validateDocument(array $content, string $path): void
     {
-        if (! $this->checkShape($content, ['title', 'notes', 'blocks'], [], $path)) {
+        if (! $this->checkShape($content, ['title', 'notes', 'blocks'], ['contexts'], $path)) {
             return;
         }
 
         $this->validateDisplayString($content['title'], $this->join($path, 'title'));
         $noteIds = $this->validateNotes($content['notes'], $this->join($path, 'notes'));
-        $this->validateBlocks($content['blocks'], $this->join($path, 'blocks'), $noteIds);
+        $contexts = array_key_exists('contexts', $content)
+            ? $this->validateContexts($content['contexts'], $this->join($path, 'contexts'))
+            : [];
+        $this->validateBlocks($content['blocks'], $this->join($path, 'blocks'), $noteIds, $contexts);
+    }
+
+    /**
+     * @return array<string, array{type: string, choices?: array<string, true>}>
+     */
+    private function validateContexts(mixed $contexts, string $path): array
+    {
+        if (! is_array($contexts) || ! array_is_list($contexts)) {
+            $this->add($path, 'must be a list');
+
+            return [];
+        }
+
+        $validated = [];
+
+        foreach ($contexts as $index => $context) {
+            $contextPath = $this->join($path, sprintf('[%d]', $index));
+
+            if (! is_array($context)) {
+                $this->add($contextPath, 'must be an object');
+
+                continue;
+            }
+
+            $type = $context['type'] ?? null;
+            $required = $type === 'choice' ? ['id', 'label', 'type', 'choices'] : ['id', 'label', 'type'];
+            $optional = $type === 'number' ? ['min', 'max'] : [];
+
+            if (! $this->checkShape($context, $required, $optional, $contextPath)) {
+                continue;
+            }
+
+            if ($type !== 'choice' && $type !== 'number') {
+                $this->add($this->join($contextPath, 'type'), 'must be "choice" or "number"');
+
+                continue;
+            }
+
+            $id = $this->validateId($context['id'], $this->join($contextPath, 'id'));
+            $duplicate = $id !== null && isset($validated[$id]);
+
+            if ($duplicate) {
+                $this->add($this->join($contextPath, 'id'), sprintf('duplicates "%s"', $id));
+            }
+
+            $this->validateDisplayString($context['label'], $this->join($contextPath, 'label'));
+
+            if ($type === 'choice') {
+                $choices = $this->validateContextChoices($context['choices'], $this->join($contextPath, 'choices'));
+
+                if ($id !== null && ! $duplicate) {
+                    $validated[$id] = ['type' => 'choice', 'choices' => $choices];
+                }
+
+                continue;
+            }
+
+            $this->validateBounds($context, $contextPath);
+
+            if ($id !== null && ! $duplicate) {
+                $validated[$id] = ['type' => 'number'];
+            }
+        }
+
+        return $validated;
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function validateContextChoices(mixed $choices, string $path): array
+    {
+        if (! is_array($choices) || ! array_is_list($choices)) {
+            $this->add($path, 'must be a list');
+
+            return [];
+        }
+
+        if ($choices === []) {
+            $this->add($path, 'must contain at least one choice');
+
+            return [];
+        }
+
+        $validated = [];
+
+        foreach ($choices as $index => $choice) {
+            $choicePath = $this->join($path, sprintf('[%d]', $index));
+
+            if (! is_array($choice)) {
+                $this->add($choicePath, 'must be an object');
+
+                continue;
+            }
+
+            if (! $this->checkShape($choice, ['value', 'label'], ['min', 'max'], $choicePath)) {
+                continue;
+            }
+
+            $value = $this->validateId($choice['value'], $this->join($choicePath, 'value'));
+
+            if ($value !== null) {
+                if (isset($validated[$value])) {
+                    $this->add($this->join($choicePath, 'value'), sprintf('duplicates "%s"', $value));
+                } else {
+                    $validated[$value] = true;
+                }
+            }
+
+            $this->validateDisplayString($choice['label'], $this->join($choicePath, 'label'));
+            $this->validateBounds($choice, $choicePath);
+        }
+
+        return $validated;
+    }
+
+    /**
+     * @param  array<mixed>  $node
+     */
+    private function validateBounds(array $node, string $path): void
+    {
+        $min = null;
+        $max = null;
+
+        if (array_key_exists('min', $node)) {
+            if (is_int($node['min'])) {
+                $min = $node['min'];
+            } else {
+                $this->add($this->join($path, 'min'), 'must be an integer');
+            }
+        }
+
+        if (array_key_exists('max', $node)) {
+            if (is_int($node['max'])) {
+                $max = $node['max'];
+            } else {
+                $this->add($this->join($path, 'max'), 'must be an integer');
+            }
+        }
+
+        if ($min !== null && $max !== null && $min > $max) {
+            $this->add($this->join($path, 'min'), 'must not be greater than max');
+        }
     }
 
     /**
@@ -144,8 +290,9 @@ final class TableContentValidator
 
     /**
      * @param  array<string, true>  $noteIds
+     * @param  array<string, array{type: string, choices?: array<string, true>}>  $contexts
      */
-    private function validateBlocks(mixed $blocks, string $path, array $noteIds): void
+    private function validateBlocks(mixed $blocks, string $path, array $noteIds, array $contexts): void
     {
         if (! is_array($blocks) || ! array_is_list($blocks)) {
             $this->add($path, 'must be a list');
@@ -189,9 +336,9 @@ final class TableContentValidator
             }
 
             if ($block['kind'] === 'modifier_list') {
-                $this->validateModifierList($block, $blockPath, $noteIds);
+                $this->validateModifierList($block, $blockPath, $noteIds, $contexts);
             } elseif ($block['kind'] === 'grid') {
-                $this->validateGrid($block, $blockPath, $noteIds);
+                $this->validateGrid($block, $blockPath, $noteIds, $contexts);
             } else {
                 $this->add($this->join($blockPath, 'kind'), 'must be "modifier_list" or "grid"');
             }
@@ -201,8 +348,9 @@ final class TableContentValidator
     /**
      * @param  array<mixed>  $block
      * @param  array<string, true>  $noteIds
+     * @param  array<string, array{type: string, choices?: array<string, true>}>  $contexts
      */
-    private function validateModifierList(array $block, string $path, array $noteIds): void
+    private function validateModifierList(array $block, string $path, array $noteIds, array $contexts): void
     {
         if (! $this->checkShape($block, ['id', 'kind', 'title', 'columns', 'entries'], [], $path)) {
             return;
@@ -232,7 +380,7 @@ final class TableContentValidator
                 continue;
             }
 
-            if (! $this->checkShape($entry, ['id', 'label', 'value'], ['refs', 'style'], $entryPath)) {
+            if (! $this->checkShape($entry, ['id', 'label', 'value'], ['refs', 'style', 'picker'], $entryPath)) {
                 continue;
             }
 
@@ -255,6 +403,10 @@ final class TableContentValidator
 
             if (array_key_exists('style', $entry)) {
                 $this->validateStyle($entry['style'], $this->join($entryPath, 'style'));
+            }
+
+            if (array_key_exists('picker', $entry)) {
+                $this->validatePicker($entry['picker'], $this->join($entryPath, 'picker'), $contexts, false, null, null);
             }
         }
     }
@@ -307,8 +459,9 @@ final class TableContentValidator
     /**
      * @param  array<mixed>  $block
      * @param  array<string, true>  $noteIds
+     * @param  array<string, array{type: string, choices?: array<string, true>}>  $contexts
      */
-    private function validateGrid(array $block, string $path, array $noteIds): void
+    private function validateGrid(array $block, string $path, array $noteIds, array $contexts): void
     {
         if (! $this->checkShape($block, ['id', 'kind', 'title', 'columns', 'header', 'rows'], [], $path)) {
             return;
@@ -343,7 +496,7 @@ final class TableContentValidator
         }
 
         $this->validateGridHeader($block['header'], $this->join($path, 'header'), $columnIndex, count($block['columns']), $noteIds);
-        $this->validateGridRows($block['rows'], $this->join($path, 'rows'), count($block['columns']), $noteIds);
+        $this->validateGridRows($block['rows'], $this->join($path, 'rows'), $columnIndex, $noteIds, $contexts);
     }
 
     /**
@@ -481,14 +634,18 @@ final class TableContentValidator
     }
 
     /**
+     * @param  array<string, int>  $columnIndex
      * @param  array<string, true>  $noteIds
+     * @param  array<string, array{type: string, choices?: array<string, true>}>  $contexts
      */
     private function validateGridRows(
         mixed $rows,
         string $path,
-        int $columnCount,
+        array $columnIndex,
         array $noteIds,
+        array $contexts,
     ): void {
+        $columnCount = count($columnIndex);
         if (! is_array($rows) || ! array_is_list($rows)) {
             $this->add($path, 'must be a list');
 
@@ -506,7 +663,7 @@ final class TableContentValidator
                 continue;
             }
 
-            if (! $this->checkShape($row, ['id', 'label', 'cells'], [], $rowPath)) {
+            if (! $this->checkShape($row, ['id', 'label', 'cells'], ['refs', 'style', 'picker'], $rowPath)) {
                 continue;
             }
 
@@ -521,6 +678,15 @@ final class TableContentValidator
             }
 
             $this->validateScalar($row['label'], $this->join($rowPath, 'label'), false);
+
+            if (array_key_exists('refs', $row)) {
+                $this->validateRefs($row['refs'], $this->join($rowPath, 'refs'), $noteIds);
+            }
+
+            if (array_key_exists('style', $row)) {
+                $this->validateStyle($row['style'], $this->join($rowPath, 'style'));
+            }
+
             $cellsPath = $this->join($rowPath, 'cells');
 
             if (! is_array($row['cells']) || ! array_is_list($row['cells'])) {
@@ -537,6 +703,14 @@ final class TableContentValidator
                 $cellPath = $this->join($cellsPath, sprintf('[%d]', $cellIndex));
 
                 if (is_array($cell)) {
+                    if (array_key_exists('parts', $cell)) {
+                        if ($this->checkShape($cell, ['parts'], [], $cellPath)) {
+                            $this->validateCellParts($cell['parts'], $this->join($cellPath, 'parts'), $noteIds);
+                        }
+
+                        continue;
+                    }
+
                     if (! $this->checkShape($cell, ['value'], ['style', 'refs'], $cellPath)) {
                         continue;
                     }
@@ -555,6 +729,289 @@ final class TableContentValidator
                 }
 
                 $this->validateScalar($cell, $cellPath, true);
+            }
+
+            if (array_key_exists('picker', $row)) {
+                $this->validatePicker(
+                    $row['picker'],
+                    $this->join($rowPath, 'picker'),
+                    $contexts,
+                    true,
+                    $columnIndex,
+                    $row['cells'],
+                );
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, true>  $noteIds
+     */
+    private function validateCellParts(mixed $parts, string $path, array $noteIds): void
+    {
+        if (! is_array($parts) || ! array_is_list($parts)) {
+            $this->add($path, 'must be a list');
+
+            return;
+        }
+
+        if ($parts === []) {
+            $this->add($path, 'must contain at least one part');
+
+            return;
+        }
+
+        $keys = [];
+
+        foreach ($parts as $index => $part) {
+            $partPath = $this->join($path, sprintf('[%d]', $index));
+
+            if (! is_array($part)) {
+                $this->add($partPath, 'must be an object');
+
+                continue;
+            }
+
+            if (! $this->checkShape($part, ['key', 'value'], ['style', 'refs'], $partPath)) {
+                continue;
+            }
+
+            $key = $this->validateId($part['key'], $this->join($partPath, 'key'));
+
+            if ($key !== null) {
+                if (isset($keys[$key])) {
+                    $this->add($this->join($partPath, 'key'), sprintf('duplicates "%s"', $key));
+                } else {
+                    $keys[$key] = true;
+                }
+            }
+
+            $this->validateScalar($part['value'], $this->join($partPath, 'value'), true);
+
+            if (array_key_exists('style', $part)) {
+                $this->validateStyle($part['style'], $this->join($partPath, 'style'));
+            }
+
+            if (array_key_exists('refs', $part)) {
+                $this->validateRefs($part['refs'], $this->join($partPath, 'refs'), $noteIds);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, array{type: string, choices?: array<string, true>}>  $contexts
+     * @param  array<string, int>|null  $columnIndex
+     * @param  array<mixed>|null  $cells
+     */
+    private function validatePicker(
+        mixed $picker,
+        string $path,
+        array $contexts,
+        bool $gridRow,
+        ?array $columnIndex,
+        ?array $cells,
+    ): void {
+        if (! is_array($picker)) {
+            $this->add($path, 'must be an object');
+
+            return;
+        }
+
+        if (! array_key_exists('type', $picker)) {
+            $this->add($this->join($path, 'type'), 'is required');
+
+            return;
+        }
+
+        $type = $picker['type'];
+
+        if (! in_array($type, ['fixed', 'choice', 'quantity', 'context_lookup'], true)) {
+            $this->add($this->join($path, 'type'), 'must be one of: fixed, choice, quantity, context_lookup');
+
+            return;
+        }
+
+        if ($type === 'fixed') {
+            if (! $this->checkShape($picker, ['type', 'value'], [], $path)) {
+                return;
+            }
+
+            if (! is_int($picker['value'])) {
+                $this->add($this->join($path, 'value'), 'must be an integer');
+            }
+
+            return;
+        }
+
+        if ($type === 'choice') {
+            $this->validatePickerChoiceOptions($picker, $path);
+
+            return;
+        }
+
+        if ($type === 'quantity') {
+            if (! $this->checkShape($picker, ['type', 'per_unit'], [], $path)) {
+                return;
+            }
+
+            if (! is_int($picker['per_unit'])) {
+                $this->add($this->join($path, 'per_unit'), 'must be an integer');
+            }
+
+            return;
+        }
+
+        $required = $gridRow ? ['type', 'context'] : ['type', 'context', 'values'];
+
+        if (! $this->checkShape($picker, $required, [], $path)) {
+            return;
+        }
+
+        $contextId = $picker['context'];
+
+        if (! is_string($contextId) || ! isset($contexts[$contextId])) {
+            $this->add(
+                $this->join($path, 'context'),
+                sprintf('references unknown context "%s"', is_string($contextId) ? $contextId : ''),
+            );
+
+            return;
+        }
+
+        $context = $contexts[$contextId];
+
+        if ($context['type'] !== 'choice') {
+            $this->add($this->join($path, 'context'), 'must reference a choice context');
+
+            return;
+        }
+
+        $choices = $context['choices'] ?? [];
+
+        if ($gridRow) {
+            $this->validateGridRowLookup($choices, $path, $columnIndex ?? [], $cells ?? []);
+
+            return;
+        }
+
+        $this->validateContextLookupValues($picker['values'], $this->join($path, 'values'), $choices);
+    }
+
+    /**
+     * @param  array<mixed>  $picker
+     */
+    private function validatePickerChoiceOptions(array $picker, string $path): void
+    {
+        if (! $this->checkShape($picker, ['type', 'options'], [], $path)) {
+            return;
+        }
+
+        $optionsPath = $this->join($path, 'options');
+        $options = $picker['options'];
+
+        if (! is_array($options) || ! array_is_list($options)) {
+            $this->add($optionsPath, 'must be a list');
+
+            return;
+        }
+
+        if ($options === []) {
+            $this->add($optionsPath, 'must contain at least one option');
+
+            return;
+        }
+
+        $optionIds = [];
+
+        foreach ($options as $index => $option) {
+            $optionPath = $this->join($optionsPath, sprintf('[%d]', $index));
+
+            if (! is_array($option)) {
+                $this->add($optionPath, 'must be an object');
+
+                continue;
+            }
+
+            if (! $this->checkShape($option, ['id', 'label', 'value'], [], $optionPath)) {
+                continue;
+            }
+
+            $id = $this->validateId($option['id'], $this->join($optionPath, 'id'));
+
+            if ($id !== null) {
+                if (isset($optionIds[$id])) {
+                    $this->add($this->join($optionPath, 'id'), sprintf('duplicates "%s"', $id));
+                } else {
+                    $optionIds[$id] = true;
+                }
+            }
+
+            $this->validateDisplayString($option['label'], $this->join($optionPath, 'label'));
+
+            if (! is_int($option['value'])) {
+                $this->add($this->join($optionPath, 'value'), 'must be an integer');
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, true>  $choices
+     * @param  array<string, int>  $columnIndex
+     * @param  array<mixed>  $cells
+     */
+    private function validateGridRowLookup(array $choices, string $path, array $columnIndex, array $cells): void
+    {
+        foreach (array_keys($choices) as $choice) {
+            $index = $columnIndex[$choice] ?? null;
+            $cell = $index !== null ? ($cells[$index] ?? null) : null;
+            $value = null;
+
+            if (is_array($cell)) {
+                if (! array_key_exists('parts', $cell)) {
+                    $value = $cell['value'] ?? null;
+                }
+            } else {
+                $value = $cell;
+            }
+
+            if (! is_int($value)) {
+                $this->add($path, sprintf('context choice "%s" has no integer grid cell', $choice));
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, true>  $choices
+     */
+    private function validateContextLookupValues(mixed $values, string $path, array $choices): void
+    {
+        if (! is_array($values) || array_is_list($values)) {
+            $this->add($path, 'must map each choice value to an integer');
+
+            return;
+        }
+
+        $seen = [];
+
+        foreach ($values as $key => $value) {
+            $keyPath = $this->join($path, (string) $key);
+
+            if (! is_string($key) || ! isset($choices[$key])) {
+                $this->add($keyPath, 'does not match a choice value');
+
+                continue;
+            }
+
+            $seen[$key] = true;
+
+            if (! is_int($value)) {
+                $this->add($keyPath, 'must be an integer');
+            }
+        }
+
+        foreach (array_keys($choices) as $choice) {
+            if (! isset($seen[$choice])) {
+                $this->add($path, sprintf('is missing choice value "%s"', $choice));
             }
         }
     }

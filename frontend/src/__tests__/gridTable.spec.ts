@@ -274,6 +274,65 @@ describe('Generic grid block', () => {
     }
   })
 
+  it('renders multi-part cells and row-level note refs/styles generically', () => {
+    const wrapper = mountGrid({
+      title: 'Parts Grid',
+      notes: [{ id: 'bullet', marker: '•', text: 'Black TH# unless captured.', style: 'red' }],
+      blocks: [
+        {
+          id: 'parts',
+          kind: 'grid',
+          title: 'Parts',
+          columns: ['range-0-6', 'range-7-12'],
+          header: [
+            {
+              label: 'Range',
+              cells: [
+                { col: 'range-0-6', value: '0-6' },
+                { col: 'range-7-12', value: '7-12' },
+              ],
+            },
+          ],
+          rows: [
+            {
+              id: 'vehicle',
+              label: 'Vehicle',
+              refs: ['bullet'],
+              style: 'blue',
+              cells: [
+                {
+                  parts: [
+                    { key: 'black', value: 9 },
+                    { key: 'red', value: 8, style: 'red', refs: ['bullet'] },
+                  ],
+                },
+                'plain',
+              ],
+            },
+          ],
+        },
+      ],
+    })
+
+    const row = wrapper.find('tr[data-grid-row][data-grid-row-id="vehicle"]')
+    const label = row.find('[data-grid-row-label]')
+    expect(label.text()).toContain('Vehicle')
+    expect(label.find('[data-rule-context]').classes()).toContain('text-blue-400')
+    expect(label.find('[data-table-note-ref="bullet"]').text()).toBe('•')
+
+    const cell = row.find('td[data-grid-col="range-0-6"]')
+    const parts = cell.findAll('[data-grid-cell-part]')
+    expect(parts.map((part) => part.attributes('data-grid-cell-part-key'))).toEqual(['black', 'red'])
+    expect(parts[0]!.find('[data-grid-cell-value]').text()).toBe('9')
+    expect(parts[0]!.find('[data-grid-cell-value]').classes()).not.toContain('text-red-400')
+    expect(parts[1]!.find('[data-grid-cell-value]').text()).toBe('8')
+    expect(parts[1]!.find('[data-grid-cell-value]').classes()).toContain('text-red-400')
+    expect(parts[1]!.find('[data-table-note-ref="bullet"]').text()).toBe('•')
+
+    const notes = wrapper.find('[data-table-notes]')
+    expect(notes.find('[data-note-id="bullet"]').text()).toContain('Black TH# unless captured.')
+  })
+
   it('ignores unknown note references on grid cells and headers', () => {
     const wrapper = mountGrid({
       ...portableGrid,

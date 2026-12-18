@@ -6,6 +6,7 @@ import { tableStyleClass } from '@/lib/tableStyles'
 import type {
   TableGridBlock,
   TableGridCell,
+  TableGridCellPart,
   TableGridHeaderCell,
   TableNote,
   TableScalar,
@@ -84,15 +85,20 @@ function columnIdAt(index: number): string {
 }
 
 function cellValue(cell: TableGridCell): TableScalar {
-  return typeof cell === 'object' ? cell.value : cell
+  if (typeof cell !== 'object') return cell
+  return 'value' in cell ? cell.value : ''
 }
 
 function cellStyle(cell: TableGridCell): string | undefined {
-  return typeof cell === 'object' ? cell.style : undefined
+  return typeof cell === 'object' && 'value' in cell ? cell.style : undefined
 }
 
 function cellRefs(cell: TableGridCell): string[] {
-  return typeof cell === 'object' ? (cell.refs ?? []) : []
+  return typeof cell === 'object' && 'value' in cell ? (cell.refs ?? []) : []
+}
+
+function cellParts(cell: TableGridCell): TableGridCellPart[] {
+  return typeof cell === 'object' && 'parts' in cell ? cell.parts : []
 }
 
 function cellHighlightClass(rowId: string, columnId: string): string {
@@ -205,7 +211,12 @@ function headerCellSpan(cell: TableGridHeaderCell): number {
                 class="w-full rounded px-1 py-0.5 text-left transition-colors hover:bg-muted/60"
                 @click="toggleRow(row.id)"
               >
-                <RuleContent :content="String(row.label)" :module-id="moduleId" />
+                <RuleContent
+                  :content="String(row.label)"
+                  :module-id="moduleId"
+                  :class="tableStyleClass(row.style)"
+                />
+                <TableNoteRefs :refs="row.refs" :notes-by-id="notesById" />
               </button>
             </th>
 
@@ -224,13 +235,35 @@ function headerCellSpan(cell: TableGridHeaderCell): number {
                 cellHighlightClass(row.id, columnIdAt(cellIndex)),
               ]"
             >
-              <TableNoteRefs :refs="cellRefs(cell)" :notes-by-id="notesById" />
-              <RuleContent
-                data-grid-cell-value
-                :content="String(cellValue(cell))"
-                :module-id="moduleId"
-                :class="tableStyleClass(cellStyle(cell))"
-              />
+              <span
+                v-if="cellParts(cell).length > 0"
+                class="inline-flex items-center justify-center gap-1 whitespace-nowrap"
+              >
+                <span
+                  v-for="part in cellParts(cell)"
+                  :key="part.key"
+                  data-grid-cell-part
+                  :data-grid-cell-part-key="part.key"
+                  class="inline-flex items-center"
+                >
+                  <TableNoteRefs :refs="part.refs" :notes-by-id="notesById" />
+                  <RuleContent
+                    data-grid-cell-value
+                    :content="String(part.value)"
+                    :module-id="moduleId"
+                    :class="tableStyleClass(part.style)"
+                  />
+                </span>
+              </span>
+              <template v-else>
+                <TableNoteRefs :refs="cellRefs(cell)" :notes-by-id="notesById" />
+                <RuleContent
+                  data-grid-cell-value
+                  :content="String(cellValue(cell))"
+                  :module-id="moduleId"
+                  :class="tableStyleClass(cellStyle(cell))"
+                />
+              </template>
             </td>
           </tr>
         </tbody>

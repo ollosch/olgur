@@ -78,7 +78,7 @@ final readonly class TableSourceCompiler
             throw new DomainException(sprintf('Invalid table source %s: must be a mapping.', $path));
         }
 
-        $allowedKeys = ['slug', 'name', 'title', 'notes', 'blocks'];
+        $allowedKeys = ['slug', 'name', 'title', 'notes', 'contexts', 'blocks'];
 
         foreach (array_keys($parsed) as $key) {
             if (! is_string($key) || ! in_array($key, $allowedKeys, true)) {
@@ -118,8 +118,13 @@ final readonly class TableSourceCompiler
         $content = [
             'title' => $parsed['title'],
             'notes' => $parsed['notes'] ?? [],
-            'blocks' => $parsed['blocks'],
         ];
+
+        if (array_key_exists('contexts', $parsed)) {
+            $content['contexts'] = $parsed['contexts'];
+        }
+
+        $content['blocks'] = $parsed['blocks'];
 
         try {
             $this->validator->assertValid($content);
@@ -160,11 +165,69 @@ final readonly class TableSourceCompiler
         /** @var list<array<string, mixed>> $blocks */
         $blocks = $content['blocks'];
 
-        return [
+        $canonical = [
             'title' => $content['title'],
             'notes' => array_map($this->canonicalNote(...), $notes),
-            'blocks' => array_map($this->canonicalBlock(...), $blocks),
         ];
+
+        if (array_key_exists('contexts', $content)) {
+            /** @var list<array<string, mixed>> $contexts */
+            $contexts = $content['contexts'];
+            $canonical['contexts'] = array_map($this->canonicalContext(...), $contexts);
+        }
+
+        $canonical['blocks'] = array_map($this->canonicalBlock(...), $blocks);
+
+        return $canonical;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    private function canonicalContext(array $context): array
+    {
+        $canonical = [
+            'id' => $context['id'],
+            'label' => $context['label'],
+            'type' => $context['type'],
+        ];
+
+        if ($context['type'] === 'choice') {
+            /** @var list<array<string, mixed>> $choices */
+            $choices = $context['choices'];
+            $canonical['choices'] = array_map($this->canonicalContextChoice(...), $choices);
+
+            return $canonical;
+        }
+
+        foreach (['min', 'max'] as $optionalKey) {
+            if (array_key_exists($optionalKey, $context)) {
+                $canonical[$optionalKey] = $context[$optionalKey];
+            }
+        }
+
+        return $canonical;
+    }
+
+    /**
+     * @param  array<string, mixed>  $choice
+     * @return array<string, mixed>
+     */
+    private function canonicalContextChoice(array $choice): array
+    {
+        $canonical = [
+            'value' => $choice['value'],
+            'label' => $choice['label'],
+        ];
+
+        foreach (['min', 'max'] as $optionalKey) {
+            if (array_key_exists($optionalKey, $choice)) {
+                $canonical[$optionalKey] = $choice[$optionalKey];
+            }
+        }
+
+        return $canonical;
     }
 
     /**
@@ -235,6 +298,12 @@ final readonly class TableSourceCompiler
         }
 
         $this->appendRefs($canonical, $entry);
+
+        if (array_key_exists('picker', $entry)) {
+            /** @var array<string, mixed> $picker */
+            $picker = $entry['picker'];
+            $canonical['picker'] = $this->canonicalPicker($picker);
+        }
 
         return $canonical;
     }
@@ -318,17 +387,40 @@ final readonly class TableSourceCompiler
         /** @var list<mixed> $cells */
         $cells = $row['cells'];
 
-        return [
+        $canonical = [
             'id' => $row['id'],
             'label' => $row['label'],
             'cells' => array_map($this->canonicalGridCell(...), $cells),
         ];
+
+        $this->appendRefs($canonical, $row);
+
+        if (array_key_exists('style', $row)) {
+            $canonical['style'] = $row['style'];
+        }
+
+        if (array_key_exists('picker', $row)) {
+            /** @var array<string, mixed> $picker */
+            $picker = $row['picker'];
+            $canonical['picker'] = $this->canonicalPicker($picker);
+        }
+
+        return $canonical;
     }
 
     private function canonicalGridCell(mixed $cell): mixed
     {
         if (! is_array($cell)) {
             return $cell;
+        }
+
+        if (array_key_exists('parts', $cell)) {
+            /** @var list<array<string, mixed>> $parts */
+            $parts = $cell['parts'];
+
+            return [
+                'parts' => array_map($this->canonicalCellPart(...), $parts),
+            ];
         }
 
         $canonical = ['value' => $cell['value']];
@@ -338,6 +430,69 @@ final readonly class TableSourceCompiler
         }
 
         $this->appendRefs($canonical, $cell);
+
+        return $canonical;
+    }
+
+    /**
+     * @param  array<string, mixed>  $part
+     * @return array<string, mixed>
+     */
+    private function canonicalCellPart(array $part): array
+    {
+        $canonical = [
+            'key' => $part['key'],
+            'value' => $part['value'],
+        ];
+
+        if (array_key_exists('style', $part)) {
+            $canonical['style'] = $part['style'];
+        }
+
+        $this->appendRefs($canonical, $part);
+
+        return $canonical;
+    }
+
+    /**
+     * @param  array<string, mixed>  $picker
+     * @return array<string, mixed>
+     */
+    private function canonicalPicker(array $picker): array
+    {
+        if ($picker['type'] === 'fixed') {
+            return ['type' => 'fixed', 'value' => $picker['value']];
+        }
+
+        if ($picker['type'] === 'choice') {
+            /** @var list<array<string, mixed>> $options */
+            $options = $picker['options'];
+
+            return [
+                'type' => 'choice',
+                'options' => array_map(
+                    fn (array $option): array => [
+                        'id' => $option['id'],
+                        'label' => $option['label'],
+                        'value' => $option['value'],
+                    ],
+                    $options,
+                ),
+            ];
+        }
+
+        if ($picker['type'] === 'quantity') {
+            return ['type' => 'quantity', 'per_unit' => $picker['per_unit']];
+        }
+
+        $canonical = [
+            'type' => 'context_lookup',
+            'context' => $picker['context'],
+        ];
+
+        if (array_key_exists('values', $picker)) {
+            $canonical['values'] = $picker['values'];
+        }
 
         return $canonical;
     }

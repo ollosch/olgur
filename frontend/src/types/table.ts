@@ -15,6 +15,34 @@ export interface TableNote {
   style?: string
 }
 
+export interface TableContextChoice {
+  value: string
+  label: string
+  min?: number
+  max?: number
+}
+
+export interface TableContextInput {
+  id: string
+  label: string
+  type: 'choice' | 'number'
+  choices?: TableContextChoice[]
+  min?: number
+  max?: number
+}
+
+export interface TablePickerChoiceOption {
+  id: string
+  label: string
+  value: number
+}
+
+export type TablePickerMetadata =
+  | { type: 'fixed'; value: number }
+  | { type: 'choice'; options: TablePickerChoiceOption[] }
+  | { type: 'quantity'; per_unit: number }
+  | { type: 'context_lookup'; context: string; values?: Record<string, number> }
+
 export interface TableModifierColumn {
   field: 'label' | 'value'
   label: string
@@ -26,6 +54,7 @@ export interface TableModifierEntry {
   value: TableScalar
   refs?: string[]
   style?: string
+  picker?: TablePickerMetadata
 }
 
 export interface TableModifierListBlock {
@@ -42,7 +71,18 @@ export interface TableGridCellObject {
   refs?: string[]
 }
 
-export type TableGridCell = TableScalar | TableGridCellObject
+export interface TableGridCellPart {
+  key: string
+  value: TableScalar
+  style?: string
+  refs?: string[]
+}
+
+export interface TableGridCellPartsObject {
+  parts: TableGridCellPart[]
+}
+
+export type TableGridCell = TableScalar | TableGridCellObject | TableGridCellPartsObject
 
 export interface TableGridHeaderCell {
   col: string
@@ -61,6 +101,9 @@ export interface TableGridHeaderRow {
 export interface TableGridRow {
   id: string
   label: TableScalar
+  refs?: string[]
+  style?: string
+  picker?: TablePickerMetadata
   cells: TableGridCell[]
 }
 
@@ -78,5 +121,6 @@ export type TableBlock = TableModifierListBlock | TableGridBlock
 export interface TableDocument {
   title: string
   notes: TableNote[]
+  contexts?: TableContextInput[]
   blocks: TableBlock[]
 }

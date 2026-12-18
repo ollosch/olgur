@@ -258,6 +258,217 @@ const iftContent: TableDocument = {
   ],
 }
 
+const rangeColumns = [
+  'range-0-6',
+  'range-7-12',
+  'range-13-18',
+  'range-19-24',
+  'range-25-30',
+  'range-31-36',
+  'range-37-42',
+  'range-43-48',
+  'range-49-54',
+  'range-over-54',
+]
+
+const rangeLabels = ['0-6', '7-12', '13-18', '19-24', '25-30', '31-36', '37-42', '43-48', '49-54', '> 54']
+
+const pairCell = (black: number, red: number) => ({
+  parts: [
+    { key: 'black', value: black },
+    { key: 'red', value: red, style: 'red' },
+  ],
+})
+
+const toHitContent: TableDocument = {
+  title: 'C3–C6 To Hit Table',
+  notes: [
+    { id: 'na-area', marker: '†', text: 'NA when using Area Target Type.', style: 'red' },
+    { id: 'aerial', marker: '@', text: 'Applicable to Aerial Attack.', style: 'indigo' },
+    { id: 'latw', marker: 'l', text: 'Applicable to LATW even if using own To Hit Table.', style: 'green' },
+    { id: 'atr-mg-black', marker: '•', text: 'ATR/MG counters use Black TH# unless captured.', style: 'red' },
+    { id: 'hull-hit', marker: 'HH', text: 'Hull Hit Required.', style: 'red' },
+    { id: 'na-sw', marker: 's', text: 'NA to SW.', style: 'fuchsia' },
+  ],
+  contexts: [
+    {
+      id: 'target-type',
+      label: 'Target type',
+      type: 'choice',
+      choices: [
+        { value: 'vehicle', label: 'Vehicle' },
+        { value: 'infantry', label: 'Infantry (Other)' },
+        { value: 'area', label: 'Area (Mortar, SMOKE)' },
+      ],
+    },
+    {
+      id: 'range-band',
+      label: 'Range (hexes)',
+      type: 'choice',
+      choices: rangeColumns.map((value, index) => ({
+        value,
+        label: value,
+        min: index * 7,
+        max: index === 9 ? undefined : index * 7 + 6,
+      })),
+    },
+    {
+      id: 'th-color',
+      label: 'TH# colour',
+      type: 'choice',
+      choices: [
+        { value: 'black', label: 'Black' },
+        { value: 'red', label: 'Red' },
+      ],
+    },
+    {
+      id: 'turret-type',
+      label: 'Gun type',
+      type: 'choice',
+      choices: [
+        { value: 't', label: 'T' },
+        { value: 'st', label: 'ST' },
+        { value: 'nt', label: 'NT' },
+      ],
+    },
+  ],
+  blocks: [
+    {
+      id: 'c3-to-hit',
+      kind: 'grid',
+      title: '[color:red]C3[/color] TO HIT TABLE',
+      columns: rangeColumns,
+      header: [
+        {
+          id: 'c3-range',
+          label: 'TARGET TYPE/RANGE',
+          cells: rangeColumns.map((col, index) => ({ col, value: rangeLabels[index] ?? '' })),
+        },
+      ],
+      rows: [
+        {
+          id: 'vehicle',
+          label: 'Vehicle',
+          refs: ['atr-mg-black'],
+          cells: [
+            pairCell(10, 10),
+            pairCell(9, 8),
+            pairCell(8, 7),
+            pairCell(7, 6),
+            pairCell(6, 5),
+            pairCell(6, 4),
+            pairCell(5, 3),
+            pairCell(4, 2),
+            pairCell(3, 1),
+            pairCell(2, 0),
+          ],
+        },
+        {
+          id: 'area',
+          label: 'Area (Mortar, SMOKE)',
+          cells: [7, 7, 8, 8, 7, 7, 6, 6, 5, 5].map((value) => ({
+            parts: [{ key: 'red', value, style: 'red' }],
+          })),
+        },
+      ],
+    },
+    {
+      id: 'c4-gun-ammo',
+      kind: 'grid',
+      title: '[color:red]C4[/color] GUN & AMMO BASIC TO HIT NUMBER MODIFICATIONS',
+      columns: rangeColumns,
+      header: [
+        {
+          id: 'c4-range',
+          label: 'GUN & AMMO / RANGE',
+          cells: rangeColumns.map((col, index) => ({ col, value: rangeLabels[index] ?? '' })),
+        },
+      ],
+      rows: [
+        {
+          id: 'barrel-short',
+          label: '* Weapon',
+          picker: { type: 'context_lookup', context: 'range-band' },
+          cells: [0, 0, -1, -1, -1, -1, -1, -1, -1, -1],
+        },
+        {
+          id: 'smoke',
+          label: 'SMOKE',
+          picker: { type: 'context_lookup', context: 'range-band' },
+          cells: [2, 2, 0, 0, 0, 0, 0, 0, 0, 0],
+        },
+      ],
+    },
+    {
+      id: 'c5-firer-drm',
+      kind: 'modifier_list',
+      title: '[color:red]C5[/color] FIRER-BASED HIT DETERMINATION DRM',
+      columns: [
+        { field: 'label', label: 'Modifier' },
+        { field: 'value', label: 'DRM' },
+      ],
+      entries: [
+        {
+          id: 'case-a-first-hexspine',
+          label:
+            'A. Firer outside CA — first hexspine changed (NA to Bounding First Fire) ({{L:C.5.1#C5.1}})',
+          value: 'T +1 / ST +2 / NT +3',
+          refs: ['na-sw'],
+          picker: {
+            type: 'context_lookup',
+            context: 'turret-type',
+            values: { t: 1, st: 2, nt: 3 },
+          },
+        },
+        {
+          id: 'case-d-pinned',
+          label: 'D. Pinned Firer/Spotter ({{L:C.5.4#C5.4}})',
+          value: '+2',
+          picker: { type: 'fixed', value: 2 },
+        },
+        {
+          id: 'case-g-deliberate-immobilization',
+          label: 'G. Deliberate Immobilization ({{L:C.5.7#C5.7}})',
+          value: '+5',
+          refs: ['latw', 'hull-hit'],
+          picker: { type: 'fixed', value: 5 },
+        },
+      ],
+    },
+    {
+      id: 'c6-target-drm',
+      kind: 'modifier_list',
+      title: '[color:red]C6[/color] TARGET-BASED HIT DETERMINATION DRM',
+      columns: [
+        { field: 'label', label: 'Modifier' },
+        { field: 'value', label: 'DRM' },
+      ],
+      entries: [
+        {
+          id: 'case-j-moving',
+          label: 'J. Moving/Motion Vehicle or Dashing Infantry ({{L:C.6.1#C6.1}})',
+          value: '+2',
+          refs: ['aerial', 'latw'],
+          picker: { type: 'fixed', value: 2 },
+        },
+        {
+          id: 'case-p-target-size',
+          label: 'P. Target Size Modifier ({{L:C.6.7#C6.7}})',
+          value: '-2 to +2 (per Vehicle/Gun Target Counter)',
+          refs: ['aerial', 'latw'],
+          picker: {
+            type: 'choice',
+            options: [
+              { id: 'size-minus-2', label: '-2', value: -2 },
+              { id: 'size-plus-2', label: '+2', value: 2 },
+            ],
+          },
+        },
+      ],
+    },
+  ],
+}
+
 function makeAmbushDatum(id = 'table-ambush'): GameDatum {
   return makeGameDatum(id, {
     module_id: 'core',
@@ -275,6 +486,16 @@ function makeIftDatum(id = 'table-ift'): GameDatum {
     slug: 'ift',
     name: 'A7 Infantry Fire Table (IFT)',
     content: iftContent as unknown as Record<string, unknown>,
+  })
+}
+
+function makeToHitDatum(id = 'table-to-hit'): GameDatum {
+  return makeGameDatum(id, {
+    module_id: 'core',
+    type: 'table',
+    slug: 'to-hit',
+    name: 'C3–C6 To Hit Table',
+    content: toHitContent as unknown as Record<string, unknown>,
   })
 }
 
@@ -651,6 +872,170 @@ describe('SystemView minimal table surface', () => {
     await row2.find('[data-grid-row-label]').trigger('click')
     expect(row2.attributes('data-grid-row-selected')).toBe('true')
     expect(row2.find('td[data-grid-col="fp6"]').classes()).toContain('bg-primary/10')
+
+    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
+
+    wrapper.unmount()
+  })
+
+  it('opens the imported To Hit table from the Tables picker and renders C3-C6 display-only', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+    useMembershipStore().setMembership('sys1', makeMembership('sys1', {}))
+    const permissions = {
+      'content.view_draft': true,
+      'content.view_released': false,
+    }
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [{ id: 'core', isCore: true, sortOrder: 0, permissions }],
+    })
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [
+        makeRule('core-c5', { module_id: 'core', number: 'C.5.1', title: 'Case A', content: '' }),
+        makeRule('core-c517', { module_id: 'core', number: 'C.5.7', title: 'Case G', content: '' }),
+      ],
+      gameData: [makeAmbushDatum(), makeIftDatum(), makeToHitDatum()],
+    })
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: { template: '<div />' } },
+        {
+          path: '/systems/:systemId',
+          name: 'system',
+          component: SystemView,
+          children: [
+            {
+              path: 'rule/:ruleId',
+              name: 'system-rule',
+              component: { template: '<div />' },
+            },
+          ],
+        },
+      ],
+    })
+    await router.push('/systems/sys1')
+    await router.isReady()
+
+    const wrapper = mount(
+      defineComponent({
+        template: '<router-view />',
+      }),
+      {
+        global: {
+          plugins: [pinia, router],
+          stubs: {
+            ...dialogStubs(),
+            LeftPanelContent: true,
+            VersionStatusBadge: true,
+          },
+        },
+      },
+    )
+    await flushPromises()
+
+    expect(useContentStore().activeTables.map((table) => table.slug)).toEqual([
+      'ambush',
+      'ift',
+      'to-hit',
+    ])
+
+    await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-test="table-picker-search"]').setValue('to hit')
+    const items = wrapper.findAll('[data-test="table-picker-item"]')
+    expect(items).toHaveLength(1)
+    expect(items[0]!.attributes('data-table-slug')).toBe('to-hit')
+    await items[0]!.trigger('click')
+    await flushPromises()
+
+    const panel = wrapper.find('[data-test="table-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.find('[data-test="table-panel-title"]').text()).toBe('C3–C6 To Hit Table')
+    expect(panel.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
+
+    const blocks = panel.findAll('[data-table-block]')
+    expect(blocks.map((block) => block.attributes('data-block-id'))).toEqual([
+      'c3-to-hit',
+      'c4-gun-ammo',
+      'c5-firer-drm',
+      'c6-target-drm',
+    ])
+    expect(blocks.map((block) => block.find('[data-table-block-title]').text())).toEqual([
+      'C3 TO HIT TABLE',
+      'C4 GUN & AMMO BASIC TO HIT NUMBER MODIFICATIONS',
+      'C5 FIRER-BASED HIT DETERMINATION DRM',
+      'C6 TARGET-BASED HIT DETERMINATION DRM',
+    ])
+
+    const c3 = panel.find('[data-table-block][data-block-id="c3-to-hit"]')
+    const vehicle = c3.find('tr[data-grid-row-id="vehicle"]')
+    expect(vehicle.find('[data-grid-row-label]').text()).toContain('Vehicle')
+    expect(vehicle.find('[data-grid-row-label] [data-table-note-ref="atr-mg-black"]').text()).toBe(
+      '•',
+    )
+    const vehicleFirst = vehicle.find('td[data-grid-col="range-0-6"]')
+    expect(
+      vehicleFirst
+        .findAll('[data-grid-cell-part]')
+        .map((part) => part.attributes('data-grid-cell-part-key')),
+    ).toEqual(['black', 'red'])
+    expect(vehicleFirst.find('[data-grid-cell-part-key="black"]').text()).toBe('10')
+    expect(vehicleFirst.find('[data-grid-cell-part-key="red"]').text()).toBe('10')
+    expect(
+      vehicleFirst.find('[data-grid-cell-part-key="red"] [data-grid-cell-value]').classes(),
+    ).toContain('text-red-400')
+    const vehicleLast = vehicle.find('td[data-grid-col="range-over-54"]')
+    expect(vehicleLast.find('[data-grid-cell-part-key="black"]').text()).toBe('2')
+    expect(vehicleLast.find('[data-grid-cell-part-key="red"]').text()).toBe('0')
+
+    const area = c3.find('tr[data-grid-row-id="area"]')
+    const areaCell = area.find('td[data-grid-col="range-13-18"]')
+    expect(areaCell.findAll('[data-grid-cell-part]').map((part) => part.attributes('data-grid-cell-part-key'))).toEqual(['red'])
+    expect(areaCell.find('[data-grid-cell-value]').text()).toBe('8')
+    expect(areaCell.find('[data-grid-cell-value]').classes()).toContain('text-red-400')
+
+    const c4 = panel.find('[data-table-block][data-block-id="c4-gun-ammo"]')
+    const shortBarrel = c4.find('tr[data-grid-row-id="barrel-short"]')
+    expect(shortBarrel.find('[data-grid-row-label]').text()).toBe('* Weapon')
+    expect(shortBarrel.find('td[data-grid-col="range-13-18"]').text()).toBe('-1')
+    expect(shortBarrel.find('td[data-grid-col="range-0-6"]').text()).toBe('0')
+
+    const c5 = panel.find('[data-table-block][data-block-id="c5-firer-drm"]')
+    const caseA = c5.find('[data-entry-id="case-a-first-hexspine"]')
+    expect(caseA.find('[data-entry-label]').text()).toContain('Firer outside CA')
+    expect(caseA.find('[data-entry-value]').text()).toBe('T +1 / ST +2 / NT +3')
+    expect(caseA.find('[data-table-note-ref="na-sw"]').text()).toBe('s')
+    expect(caseA.find('[data-table-note-ref="na-sw"]').classes()).toContain('text-fuchsia-400')
+    expect(caseA.find('a[data-rule-number="C.5.1"]').attributes('data-rule-state')).toBe('active')
+    expect(c5.find('[data-entry-id="case-g-deliberate-immobilization"] [data-table-note-ref="hull-hit"]').text()).toBe('HH')
+
+    const c6 = panel.find('[data-table-block][data-block-id="c6-target-drm"]')
+    const caseJ = c6.find('[data-entry-id="case-j-moving"]')
+    expect(caseJ.find('[data-entry-label]').text()).toContain('Moving/Motion Vehicle')
+    expect(caseJ.find('[data-entry-value]').text()).toBe('+2')
+    expect(caseJ.find('[data-table-note-ref="aerial"]').text()).toBe('@')
+    expect(caseJ.find('[data-table-note-ref="aerial"]').classes()).toContain('text-indigo-400')
+    expect(caseJ.find('[data-table-note-ref="latw"]').text()).toBe('l')
+
+    const notes = panel.find('[data-table-notes]')
+    expect(notes.find('[data-note-id="na-area"] [data-table-note-marker]').text()).toBe('†')
+    expect(notes.find('[data-note-id="na-area"] [data-table-note-text]').text()).toContain(
+      'NA when using Area Target Type.',
+    )
 
     expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
