@@ -83,6 +83,14 @@ _Avoid_: Turn sequence
 A **Module**'s content other than **Rules** and **Index entries**, including the Sequence of Play and data for **Tools** and tables.
 _Avoid_: Game item, asset
 
+**Table**:
+A **Module**'s reference table stored as **Game data** and opened as a **System resource**. A **Table** is content; selections and calculations around it belong to a **Tool**.
+_Avoid_: Chart, sheet
+
+**Modifier**:
+A selectable entry in a **Table** whose label and value contribute to a total shown by a **Tool**.
+_Avoid_: Bonus, adjustment
+
 **Draft content**:
 The rules, index entries, and game data that **Editors** modify directly and that are not published yet. An ordinary **Subscription** does not by itself grant access to it.
 _Avoid_: Live content, working copy
