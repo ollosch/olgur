@@ -2,13 +2,22 @@
 import { computed, ref } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
 import TableNoteRefs from '@/components/game-data/TableNoteRefs.vue'
+import TablePickerControl from '@/components/game-data/TablePickerControl.vue'
+import {
+  blockHasPicker,
+  formatSignedInteger,
+  gridRowContribution,
+  sumGridBlock,
+} from '@/lib/tablePicker'
 import { tableStyleClass } from '@/lib/tableStyles'
 import type {
   TableGridBlock,
   TableGridCell,
   TableGridCellPart,
   TableGridHeaderCell,
+  TableGridRow,
   TableNote,
+  TablePickerState,
   TableScalar,
 } from '@/types/table'
 
@@ -33,6 +42,7 @@ const props = withDefaults(
   defineProps<{
     block: TableGridBlock
     notesById: Map<string, TableNote>
+    pickerState: TablePickerState
     moduleId?: string | null
   }>(),
   {
@@ -42,6 +52,13 @@ const props = withDefaults(
 
 const activeRowId = ref<string | null>(null)
 const activeColumnId = ref<string | null>(null)
+
+const hasPicker = computed(() => blockHasPicker(props.block))
+const pickerTotal = computed(() => sumGridBlock(props.block, props.pickerState))
+
+function rowContribution(row: TableGridRow): number | null {
+  return gridRowContribution(props.block, row, props.pickerState)
+}
 
 const headerRows = computed(() =>
   props.block.header.map((row) => ({
@@ -203,21 +220,33 @@ function headerCellSpan(cell: TableGridHeaderCell): number {
               scope="row"
               class="px-2 py-1 text-left font-medium whitespace-nowrap text-foreground"
             >
-              <button
-                type="button"
-                data-grid-row-label
-                :data-grid-row-id="row.id"
-                :aria-pressed="activeRowId === row.id"
-                class="w-full rounded px-1 py-0.5 text-left transition-colors hover:bg-muted/60"
-                @click="toggleRow(row.id)"
-              >
-                <RuleContent
-                  :content="String(row.label)"
-                  :module-id="moduleId"
-                  :class="tableStyleClass(row.style)"
-                />
-                <TableNoteRefs :refs="row.refs" :notes-by-id="notesById" />
-              </button>
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-grid-row-label
+                  :data-grid-row-id="row.id"
+                  :aria-pressed="activeRowId === row.id"
+                  class="min-w-0 flex-1 rounded px-1 py-0.5 text-left transition-colors hover:bg-muted/60"
+                  @click="toggleRow(row.id)"
+                >
+                  <RuleContent
+                    :content="String(row.label)"
+                    :module-id="moduleId"
+                    :class="tableStyleClass(row.style)"
+                  />
+                  <TableNoteRefs :refs="row.refs" :notes-by-id="notesById" />
+                </button>
+                <span v-if="row.picker" data-grid-row-picker>
+                  <TablePickerControl
+                    :block-id="block.id"
+                    :item-id="row.id"
+                    :picker="row.picker"
+                    :state="pickerState"
+                    :contribution="rowContribution(row)"
+                    :item-label="String(row.label)"
+                  />
+                </span>
+              </div>
             </th>
 
             <td
@@ -268,6 +297,17 @@ function headerCellSpan(cell: TableGridHeaderCell): number {
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <div
+      v-if="hasPicker"
+      data-block-picker-total
+      class="flex items-center justify-end gap-2 rounded-lg border border-border bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground"
+    >
+      <span>Selected total</span>
+      <span data-picker-total-value class="font-semibold tabular-nums text-foreground">
+        {{ formatSignedInteger(pickerTotal) }}
+      </span>
     </div>
   </section>
 </template>

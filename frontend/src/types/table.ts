@@ -124,3 +124,39 @@ export interface TableDocument {
   contexts?: TableContextInput[]
   blocks: TableBlock[]
 }
+
+export type TableContextValue = string | number
+
+/** Ephemeral per-item picker input (selection, choice option, or quantity). */
+export interface TablePickerItemState {
+  selected: boolean
+  optionId?: string
+  quantity?: number
+}
+
+/** Ephemeral picker state for one open Table (never persisted). */
+export interface TablePickerState {
+  contexts: Record<string, TableContextValue>
+  entries: Record<string, TablePickerItemState>
+}
+
+/** One displayed value in a generic Table helper summary. */
+export interface TableHelperMetric {
+  id: string
+  label: string
+  value: string
+  unavailable?: boolean
+}
+
+/** Result of a generic Table helper calculation over picker state. */
+export interface TableHelperResult {
+  title: string
+  available: boolean
+  metrics: TableHelperMetric[]
+}
+
+/** Registered read-only calculator layer for a Table slug. */
+export interface TableHelperDefinition {
+  id: string
+  calculate(content: TableDocument, state: TablePickerState): TableHelperResult
+}

@@ -1,0 +1,1465 @@
+{
+    "slug": "to-hit",
+    "name": "C3–C6 To Hit Table",
+    "content": {
+        "title": "C3–C6 To Hit Table",
+        "notes": [
+            {
+                "id": "na-area",
+                "marker": "†",
+                "text": "NA when using Area Target Type.",
+                "style": "red"
+            },
+            {
+                "id": "aerial",
+                "marker": "@",
+                "text": "Applicable to Aerial Attack.",
+                "style": "indigo"
+            },
+            {
+                "id": "latw",
+                "marker": "l",
+                "text": "Applicable to LATW even if using own To Hit Table.",
+                "style": "green"
+            },
+            {
+                "id": "atr-mg-black",
+                "marker": "•",
+                "text": "ATR/MG counters use Black TH# unless captured.",
+                "style": "red"
+            },
+            {
+                "id": "hull-hit",
+                "marker": "HH",
+                "text": "Hull Hit Required.",
+                "style": "red"
+            },
+            {
+                "id": "na-non-mortar-sw",
+                "marker": "g",
+                "text": "NA to non-mortar SW.",
+                "style": "indigo"
+            },
+            {
+                "id": "na-sw",
+                "marker": "s",
+                "text": "NA to SW.",
+                "style": "fuchsia"
+            },
+            {
+                "id": "area-red-only",
+                "text": "The Area Target Type has only red Basic TH# ({{L:C.3.3#C3.3}})."
+            }
+        ],
+        "contexts": [
+            {
+                "id": "target-type",
+                "label": "Target type",
+                "type": "choice",
+                "choices": [
+                    {
+                        "value": "vehicle",
+                        "label": "Vehicle"
+                    },
+                    {
+                        "value": "infantry",
+                        "label": "Infantry (Other)"
+                    },
+                    {
+                        "value": "area",
+                        "label": "Area (Mortar, SMOKE)"
+                    }
+                ]
+            },
+            {
+                "id": "range-band",
+                "label": "Range (hexes)",
+                "type": "choice",
+                "choices": [
+                    {
+                        "value": "range-0-6",
+                        "label": "0-6",
+                        "min": 0,
+                        "max": 6
+                    },
+                    {
+                        "value": "range-7-12",
+                        "label": "7-12",
+                        "min": 7,
+                        "max": 12
+                    },
+                    {
+                        "value": "range-13-18",
+                        "label": "13-18",
+                        "min": 13,
+                        "max": 18
+                    },
+                    {
+                        "value": "range-19-24",
+                        "label": "19-24",
+                        "min": 19,
+                        "max": 24
+                    },
+                    {
+                        "value": "range-25-30",
+                        "label": "25-30",
+                        "min": 25,
+                        "max": 30
+                    },
+                    {
+                        "value": "range-31-36",
+                        "label": "31-36",
+                        "min": 31,
+                        "max": 36
+                    },
+                    {
+                        "value": "range-37-42",
+                        "label": "37-42",
+                        "min": 37,
+                        "max": 42
+                    },
+                    {
+                        "value": "range-43-48",
+                        "label": "43-48",
+                        "min": 43,
+                        "max": 48
+                    },
+                    {
+                        "value": "range-49-54",
+                        "label": "49-54",
+                        "min": 49,
+                        "max": 54
+                    },
+                    {
+                        "value": "range-over-54",
+                        "label": "> 54",
+                        "min": 55
+                    }
+                ]
+            },
+            {
+                "id": "th-color",
+                "label": "TH# colour",
+                "type": "choice",
+                "choices": [
+                    {
+                        "value": "black",
+                        "label": "Black"
+                    },
+                    {
+                        "value": "red",
+                        "label": "Red"
+                    }
+                ]
+            },
+            {
+                "id": "turret-type",
+                "label": "Gun type",
+                "type": "choice",
+                "choices": [
+                    {
+                        "value": "t",
+                        "label": "T (fast traverse / 360°)"
+                    },
+                    {
+                        "value": "st",
+                        "label": "ST (slow traverse turret)"
+                    },
+                    {
+                        "value": "nt",
+                        "label": "NT (non-turreted)"
+                    }
+                ]
+            }
+        ],
+        "blocks": [
+            {
+                "id": "c3-to-hit",
+                "kind": "grid",
+                "title": "[color:red]C3[/color] TO HIT TABLE",
+                "columns": [
+                    "range-0-6",
+                    "range-7-12",
+                    "range-13-18",
+                    "range-19-24",
+                    "range-25-30",
+                    "range-31-36",
+                    "range-37-42",
+                    "range-43-48",
+                    "range-49-54",
+                    "range-over-54"
+                ],
+                "header": [
+                    {
+                        "id": "c3-range",
+                        "label": "TARGET TYPE/RANGE",
+                        "cells": [
+                            {
+                                "col": "range-0-6",
+                                "value": "0-6"
+                            },
+                            {
+                                "col": "range-7-12",
+                                "value": "7-12"
+                            },
+                            {
+                                "col": "range-13-18",
+                                "value": "13-18"
+                            },
+                            {
+                                "col": "range-19-24",
+                                "value": "19-24"
+                            },
+                            {
+                                "col": "range-25-30",
+                                "value": "25-30"
+                            },
+                            {
+                                "col": "range-31-36",
+                                "value": "31-36"
+                            },
+                            {
+                                "col": "range-37-42",
+                                "value": "37-42"
+                            },
+                            {
+                                "col": "range-43-48",
+                                "value": "43-48"
+                            },
+                            {
+                                "col": "range-49-54",
+                                "value": "49-54"
+                            },
+                            {
+                                "col": "range-over-54",
+                                "value": "> 54"
+                            }
+                        ]
+                    }
+                ],
+                "rows": [
+                    {
+                        "id": "vehicle",
+                        "label": "Vehicle",
+                        "cells": [
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 10
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 10,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 9
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 8,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 8
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 7,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 7
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 6,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 6
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 5,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 6
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 4,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 5
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 3,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 4
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 2,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 3
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 1,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 2
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 0,
+                                        "style": "red"
+                                    }
+                                ]
+                            }
+                        ],
+                        "refs": [
+                            "atr-mg-black"
+                        ]
+                    },
+                    {
+                        "id": "infantry",
+                        "label": "Infantry (Other)",
+                        "cells": [
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 8
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 8,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 7
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 6,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 6
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 5,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 5
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 4,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 4
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 3,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 3
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 2,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 2
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 1,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 1
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": 0,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": 0
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": -1,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "black",
+                                        "value": -1
+                                    },
+                                    {
+                                        "key": "red",
+                                        "value": -2,
+                                        "style": "red"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "id": "area",
+                        "label": "Area (Mortar, SMOKE)",
+                        "cells": [
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 7,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 7,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 8,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 8,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 7,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 7,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 6,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 6,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 5,
+                                        "style": "red"
+                                    }
+                                ]
+                            },
+                            {
+                                "parts": [
+                                    {
+                                        "key": "red",
+                                        "value": 5,
+                                        "style": "red"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "c4-gun-ammo",
+                "kind": "grid",
+                "title": "[color:red]C4[/color] GUN & AMMO BASIC TO HIT NUMBER MODIFICATIONS",
+                "columns": [
+                    "range-0-6",
+                    "range-7-12",
+                    "range-13-18",
+                    "range-19-24",
+                    "range-25-30",
+                    "range-31-36",
+                    "range-37-42",
+                    "range-43-48",
+                    "range-49-54",
+                    "range-over-54"
+                ],
+                "header": [
+                    {
+                        "id": "c4-range",
+                        "label": "GUN & AMMO / RANGE",
+                        "cells": [
+                            {
+                                "col": "range-0-6",
+                                "value": "0-6"
+                            },
+                            {
+                                "col": "range-7-12",
+                                "value": "7-12"
+                            },
+                            {
+                                "col": "range-13-18",
+                                "value": "13-18"
+                            },
+                            {
+                                "col": "range-19-24",
+                                "value": "19-24"
+                            },
+                            {
+                                "col": "range-25-30",
+                                "value": "25-30"
+                            },
+                            {
+                                "col": "range-31-36",
+                                "value": "31-36"
+                            },
+                            {
+                                "col": "range-37-42",
+                                "value": "37-42"
+                            },
+                            {
+                                "col": "range-43-48",
+                                "value": "43-48"
+                            },
+                            {
+                                "col": "range-49-54",
+                                "value": "49-54"
+                            },
+                            {
+                                "col": "range-over-54",
+                                "value": "> 54"
+                            }
+                        ]
+                    }
+                ],
+                "rows": [
+                    {
+                        "id": "barrel-short",
+                        "label": "* Weapon",
+                        "cells": [
+                            0,
+                            0,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "range-band"
+                        }
+                    },
+                    {
+                        "id": "barrel-long",
+                        "label": "L Weapon",
+                        "cells": [
+                            0,
+                            0,
+                            1,
+                            1,
+                            1,
+                            1,
+                            1,
+                            1,
+                            1,
+                            1
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "range-band"
+                        }
+                    },
+                    {
+                        "id": "barrel-extra-long",
+                        "label": "LL Weapon",
+                        "cells": [
+                            0,
+                            0,
+                            1,
+                            1,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2,
+                            2
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "range-band"
+                        }
+                    },
+                    {
+                        "id": "ammo-apds-apcr",
+                        "label": "APDS/APCR",
+                        "cells": [
+                            0,
+                            0,
+                            -1,
+                            -1,
+                            -2,
+                            -2,
+                            -3,
+                            -3,
+                            -4,
+                            -4
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "range-band"
+                        }
+                    },
+                    {
+                        "id": "smoke",
+                        "label": "SMOKE",
+                        "cells": [
+                            2,
+                            2,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "range-band"
+                        }
+                    },
+                    {
+                        "id": "caliber-57mm",
+                        "label": "≤ 57mm",
+                        "cells": [
+                            0,
+                            0,
+                            -1,
+                            -1,
+                            -2,
+                            -2,
+                            -3,
+                            -3,
+                            -4,
+                            -4
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "range-band"
+                        }
+                    },
+                    {
+                        "id": "caliber-40mm",
+                        "label": "≤ 40mm",
+                        "cells": [
+                            0,
+                            0,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1,
+                            -1
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "range-band"
+                        }
+                    }
+                ]
+            },
+            {
+                "id": "c5-firer-drm",
+                "kind": "modifier_list",
+                "title": "[color:red]C5[/color] FIRER-BASED HIT DETERMINATION DRM",
+                "columns": [
+                    {
+                        "field": "label",
+                        "label": "Modifier"
+                    },
+                    {
+                        "field": "value",
+                        "label": "DRM"
+                    }
+                ],
+                "entries": [
+                    {
+                        "id": "case-a-first-hexspine",
+                        "label": "A. Firer outside CA — first hexspine changed (NA to Bounding First Fire; ×2 if firer in woods/building/rubble) ({{L:C.5.1#C5.1}})",
+                        "value": "T +1 / ST +2 / NT +3",
+                        "refs": [
+                            "na-sw"
+                        ],
+                        "picker": {
+                            "type": "context_lookup",
+                            "context": "turret-type",
+                            "values": {
+                                "t": 1,
+                                "st": 2,
+                                "nt": 3
+                            }
+                        }
+                    },
+                    {
+                        "id": "case-a-additional-hexspine",
+                        "label": "A. Firer outside CA — each additional hexspine changed ({{L:C.5.1#C5.1}})",
+                        "value": "+1 each",
+                        "refs": [
+                            "na-sw"
+                        ],
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": 1
+                        }
+                    },
+                    {
+                        "id": "case-b-afph",
+                        "label": "B. Fire in AFPh without entering a hex in that Player Turn ({{L:C.5.2#C5.2}})",
+                        "value": "+2 (+3 if in woods/building/rubble)",
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "standard",
+                                    "label": "+2",
+                                    "value": 2
+                                },
+                                {
+                                    "id": "woods-building-rubble",
+                                    "label": "+3 in woods/building/rubble",
+                                    "value": 3
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-c-bounding-firer",
+                        "label": "C. Bounding Firer — Case B plus gun type ({{L:C.5.3#C5.3}})",
+                        "value": "Case B + [Stabilized: +1 / T/ST: +2 / NT: +3]",
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "stabilized",
+                                    "label": "Stabilized (+3 total)",
+                                    "value": 3
+                                },
+                                {
+                                    "id": "turret",
+                                    "label": "T/ST (+4 total)",
+                                    "value": 4
+                                },
+                                {
+                                    "id": "non-turreted",
+                                    "label": "NT (+5 total)",
+                                    "value": 5
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-c1-restricted-aim",
+                        "label": "C1. Bounding First Firer, Restricted Aim (2.5–3 MP in LOS of target) ({{L:C.5.3.1#C5.31}})",
+                        "value": "Case C +1",
+                        "refs": [
+                            "na-area",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "stabilized",
+                                    "label": "Stabilized (+4 total)",
+                                    "value": 4
+                                },
+                                {
+                                    "id": "turret",
+                                    "label": "T/ST (+5 total)",
+                                    "value": 5
+                                },
+                                {
+                                    "id": "non-turreted",
+                                    "label": "NT (+6 total)",
+                                    "value": 6
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-c2-limited-aim",
+                        "label": "C2. Bounding First Firer, Limited Aim (≤ 2 MP in LOS of target) ({{L:C.5.3.2#C5.32}})",
+                        "value": "Case C +2",
+                        "refs": [
+                            "na-area",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "stabilized",
+                                    "label": "Stabilized (+5 total)",
+                                    "value": 5
+                                },
+                                {
+                                    "id": "turret",
+                                    "label": "T/ST (+6 total)",
+                                    "value": 6
+                                },
+                                {
+                                    "id": "non-turreted",
+                                    "label": "NT (+7 total)",
+                                    "value": 7
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-c3-latw-afph-backblast",
+                        "label": "C3. Firing LATW in AFPh / Backblast weapon from rubble or ground-level building (each) ({{L:C.5.3.4#C5.34}})",
+                        "value": "+2 each",
+                        "refs": [
+                            "na-area",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": 2
+                        }
+                    },
+                    {
+                        "id": "case-c4-motion-firer",
+                        "label": "C4. Motion/Non-Stopped Firer ({{L:C.5.3.5#C5.35}})",
+                        "value": "Stabilized: Case C/C1/C2 +1; Other: Case C/C1/C2 & lower dr ×2",
+                        "refs": [
+                            "na-area",
+                            "latw"
+                        ]
+                    },
+                    {
+                        "id": "case-d-pinned",
+                        "label": "D. Pinned Firer/Spotter (Multiple ROF / Case F are NA) ({{L:C.5.4#C5.4}})",
+                        "value": "+2",
+                        "picker": {
+                            "type": "fixed",
+                            "value": 2
+                        }
+                    },
+                    {
+                        "id": "case-e-within-hex",
+                        "label": "E. Fire within hex (Cases J3, J4, L, & M are NA; ×2 if firer in woods/building/rubble) ({{L:C.5.5#C5.5}})",
+                        "value": "+2 (+4 if firer in woods/building/rubble)",
+                        "refs": [
+                            "na-sw"
+                        ],
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "standard",
+                                    "label": "+2",
+                                    "value": 2
+                                },
+                                {
+                                    "id": "woods-building-rubble",
+                                    "label": "+4 in woods/building/rubble",
+                                    "value": 4
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-f-intensive-fire",
+                        "label": "F. Intensive Fire (B# -2; Case B, D, AFPh, stunned, pinned firer are NA) ({{L:C.5.6#C5.6}})",
+                        "value": "+2",
+                        "refs": [
+                            "na-sw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 2
+                        }
+                    },
+                    {
+                        "id": "case-g-deliberate-immobilization",
+                        "label": "G. Deliberate Immobilization (Range ≤ 6 hexes; Case N is NA) ({{L:C.5.7#C5.7}})",
+                        "value": "+5",
+                        "refs": [
+                            "latw",
+                            "hull-hit"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 5
+                        }
+                    },
+                    {
+                        "id": "case-h-captured",
+                        "label": "H. Captured/Non-qualified Infantry (B# -2; red TH#) ({{L:C.5.8#C5.8}})",
+                        "value": "+2 (+4 if both apply)",
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "one-condition",
+                                    "label": "+2",
+                                    "value": 2
+                                },
+                                {
+                                    "id": "both-conditions",
+                                    "label": "+4 (both apply)",
+                                    "value": 4
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-i-buttoned-up",
+                        "label": "I. Buttoned Up AFV (MA/SA only; RST/1MT must be BU to fire MA) ({{L:C.5.9#C5.9}})",
+                        "value": "+1",
+                        "picker": {
+                            "type": "fixed",
+                            "value": 1
+                        }
+                    },
+                    {
+                        "id": "overstacked",
+                        "label": "Overstacked: per vehicle/squad overstack ({{L:A.5.1.2#A5.12}})",
+                        "value": "+1 each",
+                        "refs": [
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": 1
+                        }
+                    },
+                    {
+                        "id": "encircled",
+                        "label": "Encircled ({{L:A.7.7#A7.7}})",
+                        "value": "+1",
+                        "refs": [
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 1
+                        }
+                    },
+                    {
+                        "id": "cx",
+                        "label": "CX ({{L:A.4.5.1#A4.51}})",
+                        "value": "+1",
+                        "picker": {
+                            "type": "fixed",
+                            "value": 1
+                        }
+                    },
+                    {
+                        "id": "spotted-fire",
+                        "label": "Spotted Fire ({{L:C.9.3.1#C9.31}})",
+                        "value": "+2",
+                        "picker": {
+                            "type": "fixed",
+                            "value": 2
+                        }
+                    },
+                    {
+                        "id": "bypass-tca-change",
+                        "label": "Bypass TCA change to/through side Target Facing ({{L:D.2.3.2.1#D2.321}})",
+                        "value": "+1",
+                        "picker": {
+                            "type": "fixed",
+                            "value": 1
+                        }
+                    },
+                    {
+                        "id": "bypass-tca-equal",
+                        "label": "Bypass TCA equals side Target Facing ({{L:D.2.3.2.1#D2.321}})",
+                        "value": "+TH Case A, unless Case N applies"
+                    },
+                    {
+                        "id": "stun",
+                        "label": "Stun ({{L:D.5.3.4#D5.34}}); per each Stun result ({{L:G.12.1.1.1#G12.111}}; {{L:G.14.3.3#G14.33}}; KGP SSR12)",
+                        "value": "+1 each",
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": 1
+                        }
+                    },
+                    {
+                        "id": "firer-in-ocean-heavy-surf",
+                        "label": "Firer in Ocean during Heavy Surf if attack resolved on IFT ({{L:G.13.4.4.5#G13.445}})",
+                        "value": "+1",
+                        "refs": [
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 1
+                        }
+                    },
+                    {
+                        "id": "leadership",
+                        "label": "Leadership ({{L:A.7.5.3.1#A7.531}})",
+                        "value": "+x"
+                    }
+                ]
+            },
+            {
+                "id": "c6-target-drm",
+                "kind": "modifier_list",
+                "title": "[color:red]C6[/color] TARGET-BASED HIT DETERMINATION DRM",
+                "columns": [
+                    {
+                        "field": "label",
+                        "label": "Modifier"
+                    },
+                    {
+                        "field": "value",
+                        "label": "DRM"
+                    }
+                ],
+                "entries": [
+                    {
+                        "id": "case-j-moving",
+                        "label": "J. Moving/Motion Vehicle or Dashing Infantry ({{L:C.6.1#C6.1}})",
+                        "value": "+2",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 2
+                        }
+                    },
+                    {
+                        "id": "case-j1-restricted-aim",
+                        "label": "J1. Defensive First Fire vs Moving Vehicle (≤ 3 MP in Firer’s LOS) ({{L:C.6.1.1#C6.11}})",
+                        "value": "Case J +1",
+                        "refs": [
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 3
+                        }
+                    },
+                    {
+                        "id": "case-j2-limited-aim",
+                        "label": "J2. Defensive First Fire vs Moving Vehicle (≤ 1 MP in Firer’s LOS) [J1 NA] ({{L:C.6.1.2#C6.12}})",
+                        "value": "Case J +2",
+                        "refs": [
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 4
+                        }
+                    },
+                    {
+                        "id": "case-j3-ffnam",
+                        "label": "J3. FFNAM (Case J is NA) ({{L:C.6.1.3#C6.13}})",
+                        "value": "-1",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": -1
+                        }
+                    },
+                    {
+                        "id": "case-j4-ffmo",
+                        "label": "J4. FFMO (Case J is NA) ({{L:C.6.1.4#C6.14}})",
+                        "value": "-1",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": -1
+                        }
+                    },
+                    {
+                        "id": "case-k-concealed",
+                        "label": "K. vs Concealed Target (or Area Fire) ({{L:C.6.2#C6.2}})",
+                        "value": "+2",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 2
+                        }
+                    },
+                    {
+                        "id": "case-l-point-blank",
+                        "label": "L. Point Blank Range (Non-Stopped/Motion target/firer NA) ({{L:C.6.3#C6.3}})",
+                        "value": "-2 (2-hex range: -1)",
+                        "refs": [
+                            "na-area"
+                        ],
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "two-hex-range",
+                                    "label": "2-hex range (-1)",
+                                    "value": -1
+                                },
+                                {
+                                    "id": "one-hex-range",
+                                    "label": "1-hex range (-2)",
+                                    "value": -2
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-m-bore-sighted",
+                        "label": "M. Bore Sighted Location (Case N, E is NA) ({{L:C.6.4#C6.4}})",
+                        "value": "-2",
+                        "picker": {
+                            "type": "fixed",
+                            "value": -2
+                        }
+                    },
+                    {
+                        "id": "case-n-acquired",
+                        "label": "N. Acquired Target (NA to Case G) ({{L:C.6.5#C6.5}})",
+                        "value": "as per Acquisition Counter",
+                        "refs": [
+                            "na-non-mortar-sw"
+                        ],
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "acquired-minus-1",
+                                    "label": "Acquired -1",
+                                    "value": -1
+                                },
+                                {
+                                    "id": "acquired-minus-2",
+                                    "label": "Acquired -2",
+                                    "value": -2
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-o-hazardous-movement",
+                        "label": "O. Target using Hazardous Movement (all Case J are NA) ({{L:C.6.6#C6.6}})",
+                        "value": "-2",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": -2
+                        }
+                    },
+                    {
+                        "id": "case-p-target-size",
+                        "label": "P. Target Size Modifier ({{L:C.6.7#C6.7}})",
+                        "value": "-2 to +2 (per Vehicle/Gun Target Counter)",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "choice",
+                            "options": [
+                                {
+                                    "id": "size-minus-2",
+                                    "label": "-2",
+                                    "value": -2
+                                },
+                                {
+                                    "id": "size-minus-1",
+                                    "label": "-1",
+                                    "value": -1
+                                },
+                                {
+                                    "id": "size-zero",
+                                    "label": "0",
+                                    "value": 0
+                                },
+                                {
+                                    "id": "size-plus-1",
+                                    "label": "+1",
+                                    "value": 1
+                                },
+                                {
+                                    "id": "size-plus-2",
+                                    "label": "+2",
+                                    "value": 2
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "id": "case-q-tem",
+                        "label": "Q. TEM ({{L:C.6.8#C6.8}})",
+                        "value": "Per TEM",
+                        "refs": [
+                            "na-area",
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": 1
+                        }
+                    },
+                    {
+                        "id": "case-r-hindrance",
+                        "label": "R. LOS/LV Hindrance ({{L:C.6.9#C6.9}}; {{L:E.3.1#E3.1}})",
+                        "value": "Per LOS/LV Hindrance",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": 1
+                        }
+                    },
+                    {
+                        "id": "vs-overstacked-personnel",
+                        "label": "vs Overstacked Personnel: per overstacked squad ({{L:A.5.1.3.1#A5.131}})",
+                        "value": "-1 each",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": -1
+                        }
+                    },
+                    {
+                        "id": "vs-motorcyclist",
+                        "label": "vs Motorcyclist ({{L:D.15.5#D15.5}})",
+                        "value": "-1",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": -1
+                        }
+                    },
+                    {
+                        "id": "vs-cavalry",
+                        "label": "vs Cavalry ({{L:A.13.5#A13.5}})",
+                        "value": "-2",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": -2
+                        }
+                    },
+                    {
+                        "id": "aerial-upper-cliff-cave",
+                        "label": "Aerial attack vs Upper-Cliff-cave/its contents: difference in levels above Base/Crest Level ({{L:G.11.8.6#G11.86}})",
+                        "value": "Per level difference",
+                        "refs": [
+                            "aerial"
+                        ],
+                        "picker": {
+                            "type": "quantity",
+                            "per_unit": 1
+                        }
+                    },
+                    {
+                        "id": "vs-wading-vehicle",
+                        "label": "vs Wading Vehicle ({{L:G.13.4.2.2#G13.422}})",
+                        "value": "+2",
+                        "refs": [
+                            "aerial",
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 2
+                        }
+                    },
+                    {
+                        "id": "target-in-ocean-heavy-surf",
+                        "label": "Target in Ocean during Heavy Surf if attack resolved on IFT ({{L:G.13.4.4.5#G13.445}})",
+                        "value": "+1",
+                        "refs": [
+                            "latw"
+                        ],
+                        "picker": {
+                            "type": "fixed",
+                            "value": 1
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+}

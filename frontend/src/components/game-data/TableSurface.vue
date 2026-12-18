@@ -20,7 +20,12 @@ const content = computed((): TableDocument => props.table.content as unknown as 
 <template>
   <ToolSurface tool="table" :open="props.open" :title="title" @close="emit('close')">
     <div class="min-h-0 flex-1 overflow-y-auto p-4">
-      <GameTable :content="content" :module-id="props.table.module_id" />
+      <GameTable
+        :key="props.table.id"
+        :content="content"
+        :module-id="props.table.module_id"
+        :table-slug="props.table.slug"
+      />
     </div>
   </ToolSurface>
 </template>

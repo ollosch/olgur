@@ -42,6 +42,11 @@ import {
 } from './helpers/fakeContentSource'
 import type { GameDatum } from '@/types/domain'
 import type { TableDocument } from '@/types/table'
+import toHitFixture from './fixtures/to-hit-table.json'
+
+const toHitContent: TableDocument = (
+  toHitFixture as unknown as { content: TableDocument }
+).content
 
 const ambushContent: TableDocument = {
   title: 'A11.4 Ambush',
@@ -258,217 +263,6 @@ const iftContent: TableDocument = {
   ],
 }
 
-const rangeColumns = [
-  'range-0-6',
-  'range-7-12',
-  'range-13-18',
-  'range-19-24',
-  'range-25-30',
-  'range-31-36',
-  'range-37-42',
-  'range-43-48',
-  'range-49-54',
-  'range-over-54',
-]
-
-const rangeLabels = ['0-6', '7-12', '13-18', '19-24', '25-30', '31-36', '37-42', '43-48', '49-54', '> 54']
-
-const pairCell = (black: number, red: number) => ({
-  parts: [
-    { key: 'black', value: black },
-    { key: 'red', value: red, style: 'red' },
-  ],
-})
-
-const toHitContent: TableDocument = {
-  title: 'C3–C6 To Hit Table',
-  notes: [
-    { id: 'na-area', marker: '†', text: 'NA when using Area Target Type.', style: 'red' },
-    { id: 'aerial', marker: '@', text: 'Applicable to Aerial Attack.', style: 'indigo' },
-    { id: 'latw', marker: 'l', text: 'Applicable to LATW even if using own To Hit Table.', style: 'green' },
-    { id: 'atr-mg-black', marker: '•', text: 'ATR/MG counters use Black TH# unless captured.', style: 'red' },
-    { id: 'hull-hit', marker: 'HH', text: 'Hull Hit Required.', style: 'red' },
-    { id: 'na-sw', marker: 's', text: 'NA to SW.', style: 'fuchsia' },
-  ],
-  contexts: [
-    {
-      id: 'target-type',
-      label: 'Target type',
-      type: 'choice',
-      choices: [
-        { value: 'vehicle', label: 'Vehicle' },
-        { value: 'infantry', label: 'Infantry (Other)' },
-        { value: 'area', label: 'Area (Mortar, SMOKE)' },
-      ],
-    },
-    {
-      id: 'range-band',
-      label: 'Range (hexes)',
-      type: 'choice',
-      choices: rangeColumns.map((value, index) => ({
-        value,
-        label: value,
-        min: index * 7,
-        max: index === 9 ? undefined : index * 7 + 6,
-      })),
-    },
-    {
-      id: 'th-color',
-      label: 'TH# colour',
-      type: 'choice',
-      choices: [
-        { value: 'black', label: 'Black' },
-        { value: 'red', label: 'Red' },
-      ],
-    },
-    {
-      id: 'turret-type',
-      label: 'Gun type',
-      type: 'choice',
-      choices: [
-        { value: 't', label: 'T' },
-        { value: 'st', label: 'ST' },
-        { value: 'nt', label: 'NT' },
-      ],
-    },
-  ],
-  blocks: [
-    {
-      id: 'c3-to-hit',
-      kind: 'grid',
-      title: '[color:red]C3[/color] TO HIT TABLE',
-      columns: rangeColumns,
-      header: [
-        {
-          id: 'c3-range',
-          label: 'TARGET TYPE/RANGE',
-          cells: rangeColumns.map((col, index) => ({ col, value: rangeLabels[index] ?? '' })),
-        },
-      ],
-      rows: [
-        {
-          id: 'vehicle',
-          label: 'Vehicle',
-          refs: ['atr-mg-black'],
-          cells: [
-            pairCell(10, 10),
-            pairCell(9, 8),
-            pairCell(8, 7),
-            pairCell(7, 6),
-            pairCell(6, 5),
-            pairCell(6, 4),
-            pairCell(5, 3),
-            pairCell(4, 2),
-            pairCell(3, 1),
-            pairCell(2, 0),
-          ],
-        },
-        {
-          id: 'area',
-          label: 'Area (Mortar, SMOKE)',
-          cells: [7, 7, 8, 8, 7, 7, 6, 6, 5, 5].map((value) => ({
-            parts: [{ key: 'red', value, style: 'red' }],
-          })),
-        },
-      ],
-    },
-    {
-      id: 'c4-gun-ammo',
-      kind: 'grid',
-      title: '[color:red]C4[/color] GUN & AMMO BASIC TO HIT NUMBER MODIFICATIONS',
-      columns: rangeColumns,
-      header: [
-        {
-          id: 'c4-range',
-          label: 'GUN & AMMO / RANGE',
-          cells: rangeColumns.map((col, index) => ({ col, value: rangeLabels[index] ?? '' })),
-        },
-      ],
-      rows: [
-        {
-          id: 'barrel-short',
-          label: '* Weapon',
-          picker: { type: 'context_lookup', context: 'range-band' },
-          cells: [0, 0, -1, -1, -1, -1, -1, -1, -1, -1],
-        },
-        {
-          id: 'smoke',
-          label: 'SMOKE',
-          picker: { type: 'context_lookup', context: 'range-band' },
-          cells: [2, 2, 0, 0, 0, 0, 0, 0, 0, 0],
-        },
-      ],
-    },
-    {
-      id: 'c5-firer-drm',
-      kind: 'modifier_list',
-      title: '[color:red]C5[/color] FIRER-BASED HIT DETERMINATION DRM',
-      columns: [
-        { field: 'label', label: 'Modifier' },
-        { field: 'value', label: 'DRM' },
-      ],
-      entries: [
-        {
-          id: 'case-a-first-hexspine',
-          label:
-            'A. Firer outside CA — first hexspine changed (NA to Bounding First Fire) ({{L:C.5.1#C5.1}})',
-          value: 'T +1 / ST +2 / NT +3',
-          refs: ['na-sw'],
-          picker: {
-            type: 'context_lookup',
-            context: 'turret-type',
-            values: { t: 1, st: 2, nt: 3 },
-          },
-        },
-        {
-          id: 'case-d-pinned',
-          label: 'D. Pinned Firer/Spotter ({{L:C.5.4#C5.4}})',
-          value: '+2',
-          picker: { type: 'fixed', value: 2 },
-        },
-        {
-          id: 'case-g-deliberate-immobilization',
-          label: 'G. Deliberate Immobilization ({{L:C.5.7#C5.7}})',
-          value: '+5',
-          refs: ['latw', 'hull-hit'],
-          picker: { type: 'fixed', value: 5 },
-        },
-      ],
-    },
-    {
-      id: 'c6-target-drm',
-      kind: 'modifier_list',
-      title: '[color:red]C6[/color] TARGET-BASED HIT DETERMINATION DRM',
-      columns: [
-        { field: 'label', label: 'Modifier' },
-        { field: 'value', label: 'DRM' },
-      ],
-      entries: [
-        {
-          id: 'case-j-moving',
-          label: 'J. Moving/Motion Vehicle or Dashing Infantry ({{L:C.6.1#C6.1}})',
-          value: '+2',
-          refs: ['aerial', 'latw'],
-          picker: { type: 'fixed', value: 2 },
-        },
-        {
-          id: 'case-p-target-size',
-          label: 'P. Target Size Modifier ({{L:C.6.7#C6.7}})',
-          value: '-2 to +2 (per Vehicle/Gun Target Counter)',
-          refs: ['aerial', 'latw'],
-          picker: {
-            type: 'choice',
-            options: [
-              { id: 'size-minus-2', label: '-2', value: -2 },
-              { id: 'size-plus-2', label: '+2', value: 2 },
-            ],
-          },
-        },
-      ],
-    },
-  ],
-}
-
 function makeAmbushDatum(id = 'table-ambush'): GameDatum {
   return makeGameDatum(id, {
     module_id: 'core',
@@ -541,6 +335,9 @@ describe('TableSurface', () => {
     expect(panel.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(panel.text()).toContain('Cavalry, vehicle, pillbox')
     expect(panel.text()).toContain('+2')
+    expect(panel.find('[data-table-contexts]').exists()).toBe(false)
+    expect(panel.find('[data-table-helper-summary]').exists()).toBe(false)
+    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
     await panel.find('[data-test="table-panel-close"]').trigger('click')
     expect(open.value).toBe(false)
@@ -560,6 +357,85 @@ describe('TableSurface', () => {
     await nextTick()
     expect(open.value).toBe(false)
     expect(wrapper.find('[data-test="table-modal"]').exists()).toBe(false)
+  })
+
+  it('resets picker selections and contexts when the table closes, reopens, or switches', async () => {
+    installViewportMatchMedia(1600)
+    const { wrapper, open, table } = mountSurface({ table: makeToHitDatum() })
+
+    let panel = wrapper.find('[data-test="table-panel"]')
+    await panel.find('[data-table-contexts] [data-context-id="range-band"]').setValue('13')
+    expect(panel.find('[data-context-resolved]').text()).toBe('13-18')
+
+    const barrelShort = panel.find(
+      '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"]',
+    )
+    await barrelShort.find('[data-picker-toggle]').setValue(true)
+    expect(barrelShort.find('[data-picker-contribution]').text()).toBe('-1')
+    expect(
+      panel.find('[data-block-id="c4-gun-ammo"] [data-picker-total-value]').text(),
+    ).toBe('-1')
+
+    const pinned = panel.find(
+      '[data-block-id="c5-firer-drm"] [data-entry-id="case-d-pinned"]',
+    )
+    await pinned.find('[data-picker-toggle]').setValue(true)
+    expect(
+      panel.find('[data-block-id="c5-firer-drm"] [data-picker-total-value]').text(),
+    ).toBe('+2')
+
+    await panel.find('[data-test="table-panel-close"]').trigger('click')
+    expect(open.value).toBe(false)
+    open.value = true
+    await nextTick()
+
+    panel = wrapper.find('[data-test="table-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(
+      (panel.find('[data-table-contexts] [data-context-id="range-band"]').element as HTMLInputElement)
+        .value,
+    ).toBe('0')
+    expect(panel.find('[data-context-resolved]').text()).toBe('0-6')
+    expect(
+      (
+        panel.find(
+          '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"] [data-picker-toggle]',
+        ).element as HTMLInputElement
+      ).checked,
+    ).toBe(false)
+    expect(
+      panel.find('[data-block-id="c4-gun-ammo"] [data-picker-total-value]').text(),
+    ).toBe('0')
+    expect(
+      panel.find('[data-block-id="c5-firer-drm"] [data-picker-total-value]').text(),
+    ).toBe('0')
+    expect(panel.find('[data-helper-metric="basic-th"] [data-helper-value]').text()).toBe('10')
+    expect(
+      panel.find('[data-helper-metric="hit-probability"] [data-helper-value]').text(),
+    ).toBe('91.7%')
+
+    // Interact again, then switch to another table record while open.
+    await panel.find('[data-table-contexts] [data-context-id="range-band"]').setValue('13')
+    await panel
+      .find('[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"] [data-picker-toggle]')
+      .setValue(true)
+    expect(panel.find('[data-helper-metric="c4-total"] [data-helper-value]').text()).toBe('-1')
+
+    table.value = makeToHitDatum('table-to-hit-2')
+    await nextTick()
+    panel = wrapper.find('[data-test="table-panel"]')
+    expect(
+      (panel.find('[data-table-contexts] [data-context-id="range-band"]').element as HTMLInputElement)
+        .value,
+    ).toBe('0')
+    expect(
+      (
+        panel.find(
+          '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"] [data-picker-toggle]',
+        ).element as HTMLInputElement
+      ).checked,
+    ).toBe(false)
+    expect(panel.find('[data-helper-metric="c4-total"] [data-helper-value]').text()).toBe('0')
   })
 })
 
@@ -878,7 +754,7 @@ describe('SystemView minimal table surface', () => {
     wrapper.unmount()
   })
 
-  it('opens the imported To Hit table from the Tables picker and renders C3-C6 display-only', async () => {
+  it('opens the imported To Hit table from the Tables picker and drives the interactive helper', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -1037,7 +913,173 @@ describe('SystemView minimal table surface', () => {
       'NA when using Area Target Type.',
     )
 
-    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
+    expect(panel.find('[data-table-contexts]').exists()).toBe(true)
+    expect(panel.find('[data-table-helper-summary]').exists()).toBe(true)
+    expect(panel.find('[data-block-id="c3-to-hit"] [data-picker-control]').exists()).toBe(false)
+    expect(panel.find('[data-block-id="c4-gun-ammo"] [data-picker-control]').exists()).toBe(true)
+    expect(
+      panel.find('[data-block-id="c5-firer-drm"] [data-entry-id="case-c4-motion-firer"] [data-picker-control]').exists(),
+    ).toBe(false)
+
+    const helperValue = (metricId: string): string =>
+      panel.find(`[data-helper-metric="${metricId}"] [data-helper-value]`).text()
+    const blockTotal = (blockId: string): string =>
+      panel.find(`[data-block-id="${blockId}"] [data-picker-total-value]`).text()
+    const rangeInput = () => panel.find('[data-table-contexts] [data-context-id="range-band"]')
+
+    expect(helperValue('basic-th')).toBe('10')
+    expect(helperValue('c4-total')).toBe('0')
+    expect(helperValue('modified-th')).toBe('10')
+    expect(helperValue('drm-total')).toBe('0')
+    expect(helperValue('hit-probability')).toBe('91.7%')
+
+    // Entering 13 hexes maps to range-13-18: Vehicle black Basic TH# becomes 8.
+    await rangeInput().setValue('13')
+    expect(panel.find('[data-context-resolved]').text()).toBe('13-18')
+    expect(helperValue('basic-th')).toBe('8')
+    expect(helperValue('modified-th')).toBe('8')
+    expect(helperValue('hit-probability')).toBe('72.2%')
+
+    // C4 row picks that row's cell for the active range band (-1 at 13-18, -2 at 25-30).
+    const caliber57 = panel.find(
+      '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="caliber-57mm"]',
+    )
+    await caliber57.find('[data-picker-toggle]').setValue(true)
+    expect(caliber57.find('[data-picker-contribution]').text()).toBe('-1')
+    expect(blockTotal('c4-gun-ammo')).toBe('-1')
+    expect(helperValue('c4-total')).toBe('-1')
+    expect(helperValue('modified-th')).toBe('7')
+    expect(helperValue('hit-probability')).toBe('58.3%')
+
+    await rangeInput().setValue('25')
+    expect(panel.find('[data-context-resolved]').text()).toBe('25-30')
+    expect(helperValue('basic-th')).toBe('6')
+    expect(caliber57.find('[data-picker-contribution]').text()).toBe('-2')
+    expect(blockTotal('c4-gun-ammo')).toBe('-2')
+    expect(helperValue('c4-total')).toBe('-2')
+    expect(helperValue('modified-th')).toBe('4')
+    expect(helperValue('hit-probability')).toBe('16.7%')
+
+    // Switching to red Basic TH# at 25-30 gives Vehicle 5, modified 3.
+    await panel
+      .find('[data-table-contexts] [data-context-id="th-color"]')
+      .setValue('red')
+    expect(helperValue('basic-th')).toBe('5')
+    expect(helperValue('modified-th')).toBe('3')
+    expect(helperValue('hit-probability')).toBe('8.3%')
+
+    // C5 fixed entry adds +2 DRM: target becomes 3 - 2 = 1 -> 0%.
+    const pinned = panel.find(
+      '[data-block-id="c5-firer-drm"] [data-entry-id="case-d-pinned"]',
+    )
+    await pinned.find('[data-picker-toggle]').setValue(true)
+    expect(pinned.find('[data-picker-contribution]').text()).toBe('+2')
+    expect(blockTotal('c5-firer-drm')).toBe('+2')
+    expect(helperValue('drm-total')).toBe('+2')
+    expect(helperValue('hit-probability')).toBe('0%')
+
+    // C5 context lookup follows the turret-type context.
+    const caseAEntry = panel.find(
+      '[data-block-id="c5-firer-drm"] [data-entry-id="case-a-first-hexspine"]',
+    )
+    await caseAEntry.find('[data-picker-toggle]').setValue(true)
+    expect(caseAEntry.find('[data-picker-contribution]').text()).toBe('+1')
+    expect(helperValue('drm-total')).toBe('+3')
+    await panel
+      .find('[data-table-contexts] [data-context-id="turret-type"]')
+      .setValue('st')
+    expect(caseAEntry.find('[data-picker-contribution]').text()).toBe('+2')
+    expect(helperValue('drm-total')).toBe('+4')
+
+    // C5 quantity entry: default 1 then quantity 2.
+    const additionalHexspine = panel.find(
+      '[data-block-id="c5-firer-drm"] [data-entry-id="case-a-additional-hexspine"]',
+    )
+    await additionalHexspine.find('[data-picker-toggle]').setValue(true)
+    expect(additionalHexspine.find('[data-picker-contribution]').text()).toBe('+1')
+    expect(helperValue('drm-total')).toBe('+5')
+    const quantityInput = additionalHexspine.find('input[data-picker-quantity]')
+    const quantityElement = quantityInput.element as HTMLInputElement
+    quantityElement.value = '2'
+    await quantityInput.trigger('input')
+    expect(additionalHexspine.find('[data-picker-contribution]').text()).toBe('+2')
+    expect(blockTotal('c5-firer-drm')).toBe('+6')
+    expect(helperValue('drm-total')).toBe('+6')
+
+    // C6 choice entry: default first option -2, then change to +2.
+    const targetSize = panel.find(
+      '[data-block-id="c6-target-drm"] [data-entry-id="case-p-target-size"]',
+    )
+    await targetSize.find('[data-picker-toggle]').setValue(true)
+    expect(targetSize.find('[data-picker-contribution]').text()).toBe('-2')
+    expect(blockTotal('c6-target-drm')).toBe('-2')
+    expect(helperValue('drm-total')).toBe('+4')
+    await targetSize.find('select[data-picker-choice]').setValue('size-plus-2')
+    expect(targetSize.find('[data-picker-contribution]').text()).toBe('+2')
+    expect(blockTotal('c6-target-drm')).toBe('+2')
+    expect(helperValue('drm-total')).toBe('+8')
+
+    // Area target type has only a red Basic TH#; black leaves the Basic/Modified TH#
+    // and probability unavailable without enforcing rules.
+    await panel
+      .find('[data-table-contexts] [data-context-id="target-type"]')
+      .setValue('area')
+    await panel
+      .find('[data-table-contexts] [data-context-id="th-color"]')
+      .setValue('black')
+    expect(helperValue('basic-th')).toBe('—')
+    expect(helperValue('modified-th')).toBe('—')
+    expect(helperValue('hit-probability')).toBe('—')
+    expect(panel.find('[data-table-helper-summary]').attributes('data-helper-available')).toBe(
+      'false',
+    )
+    expect(helperValue('c4-total')).toBe('-2')
+    expect(helperValue('drm-total')).toBe('+8')
+
+    await panel
+      .find('[data-table-contexts] [data-context-id="th-color"]')
+      .setValue('red')
+    expect(helperValue('basic-th')).toBe('7')
+    expect(helperValue('modified-th')).toBe('5')
+    expect(panel.find('[data-table-helper-summary]').attributes('data-helper-available')).toBe(
+      'true',
+    )
+
+    // Closing and reopening the shared table surface resets ephemeral picker state.
+    await panel.find('[data-test="table-panel-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-test="table-picker-search"]').setValue('to hit')
+    await wrapper
+      .find('[data-test="table-picker-item"][data-table-slug="to-hit"]')
+      .trigger('click')
+    await flushPromises()
+    const reopened = wrapper.find('[data-test="table-panel"]')
+    expect(reopened.find('[data-helper-metric="basic-th"] [data-helper-value]').text()).toBe('10')
+    expect(reopened.find('[data-helper-metric="c4-total"] [data-helper-value]').text()).toBe('0')
+    expect(
+      reopened.find('[data-helper-metric="hit-probability"] [data-helper-value]').text(),
+    ).toBe('91.7%')
+    expect(
+      (reopened.find('[data-table-contexts] [data-context-id="range-band"]').element as HTMLInputElement)
+        .value,
+    ).toBe('0')
+    expect(
+      (
+        reopened.find(
+          '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="caliber-57mm"] [data-picker-toggle]',
+        ).element as HTMLInputElement
+      ).checked,
+    ).toBe(false)
+    expect(
+      reopened.find('[data-block-id="c5-firer-drm"] [data-picker-total-value]').text(),
+    ).toBe('0')
+    expect(
+      reopened.find('[data-block-id="c6-target-drm"] [data-picker-total-value]').text(),
+    ).toBe('0')
 
     wrapper.unmount()
   })

@@ -351,6 +351,25 @@ test('committed To Hit YAML compiles one document with C3-C6 blocks, contexts, a
         ->and($c6['vs-overstacked-personnel']['picker'])->toBe(['type' => 'quantity', 'per_unit' => -1]);
 });
 
+test('committed To Hit YAML compiles canonically to the committed frontend fixture', function (): void {
+    $compiler = new TableSourceCompiler();
+    $tables = $compiler->compilePath(base_path('resources/tables/asl/to-hit.yaml'));
+
+    expect($tables)->toHaveCount(1);
+
+    $fixturePath = base_path('../frontend/src/__tests__/fixtures/to-hit-table.json');
+    expect(is_file($fixturePath))->toBeTrue();
+
+    $fixtureJson = (string) file_get_contents($fixturePath);
+    $expectedJson = json_encode(
+        $tables[0],
+        JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+    )."\n";
+
+    expect($fixtureJson)->toBe($expectedJson)
+        ->and(json_decode($fixtureJson, true))->toBe($tables[0]);
+});
+
 test('compiles a directory of YAML sources sorted by slug with canonical key order', function (): void {
     $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
     mkdir($dir, 0o755, true);
