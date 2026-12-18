@@ -79,7 +79,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 - Model: `backend/app/Models/GameDatum.php`
 - Structured non-rule content attached to a module.
-- Enum types: `sop`, `table`, `ordnance`, `vehicle`. The backend stores data only and knows nothing about tools. The active frontend renders only `sop`; `table` records are retained but standalone tables are retired (archived under `frontend/archive/standalone-tables/`), and `ordnance` and `vehicle` records are retained but their standalone Tools are retired (archived under `frontend/archive/standalone-tools/`).
+- Enum types: `sop`, `table`, `ordnance`, `vehicle`. The backend stores data only and knows nothing about tools. The frontend has an active surface only for `sop`; `table`, `ordnance`, and `vehicle` records are retained as data.
 - Fields: `type`, `slug`, `name`, `content`.
 - `slug` is unique per `module_id + type`.
 - A module has at most one `sop` row (enforced in `StoreGameDatumRequest` / `UpdateGameDatumRequest`).
@@ -98,7 +98,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 - Models: `backend/app/Models/ModuleVersion.php`, `RuleVersion.php`, `IndexEntryVersion.php`, `GameDatumVersion.php`
 - `ModuleVersion` is a released snapshot of ONE module. System admins and that module's editors may publish it.
-- Publishing copies draft `rules`, `index_entries`, and `game_data` into version tables. It does not create static exports. Rule snapshots copy `number`/`title`/`content`/`sort_order` and remap parents.
+- Publishing copies draft `rules`, `index_entries`, and `game_data` into version tables. Rule snapshots copy `number`/`title`/`content`/`sort_order` and remap parents.
 - Only a module's latest released snapshot may receive constrained back-edits for typo-level corrections; the backend enforces this invariant. System admins and that module's editors may amend it. Each request updates one snapshot record atomically and includes the expected snapshot `revision`; a conflict requires the editor to reload before retrying. Publishing immediately makes the new snapshot the sole back-edit target and all earlier snapshots non-editable. Back-edits may change reader-facing text or content data in existing snapshot records, but never their tree structure, identifiers, or references. They create no amendment history or public changelog for now; each increments the snapshot's opaque `revision` cache revision. The frontend's optional draft port is a separate explicit update.
 - Snapshot records use fresh ULIDs and preserve tree structure through remapped parent IDs.
 - Draft editing creates an append-only, editor-only draft change log for rules, index entries, and game data. Each entry captures the affected record, before and after values, author, timestamp, and an editor-selected `semantic` or `typo` classification. Editors may reclassify changes before publishing. Publishing retains the entries as editor-only provenance linked to the resulting version; subsequent draft changes form the next draft cycle. Module metadata is outside this workflow for now. Modules expose `draft_revision`; `GET .../draft-changes?pending=1` returns only unpublished changes and includes the module's current `draft_revision` as a sibling of `data` for the review UI.
@@ -107,11 +107,11 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Publishing uses optimistic concurrency: the publisher submits the draft revision they reviewed, and the backend rejects the publish when later draft changes have advanced that revision.
 - The main reader uses one source at a time. In Draft mode, the frontend loads Draft content only for modules where the permission map grants `content.view_draft`; in Release mode it loads only the latest released snapshots. An Editor reads Draft content for every Module they subscribe to in the same System (Core is auto-subscribed), while mutation permissions remain scoped to Modules they edit. A module without a snapshot is unavailable to non-editors in Release mode.
 - Released-content endpoints use Laravel caching keyed by module-version ID, its `revision`, and content kind. The manifest includes `?rev=<revision>` on released-content URLs, so a back-edit's revision increment bypasses stale browser and server cache entries without changing `version_string`.
-- The versioned content endpoint paths remain `/versions/{version}/rules`, `/versions/{version}/index`, and `/versions/{version}/game-data`; their implementation reads snapshot tables rather than static files.
+- The versioned content endpoint paths are `/versions/{version}/rules`, `/versions/{version}/index`, and `/versions/{version}/game-data`; their implementation reads snapshot tables.
 
 ### Tools
 
-The backend knows nothing about tools. There is no module tool registry, no tool-declaration validation, and no `tools` field on modules. Standalone Tools (`vehicle` Unit Data, `ordnance` Ordnance vs Armor, and the BCS Formation Manager) are retired on the frontend and archived under `frontend/archive/standalone-tools/`; their backend `game_data` records and cached data are untouched. The active frontend keeps only the responsive Sequence of Play surface; standalone tables are retired on the frontend and archived under `frontend/archive/standalone-tables/` with their records and cached data untouched.
+The backend knows nothing about tools: there is no module tool registry, no tool-declaration validation, and no `tools` field on modules. The frontend has one active game-data surface, the responsive Sequence of Play; `table`, `ordnance`, and `vehicle` records are stored as game data.
 
 ## System Config
 
@@ -125,7 +125,7 @@ Stored in `systems.config` and serialized to the API as a plain object.
 | `sort_rules_by` | `'number' \| 'sort_order'` | Stored/immutable; not read by the UI (ordering always uses `sort_order`) |
 | `toc_depth` | `int` | Table-of-contents depth hint |
 | `proofread_threshold` | `int` | Number of distinct proofreaders required before an entity is considered proofread (default `3`) |
-| `cover_image` | `string \| null` | Stored but unused by the current UI |
+| `cover_image` | `string \| null` | Optional presentation image URL (display only) |
 
 ### Important Notes
 
@@ -336,10 +336,10 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 ## Current Non-Obvious Truths
 
-- `SystemManifestController` returns the latest released snapshot metadata and cached versioned API URLs for rules, index entries, and game data. It no longer refers to static files.
+- `SystemManifestController` returns the latest released snapshot metadata and cached versioned API URLs for rules, index entries, and game data.
 - The reader is entirely Draft or entirely Released by mode. Draft reads Draft records for modules granted `content.view_draft`; Release reads the latest snapshots. Publishing, draft history, public release notes, and constrained latest-snapshot back-edits follow the versioning workflow above.
 - A `versions.show` route is registered (`GET .../versions/{version}`), but `ModuleVersionController` has no `show()` method. Usable versioned content reads are the dedicated rules, index, and game-data endpoints.
-- `content.view_draft` is a read projection: an Editor in a System may read Draft content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and legacy proofreaders get no Draft projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Draft-read rule authoritatively through `ModulePolicy::viewDraft()`.
+- `content.view_draft` is a read projection: an Editor in a System may read Draft content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and proofreaders get no Draft projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Draft-read rule authoritatively through `ModulePolicy::viewDraft()`.
 
 ## Read These Files First
 
