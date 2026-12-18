@@ -177,8 +177,11 @@ final class ImportGame extends Command
                         ->update(['is_core' => false]);
                 }
 
-                /** @var array<string, mixed> $coreModuleDef */
-                $coreModuleDef = [];
+                $gameDataTypes = [
+                    'vehicles' => GameDataType::Vehicle,
+                    'ordnance' => GameDataType::Ordnance,
+                    'sop' => GameDataType::Sop,
+                ];
 
                 foreach ($modules as $sortOrder => $moduleDef) {
                     // Determine module slug: module.slug → fallback to module.type
@@ -204,7 +207,15 @@ final class ImportGame extends Command
                     $indexPath = $gameDir.'/'.$indexRelPath;
                     $hasIndex = $indexRelPath !== '' && file_exists($indexPath);
 
-                    if (! $hasRules && ! $hasIndex && ! $isCore) {
+                    $hasDeclaredGameData = is_string($moduleDef['tables'] ?? null) && $moduleDef['tables'] !== '';
+
+                    foreach (array_keys($gameDataTypes) as $manifestKey) {
+                        if (is_string($moduleDef[$manifestKey] ?? null) && $moduleDef[$manifestKey] !== '') {
+                            $hasDeclaredGameData = true;
+                        }
+                    }
+
+                    if (! $hasRules && ! $hasIndex && ! $hasDeclaredGameData && ! $isCore) {
                         $this->warn(sprintf('Rules file not found for module "%s", skipping.', $moduleSlug));
 
                         continue;
@@ -231,12 +242,8 @@ final class ImportGame extends Command
                     $module->sort_order = max(0, $sortOrderValue);
                     $module->save();
 
-                    if ($isCore) {
-                        if ($coreModule === null) {
-                            $coreModule = $module;
-                        }
-
-                        $coreModuleDef = $moduleDef;
+                    if ($isCore && $coreModule === null) {
+                        $coreModule = $module;
                     }
 
                     if ($hasRules) {
@@ -275,91 +282,83 @@ final class ImportGame extends Command
                         $indexCount = $this->importer->importIndexEntries($moduleIndexData, $module->id, null);
                         $this->info(sprintf('Imported %d index entries.', $indexCount));
                     }
+
+                    foreach ($gameDataTypes as $manifestKey => $gameDataType) {
+                        $relPath = is_string($moduleDef[$manifestKey] ?? null) ? $moduleDef[$manifestKey] : '';
+
+                        if ($relPath === '') {
+                            continue;
+                        }
+
+                        $filePath = $gameDir.'/'.$relPath;
+
+                        if (! file_exists($filePath)) {
+                            $this->warn(sprintf('%s file not found: %s, skipping.', ucfirst($manifestKey), $filePath));
+
+                            continue;
+                        }
+
+                        if ($fresh) {
+                            $this->warn(sprintf('Deleting existing %s for module "%s"...', $manifestKey, $moduleSlug));
+                            GameDatum::query()
+                                ->where('module_id', $module->id)
+                                ->where('type', $gameDataType->value)
+                                ->delete();
+                        }
+
+                        $rawData = $this->readJson($filePath);
+
+                        // SOP is a single object — wrap it as one record with the known
+                        // `asop` id/slug and the source title as its display name.
+                        // All other game data types are arrays of items.
+                        if ($gameDataType === GameDataType::Sop) {
+                            /** @var array<string, mixed> $sopObject */
+                            $sopObject = is_array($rawData) ? $rawData : [];
+                            $sourceTitle = is_string($sopObject['title'] ?? null) ? mb_trim($sopObject['title']) : '';
+                            $gameDataItems = [
+                                array_merge($sopObject, [
+                                    'id' => 'asop',
+                                    'name' => $sourceTitle !== '' ? $sourceTitle : 'Sequence of Play',
+                                ]),
+                            ];
+                        } else {
+                            /** @var array<int, array<string, mixed>> $gameDataItems */
+                            $gameDataItems = is_array($rawData) ? $rawData : [];
+                        }
+
+                        $this->info(sprintf('Importing %s for module "%s"...', $manifestKey, $moduleSlug));
+                        $count = $this->importer->importGameData($gameDataItems, $module->id, $gameDataType);
+                        $this->info(sprintf('Imported %d %s.', $count, $manifestKey));
+                    }
+
+                    $tablesRelPath = is_string($moduleDef['tables'] ?? null) ? $moduleDef['tables'] : '';
+
+                    if ($tablesRelPath !== '') {
+                        $tablesPath = $gameDir.'/'.$tablesRelPath;
+
+                        if (! file_exists($tablesPath)) {
+                            $this->warn(sprintf('Tables file not found: %s, skipping.', $tablesPath));
+                        } else {
+                            if ($fresh) {
+                                $this->warn(sprintf('Deleting existing tables for module "%s"...', $moduleSlug));
+                                GameDatum::query()
+                                    ->where('module_id', $module->id)
+                                    ->where('type', GameDataType::Table->value)
+                                    ->delete();
+                            }
+
+                            /** @var array<int, array<string, mixed>> $tablesData */
+                            $tablesData = $this->readJson($tablesPath) ?? [];
+
+                            $this->info(sprintf('Importing tables for module "%s"...', $moduleSlug));
+                            $count = $this->importer->importTables($tablesData, $module->id);
+                            $this->info(sprintf('Imported %d tables.', $count));
+                        }
+                    }
                 }
 
                 // Every path through the module loop above guarantees a core exists.
                 assert($coreModule instanceof Module);
-
-                // Import vehicles, ordnance, and sop declared on the core module
-                $gameDataTypes = [
-                    'vehicles' => GameDataType::Vehicle,
-                    'ordnance' => GameDataType::Ordnance,
-                    'sop' => GameDataType::Sop,
-                ];
-
-                foreach ($gameDataTypes as $manifestKey => $gameDataType) {
-                    $relPath = is_string($coreModuleDef[$manifestKey] ?? null) ? $coreModuleDef[$manifestKey] : '';
-
-                    if ($relPath === '') {
-                        continue;
-                    }
-
-                    $filePath = $gameDir.'/'.$relPath;
-
-                    if (! file_exists($filePath)) {
-                        $this->warn(sprintf('%s file not found: %s, skipping.', ucfirst($manifestKey), $filePath));
-
-                        continue;
-                    }
-
-                    if ($fresh) {
-                        $this->warn(sprintf('Deleting existing %s for core module...', $manifestKey));
-                        GameDatum::query()
-                            ->where('module_id', $coreModule->id)
-                            ->where('type', $gameDataType->value)
-                            ->delete();
-                    }
-
-                    $rawData = $this->readJson($filePath);
-
-                    // SOP is a single object — wrap it as one record with the known
-                    // `asop` id/slug and the source title as its display name.
-                    // All other game data types are arrays of items.
-                    if ($gameDataType === GameDataType::Sop) {
-                        /** @var array<string, mixed> $sopObject */
-                        $sopObject = is_array($rawData) ? $rawData : [];
-                        $sourceTitle = is_string($sopObject['title'] ?? null) ? mb_trim($sopObject['title']) : '';
-                        $gameDataItems = [
-                            array_merge($sopObject, [
-                                'id' => 'asop',
-                                'name' => $sourceTitle !== '' ? $sourceTitle : 'Sequence of Play',
-                            ]),
-                        ];
-                    } else {
-                        /** @var array<int, array<string, mixed>> $gameDataItems */
-                        $gameDataItems = is_array($rawData) ? $rawData : [];
-                    }
-
-                    $this->info(sprintf('Importing %s...', $manifestKey));
-                    $count = $this->importer->importGameData($gameDataItems, $coreModule->id, $gameDataType);
-                    $this->info(sprintf('Imported %d %s.', $count, $manifestKey));
-                }
-
-                // Import tables declared on the core module
-                $tablesRelPath = is_string($coreModuleDef['tables'] ?? null) ? $coreModuleDef['tables'] : '';
-
-                if ($tablesRelPath !== '') {
-                    $tablesPath = $gameDir.'/'.$tablesRelPath;
-
-                    if (! file_exists($tablesPath)) {
-                        $this->warn(sprintf('Tables file not found: %s, skipping.', $tablesPath));
-                    } else {
-                        if ($fresh) {
-                            $this->warn('Deleting existing tables for core module...');
-                            GameDatum::query()
-                                ->where('module_id', $coreModule->id)
-                                ->where('type', GameDataType::Table->value)
-                                ->delete();
-                        }
-
-                        /** @var array<int, array<string, mixed>> $tablesData */
-                        $tablesData = $this->readJson($tablesPath) ?? [];
-
-                        $this->info('Importing tables...');
-                        $count = $this->importer->importTables($tablesData, $coreModule->id);
-                        $this->info(sprintf('Imported %d tables.', $count));
-                    }
-                }
 
                 if ($usesGlobalRuleNumbers) {
                     $this->assertNoGlobalRuleNumberConflicts($system);

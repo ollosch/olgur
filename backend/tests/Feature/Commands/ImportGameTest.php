@@ -1744,6 +1744,82 @@ test('missing tables file warns and continues without aborting', function () use
     removeGameDir($dir);
 });
 
+test('a non-core module imports its own vehicles, ordnance, sop, and tables', function () use ($portableSop): void {
+    $coreSop = [...$portableSop, 'title' => 'Core Sequence of Play'];
+    $expSop = [...$portableSop, 'title' => 'Expansion Sequence of Play'];
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Expansion Data Game',
+            'slug' => 'expansion-data-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Series Rules', 'slug' => 'bcs', 'path' => 'core.json', 'sop' => 'core_sop.json'],
+                [
+                    'type' => 'module',
+                    'name' => 'Arracourt',
+                    'slug' => 'arracourt',
+                    'path' => 'exp.json',
+                    'vehicles' => 'exp_vehicles.json',
+                    'ordnance' => 'exp_ordnance.json',
+                    'sop' => 'exp_sop.json',
+                    'tables' => 'exp_tables.json',
+                ],
+            ],
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'core_sop.json' => $coreSop,
+            'exp.json' => [['number' => 'E.1', 'title' => 'Expansion Rule', 'content' => null, 'children' => []]],
+            'exp_vehicles.json' => [['id' => '2001', 'name' => 'M4 Sherman', 'nation' => 'us', 'type' => 'Tt']],
+            'exp_ordnance.json' => [['id' => '1001', 'name' => '57mm AT Gun', 'nation' => 'us', 'type' => 'AT']],
+            'exp_sop.json' => $expSop,
+            'exp_tables.json' => [['slug' => 'exp-table', 'name' => 'Expansion Table', 'content' => ['kind' => 'exp']]],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'expansion-data-game')->firstOrFail();
+    $core = Module::query()->where('system_id', $system->id)->where('slug', 'bcs')->firstOrFail();
+    $arracourt = Module::query()->where('system_id', $system->id)->where('slug', 'arracourt')->firstOrFail();
+
+    expect(GameDatum::query()->whereBelongsTo($arracourt)->where('type', 'vehicle')->where('slug', 'vehicle-2001')->exists())->toBeTrue()
+        ->and(GameDatum::query()->whereBelongsTo($arracourt)->where('type', 'ordnance')->where('slug', 'ordnance-1001')->exists())->toBeTrue()
+        ->and(GameDatum::query()->whereBelongsTo($arracourt)->where('type', 'sop')->where('name', 'Expansion Sequence of Play')->exists())->toBeTrue()
+        ->and(GameDatum::query()->whereBelongsTo($arracourt)->where('type', 'table')->where('slug', 'exp-table')->exists())->toBeTrue()
+        ->and(GameDatum::query()->whereBelongsTo($core)->where('type', 'sop')->where('name', 'Core Sequence of Play')->exists())->toBeTrue();
+
+    removeGameDir($dir);
+});
+
+test('a module that declares only game data is created without rules or an index', function (): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Data Only Module Game',
+            'slug' => 'data-only-module-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Tables Only', 'slug' => 'tables-only', 'tables' => 'tables.json'],
+            ],
+        ],
+        [
+            'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
+            'tables.json' => [['slug' => 'only-table', 'name' => 'Only Table', 'content' => ['kind' => 'only']]],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'data-only-module-game')->firstOrFail();
+    $tablesOnly = Module::query()->where('system_id', $system->id)->where('slug', 'tables-only')->firstOrFail();
+
+    expect($tablesOnly->is_core)->toBeFalse()
+        ->and($tablesOnly->rules()->count())->toBe(0)
+        ->and(GameDatum::query()->whereBelongsTo($tablesOnly)->where('type', 'table')->where('slug', 'only-table')->exists())->toBeTrue();
+
+    removeGameDir($dir);
+});
+
 test('--create-version releases module-scoped index entries with intact Rule links', function (): void {
     $user = User::factory()->create(['email' => 'module-index-releaser@example.com']);
 
