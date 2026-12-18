@@ -1,0 +1,47 @@
+# ASL A11.4 Ambush table.
+# Verified against backend/data/asl/PDFs/chapter_a_tables.pdf (page 1, A11.4 AMBUSH).
+# Compiled to canonical table JSON with `php artisan tables:compile`.
+slug: ambush
+name: A11.4 Ambush
+title: A11.4 Ambush
+notes: []
+blocks:
+  - id: drm
+    kind: modifier_list
+    title: "< enemy dr by at least 3 (by at least 2 if non-illuminated ATTACKER at night)"
+    columns:
+      - field: value
+        label: drm
+      - field: label
+        label: Cause
+    entries:
+      - id: cavalry-vehicle-pillbox
+        label: Cavalry, vehicle, pillbox
+        value: "+2"
+      - id: above-bank
+        label: Above Bank counter
+        value: "+2"
+      - id: bu-or-stunned
+        label: BU or Stunned (each)
+        value: "+1"
+      - id: cx-broken-pinned
+        label: CX, Broken, Pinned (each)
+        value: "+1"
+      - id: lax-berserk
+        label: Lax, Berserk (each)
+        value: "+1"
+      - id: above-panji
+        label: Above Panji Counter
+        value: "+1"
+      - id: attacker-jungle-kunai-bamboo
+        label: ATTACKER in Jungle, Kunai, Bamboo
+        value: "+1"
+      - id: leadership-not-alone
+        label: Leadership if not alone
+        value: "+x"
+      - id: stealthy
+        label: Stealthy
+        value: "-1"
+      - id: concealed
+        label: Concealed
+        value: "-2"

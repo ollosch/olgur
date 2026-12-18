@@ -1114,6 +1114,20 @@ export const useContentStore = defineStore('content', () => {
     return (gameDataByModule.value[core.id] ?? []).find((datum) => datum.type === 'sop') ?? null
   })
 
+  /**
+   * Active Tables across the browsing scope, resolved by slug (a selected
+   * Module's table overrides Core's table under the same slug).
+   */
+  const activeTables = computed((): GameDatum[] => {
+    const bySlug = new Map<string, GameDatum>()
+    for (const module of activeModules.value) {
+      for (const datum of gameDataByModule.value[module.id] ?? []) {
+        if (datum.type === 'table') bySlug.set(datum.slug, datum)
+      }
+    }
+    return [...bySlug.values()]
+  })
+
   /** O(1) lookup by indexEntry.term — includes every entry in the active Index. */
   const indexEntriesByTerm = computed((): Map<string, IndexEntry[]> => {
     const m = new Map<string, IndexEntry[]>()
@@ -2228,6 +2242,7 @@ export const useContentStore = defineStore('content', () => {
     visibleIndexEntryIds,
     allGameData,
     activeSop,
+    activeTables,
     fetchManifest,
     loadCachedManifest,
     loadDeviceCopy,

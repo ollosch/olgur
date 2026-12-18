@@ -30,6 +30,25 @@ describe('game data panel store', () => {
     expect(panel.sopOpen).toBe(false)
   })
 
+  it('keeps one active tool: opening a table replaces SOP and opening SOP replaces a table', () => {
+    const panel = useGameDataPanelStore()
+
+    panel.toggleSop()
+    expect(panel.sopOpen).toBe(true)
+
+    panel.openTable('table-ambush')
+    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.sopOpen).toBe(false)
+
+    panel.toggleSop()
+    expect(panel.sopOpen).toBe(true)
+    expect(panel.openTableId).toBeNull()
+
+    panel.openTable('table-ambush')
+    panel.closeTable()
+    expect(panel.openTableId).toBeNull()
+  })
+
   it('keeps remembered state per SOP and starts fresh in a new store', () => {
     const panel = useGameDataPanelStore()
     const first = panel.getSopState('sop-1')

@@ -63,6 +63,23 @@ vi.mock('@/components/ui/sheet', () => ({
   SheetTrigger: passthrough('SheetTriggerStub'),
 }))
 
+vi.mock('@/components/ui/dialog', () => {
+  const Dialog = defineComponent({
+    name: 'DialogStub',
+    props: { open: { type: Boolean, default: false } },
+    emits: ['update:open'],
+    template: '<div v-if="open"><slot /></div>',
+  })
+  return {
+    Dialog,
+    DialogContent: passthrough('DialogContentStub'),
+    DialogHeader: passthrough('DialogHeaderStub'),
+    DialogTitle: passthrough('DialogTitleStub'),
+    DialogDescription: passthrough('DialogDescriptionStub'),
+    DialogFooter: passthrough('DialogFooterStub'),
+  }
+})
+
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: passthrough('DropdownMenuStub'),
   DropdownMenuContent: passthrough('DropdownMenuContentStub'),
@@ -103,11 +120,12 @@ import { useOnline } from '@/composables/useOnline'
 import {
   contentSource,
   createTestRouter,
+  makeGameDatum,
   makeMembership,
   makeRule,
   makeSystem,
 } from './helpers/fakeContentSource'
-import type { ModulePermissions } from '@/types/domain'
+import type { GameDatum, ModulePermissions } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -134,12 +152,14 @@ function mountHeader(
   selectedRule: ReturnType<typeof makeRule> | null = null,
   hasSop = false,
   sopOpen = false,
+  tables: GameDatum[] = [],
 ) {
   return mount(SystemHeader, {
     props: {
       selectedRule,
       hasSop,
       sopOpen,
+      tables,
     },
     global: { plugins: [buildRouter()] },
   })
@@ -635,18 +655,71 @@ describe('SystemHeader — draft/release switch', () => {
     })
   })
 
-  describe('retired table controls', () => {
+  describe('Tables toolbar button and picker', () => {
     beforeEach(() => {
       setActivePinia(createPinia())
       contentSource.reset()
       useOnline().online.value = true
     })
 
-    it('does not render a Table Browser button or table bookmark controls', async () => {
+    it('is hidden when there are no active tables', async () => {
       await seedSystem({ 'content.view_released': true })
       const wrapper = mountHeader()
 
       expect(wrapper.find('button[title="Tables"]').exists()).toBe(false)
+    })
+
+    it('opens a modal listing active tables with a search filter and emits selection', async () => {
+      await seedSystem({ 'content.view_released': true })
+      const tables = [
+        makeGameDatum('table-ambush', { name: 'A11.4 Ambush', slug: 'ambush' }),
+        makeGameDatum('table-ift', { name: 'Infantry Fire Table', slug: 'ift' }),
+      ]
+      const wrapper = mountHeader(null, false, false, tables)
+      const button = wrapper.find('[data-test="tables-toolbar-button"]')
+
+      expect(button.exists()).toBe(true)
+      expect(button.attributes('title')).toBe('Tables')
+      expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
+
+      await button.trigger('click')
+
+      expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(true)
+      expect(wrapper.findAll('[data-test="table-picker-item"]')).toHaveLength(2)
+      expect(wrapper.find('[data-test="table-picker-dialog"]').text()).toContain('A11.4 Ambush')
+      expect(wrapper.find('[data-test="table-picker-dialog"]').text()).toContain(
+        'Infantry Fire Table',
+      )
+
+      const search = wrapper.find('[data-test="table-picker-search"]')
+      await search.setValue('inf')
+      expect(wrapper.findAll('[data-test="table-picker-item"]')).toHaveLength(1)
+      expect(wrapper.find('[data-test="table-picker-item"]').text()).toBe('Infantry Fire Table')
+
+      await search.setValue('not-a-table')
+      expect(wrapper.find('[data-test="table-picker-empty"]').exists()).toBe(true)
+
+      await search.setValue('amb')
+      await wrapper.find('[data-test="table-picker-item"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.emitted('openTable')).toHaveLength(1)
+      expect(wrapper.emitted('openTable')?.[0]?.[0]).toMatchObject({ id: 'table-ambush' })
+      expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
+    })
+  })
+
+  describe('retired table bookmark controls', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      contentSource.reset()
+      useOnline().online.value = true
+    })
+
+    it('does not render inline table bookmark controls', async () => {
+      await seedSystem({ 'content.view_released': true })
+      const wrapper = mountHeader()
+
       expect(wrapper.find('[data-test="inline-bookmark"]').exists()).toBe(false)
       expect(wrapper.find('[data-test="bookmark-more"]').exists()).toBe(false)
     })

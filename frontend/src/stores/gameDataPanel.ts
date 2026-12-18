@@ -22,6 +22,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const sopOpen = ref(false)
   /** True while the SOP is open as the small-screen full-screen modal. */
   const sopModalOpen = ref(false)
+  /** The session-local id of the Table open in the minimal table surface. */
+  const openTableId = ref<string | null>(null)
 
   function getSopState(sopId: string): SopViewerState {
     if (!sopStates.value[sopId]) {
@@ -30,9 +32,24 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     return sopStates.value[sopId]
   }
 
+  /**
+   * The shared tool surface shows one tool at a time: opening SOP replaces an
+   * open Table, and opening a Table replaces an open SOP.
+   */
   function toggleSop(): void {
-    sopOpen.value = !sopOpen.value
+    const next = !sopOpen.value
+    sopOpen.value = next
+    if (next) openTableId.value = null
   }
 
-  return { sopStates, sopOpen, sopModalOpen, getSopState, toggleSop }
+  function openTable(tableId: string): void {
+    openTableId.value = tableId
+    sopOpen.value = false
+  }
+
+  function closeTable(): void {
+    openTableId.value = null
+  }
+
+  return { sopStates, sopOpen, sopModalOpen, openTableId, getSopState, toggleSop, openTable, closeTable }
 })

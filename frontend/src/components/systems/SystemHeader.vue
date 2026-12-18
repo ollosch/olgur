@@ -20,13 +20,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Menu, Search, ListOrdered, TriangleAlert, Settings } from '@lucide/vue'
+import { Menu, Search, ListOrdered, Table2, TriangleAlert, Settings } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
-import type { Rule } from '@/types/domain'
+import TablePickerDialog from '@/components/game-data/TablePickerDialog.vue'
+import type { GameDatum, Rule } from '@/types/domain'
 import { ref, computed } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
@@ -35,16 +36,19 @@ interface Props {
   selectedRule: Rule | null
   hasSop: boolean
   sopOpen?: boolean
+  tables?: GameDatum[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
   sopOpen: false,
+  tables: () => [],
 })
 const emit = defineEmits<{
   select: [rule: Rule]
   toggleModule: [id: string]
   togglePin: []
   openSop: []
+  openTable: [table: GameDatum]
 }>()
 
 const router = useRouter()
@@ -60,6 +64,7 @@ const { offline, probe } = useOnline()
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
 const proofreadOpen = ref(false)
+const tablesPickerOpen = ref(false)
 const retryingConnection = ref(false)
 
 async function retryConnection(): Promise<void> {
@@ -278,6 +283,23 @@ async function logout(): Promise<void> {
         <ListOrdered class="w-4 h-4" />
       </Button>
 
+      <!-- Tables -->
+      <Button
+        v-if="props.tables.length > 0"
+        variant="ghost"
+        size="icon"
+        class="w-8 h-8 shrink-0"
+        :class="
+          tablesPickerOpen ? 'bg-muted text-primary hover:bg-muted hover:text-primary' : ''
+        "
+        :aria-pressed="tablesPickerOpen"
+        title="Tables"
+        data-test="tables-toolbar-button"
+        @click="tablesPickerOpen = true"
+      >
+        <Table2 class="w-4 h-4" />
+      </Button>
+
       <!-- System ▾ -->
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
@@ -373,6 +395,13 @@ async function logout(): Promise<void> {
       </TabsList>
     </Tabs>
   </header>
+
+  <TablePickerDialog
+    :open="tablesPickerOpen"
+    :tables="props.tables"
+    @update:open="tablesPickerOpen = $event"
+    @select="emit('openTable', $event)"
+  />
 
   <!-- Manage Members Dialog (lives here so manageMembersOpen state is local) -->
   <ManageMembersDialog

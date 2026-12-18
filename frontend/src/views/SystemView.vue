@@ -25,6 +25,7 @@ import type { SopPreferenceState } from '@/types/sop'
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopSurface from '@/components/game-data/SopSurface.vue'
+import TableSurface from '@/components/game-data/TableSurface.vue'
 import RuleTocRow from '@/components/systems/RuleTocRow.vue'
 
 const route = useRoute()
@@ -276,10 +277,23 @@ useRuleDelegation({
 // ---------------------------------------------------------------------------
 
 const activeSop = computed((): GameDatum | null => contentStore.activeSop)
+const activeTables = computed((): GameDatum[] => contentStore.activeTables)
+const activeTable = computed((): GameDatum | null => {
+  if (gameDataPanel.openTableId === null) return null
+  return activeTables.value.find((table) => table.id === gameDataPanel.openTableId) ?? null
+})
 
 watch(activeSop, (sop) => {
   if (!sop) gameDataPanel.sopOpen = false
 })
+
+watch(activeTable, (table) => {
+  if (!table) gameDataPanel.closeTable()
+})
+
+function openTable(table: GameDatum): void {
+  gameDataPanel.openTable(table.id)
+}
 
 // SOP preferences are membership-scoped. The viewer only sees serializable
 // state plus this persistence adapter, so future Scenario/Tool hooks can
@@ -329,10 +343,12 @@ function toggleSop(): void {
       :selected-rule="selectedRule"
       :has-sop="activeSop !== null"
       :sop-open="gameDataPanel.sopOpen"
+      :tables="activeTables"
       @select="selectRule"
       @toggle-module="toggleModule"
       @toggle-pin="togglePin"
       @open-sop="toggleSop"
+      @open-table="openTable"
     />
 
     <div
@@ -473,8 +489,10 @@ function toggleSop(): void {
 
         <!-- Responsive Sequence of Play surface (right panel above 1500px or
              when pinned, full-screen modal at 1500px or narrower when unpinned). -->
+        <!-- One shared right-panel/modal tool surface: an open Table replaces
+             the SOP and opening the SOP replaces an open Table. -->
         <SopSurface
-          v-if="activeSop"
+          v-if="activeSop && !activeTable"
           :sop="activeSop"
           :open="gameDataPanel.sopOpen"
           :preferences="sopPreferences"
@@ -482,6 +500,13 @@ function toggleSop(): void {
           :save-preferences="canPersistSopPreferences ? saveSopPreferences : null"
           :update-preferences="updateSopPreferences"
           @close="gameDataPanel.sopOpen = false"
+        />
+
+        <TableSurface
+          v-if="activeTable"
+          :table="activeTable"
+          :open="true"
+          @close="gameDataPanel.closeTable()"
         />
       </div>
     </div>

@@ -15,6 +15,7 @@ use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Services\TableSourceCompiler;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\artisan;
@@ -65,6 +66,31 @@ function removeGameDir(string $dir): void
     }
 
     rmdir($dir);
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function importPortableTableContent(): array
+{
+    return [
+        'title' => 'Portable Table',
+        'notes' => [],
+        'blocks' => [
+            [
+                'id' => 'drm',
+                'kind' => 'modifier_list',
+                'title' => 'Modifiers',
+                'columns' => [
+                    ['field' => 'value', 'label' => 'DRM'],
+                    ['field' => 'label', 'label' => 'Cause'],
+                ],
+                'entries' => [
+                    ['id' => 'one', 'label' => 'One', 'value' => '+1'],
+                ],
+            ],
+        ],
+    ];
 }
 
 // ---------------------------------------------------------------------------
@@ -1738,7 +1764,7 @@ test('--fresh flag deletes and reimports sop', function () use ($simpleGameRules
 
 test('tables on the core module are imported', function () use ($simpleGameRules): void {
     $tables = [
-        ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => ['kind' => 'ift', 'rows' => []]],
+        ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => importPortableTableContent()],
     ];
 
     $dir = makeGameDir(
@@ -1765,14 +1791,100 @@ test('tables on the core module are imported', function () use ($simpleGameRules
 
     $datum = GameDatum::query()->where('slug', 'ift')->first();
     expect($datum->name)->toBe('Infantry Fire Table');
-    expect($datum->content['kind'])->toBe('ift');
+    expect($datum->content['title'])->toBe('Portable Table');
+
+    removeGameDir($dir);
+});
+
+test('a compiled Ambush table imports through import:game', function () use ($simpleGameRules): void {
+    $tables = resolve(TableSourceCompiler::class)->compilePath(
+        base_path('resources/tables/asl/ambush.yaml'),
+    );
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Ambush Tables Game',
+            'slug' => 'ambush-tables-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'tables.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+            'tables.json' => $tables,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Imported 1 tables');
+
+    $datum = GameDatum::query()->where('type', 'table')->where('slug', 'ambush')->firstOrFail();
+
+    expect($datum->name)->toBe('A11.4 Ambush')
+        ->and($datum->content['title'])->toBe('A11.4 Ambush')
+        ->and($datum->content['blocks'][0]['kind'])->toBe('modifier_list')
+        ->and($datum->content['blocks'][0]['entries'])->toHaveCount(10);
+
+    removeGameDir($dir);
+});
+
+test('malformed table content fails the import transaction', function () use ($simpleGameRules): void {
+    $tables = [
+        [
+            'slug' => 'broken-table',
+            'name' => 'Broken Table',
+            'content' => [
+                'title' => 'Broken Table',
+                'notes' => [],
+                'blocks' => [[
+                    'id' => 'drm',
+                    'kind' => 'modifier_list',
+                    'title' => 'Modifiers',
+                    'columns' => [
+                        ['field' => 'value', 'label' => 'DRM'],
+                        ['field' => 'label', 'label' => 'Cause'],
+                    ],
+                    'entries' => [[
+                        'id' => 'one',
+                        'label' => 'One',
+                        'value' => '+1',
+                        'refs' => ['missing'],
+                    ]],
+                ]],
+            ],
+        ],
+    ];
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Malformed Tables Game',
+            'slug' => 'malformed-tables-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'tables.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+            'tables.json' => $tables,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('Invalid table "broken-table"');
+
+    expect(GameDatum::query()->where('type', 'table')->count())->toBe(0)
+        ->and(System::query()->where('slug', 'malformed-tables-game')->exists())->toBeFalse();
 
     removeGameDir($dir);
 });
 
 test('--fresh flag deletes and reimports tables', function () use ($simpleGameRules): void {
     $tables = [
-        ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => ['kind' => 'ift', 'rows' => []]],
+        ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => importPortableTableContent()],
     ];
 
     $dir = makeGameDir(
@@ -1853,7 +1965,7 @@ test('a non-core module imports its own vehicles, ordnance, sop, and tables', fu
             'exp_vehicles.json' => [['id' => '2001', 'name' => 'M4 Sherman', 'nation' => 'us', 'type' => 'Tt']],
             'exp_ordnance.json' => [['id' => '1001', 'name' => '57mm AT Gun', 'nation' => 'us', 'type' => 'AT']],
             'exp_sop.json' => $expSop,
-            'exp_tables.json' => [['slug' => 'exp-table', 'name' => 'Expansion Table', 'content' => ['kind' => 'exp']]],
+            'exp_tables.json' => [['slug' => 'exp-table', 'name' => 'Expansion Table', 'content' => importPortableTableContent()]],
         ]
     );
 
@@ -1884,7 +1996,7 @@ test('a module that declares only game data is created without rules or an index
         ],
         [
             'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
-            'tables.json' => [['slug' => 'only-table', 'name' => 'Only Table', 'content' => ['kind' => 'only']]],
+            'tables.json' => [['slug' => 'only-table', 'name' => 'Only Table', 'content' => importPortableTableContent()]],
         ]
     );
 

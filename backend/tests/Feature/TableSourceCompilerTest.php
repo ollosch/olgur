@@ -1,0 +1,365 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\TableSourceCompiler;
+use Symfony\Component\Yaml\Yaml;
+
+use function Pest\Laravel\artisan;
+
+/**
+ * @param  array<string, mixed>  $data
+ */
+function writeTableSource(string $path, array $data): void
+{
+    file_put_contents($path, Yaml::dump($data, 8, 2));
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function portableTableSource(): array
+{
+    return [
+        'slug' => 'portable',
+        'name' => 'Portable Table',
+        'title' => 'Portable Table',
+        'blocks' => [
+            [
+                'id' => 'drm',
+                'kind' => 'modifier_list',
+                'title' => 'Modifiers',
+                'columns' => [
+                    ['field' => 'value', 'label' => 'DRM'],
+                    ['field' => 'label', 'label' => 'Cause'],
+                ],
+                'entries' => [
+                    ['id' => 'one', 'label' => 'One', 'value' => '+1', 'style' => 'red'],
+                ],
+            ],
+        ],
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $content
+ * @return array<string, mixed>
+ */
+function tableSourceWithContent(array $content): array
+{
+    return [
+        'slug' => 'broken',
+        'name' => 'Broken Table',
+        'title' => $content['title'] ?? 'Broken Table',
+        'notes' => $content['notes'] ?? [],
+        'blocks' => $content['blocks'] ?? [],
+    ];
+}
+
+test('committed Ambush YAML compiles to canonical table JSON', function (): void {
+    $tables = (new TableSourceCompiler())->compilePath(base_path('resources/tables/asl/ambush.yaml'));
+
+    expect($tables)->toHaveCount(1);
+
+    $table = $tables[0];
+    expect(array_keys($table))->toBe(['slug', 'name', 'content'])
+        ->and($table['slug'])->toBe('ambush')
+        ->and($table['name'])->toBe('A11.4 Ambush')
+        ->and(array_keys($table['content']))->toBe(['title', 'notes', 'blocks'])
+        ->and($table['content']['title'])->toBe('A11.4 Ambush')
+        ->and($table['content']['notes'])->toBe([]);
+
+    $block = $table['content']['blocks'][0];
+    expect(array_keys($block))->toBe(['id', 'kind', 'title', 'columns', 'entries'])
+        ->and($block['id'])->toBe('drm')
+        ->and($block['kind'])->toBe('modifier_list')
+        ->and($block['title'])->toBe('< enemy dr by at least 3 (by at least 2 if non-illuminated ATTACKER at night)')
+        ->and($block['columns'])->toBe([
+            ['field' => 'value', 'label' => 'drm'],
+            ['field' => 'label', 'label' => 'Cause'],
+        ])
+        ->and($block['entries'])->toHaveCount(10);
+
+    $values = [];
+    foreach ($block['entries'] as $entry) {
+        $values[$entry['label']] = $entry['value'];
+    }
+
+    expect($values)->toBe([
+        'Cavalry, vehicle, pillbox' => '+2',
+        'Above Bank counter' => '+2',
+        'BU or Stunned (each)' => '+1',
+        'CX, Broken, Pinned (each)' => '+1',
+        'Lax, Berserk (each)' => '+1',
+        'Above Panji Counter' => '+1',
+        'ATTACKER in Jungle, Kunai, Bamboo' => '+1',
+        'Leadership if not alone' => '+x',
+        'Stealthy' => '-1',
+        'Concealed' => '-2',
+    ]);
+});
+
+test('compiles a directory of YAML sources sorted by slug with canonical key order', function (): void {
+    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
+    mkdir($dir, 0o755, true);
+
+    writeTableSource($dir.'/z.yaml', [...portableTableSource(), 'slug' => 'zeta', 'name' => 'Zeta']);
+    writeTableSource($dir.'/a.yml', portableTableSource());
+
+    $compiler = new TableSourceCompiler();
+    $tables = $compiler->compilePath($dir);
+    $json = $compiler->encode($tables);
+
+    expect(array_column($tables, 'slug'))->toBe(['portable', 'zeta'])
+        ->and($json)->toBe($compiler->encode($compiler->compilePath($dir)))
+        ->and(str_ends_with($json, "\n"))->toBeTrue()
+        ->and($json)->toContain('"slug": "portable"')
+        ->and(json_decode($json, true))->toBe($tables);
+
+    unlink($dir.'/z.yaml');
+    unlink($dir.'/a.yml');
+    rmdir($dir);
+});
+
+test('canonicalizes optional keys and grid shapes', function (): void {
+    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
+    mkdir($dir, 0o755, true);
+    writeTableSource($dir.'/grid.yaml', [
+        'slug' => 'grid-table',
+        'name' => 'Grid Table',
+        'title' => 'Grid Table',
+        'notes' => [
+            ['id' => 'note-a', 'marker' => '*', 'text' => 'Note text'],
+        ],
+        'blocks' => [
+            [
+                'id' => 'grid',
+                'kind' => 'grid',
+                'title' => 'Grid',
+                'columns' => ['col-a', 'col-b'],
+                'header' => [
+                    ['id' => 'head-1', 'label' => 'DR', 'cells' => [
+                        ['col' => 'col-a', 'value' => 1, 'refs' => [], 'span' => 2],
+                    ]],
+                ],
+                'rows' => [
+                    ['id' => 'row-1', 'label' => 0, 'cells' => [
+                        'plain',
+                        ['value' => 2, 'refs' => ['note-a'], 'style' => 'red'],
+                    ]],
+                ],
+            ],
+        ],
+    ]);
+
+    $table = (new TableSourceCompiler())->compilePath($dir)[0];
+
+    expect($table['content']['notes'])->toBe([
+        ['id' => 'note-a', 'marker' => '*', 'text' => 'Note text'],
+    ])
+        ->and($table['content']['blocks'][0]['header'])->toBe([
+            ['id' => 'head-1', 'label' => 'DR', 'cells' => [
+                ['col' => 'col-a', 'value' => 1, 'span' => 2],
+            ]],
+        ])
+        ->and($table['content']['blocks'][0]['rows'][0]['cells'])->toBe([
+            'plain',
+            ['value' => 2, 'style' => 'red', 'refs' => ['note-a']],
+        ]);
+
+    unlink($dir.'/grid.yaml');
+    rmdir($dir);
+});
+
+test('rejects invalid table sources with clear errors', function (): void {
+    $compiler = new TableSourceCompiler();
+
+    expect(fn (): array => $compiler->compilePath('/tmp/definitely-missing-table-source.yaml'))
+        ->toThrow(DomainException::class, 'Table source not found');
+
+    $emptyDir = sys_get_temp_dir().'/empty_table_sources_'.uniqid('', true);
+    mkdir($emptyDir, 0o755, true);
+    expect(fn (): array => $compiler->compilePath($emptyDir))
+        ->toThrow(DomainException::class, 'No YAML table sources found');
+    rmdir($emptyDir);
+
+    $dir = sys_get_temp_dir().'/bad_table_sources_'.uniqid('', true);
+    mkdir($dir, 0o755, true);
+
+    $badYaml = $dir.'/parse.yaml';
+    file_put_contents($badYaml, "slug: [unclosed\n");
+    expect(fn (): array => $compiler->compilePath($badYaml))
+        ->toThrow(DomainException::class, 'Could not parse YAML table source');
+
+    $parserDir = $dir.'/parser';
+    mkdir($parserDir);
+    file_put_contents($parserDir.'/invalid.yaml', "- not a mapping\n");
+    expect(fn (): array => $compiler->compilePath($parserDir))
+        ->toThrow(DomainException::class, 'Invalid table source');
+
+    $invalidDir = $dir.'/invalid';
+
+    $cases = [
+        'unknown-key' => [
+            [...portableTableSource(), 'extra' => true],
+            'unknown key "extra"',
+        ],
+        'missing-slug' => [
+            (function (): array {
+                $source = portableTableSource();
+                unset($source['slug']);
+
+                return $source;
+            })(),
+            'slug is required',
+        ],
+        'bad-slug' => [
+            [...portableTableSource(), 'slug' => 'Bad Slug'],
+            'slug must be a kebab-case id',
+        ],
+        'missing-name' => [
+            (function (): array {
+                $source = portableTableSource();
+                unset($source['name']);
+
+                return $source;
+            })(),
+            'name is required',
+        ],
+        'empty-name' => [
+            [...portableTableSource(), 'name' => ''],
+            'name must be a non-empty string',
+        ],
+        'missing-title' => [
+            (function (): array {
+                $source = portableTableSource();
+                unset($source['title']);
+
+                return $source;
+            })(),
+            'title is required',
+        ],
+        'missing-blocks' => [
+            (function (): array {
+                $source = portableTableSource();
+                unset($source['blocks']);
+
+                return $source;
+            })(),
+            'blocks is required',
+        ],
+        'unknown-note-ref' => [
+            tableSourceWithContent([
+                'title' => 'Broken Table',
+                'blocks' => [[
+                    'id' => 'drm',
+                    'kind' => 'modifier_list',
+                    'title' => 'Modifiers',
+                    'columns' => [
+                        ['field' => 'value', 'label' => 'DRM'],
+                        ['field' => 'label', 'label' => 'Cause'],
+                    ],
+                    'entries' => [[
+                        'id' => 'one',
+                        'label' => 'One',
+                        'value' => '+1',
+                        'refs' => ['missing'],
+                    ]],
+                ]],
+            ]),
+            'references unknown note "missing"',
+        ],
+        'broken-token' => [
+            tableSourceWithContent([
+                'title' => 'Broken Table',
+                'blocks' => [[
+                    'id' => 'drm',
+                    'kind' => 'modifier_list',
+                    'title' => 'Modifiers',
+                    'columns' => [
+                        ['field' => 'value', 'label' => 'DRM'],
+                        ['field' => 'label', 'label' => 'Cause'],
+                    ],
+                    'entries' => [[
+                        'id' => 'one',
+                        'label' => 'See {{L:}}',
+                        'value' => '+1',
+                    ]],
+                ]],
+            ]),
+            'malformed rule token',
+        ],
+    ];
+
+    mkdir($invalidDir);
+    foreach ($cases as $name => [$source, $expected]) {
+        $file = $invalidDir.'/'.$name.'.yaml';
+        writeTableSource($file, $source);
+        expect(fn (): array => $compiler->compilePath($file))
+            ->toThrow(DomainException::class, $expected);
+    }
+
+    $duplicateDir = $dir.'/duplicate';
+    mkdir($duplicateDir);
+    writeTableSource($duplicateDir.'/a.yaml', portableTableSource());
+    writeTableSource($duplicateDir.'/b.yaml', portableTableSource());
+    expect(fn (): array => $compiler->compilePath($duplicateDir))
+        ->toThrow(DomainException::class, 'Duplicate table slug "portable"');
+
+    foreach (glob($dir.'/{,*/}*.{yaml,yml}', GLOB_BRACE) ?: [] as $file) {
+        unlink($file);
+    }
+
+    foreach ([$parserDir, $invalidDir, $duplicateDir, $dir] as $cleanupDir) {
+        if (is_dir($cleanupDir)) {
+            rmdir($cleanupDir);
+        }
+    }
+});
+
+test('tables:compile defaults to committed ASL sources and the ignored tables artifact', function (): void {
+    artisan('tables:compile')
+        ->assertSuccessful()
+        ->expectsOutputToContain('Compiled 1 table(s)');
+
+    $output = base_path('data/asl/asl_tables.json');
+    expect(is_file($output))->toBeTrue();
+
+    $decoded = json_decode((string) file_get_contents($output), true);
+    expect($decoded)->toHaveCount(1)
+        ->and($decoded[0]['slug'])->toBe('ambush');
+});
+
+test('tables:compile writes canonical JSON and fails clearly on invalid input', function (): void {
+    $dir = sys_get_temp_dir().'/table_cmd_'.uniqid('', true);
+    mkdir($dir, 0o755, true);
+    $source = $dir.'/portable.yaml';
+    $output = $dir.'/nested/out.json';
+    writeTableSource($source, portableTableSource());
+
+    artisan('tables:compile', ['source' => $source, '--output' => $output])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Compiled 1 table(s)');
+
+    expect(is_file($output))->toBeTrue();
+    $first = file_get_contents($output);
+    $decoded = json_decode($first, true);
+    expect($decoded)->toHaveCount(1)
+        ->and($decoded[0]['slug'])->toBe('portable');
+
+    artisan('tables:compile', ['source' => $source, '--output' => $output])
+        ->assertSuccessful();
+    expect(file_get_contents($output))->toBe($first);
+
+    $bad = $dir.'/bad.yaml';
+    writeTableSource($bad, [...portableTableSource(), 'slug' => 'Bad Slug']);
+    artisan('tables:compile', ['source' => $bad, '--output' => $output])
+        ->assertFailed()
+        ->expectsOutputToContain('slug must be a kebab-case id');
+
+    unlink($source);
+    unlink($bad);
+    unlink($output);
+    rmdir($dir.'/nested');
+    rmdir($dir);
+});

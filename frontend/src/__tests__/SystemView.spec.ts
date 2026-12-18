@@ -147,10 +147,11 @@ const SystemHeaderStub = defineComponent({
   props: {
     hasSop: { type: Boolean, default: false },
     sopOpen: { type: Boolean, default: false },
+    tables: { type: Array, default: () => [] },
   },
-  emits: ['openSop'],
+  emits: ['openSop', 'openTable'],
   template:
-    '<button v-if="hasSop" data-test="sop-toolbar-button" :aria-pressed="sopOpen" @click="$emit(\'openSop\')">SOP</button>',
+    '<div><button v-if="hasSop" data-test="sop-toolbar-button" :aria-pressed="sopOpen" @click="$emit(\'openSop\')">SOP</button><button v-if="tables.length" data-test="tables-toolbar-button" @click="$emit(\'openTable\', tables[0])">Tables</button></div>',
 })
 
 const portableSopContent: SopDocument = {

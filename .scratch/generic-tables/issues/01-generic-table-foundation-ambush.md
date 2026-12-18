@@ -4,16 +4,25 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A generic Table content contract exists with a display title, top-level notes, and ordered blocks; notes have stable IDs and optional marker/text/style, and cells/entries reference notes by ID rather than embedding markers.
-- [ ] The first block kinds (`modifier_list` and `grid`) have stable IDs and self-describing shapes; no table-specific `kind` or per-table renderer is introduced.
-- [ ] A committed compact YAML source for Ambush is authored from the authoritative PDFs and contains its title, entries, notes (if any), and display value; it does not rely on `asl_tables.json`.
-- [ ] A committed converter/validator compiles the YAML source to canonical table JSON, validates IDs, note references, rule tokens, and block structure, and fails clearly on invalid input.
-- [ ] Generated table JSON remains an import artifact and is not hand-edited.
-- [ ] The importer structurally validates generic Table content before storing it and rejects malformed content; valid Ambush content imports into `game_data`.
-- [ ] A generic frontend modifier-list renderer displays title, column labels, entry labels/values, note markers/references, presentational styles, and rule tokens via the existing rule-link renderer.
-- [ ] A minimal reachable table surface lets a user open the imported Ambush table end to end; final table navigation/search/bookmark architecture remains out of scope.
-- [ ] Backend and frontend tests cover the converter/validator, import acceptance and rejection, rule-link/note rendering, and opening Ambush through the minimal surface.
-- [ ] Final placement of the table surface, picker behavior, interactive tables, and other block kinds are not decided or implemented here.
-- [ ] Standard backend and frontend checks pass.
+- [x] A generic Table content contract exists with a display title, top-level notes, and ordered blocks; notes have stable IDs and optional marker/text/style, and cells/entries reference notes by ID rather than embedding markers.
+- [x] The first block kinds (`modifier_list` and `grid`) have stable IDs and self-describing shapes; no table-specific `kind` or per-table renderer is introduced.
+- [x] A committed compact YAML source for Ambush is authored from the authoritative PDFs and contains its title, entries, notes (if any), and display value; it does not rely on `asl_tables.json`.
+- [x] A committed converter/validator compiles the YAML source to canonical table JSON, validates IDs, note references, rule tokens, and block structure, and fails clearly on invalid input.
+- [x] Generated table JSON remains an import artifact and is not hand-edited.
+- [x] The importer structurally validates generic Table content before storing it and rejects malformed content; valid Ambush content imports into `game_data`.
+- [x] A generic frontend modifier-list renderer displays title, column labels, entry labels/values, note markers/references, presentational styles, and rule tokens via the existing rule-link renderer.
+- [x] A minimal reachable table surface lets a user open the imported Ambush table end to end; final table navigation/search/bookmark architecture remains out of scope.
+- [x] Backend and frontend tests cover the converter/validator, import acceptance and rejection, rule-link/note rendering, and opening Ambush through the minimal surface.
+- [x] Final placement of the table surface, picker behavior, interactive tables, and other block kinds are not decided or implemented here.
+- [x] Standard backend and frontend checks pass.
+
+## Comments
+
+- Resolved. Added generic contract/validator `backend/app/Services/TableContentValidator.php` (`{ title, notes, blocks }`, stable IDs, top-level notes with marker/text/style, note refs by ID, `modifier_list`/`grid` shapes, presentation styles, rule-token syntax checks) and source compiler `backend/app/Services/TableSourceCompiler.php` with Artisan command `backend/app/Console/Commands/CompileTables.php`.
+- Authoring layout: committed compact YAML lives in tracked `backend/resources/tables/asl/ambush.yaml`, verified from `backend/data/asl/PDFs/chapter_a_tables.pdf` page 1 (A11.4 AMBUSH, 10 entries, values `+2`/`+1`/`+x`/`-1`/`-2`, no notes). Compile with `docker exec olgur-workspace-1 php artisan tables:compile` (defaults: `resources/tables/asl` → `data/asl/asl_tables.json`); generated `backend/data/asl/asl_tables.json` is an ignored import artifact and `backend/data/asl/index.json` points its `tables` key there. Output is canonical (slug-sorted, fixed key order, pretty JSON + newline) and reproducible.
+- Importer: `ModuleDataImporter::importTables()` validates each table's `content` through `TableContentValidator` before insert and wraps failures in `DomainException` (`Invalid table "<slug>": ...`), rolling back the `import:game` transaction. Valid compiled Ambush content imports to `game_data` type `table` slug `ambush`.
+- Frontend: generic `GameTable.vue` + `ModifierListBlock.vue` render title, block title/columns, entries, note markers/notes, presentation styles (`tableStyles.ts`), and rule tokens through `RuleContent` with the table's module context; `types/table.ts` types both block kinds; `contentStore.activeTables` resolves active tables by slug (selected Module overrides Core). Surface: one shared `ToolSurface.vue` right-panel/modal shell hosts both SOP and tables (opening a table replaces SOP and opening SOP replaces a table; never two panels). The top toolbar has a Tables button opening `TablePickerDialog.vue` with a search bar over active tables (no table list in the reader/TOC area); selecting a table opens it in the shared panel. `gameDataPanel` tracks `openTableId` and single-tool replacement.
+- Tests: backend `TableContentValidatorTest` (36 validator/compiler cases total across new suites; invalid IDs, refs, rule tokens, grid spans/cells, styles), `TableSourceCompilerTest` (committed Ambush, canonical/reproducible output, failures, CLI default/explicit), updated `ImportGameTest` (valid tables, Ambush import, malformed transaction rollback). Frontend `gameTable.spec.ts` (renderer/rule-link/note/style), `SystemHeader.spec.ts` (Tables button + picker list/search/select), `tableSurface.spec.ts` (shared panel/modal, picker opening Ambush end to end, replacement both directions), `gameDataPanel.spec.ts` (single active tool). All standard checks pass: `docker exec olgur-workspace-1 composer test` (100% coverage/type coverage, PHPStan, Rector, Pint), `bun run lint`, `bun run type-check`, `bunx vitest run` (1083 tests). Docs updated in `docs/reference/backend.md` and `docs/reference/frontend{,.md,/ui-shell.md,/stores.md,/types.md}`.
+- Remaining concerns: rule-token validation is syntax-only for ticket 01 (existence validation against a Module's rules is deferred to later wiring); grid rendering, modifier-picker interactions, and full table bookmark/search architecture remain out of scope (the toolbar Tables picker modal with search was added per user direction). The shared tool surface currently reuses the SOP panel pin preference and `panel-right-width` storage key.

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\GameDataType;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-final class ModuleDataImporter
+final readonly class ModuleDataImporter
 {
+    public function __construct(private TableContentValidator $tableContentValidator) {}
+
     /**
      * Import a recursive tree of rules into a module.
      *
@@ -168,7 +171,19 @@ final class ModuleDataImporter
             $now = now()->toDateTimeString();
             $slug = is_string($item['slug'] ?? null) ? $item['slug'] : '';
             $name = is_string($item['name'] ?? null) ? $item['name'] : $slug;
-            $content = is_array($item['content'] ?? null) ? $item['content'] : null;
+            $content = $item['content'] ?? null;
+
+            try {
+                $this->tableContentValidator->assertValid($content);
+            } catch (DomainException $exception) {
+                throw new DomainException(
+                    sprintf('Invalid table "%s": %s', $slug, $exception->getMessage()),
+                    0,
+                    $exception,
+                );
+            }
+
+            assert(is_array($content));
 
             $rows[] = [
                 'id' => Str::lower((string) Str::ulid()),
@@ -176,7 +191,7 @@ final class ModuleDataImporter
                 'type' => GameDataType::Table->value,
                 'slug' => $slug,
                 'name' => $name,
-                'content' => $content !== null ? (json_encode($content) ?: '{}') : '{}',
+                'content' => json_encode($content) ?: '{}',
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
