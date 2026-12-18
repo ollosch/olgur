@@ -1,6 +1,6 @@
 # Generic tables and modifier picker — tentative spec
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-18
 Source: design grilling over the ASL table content, the IFT/TH/Ambush tables, and the later needs of BCS tables and the AFV helper
@@ -212,10 +212,10 @@ The AFV helper is explicitly postponed. Known direction, not yet specified:
 
 | # | Ticket | Blocked by | Status |
 |---|---|---|---|
-| 01 | Generic Table foundation with end-to-end Ambush table | None | ready-for-agent |
-| 02 | IFT display through the generic grid | 01 | ready-for-agent |
-| 03 | To Hit table source and generic display | 02 | ready-for-agent |
-| 04 | Modifier Picker and To Hit probability helper | 03 | ready-for-agent |
+| 01 | Generic Table foundation with end-to-end Ambush table | None | resolved |
+| 02 | IFT display through the generic grid | 01 | resolved |
+| 03 | To Hit table source and generic display | 02 | resolved |
+| 04 | Modifier Picker and To Hit probability helper | 03 | resolved |
 
 **Later phases (placeholders):** IFT interaction (P1), remaining ASL tables (P3), BCS tables (P4), AFV helper + vehicle/ordnance viewer (P2), persistence (P6).
 
