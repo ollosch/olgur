@@ -109,7 +109,7 @@ Supported inline content tokens:
 - `{{L:1.2}}` -> rule link by number
 - `{{L:1.2#Custom label}}` -> labeled rule link
 - `{{L:1.2-1.4}}` -> rule range link
-- `{{L:core:3.4}}` -> rule link to a rule number in the module with slug `core`
+- `{{L:core:3.4}}` -> rule link to rule `3.4` in the core module; its default display text uses the core module's actual slug (for example `bcs:3.4`)
 - `{{A:TERM}}` -> acronym popup term
 - `{{I:image-key}}` -> rule image from `/api/rules/images/{filename}`
 - `<ex>...</ex>` -> example block markup

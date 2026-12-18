@@ -212,7 +212,7 @@ Endpoint: `DELETE /api/systems/{system}/modules/{module}/rules/{rule}` (optional
 ### Broken-Link Lint
 
 - Service: `backend/app/Services/BrokenLinkLinter.php` (pure, deterministic, no DB access).
-- Reports dangling references: bare `{{L:n}}`, qualified `{{L:slug:n}}`, ranges, and `index_entries.relations.rule_refs` that do not resolve. Index refs support an optional `slug:` prefix (e.g. `o:O.5.1`) and are parsed with the same helper as rule-content tokens.
+- Reports dangling references: bare `{{L:n}}`, qualified `{{L:slug:n}}`, ranges, and `index_entries.relations.rule_refs` that do not resolve. Index refs support an optional `slug:` prefix (e.g. `o:O.5.1`) and are parsed with the same helper as rule-content tokens. The reserved `core:` qualifier always resolves to the core module, regardless of its slug.
 - Exposed via `GET /api/systems/{system}/lint` (authorized for system admin or any module editor) and the `php artisan lint:broken-links {system}` command.
 - Not yet wired as a non-blocking warning into publish.
   
@@ -231,9 +231,9 @@ Command: `backend/app/Console/Commands/ImportGame.php`
 - Imports a system from a directory containing `index.json`.
 - Can create or update the system and its modules.
 - Imports rules per module. In a global-number System it validates the resulting Rules under the System row lock before committing: `--fresh` replacements supersede old numbers, non-fresh imports append to them, and any duplicate rolls back the whole import.
-- A module definition may declare its own `index` file; it is imported into that module (also when the module has no rules file), and `--fresh` clears only the affected module's index entries. The core module carries the shared index.
+- Every module definition may declare its own `index` file; it is imported into that module (also when the module has no rules file), and `--fresh` clears only the affected module's index entries. The core module carries the shared index.
 - Declared Index JSON that cannot be parsed fails the import transaction instead of becoming an empty replacement. A missing declared Index file warns and leaves any existing entries untouched.
-- The core module definition may declare `vehicles`, `ordnance`, `sop`, and `tables` files; they are imported into the core module. SOP source data must follow the standard SOP schema used by the frontend viewer. The SOP source JSON `title` becomes the imported `game_data.name`; when the title is absent or empty the name falls back to `Sequence of Play`. The imported record keeps the known `id` `asop` and slug `sop-asop`.
+- Every module definition may declare `vehicles`, `ordnance`, `sop`, and `tables` files; they are imported into that module, so non-core modules can add data or supply their own SOP/tables. Other module data kinds are not handled yet. SOP source data must follow the standard SOP schema used by the frontend viewer. The SOP source JSON `title` becomes the imported `game_data.name`; when the title is absent or empty the name falls back to `Sequence of Play`. The imported record keeps the known `id` `asop` and slug `sop-asop`.
 - Can optionally grant an existing user system-admin status and editor subscriptions to all modules.
 - `--create-version[=VALUE]` releases every module in the system after import by calling `PublishModuleVersion` (with `released_at`, `released_by` = the `--user`, and `version_string` = VALUE, or `"0.1"` when the option is passed without a value). It passes `expected_draft_revision = 0` and an empty `release_notes` array, so it only succeeds when the module has no pending draft changes. Requires a valid `--user`; warns and skips version creation otherwise.
 - JSON reader tolerates line comments, block comments, and trailing commas left behind by commented-out lines.

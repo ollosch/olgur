@@ -70,6 +70,7 @@ export function useRuleContentRenderer() {
       html: renderContent(content, {
         ...options,
         ruleLinkState: contentStore.ruleReferenceState,
+        ruleModuleSlug: contentStore.ruleModuleSlug,
         ...(context ? { ruleContext: context } : {}),
       }),
       ruleContext: context ?? null,

@@ -34,6 +34,8 @@ export interface RenderContentOptions {
   block?: boolean
   /** Classify rendered Rule links so inactive and broken targets are visible. */
   ruleLinkState?: RuleLinkStateResolver
+  /** Map a link's module qualifier to the slug shown in its default label. */
+  ruleModuleSlug?: (slug: string) => string
   /** Owning module id for bare local-number links in this content. */
   ruleContext?: string
 }
@@ -317,16 +319,17 @@ function renderRuleLink(key: string, options?: RenderContentOptions): string {
   const hashIdx = key.indexOf('#')
   const ref = hashIdx === -1 ? key : key.slice(0, hashIdx)
   const label = hashIdx === -1 ? null : key.slice(hashIdx + 1)
-  const display = label ?? ref
 
   const colonIdx = ref.indexOf(':')
   if (colonIdx !== -1) {
     const slug = ref.slice(0, colonIdx)
     const numOrRange = ref.slice(colonIdx + 1)
+    const displaySlug = options?.ruleModuleSlug?.(slug) ?? slug
+    const display = label ?? `${displaySlug}:${numOrRange}`
     return ruleLinkElement(numOrRange, display, { moduleSlug: slug }, options)
   }
 
-  return ruleLinkElement(ref, display, {}, options)
+  return ruleLinkElement(ref, label ?? ref, {}, options)
 }
 
 function ruleLinkElement(

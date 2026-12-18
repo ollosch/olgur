@@ -27,12 +27,13 @@ final readonly class ScanBrokenLinks
     {
         $globalRuleNumbers = $system->config?->hasGlobalRuleNumbers() ?? false;
 
-        /** @var list<array{slug: string, numbers: list<string>, rules: list<array{number: string, content: string}>, entries: list<array{term: string, refs: list<string>}>}> $modules */
+        /** @var list<array{slug: string, is_core: bool, numbers: list<string>, rules: list<array{number: string, content: string}>, entries: list<array{term: string, refs: list<string>}>}> $modules */
         $modules = $system->modules()
             ->with(['rules', 'indexEntries'])
             ->get()
             ->map(fn (Module $module): array => [
                 'slug' => $module->slug,
+                'is_core' => $module->is_core,
                 'numbers' => $module->rules->map(fn (Rule $rule): string => $rule->number)->all(),
                 'rules' => $module->rules->map(fn (Rule $rule): array => [
                     'number' => $rule->number,

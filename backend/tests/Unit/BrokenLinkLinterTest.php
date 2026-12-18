@@ -10,16 +10,18 @@ use App\Services\BrokenLinkLinter;
 /**
  * @param  list<array{number: string, content: string}>  $rules
  * @param  list<array{term: string, refs: list<string>}>  $entries
- * @return list<array{slug: string, numbers: list<string>, rules: list<array{number: string, content: string}>, entries: list<array{term: string, refs: list<string>}>}>
+ * @return list<array{slug: string, is_core: bool, numbers: list<string>, rules: list<array{number: string, content: string}>, entries: list<array{term: string, refs: list<string>}>}>
  */
 function module(
     string $slug,
     array $numbers,
     array $rules = [],
     array $entries = [],
+    bool $isCore = false,
 ): array {
     return [
         'slug' => $slug,
+        'is_core' => $isCore,
         'numbers' => $numbers,
         'rules' => $rules,
         'entries' => $entries,
@@ -99,6 +101,24 @@ it('resolves a qualified token with a known slug and number', function (): void 
     $modules = [
         module('core', ['1.1'], [['number' => '1.1', 'content' => 'Core.']]),
         module('expansion', ['2.1'], [['number' => '2.1', 'content' => 'See {{L:core:1.1}}.']]),
+    ];
+
+    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
+});
+
+it('resolves the core qualifier to the core module even when its slug differs', function (): void {
+    $modules = [
+        module('bcs', ['1.1'], [['number' => '1.1', 'content' => 'Core.']], [], true),
+        module('arracourt', ['3.1'], [['number' => '3.1', 'content' => 'See {{L:core:1.1}}.']]),
+    ];
+
+    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
+});
+
+it('always resolves the core qualifier to the core module over a non-core slugged core', function (): void {
+    $modules = [
+        module('core', ['9.9'], [['number' => '9.9', 'content' => 'Not core.']]),
+        module('bcs', ['1.1'], [['number' => '1.1', 'content' => 'See {{L:core:1.1}}.']], [], true),
     ];
 
     expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);

@@ -10,7 +10,8 @@ namespace App\Services;
  * A `{{L:…}}` token may be a bare number (`1.2`), a number with a custom label
  * (`1.2#Label`), a module-qualified number (`core:3.4`), or any combination.
  * Bare numbers resolve in the module that owns the content unless rule numbers
- * are system-wide; qualified numbers resolve in the named module.
+ * are system-wide; qualified numbers resolve in the named module, with `core`
+ * always meaning the system's core module.
  */
 final class RuleReferenceParser
 {

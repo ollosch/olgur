@@ -186,6 +186,39 @@ describe('useRuleContentRenderer', () => {
     expect(rendered.html).not.toContain('<img')
     expect(rendered.html).toContain('&lt;script&gt;')
   })
+
+  it('resolves core links and displays the core module slug', async () => {
+    await contentSource.seedSystem({
+      modules: [
+        { id: 'bcs', permissions: draftReader, isCore: true, sortOrder: 0 },
+        { id: 'arracourt', permissions: draftReader, isCore: false, sortOrder: 1 },
+      ],
+      config: { global_rule_numbers: false },
+    })
+    useMembershipStore().setMembership('sys1', makeMembership('sys1', { selected_module_id: 'bcs' }))
+    contentSource.seedDraftContent({
+      moduleId: 'bcs',
+      rules: [rule('bcs-1', 'bcs', '1.1')],
+      index: [],
+    })
+    contentSource.seedDraftContent({
+      moduleId: 'arracourt',
+      rules: [rule('arr-1', 'arracourt', '3.1')],
+      index: [],
+    })
+    const store = useContentStore()
+    await Promise.all([store.fetchRules('sys1', 'bcs'), store.fetchRules('sys1', 'arracourt')])
+
+    const { render } = useRuleContentRenderer()
+
+    const rendered = render('{{L:core:1.1}}', 'arracourt')
+
+    expect(rendered.ruleContext).toBe('arracourt')
+    expect(rendered.html).toContain('data-rule-module="core"')
+    expect(rendered.html).toContain('data-rule-number="1.1"')
+    expect(rendered.html).toContain('data-rule-state="active"')
+    expect(rendered.html).toContain('>bcs:1.1<')
+  })
 })
 
 describe('RuleContent', () => {

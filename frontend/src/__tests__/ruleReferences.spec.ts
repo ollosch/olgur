@@ -132,4 +132,15 @@ describe('formatRuleReference', () => {
       }),
     ).toBe('o:O.5.1')
   })
+
+  it('qualifies a reference to the core module with the reserved core qualifier', () => {
+    const rule = makeRule('bcs', '3.1')
+    expect(
+      formatRuleReference(rule, {
+        globalRuleNumbers: false,
+        entryModuleId: 'arracourt',
+        module: { ...makeModule('bcs'), is_core: true },
+      }),
+    ).toBe('core:3.1')
+  })
 })

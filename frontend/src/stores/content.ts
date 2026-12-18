@@ -963,6 +963,7 @@ export const useContentStore = defineStore('content', () => {
   const ruleReferenceLookup = computed((): RuleReferenceLookup => ({
     globalRuleNumbers: globalRuleNumbers.value,
     moduleBySlug: (slug) => moduleBySlug.value.get(slug),
+    coreModule: () => coreModule.value,
     ruleInModule: (moduleId, number) => rulesByModuleNumber.value.get(moduleId)?.get(number),
     ruleByGlobalNumberKey: (key) => rulesByGlobalNumberKey.value.get(key),
     isAmbiguousGlobalNumberKey: (key) => ambiguousRuleNumbers.value.has(key),
@@ -1017,6 +1018,16 @@ export const useContentStore = defineStore('content', () => {
   function hasRuleReference(ref: string, moduleId: string): boolean {
     const state = resolveReference(ref, { moduleId }).state
     return state === 'active' || state === 'inactive'
+  }
+
+  /**
+   * The slug shown for a link's module qualifier: `core` maps to the core
+   * module's actual slug, while explicit slugs and unknown qualifiers pass
+   * through unchanged.
+   */
+  function ruleModuleSlug(slug: string): string {
+    const module = slug === 'core' ? coreModule.value : moduleBySlug.value.get(slug)
+    return module?.slug ?? slug
   }
 
   /**
@@ -2205,6 +2216,7 @@ export const useContentStore = defineStore('content', () => {
     resolveRuleReference,
     resolveRuleRange,
     ruleReferenceState,
+    ruleModuleSlug,
     hasRuleReference,
     childrenMap,
     ruleDepths,

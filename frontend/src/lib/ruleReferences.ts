@@ -33,6 +33,8 @@ export function globalRuleNumberKey(number: string): string {
 export interface RuleReferenceLookup {
   readonly globalRuleNumbers: boolean
   moduleBySlug(slug: string): Module | undefined
+  /** The system's single core module, targeted by the reserved `core` qualifier. */
+  coreModule(): Module | undefined
   ruleInModule(moduleId: string, number: string): Rule | undefined
   ruleByGlobalNumberKey(key: string): Rule | undefined
   isAmbiguousGlobalNumberKey(key: string): boolean
@@ -84,7 +86,7 @@ function resolveSingle(
   const moduleSlug = parsed.moduleSlug ?? context.moduleSlug
 
   if (moduleSlug) {
-    const mod = lookup.moduleBySlug(moduleSlug)
+    const mod = moduleSlug === 'core' ? lookup.coreModule() : lookup.moduleBySlug(moduleSlug)
     if (!mod) return { state: 'unavailable', rule: null }
     const rule = lookup.ruleInModule(mod.id, parsed.number) ?? null
     if (rule) return stateFor(rule, lookup)
@@ -209,12 +211,13 @@ export interface FormatRuleReferenceOptions {
  *
  * Global rule-number systems resolve bare numbers system-wide, so they stay
  * bare. Otherwise a rule from another module is qualified with that module's
- * slug; same-module rules stay bare.
+ * slug; references to the core module use the reserved `core` qualifier, and
+ * same-module rules stay bare.
  */
 export function formatRuleReference(rule: Rule, opts: FormatRuleReferenceOptions): string {
   if (opts.globalRuleNumbers) return rule.number
   if (rule.module_id !== opts.entryModuleId && opts.module) {
-    return `${opts.module.slug}:${rule.number}`
+    return `${opts.module.is_core ? 'core' : opts.module.slug}:${rule.number}`
   }
   return rule.number
 }

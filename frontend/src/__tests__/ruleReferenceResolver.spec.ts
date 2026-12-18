@@ -6,7 +6,7 @@ import {
 } from '@/lib/ruleReferences'
 import type { Module, Rule } from '@/types/domain'
 
-function makeModule(id: string, slug = id): Module {
+function makeModule(id: string, slug = id, isCore = false): Module {
   return {
     id,
     system_id: 'sys1',
@@ -14,7 +14,7 @@ function makeModule(id: string, slug = id): Module {
     name: `Module ${id}`,
     description: null,
     config: null,
-    is_core: false,
+    is_core: isCore,
     sort_order: 0,
     draft_revision: 0,
     permissions: {
@@ -68,6 +68,8 @@ function makeLookup(seed: LookupSeed): RuleReferenceLookup {
   const failed = new Set(seed.failedModuleIds ?? [])
 
   const moduleBySlug = new Map(modules.map((module) => [module.slug, module]))
+  const coreModule =
+    modules.find((module) => module.is_core) ?? modules.find((module) => module.slug === 'core')
   const ruleInModule = new Map<string, Map<string, Rule>>()
   const globalCounts = new Map<string, number>()
   for (const rule of rules) {
@@ -87,6 +89,7 @@ function makeLookup(seed: LookupSeed): RuleReferenceLookup {
   return {
     globalRuleNumbers: seed.globalRuleNumbers ?? false,
     moduleBySlug: (slug) => moduleBySlug.get(slug),
+    coreModule: () => coreModule,
     ruleInModule: (moduleId, number) => ruleInModule.get(moduleId)?.get(number),
     ruleByGlobalNumberKey: (key) => uniqueGlobal.get(key),
     isAmbiguousGlobalNumberKey: (key) => (globalCounts.get(key) ?? 0) > 1,
@@ -120,6 +123,31 @@ describe('resolveRuleReference', () => {
 
     expect(resolveRuleReference('exp:E.1', { moduleSlug: 'core' }, lookup).rule).toBe(expRule)
     expect(resolveRuleReference('exp:E.1', { moduleId: 'core' }, lookup).rule).toBe(expRule)
+  })
+
+  it('resolves the core qualifier to the core module even when its slug differs', () => {
+    const coreRule = makeRule('bcs', '1.1')
+    const lookup = makeLookup({
+      modules: [makeModule('bcs', 'bcs', true), makeModule('arracourt')],
+      rules: [coreRule],
+    })
+
+    const resolution = resolveRuleReference('core:1.1', { moduleId: 'arracourt' }, lookup)
+
+    expect(resolution.state).toBe('active')
+    expect(resolution.rule).toBe(coreRule)
+  })
+
+  it('resolves core to the core module over a non-core module slugged core', () => {
+    const coreRule = makeRule('bcs', '1.1')
+    const otherRule = makeRule('core', '9.9')
+    const lookup = makeLookup({
+      modules: [makeModule('core'), makeModule('bcs', 'bcs', true)],
+      rules: [coreRule, otherRule],
+    })
+
+    expect(resolveRuleReference('core:1.1', {}, lookup).rule).toBe(coreRule)
+    expect(resolveRuleReference('core:9.9', {}, lookup).state).toBe('unavailable')
   })
 
   it('uses the context slug when the reference has no qualifier', () => {

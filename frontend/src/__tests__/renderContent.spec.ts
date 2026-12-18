@@ -35,6 +35,15 @@ describe('renderContent', () => {
       expect(html).toContain('>core:3.4<')
     })
 
+    it('renders a module-qualified link with the resolved display slug', () => {
+      const html = renderContent('{{L:core:3.4}}', {
+        ruleModuleSlug: (slug) => (slug === 'core' ? 'bcs' : slug),
+      })
+      expect(html).toContain('data-rule-number="3.4"')
+      expect(html).toContain('data-rule-module="core"')
+      expect(html).toContain('>bcs:3.4<')
+    })
+
     it('renders a labeled module-qualified link using the custom label', () => {
       const html = renderContent('{{L:core:3.4#See rule}}')
       expect(html).toContain('data-rule-number="3.4"')

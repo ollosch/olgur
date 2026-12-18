@@ -32,6 +32,7 @@ final class BrokenLinkLinter
     /**
      * @param  list<array{
      *     slug: string,
+     *     is_core: bool,
      *     numbers: list<string>,
      *     rules: list<array{number: string, content: string}>,
      *     entries: list<array{term: string, refs: list<string>}>
@@ -44,11 +45,22 @@ final class BrokenLinkLinter
         $numbersBySlug = [];
         /** @var array<string, true> $allNumbers */
         $allNumbers = [];
+        $coreSlug = null;
 
         foreach ($modules as $module) {
             $numbers = array_fill_keys($module['numbers'], true);
             $numbersBySlug[$module['slug']] = $numbers;
             $allNumbers += $numbers;
+
+            if ($module['is_core']) {
+                $coreSlug = $module['slug'];
+            }
+        }
+
+        // `core` is a reserved qualifier that always targets the core module,
+        // regardless of that module's slug.
+        if ($coreSlug !== null) {
+            $numbersBySlug['core'] = $numbersBySlug[$coreSlug];
         }
 
         $slugs = array_keys($numbersBySlug);
