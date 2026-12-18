@@ -1,0 +1,240 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import RuleContent from '@/components/RuleContent.vue'
+import TableNoteRefs from '@/components/game-data/TableNoteRefs.vue'
+import { tableStyleClass } from '@/lib/tableStyles'
+import type {
+  TableGridBlock,
+  TableGridCell,
+  TableGridHeaderCell,
+  TableNote,
+  TableScalar,
+} from '@/types/table'
+
+defineOptions({ name: 'GridBlock' })
+
+interface HeaderCellSlot {
+  kind: 'cell'
+  columnId: string
+  cell: TableGridHeaderCell
+  span: number
+}
+
+interface HeaderFillerSlot {
+  kind: 'filler'
+  columnId: string
+  span: 1
+}
+
+type HeaderSlot = HeaderCellSlot | HeaderFillerSlot
+
+const props = withDefaults(
+  defineProps<{
+    block: TableGridBlock
+    notesById: Map<string, TableNote>
+    moduleId?: string | null
+  }>(),
+  {
+    moduleId: null,
+  },
+)
+
+const activeRowId = ref<string | null>(null)
+const activeColumnId = ref<string | null>(null)
+
+const headerRows = computed(() =>
+  props.block.header.map((row) => ({
+    row,
+    slots: layoutHeaderCells(row.cells),
+  })),
+)
+
+function layoutHeaderCells(cells: TableGridHeaderCell[]): HeaderSlot[] {
+  const cellsByColumn = new Map<string, TableGridHeaderCell>()
+  for (const cell of cells) cellsByColumn.set(cell.col, cell)
+
+  const slots: HeaderSlot[] = []
+
+  for (let index = 0; index < props.block.columns.length; index++) {
+    const columnId = props.block.columns[index] ?? ''
+    const cell = cellsByColumn.get(columnId)
+
+    if (cell) {
+      const span = headerCellSpan(cell)
+      slots.push({ kind: 'cell', columnId, cell, span })
+      index += Math.max(span - 1, 0)
+    } else {
+      slots.push({ kind: 'filler', columnId, span: 1 })
+    }
+  }
+
+  return slots
+}
+
+function toggleRow(rowId: string): void {
+  activeRowId.value = activeRowId.value === rowId ? null : rowId
+}
+
+function toggleColumn(columnId: string): void {
+  activeColumnId.value = activeColumnId.value === columnId ? null : columnId
+}
+
+function columnIdAt(index: number): string {
+  return props.block.columns[index] ?? ''
+}
+
+function cellValue(cell: TableGridCell): TableScalar {
+  return typeof cell === 'object' ? cell.value : cell
+}
+
+function cellStyle(cell: TableGridCell): string | undefined {
+  return typeof cell === 'object' ? cell.style : undefined
+}
+
+function cellRefs(cell: TableGridCell): string[] {
+  return typeof cell === 'object' ? (cell.refs ?? []) : []
+}
+
+function cellHighlightClass(rowId: string, columnId: string): string {
+  const rowSelected = activeRowId.value === rowId
+  const columnSelected = activeColumnId.value === columnId
+
+  if (rowSelected && columnSelected) return 'bg-primary/20 ring-1 ring-inset ring-primary/50'
+  if (rowSelected || columnSelected) return 'bg-primary/10'
+
+  return ''
+}
+
+function headerCellSpan(cell: TableGridHeaderCell): number {
+  return cell.span ?? 1
+}
+</script>
+
+<template>
+  <section
+    data-table-block
+    :data-block-id="block.id"
+    :data-block-kind="block.kind"
+    class="space-y-2"
+  >
+    <h3 data-table-block-title class="text-sm font-semibold text-foreground">
+      <RuleContent :content="block.title" :module-id="moduleId" />
+    </h3>
+
+    <div data-grid-scroll class="overflow-x-auto rounded-lg border border-border">
+      <table data-grid-table class="w-full min-w-max border-collapse text-sm">
+        <thead class="border-b border-border bg-muted/40">
+          <tr
+            v-for="(headerRow, headerIndex) in headerRows"
+            :key="headerRow.row.id ?? `header-${headerIndex}`"
+            data-grid-header-row
+            :data-header-row-id="headerRow.row.id"
+            class="border-b border-border"
+          >
+            <th
+              scope="row"
+              data-grid-header-label
+              class="px-2 py-1 text-left text-xs font-semibold text-muted-foreground"
+            >
+              <RuleContent
+                v-if="String(headerRow.row.label) !== ''"
+                :content="String(headerRow.row.label)"
+                :module-id="moduleId"
+              />
+            </th>
+
+            <template v-for="slot in headerRow.slots" :key="slot.columnId">
+              <th
+                v-if="slot.kind === 'cell'"
+                scope="col"
+                :colspan="slot.span"
+                :data-grid-col="slot.columnId"
+                :data-grid-span="slot.span"
+                class="px-2 py-1 text-center align-bottom text-xs font-semibold text-foreground"
+              >
+                <button
+                  type="button"
+                  data-grid-header-col
+                  :data-grid-col="slot.columnId"
+                  :aria-pressed="activeColumnId === slot.columnId"
+                  :class="[
+                    'rounded px-1 py-0.5 transition-colors hover:bg-muted/60',
+                    tableStyleClass(slot.cell.style),
+                    activeColumnId === slot.columnId ? 'bg-primary/10 text-primary' : '',
+                  ]"
+                  @click="toggleColumn(slot.columnId)"
+                >
+                  <RuleContent
+                    data-grid-header-value
+                    :content="String(slot.cell.value)"
+                    :module-id="moduleId"
+                    :class="tableStyleClass(slot.cell.style)"
+                  />
+                  <TableNoteRefs :refs="slot.cell.refs" :notes-by-id="notesById" />
+                </button>
+              </th>
+              <th
+                v-else
+                aria-hidden="true"
+                data-grid-header-filler
+                :data-grid-col="slot.columnId"
+                class="px-2 py-1"
+              ></th>
+            </template>
+          </tr>
+        </thead>
+
+        <tbody class="divide-y divide-border">
+          <tr
+            v-for="row in block.rows"
+            :key="row.id"
+            data-grid-row
+            :data-grid-row-id="row.id"
+            :data-grid-row-selected="activeRowId === row.id ? 'true' : undefined"
+            :class="activeRowId === row.id ? 'bg-primary/10' : ''"
+          >
+            <th
+              scope="row"
+              class="px-2 py-1 text-left font-medium whitespace-nowrap text-foreground"
+            >
+              <button
+                type="button"
+                data-grid-row-label
+                :data-grid-row-id="row.id"
+                :aria-pressed="activeRowId === row.id"
+                class="w-full rounded px-1 py-0.5 text-left transition-colors hover:bg-muted/60"
+                @click="toggleRow(row.id)"
+              >
+                <RuleContent :content="String(row.label)" :module-id="moduleId" />
+              </button>
+            </th>
+
+            <td
+              v-for="(cell, cellIndex) in row.cells"
+              :key="`${row.id}-${columnIdAt(cellIndex)}`"
+              data-grid-cell
+              :data-grid-row-id="row.id"
+              :data-grid-col="columnIdAt(cellIndex)"
+              :data-grid-row-selected="activeRowId === row.id ? 'true' : undefined"
+              :data-grid-col-selected="
+                activeColumnId === columnIdAt(cellIndex) ? 'true' : undefined
+              "
+              :class="[
+                'px-2 py-1 text-center align-middle whitespace-nowrap text-foreground',
+                cellHighlightClass(row.id, columnIdAt(cellIndex)),
+              ]"
+            >
+              <TableNoteRefs :refs="cellRefs(cell)" :notes-by-id="notesById" />
+              <RuleContent
+                data-grid-cell-value
+                :content="String(cellValue(cell))"
+                :module-id="moduleId"
+                :class="tableStyleClass(cellStyle(cell))"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</template>

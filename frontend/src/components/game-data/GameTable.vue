@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
+import GridBlock from '@/components/game-data/GridBlock.vue'
 import ModifierListBlock from '@/components/game-data/ModifierListBlock.vue'
 import { tableStyleClass } from '@/lib/tableStyles'
 import type { TableDocument, TableNote } from '@/types/table'
@@ -39,6 +40,12 @@ const notesById = computed((): Map<string, TableNote> => {
         :notes-by-id="notesById"
         :module-id="moduleId"
       />
+      <GridBlock
+        v-else-if="block.kind === 'grid'"
+        :block="block"
+        :notes-by-id="notesById"
+        :module-id="moduleId"
+      />
     </template>
 
     <section
@@ -63,7 +70,7 @@ const notesById = computed((): Map<string, TableNote> => {
           data-table-note-text
           :content="note.text"
           :module-id="moduleId"
-          :class="tableStyleClass(note.style)"
+          :class="note.marker ? '' : tableStyleClass(note.style)"
         />
       </p>
     </section>

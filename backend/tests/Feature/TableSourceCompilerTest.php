@@ -99,6 +99,118 @@ test('committed Ambush YAML compiles to canonical table JSON', function (): void
     ]);
 });
 
+test('committed IFT YAML compiles to canonical table JSON with grid and separate modifier blocks', function (): void {
+    $tables = (new TableSourceCompiler())->compilePath(base_path('resources/tables/asl/ift.yaml'));
+
+    expect($tables)->toHaveCount(1);
+
+    $table = $tables[0];
+    expect($table['slug'])->toBe('ift')
+        ->and($table['name'])->toBe('A7 Infantry Fire Table (IFT)')
+        ->and($table['content']['title'])->toBe('[color:red]A7[/color] INFANTRY FIRE TABLE (IFT)');
+
+    $notes = collect($table['content']['notes'])->keyBy('id');
+    expect($notes)->toHaveCount(23)
+        ->and($notes['flame-ft'])->toBe([
+            'id' => 'flame-ft',
+            'marker' => '•',
+            'text' => 'Original FT DR causes P. Flame creation ({{L:B.25.1.2#B25.12}}); DR + EC ≥ Kindling # = Flame.',
+            'style' => 'red',
+        ])
+        ->and($notes['wooden-rubble'])->toMatchArray(['marker' => '•'])
+        ->and($notes['wooden-rubble'])->not->toHaveKey('style')
+        ->and($notes['minefield-removed']['style'])->toBe('blue')
+        ->and($notes['minefield-reduced'])->toMatchArray(['marker' => '‡', 'style' => 'green'])
+        ->and($notes['shellhole'])->toMatchArray(['marker' => '•', 'style' => 'green'])
+        ->and($notes['at-mine-eliminated'])->toMatchArray(['marker' => '•', 'style' => 'orange'])
+        ->and($notes['at-mine-immobilized'])->toMatchArray(['marker' => '‡', 'style' => 'orange'])
+        ->and($notes['canister-firepower'])->not->toHaveKey('marker')
+        ->and($notes['fn-a'])->toMatchArray(['marker' => 'a', 'text' => 'Not applicable to ordnance'])
+        ->and($notes['fn-f'])->toMatchArray(['marker' => 'f', 'text' => 'FFMO/FFNAM not allowed'])
+        ->and($notes['defender-tem-exception']['text'])->toContain('{{L:A.22.2#A22.2}}');
+
+    $blocks = $table['content']['blocks'];
+    expect(array_column($blocks, 'id'))->toBe(['matrix', 'fp-modifiers', 'drm'])
+        ->and(array_column($blocks, 'kind'))->toBe(['grid', 'modifier_list', 'modifier_list']);
+
+    $grid = $blocks[0];
+    expect($grid['columns'])->toBe(['fp1', 'fp2', 'fp4', 'fp6', 'fp8', 'fp12', 'fp16', 'fp20', 'fp24', 'fp30', 'fp36'])
+        ->and($grid['header'])->toHaveCount(5)
+        ->and($grid['rows'])->toHaveCount(16)
+        ->and($grid['header'][0]['label'])->toBe('')
+        ->and($grid['header'][1]['cells'][3])->toBe(['col' => 'fp36', 'value' => 'A-T Mine', 'style' => 'orange'])
+        ->and($grid['header'][3]['label'])->toBe('DR/FP')
+        ->and($grid['header'][4]['label'])->toBe('★Vehicle');
+
+    $minefieldsCell = null;
+    foreach ($grid['header'] as $headerRow) {
+        foreach ($headerRow['cells'] as $cell) {
+            if ($cell['value'] === 'A-P Minefields') {
+                $minefieldsCell = $cell;
+            }
+        }
+    }
+
+    expect($minefieldsCell)->toBe(['col' => 'fp6', 'value' => 'A-P Minefields', 'span' => 3]);
+
+    foreach ($grid['rows'] as $row) {
+        expect($row['cells'])->toHaveCount(11);
+    }
+
+    $rows = collect($grid['rows'])->keyBy('id');
+    expect($rows['dr-le-0']['label'])->toBe('≤ 0')
+        ->and($rows['dr-le-0']['cells'])->toBe(['1KIA', '2KIA', '2KIA', '3KIA', '3KIA', '3KIA', '4KIA', '4KIA', '5KIA', '6KIA', '7KIA'])
+        ->and($rows['dr-2']['cells'][1])->toBe(['value' => 'K/1', 'refs' => ['flame-ft']])
+        ->and($rows['dr-2']['cells'][3])->toBe(['value' => '1KIA', 'refs' => ['wooden-rubble', 'flame-heat', 'flame-ft']])
+        ->and($rows['dr-2']['cells'][10])->toBe([
+            'value' => '5KIA',
+            'refs' => ['shellhole', 'minefield-removed', 'rubble', 'flame-heat', 'flame-ft', 'at-mine-eliminated'],
+        ])
+        ->and($rows['dr-7']['cells'][10])->toBe([
+            'value' => 'K/4',
+            'refs' => ['minefield-reduced', 'flame-ft', 'at-mine-immobilized'],
+        ])
+        ->and($rows['dr-ge-15']['label'])->toBe('≥ 15')
+        ->and($rows['dr-ge-15']['cells'][10])->toBe(['value' => 'PTC', 'refs' => ['at-mine-immobilized']]);
+
+    $fp = $blocks[1];
+    $drm = $blocks[2];
+    expect($fp['title'])->toBe('IFT FP MODIFIERS')
+        ->and($fp['columns'])->toBe([
+            ['field' => 'label', 'label' => 'Modifier'],
+            ['field' => 'value', 'label' => 'FP'],
+        ])
+        ->and($fp['entries'])->toHaveCount(32)
+        ->and($drm['title'])->toBe('IFT DRM')
+        ->and($drm['columns'])->toBe([
+            ['field' => 'label', 'label' => 'Modifier'],
+            ['field' => 'value', 'label' => 'DRM'],
+        ])
+        ->and($drm['entries'])->toHaveCount(30);
+
+    $fpEntries = collect($fp['entries'])->keyBy('id');
+    $drmEntries = collect($drm['entries'])->keyBy('id');
+    expect($fpEntries['area-fire'])->toBe([
+        'id' => 'area-fire',
+        'label' => 'Area Fire ({{L:A.7.2.3#A7.23}}); each',
+        'value' => '×1/2',
+        'refs' => ['fn-a'],
+    ])
+        ->and($fpEntries['area-fire-pinned']['refs'])->toBe(['fn-b', 'fn-c'])
+        ->and($fpEntries['cowering']['value'])->toBe('one (Inexperienced: two) “standard” column(s) to left')
+        ->and($drmEntries['hazardous-movement']['refs'])->toBe(['fn-a', 'fn-f'])
+        ->and($drmEntries['hazardous-rubble-clearance']['label'])->toBe(
+            '• Rubble/Flame/Roadblock Clearance ({{L:B.24.7.1-B.24.7.2#B24.71-.72}}; {{L:B.24.7.6#B24.76}})',
+        )
+        ->and($drmEntries['set-dc'])->toBe([
+            'id' => 'set-dc',
+            'label' => 'Set DC ({{L:A.23.7.1#A23.71}}) (& no TEM)',
+            'value' => '-3',
+        ])
+        ->and($drmEntries['defenders-tem']['refs'])->toBe(['fn-a', 'fn-e', 'defender-tem-exception'])
+        ->and($drmEntries['thrown-dc']['value'])->toBe('(+3 vs Thrower) +2');
+});
+
 test('compiles a directory of YAML sources sorted by slug with canonical key order', function (): void {
     $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
     mkdir($dir, 0o755, true);
@@ -320,14 +432,14 @@ test('rejects invalid table sources with clear errors', function (): void {
 test('tables:compile defaults to committed ASL sources and the ignored tables artifact', function (): void {
     artisan('tables:compile')
         ->assertSuccessful()
-        ->expectsOutputToContain('Compiled 1 table(s)');
+        ->expectsOutputToContain('Compiled 2 table(s)');
 
     $output = base_path('data/asl/asl_tables.json');
     expect(is_file($output))->toBeTrue();
 
     $decoded = json_decode((string) file_get_contents($output), true);
-    expect($decoded)->toHaveCount(1)
-        ->and($decoded[0]['slug'])->toBe('ambush');
+    expect($decoded)->toHaveCount(2)
+        ->and(array_column($decoded, 'slug'))->toBe(['ambush', 'ift']);
 });
 
 test('tables:compile writes canonical JSON and fails clearly on invalid input', function (): void {

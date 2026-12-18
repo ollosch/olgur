@@ -1,0 +1,576 @@
+# ASL A7 Infantry Fire Table (IFT).
+# Verified against backend/data/asl/PDFs/chapter_a_tables.pdf (page 1, A7 INFANTRY FIRE TABLE).
+# Compiled to canonical table JSON with `php artisan tables:compile`.
+slug: ift
+name: "A7 Infantry Fire Table (IFT)"
+title: "[color:red]A7[/color] INFANTRY FIRE TABLE (IFT)"
+notes:
+  - id: flame-ft
+    marker: "•"
+    text: "Original FT DR causes P. Flame creation ({{L:B.25.1.2#B25.12}}); DR + EC ≥ Kindling # = Flame."
+    style: red
+  - id: flame-heat
+    marker: "‡"
+    text: "Original HE/HEAT Effects DR causes P. Flame creation ({{L:B.25.1.3#B25.13}}); DR + EC ≥ Kindling # = Flame."
+    style: red
+  - id: wooden-rubble
+    marker: "•"
+    text: "Original HE Effects DR ≥ 70mm causes P. wooden rubble creation ({{L:B.24.1.1#B24.11}}); dr ≤ Original KIA #."
+  - id: rubble
+    marker: "‡"
+    text: "Original HE Effects DR ≥ 70mm causes P. rubble creation ({{L:B.24.1.1#B24.11}}); dr [+1 if stone] ≤ Original KIA #."
+  - id: minefield-removed
+    marker: "•"
+    text: "Original Concentrated HE FFE/Aerial Bomb Effects DR removes A-P/A-T minefield ({{L:B.28.6.2#B28.62}}) and/or Wire ({{L:B.26.5.2#B26.52}})."
+    style: blue
+  - id: minefield-reduced
+    marker: "‡"
+    text: "Original Concentrated HE FFE/Aerial Bomb Effects DR reduces minefield strength ({{L:B.28.6.2#B28.62}}) by one column (A-P) or one factor (A-T)."
+    style: green
+  - id: shellhole
+    marker: "•"
+    text: "Original Concentrated HE FFE/Aerial Bomb Effects DR creates shellhole in OG, orchard, brush, and grain ({{L:B.2.1#B2.1}})."
+    style: green
+  - id: at-mine-eliminated
+    marker: "•"
+    text: "A-T Mine Attack DR eliminates AFV* or burns ★ vehicle † ({{L:B.28.5.2#B28.52}})"
+    style: orange
+  - id: at-mine-immobilized
+    marker: "‡"
+    text: "A-T Mine Attack DR immobilizes AFV*, or eliminates ★ vehicle † ({{L:B.28.5.2#B28.52}})"
+    style: orange
+  - id: aerial-af
+    marker: "*"
+    text: "Aerial AF of lowest hull AF is +DRM"
+  - id: zero-hull-afv
+    marker: "†"
+    text: "AFV with any 0 hull AF is ★ vehicle"
+  - id: canister-firepower
+    text: "C# = Canister Firepower"
+  - id: fn-a
+    marker: "a"
+    text: "Not applicable to ordnance"
+  - id: fn-b
+    marker: "b"
+    text: "FT use not allowed"
+  - id: fn-c
+    marker: "c"
+    text: "DC use not allowed"
+  - id: fn-d
+    marker: "d"
+    text: "Not applicable to FT"
+  - id: fn-e
+    marker: "e"
+    text: "Not applicable to DC"
+  - id: fn-f
+    marker: "f"
+    text: "FFMO/FFNAM not allowed"
+  - id: sand-exception
+    marker: "*"
+    text: "[EXC: vs AFV; Vehicle Target Type; Direct Hit vs Gun; Specific Collateral Attack]"
+  - id: los-ffmo-na
+    marker: "*"
+    text: "FFMO NA"
+  - id: overstacked-prc-exception
+    marker: "*"
+    text: "[EXC: PRC of other than motorcycle/bicycle]"
+  - id: defender-tem-exception
+    marker: "*"
+    text: "TEM is not applicable to FT ({{L:A.22.2#A22.2}}) [EXC: pillbox NCA TEM] or Set DC ({{L:A.23.7.1#A23.71}})"
+  - id: thrown-dc-increase
+    marker: "*"
+    text: "Increase by one if the Thrower is Non-Stopped or Cavalry, and by one if Thrown in the AFPh as non-Opportunity-Fire ({{L:A.23.6.2#A23.62}})"
+blocks:
+  - id: matrix
+    kind: grid
+    title: "A7 INFANTRY FIRE TABLE (IFT)"
+    columns: [fp1, fp2, fp4, fp6, fp8, fp12, fp16, fp20, fp24, fp30, fp36]
+    header:
+      - label: ""
+        cells:
+          - {col: fp1, value: "Backblast"}
+          - {col: fp12, value: "PFk"}
+      - label: ""
+        cells:
+          - {col: fp1, value: "dr"}
+          - {col: fp12, value: "C37"}
+          - {col: fp16, value: "PF"}
+          - {col: fp36, value: "A-T Mine", style: orange}
+      - label: ""
+        cells:
+          - {col: fp1, value: "ATR"}
+          - {col: fp4, value: "MOL"}
+          - {col: fp6, value: "A-P Minefields", span: 3}
+          - {col: fp16, value: "sN"}
+          - {col: fp20, value: "C75"}
+          - {col: fp24, value: "C105"}
+          - {col: fp30, value: "DC"}
+          - {col: fp36, value: "Set DC", style: orange}
+      - label: "DR/FP"
+        cells:
+          - {col: fp1, value: "1/20"}
+          - {col: fp2, value: "2/30"}
+          - {col: fp4, value: "4/37"}
+          - {col: fp6, value: "6/50"}
+          - {col: fp8, value: "8/60"}
+          - {col: fp12, value: "12/70"}
+          - {col: fp16, value: "16/80"}
+          - {col: fp20, value: "20/100"}
+          - {col: fp24, value: "24/120"}
+          - {col: fp30, value: "30/150"}
+          - {col: fp36, value: "36+/200+"}
+      - label: "★Vehicle"
+        cells:
+          - {col: fp1, value: "3"}
+          - {col: fp2, value: "4"}
+          - {col: fp4, value: "5"}
+          - {col: fp6, value: "6"}
+          - {col: fp8, value: "7"}
+          - {col: fp12, value: "8"}
+          - {col: fp16, value: "9"}
+          - {col: fp20, value: "10"}
+          - {col: fp24, value: "11"}
+          - {col: fp30, value: "12"}
+          - {col: fp36, value: "13"}
+    rows:
+      - id: dr-le-0
+        label: "≤ 0"
+        cells: ["1KIA", "2KIA", "2KIA", "3KIA", "3KIA", "3KIA", "4KIA", "4KIA", "5KIA", "6KIA", "7KIA"]
+      - id: dr-1
+        label: "1"
+        cells: ["K/1", "1KIA", "1KIA", "2KIA", "2KIA", "2KIA", "3KIA", "3KIA", "4KIA", "5KIA", "6KIA"]
+      - id: dr-2
+        label: "2"
+        cells:
+          - "1MC"
+          - {value: "K/1", refs: [flame-ft]}
+          - {value: "K/2", refs: [flame-ft]}
+          - {value: "1KIA", refs: [wooden-rubble, flame-heat, flame-ft]}
+          - {value: "1KIA", refs: [wooden-rubble, flame-heat, flame-ft]}
+          - {value: "1KIA", refs: [minefield-removed, wooden-rubble, flame-heat, flame-ft]}
+          - {value: "2KIA", refs: [minefield-removed, rubble, flame-heat, flame-ft]}
+          - {value: "2KIA", refs: [minefield-removed, rubble, flame-heat, flame-ft]}
+          - {value: "3KIA", refs: [minefield-removed, rubble, flame-heat, flame-ft]}
+          - {value: "4KIA", refs: [shellhole, minefield-removed, rubble, flame-heat, flame-ft]}
+          - {value: "5KIA", refs: [shellhole, minefield-removed, rubble, flame-heat, flame-ft, at-mine-eliminated]}
+      - id: dr-3
+        label: "3"
+        cells:
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - {value: "K/2", refs: [flame-ft]}
+          - {value: "K/2", refs: [flame-ft]}
+          - {value: "K/3", refs: [minefield-reduced, flame-ft]}
+          - {value: "1KIA", refs: [minefield-removed, wooden-rubble, flame-heat, flame-ft]}
+          - {value: "1KIA", refs: [minefield-removed, wooden-rubble, flame-heat, flame-ft]}
+          - {value: "2KIA", refs: [minefield-removed, rubble, flame-heat, flame-ft]}
+          - {value: "3KIA", refs: [shellhole, minefield-removed, rubble, flame-heat, flame-ft]}
+          - {value: "4KIA", refs: [shellhole, minefield-removed, rubble, flame-heat, flame-ft, at-mine-eliminated]}
+      - id: dr-4
+        label: "4"
+        cells:
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - "2MC"
+          - "3MC"
+          - {value: "K/3", refs: [minefield-reduced, flame-ft]}
+          - {value: "K/4", refs: [minefield-reduced, flame-ft]}
+          - {value: "1KIA", refs: [minefield-removed, wooden-rubble, flame-heat, flame-ft]}
+          - {value: "2KIA", refs: [shellhole, minefield-removed, rubble, flame-heat, flame-ft]}
+          - {value: "3KIA", refs: [shellhole, minefield-removed, rubble, flame-heat, flame-ft, at-mine-eliminated]}
+      - id: dr-5
+        label: "5"
+        cells:
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - "2MC"
+          - "3MC"
+          - "4MC"
+          - {value: "K/4", refs: [minefield-reduced, flame-ft]}
+          - {value: "1KIA", refs: [shellhole, minefield-removed, wooden-rubble, flame-heat, flame-ft]}
+          - {value: "2KIA", refs: [shellhole, minefield-removed, rubble, flame-heat, flame-ft, at-mine-eliminated]}
+      - id: dr-6
+        label: "6"
+        cells:
+          - "—"
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - "2MC"
+          - "3MC"
+          - "4MC"
+          - {value: "K/4", refs: [minefield-reduced, flame-ft]}
+          - {value: "1KIA", refs: [shellhole, minefield-removed, wooden-rubble, flame-heat, flame-ft, at-mine-eliminated]}
+      - id: dr-7
+        label: "7"
+        cells:
+          - "—"
+          - "—"
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - "2MC"
+          - "3MC"
+          - "4MC"
+          - {value: "K/4", refs: [minefield-reduced, flame-ft, at-mine-immobilized]}
+      - id: dr-8
+        label: "8"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - "2MC"
+          - "3MC"
+          - {value: "4MC", refs: [at-mine-immobilized]}
+      - id: dr-9
+        label: "9"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - "2MC"
+          - {value: "3MC", refs: [at-mine-immobilized]}
+      - id: dr-10
+        label: "10"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - "2MC"
+          - {value: "2MC", refs: [at-mine-immobilized]}
+      - id: dr-11
+        label: "11"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - "1MC"
+          - {value: "2MC", refs: [at-mine-immobilized]}
+      - id: dr-12
+        label: "12"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "PTC"
+          - "NMC"
+          - "1MC"
+          - {value: "1MC", refs: [at-mine-immobilized]}
+      - id: dr-13
+        label: "13"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "PTC"
+          - "NMC"
+          - {value: "1MC", refs: [at-mine-immobilized]}
+      - id: dr-14
+        label: "14"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "PTC"
+          - {value: "NMC", refs: [at-mine-immobilized]}
+      - id: dr-ge-15
+        label: "≥ 15"
+        cells:
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - "—"
+          - {value: "PTC", refs: [at-mine-immobilized]}
+  - id: fp-modifiers
+    kind: modifier_list
+    title: "IFT FP MODIFIERS"
+    columns:
+      - {field: label, label: Modifier}
+      - {field: value, label: FP}
+    entries:
+      - id: area-fire
+        label: "Area Fire ({{L:A.7.2.3#A7.23}}); each"
+        value: "×1/2"
+        refs: [fn-a]
+      - id: area-fire-dashing-unit
+        label: "• vs Dashing unit ({{L:A.4.6.3#A4.63}})"
+        value: "×1/2"
+      - id: area-fire-pinned
+        label: "• By Pinned firer ({{L:A.7.8#A7.8}})"
+        value: "×1/2"
+        refs: [fn-b, fn-c]
+      - id: area-fire-spraying
+        label: "• Spraying Fire ({{L:A.9.5#A9.5}}; {{L:A.7.3.4#A7.34}})"
+        value: "×1/2"
+        refs: [fn-b, fn-c]
+      - id: area-fire-concealed
+        label: "• vs Concealed target ({{L:A.12.1.3#A12.13}}; {{L:A.9.4#A9.4}})"
+        value: "×1/2"
+      - id: area-fire-crest
+        label: "• By Crest Inf. across non-Crest-status hexside ({{L:B.20.9.4#B20.94}})"
+        value: "×1/2"
+      - id: area-fire-marsh
+        label: "• From Marsh ({{L:B.16.3.2#B16.32}})"
+        value: "×1/2"
+      - id: area-fire-stream
+        label: "• From IN Deep/Shallow stream ({{L:B.20.6#B20.6}})"
+        value: "×1/2"
+      - id: area-fire-fording
+        label: "• By Fording Infantry ({{L:B.21.4.2#B21.42}})"
+        value: "×1/2"
+        refs: [fn-b, fn-c]
+      - id: area-target-type
+        label: "Area Target Type ({{L:C.3.3.3#C3.33}})"
+        value: "×1/2"
+      - id: assault-fire
+        label: "Assault Fire (AFPh; {{L:A.7.3.6#A7.36}}) [EXC: Opportunity/Long-Range Fire]"
+        value: "FRU & +1"
+      - id: non-opportunity-afph-fire
+        label: "Non-Opportunity-AFPh/Bounding-(First) Fire ({{L:A.7.2.4#A7.24}}/{{L:D.3.3.1#D3.31}})"
+        value: "×1/2"
+        refs: [fn-a, fn-d, fn-e]
+      - id: barrage-ffe
+        label: "Barrage FFE ({{L:E.12.5#E12.5}})"
+        value: "one “standard” column to left"
+      - id: non-ordnance-boat
+        label: "Non-ordnance/Area-Target-Type vs non-Beached Boat ({{L:E.5.5#E5.5}})"
+        value: "×1/2"
+        refs: [fn-f]
+      - id: critical-hit
+        label: "Critical Hit ({{L:C.3.7.1#C3.71}}) (all other FP Modifiers NA)"
+        value: "Normal FP ×2"
+        refs: [fn-e]
+      - id: cowering
+        label: "Cowering ({{L:A.7.9#A7.9}})"
+        value: "one (Inexperienced: two) “standard” column(s) to left"
+        refs: [fn-a, fn-e]
+      - id: harassing-fire-ffe
+        label: "Harassing Fire FFE ({{L:C.1.7.2#C1.72}})"
+        value: "×1/3"
+      - id: he-fording
+        label: "HE vs Fording Infantry/Cavalry ({{L:B.21.4.1#B21.41}}; {{L:C.3.5.3#C3.53}})"
+        value: "×1/2"
+        refs: [fn-f]
+      - id: he-marsh
+        label: "HE vs Marsh ({{L:B.16.3.1#B16.31}}) (FFMO NA)"
+        value: "×1/2"
+      - id: long-range-fire
+        label: "Long Range Fire ({{L:A.7.2.2#A7.22}}; {{L:A.22.1#A22.1}})"
+        value: "×1/2"
+        refs: [fn-a, fn-c]
+      - id: ap-mine-deep-snow-fp
+        label: "A-P Mine attack in Deep Snow ({{L:B.28.3#B28.3}})"
+        value: "×1/2"
+        refs: [fn-f]
+      - id: motion-non-stopped-fire
+        label: "Motion/Non-Stopped Fire ({{L:D.2.4.2#D2.42}}) [EXC: OVR]"
+        value: "×1/2"
+        refs: [fn-a, fn-e]
+      - id: motion-afv-sidecar
+        label: "• By AFV/Sidecar Rider ({{L:D.6.2.2#D6.22}}; {{L:D.15.6#D15.6}})"
+        value: "×1/2"
+        refs: [fn-b]
+      - id: motion-vehicle-passenger
+        label: "• By vehicle/non-Beached-Boat Passenger ({{L:D.6.1#D6.1}}; {{L:D.6.7.2#D6.72}}; {{L:E.5.4#E5.4}})"
+        value: "×1/2"
+        refs: [fn-b]
+      - id: mounted-fire
+        label: "Mounted Fire ({{L:D.6.2.2#D6.22}})"
+        value: "×1/2"
+        refs: [fn-b]
+      - id: mounted-non-charging-cavalry
+        label: "• By non-Charging-Cavalry, AFV, or Sidecar Rider ({{L:A.13.4#A13.4}}; {{L:D.6.2.2#D6.22}}; {{L:D.15.6#D15.6}})"
+        value: "×1/2"
+        refs: [fn-c, fn-e]
+      - id: mounted-armored-halftrack
+        label: "• By Passenger of other than armored halftrack ({{L:D.6.1#D6.1}}; {{L:D.6.7.2#D6.72}}; {{L:E.5.4#E5.4}})"
+        value: "×1/2"
+        refs: [fn-a, fn-e]
+      - id: ovring-vehicle-immobile
+        label: "OVRing vehicle becomes Immobile or eliminated before OVR ({{L:D.7.1.1#D7.11}})"
+        value: "×1/2"
+        refs: [fn-c]
+      - id: pbf-adjacent
+        label: "PBF vs target ADJACENT or adjacent & ≤ one level higher ({{L:A.7.2.1#A7.21}})"
+        value: "×2"
+        refs: [fn-a, fn-d, fn-e]
+      - id: ordnance-sand
+        label: "Ordnance/OBA vs Sand ({{L:F.7.4#F7.4}})"
+        value: "×1/2"
+        refs: [sand-exception]
+      - id: vs-swimmer
+        label: "vs Swimmer ({{L:E.6.3#E6.3}}) [EXC: HE; IFE]"
+        value: "×1/2"
+        refs: [fn-e, fn-f]
+      - id: tpbf-same-location
+        label: "TPBF vs same Location ({{L:A.7.2.1#A7.21}}) or hex (vs PRC; {{L:A.7.2.1.1#A7.211}})"
+        value: "×3"
+        refs: [fn-a, fn-d, fn-e]
+  - id: drm
+    kind: modifier_list
+    title: "IFT DRM"
+    columns:
+      - {field: label, label: Modifier}
+      - {field: value, label: DRM}
+    entries:
+      - id: vs-bicyclist
+        label: "vs Bicyclist ({{L:D.15.8.5#D15.85}})"
+        value: "-1"
+        refs: [fn-a]
+      - id: vs-cavalry
+        label: "vs Cavalry ({{L:A.13.5#A13.5}})"
+        value: "-2"
+        refs: [fn-a, fn-f]
+      - id: cx-firer
+        label: "CX firer ({{L:A.4.5.1#A4.51}}) [EXC: Cavalry Charge]"
+        value: "+1"
+        refs: [fn-a]
+      - id: encircled-firer
+        label: "Encircled firer ({{L:A.7.7#A7.7}})"
+        value: "+1"
+        refs: [fn-a]
+      - id: firer-on-wire
+        label: "Firer on Wire ({{L:B.26.3.1#B26.31}})"
+        value: "+1"
+        refs: [fn-a]
+      - id: ffmo-ffnam
+        label: "FFMO/FFNAM ({{L:A.4.6#A4.6}}); each"
+        value: "-1"
+        refs: [fn-a]
+      - id: hazardous-movement
+        label: "Hazardous Movement ({{L:A.4.6.2#A4.62}})"
+        value: "-2"
+        refs: [fn-a, fn-f]
+      - id: hazardous-preparing-set-dc
+        label: "• Preparing Set DC ({{L:A.23.7#A23.7}})"
+        value: "-2"
+      - id: hazardous-sewer-movement
+        label: "• Sewer Movement ({{L:B.8.3#B8.3}})"
+        value: "-2"
+      - id: hazardous-climbing
+        label: "• Climbing/Scaling ({{L:B.11.4.2#B11.42}}/{{L:B.23.4.2.4#B23.424}})"
+        value: "-2"
+      - id: hazardous-fording
+        label: "• Fording ({{L:B.21.4.1#B21.41}})"
+        value: "-2"
+      - id: hazardous-manhandling
+        label: "• Manhandling ({{L:C.10.3#C10.3}})"
+        value: "-2"
+      - id: hazardous-prc-survival
+        label: "• PRC Survival ({{L:D.5.6#D5.6}}; {{L:D.6.9#D6.9}})"
+        value: "-2"
+      - id: hazardous-aerial-paratroops
+        label: "• Aerial Paratroops ({{L:E.9.3#E9.3}})"
+        value: "-2"
+      - id: hazardous-rubble-clearance
+        label: "• Rubble/Flame/Roadblock Clearance ({{L:B.24.7.1-B.24.7.2#B24.71-.72}}; {{L:B.24.7.6#B24.76}})"
+        value: "-2"
+      - id: oba-bomb-heavy-payload
+        label: "OBA/Bomb Heavy Payload ({{L:C.7}}); each"
+        value: "-1"
+      - id: oba-heavy-50mm
+        label: "• per 50mm > 200mm (FRD)"
+        value: "-1"
+      - id: oba-heavy-ch
+        label: "• CH only; per 8 FP > 36 FP (FRD)"
+        value: "-1"
+      - id: los-hindrance
+        label: "LOS/LV/DLV Hindrance ({{L:A.6.7#A6.7}}/{{L:E.3.1#E3.1}}/{{L:F.11.6#F11.6}})"
+        value: "+x"
+        refs: [fn-a, fn-e, los-ffmo-na]
+      - id: leader-hero-direction
+        label: "Leader/Hero direction ({{L:A.7.5.3.1#A7.531}}/{{L:A.15.2.4#A15.24}})"
+        value: "±x"
+        refs: [fn-a, fn-d, fn-e]
+      - id: ap-at-mine-deep-snow
+        label: "A-P/A-T Mine attack in Deep Snow ({{L:E.3.7.3.2#E3.732}})"
+        value: "+1"
+        refs: [fn-f]
+      - id: vs-motorcyclist
+        label: "vs Motorcyclist ({{L:D.15.5#D15.5}})"
+        value: "-1"
+        refs: [fn-a, fn-f]
+      - id: overstacked-firer
+        label: "Overstacked firer ({{L:A.5.1.2#A5.12}}); per friendly vehicle or squad-equivalent (FRU)"
+        value: "+1"
+        refs: [fn-a]
+      - id: vs-overstacked-personnel
+        label: "vs Overstacked Personnel ({{L:A.5.1.3.1#A5.131}}); per enemy squad-equivalent (FRU)"
+        value: "-1"
+        refs: [fn-a, overstacked-prc-exception]
+      - id: ovr-infantry-open-ground
+        label: "OVR vs Infantry in Open Ground ({{L:D.7.1.5#D7.15}})"
+        value: "-1"
+        refs: [fn-c]
+      - id: ovr-motion-unarmored
+        label: "OVR vs Motion unarmored vehicle ({{L:D.7.1.2#D7.12}})"
+        value: "+2"
+        refs: [fn-c]
+      - id: vs-personnel-ft
+        label: "vs Personnel unit possessing FT ({{L:A.22.4#A22.4}})"
+        value: "-1"
+      - id: set-dc
+        label: "Set DC ({{L:A.23.7.1#A23.71}}) (& no TEM)"
+        value: "-3"
+      - id: defenders-tem
+        label: "Defender’s TEM ({{L:A.7.6#A7.6}})"
+        value: "+x (CH: -x)"
+        refs: [fn-a, fn-e, defender-tem-exception]
+      - id: thrown-dc
+        label: "Thrown DC ({{L:A.23.6#A23.6}})"
+        value: "(+3 vs Thrower) +2"
+        refs: [thrown-dc-increase]

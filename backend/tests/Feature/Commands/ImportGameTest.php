@@ -1830,6 +1830,43 @@ test('a compiled Ambush table imports through import:game', function () use ($si
     removeGameDir($dir);
 });
 
+test('a compiled IFT table imports through import:game', function () use ($simpleGameRules): void {
+    $tables = resolve(TableSourceCompiler::class)->compilePath(
+        base_path('resources/tables/asl/ift.yaml'),
+    );
+
+    $dir = makeGameDir(
+        [
+            'name' => 'IFT Tables Game',
+            'slug' => 'ift-tables-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'tables.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+            'tables.json' => $tables,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Imported 1 tables');
+
+    $datum = GameDatum::query()->where('type', 'table')->where('slug', 'ift')->firstOrFail();
+
+    expect($datum->name)->toBe('A7 Infantry Fire Table (IFT)')
+        ->and($datum->content['blocks'])->toHaveCount(3)
+        ->and(array_column($datum->content['blocks'], 'kind'))->toBe(['grid', 'modifier_list', 'modifier_list'])
+        ->and($datum->content['blocks'][0]['columns'])->toHaveCount(11)
+        ->and($datum->content['blocks'][0]['rows'])->toHaveCount(16)
+        ->and($datum->content['blocks'][1]['title'])->toBe('IFT FP MODIFIERS')
+        ->and($datum->content['blocks'][2]['title'])->toBe('IFT DRM');
+
+    removeGameDir($dir);
+});
+
 test('malformed table content fails the import transaction', function () use ($simpleGameRules): void {
     $tables = [
         [

@@ -390,7 +390,7 @@ final class TableContentValidator
                 continue;
             }
 
-            $this->validateScalar($row['label'], $this->join($rowPath, 'label'), false);
+            $this->validateScalar($row['label'], $this->join($rowPath, 'label'), true);
             $cellsPath = $this->join($rowPath, 'cells');
 
             if (! is_array($row['cells']) || ! array_is_list($row['cells'])) {

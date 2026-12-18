@@ -225,6 +225,25 @@ test('rejects empty modifier list entries and missing label or value fields', fu
     expectTableErrors((new TableContentValidator())->errors($content), 'blocks[0].entries must be a list');
 });
 
+test('accepts a blank grid header row label for an unlabeled corner cell', function (): void {
+    $content = validAmbushTableContent();
+    $content['blocks'][] = [
+        'id' => 'grid',
+        'kind' => 'grid',
+        'title' => 'Grid',
+        'columns' => ['a', 'b'],
+        'header' => [
+            ['label' => '', 'cells' => [['col' => 'a', 'value' => 'Group', 'span' => 2]]],
+            ['label' => 'Row', 'cells' => [['col' => 'a', 'value' => 'A'], ['col' => 'b', 'value' => 'B']]],
+        ],
+        'rows' => [
+            ['id' => 'r1', 'label' => 'One', 'cells' => [1, 2]],
+        ],
+    ];
+
+    expect((new TableContentValidator())->errors($content))->toBe([]);
+});
+
 test('rejects malformed grids including headers, spans, cells, and refs', function (): void {
     $content = validAmbushTableContent();
     $content['blocks'][] = [
@@ -234,7 +253,7 @@ test('rejects malformed grids including headers, spans, cells, and refs', functi
         'columns' => ['Bad', 'a', 'a'],
         'header' => [
             'bad',
-            ['id' => 'header-1', 'label' => '', 'cells' => 'bad'],
+            ['id' => 'header-1', 'label' => true, 'cells' => 'bad'],
             ['id' => 'header-1', 'label' => 'L2', 'cells' => [
                 'bad',
                 ['col' => 'missing', 'value' => 'x'],
@@ -252,7 +271,7 @@ test('rejects malformed grids including headers, spans, cells, and refs', functi
     expectTableErrors($errors, 'blocks[1].columns[0] must be a kebab-case id');
     expectTableErrors($errors, 'blocks[1].columns[2] duplicates "a"');
     expectTableErrors($errors, 'blocks[1].header[0] must be an object');
-    expectTableErrors($errors, 'blocks[1].header[1].label must be a non-empty string or number');
+    expectTableErrors($errors, 'blocks[1].header[1].label must be a string or number');
     expectTableErrors($errors, 'blocks[1].header[1].cells must be a list');
     expectTableErrors($errors, 'blocks[1].header[2].id duplicates "header-1"');
     expectTableErrors($errors, 'blocks[1].header[2].cells[0] must be an object');
