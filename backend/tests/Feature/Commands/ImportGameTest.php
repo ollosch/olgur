@@ -357,6 +357,86 @@ test('is_core is set correctly for core and expansion modules', function () use 
     removeGameDir($dir);
 });
 
+test('reimporting with a renamed core slug updates the existing core module in place', function () use ($simpleGameRules, $simpleGameIndex): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Renamed Core Game',
+            'slug' => 'renamed-core-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Series Rules', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => $simpleGameIndex,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'renamed-core-game')->firstOrFail();
+    $originalCoreId = $system->coreModule()?->id;
+
+    file_put_contents($dir.'/index.json', json_encode([
+        'name' => 'Renamed Core Game',
+        'slug' => 'renamed-core-game',
+        'modules' => [
+            ['type' => 'core', 'name' => 'Series Rules', 'slug' => 'bcs', 'path' => 'rules.json', 'index' => 'idx.json'],
+        ],
+    ]));
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
+
+    $core = $system->coreModule();
+
+    expect($core?->id)->toBe($originalCoreId)
+        ->and($core?->slug)->toBe('bcs')
+        ->and(Module::query()->whereBelongsTo($system)->count())->toBe(1)
+        ->and(Module::query()->whereBelongsTo($system)->where('slug', 'core')->exists())->toBeFalse()
+        ->and(Rule::query()->where('module_id', $originalCoreId)->count())->toBe(3)
+        ->and(IndexEntry::query()->where('module_id', $originalCoreId)->count())->toBe(2);
+
+    removeGameDir($dir);
+});
+
+test('a declared core takes over an existing module slug instead of renaming the old core', function () use ($simpleGameRules): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Core Slug Conflict Game',
+            'slug' => 'core-slug-conflict-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'module', 'name' => 'Bcs', 'slug' => 'bcs', 'path' => 'bcs.json'],
+            ],
+        ],
+        [
+            'core.json' => $simpleGameRules,
+            'bcs.json' => $simpleGameRules,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    file_put_contents($dir.'/index.json', json_encode([
+        'name' => 'Core Slug Conflict Game',
+        'slug' => 'core-slug-conflict-game',
+        'modules' => [
+            ['type' => 'core', 'name' => 'Bcs', 'slug' => 'bcs', 'path' => 'bcs.json'],
+        ],
+    ]));
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'core-slug-conflict-game')->firstOrFail();
+    $oldCore = Module::query()->whereBelongsTo($system)->where('slug', 'core')->firstOrFail();
+
+    expect($system->coreModule()?->slug)->toBe('bcs')
+        ->and($oldCore->is_core)->toBeFalse()
+        ->and(Module::query()->whereBelongsTo($system)->count())->toBe(2);
+
+    removeGameDir($dir);
+});
+
 test('relative path is resolved relative to Laravel base path', function () use ($simpleGameRules): void {
     $basePath = base_path();
     $relDir = 'tmp_game_test_'.uniqid('', true);

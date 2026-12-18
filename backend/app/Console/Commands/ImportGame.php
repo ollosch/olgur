@@ -90,10 +90,12 @@ final class ImportGame extends Command
         // Count manifest cores from the raw definitions: a core whose rules
         // file is missing still counts towards the duplicate-core guard.
         $manifestCoreCount = 0;
+        $manifestCoreSlug = null;
 
         foreach ($modules as $moduleDef) {
             if (($moduleDef['type'] ?? null) === 'core') {
                 $manifestCoreCount++;
+                $manifestCoreSlug = $this->moduleSlug($moduleDef);
             }
         }
 
@@ -115,6 +117,7 @@ final class ImportGame extends Command
                 $fresh,
                 $freshWithVersions,
                 $synthesizeCore,
+                $manifestCoreSlug,
             ): void {
                 // The first statement is a locking read. In REPEATABLE-READ a
                 // locking read sees the latest committed row, whereas an
@@ -155,9 +158,10 @@ final class ImportGame extends Command
                 }
 
                 $coreModule = null;
+                $existingCore = $system->modules()->where('is_core', true)->first();
 
                 if ($synthesizeCore) {
-                    $coreModule = $system->modules()->where('is_core', true)->first()
+                    $coreModule = $existingCore
                         ?? Module::query()->firstOrCreate(
                             ['system_id' => $system->id, 'slug' => 'core'],
                             ['name' => 'Core'],
@@ -169,6 +173,23 @@ final class ImportGame extends Command
 
                     $this->info(sprintf('No core module declared, using core module "%s".', $coreModule->slug));
                 } else {
+                    assert($manifestCoreSlug !== null);
+
+                    // A renamed core slug updates the existing core in place
+                    // instead of leaving the previous core behind as a duplicate
+                    // non-core module.
+                    if ($existingCore !== null && $existingCore->slug !== $manifestCoreSlug) {
+                        $slugInUse = Module::query()
+                            ->where('system_id', $system->id)
+                            ->where('slug', $manifestCoreSlug)
+                            ->exists();
+
+                        if (! $slugInUse) {
+                            $existingCore->slug = $manifestCoreSlug;
+                            $existingCore->save();
+                        }
+                    }
+
                     // Clear existing core flags so moving the core between modules
                     // cannot transiently violate the one-core unique index.
                     Module::query()

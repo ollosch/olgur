@@ -229,7 +229,7 @@ Actions: `backend/app/Actions/PublishModuleVersion.php`, `backend/app/Actions/Sn
 Command: `backend/app/Console/Commands/ImportGame.php`
 
 - Imports a system from a directory containing `index.json`.
-- Can create or update the system and its modules.
+- Can create or update the system and its modules. Renaming the declared core slug updates the system's existing core module in place unless another module already uses that slug.
 - Imports rules per module. In a global-number System it validates the resulting Rules under the System row lock before committing: `--fresh` replacements supersede old numbers, non-fresh imports append to them, and any duplicate rolls back the whole import.
 - Every module definition may declare its own `index` file; it is imported into that module (also when the module has no rules file), and `--fresh` clears only the affected module's index entries. The core module carries the shared index.
 - Declared Index JSON that cannot be parsed fails the import transaction instead of becoming an empty replacement. A missing declared Index file warns and leaves any existing entries untouched.
