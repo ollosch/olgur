@@ -23,7 +23,7 @@ Read the relevant pointer before changing an area. Read the domain vocabulary be
 
 - `GLOSSARY.md` — canonical domain terms. Use this vocabulary in issues, tests, and proposals.
 - `docs/reference/backend.md` — Laravel API map: entities, policies, routes, versioning.
-- `docs/reference/frontend.md` — Vue SPA index; follow it to the four maps in `docs/reference/frontend/` and `tables.md`.
+- `docs/reference/frontend.md` — Vue SPA index; follow it to the four maps in `docs/reference/frontend/`.
 - `backend/AGENTS.md` — Laravel Boost's generated rules (Laravel, Artisan, Boost tools, PHP style, tests). The source of truth for backend mechanics.
 - `docs/agents/` — issue tracker, triage labels, and domain-doc consumption rules.
 - `.scratch/` — specs and issues (local markdown tracker).
