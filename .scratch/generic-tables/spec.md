@@ -1,13 +1,13 @@
 # Generic tables and modifier picker — tentative spec
 
-Status: tentative
+Status: ready-for-agent
 Type: spec
 Date: 2026-12-18
 Source: design grilling over the ASL table content, the IFT/TH/Ambush tables, and the later needs of BCS tables and the AFV helper
 
 > **Source authority:** `backend/data/asl/PDFs/` is the only authoritative source for table content, supplemented by the rules where needed. `backend/data/asl/asl_tables.json` is an unverified generated draft and must not be assumed correct.
 
-> **Tentative.** This captures the problem, the proof-of-concept direction, and settled decisions. It records placeholders for later steps that still need decisions. It is not ready for implementation and has no tickets yet.
+> **Scope.** Phase 1 (the proof-of-concept vertical slice) is ticketed. The later sections are placeholders that still need decisions.
 
 ## Problem Statement
 
@@ -206,16 +206,16 @@ The AFV helper is explicitly postponed. Known direction, not yet specified:
 - Named presentation styles (colours/weights) and note grouping are presentational; whether Systems need extensible style tokens beyond current colours is open.
 - Optional naive conflict/NA hints in the picker are not required and remain open only if essentially free to add.
 
-## Proposed Delivery Outline (draft, not yet ticketed)
+## Delivery
 
 **Phase 1 — proof-of-concept vertical slice**
 
-1. Authoring format + converter/validator and committed YAML sources for IFT, TH, Ambush (including FP/DR separation for IFT).
-2. Backend Table structural validation in the importer plus tests, without changing the generic storage model.
-3. Frontend generic Table renderer for grid/modifier-list/notes/styles/rule tokens/highlighting.
-4. Modifier Picker context/value model + inline controls/total.
-5. ASL To Hit helper (C3/C4/C5/C6 calculation and probability) + adapted TH source.
-6. Minimal reachable PoC surface (see P5).
+| # | Ticket | Blocked by | Status |
+|---|---|---|---|
+| 01 | Generic Table foundation with end-to-end Ambush table | None | ready-for-agent |
+| 02 | IFT display through the generic grid | 01 | ready-for-agent |
+| 03 | To Hit table source and generic display | 02 | ready-for-agent |
+| 04 | Modifier Picker and To Hit probability helper | 03 | ready-for-agent |
 
 **Later phases (placeholders):** IFT interaction (P1), remaining ASL tables (P3), BCS tables (P4), AFV helper + vehicle/ordnance viewer (P2), persistence (P6).
 
