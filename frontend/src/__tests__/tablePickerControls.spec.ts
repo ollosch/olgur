@@ -309,6 +309,7 @@ describe('Generic table picker controls', () => {
     const total = block.find('[data-block-picker-total] [data-picker-total-value]')
     const lookupRow = block.find('tr[data-grid-row-id="lookup-row"]')
     const displayRow = block.find('tr[data-grid-row-id="display-row"]')
+    const resolved = wrapper.find('[data-table-contexts] [data-context-resolved]')
 
     expect(displayRow.find('[data-picker-control]').exists()).toBe(false)
     expect(lookupRow.find('[data-picker-toggle]').exists()).toBe(true)
@@ -320,12 +321,29 @@ describe('Generic table picker controls', () => {
 
     const range = wrapper.find('[data-table-contexts] [data-context-id="range-band"]')
     await range.setValue('8')
+    expect(resolved.text()).toBe('7-12')
     expect(lookupRow.find('[data-picker-contribution]').text()).toBe('-1')
     expect(total.text()).toBe('-1')
 
     await range.setValue('55')
+    expect(resolved.text()).toBe('> 54')
     expect(lookupRow.find('[data-picker-contribution]').text()).toBe('+3')
     expect(total.text()).toBe('+3')
+
+    // Blank, out-of-range, and gapped inputs clear the active band and dependent values.
+    for (const raw of ['', '-1', '13']) {
+      await range.setValue(raw)
+      expect((range.element as HTMLInputElement).value).toBe(raw)
+      expect(resolved.text()).toBe('')
+      expect(lookupRow.find('[data-picker-contribution]').text()).toBe('—')
+      expect(total.text()).toBe('0')
+    }
+
+    await range.setValue('8')
+    expect((range.element as HTMLInputElement).value).toBe('8')
+    expect(resolved.text()).toBe('7-12')
+    expect(lookupRow.find('[data-picker-contribution]').text()).toBe('-1')
+    expect(total.text()).toBe('-1')
 
     // Row highlight toggling still works independently of picker selection.
     await lookupRow.find('[data-grid-row-label]').trigger('click')

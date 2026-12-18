@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
+import BlockPickerTotal from '@/components/game-data/BlockPickerTotal.vue'
 import TableNoteRefs from '@/components/game-data/TableNoteRefs.vue'
 import TablePickerControl from '@/components/game-data/TablePickerControl.vue'
 import {
   blockHasPicker,
-  formatSignedInteger,
   modifierEntryContribution,
   sumModifierBlock,
 } from '@/lib/tablePicker'
@@ -102,15 +102,6 @@ function entryContribution(entry: TableModifierEntry): number | null {
       </table>
     </div>
 
-    <div
-      v-if="hasPicker"
-      data-block-picker-total
-      class="flex items-center justify-end gap-2 rounded-lg border border-border bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground"
-    >
-      <span>Selected total</span>
-      <span data-picker-total-value class="font-semibold tabular-nums text-foreground">
-        {{ formatSignedInteger(pickerTotal) }}
-      </span>
-    </div>
+    <BlockPickerTotal v-if="hasPicker" :total="pickerTotal" />
   </section>
 </template>

@@ -161,7 +161,7 @@ describe('Generic grid block', () => {
     expect(wrapper.find('[data-table-document]').text()).not.toContain('{{L:')
   })
 
-  it('aligns sparse header cells to their column positions with filler cells and spans', () => {
+  it('aligns sparse header cells to their column positions with filler cells and spans', async () => {
     const wrapper = mountGrid({
       title: 'Sparse Grid',
       notes: [],
@@ -231,6 +231,20 @@ describe('Generic grid block', () => {
     expect(
       wrapper.findAll('tbody td[data-grid-col]').map((cell) => cell.attributes('data-grid-col')),
     ).toEqual(['col-a', 'col-b', 'col-c', 'col-d'])
+
+    // Selecting col-b highlights its header cell and the filler slot covering col-b.
+    await secondRowSlots[1]!.find('[data-grid-header-col]').trigger('click')
+    expect(secondRowSlots[1]!.attributes('data-grid-col-selected')).toBe('true')
+    expect(secondRowSlots[1]!.classes()).toContain('bg-primary/10')
+    expect(firstRowSlots[1]!.attributes('data-grid-header-filler')).toBeDefined()
+    expect(firstRowSlots[1]!.attributes('data-grid-col-selected')).toBe('true')
+    expect(firstRowSlots[1]!.classes()).toContain('bg-primary/10')
+    expect(firstRowSlots[2]!.attributes('data-grid-col-selected')).toBeUndefined()
+    expect(secondRowSlots[0]!.attributes('data-grid-col-selected')).toBeUndefined()
+
+    await secondRowSlots[1]!.find('[data-grid-header-col]').trigger('click')
+    expect(firstRowSlots[1]!.attributes('data-grid-col-selected')).toBeUndefined()
+    expect(secondRowSlots[1]!.attributes('data-grid-col-selected')).toBeUndefined()
   })
 
   it('toggles row and column highlighting by stable ids', async () => {
@@ -253,7 +267,11 @@ describe('Generic grid block', () => {
     expect(rowOne.attributes('data-grid-row-selected')).toBeUndefined()
     expect(rowOneCell.classes()).not.toContain('bg-primary/10')
 
+    const headerRows = wrapper.findAll('thead tr[data-grid-header-row]')
+    const groupHeader = headerRows[0]!.find('th[data-grid-col="col-a"]')
+    const columnAHeader = headerRows[1]!.find('th[data-grid-col="col-a"]')
     const columnBHeader = wrapper.find('[data-grid-header-col][data-grid-col="col-b"]')
+    const columnBHeaderCell = headerRows[1]!.find('th[data-grid-col="col-b"]')
     const columnBCells = wrapper.findAll('td[data-grid-col="col-b"]')
     const columnACells = wrapper.findAll('td[data-grid-col="col-a"]')
     expect(columnBCells).toHaveLength(2)
@@ -267,11 +285,21 @@ describe('Generic grid block', () => {
       expect(cell.attributes('data-grid-col-selected')).toBeUndefined()
       expect(cell.classes()).not.toContain('bg-primary/10')
     }
+    expect(columnBHeaderCell.attributes('data-grid-col-selected')).toBe('true')
+    expect(columnBHeaderCell.classes()).toContain('bg-primary/10')
+    // The spanned header cell at col-a covers col-b, so it highlights too.
+    expect(groupHeader.attributes('data-grid-col-selected')).toBe('true')
+    expect(groupHeader.classes()).toContain('bg-primary/10')
+    expect(columnAHeader.attributes('data-grid-col-selected')).toBeUndefined()
+    expect(columnAHeader.classes()).not.toContain('bg-primary/10')
 
     await columnBHeader.trigger('click')
     for (const cell of columnBCells) {
       expect(cell.attributes('data-grid-col-selected')).toBeUndefined()
     }
+    expect(columnBHeaderCell.attributes('data-grid-col-selected')).toBeUndefined()
+    expect(groupHeader.attributes('data-grid-col-selected')).toBeUndefined()
+    expect(groupHeader.classes()).not.toContain('bg-primary/10')
   })
 
   it('renders multi-part cells and row-level note refs/styles generically', () => {

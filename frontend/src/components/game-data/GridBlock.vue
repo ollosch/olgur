@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
+import BlockPickerTotal from '@/components/game-data/BlockPickerTotal.vue'
 import TableNoteRefs from '@/components/game-data/TableNoteRefs.vue'
 import TablePickerControl from '@/components/game-data/TablePickerControl.vue'
 import {
   blockHasPicker,
-  formatSignedInteger,
   gridRowContribution,
   sumGridBlock,
 } from '@/lib/tablePicker'
@@ -131,6 +131,15 @@ function cellHighlightClass(rowId: string, columnId: string): string {
 function headerCellSpan(cell: TableGridHeaderCell): number {
   return cell.span ?? 1
 }
+
+function slotCoversActiveColumn(slot: HeaderSlot): boolean {
+  const active = activeColumnId.value
+  if (!active) return false
+  const slotIndex = props.block.columns.indexOf(slot.columnId)
+  const activeIndex = props.block.columns.indexOf(active)
+  if (slotIndex < 0 || activeIndex < 0) return false
+  return activeIndex >= slotIndex && activeIndex < slotIndex + slot.span
+}
 </script>
 
 <template>
@@ -173,7 +182,11 @@ function headerCellSpan(cell: TableGridHeaderCell): number {
                 :colspan="slot.span"
                 :data-grid-col="slot.columnId"
                 :data-grid-span="slot.span"
-                class="px-2 py-1 text-center align-bottom text-xs font-semibold text-foreground"
+                :data-grid-col-selected="slotCoversActiveColumn(slot) ? 'true' : undefined"
+                :class="[
+                  'px-2 py-1 text-center align-bottom text-xs font-semibold text-foreground',
+                  slotCoversActiveColumn(slot) ? 'bg-primary/10' : '',
+                ]"
               >
                 <button
                   type="button"
@@ -201,7 +214,8 @@ function headerCellSpan(cell: TableGridHeaderCell): number {
                 aria-hidden="true"
                 data-grid-header-filler
                 :data-grid-col="slot.columnId"
-                class="px-2 py-1"
+                :data-grid-col-selected="slotCoversActiveColumn(slot) ? 'true' : undefined"
+                :class="['px-2 py-1', slotCoversActiveColumn(slot) ? 'bg-primary/10' : '']"
               ></th>
             </template>
           </tr>
@@ -299,15 +313,6 @@ function headerCellSpan(cell: TableGridHeaderCell): number {
       </table>
     </div>
 
-    <div
-      v-if="hasPicker"
-      data-block-picker-total
-      class="flex items-center justify-end gap-2 rounded-lg border border-border bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground"
-    >
-      <span>Selected total</span>
-      <span data-picker-total-value class="font-semibold tabular-nums text-foreground">
-        {{ formatSignedInteger(pickerTotal) }}
-      </span>
-    </div>
+    <BlockPickerTotal v-if="hasPicker" :total="pickerTotal" />
   </section>
 </template>

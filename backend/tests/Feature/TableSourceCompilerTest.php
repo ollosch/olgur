@@ -710,6 +710,21 @@ test('rejects invalid table sources with clear errors', function (): void {
             ],
             'references unknown context "missing"',
         ],
+        'bounded-range-gap' => [
+            [
+                ...portableTableSource(),
+                'contexts' => [[
+                    'id' => 'range-band',
+                    'label' => 'Range',
+                    'type' => 'choice',
+                    'choices' => [
+                        ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
+                        ['value' => 'band-b', 'label' => 'B', 'min' => 8, 'max' => 12],
+                    ],
+                ]],
+            ],
+            'must be 7 to avoid a gap',
+        ],
         'invalid-picker-value' => [
             [
                 ...portableTableSource(),

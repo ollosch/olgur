@@ -169,17 +169,23 @@ final class TableContentValidator
         }
 
         $validated = [];
+        $bounds = [];
+        $hasBounds = false;
+        $boundsValid = true;
 
         foreach ($choices as $index => $choice) {
             $choicePath = $this->join($path, sprintf('[%d]', $index));
 
             if (! is_array($choice)) {
                 $this->add($choicePath, 'must be an object');
+                $boundsValid = false;
 
                 continue;
             }
 
             if (! $this->checkShape($choice, ['value', 'label'], ['min', 'max'], $choicePath)) {
+                $boundsValid = false;
+
                 continue;
             }
 
@@ -194,7 +200,22 @@ final class TableContentValidator
             }
 
             $this->validateDisplayString($choice['label'], $this->join($choicePath, 'label'));
-            $this->validateBounds($choice, $choicePath);
+
+            if (array_key_exists('min', $choice) || array_key_exists('max', $choice)) {
+                $hasBounds = true;
+            }
+
+            $choiceBounds = $this->validateBounds($choice, $choicePath);
+
+            if ($choiceBounds === null) {
+                $boundsValid = false;
+            } else {
+                $bounds[] = $choiceBounds;
+            }
+        }
+
+        if ($hasBounds && $boundsValid) {
+            $this->validateChoiceRangeBounds($bounds, $path);
         }
 
         return $validated;
@@ -202,17 +223,20 @@ final class TableContentValidator
 
     /**
      * @param  array<mixed>  $node
+     * @return array{min: int|null, max: int|null}|null
      */
-    private function validateBounds(array $node, string $path): void
+    private function validateBounds(array $node, string $path): ?array
     {
         $min = null;
         $max = null;
+        $valid = true;
 
         if (array_key_exists('min', $node)) {
             if (is_int($node['min'])) {
                 $min = $node['min'];
             } else {
                 $this->add($this->join($path, 'min'), 'must be an integer');
+                $valid = false;
             }
         }
 
@@ -221,11 +245,45 @@ final class TableContentValidator
                 $max = $node['max'];
             } else {
                 $this->add($this->join($path, 'max'), 'must be an integer');
+                $valid = false;
             }
         }
 
         if ($min !== null && $max !== null && $min > $max) {
             $this->add($this->join($path, 'min'), 'must not be greater than max');
+            $valid = false;
+        }
+
+        return $valid ? ['min' => $min, 'max' => $max] : null;
+    }
+
+    /**
+     * @param  list<array{min: int|null, max: int|null}>  $bounds
+     */
+    private function validateChoiceRangeBounds(array $bounds, string $path): void
+    {
+        $lastIndex = count($bounds) - 1;
+        $previousMax = null;
+
+        foreach ($bounds as $index => $choiceBounds) {
+            $choicePath = $this->join($path, sprintf('[%d]', $index));
+            $min = $choiceBounds['min'];
+            $max = $choiceBounds['max'];
+
+            if ($min === null) {
+                $this->add($this->join($choicePath, 'min'), 'is required when choices define bounds');
+            } elseif ($previousMax !== null && $min !== $previousMax + 1) {
+                $message = $min > $previousMax + 1
+                    ? sprintf('must be %d to avoid a gap after the previous range', $previousMax + 1)
+                    : sprintf('must be %d to be ordered and not overlap the previous range', $previousMax + 1);
+                $this->add($this->join($choicePath, 'min'), $message);
+            }
+
+            if ($max === null && $index !== $lastIndex) {
+                $this->add($this->join($choicePath, 'max'), 'is required on every choice except the last');
+            }
+
+            $previousMax = $max;
         }
     }
 

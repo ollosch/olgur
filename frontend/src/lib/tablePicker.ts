@@ -42,7 +42,8 @@ export function isRangeChoiceContext(context: TableContextInput): boolean {
 
 /**
  * Maps an entered integer to the choice whose inclusive min/max bounds contain
- * it. Open-ended bounds (no min or no max) act as infinity.
+ * it. Choices are validated contiguous, ordered, and non-overlapping, so the
+ * first match is unambiguous; open-ended bounds act as infinity.
  */
 export function mapNumberToChoice(context: TableContextInput, value: number): string | null {
   if (!isRangeChoiceContext(context)) return null
@@ -162,11 +163,6 @@ export function sumGridBlock(block: TableGridBlock, state: TablePickerState): nu
     if (contribution !== null) total += contribution
   }
   return total
-}
-
-export function sumBlockPicker(block: TableBlock, state: TablePickerState): number {
-  if (block.kind === 'modifier_list') return sumModifierBlock(block, state)
-  return sumGridBlock(block, state)
 }
 
 export function blockHasPicker(block: TableBlock): boolean {

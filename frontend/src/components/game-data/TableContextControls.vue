@@ -36,9 +36,8 @@ function onRangeInput(context: TableContextInput, event: Event): void {
   const raw = (event.target as HTMLInputElement).value
   rangeInputs[context.id] = raw
   const parsed = Number.parseInt(raw, 10)
-  if (!Number.isFinite(parsed)) return
-  const mapped = mapNumberToChoice(context, parsed)
-  if (mapped !== null) setContextValue(props.state, context.id, mapped)
+  const mapped = Number.isFinite(parsed) ? mapNumberToChoice(context, parsed) : null
+  setContextValue(props.state, context.id, mapped ?? '')
 }
 
 function onChoiceChange(context: TableContextInput, event: Event): void {

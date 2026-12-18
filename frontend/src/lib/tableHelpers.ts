@@ -3,7 +3,6 @@ import { toHitHelper } from '@/lib/toHitHelper'
 
 const TABLE_HELPERS: Record<string, TableHelperDefinition> = {
   'to-hit': {
-    id: 'to-hit',
     calculate: toHitHelper,
   },
 }

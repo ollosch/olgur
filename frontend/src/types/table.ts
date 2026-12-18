@@ -157,6 +157,5 @@ export interface TableHelperResult {
 
 /** Registered read-only calculator layer for a Table slug. */
 export interface TableHelperDefinition {
-  id: string
   calculate(content: TableDocument, state: TablePickerState): TableHelperResult
 }

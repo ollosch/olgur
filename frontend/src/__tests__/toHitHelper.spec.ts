@@ -265,6 +265,24 @@ describe('To Hit helper', () => {
     expect(metricValue(toHitFixture, state, 'modified-th')).toBe('9')
   })
 
+  it('treats an unmatched or empty range-band context as unavailable', () => {
+    const state = stateFor(toHitFixture)
+    state.contexts['range-band'] = ''
+    state.entries[pickerItemKey('c4-gun-ammo', 'barrel-short')] = { selected: true }
+
+    const result = toHitHelper(toHitFixture, state)
+    expect(result.available).toBe(false)
+    const calculation = calculateToHit(toHitFixture, state)
+    expect(calculation.basicTh).toBeNull()
+    expect(calculation.c4Total).toBe(0)
+    expect(calculation.modifiedTh).toBeNull()
+    expect(calculation.probability).toBeNull()
+    expect(metricValue(toHitFixture, state, 'basic-th')).toBe('—')
+    expect(metricValue(toHitFixture, state, 'c4-total')).toBe('0')
+    expect(metricValue(toHitFixture, state, 'modified-th')).toBe('—')
+    expect(metricValue(toHitFixture, state, 'hit-probability')).toBe('—')
+  })
+
   it('handles targets at or beyond the 2d6 bounds', () => {
     const state = stateFor(toHitFixture)
     state.contexts['range-band'] = 'range-19-24'

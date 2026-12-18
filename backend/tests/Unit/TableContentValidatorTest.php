@@ -432,6 +432,7 @@ test('accepts valid table-level choice and number context inputs', function (): 
             'type' => 'choice',
             'choices' => [
                 ['value' => 'band-0-6', 'label' => '0–6', 'min' => 0, 'max' => 6],
+                ['value' => 'band-7-54', 'label' => '7–54', 'min' => 7, 'max' => 54],
                 ['value' => 'band-over-54', 'label' => '> 54', 'min' => 55],
             ],
         ],
@@ -449,6 +450,69 @@ test('accepts valid table-level choice and number context inputs', function (): 
     expect($validator->errors($content))->toBe([]);
     $validator->assertValid($content);
 });
+
+test('rejects invalid bounded choice ranges with clear errors', function (array $choices, string $expected): void {
+    $content = validAmbushTableContent();
+    $content['contexts'] = [[
+        'id' => 'range-band',
+        'label' => 'Range band',
+        'type' => 'choice',
+        'choices' => $choices,
+    ]];
+
+    expectTableErrors((new TableContentValidator())->errors($content), $expected);
+})->with([
+    'overlapping ranges' => [
+        [
+            ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
+            ['value' => 'band-b', 'label' => 'B', 'min' => 6, 'max' => 12],
+        ],
+        'contexts[0].choices[1].min must be 7 to be ordered and not overlap the previous range',
+    ],
+    'gap between ranges' => [
+        [
+            ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
+            ['value' => 'band-b', 'label' => 'B', 'min' => 8, 'max' => 12],
+        ],
+        'contexts[0].choices[1].min must be 7 to avoid a gap after the previous range',
+    ],
+    'out-of-order ranges' => [
+        [
+            ['value' => 'band-a', 'label' => 'A', 'min' => 13, 'max' => 18],
+            ['value' => 'band-b', 'label' => 'B', 'min' => 0, 'max' => 6],
+        ],
+        'contexts[0].choices[1].min must be 19 to be ordered and not overlap the previous range',
+    ],
+    'missing min on bounded choice' => [
+        [
+            ['value' => 'band-a', 'label' => 'A', 'max' => 6],
+            ['value' => 'band-b', 'label' => 'B', 'min' => 7, 'max' => 12],
+        ],
+        'contexts[0].choices[0].min is required when choices define bounds',
+    ],
+    'missing min on unbounded sibling' => [
+        [
+            ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
+            ['value' => 'band-b', 'label' => 'B'],
+        ],
+        'contexts[0].choices[1].min is required when choices define bounds',
+    ],
+    'open-ended max on non-final choice' => [
+        [
+            ['value' => 'band-a', 'label' => 'A', 'min' => 0],
+            ['value' => 'band-b', 'label' => 'B', 'min' => 7, 'max' => 12],
+        ],
+        'contexts[0].choices[0].max is required on every choice except the last',
+    ],
+    'open-ended max only allowed on last choice' => [
+        [
+            ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
+            ['value' => 'band-b', 'label' => 'B', 'min' => 7],
+            ['value' => 'band-c', 'label' => 'C', 'min' => 13, 'max' => 18],
+        ],
+        'contexts[0].choices[1].max is required on every choice except the last',
+    ],
+]);
 
 test('rejects malformed context inputs and choice shapes', function (): void {
     $content = validAmbushTableContent();

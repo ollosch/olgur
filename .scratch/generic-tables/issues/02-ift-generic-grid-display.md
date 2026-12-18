@@ -35,3 +35,5 @@ Remaining concerns:
 - IFT remains display-only; picker metadata, FP/DR interaction, and numeric calculations are still out of scope for ticket 04.
 
 Review fix: `GridBlock.vue` now lays out sparse header cells by column id, inserting empty `aria-hidden` filler `th` cells for unoccupied columns (leading, between, covered, and trailing) so header cells stay aligned with their referenced columns while honoring `colspan` spans. Added a portable generic fixture test for gaps/trailing fillers and IFT end-to-end assertions for the annotation-row alignment and `A-P Minefields` span; frontend checks rerun.
+
+Review fix 2: column highlighting now marks all header rows' cells/fillers whose column coverage includes the active column (including spanned header cells) via `data-grid-col-selected` and highlight classes, alongside body cells; portable grid tests assert header/filler highlight and unhighlight. Shared block selected-total footer extracted to `BlockPickerTotal.vue`; unused `sumBlockPicker` export removed; stale docs corrected.
