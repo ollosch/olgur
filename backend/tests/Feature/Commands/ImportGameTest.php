@@ -151,9 +151,8 @@ test('happy path: creates system, modules, rules and index from index.json', fun
             'name' => 'Advanced Squad Leader',
             'slug' => 'asl',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core Rules', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core Rules', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -178,9 +177,8 @@ test('system slug falls back to directory basename when absent from index.json',
         [
             'name' => 'Battalion Combat Series',
             'modules' => [
-                ['type' => 'core', 'name' => 'Series Rules', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Series Rules', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -202,9 +200,8 @@ test('module slug falls back to type when slug absent from module definition', f
             'name' => 'Some Game',
             'slug' => 'some-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core Rules', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core Rules', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -225,9 +222,8 @@ test('--fresh flag wipes existing rules and index entries before reimporting', f
             'name' => 'Test Game',
             'slug' => 'test-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -255,10 +251,9 @@ test('missing rules file warns and skips that module without aborting', function
             'name' => 'Partial Game',
             'slug' => 'partial-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'missing.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -283,9 +278,8 @@ test('missing index file warns but still imports modules', function () use ($sim
             'name' => 'No Index Game',
             'slug' => 'no-index-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'missing_idx.json'],
             ],
-            'index' => 'missing_idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -315,9 +309,8 @@ test('system config is not overwritten on second import', function () use ($simp
             'slug' => 'config-test',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -342,10 +335,9 @@ test('is_core is set correctly for core and expansion modules', function () use 
             'name' => 'Multi Module',
             'slug' => 'multi-module',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => $simpleGameRules,
@@ -375,9 +367,8 @@ test('relative path is resolved relative to Laravel base path', function () use 
         'name' => 'Relative Game',
         'slug' => 'relative-game',
         'modules' => [
-            ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+            ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
         ],
-        'index' => 'idx.json',
     ]));
     file_put_contents($absDir.'/rules.json', json_encode($simpleGameRules));
     file_put_contents($absDir.'/idx.json', json_encode([]));
@@ -405,9 +396,8 @@ test('manifest with no name field uses slug as system name', function () use ($s
         [
             'slug' => 'nameless-game',
             'modules' => [
-                ['type' => 'core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -429,9 +419,8 @@ test('module with no name field uses slug as module name', function () use ($sim
             'name' => 'Named Game',
             'slug' => 'named-game',
             'modules' => [
-                ['type' => 'core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -482,9 +471,8 @@ test('index entries with references are stored as see_also in relations', functi
             'name' => 'Refs Game',
             'slug' => 'refs-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => [['number' => '1', 'title' => 'R', 'content' => null, 'children' => []]],
@@ -520,9 +508,8 @@ test('index entries with nested children import correctly with parent_id', funct
             'name' => 'Nested Index Game',
             'slug' => 'nested-idx-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => [['number' => '1', 'title' => 'R', 'content' => null, 'children' => []]],
@@ -559,10 +546,9 @@ test('module-level index entries import into their declared module and keep thei
             'name' => 'Module Index Game',
             'slug' => 'module-index-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Arracourt', 'slug' => 'arracourt', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => $simpleGameRules,
@@ -606,10 +592,9 @@ test('a module that declares only an index is created and indexed without rules'
             'name' => 'Index Only Game',
             'slug' => 'index-only-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Setting Book', 'slug' => 'setting', 'index' => 'setting_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1', 'title' => 'Rule', 'content' => null, 'children' => []]],
@@ -660,7 +645,7 @@ test('a declared module index that is missing warns and still imports its rules'
     removeGameDir($dir);
 });
 
-test('a core module index and the system index coexist across a fresh reimport', function (): void {
+test('a core module index imports across a fresh reimport', function (): void {
     $dir = makeGameDir(
         [
             'name' => 'Core Module Index Game',
@@ -668,15 +653,11 @@ test('a core module index and the system index coexist across a fresh reimport',
             'modules' => [
                 ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'core_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
             'core_idx.json' => [
                 ['term' => 'Module Index Term', 'definition' => 'From the Core module.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
-            ],
-            'idx.json' => [
-                ['term' => 'System Index Term', 'definition' => 'From the System index.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
             ],
         ]
     );
@@ -687,8 +668,8 @@ test('a core module index and the system index coexist across a fresh reimport',
     $system = System::query()->where('slug', 'core-module-index-game')->firstOrFail();
     $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
 
-    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->sort()->values()->all())
-        ->toBe(['Module Index Term', 'System Index Term']);
+    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->all())
+        ->toBe(['Module Index Term']);
 
     removeGameDir($dir);
 });
@@ -699,10 +680,9 @@ test('a malformed module index fails a fresh reimport and preserves prior conten
             'name' => 'Malformed Module Index Game',
             'slug' => 'malformed-module-index-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
@@ -737,10 +717,9 @@ test('a valid empty module index deliberately clears that module on a fresh reim
             'name' => 'Empty Module Index Game',
             'slug' => 'empty-module-index-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
@@ -769,76 +748,68 @@ test('a valid empty module index deliberately clears that module on a fresh reim
     removeGameDir($dir);
 });
 
-test('a fresh reimport preserves the shared core index when one declared source is missing', function (): void {
+test('a fresh reimport preserves the core index when its declared file is missing', function (): void {
     $dir = makeGameDir(
         [
-            'name' => 'Missing Shared Core Index Game',
-            'slug' => 'missing-shared-core-index-game',
+            'name' => 'Missing Core Index Game',
+            'slug' => 'missing-core-index-game',
             'modules' => [
                 ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'core_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
             'core_idx.json' => [
                 ['term' => 'Module Index Term', 'definition' => 'From the Core module.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
             ],
-            'idx.json' => [
-                ['term' => 'System Index Term', 'definition' => 'From the System index.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
-            ],
         ]
     );
 
     artisan('import:game', ['path' => $dir])->assertSuccessful();
-    unlink($dir.'/idx.json');
+    unlink($dir.'/core_idx.json');
 
     artisan('import:game', ['path' => $dir, '--fresh' => true])
         ->assertSuccessful()
-        ->expectsOutputToContain('Preserving existing core index');
+        ->expectsOutputToContain('Index file not found for module "core"');
 
-    $system = System::query()->where('slug', 'missing-shared-core-index-game')->firstOrFail();
+    $system = System::query()->where('slug', 'missing-core-index-game')->firstOrFail();
     $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
 
-    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->sort()->values()->all())
-        ->toBe(['Module Index Term', 'System Index Term']);
+    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->all())
+        ->toBe(['Module Index Term']);
 
     removeGameDir($dir);
 });
 
-test('a malformed shared core index fails a fresh reimport and preserves prior content', function (): void {
+test('a malformed core index fails a fresh reimport and preserves prior content', function (): void {
     $dir = makeGameDir(
         [
-            'name' => 'Malformed Shared Core Index Game',
-            'slug' => 'malformed-shared-core-index-game',
+            'name' => 'Malformed Core Index Game',
+            'slug' => 'malformed-core-index-game',
             'modules' => [
                 ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'core_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
             'core_idx.json' => [
                 ['term' => 'Module Index Term', 'definition' => 'From the Core module.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
             ],
-            'idx.json' => [
-                ['term' => 'System Index Term', 'definition' => 'From the System index.', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
-            ],
         ]
     );
 
     artisan('import:game', ['path' => $dir])->assertSuccessful();
-    file_put_contents($dir.'/idx.json', 'not valid json');
+    file_put_contents($dir.'/core_idx.json', 'not valid json');
 
     artisan('import:game', ['path' => $dir, '--fresh' => true])
         ->assertFailed()
         ->expectsOutputToContain('Could not parse');
 
-    $system = System::query()->where('slug', 'malformed-shared-core-index-game')->firstOrFail();
+    $system = System::query()->where('slug', 'malformed-core-index-game')->firstOrFail();
     $core = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
 
-    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->sort()->values()->all())
-        ->toBe(['Module Index Term', 'System Index Term']);
+    expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->all())
+        ->toBe(['Module Index Term']);
 
     removeGameDir($dir);
 });
@@ -849,9 +820,8 @@ test('json files with escaped characters in strings are parsed correctly', funct
             'name' => 'Escape Game',
             'slug' => 'escape-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => [['number' => '1', 'title' => 'Rule with \"quotes\"', 'content' => "Line 1\nLine 2", 'children' => []]],
@@ -876,9 +846,8 @@ test('json files with line and block comments are parsed correctly', function ()
         "slug": "comment-game",
         "modules": [
             // core module
-            {"type": "core", "name": "Core", "slug": "core", "path": "rules.json"}
-        ],
-        "index": "idx.json"
+            {"type": "core", "name": "Core", "slug": "core", "path": "rules.json", "index": "idx.json"}
+        ]
     }');
 
     file_put_contents($dir.'/rules.json', '[
@@ -898,14 +867,7 @@ test('json files with line and block comments are parsed correctly', function ()
     removeGameDir($dir);
 });
 
-test('manifest with no core synthesizes an empty core for shared content', function () use ($simpleGameRules): void {
-    $vehicles = [
-        ['id' => '2001', 'name' => 'PzKpfw IB', 'nation' => 'german', 'type' => 'Tt'],
-    ];
-    $tables = [
-        ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => ['kind' => 'ift', 'rows' => []]],
-    ];
-
+test('manifest with no core synthesizes an empty core', function () use ($simpleGameRules): void {
     $dir = makeGameDir(
         [
             'name' => 'No Core Game',
@@ -913,17 +875,9 @@ test('manifest with no core synthesizes an empty core for shared content', funct
             'modules' => [
                 ['type' => 'module', 'name' => 'Expansion Only', 'slug' => 'exp', 'path' => 'rules.json'],
             ],
-            'index' => 'idx.json',
-            'vehicles' => 'vehicles.json',
-            'tables' => 'tables.json',
         ],
         [
             'rules.json' => $simpleGameRules,
-            'idx.json' => [
-                ['term' => 'Alpha', 'definition' => 'First', 'notes' => null, 'links' => [], 'references' => [], 'children' => []],
-            ],
-            'vehicles.json' => $vehicles,
-            'tables.json' => $tables,
         ]
     );
 
@@ -942,14 +896,11 @@ test('manifest with no core synthesizes an empty core for shared content', funct
         ->and($core?->rules()->count())->toBe(0)
         ->and($system->modules()->where('is_core', true)->count())->toBe(1);
 
-    expect(IndexEntry::query()->where('module_id', $core?->id)->where('term', 'Alpha')->exists())->toBeTrue();
-    expect(GameDatum::query()->where('module_id', $core?->id)->where('type', 'vehicle')->count())->toBe(1);
-    expect(GameDatum::query()->where('module_id', $core?->id)->where('type', 'table')->count())->toBe(1);
-
     $expansion = Module::query()->where('system_id', $system->id)->where('slug', 'exp')->firstOrFail();
 
     expect($expansion->is_core)->toBeFalse()
-        ->and($expansion->sort_order)->toBe(1);
+        ->and($expansion->sort_order)->toBe(1)
+        ->and($expansion->rules()->count())->toBe(3);
 
     removeGameDir($dir);
 });
@@ -960,9 +911,8 @@ test('manifest with no core but a module slugged core uses it as the core', func
             'name' => 'Slugged Core Game',
             'slug' => 'slugged-core-game',
             'modules' => [
-                ['type' => 'module', 'name' => 'Manifest Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'module', 'name' => 'Manifest Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -988,9 +938,8 @@ test('a declared core with a missing rules file is created empty', function () u
             'name' => 'Empty Declared Core Game',
             'slug' => 'empty-declared-core-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'missing.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'missing.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'idx.json' => $simpleGameIndex,
@@ -1016,10 +965,9 @@ test('manifest with duplicate cores fails without partial writes', function () u
             'name' => 'Duplicate Core Game',
             'slug' => 'duplicate-core-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core One', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core One', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
                 ['type' => 'core', 'name' => 'Core Two', 'slug' => 'core-two', 'path' => 'missing.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1045,10 +993,9 @@ test('global rule numbers reject cross-module duplicates without partial writes'
             'slug' => 'global-duplicate-game',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => 'A.1', 'title' => 'Core', 'content' => null, 'children' => []]],
@@ -1106,10 +1053,9 @@ test('global duplicate validation still runs when the index file is missing and 
             'slug' => 'missing-index-duplicate-game',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'missing_idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'missing_idx.json',
         ],
         [
             'core.json' => [['number' => 'A.1', 'title' => 'Core New', 'content' => null, 'children' => []]],
@@ -1132,11 +1078,10 @@ test('global import validation skips module definitions without a readable rules
             'slug' => 'global-skipped-files-game',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'No Path', 'slug' => 'no-path'],
                 ['type' => 'module', 'name' => 'Missing', 'slug' => 'missing', 'path' => 'missing.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => $simpleGameRules,
@@ -1158,10 +1103,9 @@ test('global rule number conflicts follow the database collation for case varian
             'slug' => 'global-case-game',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => 'A.1', 'title' => 'Core', 'content' => null, 'children' => []]],
@@ -1186,10 +1130,9 @@ test('local rule numbers allow cross-module duplicates on import', function (): 
             'slug' => 'local-duplicate-game',
             'global_rule_numbers' => false,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1.1', 'title' => 'Core', 'content' => null, 'children' => []]],
@@ -1214,10 +1157,9 @@ test('an existing system config overrides the manifest for global number checks'
             'slug' => 'existing-global-game',
             'global_rule_numbers' => false,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => 'A.1', 'title' => 'Core', 'content' => null, 'children' => []]],
@@ -1242,10 +1184,9 @@ test('an existing local-number config allows duplicates even when the manifest s
             'slug' => 'existing-local-game',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => '1.1', 'title' => 'Core', 'content' => null, 'children' => []]],
@@ -1274,10 +1215,9 @@ test('a failed global duplicate import preserves prior system data', function ()
             'slug' => 'preserve-global-game',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => 'A.1', 'title' => 'Core New', 'content' => null, 'children' => []]],
@@ -1307,10 +1247,9 @@ test('a fresh reimport validates numbers against the final replacement state', f
             'slug' => 'swap-global-game',
             'global_rule_numbers' => true,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => 'B.1', 'title' => 'Core Swapped', 'content' => null, 'children' => []]],
@@ -1334,9 +1273,8 @@ test('global_rule_numbers key in manifest is used for system config', function (
             'slug' => 'structure-override',
             'global_rule_numbers' => false,
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1360,9 +1298,8 @@ test('--user option makes the user an admin of the imported system', function ()
             'name' => 'User Admin Game',
             'slug' => 'user-admin-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1394,9 +1331,8 @@ test('--user option promotes existing membership to admin', function () use ($si
             'name' => 'Promote Admin Game',
             'slug' => 'promote-admin-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1428,9 +1364,8 @@ test('--user option warns when user email is not found', function () use ($simpl
             'name' => 'Unknown User Game',
             'slug' => 'unknown-user-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1454,10 +1389,9 @@ test('--user option subscribes user to all modules with editor access', function
             'name' => 'Subscribe Game',
             'slug' => 'subscribe-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => $simpleGameRules,
@@ -1487,7 +1421,7 @@ test('--user option subscribes user to all modules with editor access', function
 // Vehicle and ordnance importing
 // ---------------------------------------------------------------------------
 
-test('vehicles are imported when manifest has a vehicles key', function () use ($simpleGameRules): void {
+test('vehicles on the core module are imported', function () use ($simpleGameRules): void {
     $vehicles = [
         ['id' => '2001', 'name' => 'PzKpfw IB', 'nation' => 'german', 'type' => 'Tt'],
         ['id' => '2002', 'name' => 'PzKpfw IIA', 'nation' => 'german', 'type' => 'Tt'],
@@ -1498,10 +1432,8 @@ test('vehicles are imported when manifest has a vehicles key', function () use (
             'name' => 'Vehicle Game',
             'slug' => 'vehicle-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'vehicles' => 'vehicles.json'],
             ],
-            'index' => 'idx.json',
-            'vehicles' => 'vehicles.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1524,7 +1456,7 @@ test('vehicles are imported when manifest has a vehicles key', function () use (
     removeGameDir($dir);
 });
 
-test('ordnance is imported when manifest has an ordnance key', function () use ($simpleGameRules): void {
+test('ordnance on the core module is imported', function () use ($simpleGameRules): void {
     $ordnance = [
         ['id' => '1001', 'name' => '5cm leGrW 36', 'nation' => 'german', 'type' => 'MTR'],
     ];
@@ -1534,10 +1466,8 @@ test('ordnance is imported when manifest has an ordnance key', function () use (
             'name' => 'Ordnance Game',
             'slug' => 'ordnance-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'ordnance' => 'ordnance.json'],
             ],
-            'index' => 'idx.json',
-            'ordnance' => 'ordnance.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1569,10 +1499,8 @@ test('--fresh flag deletes and reimports vehicles and ordnance', function () use
             'name' => 'Fresh Game Data',
             'slug' => 'fresh-game-data',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'vehicles' => 'vehicles.json'],
             ],
-            'index' => 'idx.json',
-            'vehicles' => 'vehicles.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1597,10 +1525,8 @@ test('missing vehicles file warns and continues without aborting', function () u
             'name' => 'Missing Vehicles Game',
             'slug' => 'missing-vehicles-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'vehicles' => 'nonexistent_vehicles.json'],
             ],
-            'index' => 'idx.json',
-            'vehicles' => 'nonexistent_vehicles.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1624,10 +1550,8 @@ test('missing ordnance file warns and continues without aborting', function () u
             'name' => 'Missing Ordnance Game',
             'slug' => 'missing-ordnance-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'ordnance' => 'nonexistent_ordnance.json'],
             ],
-            'index' => 'idx.json',
-            'ordnance' => 'nonexistent_ordnance.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1644,7 +1568,7 @@ test('missing ordnance file warns and continues without aborting', function () u
     removeGameDir($dir);
 });
 
-test('sop is imported when manifest has a sop key and takes its name from the source title', function () use ($simpleGameRules, $portableSop): void {
+test('sop on the core module is imported and takes its name from the source title', function () use ($simpleGameRules, $portableSop): void {
     $sop = $portableSop;
 
     $dir = makeGameDir(
@@ -1652,10 +1576,8 @@ test('sop is imported when manifest has a sop key and takes its name from the so
             'name' => 'SOP Game',
             'slug' => 'sop-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'sop' => 'sop.json'],
             ],
-            'index' => 'idx.json',
-            'sop' => 'sop.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1687,10 +1609,8 @@ test('sop import falls back to a generic name when the source title is absent', 
             'name' => 'Untitled SOP Game',
             'slug' => 'untitled-sop-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'sop' => 'sop.json'],
             ],
-            'index' => 'idx.json',
-            'sop' => 'sop.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1717,10 +1637,8 @@ test('--fresh flag deletes and reimports sop', function () use ($simpleGameRules
             'name' => 'SOP Fresh Game',
             'slug' => 'sop-fresh-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'sop' => 'sop.json'],
             ],
-            'index' => 'idx.json',
-            'sop' => 'sop.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1738,7 +1656,7 @@ test('--fresh flag deletes and reimports sop', function () use ($simpleGameRules
     removeGameDir($dir);
 });
 
-test('tables are imported when manifest has a tables key', function () use ($simpleGameRules): void {
+test('tables on the core module are imported', function () use ($simpleGameRules): void {
     $tables = [
         ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => ['kind' => 'ift', 'rows' => []]],
     ];
@@ -1748,10 +1666,8 @@ test('tables are imported when manifest has a tables key', function () use ($sim
             'name' => 'Tables Game',
             'slug' => 'tables-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'tables.json'],
             ],
-            'index' => 'idx.json',
-            'tables' => 'tables.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1784,10 +1700,8 @@ test('--fresh flag deletes and reimports tables', function () use ($simpleGameRu
             'name' => 'Fresh Tables Game',
             'slug' => 'fresh-tables-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'tables.json'],
             ],
-            'index' => 'idx.json',
-            'tables' => 'tables.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1811,10 +1725,8 @@ test('missing tables file warns and continues without aborting', function () use
             'name' => 'Missing Tables Game',
             'slug' => 'missing-tables-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'nonexistent.json'],
             ],
-            'index' => 'idx.json',
-            'tables' => 'nonexistent.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1840,10 +1752,9 @@ test('--create-version releases module-scoped index entries with intact Rule lin
             'name' => 'Module Index Release Game',
             'slug' => 'module-index-release-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
                 ['type' => 'module', 'name' => 'Arracourt', 'slug' => 'arracourt', 'path' => 'exp.json', 'index' => 'exp_idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'core.json' => [['number' => 'A', 'title' => 'Core Rule', 'content' => null, 'children' => []]],
@@ -1906,9 +1817,8 @@ test('--create-version releases an existing module with pending draft changes', 
             'name' => 'Reimport Release Game',
             'slug' => 'reimport-release-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -1958,9 +1868,8 @@ test('--fresh-with-versions deletes releases and pending drafts before reimporti
             'name' => 'Fresh With Versions Game',
             'slug' => 'fresh-with-versions-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -2012,9 +1921,8 @@ test('--create-version refuses an existing version string before releasing anyth
             'name' => 'Duplicate Version Game',
             'slug' => 'duplicate-version-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -2052,9 +1960,8 @@ test('--create-version=1.0 releases every module with snapshots', function () us
             'name' => 'Release Game',
             'slug' => 'release-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -2092,9 +1999,8 @@ test('--create-version without a value defaults to "0.1"', function () use ($sim
             'name' => 'Default Version Game',
             'slug' => 'default-version-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
@@ -2120,9 +2026,8 @@ test('--create-version without a valid user warns and skips the release', functi
             'name' => 'No User Release Game',
             'slug' => 'no-user-release-game',
             'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
             ],
-            'index' => 'idx.json',
         ],
         [
             'rules.json' => $simpleGameRules,
