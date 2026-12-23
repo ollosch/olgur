@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { refDebounced } from '@vueuse/core'
 import { Input } from '@/components/ui/input'
 import { compareIndexEntries, rankMatchLower, SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useContentStore } from '@/stores/content'
+import { usePanelFocus } from '@/composables/usePanelFocus'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 
 interface Props {
@@ -89,22 +90,11 @@ function toggleLetter(letter: string): void {
   activeLetter.value = activeLetter.value === letter ? null : letter
 }
 
-function focusSearch(): void {
-  rootRef.value?.querySelector<HTMLInputElement>('[data-test="index-search"]')?.focus()
-}
-
-onMounted(() => {
-  if (props.focusTarget) focusSearch()
+usePanelFocus({
+  container: rootRef,
+  active: () => props.focusTarget,
+  focusSelector: '[data-test="index-search"]',
 })
-
-watch(
-  () => props.focusTarget,
-  async (focusTarget) => {
-    if (!focusTarget) return
-    await nextTick()
-    focusSearch()
-  },
-)
 </script>
 
 <template>

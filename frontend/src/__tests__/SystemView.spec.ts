@@ -2196,6 +2196,8 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     expect(bookmarkEntries).toHaveLength(3)
     expect(bookmarkEntries[0]!.disabled).toBe(true)
     expect(document.activeElement).toBe(bookmarkEntries[1])
+    expect(bookmarkEntries[1]!.textContent).toContain('Draft')
+    expect(bookmarkEntries[2]!.textContent).toContain('Draft')
 
     bookmarkEntries[1]!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
@@ -2215,6 +2217,8 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     )
     expect(historyEntries).toHaveLength(2)
     expect(document.activeElement).toBe(historyEntries[0])
+    expect(historyEntries[0]!.textContent).toContain('Draft')
+    expect(historyEntries[1]!.textContent).toContain('Draft')
 
     historyEntries[0]!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
@@ -2224,6 +2228,37 @@ describe('SystemView — resizable and pinnable reader panels', () => {
       new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }),
     )
     expect(document.activeElement).toBe(historyEntries[0])
+  })
+
+  it('wraps Tree arrow navigation over the visible tree nodes', async () => {
+    installViewportMatchMedia(900)
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountSystemView(
+      pinia,
+      '/systems/sys1',
+      sharedMembership('sys1', { selected_module_id: 'exp' }),
+      true,
+      { realLeftPanel: true },
+    )
+    const panelStore = useLeftPanelStore(pinia)
+
+    panelStore.openToTab('tree')
+    await nextTick()
+
+    const nodes = Array.from(
+      leftPanel(wrapper).element.querySelectorAll<HTMLButtonElement>('button[data-tree-node]'),
+    )
+    expect(nodes.length).toBeGreaterThan(1)
+
+    nodes[0]!.focus()
+    nodes[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    expect(document.activeElement).toBe(nodes[nodes.length - 1])
+
+    nodes[nodes.length - 1]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    )
+    expect(document.activeElement).toBe(nodes[0])
   })
 
   it('opens the left panel from shortcuts without changing its docked or overlay surface', async () => {

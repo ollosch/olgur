@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useBookmarkStore } from '@/stores/bookmarks'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
+import { usePanelFocus } from '@/composables/usePanelFocus'
 import { X } from '@lucide/vue'
 import RuleContent from '@/components/RuleContent.vue'
+import DraftBadge from '@/components/systems/DraftBadge.vue'
 import type { ResolvedBookmark } from '@/stores/bookmarks'
 
 interface Props {
@@ -21,48 +23,10 @@ const contentStore = useContentStore()
 const router = useRouter()
 const route = useRoute()
 const listRef = ref<HTMLElement | null>(null)
-
-function getEntryButtons(): HTMLButtonElement[] {
-  if (!listRef.value) return []
-  return Array.from(
-    listRef.value.querySelectorAll<HTMLButtonElement>('button[data-panel-entry]'),
-  ).filter((button) => !button.disabled)
-}
-
-function focusFirstEntry(): void {
-  getEntryButtons()[0]?.focus()
-}
-
-function onEntryKeyDown(event: KeyboardEvent): void {
-  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-  const entries = getEntryButtons()
-  if (entries.length === 0) return
-
-  const current = document.activeElement as HTMLElement | null
-  const index = current ? entries.indexOf(current as HTMLButtonElement) : -1
-  event.preventDefault()
-
-  if (event.key === 'ArrowUp') {
-    const target = index > 0 ? entries[index - 1] : entries[entries.length - 1]
-    target?.focus()
-  } else {
-    const target = index >= 0 && index < entries.length - 1 ? entries[index + 1] : entries[0]
-    target?.focus()
-  }
-}
-
-onMounted(() => {
-  if (props.focusTarget) focusFirstEntry()
+const { onKeyDown: onEntryKeyDown } = usePanelFocus({
+  container: listRef,
+  active: () => props.focusTarget,
 })
-
-watch(
-  () => props.focusTarget,
-  async (focusTarget) => {
-    if (!focusTarget) return
-    await nextTick()
-    focusFirstEntry()
-  },
-)
 
 function displayTitle(bookmark: ResolvedBookmark): string {
   return bookmark.sublabel ? bookmark.label.replace(bookmark.sublabel + ' ', '') : bookmark.label
@@ -134,12 +98,7 @@ async function navigate(bookmark: ResolvedBookmark): Promise<void> {
             :content="displayTitle(bookmark)"
             :module-id="moduleIdFor(bookmark)"
           />
-          <span
-            v-if="bookmark.mode === 'draft'"
-            class="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400"
-          >
-            Draft
-          </span>
+          <DraftBadge v-if="bookmark.mode === 'draft'" />
         </button>
         <button
           v-if="!contentStore.readOnly"

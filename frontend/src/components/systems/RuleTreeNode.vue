@@ -67,7 +67,7 @@ function onKeyDown(e: KeyboardEvent): void {
     e.preventDefault()
     emit('select', props.rule)
   }
-  // ArrowUp / ArrowDown are handled at the tree container level in LeftPanelContent
+  // ArrowUp / ArrowDown are handled by the shared panel-focus navigation in LeftPanelContent
 }
 </script>
 

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { Rule } from '@/types/domain'
 import { useLeftPanelStore, type PanelTab } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
+import { usePanelFocus } from '@/composables/usePanelFocus'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, X, TreePine, NotebookText } from '@lucide/vue'
@@ -43,10 +44,14 @@ function getTreeViewport(): HTMLElement | null {
   return treeScrollRef.value?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null
 }
 
-function getTreeNodes(): HTMLElement[] {
-  if (!treeContainerRef.value) return []
-  return Array.from(treeContainerRef.value.querySelectorAll<HTMLElement>('button[data-tree-node]'))
-}
+const {
+  onKeyDown: onTreeKeyDown,
+  focusFirst: focusFirstTreeNode,
+  focusEntry: focusTreeNode,
+} = usePanelFocus({
+  container: treeContainerRef,
+  entrySelector: 'button[data-tree-node]',
+})
 
 // ---------------------------------------------------------------------------
 // Tree scroll restoration across close/reopen and docked/overlay surfaces
@@ -75,27 +80,6 @@ watch(
 )
 
 // ---------------------------------------------------------------------------
-// ↑ / ↓ keyboard navigation within the tree
-// ---------------------------------------------------------------------------
-
-function onTreeKeyDown(e: KeyboardEvent): void {
-  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-  const nodes = getTreeNodes()
-  if (nodes.length === 0) return
-  const focused = document.activeElement as HTMLElement | null
-  const idx = focused ? nodes.indexOf(focused) : -1
-  if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    const target = idx > 0 ? nodes[idx - 1] : nodes[nodes.length - 1]
-    target?.focus()
-  } else {
-    e.preventDefault()
-    const target = idx < nodes.length - 1 ? nodes[idx + 1] : nodes[0]
-    target?.focus()
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Focus on pending request (set by SystemView after expanding ancestors)
 // ---------------------------------------------------------------------------
 
@@ -106,17 +90,12 @@ watch(
     // Clear immediately so repeated same-rule focus still triggers a re-watch
     panelStore.pendingFocusRuleId = null
     await nextTick()
-    const nodes = getTreeNodes()
-    if (nodes.length === 0) return
     if (ruleId === '__first__') {
-      nodes[0]?.focus()
+      focusFirstTreeNode()
       return
     }
-    const target = nodes.find((n) => n.dataset['ruleId'] === ruleId)
-    if (target) {
-      target.focus()
-      target.scrollIntoView({ block: 'center', inline: 'nearest' })
-    }
+    const target = focusTreeNode((node) => node.dataset['ruleId'] === ruleId)
+    target?.scrollIntoView({ block: 'center', inline: 'nearest' })
   },
   { immediate: true },
 )
