@@ -22,10 +22,11 @@ No remaining baseline features.
 - **Multiple active Modules:** Revisit Core plus several optional Modules when a concrete use case needs them; Core plus at most one is the current direction.
 - **General permission system:** Explore a fuller permission model beyond the current System admin and Module editor roles.
 - **Personal index entries:** Explore user-defined index entries, including Rule links and how they relate to shared index entries.
+- **Authoring chrome separation:** Separate authoring, proofreading, and simulated-payment controls from the game-table reader behind an explicit authoring mode. Postponed pending an explanation of the candidate to the user.
 
 ## Last Olgur core feature
 
-- **Tool/table architecture:** Implement only after everything else is in place; this is the last Olgur core feature. The old Tool/table registry, override, formation-content, and numbered-slot proposals are superseded — design it fresh. Open decisions include resource registration and delivery, Module-content validation and import, Tool state and synchronization, and what previously cached content may do after access is lost. Archived Tool/table frontend code is reference only; do not rebuild it before this work. Other PDFs in `backend/data/asl/PDFs/` contain tables; whether to integrate them is undecided.
+- **Tool/table architecture:** Implement only after everything else is in place; this is the last Olgur core feature. The old Tool/table registry, override, formation-content, and numbered-slot proposals are superseded — design it fresh. Open decisions include resource registration and delivery, Module-content validation and import, Tool state and synchronization, and what previously cached content may do after access is lost. Archived Tool/table frontend code is reference only; do not rebuild it before this work. Other PDFs in `backend/data/asl/PDFs/` contain tables; whether to integrate them is undecided. Server-side table-content validation is removed in the meantime and will be reimplemented once the generic table schema is fixed.
 
 ## Not Olgur core
 
