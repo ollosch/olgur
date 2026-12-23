@@ -81,7 +81,7 @@ final class Module extends Model
      */
     public function indexEntries(): HasMany
     {
-        return $this->hasMany(IndexEntry::class);
+        return $this->hasMany(IndexEntry::class)->orderBy('term');
     }
 
     /**

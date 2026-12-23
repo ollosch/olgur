@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Actions;
 
 use App\Enums\DraftChangeClassification;
-use App\Enums\RuleDeletionMode;
+use App\Enums\TreeDeletionMode;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
 use App\Models\Module;
@@ -88,12 +88,12 @@ final readonly class DraftMutation
     public function deleteRule(
         Module $module,
         Rule $rule,
-        RuleDeletionMode $mode,
+        TreeDeletionMode $mode,
         User $user,
         DraftChangeClassification $classification,
     ): void {
         DB::transaction(function () use ($module, $rule, $mode, $user, $classification): void {
-            if ($mode === RuleDeletionMode::Recursive) {
+            if ($mode === TreeDeletionMode::Recursive) {
                 $this->deleteRuleSubtree($module, $rule, $user, $classification);
 
                 return;
@@ -165,24 +165,20 @@ final readonly class DraftMutation
     public function deleteIndexEntry(
         Module $module,
         IndexEntry $indexEntry,
+        TreeDeletionMode $mode,
         User $user,
         DraftChangeClassification $classification,
     ): void {
-        DB::transaction(function () use ($module, $indexEntry, $user, $classification): void {
-            $before = $this->snapshotIndexEntry($indexEntry);
+        DB::transaction(function () use ($module, $indexEntry, $mode, $user, $classification): void {
+            if ($mode === TreeDeletionMode::Recursive) {
+                $this->deleteIndexEntrySubtree($module, $indexEntry, $user, $classification);
 
-            $indexEntry->delete();
+                return;
+            }
 
-            $this->recordChange(
-                $module,
-                $user,
-                'index_entry',
-                $indexEntry->id,
-                'delete',
-                $classification,
-                $before,
-                null,
-            );
+            $this->reParentIndexEntryChildren($module, $indexEntry, $user, $classification);
+
+            $this->deleteIndexEntryNode($module, $indexEntry, $user, $classification);
         });
     }
 
@@ -336,6 +332,65 @@ final readonly class DraftMutation
             $user,
             'rule',
             $rule->id,
+            'delete',
+            $classification,
+            $before,
+            null,
+        );
+    }
+
+    private function reParentIndexEntryChildren(
+        Module $module,
+        IndexEntry $indexEntry,
+        User $user,
+        DraftChangeClassification $classification,
+    ): void {
+        foreach ($indexEntry->children()->get() as $child) {
+            $before = $this->snapshotIndexEntry($child);
+
+            $child->update(['parent_id' => $indexEntry->parent_id]);
+
+            $this->recordChange(
+                $module,
+                $user,
+                'index_entry',
+                $child->id,
+                'update',
+                $classification,
+                $before,
+                $this->snapshotIndexEntry($child),
+            );
+        }
+    }
+
+    private function deleteIndexEntrySubtree(
+        Module $module,
+        IndexEntry $indexEntry,
+        User $user,
+        DraftChangeClassification $classification,
+    ): void {
+        foreach ($indexEntry->children()->get() as $child) {
+            $this->deleteIndexEntrySubtree($module, $child, $user, $classification);
+        }
+
+        $this->deleteIndexEntryNode($module, $indexEntry, $user, $classification);
+    }
+
+    private function deleteIndexEntryNode(
+        Module $module,
+        IndexEntry $indexEntry,
+        User $user,
+        DraftChangeClassification $classification,
+    ): void {
+        $before = $this->snapshotIndexEntry($indexEntry);
+
+        $indexEntry->delete();
+
+        $this->recordChange(
+            $module,
+            $user,
+            'index_entry',
+            $indexEntry->id,
             'delete',
             $classification,
             $before,

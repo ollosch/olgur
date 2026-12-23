@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Actions\DraftMutation;
-use App\Http\Requests\ClassifyDraftChangeRequest;
+use App\Http\Requests\DeleteIndexEntryRequest;
 use App\Http\Requests\StoreIndexEntryRequest;
 use App\Http\Requests\UpdateIndexEntryRequest;
 use App\Http\Resources\IndexEntryResource;
@@ -27,7 +27,7 @@ final class IndexEntryController
     {
         Gate::authorize('viewAny', [IndexEntry::class, $system, $module]);
 
-        return IndexEntryResource::collection($module->indexEntries()->orderBy('term')->get());
+        return IndexEntryResource::collection($module->indexEntries()->get());
     }
 
     /**
@@ -84,9 +84,13 @@ final class IndexEntryController
 
     /**
      * Remove the specified index entry.
+     *
+     * A `mode` payload of `recursive` removes the entry's entire subtree; the
+     * default `re_parent` mode moves direct children up to the deleted entry's
+     * parent instead.
      */
     public function destroy(
-        ClassifyDraftChangeRequest $request,
+        DeleteIndexEntryRequest $request,
         System $system,
         Module $module,
         IndexEntry $indexEntry,
@@ -97,7 +101,13 @@ final class IndexEntryController
         /** @var User $user */
         $user = Auth::user();
 
-        $draftMutation->deleteIndexEntry($module, $indexEntry, $user, $request->draftClassification());
+        $draftMutation->deleteIndexEntry(
+            $module,
+            $indexEntry,
+            $request->mode(),
+            $user,
+            $request->draftClassification(),
+        );
 
         return response()->noContent();
     }

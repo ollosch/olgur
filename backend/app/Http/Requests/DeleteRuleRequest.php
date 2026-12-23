@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
-use App\Enums\RuleDeletionMode;
 use App\Http\Requests\Concerns\ClassifiesDraftChange;
+use App\Http\Requests\Concerns\ResolvesTreeDeletionMode;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 final class DeleteRuleRequest extends FormRequest
 {
     use ClassifiesDraftChange;
+    use ResolvesTreeDeletionMode;
 
     public function authorize(): bool
     {
@@ -24,16 +24,8 @@ final class DeleteRuleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'mode' => ['sometimes', Rule::enum(RuleDeletionMode::class)],
+            'mode' => $this->deletionModeRules(),
             'classification' => $this->draftClassificationRule(),
         ];
-    }
-
-    public function mode(): RuleDeletionMode
-    {
-        /** @var string $mode */
-        $mode = $this->validated('mode') ?? RuleDeletionMode::ReParent->value;
-
-        return RuleDeletionMode::from($mode);
     }
 }

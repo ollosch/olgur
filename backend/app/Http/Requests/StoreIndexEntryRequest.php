@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ClassifiesDraftChange;
 use App\Models\Module;
+use App\Services\TreeGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,9 +33,18 @@ final class StoreIndexEntryRequest extends FormRequest
         /** @var Module $module */
         $module = $this->route('module');
 
+        $parentId = $this->input('parent_id');
+        $parentId = is_string($parentId) ? $parentId : null;
+
         return [
-            'parent_id' => ['nullable', 'string', Rule::exists('index_entries', 'id')->where('module_id', $module->id)],
-            'term' => ['required', 'string', Rule::unique('index_entries', 'term')->where('module_id', $module->id)],
+            'parent_id' => ['nullable', 'string', resolve(TreeGuard::class)->parentRule('index_entries', $module)],
+            'term' => [
+                'required',
+                'string',
+                Rule::unique('index_entries', 'term')
+                    ->where('module_id', $module->id)
+                    ->where('parent_id', $parentId),
+            ],
             'definition' => ['present', 'string'],
             'notes' => ['present', 'string'],
             'relations.rule_refs' => ['present', 'array'],

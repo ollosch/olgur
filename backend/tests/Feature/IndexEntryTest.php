@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\IndexEntry;
 use App\Models\Module;
+use Illuminate\Database\QueryException;
 
 test('an index entry can be created with factory defaults', function (): void {
     $entry = IndexEntry::factory()->create();
@@ -47,6 +48,47 @@ test('index entry can have children', function (): void {
     IndexEntry::factory()->count(3)->create(['parent_id' => $parent->id]);
 
     expect($parent->children)->toHaveCount(3);
+});
+
+test('index entry children are ordered by term', function (): void {
+    $parent = IndexEntry::factory()->create();
+    $charlie = IndexEntry::factory()->create(['parent_id' => $parent->id, 'term' => 'Charlie']);
+    $alpha = IndexEntry::factory()->create(['parent_id' => $parent->id, 'term' => 'Alpha']);
+    $bravo = IndexEntry::factory()->create(['parent_id' => $parent->id, 'term' => 'Bravo']);
+
+    $children = $parent->children;
+
+    expect($children->pluck('id')->all())->toBe([$alpha->id, $bravo->id, $charlie->id]);
+});
+
+test('index entry term is unique per module root parent', function (): void {
+    $module = Module::factory()->create();
+    IndexEntry::factory()->for($module)->create(['term' => 'Ambush']);
+
+    expect(fn () => IndexEntry::factory()->for($module)->create(['term' => 'Ambush']))
+        ->toThrow(QueryException::class);
+});
+
+test('index entry term is unique per parent', function (): void {
+    $module = Module::factory()->create();
+    $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
+    IndexEntry::factory()->for($module)->create(['term' => 'Ambush', 'parent_id' => $parent->id]);
+
+    expect(fn () => IndexEntry::factory()->for($module)->create(['term' => 'Ambush', 'parent_id' => $parent->id]))
+        ->toThrow(QueryException::class);
+});
+
+test('same index entry term is allowed under different parents', function (): void {
+    $module = Module::factory()->create();
+    $parentA = IndexEntry::factory()->for($module)->create(['term' => 'Parent A']);
+    $parentB = IndexEntry::factory()->for($module)->create(['term' => 'Parent B']);
+    $root = IndexEntry::factory()->for($module)->create(['term' => 'Shared']);
+    $childA = IndexEntry::factory()->for($module)->create(['term' => 'Shared', 'parent_id' => $parentA->id]);
+    $childB = IndexEntry::factory()->for($module)->create(['term' => 'Shared', 'parent_id' => $parentB->id]);
+
+    expect($root->exists)->toBeTrue()
+        ->and($childA->exists)->toBeTrue()
+        ->and($childB->exists)->toBeTrue();
 });
 
 test('module has many index entries', function (): void {

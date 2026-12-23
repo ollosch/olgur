@@ -65,7 +65,7 @@ final class IndexEntry extends Model
      */
     public function children(): HasMany
     {
-        return $this->hasMany(self::class, 'parent_id')->orderBy('sort_order');
+        return $this->hasMany(self::class, 'parent_id')->orderBy('term');
     }
 
     /**

@@ -30,11 +30,11 @@ return new class extends Migration
             $table->json('relations')->default('{}');
             $table->timestamps();
 
-            // Unique per (module, parent, term)
-            // The same term may appear under different parents.
-            // On MariaDB, NULLs are not considered equal in unique indexes,
-            // so two distinct root entries with the same term would both be inserted.
-            $table->unique(['module_id', 'parent_id', 'term']);
+            // Unique per (module, parent, term), including root entries. NULL
+            // parent_id values are distinct in composite unique indexes on
+            // MariaDB and SQLite, so a generated key treats every root alike.
+            $table->string('parent_key', 26)->storedAs("coalesce(parent_id, '')");
+            $table->unique(['module_id', 'parent_key', 'term']);
         });
 
         // Self-referential FK must be added after the table is created

@@ -215,6 +215,87 @@ test('store accepts valid parent_id within the same module', function (): void {
         ->assertJsonPath('data.parent_id', $parent->id);
 });
 
+test('update rejects a parent from a different module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    $foreignParent = Rule::factory()->for($other)->create();
+    $rule = Rule::factory()->for($module)->create();
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => $foreignParent->id,
+        'number' => $rule->number,
+        'title' => $rule->title,
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+});
+
+test('update rejects setting a rule parent to itself', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => $rule->id,
+        'number' => $rule->number,
+        'title' => $rule->title,
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+});
+
+test('update rejects setting a rule parent to one of its descendants', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $child = Rule::factory()->for($module)->create(['parent_id' => $rule->id]);
+    $grandchild = Rule::factory()->for($module)->create(['parent_id' => $child->id]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => $grandchild->id,
+        'number' => $rule->number,
+        'title' => $rule->title,
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+});
+
+test('update accepts a valid parent from the same module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parent = Rule::factory()->for($module)->create();
+    $rule = Rule::factory()->for($module)->create();
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => $parent->id,
+        'number' => $rule->number,
+        'title' => $rule->title,
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.parent_id', $parent->id);
+});
+
 // ── show ─────────────────────────────────────────────────────────────────────
 
 test('show returns a single rule', function (): void {

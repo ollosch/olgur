@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ClassifiesDraftChange;
 use App\Models\Module;
+use App\Services\TreeGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,7 +34,7 @@ final class StoreRuleRequest extends FormRequest
         $module = $this->route('module');
 
         return [
-            'parent_id' => ['nullable', 'string', Rule::exists('rules', 'id')->where('module_id', $module->id)],
+            'parent_id' => ['nullable', 'string', resolve(TreeGuard::class)->parentRule('rules', $module)],
             'number' => ['required', 'string', Rule::unique('rules', 'number')->where('module_id', $module->id)],
             'title' => ['present', 'string'],
             'content' => ['present', 'string'],

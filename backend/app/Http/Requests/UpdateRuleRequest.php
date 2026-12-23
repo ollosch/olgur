@@ -6,6 +6,8 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ClassifiesDraftChange;
 use App\Models\Module;
+use App\Models\Rule as RuleModel;
+use App\Services\TreeGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,11 +34,11 @@ final class UpdateRuleRequest extends FormRequest
         /** @var Module $module */
         $module = $this->route('module');
 
-        /** @var Rule $rule */
+        /** @var RuleModel $rule */
         $rule = $this->route('rule');
 
         return [
-            'parent_id' => ['nullable', 'string', Rule::exists('rules', 'id')->where('module_id', $module->id)],
+            'parent_id' => ['nullable', 'string', resolve(TreeGuard::class)->parentRule('rules', $module, $rule->id)],
             'number' => ['required', 'string', Rule::unique('rules', 'number')->where('module_id', $module->id)->ignore($rule)],
             'title' => ['present', 'string'],
             'content' => ['present', 'string'],

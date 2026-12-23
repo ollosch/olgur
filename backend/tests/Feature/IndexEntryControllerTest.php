@@ -133,6 +133,83 @@ test('store rejects duplicate term within the same module', function (): void {
         ->assertJsonValidationErrors(['term']);
 });
 
+test('store rejects duplicate term under the same parent', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
+    IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'term' => 'Duplicate',
+        'parent_id' => $parent->id,
+        'definition' => 'Def.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['term']);
+});
+
+test('store allows the same term under different parents', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parentA = IndexEntry::factory()->for($module)->create(['term' => 'Parent A']);
+    $parentB = IndexEntry::factory()->for($module)->create(['term' => 'Parent B']);
+
+    actingAs($user);
+
+    foreach ([$parentA, $parentB] as $parent) {
+        postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+            'term' => 'Shared',
+            'parent_id' => $parent->id,
+            'definition' => 'Def.',
+            'notes' => '',
+            'relations' => ['rule_refs' => [], 'see_also' => []],
+        ])->assertCreated();
+    }
+
+    expect(IndexEntry::query()->where('term', 'Shared')->count())->toBe(2);
+});
+
+test('store allows the same term at the root and under a parent', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
+    IndexEntry::factory()->for($module)->create(['term' => 'Shared']);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'term' => 'Shared',
+        'parent_id' => $parent->id,
+        'definition' => 'Def.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])->assertCreated();
+});
+
+test('store allows the same term in a different module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    IndexEntry::factory()->for($other)->create(['term' => 'Shared']);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'term' => 'Shared',
+        'definition' => 'Def.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])->assertCreated();
+});
+
 test('store accepts rule_refs and see_also as arrays', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
@@ -184,6 +261,150 @@ test('store accepts valid parent_id within the same module', function (): void {
         'relations' => ['rule_refs' => [], 'see_also' => []],
     ])
         ->assertCreated()
+        ->assertJsonPath('data.parent_id', $parent->id);
+});
+
+test('update rejects duplicate term under the same parent', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
+    $sibling = IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
+    $entry = IndexEntry::factory()->for($module)->create(['term' => 'Other', 'parent_id' => $parent->id]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $parent->id,
+        'term' => $sibling->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['term']);
+});
+
+test('update rejects duplicate term under the existing parent when parent_id is omitted', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
+    $sibling = IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
+    $entry = IndexEntry::factory()->for($module)->create(['term' => 'Other', 'parent_id' => $parent->id]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'term' => $sibling->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['term']);
+});
+
+test('update allows the same term under a different parent', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parentA = IndexEntry::factory()->for($module)->create(['term' => 'Parent A']);
+    $parentB = IndexEntry::factory()->for($module)->create(['term' => 'Parent B']);
+    IndexEntry::factory()->for($module)->create(['term' => 'Shared', 'parent_id' => $parentA->id]);
+    $entry = IndexEntry::factory()->for($module)->create(['term' => 'Other', 'parent_id' => $parentB->id]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $parentB->id,
+        'term' => 'Shared',
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.term', 'Shared');
+});
+
+test('update rejects a parent from a different module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    $foreignParent = IndexEntry::factory()->for($other)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $foreignParent->id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+});
+
+test('update rejects setting an index entry parent to itself', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $entry->id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+});
+
+test('update rejects setting an index entry parent to one of its descendants', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+    $child = IndexEntry::factory()->for($module)->create(['parent_id' => $entry->id]);
+    $grandchild = IndexEntry::factory()->for($module)->create(['parent_id' => $child->id]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $grandchild->id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+});
+
+test('update accepts a valid parent from the same module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $parent = IndexEntry::factory()->for($module)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $parent->id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
+        ->assertSuccessful()
         ->assertJsonPath('data.parent_id', $parent->id);
 });
 

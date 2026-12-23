@@ -65,14 +65,16 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/Rule.php`
 - Hierarchical rule tree inside a module.
 - Fields: `number`, `title`, `content`, `sort_order`, `parent_id`. `title` and `content` are Markdown source.
-- Parent and child rules stay inside the same module.
+- Parent and child rules stay inside the same module; create/update validation (`App\Services\TreeGuard`) rejects a parent that belongs to another module, is the rule itself, or is one of its descendants.
 - DB uniqueness is module-local; cross-module uniqueness is enforced in request validation when required.
 
 ### IndexEntry
 
 - Model: `backend/app/Models/IndexEntry.php`
 - Hierarchical glossary or index tree inside a module.
-- Fields: `term`, `definition`, `notes`, `relations`, `parent_id`.
+- Fields: `term`, `definition`, `notes`, `relations`, `parent_id`. There is no `sort_order`; module listings and child relationships are ordered by `term`.
+- Terms are unique per `(module_id, parent_id, term)`, including root entries (`parent_id = null`); the same term is allowed under different parents.
+- Parent validation shares `App\Services\TreeGuard` with Rules: a parent must belong to the same module and cannot be the entry itself or one of its descendants.
 - `relations` holds cross-references such as `rule_refs` and `see_also`.
 
 ### GameDatum
@@ -209,13 +211,13 @@ Action: `backend/app/Actions/DraftMutation.php`
 - Controllers authorize, validate, and delegate; they do not open transactions or coordinate snapshot helpers.
 - Failed writes roll back the content mutation and its Draft change records together.
 
-### Deleting A Rule
+### Deleting A Rule Or Index Entry
 
-Endpoint: `DELETE /api/systems/{system}/modules/{module}/rules/{rule}` (optional body `{ mode?, classification? }`)
+Endpoints: `DELETE /api/systems/{system}/modules/{module}/rules/{rule}` and `DELETE /api/systems/{system}/modules/{module}/index-entries/{indexEntry}` (optional body `{ mode?, classification? }`)
 
-- Action: `backend/app/Actions/DraftMutation.php` (`deleteRule`). `mode` is `re_parent` (default) or `recursive`.
-- `re_parent` moves direct children's `parent_id` to the deleted rule's parent; `recursive` deletes the whole subtree.
-- Records a Draft change and advances the module draft revision for every affected node.
+- Actions: `backend/app/Actions/DraftMutation.php` (`deleteRule`, `deleteIndexEntry`). `mode` is `re_parent` (default) or `recursive` (`App\Enums\TreeDeletionMode`).
+- `re_parent` moves direct children's `parent_id` to the deleted node's parent; `recursive` deletes the whole subtree explicitly rather than relying on the database cascade.
+- Records a Draft change and advances the module draft revision for every affected node, including re-parented children and every recursively deleted entry.
 
 ### Broken-Link Lint
 

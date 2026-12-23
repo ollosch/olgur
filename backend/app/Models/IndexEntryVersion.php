@@ -73,6 +73,6 @@ final class IndexEntryVersion extends Model
      */
     public function children(): HasMany
     {
-        return $this->hasMany(self::class, 'parent_id');
+        return $this->hasMany(self::class, 'parent_id')->orderBy('term');
     }
 }
