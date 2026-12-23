@@ -60,7 +60,9 @@ function moduleLabel(rule: Rule): string {
 const results = computed((): Rule[] => {
   if (search.value.trim().length < 1) return []
   const candidates = sourceRules.value.filter((rule) => !isExcluded(rule))
-  return rankRuleMatches(candidates, search.value).map((match) => match.rule)
+  return rankRuleMatches(candidates, search.value, { topLevelFirst: false }).map(
+    (match) => match.rule,
+  )
 })
 
 const showDropdown = computed(() => search.value.trim().length >= 1)

@@ -195,7 +195,7 @@ describe('RuleSearchInput', () => {
     contentSource.reset()
   })
 
-  it('uses shared Rule ranking, ignores Rule body content, and emits the selected Rule', async () => {
+  it('uses shared Rule ranking with picker order (rank then number), ignores body, and emits the selected Rule', async () => {
     const pinia = await seed({
       rules: {
         core: [
@@ -213,12 +213,12 @@ describe('RuleSearchInput', () => {
     await wrapper.find('input').setValue('shared')
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(2)
-    expect(buttons[0]?.text()).toContain('1.2')
-    expect(buttons[0]?.text()).toContain('Shared Parent')
-    expect(buttons[1]?.text()).toContain('1.1.1')
+    expect(buttons[0]?.text()).toContain('1.1.1')
+    expect(buttons[0]?.text()).toContain('Shared Child')
+    expect(buttons[1]?.text()).toContain('1.2')
 
     await buttons[0]!.trigger('click')
-    expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ id: 'parent', number: '1.2' })
+    expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ id: 'child', number: '1.1.1' })
 
     await wrapper.find('input').setValue('unique')
     expect(wrapper.text()).toContain('No matching rules')
@@ -261,7 +261,7 @@ describe('IndexEntrySearchInput', () => {
     contentSource.reset()
   })
 
-  it('matches terms only, orders root-before-nested, and emits the selected entry', async () => {
+  it('matches terms only, keeps picker order (rank then term), and emits the selected entry', async () => {
     const pinia = await seed({
       index: {
         core: [
@@ -278,10 +278,10 @@ describe('IndexEntrySearchInput', () => {
 
     await wrapper.find('input').setValue('fire')
     const buttons = wrapper.findAll('button')
-    expect(buttons.map((button) => button.text())).toEqual(['Firearms', 'Fire'])
+    expect(buttons.map((button) => button.text())).toEqual(['Fire', 'Firearms'])
 
     await buttons[0]!.trigger('click')
-    expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ id: 'root-prefix' })
+    expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ id: 'nested-exact' })
 
     await wrapper.find('input').setValue('moving')
     expect(wrapper.text()).toContain('No matching entries')

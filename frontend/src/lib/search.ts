@@ -107,9 +107,16 @@ export interface IndexEntryMatch {
   snippet?: string
 }
 
+export interface RuleRankOptions {
+  /** Defaults to true. Pickers that order equal ranks purely by number pass false. */
+  topLevelFirst?: boolean
+}
+
 export interface IndexRankOptions {
   /** Defaults to true. Pickers that match only terms pass false. */
   matchDefinitions?: boolean
+  /** Defaults to true. Pickers that order equal ranks by term regardless of nesting pass false. */
+  rootFirst?: boolean
 }
 
 export interface PaginatedItems<T> {
@@ -180,27 +187,18 @@ function rankIndexEntry(
   return { rank: definitionRank + 3, match: 'definition' }
 }
 
-/**
- * Comparator for IndexEntry results.
- * Priority: root entries before nested, then match quality (term exact → prefix →
- * contains, then definition matches), then alphabetical.
- */
-export function compareIndexEntries(a: IndexEntry, b: IndexEntry, q: string): number {
-  const aNested = a.parent_id !== null ? 1 : 0
-  const bNested = b.parent_id !== null ? 1 : 0
-  if (aNested !== bNested) return aNested - bNested
-  const aRank = rankIndexEntry(a, q, true)?.rank ?? 6
-  const bRank = rankIndexEntry(b, q, true)?.rank ?? 6
-  if (aRank !== bRank) return aRank - bRank
-  return a.term.localeCompare(b.term)
-}
-
-function compareRankedIndexEntries(a: IndexEntryMatch, b: IndexEntryMatch): number {
-  const aNested = a.entry.parent_id !== null ? 1 : 0
-  const bNested = b.entry.parent_id !== null ? 1 : 0
-  if (aNested !== bNested) return aNested - bNested
-  if (a.rank !== b.rank) return a.rank - b.rank
-  return a.entry.term.localeCompare(b.entry.term)
+function compareRankedIndexEntries(
+  rootFirst: boolean,
+): (a: IndexEntryMatch, b: IndexEntryMatch) => number {
+  return (a, b) => {
+    if (rootFirst) {
+      const aNested = a.entry.parent_id !== null ? 1 : 0
+      const bNested = b.entry.parent_id !== null ? 1 : 0
+      if (aNested !== bNested) return aNested - bNested
+    }
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return a.entry.term.localeCompare(b.entry.term)
+  }
 }
 
 /**
@@ -239,10 +237,18 @@ export function createDefinitionSnippet(
   return `${start > 0 ? '…' : ''}${body}${end < flat.length ? '…' : ''}`
 }
 
-/** Rules matching number/title, sorted with the shared unified Rule ordering. */
-export function rankRuleMatches(rules: readonly Rule[], query: string): RuleMatch[] {
+/**
+ * Rules matching number/title, sorted by shared rank, then (by default) top-level
+ * before nested, then number.
+ */
+export function rankRuleMatches(
+  rules: readonly Rule[],
+  query: string,
+  options: RuleRankOptions = {},
+): RuleMatch[] {
   const q = normalizeQuery(query)
   if (!q) return []
+  const topLevelFirst = options.topLevelFirst ?? true
   const matches: RuleMatch[] = []
   for (const rule of rules) {
     const rank = rankRule(rule, q)
@@ -250,9 +256,11 @@ export function rankRuleMatches(rules: readonly Rule[], query: string): RuleMatc
   }
   matches.sort((a, b) => {
     if (a.rank !== b.rank) return a.rank - b.rank
-    const aNested = a.rule.parent_id !== null ? 1 : 0
-    const bNested = b.rule.parent_id !== null ? 1 : 0
-    if (aNested !== bNested) return aNested - bNested
+    if (topLevelFirst) {
+      const aNested = a.rule.parent_id !== null ? 1 : 0
+      const bNested = b.rule.parent_id !== null ? 1 : 0
+      if (aNested !== bNested) return aNested - bNested
+    }
     return a.rule.number.localeCompare(b.rule.number)
   })
   return matches
@@ -267,6 +275,7 @@ export function rankIndexEntryMatches(
   const q = normalizeQuery(query)
   if (!q) return []
   const matchDefinitions = options.matchDefinitions ?? true
+  const rootFirst = options.rootFirst ?? true
   const matches: IndexEntryMatch[] = []
   for (const entry of entries) {
     const ranked = rankIndexEntry(entry, q, matchDefinitions)
@@ -278,7 +287,7 @@ export function rankIndexEntryMatches(
     }
     matches.push(match)
   }
-  matches.sort(compareRankedIndexEntries)
+  matches.sort(compareRankedIndexEntries(rootFirst))
   return matches
 }
 
@@ -293,6 +302,20 @@ function rankFields(fields: readonly (string | null | undefined)[], q: string): 
   return best
 }
 
+function sortNamedMatches<T>(
+  matches: T[],
+  rank: (match: T) => number,
+  name: (match: T) => { label: string; id: string },
+): T[] {
+  return matches.sort((a, b) => {
+    const rankDiff = rank(a) - rank(b)
+    if (rankDiff !== 0) return rankDiff
+    const nameA = name(a)
+    const nameB = name(b)
+    return nameA.label.localeCompare(nameB.label) || nameA.id.localeCompare(nameB.id)
+  })
+}
+
 /** Active Tables matching name or slug, sorted by shared rank then alphabetical label. */
 export function rankTableMatches(tables: readonly GameDatum[], query: string): TableMatch[] {
   const q = normalizeQuery(query)
@@ -303,11 +326,11 @@ export function rankTableMatches(tables: readonly GameDatum[], query: string): T
     const rank = rankFields([table.name, table.slug], q)
     if (rank < 3) matches.push({ table, rank })
   }
-  matches.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank
-    return a.table.name.localeCompare(b.table.name) || a.table.id.localeCompare(b.table.id)
-  })
-  return matches
+  return sortNamedMatches(
+    matches,
+    (match) => match.rank,
+    (match) => ({ label: match.table.name, id: match.table.id }),
+  )
 }
 
 function sopSearchFields(sop: GameDatum): string[] {
@@ -335,11 +358,11 @@ export function rankToolMatches(tools: readonly SearchTool[], query: string): To
     const rank = rankFields([tool.label, ...tool.names], q)
     if (rank < 3) matches.push({ tool, rank })
   }
-  matches.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank
-    return a.tool.label.localeCompare(b.tool.label) || a.tool.id.localeCompare(b.tool.id)
-  })
-  return matches
+  return sortNamedMatches(
+    matches,
+    (match) => match.rank,
+    (match) => ({ label: match.tool.label, id: match.tool.id }),
+  )
 }
 
 /** Shared pagination helper for search groups and Index-tab letter browsing. */

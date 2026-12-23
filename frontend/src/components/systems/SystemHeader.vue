@@ -334,9 +334,8 @@ async function logout(): Promise<void> {
   </header>
 
   <TablePickerDialog
-    :open="gameDataPanel.tablePickerOpen"
+    v-model:open="gameDataPanel.tablePickerOpen"
     :tables="contentStore.activeTables"
-    @update:open="gameDataPanel.setTablePickerOpen($event)"
     @select="openTable"
   />
 

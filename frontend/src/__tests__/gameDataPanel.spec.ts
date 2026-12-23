@@ -67,7 +67,7 @@ describe('game data panel store', () => {
     panel.openTablePicker()
     expect(panel.tablePickerOpen).toBe(true)
 
-    panel.setTablePickerOpen(false)
+    panel.tablePickerOpen = false
     expect(panel.tablePickerOpen).toBe(false)
 
     panel.openTablePicker()

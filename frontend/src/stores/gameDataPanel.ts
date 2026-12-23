@@ -39,9 +39,11 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
    * open Table, and opening a Table replaces an open SOP.
    */
   function toggleSop(): void {
-    const next = !sopOpen.value
-    sopOpen.value = next
-    if (next) openTableId.value = null
+    if (sopOpen.value) {
+      sopOpen.value = false
+      return
+    }
+    openSop()
   }
 
   function openSop(): void {
@@ -66,10 +68,6 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     tablePickerOpen.value = false
   }
 
-  function setTablePickerOpen(open: boolean): void {
-    tablePickerOpen.value = open
-  }
-
   return {
     sopStates,
     sopOpen,
@@ -83,6 +81,5 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     closeTable,
     openTablePicker,
     closeTablePicker,
-    setTablePickerOpen,
   }
 })

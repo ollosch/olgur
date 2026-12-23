@@ -30,9 +30,10 @@ const results = computed((): IndexEntry[] => {
       !props.excludedTerms?.has(entry.term),
   )
 
-  return rankIndexEntryMatches(candidates, search.value, { matchDefinitions: false }).map(
-    (match) => match.entry,
-  )
+  return rankIndexEntryMatches(candidates, search.value, {
+    matchDefinitions: false,
+    rootFirst: false,
+  }).map((match) => match.entry)
 })
 
 function select(entry: IndexEntry): void {

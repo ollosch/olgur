@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   INDEX_LETTER_BROWSE_CAP,
   SEARCH_RESULT_CAP,
-  compareIndexEntries,
   createDefinitionSnippet,
   paginateItems,
   rankIndexEntryMatches,
@@ -139,35 +138,7 @@ describe('rankRule', () => {
   })
 })
 
-// ── compareIndexEntries + ranked Index helpers ────────────────────────────────
-
-describe('compareIndexEntries', () => {
-  it('puts root entries before nested entries even when the nested match is better', () => {
-    const root = entry('root', 'zfire')
-    const nested = entry('nested', 'fire', '', { parent_id: 'parent' })
-
-    expect(compareIndexEntries(root, nested, 'fire')).toBeLessThan(0)
-  })
-
-  it('orders by match quality and then alphabetically within the same nesting level', () => {
-    const exact = entry('exact', 'fire')
-    const prefix = entry('prefix', 'firearms')
-    const contains = entry('contains', 'bushfire')
-    const alphaA = entry('alpha-a', 'fire axe')
-    const alphaB = entry('alpha-b', 'fire bow')
-
-    expect(compareIndexEntries(exact, prefix, 'fire')).toBeLessThan(0)
-    expect(compareIndexEntries(prefix, contains, 'fire')).toBeLessThan(0)
-    expect(compareIndexEntries(alphaA, alphaB, 'fire')).toBeLessThan(0)
-  })
-
-  it('orders term matches before definition matches', () => {
-    const termMatch = entry('term', 'walking fire')
-    const definitionMatch = entry('definition', 'movement', 'Units use walking fire while moving.')
-
-    expect(compareIndexEntries(termMatch, definitionMatch, 'fire')).toBeLessThan(0)
-  })
-})
+// ── ranked Index helpers ───────────────────────────────────────────────────────
 
 describe('rankIndexEntryMatches', () => {
   it('matches terms and definitions, ranks term matches first, and snippets definition matches', () => {
@@ -193,6 +164,40 @@ describe('rankIndexEntryMatches', () => {
     expect(
       rankIndexEntryMatches([definitionOnly], 'fire', { matchDefinitions: false }),
     ).toEqual([])
+  })
+
+  it('orders root entries before nested, then match quality, then alphabetically', () => {
+    const indexEntries = [
+      entry('root-contains', 'bushfire'),
+      entry('root-exact', 'fire'),
+      entry('nested-exact', 'fire', '', { parent_id: 'root-exact' }),
+      entry('root-prefix-b', 'fire bow'),
+      entry('root-prefix-a', 'fire axe'),
+    ]
+
+    const matches = rankIndexEntryMatches(indexEntries, 'fire')
+
+    expect(matches.map((match) => match.entry.id)).toEqual([
+      'root-exact',
+      'root-prefix-a',
+      'root-prefix-b',
+      'root-contains',
+      'nested-exact',
+    ])
+  })
+
+  it('can order picker matches by rank then alphabetically without root-first priority', () => {
+    const rootPrefix = entry('root-prefix', 'Firearms', 'Weapons.')
+    const nestedExact = entry('nested-exact', 'Fire', 'Burning.', {
+      parent_id: 'root-prefix',
+    })
+
+    const matches = rankIndexEntryMatches([rootPrefix, nestedExact], 'fire', {
+      matchDefinitions: false,
+      rootFirst: false,
+    })
+
+    expect(matches.map((match) => match.entry.id)).toEqual(['nested-exact', 'root-prefix'])
   })
 })
 
@@ -223,6 +228,24 @@ describe('rankRuleMatches', () => {
     const matches = rankRuleMatches([titleMatch, numberMatch, noMatch], '  FIRE ')
 
     expect(matches.map((match) => match.rule.id)).toEqual(['number', 'title'])
+  })
+
+  it('orders equal-rank matches top-level first, then number by default', () => {
+    const parent = rule('parent', '1.2', 'Shared Parent')
+    const child = rule('child', '1.1.1', 'Shared Child', { parent_id: 'parent' })
+
+    const matches = rankRuleMatches([child, parent], 'shared')
+
+    expect(matches.map((match) => match.rule.id)).toEqual(['parent', 'child'])
+  })
+
+  it('can order picker matches by equal rank then number without top-level priority', () => {
+    const parent = rule('parent', '1.2', 'Shared Parent')
+    const child = rule('child', '1.1.1', 'Shared Child', { parent_id: 'parent' })
+
+    const matches = rankRuleMatches([parent, child], 'shared', { topLevelFirst: false })
+
+    expect(matches.map((match) => match.rule.id)).toEqual(['child', 'parent'])
   })
 })
 
