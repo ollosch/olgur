@@ -157,9 +157,9 @@ describe('EditSystemView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(wrapper.find('[data-test="system-cover-preview"]').attributes('src')).toBe(
-      'https://example.com/old.png',
-    )
+    const preview = wrapper.find('[data-test="system-cover-preview"]')
+    expect(preview.attributes('src')).toBe('https://example.com/old.png')
+    expect(preview.attributes('alt')).toBe('System One cover preview')
   })
 
   it('submits the complete config so unrelated keys are preserved', async () => {
@@ -194,17 +194,61 @@ describe('EditSystemView', () => {
     mockEditApi(makeSystem())
     mockPut.mockResolvedValue({
       ok: false,
-      errors: { 'config.cover_image': 'The config.cover image field must be a valid URL.' },
+      errors: {
+        name: 'The name field is required.',
+        'config.cover_image': 'The config.cover image field must be a valid URL.',
+      },
     })
 
-    const { wrapper } = await mountView()
+    const { wrapper, router } = await mountView()
 
     await wrapper.find('[data-test="system-cover-image"]').setValue('not-a-url')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
+    expect(wrapper.text()).toContain('The name field is required.')
     expect(wrapper.text()).toContain('The config.cover image field must be a valid URL.')
-    expect(mockToastError).toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledWith('Could not save the system.')
+    expect(router.currentRoute.value.name).toBe('system-edit')
+  })
+
+  it('goes back through history from the header Back button', async () => {
+    mockEditApi(makeSystem())
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    const { wrapper, router } = await mountView()
+    const back = vi.spyOn(router, 'back').mockImplementation(() => {})
+
+    await wrapper.find('button[aria-label="Back"]').trigger('click')
+
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.name).toBe('system-edit')
+    vi.restoreAllMocks()
+  })
+
+  it('falls back to system details from Cancel when there is no history', async () => {
+    mockEditApi(makeSystem())
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(1)
+    const { wrapper, router } = await mountView()
+
+    const cancel = wrapper.findAll('button').find((button) => button.text() === 'Cancel')
+    await cancel!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('system-details')
+    expect(router.currentRoute.value.params.systemId).toBe('sys1')
+  })
+
+  it('shows a not-found state for an unknown system', async () => {
+    mockGet.mockImplementation((url: string) =>
+      url === '/systems/sys1'
+        ? Promise.resolve({ ok: false, errors: {} })
+        : Promise.resolve({ ok: true, data: { data: [] } }),
+    )
+
+    const { wrapper } = await mountView()
+
+    expect(wrapper.find('[data-test="not-found"]').exists()).toBe(true)
+    expect(wrapper.find('form').exists()).toBe(false)
   })
 
   it('hides the form without system.manage', async () => {

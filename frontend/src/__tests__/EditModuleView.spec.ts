@@ -188,9 +188,9 @@ describe('EditModuleView', () => {
 
     const { wrapper } = await mountView()
 
-    expect(wrapper.find('[data-test="module-cover-preview"]').attributes('src')).toBe(
-      'https://example.com/old.png',
-    )
+    const preview = wrapper.find('[data-test="module-cover-preview"]')
+    expect(preview.attributes('src')).toBe('https://example.com/old.png')
+    expect(preview.attributes('alt')).toBe('Module One cover preview')
   })
 
   it('saves name, description and image while merging the existing module config', async () => {
@@ -224,17 +224,48 @@ describe('EditModuleView', () => {
     mockEditApi(makeModule())
     mockPut.mockResolvedValue({
       ok: false,
-      errors: { 'config.cover_image': 'The config.cover image field must be a valid URL.' },
+      errors: {
+        name: 'The name field is required.',
+        'config.cover_image': 'The config.cover image field must be a valid URL.',
+      },
     })
 
-    const { wrapper } = await mountView()
+    const { wrapper, router } = await mountView()
 
     await wrapper.find('[data-test="module-cover-image"]').setValue('not-a-url')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
+    expect(wrapper.text()).toContain('The name field is required.')
     expect(wrapper.text()).toContain('The config.cover image field must be a valid URL.')
-    expect(mockToastError).toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledWith('Could not save the module.')
+    expect(router.currentRoute.value.name).toBe('system-module-edit')
+  })
+
+  it('goes back through history from the header Back button', async () => {
+    mockEditApi(makeModule())
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    const { wrapper, router } = await mountView()
+    const back = vi.spyOn(router, 'back').mockImplementation(() => {})
+
+    await wrapper.find('button[aria-label="Back"]').trigger('click')
+
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.name).toBe('system-module-edit')
+    vi.restoreAllMocks()
+  })
+
+  it('falls back to system details from Cancel when there is no history', async () => {
+    mockEditApi(makeModule())
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(1)
+    const { wrapper, router } = await mountView()
+
+    const cancel = wrapper.findAll('button').find((button) => button.text() === 'Cancel')
+    await cancel!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('system-details')
+    expect(router.currentRoute.value.params.systemId).toBe('sys1')
   })
 
   it('hides the form without module.update', async () => {

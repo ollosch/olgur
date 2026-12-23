@@ -17,8 +17,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
+import SimulatedJoinDialog from '@/components/systems/SimulatedJoinDialog.vue'
 import { ArrowLeft } from '@lucide/vue'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { useSimulatedJoin } from '@/composables/useSimulatedJoin'
 import type { PresentationSystem } from '@/types/domain'
 
 interface MetadataEntry {
@@ -132,14 +134,17 @@ const subscriptionStateLabel = computed(() => {
 
 // ── Simulated payment dialogs ────────────────────────────────────────────────
 
-const joinOpen = ref(false)
-const joining = ref(false)
+const { joinOpen, joining, openJoin, setJoinOpen, confirmJoin } = useSimulatedJoin({
+  systemId,
+  onJoined: load,
+})
 
 const action = ref<SubscriptionAction | null>(null)
 const actionOpen = ref(false)
 const submitting = ref(false)
 
-useModalShortcutGuard(() => joinOpen.value || actionOpen.value)
+// The join dialog guards its own open prop; this guard covers the action dialog.
+useModalShortcutGuard(actionOpen)
 
 const actionTitle = computed(() =>
   action.value === 'subscribe' ? 'Simulated payment' : 'Confirm unsubscribe',
@@ -193,24 +198,6 @@ async function confirmAction(): Promise<void> {
     )
   } finally {
     submitting.value = false
-  }
-}
-
-async function confirmJoin(): Promise<void> {
-  joining.value = true
-  try {
-    const result = await membershipStore.joinSystem(systemId.value)
-    if (!result.ok) {
-      toast.error('Could not join this system. Please try again.')
-      return
-    }
-    joinOpen.value = false
-    toast.success('Payment simulated. You now have access to this system.')
-    await load()
-  } catch {
-    toast.error('Could not join this system. Self-service joining may be disabled.')
-  } finally {
-    joining.value = false
   }
 }
 
@@ -309,7 +296,7 @@ function goToDetails(): void {
           <p class="text-sm text-foreground">
             You need a membership in {{ systemName }} before you can subscribe to this module.
           </p>
-          <Button data-test="join-button" size="sm" class="mt-3" @click="joinOpen = true">
+          <Button data-test="join-button" size="sm" class="mt-3" @click="openJoin()">
             Join {{ systemName }}
           </Button>
         </section>
@@ -373,23 +360,15 @@ function goToDetails(): void {
       </article>
     </main>
 
-    <Dialog v-model:open="joinOpen">
-      <DialogContent data-test="join-payment-dialog">
-        <DialogHeader>
-          <DialogTitle>Simulated payment</DialogTitle>
-          <DialogDescription>
-            This is a simulated payment. No money will be charged, but joining grants real access to
-            {{ systemName }}.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" :disabled="joining" @click="joinOpen = false">Cancel</Button>
-          <Button data-test="join-confirm-payment" :disabled="joining" @click="confirmJoin()">
-            Confirm payment
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SimulatedJoinDialog
+      :open="joinOpen"
+      :joining="joining"
+      :system-name="systemName"
+      dialog-test="join-payment-dialog"
+      confirm-test="join-confirm-payment"
+      @update:open="setJoinOpen"
+      @confirm="confirmJoin()"
+    />
 
     <Dialog v-model:open="actionOpen">
       <DialogContent data-test="subscription-dialog">

@@ -49,6 +49,7 @@ Owns:
 Key behaviors:
 
 - `fetchMemberships()` / `fetchSubscriptions()` / `refreshMembership(systemId)` load the current user's memberships and subscriptions.
+- `joinSystem(systemId)` performs the simulated self-service join (`POST /systems/{system}/memberships` with `{ config: {} }`), stores the returned membership, and refreshes memberships, subscriptions, and the system list. The shared simulated-join flow (`useSimulatedJoin` + `SimulatedJoinDialog`) calls it for System presentation and Module detail.
 - `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response. `SystemView` uses it as the SOP preference adapter, sending `{ ignored_tags }`; the viewer itself never imports the membership store and accepts the same serializable state through its props/adapter seam.
 - `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model and updates the explicit selection in the device `readerContext` copy.
 - `resetAccount()` — clears memberships/subscriptions and ends the active reader session when the account changes; an epoch guard discards responses started before the reset.
@@ -222,7 +223,7 @@ The one operation that opens a System for reading. `SystemView` calls `enter(sys
 
 File: `frontend/src/stores/nonReaderEntry.ts`
 
-Entry for non-reader surfaces: `SystemDetailView`, `ModuleDetailView`, `EditSystemView`, and `EditModuleView` call it instead of repeating reader-session cancellation and metadata loading. The reader keeps `readerEntryStore` as its single entry.
+Entry for non-reader surfaces: `SystemDetailView`, `ModuleDetailView`, `EditSystemView`, and `EditModuleView` call it instead of repeating reader-session cancellation and metadata loading. The reader keeps `readerEntryStore` as its single entry. The edit views feed the result into the shared `MetadataEditForm`.
 
 - `enter(systemId, options)` owns the order-sensitive sequence: when the System is not current (or `reload` re-enters an already-current System, or `requireModules` finds no loaded Modules), cancel the conflicting reader session with `systemStore.cancelSystemEntry()` when the current System differs or Modules are missing, then `await systemStore.enterSystem(systemId)`. After entry, any requested `memberships`, `subscriptions`, and `manifest` load together in one `Promise.all`; errors propagate as before.
 - Options: `reload` (edit views refresh an already-current System's metadata without cancelling its reader session), `requireModules` (Module detail member path re-enters when the current System has no Modules), `memberships` / `subscriptions` / `manifest` (load after entry).

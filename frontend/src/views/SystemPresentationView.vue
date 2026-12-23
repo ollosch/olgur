@@ -1,21 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { toast } from 'vue-sonner'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import SimulatedJoinDialog from '@/components/systems/SimulatedJoinDialog.vue'
 import { ArrowLeft } from '@lucide/vue'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import { useSimulatedJoin } from '@/composables/useSimulatedJoin'
 import type { PresentationSystem } from '@/types/domain'
 
 const route = useRoute()
@@ -27,10 +19,7 @@ const systemId = computed(() => route.params.systemId as string)
 const presentation = ref<PresentationSystem | null>(null)
 const loading = ref(true)
 const unavailable = ref(false)
-const joinOpen = ref(false)
-const joining = ref(false)
-
-useModalShortcutGuard(joinOpen)
+const { joinOpen, joining, openJoin, setJoinOpen, confirmJoin } = useSimulatedJoin({ systemId })
 
 const isMember = computed(() => !!membershipStore.membershipsBySystem[systemId.value])
 
@@ -76,23 +65,6 @@ onMounted(async () => {
 watch(systemId, async () => {
   await Promise.all([load(), refreshEntitlements()])
 })
-
-async function confirmJoin(): Promise<void> {
-  joining.value = true
-  try {
-    const result = await membershipStore.joinSystem(systemId.value)
-    if (!result.ok) {
-      toast.error('Could not join this system. Please try again.')
-      return
-    }
-    joinOpen.value = false
-    toast.success('Payment simulated. You now have access to this system.')
-  } catch {
-    toast.error('Could not join this system. Self-service joining may be disabled.')
-  } finally {
-    joining.value = false
-  }
-}
 
 function startReading(): void {
   router.push({ name: 'system', params: { systemId: systemId.value } })
@@ -152,7 +124,7 @@ function goBack(): void {
                 v-if="!isMember"
                 data-test="join-button"
                 :disabled="joining"
-                @click="joinOpen = true"
+                @click="openJoin()"
               >
                 Join
               </Button>
@@ -214,22 +186,14 @@ function goBack(): void {
       </article>
     </main>
 
-    <Dialog v-model:open="joinOpen">
-      <DialogContent data-test="payment-dialog">
-        <DialogHeader>
-          <DialogTitle>Simulated payment</DialogTitle>
-          <DialogDescription>
-            This is a simulated payment. No money will be charged, but joining grants real access to
-            {{ presentation?.name ?? 'this system' }}.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" :disabled="joining" @click="joinOpen = false">Cancel</Button>
-          <Button data-test="confirm-payment" :disabled="joining" @click="confirmJoin()">
-            Confirm payment
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SimulatedJoinDialog
+      :open="joinOpen"
+      :joining="joining"
+      :system-name="presentation?.name ?? 'this system'"
+      dialog-test="payment-dialog"
+      confirm-test="confirm-payment"
+      @update:open="setJoinOpen"
+      @confirm="confirmJoin()"
+    />
   </div>
 </template>

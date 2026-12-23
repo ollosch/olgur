@@ -89,6 +89,7 @@ Non-reader surfaces (`SystemDetailView`, `ModuleDetailView`, `EditSystemView`, `
 
 - `enter(systemId, options)` cancels a conflicting reader session before `systemStore.enterSystem(systemId)` when the current System differs (Module detail also when the current System has no loaded Modules), then loads memberships, subscriptions, and manifest in parallel as requested. Edit views reload an already-current System without cancelling its reader session.
 - Module detail loads memberships and subscriptions before deciding access: members enter the System and load the manifest; non-members fetch only `fetchPresentation` and never load System metadata or the manifest.
+- System presentation and Module detail share the simulated-join flow (`useSimulatedJoin` + `SimulatedJoinDialog`). Both call `membershipStore.joinSystem` and show the same simulated-payment dialog and toasts; Module detail runs its existing `load()` refresh after a successful join, while System presentation reflects the new membership through the store.
 
 ## Content Tiers And Offline Caching
 
