@@ -112,6 +112,7 @@ vi.mock('@/components/systems/ProofreadDialog.vue', () => ({
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
@@ -124,7 +125,7 @@ import {
   makeRule,
   makeSystem,
 } from './helpers/fakeContentSource'
-import type { GameDatum, ModulePermissions } from '@/types/domain'
+import type { GameDatum, ModulePermissions, Rule } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -132,36 +133,38 @@ async function seedSystem(permissions: Partial<ModulePermissions>): Promise<void
   await contentSource.seedSystem({ modules: [{ id: 'mod1', permissions }] })
 }
 
-function buildRouter() {
-  return createTestRouter([
-    { path: '/', name: 'home', component: { template: '<div />' } },
-    { path: '/login', name: 'login', component: { template: '<div />' } },
-    { path: '/profile', name: 'profile', component: { template: '<div />' } },
-    { path: '/settings', name: 'settings', component: { template: '<div />' } },
-    { path: '/systems/:systemId', name: 'system', component: { template: '<div />' } },
-    {
-      path: '/systems/:systemId/rule/:ruleId',
-      name: 'system-rule',
-      component: { template: '<div />' },
-    },
-  ])
+function buildRouter(initial = '/') {
+  return createTestRouter(
+    [
+      { path: '/', name: 'home', component: { template: '<div />' } },
+      { path: '/login', name: 'login', component: { template: '<div />' } },
+      { path: '/profile', name: 'profile', component: { template: '<div />' } },
+      { path: '/settings', name: 'settings', component: { template: '<div />' } },
+      { path: '/systems/:systemId', name: 'system', component: { template: '<div />' } },
+      {
+        path: '/systems/:systemId/rule/:ruleId',
+        name: 'system-rule',
+        component: { template: '<div />' },
+      },
+    ],
+    initial,
+  )
 }
 
-function mountHeader(
-  selectedRule: ReturnType<typeof makeRule> | null = null,
-  hasSop = false,
-  sopOpen = false,
-  tables: GameDatum[] = [],
-) {
+function mountHeader() {
   return mount(SystemHeader, {
-    props: {
-      selectedRule,
-      hasSop,
-      sopOpen,
-      tables,
-    },
     global: { plugins: [buildRouter()] },
   })
+}
+
+async function seedLoadedRules(items: Rule[]): Promise<void> {
+  contentSource.seedDraftKind({ moduleId: 'mod1', kind: 'rules', items })
+  await useContentStore().fetchRules('sys1', 'mod1')
+}
+
+async function seedLoadedGameData(items: GameDatum[]): Promise<void> {
+  contentSource.seedDraftKind({ moduleId: 'mod1', kind: 'game-data', items })
+  await useContentStore().fetchGameData('sys1', 'mod1')
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -242,13 +245,10 @@ describe('SystemHeader — draft/release switch', () => {
       })
       const deferred = contentSource.deferSavedReads({ source: 'release', kind: 'rules' })
 
-      const router = buildRouter()
+      const router = buildRouter('/systems/sys1/rule/draft-1')
+      await router.isReady()
       const replace = vi.spyOn(router, 'replace')
       const wrapper = mount(SystemHeader, {
-        props: {
-          selectedRule: makeRule('draft-1', { number: '1.1' }),
-          hasSop: false,
-        },
         global: { plugins: [router] },
       })
 
@@ -283,14 +283,12 @@ describe('SystemHeader — draft/release switch', () => {
       })
       const resolveSpy = vi.spyOn(store, 'resolveRuleReference')
       const openRule = makeRule('draft-1', { number: '1.1' })
+      await seedLoadedRules([openRule])
 
-      const router = buildRouter()
+      const router = buildRouter('/systems/sys1/rule/draft-1')
+      await router.isReady()
       const replace = vi.spyOn(router, 'replace')
       const wrapper = mount(SystemHeader, {
-        props: {
-          selectedRule: openRule,
-          hasSop: false,
-        },
         global: { plugins: [router] },
       })
 
@@ -319,13 +317,11 @@ describe('SystemHeader — draft/release switch', () => {
         failures: [],
       })
 
-      const router = buildRouter()
+      await seedLoadedRules([makeRule('draft-1', { number: '1.1' })])
+      const router = buildRouter('/systems/sys1/rule/draft-1')
+      await router.isReady()
       const replace = vi.spyOn(router, 'replace')
       const wrapper = mount(SystemHeader, {
-        props: {
-          selectedRule: makeRule('draft-1', { number: '1.1' }),
-          hasSop: false,
-        },
         global: { plugins: [router] },
       })
 
@@ -346,13 +342,11 @@ describe('SystemHeader — draft/release switch', () => {
         failures: [],
       })
 
-      const router = buildRouter()
+      await seedLoadedRules([makeRule('draft-1', { number: '1.1' })])
+      const router = buildRouter('/systems/sys1/rule/draft-1')
+      await router.isReady()
       const replace = vi.spyOn(router, 'replace')
       const wrapper = mount(SystemHeader, {
-        props: {
-          selectedRule: makeRule('draft-1', { number: '1.1' }),
-          hasSop: false,
-        },
         global: { plugins: [router] },
       })
 
@@ -630,23 +624,31 @@ describe('SystemHeader — draft/release switch', () => {
 
     it('is hidden when the active Modules provide no SOP', async () => {
       await seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader(null, false)
+      const wrapper = mountHeader()
 
       expect(wrapper.find('button[title="SOP"]').exists()).toBe(false)
     })
 
-    it('emits openSop when clicked with an active SOP', async () => {
-      await seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader(null, true)
+    it('toggles the shared SOP surface when clicked with an active SOP', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([
+        makeGameDatum('sop-1', { type: 'sop', slug: 'asop', name: 'Sequence' }),
+      ])
+      const wrapper = mountHeader()
+      const gameDataPanel = useGameDataPanelStore()
 
       await wrapper.find('button[title="SOP"]').trigger('click')
 
-      expect(wrapper.emitted('openSop')).toHaveLength(1)
+      expect(gameDataPanel.sopOpen).toBe(true)
     })
 
     it('highlights the button while the SOP surface is open', async () => {
-      await seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader(null, true, true)
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([
+        makeGameDatum('sop-1', { type: 'sop', slug: 'asop', name: 'Sequence' }),
+      ])
+      useGameDataPanelStore().sopOpen = true
+      const wrapper = mountHeader()
       const button = wrapper.find('button[title="SOP"]')
 
       expect(button.attributes('aria-pressed')).toBe('true')
@@ -668,13 +670,14 @@ describe('SystemHeader — draft/release switch', () => {
       expect(wrapper.find('button[title="Tables"]').exists()).toBe(false)
     })
 
-    it('opens a modal listing active tables with a search filter and emits selection', async () => {
-      await seedSystem({ 'content.view_released': true })
+    it('opens a modal listing active tables with a search filter and selects one', async () => {
+      await seedSystem({ 'content.view_draft': true })
       const tables = [
         makeGameDatum('table-ambush', { name: 'A11.4 Ambush', slug: 'ambush' }),
         makeGameDatum('table-ift', { name: 'Infantry Fire Table', slug: 'ift' }),
       ]
-      const wrapper = mountHeader(null, false, false, tables)
+      await seedLoadedGameData(tables)
+      const wrapper = mountHeader()
       const button = wrapper.find('[data-test="tables-toolbar-button"]')
 
       expect(button.exists()).toBe(true)
@@ -702,8 +705,7 @@ describe('SystemHeader — draft/release switch', () => {
       await wrapper.find('[data-test="table-picker-item"]').trigger('click')
       await flushPromises()
 
-      expect(wrapper.emitted('openTable')).toHaveLength(1)
-      expect(wrapper.emitted('openTable')?.[0]?.[0]).toMatchObject({ id: 'table-ambush' })
+      expect(useGameDataPanelStore().openTableId).toBe('table-ambush')
       expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
     })
   })
@@ -737,10 +739,6 @@ describe('SystemHeader — draft/release switch', () => {
       const push = vi.spyOn(router, 'push')
 
       const wrapper = mount(SystemHeader, {
-        props: {
-          selectedRule: null,
-          hasSop: false,
-        },
         global: { plugins: [router] },
       })
 

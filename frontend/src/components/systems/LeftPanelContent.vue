@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import type { Rule } from '@/types/domain'
 import { useLeftPanelStore, type PanelTab } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
@@ -12,32 +13,24 @@ import HistoryTab from '@/components/systems/HistoryTab.vue'
 import BookmarksTab from '@/components/systems/BookmarksTab.vue'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 
-interface Props {
-  expandedModules: Set<string>
-  selectedRule: Rule | null
-  pinned: boolean
-  /** Only the visible surface may consume a shared Tree focus request. */
-  focusTarget?: boolean
-  /** Show the pin control only on the hovering overlay surface. */
-  pinnable?: boolean
-  /** Show the overlay-only close control. */
-  closable?: boolean
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  focusTarget: true,
-  pinnable: false,
-  closable: false,
-})
-const emit = defineEmits<{
-  toggleModule: [moduleId: string]
-  select: [rule: Rule]
-  togglePin: []
-  close: []
-}>()
-
+const route = useRoute()
+const router = useRouter()
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
+
+const focusTarget = computed(() => panelStore.open)
+const overlaySurface = computed(() => panelStore.surface === 'overlay')
+const selectedRule = computed((): Rule | null => {
+  const ruleId = route.params['ruleId'] as string | undefined
+  if (!ruleId) return null
+  return contentStore.rulesById.get(ruleId) ?? null
+})
+
+function selectRule(rule: Rule): void {
+  const systemId = route.params['systemId'] as string
+  router.push({ name: 'system-rule', params: { systemId, ruleId: rule.id } })
+  panelStore.closeOverlay()
+}
 
 // ---------------------------------------------------------------------------
 // Tree container ref for focus/scroll queries
@@ -71,12 +64,12 @@ function restoreTreeScroll(): void {
 
 onMounted(restoreTreeScroll)
 
-// Restore only when the Tree is actually visible: the hidden docked copy cannot
-// apply scrollTop until the panel opens or the tab switches back.
+// Restore only when the Tree is actually visible: the panel cannot apply
+// scrollTop until it opens or the tab switches back.
 watch(
-  () => [props.focusTarget, panelStore.activeTab] as const,
-  ([focusTarget, tab]) => {
-    if (focusTarget && tab === 'tree') restoreTreeScroll()
+  () => [focusTarget.value, panelStore.activeTab] as const,
+  ([isFocusTarget, tab]) => {
+    if (isFocusTarget && tab === 'tree') restoreTreeScroll()
   },
   { flush: 'post' },
 )
@@ -107,9 +100,9 @@ function onTreeKeyDown(e: KeyboardEvent): void {
 // ---------------------------------------------------------------------------
 
 watch(
-  () => [panelStore.pendingFocusRuleId, props.focusTarget] as const,
-  async ([ruleId, focusTarget]) => {
-    if (ruleId === null || !focusTarget) return
+  () => [panelStore.pendingFocusRuleId, focusTarget.value] as const,
+  async ([ruleId, isFocusTarget]) => {
+    if (ruleId === null || !isFocusTarget) return
     // Clear immediately so repeated same-rule focus still triggers a re-watch
     panelStore.pendingFocusRuleId = null
     await nextTick()
@@ -152,15 +145,15 @@ watch(
         <History class="w-3 h-3" />
       </TabsTrigger>
       <div data-test="left-panel-controls" class="ml-auto flex shrink-0 items-center gap-1">
-        <button v-if="pinnable"
+        <button v-if="overlaySurface"
           class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
-          :title="pinned ? 'Unpin panel' : 'Pin panel'" @click.stop="emit('togglePin')">
-          <PinOff v-if="pinned" class="w-3 h-3 text-primary" />
+          :title="panelStore.pinned ? 'Unpin panel' : 'Pin panel'" @click.stop="panelStore.togglePin()">
+          <PinOff v-if="panelStore.pinned" class="w-3 h-3 text-primary" />
           <Pin v-else class="w-3 h-3 text-muted-foreground" />
         </button>
-        <button v-if="closable" data-test="left-panel-close"
+        <button v-if="overlaySurface" data-test="left-panel-close"
           class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
-          title="Close panel" @click.stop="emit('close')">
+          title="Close panel" @click.stop="panelStore.close()">
           <X class="w-3 h-3 text-muted-foreground" />
         </button>
       </div>
@@ -176,15 +169,15 @@ watch(
           <template v-if="contentStore.globalRuleNumbers">
             <RuleTreeNode v-for="rule in contentStore.flatRootRules" :key="rule.id" :rule="rule"
               :children-map="contentStore.childrenMap" :selected-id="selectedRule?.id ?? null" :depth="1"
-              @select="emit('select', $event)" />
+              @select="selectRule" />
           </template>
 
           <!-- Per-module tree otherwise -->
           <template v-else>
             <div v-for="mod in contentStore.activeModules" :key="mod.id" class="mb-2">
               <button class="w-full flex items-center gap-2 px-4 py-2 hover:bg-muted/30 transition-colors text-left"
-                @click="emit('toggleModule', mod.id)">
-                <component :is="expandedModules.has(mod.id) ? ChevronDown : ChevronRight"
+                @click="panelStore.toggleModule(mod.id)">
+                <component :is="panelStore.expandedModuleIds.has(mod.id) ? ChevronDown : ChevronRight"
                   class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <span class="text-xs text-primary font-semibold uppercase tracking-wide">
                   {{ mod.name }}
@@ -192,10 +185,10 @@ watch(
                 </span>
               </button>
 
-              <div v-if="expandedModules.has(mod.id)">
+              <div v-if="panelStore.expandedModuleIds.has(mod.id)">
                 <RuleTreeNode v-for="rule in contentStore.rootRulesFor(mod.id)" :key="rule.id" :rule="rule"
                   :children-map="contentStore.childrenMap" :selected-id="selectedRule?.id ?? null" :depth="1"
-                  @select="emit('select', $event)" />
+                  @select="selectRule" />
               </div>
             </div>
           </template>
@@ -210,17 +203,17 @@ watch(
 
     <!-- Index tab -->
     <TabsContent value="index" class="flex-1 overflow-hidden mt-0">
-      <IndexTab :focus-target="props.focusTarget" @select-rule="emit('select', $event)" />
+      <IndexTab :focus-target="focusTarget" @select-rule="selectRule" />
     </TabsContent>
 
     <!-- Bookmarks tab -->
     <TabsContent value="bookmarks" class="flex-1 overflow-hidden mt-0">
-      <BookmarksTab :focus-target="props.focusTarget" />
+      <BookmarksTab :focus-target="focusTarget" />
     </TabsContent>
 
     <!-- History tab -->
     <TabsContent value="history" class="flex-1 overflow-hidden mt-0">
-      <HistoryTab :focus-target="props.focusTarget" />
+      <HistoryTab :focus-target="focusTarget" />
     </TabsContent>
   </Tabs>
 </template>

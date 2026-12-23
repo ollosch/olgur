@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
-import { useMediaQuery } from '@vueuse/core'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -14,15 +13,13 @@ import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
-import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { useOnline } from '@/composables/useOnline'
 import { isCancellation } from '@/lib/http'
-import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 import type { GameDatum, Rule } from '@/types/domain'
 import type { SopPreferenceState } from '@/types/sop'
 
-import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
+import LeftPanelShell from '@/components/systems/LeftPanelShell.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopSurface from '@/components/game-data/SopSurface.vue'
 import TableSurface from '@/components/game-data/TableSurface.vue'
@@ -64,34 +61,6 @@ watch(
   },
   { immediate: true },
 )
-
-// ---------------------------------------------------------------------------
-// Left panel resize
-// ---------------------------------------------------------------------------
-
-const {
-  displaySize: leftPanelWidth,
-  isDragging: leftDragging,
-  startResize: onLeftDragStart,
-} = useLeftPanelResize()
-
-const leftPanelStyle = computed(() => ({
-  width: `${leftPanelWidth.value}px`,
-  minWidth: `${leftPanelWidth.value}px`,
-}))
-
-// ---------------------------------------------------------------------------
-// Left panel surface
-//
-// The top-bar toggle controls whether the panel is open. While open, it docks
-// and pushes the Rules aside above the (provisional) breakpoint or when pinned,
-// and otherwise opens as an overlay over the Rules. The open state lives in the
-// store and stays distinct from the persisted pin preference.
-// ---------------------------------------------------------------------------
-
-const isWideLeftViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
-
-const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftViewport.value)
 
 // ---------------------------------------------------------------------------
 // System loading
@@ -247,18 +216,6 @@ function selectRule(rule: Rule): void {
   panelStore.closeOverlay()
 }
 
-function togglePin(): void {
-  appSettings.sidebarPinned = !appSettings.sidebarPinned
-}
-
-function toggleModule(moduleId: string): void {
-  if (panelStore.expandedModuleIds.has(moduleId)) {
-    panelStore.expandedModuleIds.delete(moduleId)
-  } else {
-    panelStore.expandedModuleIds.add(moduleId)
-  }
-}
-
 useRuleDelegation({
   navigateRule: selectRule,
   navigateRange: (fromRule, toRule) =>
@@ -290,10 +247,6 @@ watch(activeSop, (sop) => {
 watch(activeTable, (table) => {
   if (!table) gameDataPanel.closeTable()
 })
-
-function openTable(table: GameDatum): void {
-  gameDataPanel.openTable(table.id)
-}
 
 // SOP preferences are membership-scoped. The viewer only sees serializable
 // state plus this persistence adapter, so future Scenario/Tool hooks can
@@ -330,26 +283,12 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
   return result.ok
 }
 
-function toggleSop(): void {
-  if (!activeSop.value) return
-  gameDataPanel.toggleSop()
-}
 </script>
 
 <template>
   <div class="h-screen bg-background flex flex-col overflow-hidden">
     <!-- Header -->
-    <SystemHeader
-      :selected-rule="selectedRule"
-      :has-sop="activeSop !== null"
-      :sop-open="gameDataPanel.sopOpen"
-      :tables="activeTables"
-      @select="selectRule"
-      @toggle-module="toggleModule"
-      @toggle-pin="togglePin"
-      @open-sop="toggleSop"
-      @open-table="openTable"
-    />
+    <SystemHeader />
 
     <div
       v-if="loading"
@@ -413,34 +352,8 @@ function toggleSop(): void {
         <button class="underline hover:no-underline" @click="retryEntry">Retry</button>
       </div>
       <div class="flex flex-1 overflow-hidden relative">
-        <!-- Left panel -->
-        <div
-          data-test="left-panel"
-          :class="[
-            'border-r border-border shrink-0 h-full flex-col relative',
-            panelStore.open && leftPanelDocked ? 'flex' : 'hidden',
-          ]"
-          :style="leftPanelStyle"
-        >
-          <LeftPanelContent
-            :expanded-modules="panelStore.expandedModuleIds"
-            :selected-rule="selectedRule"
-            :pinned="appSettings.sidebarPinned"
-            :focus-target="panelStore.open && leftPanelDocked"
-            @toggle-module="toggleModule"
-            @select="selectRule"
-            @toggle-pin="togglePin"
-          />
-          <!-- Left panel resize handle. `touch-none` keeps the browser's touch
-               panning from taking over the horizontal drag; it is scoped to the
-               handle so content scrolling is unaffected. -->
-          <div
-            data-test="left-panel-resize"
-            class="absolute top-0 right-0 w-1 h-full cursor-ew-resize touch-none hover:bg-primary/30 transition-colors z-10"
-            :class="leftDragging ? 'bg-primary/40' : ''"
-            @pointerdown="onLeftDragStart"
-          />
-        </div>
+        <!-- Left panel shell (docked and overlay surfaces) -->
+        <LeftPanelShell />
 
         <!-- Main area -->
         <div data-test="reader-area" class="flex-1 flex flex-col overflow-hidden relative">

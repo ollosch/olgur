@@ -31,6 +31,7 @@ import { dialogStubs } from './helpers/dialogStubs'
 import { useAuthStore } from '@/stores/auth'
 import { useBookmarkStore } from '@/stores/bookmarks'
 import { useContentStore } from '@/stores/content'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
 import { useReaderContextStore } from '@/stores/readerContext'
@@ -215,13 +216,13 @@ function buildRouter(): Router {
 
 const SystemHeaderStub = defineComponent({
   name: 'SystemHeader',
-  props: {
-    hasSop: { type: Boolean, default: false },
-    sopOpen: { type: Boolean, default: false },
+  setup() {
+    const contentStore = useContentStore()
+    const gameDataPanel = useGameDataPanelStore()
+    return { contentStore, gameDataPanel }
   },
-  emits: ['openSop'],
   template:
-    '<button v-if="hasSop" data-test="sop-toolbar-button" :aria-pressed="sopOpen" @click="$emit(\'openSop\')">SOP</button>',
+    '<button v-if="contentStore.activeSop" data-test="sop-toolbar-button" :aria-pressed="gameDataPanel.sopOpen" @click="gameDataPanel.toggleSop()">SOP</button>',
 })
 
 interface MountedSystem {

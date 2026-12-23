@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useAppSettingsStore } from '@/stores/appSettings'
 import { useLeftPanelStore } from '@/stores/leftPanel'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
-import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { useOnline } from '@/composables/useOnline'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,39 +20,18 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Menu, Search, ListOrdered, Table2, TriangleAlert, Settings } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import TablePickerDialog from '@/components/game-data/TablePickerDialog.vue'
 import type { GameDatum, Rule } from '@/types/domain'
 import { ref, computed } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
-import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 
-interface Props {
-  selectedRule: Rule | null
-  hasSop: boolean
-  sopOpen?: boolean
-  tables?: GameDatum[]
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  sopOpen: false,
-  tables: () => [],
-})
-const emit = defineEmits<{
-  select: [rule: Rule]
-  toggleModule: [id: string]
-  togglePin: []
-  openSop: []
-  openTable: [table: GameDatum]
-}>()
-
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
+const gameDataPanel = useGameDataPanelStore()
 const shortcutStore = useShortcutStore()
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
@@ -94,33 +71,21 @@ async function retryConnection(): Promise<void> {
   }
 }
 
-// Shares the docked panel's remembered width and viewport bounds.
-const {
-  displaySize: leftPanelWidth,
-  isDragging: leftPanelDragging,
-  startResize: onLeftPanelDragStart,
-} = useLeftPanelResize('overlay')
+const selectedRule = computed((): Rule | null => {
+  const ruleId = route.params['ruleId'] as string | undefined
+  if (!ruleId) return null
+  return contentStore.rulesById.get(ruleId) ?? null
+})
 
-// Same predicate as the shell and shortcuts: while open, the panel is docked
-// above the breakpoint or when pinned, and otherwise opens as an overlay.
-const isWideLeftViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
-const leftPanelDocked = computed(() => appSettings.sidebarPinned || isWideLeftViewport.value)
-const leftOverlayOpen = computed(() => panelStore.open && !leftPanelDocked.value)
+const activeSop = computed(() => contentStore.activeSop)
 
-function toggleLeftPanel(): void {
-  if (panelStore.open) {
-    // Closing a pinned panel from the top-bar toggle also unpins it. On a narrow
-    // screen reopening returns to the hovering overlay; on a wide screen it
-    // still reopens docked.
-    panelStore.open = false
-    appSettings.sidebarPinned = false
-  } else {
-    panelStore.open = true
-  }
+function toggleSop(): void {
+  if (!activeSop.value) return
+  gameDataPanel.toggleSop()
 }
 
-function onLeftOverlayOpenChange(open: boolean): void {
-  if (!open) panelStore.open = false
+function openTable(table: GameDatum): void {
+  gameDataPanel.openTable(table.id)
 }
 
 const canManageMembers = computed(
@@ -157,7 +122,7 @@ const systemName = computed(() => {
 })
 
 async function onViewModeChange(value: string | number): Promise<void> {
-  const previousRule = props.selectedRule
+  const previousRule = selectedRule.value
   const mode = String(value) as 'draft' | 'release'
 
   // One transaction owns availability, preparation, and the committed source.
@@ -213,38 +178,10 @@ async function logout(): Promise<void> {
         ]"
         :aria-pressed="panelStore.open"
         title="Left panel"
-        @click="toggleLeftPanel"
+        @click="panelStore.toggleOpen()"
       >
         <Menu class="w-4 h-4" />
       </Button>
-      <Sheet :open="leftOverlayOpen" @update:open="onLeftOverlayOpenChange">
-        <SheetContent
-          side="left"
-          :show-close-button="false"
-          data-test="left-panel-overlay"
-          class="w-auto gap-0 p-0 flex flex-col"
-          :style="{ width: `${leftPanelWidth}px`, maxWidth: '100vw' }"
-        >
-          <LeftPanelContent
-            :expanded-modules="panelStore.expandedModuleIds"
-            :selected-rule="selectedRule"
-            :pinned="appSettings.sidebarPinned"
-            :focus-target="leftOverlayOpen"
-            pinnable
-            closable
-            @toggle-module="emit('toggleModule', $event)"
-            @select="emit('select', $event)"
-            @toggle-pin="emit('togglePin')"
-            @close="panelStore.open = false"
-          />
-          <div
-            data-test="left-panel-overlay-resize"
-            class="absolute top-0 right-0 z-10 h-full w-1 cursor-ew-resize touch-none transition-colors"
-            :class="leftPanelDragging ? 'bg-primary/40' : 'hover:bg-primary/30'"
-            @pointerdown="onLeftPanelDragStart"
-          />
-        </SheetContent>
-      </Sheet>
 
       <button
         class="text-foreground font-semibold text-sm hover:text-primary transition-colors"
@@ -270,22 +207,22 @@ async function logout(): Promise<void> {
 
       <!-- Sequence of Play -->
       <Button
-        v-if="props.hasSop"
+        v-if="activeSop !== null"
         variant="ghost"
         size="icon"
         class="w-8 h-8 shrink-0"
-        :class="props.sopOpen ? 'bg-muted text-primary hover:bg-muted hover:text-primary' : ''"
-        :aria-pressed="props.sopOpen"
+        :class="gameDataPanel.sopOpen ? 'bg-muted text-primary hover:bg-muted hover:text-primary' : ''"
+        :aria-pressed="gameDataPanel.sopOpen"
         title="SOP"
         data-test="sop-toolbar-button"
-        @click="emit('openSop')"
+        @click="toggleSop"
       >
         <ListOrdered class="w-4 h-4" />
       </Button>
 
       <!-- Tables -->
       <Button
-        v-if="props.tables.length > 0"
+        v-if="contentStore.activeTables.length > 0"
         variant="ghost"
         size="icon"
         class="w-8 h-8 shrink-0"
@@ -398,9 +335,9 @@ async function logout(): Promise<void> {
 
   <TablePickerDialog
     :open="tablesPickerOpen"
-    :tables="props.tables"
+    :tables="contentStore.activeTables"
     @update:open="tablesPickerOpen = $event"
-    @select="emit('openTable', $event)"
+    @select="openTable"
   />
 
   <!-- Manage Members Dialog (lives here so manageMembersOpen state is local) -->
