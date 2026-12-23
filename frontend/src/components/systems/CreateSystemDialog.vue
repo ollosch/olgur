@@ -7,13 +7,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -35,7 +28,6 @@ interface FormValues {
   description: string
   global_rule_numbers: boolean
   toc_depth: number
-  sort_rules_by: 'number' | 'sort_order'
 }
 
 const props = defineProps<Props>()
@@ -60,7 +52,6 @@ const [slug] = defineField('slug')
 const [description] = defineField('description')
 const [globalRuleNumbers] = defineField('global_rule_numbers')
 const [tocDepth] = defineField('toc_depth')
-const [sortRulesBy] = defineField('sort_rules_by')
 
 watch(name, (val) => {
   slug.value = generateSlug(val ?? '')
@@ -77,7 +68,6 @@ watch(
           description: '',
           global_rule_numbers: false,
           toc_depth: 1,
-          sort_rules_by: 'sort_order',
         },
       })
     }
@@ -93,7 +83,6 @@ const onSubmit = handleSubmit(async (values) => {
       config: {
         global_rule_numbers: values.global_rule_numbers,
         toc_depth: values.toc_depth,
-        sort_rules_by: values.sort_rules_by,
       },
     })
 
@@ -159,22 +148,6 @@ function formError(key: string): string | undefined {
           </div>
           <p v-if="formError('config.global_rule_numbers')" class="text-destructive text-xs">
             {{ formError('config.global_rule_numbers') }}
-          </p>
-        </div>
-
-        <div class="space-y-1.5">
-          <Label for="sys-sort-rules-by">Sort Rules By</Label>
-          <Select v-model="sortRulesBy">
-            <SelectTrigger id="sys-sort-rules-by" class="w-full">
-              <SelectValue placeholder="Sort rules by…" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="sort_order">Manual order</SelectItem>
-              <SelectItem value="number">Rule number</SelectItem>
-            </SelectContent>
-          </Select>
-          <p v-if="formError('config.sort_rules_by')" class="text-destructive text-xs">
-            {{ formError('config.sort_rules_by') }}
           </p>
         </div>
 

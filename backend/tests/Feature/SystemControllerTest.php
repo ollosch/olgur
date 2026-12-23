@@ -76,7 +76,6 @@ test('store creates a system', function (): void {
         'description' => 'A tactical wargame.',
         'config' => [
             'toc_depth' => 3,
-            'sort_rules_by' => 'number',
             'global_rule_numbers' => false,
         ],
     ];
@@ -120,7 +119,6 @@ test('store allows any authenticated user to create a system', function (): void
         'description' => '',
         'config' => [
             'toc_depth' => 1,
-            'sort_rules_by' => 'number',
             'global_rule_numbers' => false,
         ],
     ])->assertCreated();
@@ -250,7 +248,6 @@ test('update preserves unrelated config keys', function (): void {
     $system = System::factory()->create([
         'config' => [
             'global_rule_numbers' => true,
-            'sort_rules_by' => 'number',
             'toc_depth' => 4,
             'proofread_threshold' => 5,
             'cover_image' => 'https://example.com/old.png',
@@ -266,7 +263,6 @@ test('update preserves unrelated config keys', function (): void {
         'description' => 'New description',
         'config' => [
             'global_rule_numbers' => true,
-            'sort_rules_by' => 'number',
             'toc_depth' => 4,
             'proofread_threshold' => 5,
             'cover_image' => 'https://example.com/new.png',
@@ -276,7 +272,6 @@ test('update preserves unrelated config keys', function (): void {
         ->assertJsonPath('data.description', 'New description')
         ->assertJsonPath('data.config.cover_image', 'https://example.com/new.png')
         ->assertJsonPath('data.config.global_rule_numbers', true)
-        ->assertJsonPath('data.config.sort_rules_by', 'number')
         ->assertJsonPath('data.config.toc_depth', 4)
         ->assertJsonPath('data.config.proofread_threshold', 5);
 });
@@ -355,68 +350,6 @@ test('system admin can delete their system', function (): void {
 
 // ── config fields ─────────────────────────────────────────────────────────────
 
-test('store accepts sort_rules_by in config', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
-
-    $response = postJson('/api/systems', [
-        'slug' => 'asl',
-        'name' => 'ASL',
-        'description' => '',
-        'config' => [
-            'toc_depth' => 1,
-            'sort_rules_by' => 'number',
-            'global_rule_numbers' => false,
-        ],
-    ])->assertCreated();
-
-    expect($response->json('data.config.sort_rules_by'))->toBe('number');
-});
-
-test('store rejects invalid sort_rules_by value', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
-
-    postJson('/api/systems', [
-        'slug' => 'asl',
-        'name' => 'ASL',
-        'config' => [
-            'toc_depth' => 1,
-            'sort_rules_by' => 'invalid',
-            'global_rule_numbers' => false,
-        ],
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['config.sort_rules_by']);
-});
-
-test('update ignores sort_rules_by — it is immutable', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create(['config' => ['sort_rules_by' => 'number']]);
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
-        'name' => $system->name,
-        'description' => $system->description,
-        'config' => ['sort_rules_by' => 'sort_order'],
-    ])->assertSuccessful()
-        ->assertJsonPath('data.config.sort_rules_by', 'number');
-});
-
-test('update ignores invalid sort_rules_by — it is not validated', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create(['config' => ['sort_rules_by' => 'number']]);
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
-        'name' => $system->name,
-        'description' => $system->description,
-        'config' => ['sort_rules_by' => 'bad'],
-    ])->assertSuccessful()
-        ->assertJsonPath('data.config.sort_rules_by', 'number');
-});
-
 test('store accepts global_rule_numbers in config', function (): void {
     $user = User::factory()->superAdmin()->create();
     actingAs($user);
@@ -427,7 +360,6 @@ test('store accepts global_rule_numbers in config', function (): void {
         'description' => '',
         'config' => [
             'toc_depth' => 1,
-            'sort_rules_by' => 'number',
             'global_rule_numbers' => true,
         ],
     ])->assertCreated();
@@ -445,7 +377,6 @@ test('store accepts global_rule_numbers when false', function (): void {
         'description' => '',
         'config' => [
             'toc_depth' => 1,
-            'sort_rules_by' => 'number',
             'global_rule_numbers' => false,
         ],
     ])->assertCreated();
@@ -463,7 +394,6 @@ test('store rejects invalid global_rule_numbers', function (): void {
         'description' => '',
         'config' => [
             'toc_depth' => 1,
-            'sort_rules_by' => 'number',
             'global_rule_numbers' => 'invalid',
         ],
     ])->assertUnprocessable()
@@ -497,7 +427,6 @@ test('store creates an admin membership for the creator', function (): void {
         'config' => [
             'global_rule_numbers' => false,
             'toc_depth' => 1,
-            'sort_rules_by' => 'sort_order',
         ],
     ])->assertCreated();
 
@@ -523,7 +452,6 @@ test('store auto-creates a core module when global_rule_numbers is false', funct
         'config' => [
             'global_rule_numbers' => false,
             'toc_depth' => 1,
-            'sort_rules_by' => 'sort_order',
         ],
     ])->assertCreated();
 
@@ -557,7 +485,6 @@ test('store auto-creates a core module when global_rule_numbers is true', functi
         'config' => [
             'global_rule_numbers' => true,
             'toc_depth' => 1,
-            'sort_rules_by' => 'sort_order',
         ],
     ])->assertCreated();
 
@@ -588,7 +515,6 @@ test('store auto-creates a core module when config is omitted', function (): voi
         'description' => '',
         'config' => [
             'toc_depth' => 1,
-            'sort_rules_by' => 'sort_order',
         ],
     ])->assertCreated();
 

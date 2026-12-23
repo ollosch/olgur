@@ -38,7 +38,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Has many `subscriptions`, `rules`, `indexEntries`, `gameData`, and `versions`.
 - Helper methods: `isSubscriber(User)`, `isEditor(User)`.
 - API-created systems auto-create exactly one core module (`is_core`). It cannot be deleted and `is_core` cannot be changed through `UpdateModuleRequest`; the importer can set/update `is_core` from its manifest.
-- First-class game-data accessors: `sop(): ?GameDatum`, `tables(): Collection` (keyed by `slug`), and `resolveGameDatum(type, slug): ?GameDatum` (resolves in `[current module, core]` order — current module wins).
+- First-class game-data accessor: `sop(): ?GameDatum` (used by request validation).
 
 ### Membership
 
@@ -124,7 +124,6 @@ Stored in `systems.config` and serialized to the API as a plain object.
 | Key | Type | Meaning |
 |---|---|---|
 | `global_rule_numbers` | `boolean` | Whether rule numbers are unique system-wide (`true`, e.g. ASL) or module-local (`false`, e.g. BCS) |
-| `sort_rules_by` | `'number' \| 'sort_order'` | Stored/immutable; not read by the UI (ordering always uses `sort_order`) |
 | `toc_depth` | `int` | Table-of-contents depth hint |
 | `proofread_threshold` | `int` | Number of distinct proofreaders required before an entity is considered proofread (default `3`) |
 | `cover_image` | `string \| null` | Optional presentation image URL (display only) |
@@ -133,7 +132,7 @@ Stored in `systems.config` and serialized to the API as a plain object.
 
 - `SystemConfig::hasGlobalRuleNumbers()` is the only place that derives cross-module rule-number uniqueness. When `true`, bare `{{L:n}}` links resolve system-wide and all entitled modules merge into one rulespace; when `false`, numbers are module-local and bare links resolve in the module that owns the content.
 - API-created systems create exactly one core module with the system. It cannot be deleted and `is_core` cannot be changed through the update request. The importer can set/update `is_core`.
-- `StoreSystemRequest` validates `global_rule_numbers`, `sort_rules_by`, `toc_depth`, and `cover_image` on create; it does **not** validate `proofread_threshold`. `global_rule_numbers` and `sort_rules_by` are immutable after creation.
+- `StoreSystemRequest` validates `global_rule_numbers`, `toc_depth`, and `cover_image` on create; it does **not** validate `proofread_threshold`. `global_rule_numbers` is immutable after creation.
 - `UpdateSystemRequest` validates only `config.cover_image`; other config keys pass through and `SystemConfig::fromArray()` resets omitted keys to defaults. Treat config updates as whole-object writes, not partial patches.
 
 ## Membership Config
@@ -144,7 +143,6 @@ Current shape in `memberships.config` (typed by `App\Data\MembershipConfig`):
 |---|---|---|
 | `bookmarks` | `{ type: 'rule' \| 'table' \| 'unit', id: string, mode?: 'draft' \| 'release', label?: string, sublabel?: string \| null }[]` | Polymorphic frontend bookmarks stored per system; `mode` and display labels are optional for backwards compatibility |
 | `ignored_tags` | `string[]` | SOP topic slugs the player has hidden |
-| `acronym_popups` | `boolean` | Whether acronym popups are enabled for this user |
 | `selected_module_id` | `string \| null` | The single module currently being played, or `null` for Core-only browsing |
 
 Important current behavior:
@@ -342,7 +340,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 - `SystemManifestController` returns the latest released snapshot metadata and cached versioned API URLs for rules, index entries, and game data.
 - The reader is entirely Draft or entirely Released by mode. Draft reads Draft records for modules granted `content.view_draft`; Release reads the latest snapshots. Publishing, draft history, public release notes, and constrained latest-snapshot back-edits follow the versioning workflow above.
-- A `versions.show` route is registered (`GET .../versions/{version}`), but `ModuleVersionController` has no `show()` method. Usable versioned content reads are the dedicated rules, index, and game-data endpoints.
+- There is no version-detail route (`GET .../versions/{version}`). Usable versioned content reads are the dedicated rules, index, and game-data endpoints.
 - `content.view_draft` is a read projection: an Editor in a System may read Draft content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and proofreaders get no Draft projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Draft-read rule authoritatively through `ModulePolicy::viewDraft()`.
 
 ## Read These Files First

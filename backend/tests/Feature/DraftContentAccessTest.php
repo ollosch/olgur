@@ -196,8 +196,6 @@ test('a module without a release never falls back to draft content', function ()
 
     actingAs($subscriber);
 
-    expect($module->hasReleasedVersion())->toBeFalse();
-
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules')
         ->assertForbidden();
 

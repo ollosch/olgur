@@ -13,7 +13,6 @@ function useSystem(): void {
     description: null,
     config: {
       global_rule_numbers: false,
-      sort_rules_by: 'number',
       toc_depth: 0,
       proofread_threshold: 3,
       cover_image: null,

@@ -63,7 +63,6 @@ function makeSystem(id: string): System {
     description: null,
     config: {
       global_rule_numbers: true,
-      sort_rules_by: 'number',
       toc_depth: 3,
       proofread_threshold: 3,
       cover_image: null,

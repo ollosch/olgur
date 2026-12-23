@@ -27,7 +27,6 @@ export interface SubscriptionWithUser extends Subscription {
 
 export interface SystemConfig {
   global_rule_numbers: boolean
-  sort_rules_by: 'number' | 'sort_order'
   toc_depth: number
   proofread_threshold: number
   cover_image: string | null
@@ -318,7 +317,6 @@ export interface CreateSystemRequest {
   config: {
     global_rule_numbers: boolean
     toc_depth: number
-    sort_rules_by: 'number' | 'sort_order'
   }
 }
 

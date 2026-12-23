@@ -31,7 +31,6 @@ final class StoreSystemRequest extends FormRequest
             'config' => ['required', 'array'],
             'config.toc_depth' => ['required', 'integer', 'min:1'],
             'config.cover_image' => ['nullable', 'string', 'url'],
-            'config.sort_rules_by' => ['required', 'string', 'in:number,sort_order'],
             'config.global_rule_numbers' => ['boolean'],
         ];
     }

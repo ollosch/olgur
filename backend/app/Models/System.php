@@ -85,17 +85,6 @@ final class System extends Model
             ->first();
     }
 
-    /**
-     * A system is publicly available once its core module has a released
-     * version. Expanded releases alone do not make a system discoverable.
-     */
-    public function isPubliclyAvailable(): bool
-    {
-        $core = $this->coreModule();
-
-        return $core instanceof Module && $core->hasReleasedVersion();
-    }
-
     public function isMember(User $user): bool
     {
         return $this->memberships()->where('user_id', $user->id)->exists();

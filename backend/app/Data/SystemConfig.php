@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Model;
  *
  * Immutable fields (set at creation only, silently ignored on update):
  *   - $globalRuleNumbers
- *   - $sortRulesBy
  *
  * Mutable fields:
  *   - $tocDepth
@@ -29,8 +28,6 @@ final readonly class SystemConfig implements Castable
     public function __construct(
         /** Whether rule numbers are unique across all modules in the system. Immutable after creation. */
         public bool $globalRuleNumbers,
-        /** Display ordering preference for rules. Immutable after creation. */
-        public string $sortRulesBy,
         /** Table-of-contents depth hint (display only). */
         public int $tocDepth,
         /** Cover image URL (display only). */
@@ -49,7 +46,6 @@ final readonly class SystemConfig implements Castable
     {
         return new self(
             globalRuleNumbers: (bool) ($data['global_rule_numbers'] ?? false),
-            sortRulesBy: is_string($data['sort_rules_by'] ?? null) ? $data['sort_rules_by'] : 'sort_order',
             tocDepth: is_int($data['toc_depth'] ?? null) ? $data['toc_depth'] : 1,
             coverImage: is_string($data['cover_image'] ?? null) ? $data['cover_image'] : null,
             proofreadThreshold: is_int($data['proofread_threshold'] ?? null) ? $data['proofread_threshold'] : 3,
@@ -107,7 +103,6 @@ final readonly class SystemConfig implements Castable
     {
         return [
             'global_rule_numbers' => $this->globalRuleNumbers,
-            'sort_rules_by' => $this->sortRulesBy,
             'toc_depth' => $this->tocDepth,
             'cover_image' => $this->coverImage,
             'proofread_threshold' => $this->proofreadThreshold,

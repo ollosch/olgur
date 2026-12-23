@@ -25,7 +25,6 @@ final class UpdateMembershipConfigRequest extends FormRequest
     {
         return [
             'config' => ['required', 'array'],
-            'config.acronym_popups' => ['sometimes', 'boolean'],
             'config.bookmarks' => ['sometimes', 'array'],
             'config.bookmarks.*.type' => ['required_with:config.bookmarks', 'string', 'in:rule,table,unit'],
             'config.bookmarks.*.id' => ['required_with:config.bookmarks', 'string', 'max:26'],

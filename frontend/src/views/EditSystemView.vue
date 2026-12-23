@@ -35,7 +35,6 @@ const config = computed<SystemConfig>(
   () =>
     system.value?.config ?? {
       global_rule_numbers: false,
-      sort_rules_by: 'sort_order',
       toc_depth: 1,
       proofread_threshold: 3,
       cover_image: null,
@@ -90,7 +89,6 @@ const onSubmit = handleSubmit(async (values) => {
     description: values.description,
     config: {
       global_rule_numbers: current.global_rule_numbers,
-      sort_rules_by: current.sort_rules_by,
       toc_depth: current.toc_depth,
       proofread_threshold: current.proofread_threshold,
       cover_image: image === '' ? null : image,

@@ -105,60 +105,11 @@ final class Module extends Model
     }
 
     /**
-     * The module's tables, keyed by slug.
-     *
-     * @return Collection<int|string, GameDatum>
-     */
-    public function tables(): Collection
-    {
-        return $this->gameData()
-            ->where('type', GameDataType::Table->value)
-            ->get()
-            ->keyBy('slug');
-    }
-
-    /**
-     * Resolve a game datum by slug and type, preferring the current module and
-     * falling back to the system's core module. The current module wins on a
-     * slug collision.
-     */
-    public function resolveGameDatum(GameDataType $type, string $slug): ?GameDatum
-    {
-        $datum = $this->gameData()
-            ->where('type', $type->value)
-            ->where('slug', $slug)
-            ->first();
-
-        if ($datum !== null || $this->is_core) {
-            return $datum;
-        }
-
-        $core = $this->system?->coreModule();
-
-        if ($core === null) {
-            return null;
-        }
-
-        return $core->gameData()
-            ->where('type', $type->value)
-            ->where('slug', $slug)
-            ->first();
-    }
-
-    /**
      * @return HasMany<ModuleVersion, $this>
      */
     public function versions(): HasMany
     {
         return $this->hasMany(ModuleVersion::class);
-    }
-
-    /**
-     * Whether this module has at least one released version.
-     */
-    public function hasReleasedVersion(): bool
-    {
-        return $this->versions()->whereNotNull('released_at')->exists();
     }
 
     /**

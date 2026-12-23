@@ -111,39 +111,6 @@ test('coreModule returns null when there is no core module', function (): void {
     expect($system->coreModule())->toBeNull();
 });
 
-// ── System::isPubliclyAvailable ────────────────────────────────────────────
-
-test('isPubliclyAvailable returns true when the core has a released version', function (): void {
-    $system = System::factory()->create();
-    $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->released()->create();
-
-    expect($system->isPubliclyAvailable())->toBeTrue();
-});
-
-test('isPubliclyAvailable returns false when the core has no released version', function (): void {
-    $system = System::factory()->create();
-    $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->create();
-
-    expect($system->isPubliclyAvailable())->toBeFalse();
-});
-
-test('isPubliclyAvailable returns false when only an expansion is released', function (): void {
-    $system = System::factory()->create();
-    Module::factory()->for($system)->core()->create();
-    $expansion = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($expansion)->released()->create();
-
-    expect($system->isPubliclyAvailable())->toBeFalse();
-});
-
-test('isPubliclyAvailable returns false when the system has no core', function (): void {
-    $system = System::factory()->create();
-
-    expect($system->isPubliclyAvailable())->toBeFalse();
-});
-
 test('publiclyAvailable scope returns only systems whose core is released', function (): void {
     $released = System::factory()->create();
     $releasedCore = Module::factory()->for($released)->core()->create();
@@ -170,7 +137,6 @@ test('SystemConfig::fromArray uses defaults for missing keys', function (): void
     $config = SystemConfig::fromArray([]);
 
     expect($config->globalRuleNumbers)->toBeFalse()
-        ->and($config->sortRulesBy)->toBe('sort_order')
         ->and($config->tocDepth)->toBe(1)
         ->and($config->coverImage)->toBeNull()
         ->and($config->proofreadThreshold)->toBe(3);
@@ -179,13 +145,11 @@ test('SystemConfig::fromArray uses defaults for missing keys', function (): void
 test('SystemConfig::fromArray uses provided values', function (): void {
     $config = SystemConfig::fromArray([
         'global_rule_numbers' => true,
-        'sort_rules_by' => 'number',
         'toc_depth' => 3,
         'cover_image' => 'https://example.com/cover.jpg',
     ]);
 
     expect($config->globalRuleNumbers)->toBeTrue()
-        ->and($config->sortRulesBy)->toBe('number')
         ->and($config->tocDepth)->toBe(3)
         ->and($config->coverImage)->toBe('https://example.com/cover.jpg');
 });
@@ -193,14 +157,12 @@ test('SystemConfig::fromArray uses provided values', function (): void {
 test('SystemConfig::toArray serialises to the expected shape', function (): void {
     $config = SystemConfig::fromArray([
         'global_rule_numbers' => true,
-        'sort_rules_by' => 'number',
         'toc_depth' => 2,
         'cover_image' => null,
     ]);
 
     expect($config->toArray())->toBe([
         'global_rule_numbers' => true,
-        'sort_rules_by' => 'number',
         'toc_depth' => 2,
         'cover_image' => null,
         'proofread_threshold' => 3,
@@ -223,7 +185,6 @@ test('system config is persisted and retrieved correctly', function (): void {
     $system = System::factory()->create([
         'config' => [
             'global_rule_numbers' => true,
-            'sort_rules_by' => 'number',
             'toc_depth' => 4,
             'cover_image' => 'https://example.com/img.png',
         ],
@@ -233,7 +194,6 @@ test('system config is persisted and retrieved correctly', function (): void {
 
     expect($fresh->config)->toBeInstanceOf(SystemConfig::class)
         ->and($fresh->config->globalRuleNumbers)->toBeTrue()
-        ->and($fresh->config->sortRulesBy)->toBe('number')
         ->and($fresh->config->tocDepth)->toBe(4)
         ->and($fresh->config->coverImage)->toBe('https://example.com/img.png');
 });

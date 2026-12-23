@@ -172,7 +172,6 @@ test('MembershipConfig::toArray serialises to the expected shape', function (): 
     expect($config->toArray())->toBe([
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
         'ignored_tags' => ['tag-a'],
-        'acronym_popups' => false,
         'selected_module_id' => null,
     ]);
 });

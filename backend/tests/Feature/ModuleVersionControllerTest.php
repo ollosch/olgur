@@ -29,7 +29,6 @@ test('unauthenticated requests are rejected', function (string $method, string $
 })->with([
     'index' => ['getJson',  '/api/systems/{system}/modules/{module}/versions'],
     'store' => ['postJson', '/api/systems/{system}/modules/{module}/versions'],
-    'show' => ['getJson',  '/api/systems/{system}/modules/{module}/versions/{version}'],
 ]);
 
 // ── index ────────────────────────────────────────────────────────────────────

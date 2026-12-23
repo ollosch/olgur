@@ -34,7 +34,6 @@ import type { System, SystemConfig } from '@/types/domain'
 
 const fullConfig: SystemConfig = {
   global_rule_numbers: true,
-  sort_rules_by: 'number',
   toc_depth: 4,
   proofread_threshold: 5,
   cover_image: 'https://example.com/old.png',
@@ -145,7 +144,6 @@ describe('EditSystemView', () => {
       description: 'New description',
       config: {
         global_rule_numbers: true,
-        sort_rules_by: 'number',
         toc_depth: 4,
         proofread_threshold: 5,
         cover_image: 'https://example.com/new.png',

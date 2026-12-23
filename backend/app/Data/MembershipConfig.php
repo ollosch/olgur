@@ -25,8 +25,6 @@ final readonly class MembershipConfig implements Castable
         public array $bookmarks,
         /** Topic slugs hidden in the Sequence of Play for this user. */
         public array $ignoredTags,
-        /** Whether acronym popups are enabled for this user. */
-        public bool $acronymPopups,
         /** The single module currently selected, or null when all subscribed modules are active. */
         public ?string $selectedModuleId = null,
     ) {}
@@ -83,7 +81,6 @@ final readonly class MembershipConfig implements Castable
         return new self(
             bookmarks: $bookmarks,
             ignoredTags: $ignoredTags,
-            acronymPopups: (bool) ($data['acronym_popups'] ?? false),
             selectedModuleId: $selectedModuleId,
         );
     }
@@ -132,7 +129,6 @@ final readonly class MembershipConfig implements Castable
         return [
             'bookmarks' => $this->bookmarks,
             'ignored_tags' => $this->ignoredTags,
-            'acronym_popups' => $this->acronymPopups,
             'selected_module_id' => $this->selectedModuleId,
         ];
     }

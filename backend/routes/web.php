@@ -51,7 +51,7 @@ Route::prefix('api')->group(function (): void {
             Route::apiResource('systems.modules.index-entries', IndexEntryController::class);
             Route::apiResource('systems.modules.game-data', GameDatumController::class);
             Route::apiResource('systems.modules.versions', ModuleVersionController::class)
-                ->only(['index', 'store', 'show']);
+                ->only(['index', 'store']);
 
             Route::get('/systems/{system}/manifest', SystemManifestController::class);
 

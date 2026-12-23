@@ -95,7 +95,6 @@ final class SystemController
 
         // Immutable fields are restored from the stored config.
         $config['global_rule_numbers'] = $system->config?->globalRuleNumbers;
-        $config['sort_rules_by'] = $system->config?->sortRulesBy;
 
         $validated['config'] = $config;
 
