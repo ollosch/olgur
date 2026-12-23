@@ -6,6 +6,7 @@ import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 import MetadataEditForm from '@/components/systems/MetadataEditForm.vue'
 import {
   emptyMetadataFormValues,
+  type MetadataFormConfig,
   type MetadataFormValues,
 } from '@/components/systems/metadataForm'
 import type { ApiResult } from '@/lib/http'
@@ -34,6 +35,17 @@ const config = computed<SystemConfig>(
       cover_image: null,
     },
 )
+
+const formConfig = computed<MetadataFormConfig>(() => ({
+  title: 'Edit System',
+  description: "Update this system's name, description and cover image.",
+  testPrefix: 'system',
+  entityName: system.value?.name ?? '',
+  notFoundMessage: 'System not found.',
+  notAllowedMessage: 'You do not have permission to edit this system.',
+  successMessage: 'System updated.',
+  errorMessage: 'Could not save the system.',
+}))
 
 function fillForm(sys: System): void {
   formValues.value = {
@@ -80,18 +92,11 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
   <MetadataEditForm
     :loading="loading"
     :not-found="!system"
-    not-found-message="System not found."
     :allowed="canManage"
-    not-allowed-message="You do not have permission to edit this system."
-    title="Edit System"
-    description="Update this system's name, description and cover image."
-    test-prefix="system"
-    :entity-name="system?.name ?? ''"
     :system-id="systemId"
     :initial-values="formValues"
     :saving="systemStore.loading"
-    success-message="System updated."
-    error-message="Could not save the system."
+    :config="formConfig"
     :save="save"
   />
 </template>

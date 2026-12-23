@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -27,6 +27,18 @@ const overlayStyle = computed(() => ({
 
 const overlayOpen = computed(() => panelStore.open && panelStore.surface === 'overlay')
 
+const dockedTarget = ref<HTMLElement | null>(null)
+const overlayTarget = ref<HTMLElement | null>(null)
+
+// The single LeftPanelContent instance is teleported into whichever surface is
+// active, so moving between docked and overlay (or closing the overlay) never
+// remounts it and local tab state survives.
+const panelTarget = computed<HTMLElement | null>(() => {
+  if (panelStore.docked) return dockedTarget.value
+  if (!overlayOpen.value) return null
+  return overlayTarget.value
+})
+
 function onOverlayOpenChange(open: boolean): void {
   if (!open) panelStore.close()
 }
@@ -43,7 +55,7 @@ function onOverlayOpenChange(open: boolean): void {
     ]"
     :style="dockedStyle"
   >
-    <LeftPanelContent />
+    <div ref="dockedTarget" class="flex flex-col flex-1 min-h-0" />
     <!-- Left panel resize handle. `touch-none` keeps the browser's touch
          panning from taking over the horizontal drag; it is scoped to the
          handle so content scrolling is unaffected. -->
@@ -64,7 +76,7 @@ function onOverlayOpenChange(open: boolean): void {
       class="w-auto gap-0 p-0 flex flex-col"
       :style="overlayStyle"
     >
-      <LeftPanelContent />
+      <div ref="overlayTarget" class="flex flex-col flex-1 min-h-0" />
       <div
         data-test="left-panel-overlay-resize"
         class="absolute top-0 right-0 z-10 h-full w-1 cursor-ew-resize touch-none transition-colors"
@@ -73,4 +85,11 @@ function onOverlayOpenChange(open: boolean): void {
       />
     </SheetContent>
   </Sheet>
+
+  <!-- Stable holder while no surface can host the content (closed overlay). -->
+  <div class="hidden">
+    <Teleport :to="panelTarget" :disabled="panelTarget === null">
+      <LeftPanelContent />
+    </Teleport>
+  </div>
 </template>

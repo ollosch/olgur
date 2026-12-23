@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import type { Rule } from '@/types/domain'
 import { useLeftPanelStore, type PanelTab } from '@/stores/leftPanel'
 import { useContentStore } from '@/stores/content'
 import { usePanelFocus } from '@/composables/usePanelFocus'
+import { useRuleSelection } from '@/composables/useRuleSelection'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, X, TreePine, NotebookText } from '@lucide/vue'
@@ -14,24 +13,13 @@ import HistoryTab from '@/components/systems/HistoryTab.vue'
 import BookmarksTab from '@/components/systems/BookmarksTab.vue'
 import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 
-const route = useRoute()
-const router = useRouter()
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
+const { selectedRule, selectRule } = useRuleSelection()
 
 const focusTarget = computed(() => panelStore.open)
+const treeFocusTarget = computed(() => panelStore.open && panelStore.activeTab === 'tree')
 const overlaySurface = computed(() => panelStore.surface === 'overlay')
-const selectedRule = computed((): Rule | null => {
-  const ruleId = route.params['ruleId'] as string | undefined
-  if (!ruleId) return null
-  return contentStore.rulesById.get(ruleId) ?? null
-})
-
-function selectRule(rule: Rule): void {
-  const systemId = route.params['systemId'] as string
-  router.push({ name: 'system-rule', params: { systemId, ruleId: rule.id } })
-  panelStore.closeOverlay()
-}
 
 // ---------------------------------------------------------------------------
 // Tree container ref for focus/scroll queries
@@ -50,6 +38,7 @@ const {
   focusEntry: focusTreeNode,
 } = usePanelFocus({
   container: treeContainerRef,
+  active: treeFocusTarget,
   entrySelector: 'button[data-tree-node]',
 })
 

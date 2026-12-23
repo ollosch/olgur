@@ -13,10 +13,11 @@ import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
+import { useRuleSelection } from '@/composables/useRuleSelection'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { useOnline } from '@/composables/useOnline'
 import { isCancellation } from '@/lib/http'
-import type { GameDatum, Rule } from '@/types/domain'
+import type { GameDatum } from '@/types/domain'
 import type { SopPreferenceState } from '@/types/sop'
 
 import LeftPanelShell from '@/components/systems/LeftPanelShell.vue'
@@ -43,7 +44,7 @@ const { online } = useOnline()
 // and does not clear the persisted pin preference.
 gameDataPanel.sopOpen = appSettings.sopPanelPinned
 
-const systemId = computed(() => route.params['systemId'] as string)
+const { systemId, selectedRule, selectRule } = useRuleSelection()
 
 // The opening state belongs to the active reader session; a superseded load
 // can never clear or overwrite the spinner of the System that replaced it.
@@ -135,20 +136,6 @@ onBeforeRouteLeave(async (to) => {
 })
 
 // ---------------------------------------------------------------------------
-// Derived state
-// ---------------------------------------------------------------------------
-
-/**
- * The currently displayed rule (if any), derived from the active child route.
- * Used by the left panel tree for highlighting and by the history recorder.
- */
-const selectedRule = computed((): Rule | null => {
-  const ruleId = route.params['ruleId'] as string | undefined
-  if (!ruleId) return null
-  return contentStore.rulesById.get(ruleId) ?? null
-})
-
-// ---------------------------------------------------------------------------
 // History recording
 // ---------------------------------------------------------------------------
 
@@ -210,11 +197,6 @@ watch(
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
-
-function selectRule(rule: Rule): void {
-  router.push({ name: 'system-rule', params: { systemId: systemId.value, ruleId: rule.id } })
-  panelStore.closeOverlay()
-}
 
 useRuleDelegation({
   navigateRule: selectRule,

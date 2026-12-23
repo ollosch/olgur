@@ -13,7 +13,10 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import MetadataEditForm from '@/components/systems/MetadataEditForm.vue'
-import type { MetadataFormValues } from '@/components/systems/metadataForm'
+import type {
+  MetadataFormConfig,
+  MetadataFormValues,
+} from '@/components/systems/metadataForm'
 import type { ApiResult } from '@/lib/http'
 
 const RouteStub = defineComponent({ name: 'RouteStub', template: '<div />' })
@@ -31,18 +34,11 @@ function makeRouter(): Router {
 interface FormProps {
   loading: boolean
   notFound: boolean
-  notFoundMessage: string
   allowed: boolean
-  notAllowedMessage: string
-  title: string
-  description: string
-  testPrefix: string
-  entityName: string
   systemId: string
   initialValues: MetadataFormValues
   saving: boolean
-  successMessage: string
-  errorMessage: string
+  config: MetadataFormConfig
   save: (values: MetadataFormValues) => Promise<ApiResult<unknown>>
 }
 
@@ -50,13 +46,7 @@ function makeProps(overrides: Partial<FormProps> = {}): FormProps {
   return {
     loading: false,
     notFound: false,
-    notFoundMessage: 'System not found.',
     allowed: true,
-    notAllowedMessage: 'You do not have permission to edit this system.',
-    title: 'Edit System',
-    description: "Update this system's name, description and cover image.",
-    testPrefix: 'system',
-    entityName: 'System One',
     systemId: 'sys1',
     initialValues: {
       name: 'System One',
@@ -64,8 +54,16 @@ function makeProps(overrides: Partial<FormProps> = {}): FormProps {
       cover_image: 'https://example.com/old.png',
     },
     saving: false,
-    successMessage: 'System updated.',
-    errorMessage: 'Could not save the system.',
+    config: {
+      title: 'Edit System',
+      description: "Update this system's name, description and cover image.",
+      testPrefix: 'system',
+      entityName: 'System One',
+      notFoundMessage: 'System not found.',
+      notAllowedMessage: 'You do not have permission to edit this system.',
+      successMessage: 'System updated.',
+      errorMessage: 'Could not save the system.',
+    },
     save: vi.fn(async () => ({ ok: true as const, data: null })),
     ...overrides,
   }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
@@ -8,6 +8,7 @@ import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
+import { useRuleSelection } from '@/composables/useRuleSelection'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -24,10 +25,9 @@ import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import TablePickerDialog from '@/components/game-data/TablePickerDialog.vue'
-import type { GameDatum, Rule } from '@/types/domain'
+import type { GameDatum } from '@/types/domain'
 import { ref, computed } from 'vue'
 
-const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const panelStore = useLeftPanelStore()
@@ -37,6 +37,7 @@ const systemStore = useSystemStore()
 const contentStore = useContentStore()
 const membershipStore = useMembershipStore()
 const { offline, probe } = useOnline()
+const { selectedRule } = useRuleSelection()
 
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
@@ -70,12 +71,6 @@ async function retryConnection(): Promise<void> {
     retryingConnection.value = false
   }
 }
-
-const selectedRule = computed((): Rule | null => {
-  const ruleId = route.params['ruleId'] as string | undefined
-  if (!ruleId) return null
-  return contentStore.rulesById.get(ruleId) ?? null
-})
 
 const activeSop = computed(() => contentStore.activeSop)
 

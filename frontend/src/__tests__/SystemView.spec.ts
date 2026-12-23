@@ -2428,6 +2428,46 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     ).toBeLessThanOrEqual(1)
   })
 
+  it('keeps local tab state and one content instance across docked and overlay transitions', async () => {
+    const viewport = installViewportMatchMedia(900)
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia)
+    const panelStore = useLeftPanelStore(pinia)
+
+    panelStore.openToTab('index')
+    await flushPromises()
+    const dockedInput = wrapper.find(
+      '[data-test="left-panel"] [data-test="index-search"]',
+    )
+    await dockedInput.setValue('terrain')
+    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
+
+    viewport.setWidth(600)
+    await flushPromises()
+    await nextTick()
+
+    expect(isOverlayOpen(wrapper)).toBe(true)
+    const overlayInput = openOverlay()!.querySelector<HTMLInputElement>(
+      '[data-test="index-search"]',
+    )
+    expect(overlayInput?.value).toBe('terrain')
+    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
+
+    viewport.setWidth(900)
+    await flushPromises()
+    await nextTick()
+
+    const restoredInput = wrapper.find(
+      '[data-test="left-panel"] [data-test="index-search"]',
+    )
+    expect((restoredInput.element as HTMLInputElement).value).toBe('terrain')
+    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
+  })
+
   it('resizes the docked panel once and shares the remembered width with the overlay', async () => {
     const viewport = installViewportMatchMedia(900)
     localStorage.setItem('panel-left-width', '250')
@@ -2610,6 +2650,47 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await trigger.trigger('click')
     await flushPromises()
     expect(viewport.scrollTop).toBe(220)
+  })
+
+  it('focuses the first eligible tree node when the Tree tab opens', async () => {
+    installViewportMatchMedia(900)
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia)
+    const panelStore = useLeftPanelStore(pinia)
+    const trigger = wrapper.find('[data-test="left-panel-trigger"]')
+
+    await trigger.trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const treeNodes = () =>
+      Array.from(
+        wrapper
+          .find('[data-test="left-panel"]')
+          .element.querySelectorAll<HTMLButtonElement>('button[data-tree-node]'),
+      )
+    expect(treeNodes().length).toBeGreaterThan(0)
+    expect(document.activeElement).toBe(treeNodes()[0])
+
+    treeNodes()[1]?.focus()
+    panelStore.openToTab('index')
+    await flushPromises()
+    await nextTick()
+    panelStore.openToTab('tree')
+    await flushPromises()
+    await nextTick()
+
+    expect(document.activeElement).toBe(treeNodes()[0])
+
+    treeNodes()[1]?.focus()
+    await trigger.trigger('click')
+    await flushPromises()
+    await trigger.trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(document.activeElement).toBe(treeNodes()[0])
   })
 
   it('moves an open docked panel into the overlay when the viewport shrinks below the breakpoint', async () => {
@@ -2858,6 +2939,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
         .find('[data-test="left-panel"]')
         .find('button[data-tree-node][data-rule-id="core-1"]')
       expect(node.exists()).toBe(true)
+      expect(document.activeElement).toBe(node.element)
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' })
       expect(node.attributes('data-highlighted')).toBe('true')
 

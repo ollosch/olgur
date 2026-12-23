@@ -29,16 +29,29 @@ export function useSimulatedJoin(options: SimulatedJoinOptions) {
   async function confirmJoin(): Promise<void> {
     joining.value = true
     try {
-      const result = await membershipStore.joinSystem(toValue(options.systemId))
+      let result: Awaited<ReturnType<typeof membershipStore.joinSystem>>
+      try {
+        result = await membershipStore.joinSystem(toValue(options.systemId))
+      } catch {
+        toast.error('Could not join this system. Self-service joining may be disabled.')
+        return
+      }
+
       if (!result.ok) {
         toast.error('Could not join this system. Please try again.')
         return
       }
+
       joinOpen.value = false
       toast.success('Payment simulated. You now have access to this system.')
-      await options.onJoined?.()
-    } catch {
-      toast.error('Could not join this system. Self-service joining may be disabled.')
+
+      // The join already succeeded; a post-join refresh failure must not be
+      // reported as a join failure. Keep joining true until the refresh settles.
+      try {
+        await options.onJoined?.()
+      } catch {
+        // Best-effort refresh after a successful join.
+      }
     } finally {
       joining.value = false
     }

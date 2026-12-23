@@ -7,12 +7,6 @@ export const BREAKPOINT_MD = 768
  */
 export const LEFT_PANEL_DOCK_QUERY = `(width >= ${BREAKPOINT_MD}px)`
 
-/** Non-reactive check for event handlers; components use `useMediaQuery` with the same query. */
-export function isLeftPanelViewportDocked(): boolean {
-  if (typeof window.matchMedia !== 'function') return window.innerWidth >= BREAKPOINT_MD
-  return window.matchMedia(LEFT_PANEL_DOCK_QUERY).matches
-}
-
 /** Debounce delay for search inputs in milliseconds */
 export const SEARCH_DEBOUNCE_MS = 200
 

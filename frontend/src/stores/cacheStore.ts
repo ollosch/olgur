@@ -607,16 +607,19 @@ export const useCacheStore = defineStore('cache', () => {
     return (await readCachedCopyWithMeta(systemId))?.system
   }
 
-  function getCachedManifest(
+  async function getCachedManifest(
     systemId: string,
     moduleId: string,
   ): Promise<ManifestEntry | undefined> {
+    if (!(await getCachedSystemMeta(systemId))) return undefined
     return idbGet<ManifestEntry>('manifests', manifestKey(systemId, moduleId))
   }
 
   /**
    * Read one saved content source for a Module. Draft and Released copies remain
-   * distinct records; callers name only the source they want to read.
+   * distinct records; callers name only the source they want to read. Direct
+   * reads validate the copy's metadata first so an incomplete copy is discarded
+   * instead of served.
    */
   async function getCachedSourceContent<T>(
     systemId: string,
@@ -624,6 +627,7 @@ export const useCacheStore = defineStore('cache', () => {
     source: ContentMode,
     kind: ContentKind,
   ): Promise<CachedSourceContent<T> | undefined> {
+    if (!(await getCachedSystemMeta(systemId))) return undefined
     if (source === 'draft') {
       const draft = await idbGet<CachedDraftContent<T>>(
         'draftContent',

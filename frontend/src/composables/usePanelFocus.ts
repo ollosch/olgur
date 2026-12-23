@@ -94,6 +94,18 @@ export function usePanelFocus(options: UsePanelFocusOptions): UsePanelFocusRetur
     }
   }
 
+  async function focusOnActivation(): Promise<void> {
+    // Tab panels may mount a few ticks after activation (e.g. Tree content in
+    // a tab-presence wrapper). Keep retrying briefly, and never steal focus
+    // from a specific focus request that already focused inside the container.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await nextTick()
+      const container = options.container.value
+      if (container && container.contains(document.activeElement)) return
+      if (focusActivationTarget() !== null) return
+    }
+  }
+
   if (options.active !== undefined) {
     const active = options.active
     onMounted(() => {
@@ -103,8 +115,7 @@ export function usePanelFocus(options: UsePanelFocusOptions): UsePanelFocusRetur
       () => toValue(active),
       async (isActive) => {
         if (!isActive) return
-        await nextTick()
-        focusActivationTarget()
+        await focusOnActivation()
       },
     )
   }

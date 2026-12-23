@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
+import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import SimulatedJoinDialog from '@/components/systems/SimulatedJoinDialog.vue'
@@ -14,6 +15,7 @@ const route = useRoute()
 const router = useRouter()
 const systemStore = useSystemStore()
 const membershipStore = useMembershipStore()
+const nonReaderEntry = useNonReaderEntryStore()
 
 const systemId = computed(() => route.params.systemId as string)
 const presentation = ref<PresentationSystem | null>(null)
@@ -49,10 +51,7 @@ async function load(): Promise<void> {
 }
 
 async function refreshEntitlements(): Promise<void> {
-  await Promise.all([
-    membershipStore.fetchMemberships(),
-    membershipStore.fetchSubscriptions(),
-  ]).catch(() => undefined)
+  await nonReaderEntry.loadEntitlements().catch(() => undefined)
 }
 
 function openModule(moduleId: string): void {

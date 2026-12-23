@@ -7,6 +7,7 @@ import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 import MetadataEditForm from '@/components/systems/MetadataEditForm.vue'
 import {
   emptyMetadataFormValues,
+  type MetadataFormConfig,
   type MetadataFormValues,
 } from '@/components/systems/metadataForm'
 import type { ApiResult } from '@/lib/http'
@@ -30,6 +31,17 @@ const module = computed<Module | null>(
 const canEdit = computed(() =>
   module.value ? contentStore.canManageModule(module.value.id) : false,
 )
+
+const formConfig = computed<MetadataFormConfig>(() => ({
+  title: 'Edit Module',
+  description: "Update this module's name, description and cover image.",
+  testPrefix: 'module',
+  entityName: module.value?.name ?? '',
+  notFoundMessage: 'Module not found.',
+  notAllowedMessage: 'You do not have permission to edit this module.',
+  successMessage: 'Module updated.',
+  errorMessage: 'Could not save the module.',
+}))
 
 function moduleCoverImage(mod: Module): string {
   const image = mod.config?.['cover_image']
@@ -80,18 +92,11 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
   <MetadataEditForm
     :loading="loading"
     :not-found="!module"
-    not-found-message="Module not found."
     :allowed="canEdit"
-    not-allowed-message="You do not have permission to edit this module."
-    title="Edit Module"
-    description="Update this module's name, description and cover image."
-    test-prefix="module"
-    :entity-name="module?.name ?? ''"
     :system-id="systemId"
     :initial-values="formValues"
     :saving="systemStore.loading"
-    success-message="Module updated."
-    error-message="Could not save the module."
+    :config="formConfig"
     :save="save"
   />
 </template>

@@ -40,7 +40,7 @@ vi.mock('@/lib/idb', async (importOriginal) => {
   return { ...actual, idbPutMany: mockIdbPutMany }
 })
 
-import { useCacheStore } from '@/stores/cacheStore'
+import { useCacheStore, type CachedSystemMeta } from '@/stores/cacheStore'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
@@ -126,6 +126,23 @@ function makeManifestEntry(
       index: `https://cdn.example.com/${moduleId}/index.json`,
       'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
     },
+  }
+}
+
+function makeCompleteMeta(
+  systemId: string,
+  overrides: Partial<CachedSystemMeta> = {},
+): CachedSystemMeta {
+  return {
+    systemId,
+    name: `System ${systemId}`,
+    versionString: '1.0',
+    cachedAt: 0,
+    size: 10,
+    cachedReleases: {},
+    cachedRevisions: {},
+    cachedDraftModules: [],
+    ...overrides,
   }
 }
 
@@ -667,6 +684,46 @@ describe('useCacheStore — automatic sync', () => {
     },
   )
 
+  it('discards a copy with incomplete metadata when its manifest is read directly', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule('mod1')
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+    const complete = await store.getCachedSystemMeta('sys1')
+    const incomplete = { ...complete! } as Record<string, unknown>
+    delete incomplete['cachedReleases']
+    await idbPut('meta', 'sys1', incomplete)
+
+    expect(await store.getCachedManifest('sys1', 'mod1')).toBeUndefined()
+    expect(await idbGet('meta', 'sys1')).toBeUndefined()
+    expect(await idbGet('manifests', 'sys1:mod1')).toBeUndefined()
+    expect(await idbGet('releasedContent', 'sys1:mod1:rules')).toBeUndefined()
+    expect(await idbGet('systems', 'sys1')).toBeUndefined()
+  })
+
+  it('discards a copy with incomplete metadata when source content is read directly', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule('mod1')
+    seedApi(system, [module], [makeManifestEntry('mod1')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+    const complete = await store.getCachedSystemMeta('sys1')
+    const incomplete = { ...complete! } as Record<string, unknown>
+    delete incomplete['cachedDraftModules']
+    await idbPut('meta', 'sys1', incomplete)
+
+    expect(
+      await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules'),
+    ).toBeUndefined()
+    expect(await idbGet('meta', 'sys1')).toBeUndefined()
+    expect(await idbGet('manifests', 'sys1:mod1')).toBeUndefined()
+    expect(await idbGet('releasedContent', 'sys1:mod1:rules')).toBeUndefined()
+    expect(await idbGet('systems', 'sys1')).toBeUndefined()
+  })
+
   it('re-pins a device copy with incomplete metadata instead of repairing it', async () => {
     const system = makeSystem('sys1')
     const core = makeModule('core')
@@ -1059,6 +1116,7 @@ describe('useCacheStore — Draft content caching', () => {
 
     seedDraftResponses([{ ...makeRule('draft1'), title: 'Draft Only' }])
     expect(await store.syncDraftSystem('sys1', ['mod1'])).toBe('pinned')
+    await idbPut('meta', 'sys1', makeCompleteMeta('sys1', { cachedDraftModules: ['mod1'] }))
 
     const draftRules = await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'draft', 'rules')
     expect(draftRules?.items.map((rule) => rule.id)).toEqual(['draft1'])
@@ -1076,6 +1134,7 @@ describe('useCacheStore — Draft content caching', () => {
     })
 
     expect(await store.syncDraftSystem('sys1', ['mod1', 'mod2'])).toBe('partial')
+    await idbPut('meta', 'sys1', makeCompleteMeta('sys1', { cachedDraftModules: ['mod1'] }))
     expect(await store.getCachedSourceContent('sys1', 'mod1', 'draft', 'rules')).toBeDefined()
     expect(await store.getCachedSourceContent('sys1', 'mod2', 'draft', 'rules')).toBeUndefined()
   })
@@ -1252,6 +1311,7 @@ describe('useCacheStore — updateCachedSourceItems', () => {
   })
 
   it('patches a Released record in place and keeps its version', async () => {
+    await idbPut('meta', 'sys1', makeCompleteMeta('sys1', { cachedReleases: { mod1: 'v1' } }))
     await idbPut('releasedContent', 'sys1:mod1:rules', {
       version_id: 'v1',
       items: [makeRule('snap1')],
@@ -1273,6 +1333,7 @@ describe('useCacheStore — updateCachedSourceItems', () => {
   })
 
   it('does not patch a Released record cached from another version', async () => {
+    await idbPut('meta', 'sys1', makeCompleteMeta('sys1', { cachedReleases: { mod1: 'v0' } }))
     await idbPut('releasedContent', 'sys1:mod1:rules', {
       version_id: 'v0',
       items: [makeRule('snap1')],
