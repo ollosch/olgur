@@ -106,6 +106,108 @@ test('deleting a rule records a draft change with null after state', function ()
         ->and($change->content_after)->toBeNull();
 });
 
+test('deleting an index entry records a draft change and advances the revision', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create([
+        'term' => 'Ambush',
+        'definition' => 'Old definition.',
+        'notes' => 'Old notes.',
+        'relations' => ['rule_refs' => ['A.1'], 'see_also' => ['Flanking']],
+    ]);
+
+    actingAs($user);
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id)
+        ->assertNoContent();
+
+    $change = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'index_entry')
+        ->where('entity_id', $entry->id)
+        ->sole();
+
+    expect($change->change_type)->toBe('delete')
+        ->and($change->classification)->toBe(DraftChangeClassification::Semantic)
+        ->and($change->content_before['term'])->toBe('Ambush')
+        ->and($change->content_before['relations'])->toBe(['rule_refs' => ['A.1'], 'see_also' => ['Flanking']])
+        ->and($change->content_after)->toBeNull()
+        ->and($change->changed_by)->toBe($user->id)
+        ->and($module->refresh()->draft_revision)->toBe(1);
+});
+
+test('deleting a game datum records a draft change and advances the revision', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($module)->create(['content' => ['old' => true]]);
+
+    actingAs($user);
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id)
+        ->assertNoContent();
+
+    $change = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'game_datum')
+        ->where('entity_id', $gameDatum->id)
+        ->sole();
+
+    expect($change->change_type)->toBe('delete')
+        ->and($change->classification)->toBe(DraftChangeClassification::Semantic)
+        ->and($change->content_before['content'])->toBe(['old' => true])
+        ->and($change->content_after)->toBeNull()
+        ->and($change->changed_by)->toBe($user->id)
+        ->and($module->refresh()->draft_revision)->toBe(1);
+});
+
+test('a failed draft change write rolls back a newly created rule', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+    $this->withoutExceptionHandling();
+
+    ModuleDraftChange::creating(static function (): void {
+        throw new RuntimeException('Draft change write failed.');
+    });
+
+    expect(fn () => postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'number' => 'A.1',
+        'title' => 'Title',
+        'content' => 'Content.',
+        'sort_order' => 1,
+    ]))->toThrow(RuntimeException::class, 'Draft change write failed.');
+
+    expect(Rule::query()->where('module_id', $module->id)->count())->toBe(0)
+        ->and(ModuleDraftChange::query()->count())->toBe(0)
+        ->and($module->refresh()->draft_revision)->toBe(0);
+});
+
+test('a failed draft change write rolls back an updated game datum', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($module)->create(['content' => ['old' => true]]);
+
+    actingAs($user);
+    $this->withoutExceptionHandling();
+
+    ModuleDraftChange::creating(static function (): void {
+        throw new RuntimeException('Draft change write failed.');
+    });
+
+    expect(fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'content' => ['updated' => true],
+    ]))->toThrow(RuntimeException::class, 'Draft change write failed.');
+
+    expect($gameDatum->fresh()->content)->toBe(['old' => true])
+        ->and(ModuleDraftChange::query()->count())->toBe(0)
+        ->and($module->refresh()->draft_revision)->toBe(0);
+});
+
 test('deleting a rule accepts typo classification', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Actions\DeleteRule;
-use App\Actions\RecordDraftChange;
+use App\Actions\DraftMutation;
 use App\Http\Requests\DeleteRuleRequest;
 use App\Http\Requests\StoreRuleRequest;
 use App\Http\Requests\UpdateRuleRequest;
@@ -14,13 +13,10 @@ use App\Models\Module;
 use App\Models\Rule;
 use App\Models\System;
 use App\Models\User;
-use App\Services\RuleNumberIntegrity;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 
 final class RuleController
 {
@@ -43,8 +39,7 @@ final class RuleController
         StoreRuleRequest $request,
         System $system,
         Module $module,
-        RecordDraftChange $recordDraftChange,
-        RuleNumberIntegrity $ruleNumberIntegrity,
+        DraftMutation $draftMutation,
     ): RuleResource {
         Gate::authorize('create', [Rule::class, $system, $module]);
 
@@ -54,38 +49,12 @@ final class RuleController
 
         unset($validated['classification']);
 
-        /** @var string $number */
-        $number = $validated['number'];
-
         /** @var User $user */
         $user = Auth::user();
 
-        $rule = DB::transaction(function () use ($system, $module, $validated, $number, $recordDraftChange, $user, $classification, $ruleNumberIntegrity): Rule {
-            $system = $ruleNumberIntegrity->lockSystem($system);
-
-            if ($ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number)) {
-                throw ValidationException::withMessages([
-                    'number' => 'This rule number already exists in another module of this system.',
-                ]);
-            }
-
-            $rule = $module->rules()->create($validated);
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'rule',
-                $rule->id,
-                'create',
-                $classification,
-                null,
-                $recordDraftChange->snapshotRule($rule),
-            );
-
-            return $rule;
-        });
-
-        return new RuleResource($rule);
+        return new RuleResource(
+            $draftMutation->createRule($module, $validated, $user, $classification)
+        );
     }
 
     /**
@@ -108,8 +77,7 @@ final class RuleController
         System $system,
         Module $module,
         Rule $rule,
-        RecordDraftChange $recordDraftChange,
-        RuleNumberIntegrity $ruleNumberIntegrity,
+        DraftMutation $draftMutation,
     ): RuleResource {
         Gate::authorize('update', [Rule::class, $system, $module]);
 
@@ -119,38 +87,12 @@ final class RuleController
 
         unset($validated['classification']);
 
-        /** @var string $number */
-        $number = $validated['number'];
-
         /** @var User $user */
         $user = Auth::user();
 
-        DB::transaction(function () use ($system, $module, $validated, $number, $recordDraftChange, $user, $classification, $rule, $ruleNumberIntegrity): void {
-            $system = $ruleNumberIntegrity->lockSystem($system);
-
-            if ($ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number, $rule)) {
-                throw ValidationException::withMessages([
-                    'number' => 'This rule number already exists in another module of this system.',
-                ]);
-            }
-
-            $before = $recordDraftChange->snapshotRule($rule);
-
-            $rule->update($validated);
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'rule',
-                $rule->id,
-                'update',
-                $classification,
-                $before,
-                $recordDraftChange->snapshotRule($rule),
-            );
-        });
-
-        return new RuleResource($rule);
+        return new RuleResource(
+            $draftMutation->updateRule($module, $rule, $validated, $user, $classification)
+        );
     }
 
     /**
@@ -165,19 +107,20 @@ final class RuleController
         System $system,
         Module $module,
         Rule $rule,
-        DeleteRule $deleteRule,
-        RecordDraftChange $recordDraftChange,
+        DraftMutation $draftMutation,
     ): Response {
         Gate::authorize('delete', [Rule::class, $system, $module]);
 
         /** @var User $user */
         $user = Auth::user();
-        $classification = $request->draftClassification();
-        $mode = $request->mode();
 
-        DB::transaction(function () use ($module, $user, $rule, $deleteRule, $recordDraftChange, $classification, $mode): void {
-            $deleteRule->execute($module, $rule, $mode, $user, $classification, $recordDraftChange);
-        });
+        $draftMutation->deleteRule(
+            $module,
+            $rule,
+            $request->mode(),
+            $user,
+            $request->draftClassification(),
+        );
 
         return response()->noContent();
     }

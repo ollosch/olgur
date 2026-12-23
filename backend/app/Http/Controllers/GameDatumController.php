@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Actions\RecordDraftChange;
+use App\Actions\DraftMutation;
 use App\Http\Requests\ClassifyDraftChangeRequest;
 use App\Http\Requests\StoreGameDatumRequest;
 use App\Http\Requests\UpdateGameDatumRequest;
@@ -16,7 +16,6 @@ use App\Models\User;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 final class GameDatumController
@@ -36,7 +35,7 @@ final class GameDatumController
     /**
      * Store a newly created game datum within the given module.
      */
-    public function store(StoreGameDatumRequest $request, System $system, Module $module, RecordDraftChange $recordDraftChange): GameDatumResource
+    public function store(StoreGameDatumRequest $request, System $system, Module $module, DraftMutation $draftMutation): GameDatumResource
     {
         Gate::authorize('create', [GameDatum::class, $system, $module]);
 
@@ -49,24 +48,9 @@ final class GameDatumController
         /** @var User $user */
         $user = Auth::user();
 
-        $gameDatum = DB::transaction(function () use ($module, $validated, $recordDraftChange, $user, $classification): GameDatum {
-            $gameDatum = $module->gameData()->create($validated);
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'game_datum',
-                $gameDatum->id,
-                'create',
-                $classification,
-                null,
-                $recordDraftChange->snapshotGameDatum($gameDatum),
-            );
-
-            return $gameDatum;
-        });
-
-        return new GameDatumResource($gameDatum);
+        return new GameDatumResource(
+            $draftMutation->createGameDatum($module, $validated, $user, $classification)
+        );
     }
 
     /**
@@ -87,7 +71,7 @@ final class GameDatumController
         System $system,
         Module $module,
         GameDatum $gameDatum,
-        RecordDraftChange $recordDraftChange,
+        DraftMutation $draftMutation,
     ): GameDatumResource {
         Gate::authorize('update', [GameDatum::class, $system, $module]);
 
@@ -100,24 +84,9 @@ final class GameDatumController
         /** @var User $user */
         $user = Auth::user();
 
-        DB::transaction(function () use ($gameDatum, $validated, $module, $recordDraftChange, $user, $classification): void {
-            $before = $recordDraftChange->snapshotGameDatum($gameDatum);
-
-            $gameDatum->update($validated);
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'game_datum',
-                $gameDatum->id,
-                'update',
-                $classification,
-                $before,
-                $recordDraftChange->snapshotGameDatum($gameDatum),
-            );
-        });
-
-        return new GameDatumResource($gameDatum);
+        return new GameDatumResource(
+            $draftMutation->updateGameDatum($module, $gameDatum, $validated, $user, $classification)
+        );
     }
 
     /**
@@ -128,30 +97,14 @@ final class GameDatumController
         System $system,
         Module $module,
         GameDatum $gameDatum,
-        RecordDraftChange $recordDraftChange,
+        DraftMutation $draftMutation,
     ): Response {
         Gate::authorize('delete', [GameDatum::class, $system, $module]);
 
         /** @var User $user */
         $user = Auth::user();
-        $classification = $request->draftClassification();
 
-        DB::transaction(function () use ($gameDatum, $module, $recordDraftChange, $user, $classification): void {
-            $before = $recordDraftChange->snapshotGameDatum($gameDatum);
-
-            $gameDatum->delete();
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'game_datum',
-                $gameDatum->id,
-                'delete',
-                $classification,
-                $before,
-                null,
-            );
-        });
+        $draftMutation->deleteGameDatum($module, $gameDatum, $user, $request->draftClassification());
 
         return response()->noContent();
     }

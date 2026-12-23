@@ -103,7 +103,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Publishing copies draft `rules`, `index_entries`, and `game_data` into version tables. Rule snapshots copy `number`/`title`/`content`/`sort_order` and remap parents.
 - Only a module's latest released snapshot may receive constrained back-edits for typo-level corrections; the backend enforces this invariant. System admins and that module's editors may amend it. Each request updates one snapshot record atomically and includes the expected snapshot `revision`; a conflict requires the editor to reload before retrying. Publishing immediately makes the new snapshot the sole back-edit target and all earlier snapshots non-editable. Back-edits may change reader-facing text or content data in existing snapshot records, but never their tree structure, identifiers, or references. They create no amendment history or public changelog for now; each increments the snapshot's opaque `revision` cache revision. The frontend's optional draft port is a separate explicit update.
 - Snapshot records use fresh ULIDs and preserve tree structure through remapped parent IDs.
-- Draft editing creates an append-only, editor-only draft change log for rules, index entries, and game data. Each entry captures the affected record, before and after values, author, timestamp, and an editor-selected `semantic` or `typo` classification. Editors may reclassify changes before publishing. Publishing retains the entries as editor-only provenance linked to the resulting version; subsequent draft changes form the next draft cycle. Module metadata is outside this workflow for now. Modules expose `draft_revision`; `GET .../draft-changes?pending=1` returns only unpublished changes and includes the module's current `draft_revision` as a sibling of `data` for the review UI.
+- Draft editing creates an append-only, editor-only draft change log for rules, index entries, and game data. Each entry captures the affected record, before and after values, author, timestamp, and an editor-selected `semantic` or `typo` classification. All Draft content create, update, and delete writes go through `backend/app/Actions/DraftMutation.php`, which owns the transaction, before/after snapshots, classification, revision bump, and draft change record; controllers authorize, validate, and delegate. Editors may reclassify changes before publishing. Publishing retains the entries as editor-only provenance linked to the resulting version; subsequent draft changes form the next draft cycle. Module metadata is outside this workflow for now. Modules expose `draft_revision`; `GET .../draft-changes?pending=1` returns only unpublished changes and includes the module's current `draft_revision` as a sibling of `data` for the review UI.
 - Publishing creates the snapshot from all draft changes since the prior release. Semantic draft changes are grouped per affected rule, index entry, or game datum. The **client submits** one release note per semantic group; the backend rejects the publish unless the submitted groups exactly cover the pending semantic groups, and stores the notes verbatim. Typo changes are released but excluded from required notes.
 - A publish containing only typo-classified changes may have no public release notes.
 - Publishing uses optimistic concurrency: the publisher submits the draft revision they reviewed, and the backend rejects the publish when later draft changes have advanced that revision.
@@ -201,13 +201,21 @@ Sources: `backend/app/Http/Requests/StoreRuleRequest.php`, `backend/app/Http/Con
 - Draft Rule create/update re-check cross-module duplicates under that lock.
 - Comparisons use the Rule-number collation (`utf8mb4_unicode_ci` on MariaDB, `NOCASE` on the SQLite test connection), matching HTTP uniqueness behavior for case variants.
 
+### Draft Content Writes
+
+Action: `backend/app/Actions/DraftMutation.php`
+
+- Owns create, update, and delete of Rules, Index entries, and Game data, including the transaction, before/after snapshots, classification, revision bump, and Draft change recording.
+- Controllers authorize, validate, and delegate; they do not open transactions or coordinate snapshot helpers.
+- Failed writes roll back the content mutation and its Draft change records together.
+
 ### Deleting A Rule
 
 Endpoint: `DELETE /api/systems/{system}/modules/{module}/rules/{rule}` (optional body `{ mode?, classification? }`)
 
-- Action: `backend/app/Actions/DeleteRule.php`. `mode` is `re_parent` (default) or `recursive`.
+- Action: `backend/app/Actions/DraftMutation.php` (`deleteRule`). `mode` is `re_parent` (default) or `recursive`.
 - `re_parent` moves direct children's `parent_id` to the deleted rule's parent; `recursive` deletes the whole subtree.
-- Records each mutation via `RecordDraftChange`.
+- Records a Draft change and advances the module draft revision for every affected node.
 
 ### Broken-Link Lint
 
@@ -347,7 +355,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 - Systems and config: `backend/app/Models/System.php`, `backend/app/Data/SystemConfig.php`, `backend/app/Http/Requests/StoreSystemRequest.php`, `backend/app/Http/Requests/UpdateSystemRequest.php`
 - Modules and subscriptions: `backend/app/Models/Module.php`, `backend/app/Actions/SubscribeToModule.php`, `backend/app/Actions/UnsubscribeFromModule.php`, `backend/app/Http/Controllers/ModuleController.php`
-- Rules and numbering: `backend/app/Models/Rule.php`, `backend/app/Http/Requests/StoreRuleRequest.php`, `backend/app/Http/Controllers/RuleController.php`, `backend/app/Actions/DeleteRule.php`, `backend/app/Services/RuleReferenceParser.php`
+- Rules and numbering: `backend/app/Models/Rule.php`, `backend/app/Http/Requests/StoreRuleRequest.php`, `backend/app/Http/Controllers/RuleController.php`, `backend/app/Actions/DraftMutation.php`, `backend/app/Services/RuleReferenceParser.php`
 - Index and game data: `backend/app/Models/IndexEntry.php`, `backend/app/Models/GameDatum.php`, `backend/app/Http/Controllers/IndexEntryController.php`, `backend/app/Http/Controllers/GameDatumController.php`
 - Broken-link lint: `backend/app/Services/BrokenLinkLinter.php`, `backend/app/Actions/ScanBrokenLinks.php`, `backend/app/Http/Controllers/SystemLintController.php`, `backend/app/Console/Commands/LintBrokenLinks.php`
 - Versions and export: `backend/app/Actions/PublishModuleVersion.php`, `backend/app/Actions/SnapshotModuleVersion.php`, `backend/app/Actions/ApplyModuleVersionBackEdit.php`, `backend/app/Services/ModuleVersionContent.php`, `backend/app/Http/Controllers/ModuleVersionController.php`, `backend/app/Http/Controllers/ModuleVersionContentController.php`, `backend/app/Http/Controllers/SystemManifestController.php`

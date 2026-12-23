@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Actions\RecordDraftChange;
+use App\Actions\DraftMutation;
 use App\Http\Requests\ClassifyDraftChangeRequest;
 use App\Http\Requests\StoreIndexEntryRequest;
 use App\Http\Requests\UpdateIndexEntryRequest;
@@ -16,7 +16,6 @@ use App\Models\User;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 final class IndexEntryController
@@ -34,7 +33,7 @@ final class IndexEntryController
     /**
      * Store a newly created index entry within the given module.
      */
-    public function store(StoreIndexEntryRequest $request, System $system, Module $module, RecordDraftChange $recordDraftChange): IndexEntryResource
+    public function store(StoreIndexEntryRequest $request, System $system, Module $module, DraftMutation $draftMutation): IndexEntryResource
     {
         Gate::authorize('create', [IndexEntry::class, $system, $module]);
 
@@ -47,24 +46,9 @@ final class IndexEntryController
         /** @var User $user */
         $user = Auth::user();
 
-        $indexEntry = DB::transaction(function () use ($module, $validated, $recordDraftChange, $user, $classification): IndexEntry {
-            $indexEntry = $module->indexEntries()->create($validated);
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'index_entry',
-                $indexEntry->id,
-                'create',
-                $classification,
-                null,
-                $recordDraftChange->snapshotIndexEntry($indexEntry),
-            );
-
-            return $indexEntry;
-        });
-
-        return new IndexEntryResource($indexEntry);
+        return new IndexEntryResource(
+            $draftMutation->createIndexEntry($module, $validated, $user, $classification)
+        );
     }
 
     /**
@@ -80,7 +64,7 @@ final class IndexEntryController
     /**
      * Update the specified index entry.
      */
-    public function update(UpdateIndexEntryRequest $request, System $system, Module $module, IndexEntry $indexEntry, RecordDraftChange $recordDraftChange): IndexEntryResource
+    public function update(UpdateIndexEntryRequest $request, System $system, Module $module, IndexEntry $indexEntry, DraftMutation $draftMutation): IndexEntryResource
     {
         Gate::authorize('update', [IndexEntry::class, $system, $module]);
 
@@ -93,24 +77,9 @@ final class IndexEntryController
         /** @var User $user */
         $user = Auth::user();
 
-        DB::transaction(function () use ($module, $validated, $recordDraftChange, $user, $classification, $indexEntry): void {
-            $before = $recordDraftChange->snapshotIndexEntry($indexEntry);
-
-            $indexEntry->update($validated);
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'index_entry',
-                $indexEntry->id,
-                'update',
-                $classification,
-                $before,
-                $recordDraftChange->snapshotIndexEntry($indexEntry),
-            );
-        });
-
-        return new IndexEntryResource($indexEntry);
+        return new IndexEntryResource(
+            $draftMutation->updateIndexEntry($module, $indexEntry, $validated, $user, $classification)
+        );
     }
 
     /**
@@ -121,30 +90,14 @@ final class IndexEntryController
         System $system,
         Module $module,
         IndexEntry $indexEntry,
-        RecordDraftChange $recordDraftChange,
+        DraftMutation $draftMutation,
     ): Response {
         Gate::authorize('delete', [IndexEntry::class, $system, $module]);
 
         /** @var User $user */
         $user = Auth::user();
-        $classification = $request->draftClassification();
 
-        DB::transaction(function () use ($module, $user, $indexEntry, $recordDraftChange, $classification): void {
-            $before = $recordDraftChange->snapshotIndexEntry($indexEntry);
-
-            $indexEntry->delete();
-
-            $recordDraftChange->execute(
-                $module,
-                $user,
-                'index_entry',
-                $indexEntry->id,
-                'delete',
-                $classification,
-                $before,
-                null,
-            );
-        });
+        $draftMutation->deleteIndexEntry($module, $indexEntry, $user, $request->draftClassification());
 
         return response()->noContent();
     }
