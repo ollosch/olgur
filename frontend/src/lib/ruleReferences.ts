@@ -184,10 +184,6 @@ export function parseRuleRange(range: string): ParsedRuleRange | null {
   return { from, to }
 }
 
-export function isRuleRangeReference(ref: string): boolean {
-  return parseRuleRange(ref) !== null
-}
-
 /**
  * The reader-facing form of a stored reference: module prefixes are stripped
  * from each endpoint. Navigation keeps using the original stored value.

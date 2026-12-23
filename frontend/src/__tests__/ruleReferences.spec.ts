@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   displayRuleReference,
   formatRuleReference,
-  isRuleRangeReference,
   parseRuleRange,
   parseRuleReference,
 } from '@/lib/ruleReferences'
@@ -84,7 +83,6 @@ describe('parseRuleRange', () => {
   })
 
   it('does not mistake a hyphenated slug for a range', () => {
-    expect(isRuleRangeReference('red-barricades:O.5.1')).toBe(false)
     expect(parseRuleRange('red-barricades:O.5.1')).toBeNull()
   })
 })

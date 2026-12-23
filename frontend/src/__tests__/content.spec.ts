@@ -816,27 +816,6 @@ describe('useContentStore', () => {
       })
     })
 
-    describe('canPublishRelease', () => {
-      it('grants publishing with version.publish in Draft view', async () => {
-        await seedModule({ 'version.publish': true })
-
-        expect(useContentStore().canPublishRelease('mod1')).toBe(true)
-      })
-
-      it('denies publishing without version.publish', async () => {
-        await seedModule({ 'version.publish': false })
-
-        expect(useContentStore().canPublishRelease('mod1')).toBe(false)
-      })
-
-      it('denies publishing while Released content is displayed', async () => {
-        await seedModule({ 'version.publish': true, 'content.view_released': true })
-        displaySource('release')
-
-        expect(useContentStore().canPublishRelease('mod1')).toBe(false)
-      })
-    })
-
     describe('canManageModule', () => {
       it('grants Module management with module.update, independent of the displayed source', async () => {
         await seedModule({ 'module.update': true, 'content.view_released': true })

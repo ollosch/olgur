@@ -119,8 +119,8 @@ Composable: `frontend/src/composables/useOnline.ts`
 
 - Module-level reactive `online` ref (seeded from `navigator.onLine`, updated by `online`/`offline` window events) and a derived `offline` computed.
 - `probe()` performs a HEAD request (to `VITE_COOKIE_URL`) to re-check connectivity and is run on the window `online` event before flipping online.
-- `setOnline(value)` sets the flag and notifies reconnect callbacks when transitioning offline → online.
-- `onOnline(cb)` registers a reconnect callback and returns an unregister function. `SystemView` deliberately does not register one: reconnect must preserve an already-open reader without checking or refreshing content.
+- `setOnline(value)` sets the connectivity flag.
+- Reconnect does not run callbacks or refresh content: `SystemView` deliberately preserves an already-open reader without checking or refreshing content.
 - `OfflineBanner.vue` distinguishes a preserved in-memory Draft from cold offline browsing of a saved Draft or Released copy.
 
 ### PWA Shell

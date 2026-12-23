@@ -4,7 +4,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { loadNumber } from '@/lib/storage'
 import { isLeftPanelViewportDocked } from '@/lib/utils'
 
-export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history' | 'proofread'
+export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history'
 
 const RULE_HIGHLIGHT_MS = 2000
 

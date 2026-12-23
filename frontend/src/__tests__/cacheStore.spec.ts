@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { reactive, ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
-import { closeIdb, idbGet, idbPut } from '@/lib/idb'
+import { idbGet } from '@/lib/idb'
+import { idbPut, resetIndexedDb } from './helpers/idbTestSupport'
 
 // ─── Mock useApi for all stores that import it ────────────────────────────────
 const mockGet = vi.fn()
@@ -27,7 +28,7 @@ vi.mock('@/lib/http', async (importOriginal) => {
   return { ...actual, request: mockRequest }
 })
 
-// ─── Mock idbPut so write failures can be injected while delegating by default ──
+// ─── Mock idbPutMany so write failures can be injected while delegating by default ──
 const { mockIdbPutMany, idbPutManyHolder } = vi.hoisted(() => ({
   mockIdbPutMany: vi.fn(),
   idbPutManyHolder: { impl: null as null | ((...args: unknown[]) => Promise<unknown>) },
@@ -191,16 +192,6 @@ function seedApi(system: System, modules: Module[], entries: ManifestEntry[]): v
     if (config.url.endsWith('index.json')) return Promise.resolve([makeIndexEntry('e1')])
     if (config.url.endsWith('game-data.json')) return Promise.resolve([makeGameDatum('gd1')])
     return Promise.resolve([])
-  })
-}
-
-async function resetIndexedDb(): Promise<void> {
-  await closeIdb()
-  await new Promise<void>((resolve) => {
-    const request = indexedDB.deleteDatabase('olgur-offline')
-    request.onsuccess = () => resolve()
-    request.onerror = () => resolve()
-    request.onblocked = () => resolve()
   })
 }
 

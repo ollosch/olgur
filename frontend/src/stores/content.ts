@@ -823,11 +823,6 @@ export const useContentStore = defineStore('content', () => {
     )
   }
 
-  /** Publish this Module's Draft content as a new Released version. */
-  function canPublishRelease(moduleId: string): boolean {
-    return canAuthorDraft(moduleId) && grants(moduleId, 'version.publish')
-  }
-
   /**
    * Manage this Module's metadata. Module management is not source-scoped, so
    * the displayed source is not part of this decision.
@@ -2220,7 +2215,6 @@ export const useContentStore = defineStore('content', () => {
     canProofreadSystem,
     canAmendLatestRelease,
     canPropagateToRelease,
-    canPublishRelease,
     canManageModule,
     canLint,
     allRules,

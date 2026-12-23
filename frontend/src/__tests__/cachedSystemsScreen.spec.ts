@@ -5,7 +5,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { defineComponent } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
-import { closeIdb } from '@/lib/idb'
+import { resetIndexedDb } from './helpers/idbTestSupport'
 
 // ─── Mock useApi for all stores that import it ────────────────────────────────
 const mockGet = vi.fn()
@@ -46,16 +46,6 @@ function buildRouter() {
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/systems/:systemId', name: 'system', component: { template: '<div />' } },
     ],
-  })
-}
-
-async function resetIndexedDb(): Promise<void> {
-  await closeIdb()
-  await new Promise<void>((resolve) => {
-    const request = indexedDB.deleteDatabase('olgur-offline')
-    request.onsuccess = () => resolve()
-    request.onerror = () => resolve()
-    request.onblocked = () => resolve()
   })
 }
 

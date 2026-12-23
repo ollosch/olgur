@@ -16,8 +16,8 @@ export default defineComponent({
   props: {
     content: { type: String, required: true },
     /**
-     * Owning Module id for Rule links. Omit to inherit the nearest provided
-     * render context, or pass `null` for content with no Module owner.
+     * Owning Module id for Rule links. Omit or pass `null` for content with no
+     * Module owner.
      */
     moduleId: { type: String as PropType<string | null>, default: undefined },
     block: { type: Boolean, default: false },

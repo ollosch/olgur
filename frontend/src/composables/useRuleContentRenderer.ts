@@ -1,17 +1,5 @@
-import {
-  getCurrentInstance,
-  inject,
-  provide,
-  toValue,
-  type InjectionKey,
-  type MaybeRefOrGetter,
-} from 'vue'
 import { renderContent } from '@/lib/renderContent'
 import { useContentStore } from '@/stores/content'
-
-type ModuleIdGetter = () => string | null | undefined
-
-const ruleContentModuleKey: InjectionKey<ModuleIdGetter> = Symbol('rule-content-module')
 
 /** Options that affect the rendered Markdown, not the Rule-link contract. */
 export interface RuleContentRenderOptions {
@@ -33,16 +21,6 @@ export interface RenderedRuleContent {
 }
 
 /**
- * Make a Module's Rule-link context available to nested content renderers
- * (SOP blocks, etc.). Comparison views may provide their own context.
- */
-export function provideRuleRenderContext(
-  moduleId: MaybeRefOrGetter<string | null | undefined>,
-): void {
-  provide(ruleContentModuleKey, () => toValue(moduleId) ?? null)
-}
-
-/**
  * Render content and resolve its Rule links in one call.
  *
  * The owning Module id is the only Rule-link input a caller supplies: the
@@ -50,21 +28,19 @@ export function provideRuleRenderContext(
  * context the delegation layer reads. There is no way to pair a resolver with a
  * different Module, and no way to omit one half of the pair.
  *
- * Passing no Module (and having none provided) still renders plain Markdown for
- * labels and titles; a Rule link in unowned content resolves without a Module
- * context instead of defaulting to `active`.
+ * Passing no Module still renders plain Markdown for labels and titles; a Rule
+ * link in unowned content resolves without a Module context instead of
+ * defaulting to `active`.
  */
 export function useRuleContentRenderer() {
   const contentStore = useContentStore()
-  const inheritedModuleId: ModuleIdGetter =
-    getCurrentInstance() === null ? () => null : inject(ruleContentModuleKey, () => null)
 
   function render(
     content: string,
     moduleId?: string | null,
     options?: RuleContentRenderOptions,
   ): RenderedRuleContent {
-    const context = moduleId === undefined ? inheritedModuleId() : moduleId
+    const context = moduleId ?? null
 
     return {
       html: renderContent(content, {

@@ -6,7 +6,7 @@ import ModifierListBlock from '@/components/game-data/ModifierListBlock.vue'
 import TableContextControls from '@/components/game-data/TableContextControls.vue'
 import TableHelperSummary from '@/components/game-data/TableHelperSummary.vue'
 import { createTablePickerState } from '@/lib/tablePicker'
-import { tableHelperForSlug } from '@/lib/tableHelpers'
+import { toHitHelper } from '@/lib/toHitHelper'
 import { tableStyleClass } from '@/lib/tableStyles'
 import type {
   TableDocument,
@@ -37,9 +37,8 @@ const notesById = computed((): Map<string, TableNote> => {
 const contexts = computed(() => props.content.contexts ?? [])
 const pickerState: TablePickerState = reactive(createTablePickerState(props.content))
 const helperResult = computed(() => {
-  const helper = tableHelperForSlug(props.tableSlug)
-  if (!helper) return null
-  return helper.calculate(props.content, pickerState)
+  if (props.tableSlug !== 'to-hit') return null
+  return toHitHelper(props.content, pickerState)
 })
 </script>
 

@@ -154,8 +154,3 @@ export interface TableHelperResult {
   available: boolean
   metrics: TableHelperMetric[]
 }
-
-/** Registered read-only calculator layer for a Table slug. */
-export interface TableHelperDefinition {
-  calculate(content: TableDocument, state: TablePickerState): TableHelperResult
-}

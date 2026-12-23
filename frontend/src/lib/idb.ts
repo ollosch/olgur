@@ -56,7 +56,16 @@ function openDatabase(): Promise<IDBDatabase> {
       }
     }
 
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      const db = request.result
+      // Another tab or a test deleting the database asks this connection to
+      // step aside; close it and drop the cache so the next call opens fresh.
+      db.onversionchange = () => {
+        db.close()
+        dbPromise = null
+      }
+      resolve(db)
+    }
     request.onerror = () => {
       dbPromise = null
       reject(request.error ?? new Error('Failed to open IndexedDB'))
@@ -71,23 +80,6 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 
   return dbPromise
-}
-
-/**
- * Close the cached connection and forget it. Primarily used by tests so a
- * fresh `open` can follow a `deleteDatabase`.
- */
-export async function closeIdb(): Promise<void> {
-  const pending = dbPromise
-  dbPromise = null
-  if (pending) {
-    try {
-      const db = await pending
-      db.close()
-    } catch {
-      // ignore close failures
-    }
-  }
 }
 
 function runRequest<T>(
@@ -152,14 +144,6 @@ export function idbGetAllKeys(store: IdbStore): Promise<IDBValidKey[]> {
   return runRequest<IDBValidKey[]>(store, 'readonly', (objectStore) => objectStore.getAllKeys())
 }
 
-export async function idbPut<T>(store: IdbStore, key: IDBValidKey, value: T): Promise<void> {
-  await runRequest<IDBValidKey>(store, 'readwrite', (objectStore) => objectStore.put(value, key))
-}
-
 export async function idbDelete(store: IdbStore, key: IDBValidKey): Promise<void> {
   await runRequest<undefined>(store, 'readwrite', (objectStore) => objectStore.delete(key))
-}
-
-export async function idbClear(store: IdbStore): Promise<void> {
-  await runRequest<undefined>(store, 'readwrite', (objectStore) => objectStore.clear())
 }

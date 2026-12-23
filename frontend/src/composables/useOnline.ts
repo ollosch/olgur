@@ -6,17 +6,8 @@ const online = ref<boolean>(
     : true,
 )
 
-type OnlineCallback = () => void
-const onlineCallbacks = new Set<OnlineCallback>()
-
-function notifyReconnected(): void {
-  for (const cb of onlineCallbacks) cb()
-}
-
 function setOnline(value: boolean): void {
-  const wasOffline = !online.value
   online.value = value
-  if (value && wasOffline) notifyReconnected()
 }
 
 if (typeof window !== 'undefined') {
@@ -42,10 +33,5 @@ async function probe(): Promise<boolean> {
 export function useOnline() {
   const offline = computed(() => !online.value)
 
-  function onOnline(cb: OnlineCallback): () => void {
-    onlineCallbacks.add(cb)
-    return () => onlineCallbacks.delete(cb)
-  }
-
-  return { online, offline, probe, onOnline }
+  return { online, offline, probe }
 }

@@ -99,7 +99,6 @@ Derived state (composition model):
   - `canProofreadAnyModule` — at least one Module grants proofreading (used to decide whether status is worth fetching); `canProofreadSystem` — the system-wide proofread list is offered now.
   - `canAmendLatestRelease(moduleId)` — back-edit the latest Released snapshot from the Released view.
   - `canPropagateToRelease(moduleId)` — apply a Draft correction to the latest Released snapshot while editing Draft.
-  - `canPublishRelease(moduleId)` — publish the Draft source as a new Released version (no surface consumes it yet).
   - `canManageModule(moduleId)` — edit Module metadata; source-independent.
   - `canLint` — system-wide broken-link lint (system admin or any Module editor, never read-only).
   - `permissionsFor(moduleId)`, `canViewDraft`, `canViewReleased`, and `canFetchReleased` remain the raw reads behind these capabilities and the content loader; components do not call them to gate authoring.
@@ -136,7 +135,7 @@ Content mutations:
 Five responsibilities live in `frontend/src/stores/content.ts`. Extract a seam only when its trigger fires; no additional file or layer split is proposed for size alone. The decision and seam order are recorded in [ADR-0001](../../adr/0001-content-store-seams.md).
 
 1. **Composition/permissions.**
-   - Interface: `selectedModuleId`, `coreModule`, `activeModules`, `readableModules`, `singularModule`, `beginReaderSession`, `rootRulesFor`, `flatRootRules`, `allRules`, `allLoadedRules`, `rulesById`, `moduleById`, `globalRuleNumbers`, `permissionsFor`, `canViewDraft`, `canViewReleased`, `canFetchReleased`, `readOnly`, `localReader`, `setLocalReader`, and the authoring capabilities `canEditContent`, `canDeleteContent`, `canProofread`, `canProofreadAnyModule`, `canProofreadSystem`, `canAmendLatestRelease`, `canPropagateToRelease`, `canPublishRelease`, `canManageModule`, `canLint`.
+   - Interface: `selectedModuleId`, `coreModule`, `activeModules`, `readableModules`, `singularModule`, `beginReaderSession`, `rootRulesFor`, `flatRootRules`, `allRules`, `allLoadedRules`, `rulesById`, `moduleById`, `globalRuleNumbers`, `permissionsFor`, `canViewDraft`, `canViewReleased`, `canFetchReleased`, `readOnly`, `localReader`, `setLocalReader`, and the authoring capabilities `canEditContent`, `canDeleteContent`, `canProofread`, `canProofreadAnyModule`, `canProofreadSystem`, `canAmendLatestRelease`, `canPropagateToRelease`, `canManageModule`, `canLint`.
    - Callers: `stores/readerEntry.ts`, `views/SystemView.vue`, `stores/proofread.ts`, `stores/bookmarks.ts`, `views/RuleDetailView.vue`, `views/EditModuleView.vue`, `views/SystemDetailView.vue`, `components/systems/SystemHeader.vue`, `RuleDetailChildren`, `IndexEntryResult`, `EditRuleDialog`, tree/search components.
    - Tests: `content.spec.ts` composition and authoring-capability blocks, `membership.spec.ts`, `ruleEditingGating.spec.ts`, `proofread.spec.ts`, `readerEntry.spec.ts`, `SystemView.spec.ts`.
    - Coupling: `systemStore` modules and permission maps, `membershipStore`'s `selected_module_id`, `readerContextStore`'s session/device selection, and device-copy readability (`readOnly`/`canReadDraft`).

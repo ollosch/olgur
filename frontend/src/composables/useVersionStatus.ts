@@ -5,9 +5,7 @@ import type { ComputedRef, MaybeRefOrGetter } from 'vue'
 import { useContentStore } from '@/stores/content'
 
 export function useVersionStatus(moduleId: MaybeRefOrGetter<string>): {
-  versionString: ComputedRef<string | null>
   releasedAt: ComputedRef<string | null>
-  revision: ComputedRef<number>
   hasReleasedVersion: ComputedRef<boolean>
   displayVersion: ComputedRef<string>
   isDraftContent: ComputedRef<boolean>
@@ -39,9 +37,7 @@ export function useVersionStatus(moduleId: MaybeRefOrGetter<string>): {
   )
 
   return {
-    versionString,
     releasedAt,
-    revision,
     hasReleasedVersion,
     displayVersion,
     isDraftContent,
