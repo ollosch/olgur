@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia'
 import { useInteractionStore } from '@/stores/interaction'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
-import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
+import { useRuleLinkTargets, type RuleLinkTarget } from '@/composables/useRuleLinkTargets'
 import RuleContent from '@/components/RuleContent.vue'
 import type { IndexEntry } from '@/types/domain'
 
@@ -35,7 +35,7 @@ function moduleLabel(entry: IndexEntry, entries: IndexEntry[]): string | null {
   return contentStore.moduleById.get(entry.module_id)?.name ?? entry.module_id
 }
 
-function showUnavailable(target: NonNullable<ReturnType<typeof readTarget>>): void {
+function showUnavailable(target: RuleLinkTarget): void {
   state.value = {
     ...state.value,
     visible: true,

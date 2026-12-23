@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -23,7 +24,9 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
 import { useContentStore } from '@/stores/content'
+import { useInteractionStore } from '@/stores/interaction'
 import { useMembershipStore } from '@/stores/membership'
+import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import {
   contentSource,
   createTestRouter,
@@ -95,8 +98,13 @@ async function seedSearch(options: SeedSearchOptions = {}): Promise<void> {
   }
 }
 
-function mountOverlay(pinia: ReturnType<typeof createPinia>, router = buildRouter()) {
+function mountOverlay(
+  pinia: ReturnType<typeof createPinia>,
+  router = buildRouter(),
+  attachTo?: HTMLElement,
+) {
   return mount(GlobalSearchOverlay, {
+    attachTo,
     global: {
       plugins: [pinia, router],
       stubs: { ...dialogStubs(), IndexEntryResult: true },
@@ -166,6 +174,63 @@ describe('GlobalSearchOverlay — results', () => {
 
     expect(wrapper.text()).toContain('Shared Core Rule')
     expect(wrapper.text()).toContain('Shared Expansion Rule')
+  })
+
+  it('selects a search result row on touch tap of its Rule-number span without opening a popup', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core' }],
+      membership: makeMembership('sys1', { selected_module_id: 'core' }),
+      rules: {
+        core: [rule('core-1', 'core', '1.1', 'First Rule')],
+      },
+    })
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const navigateRule = vi.fn()
+    const navigateRange = vi.fn()
+    const delegation = mount(
+      defineComponent({
+        setup() {
+          useRuleDelegation({ navigateRule, navigateRange })
+          return () => h('div')
+        },
+      }),
+      { attachTo: document.body, global: { plugins: [pinia] } },
+    )
+    const wrapper = mountOverlay(pinia, router, document.body)
+
+    try {
+      await wrapper.find('input').setValue('first')
+      const span = wrapper.find('span[data-rule-number="1.1"]')
+      expect(span.exists()).toBe(true)
+
+      const pointer = new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        pointerType: 'touch',
+      })
+      span.element.dispatchEvent(pointer)
+
+      expect(pointer.defaultPrevented).toBe(false)
+      expect(useInteractionStore().popupState.visible).toBe(false)
+
+      span.element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      await nextTick()
+
+      expect(push).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'core-1' },
+      })
+      expect(navigateRule).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+      delegation.unmount()
+    }
   })
 
   it('opens an inactive Rule from a search result link without changing selection', async () => {

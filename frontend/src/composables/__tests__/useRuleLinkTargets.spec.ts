@@ -161,4 +161,20 @@ describe('useRuleLinkTargets', () => {
     expect(target.disabled).toBe(false)
     expect(resolveTarget(target)).toBeNull()
   })
+
+  it('reads only rendered anchors, leaving non-anchor Rule-number elements to their container', async () => {
+    const { readTarget } = await mountTargets()
+    const span = document.createElement('span')
+    span.dataset['ruleNumber'] = '1.1'
+    context('mod1', span)
+    expect(readTarget(span)).toBeNull()
+
+    const link = document.createElement('a')
+    link.dataset['ruleNumber'] = '1.1'
+    const child = document.createElement('span')
+    link.append(child)
+    span.append(link)
+
+    expect(readTarget(child)?.element).toBe(link)
+  })
 })

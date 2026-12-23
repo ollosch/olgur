@@ -780,6 +780,128 @@ describe('useRuleDelegation', () => {
     expect(interactionStore.popupState.content).toBe(openedContent)
   })
 
+  it.each(['touch', 'pen'] as const)(
+    'keeps a %s tap on an acronym inside a clickable row from activating the row',
+    async (pointerType) => {
+      const entries = [
+        makeIndexEntry('entry-1', {
+          module_id: 'mod1',
+          term: 'FIRE',
+          definition: 'Fire definition.',
+        }),
+      ]
+      const { interactionStore } = await mountDelegation(entries)
+      const rowClick = vi.fn()
+      const row = document.createElement('button')
+      row.addEventListener('click', rowClick)
+      const el = acronymTerm('FIRE')
+      row.append(el)
+      document.body.append(row)
+
+      const tap = pointerDown(el, pointerType)
+      expect(tap.defaultPrevented).toBe(true)
+      expect(interactionStore.popupState.visible).toBe(true)
+      expect(interactionStore.popupState.content?.type).toBe('acronym')
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      el.dispatchEvent(click)
+
+      expect(click.defaultPrevented).toBe(true)
+      expect(rowClick).not.toHaveBeenCalled()
+      expect(interactionStore.popupState.visible).toBe(true)
+    },
+  )
+
+  it.each(['touch', 'pen'] as const)(
+    'does not duplicate an open or navigation for a synthesized %s-pointer click after a tap',
+    async (pointerType) => {
+      const entries = [
+        makeIndexEntry('entry-1', {
+          module_id: 'mod1',
+          term: 'FIRE',
+          definition: 'Fire definition.',
+        }),
+      ]
+      const { interactionStore, navigateRule } = await mountDelegation(entries)
+      const link = ruleLink()
+      const acronym = acronymTerm('FIRE')
+      document.body.append(link, acronym)
+
+      pointerDown(link, pointerType)
+      const openedRule = interactionStore.popupState.content
+      const ruleClick = new PointerEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        pointerType,
+      })
+      link.dispatchEvent(ruleClick)
+
+      expect(ruleClick.defaultPrevented).toBe(true)
+      expect(navigateRule).not.toHaveBeenCalled()
+      expect(interactionStore.popupState.content).toBe(openedRule)
+
+      pointerDown(acronym, pointerType)
+      const openedAcronym = interactionStore.popupState.content
+      const acronymClick = new PointerEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        pointerType,
+      })
+      acronym.dispatchEvent(acronymClick)
+
+      expect(acronymClick.defaultPrevented).toBe(true)
+      expect(interactionStore.popupState.content).toBe(openedAcronym)
+    },
+  )
+
+  it('lets the popup overlay handle a disabled link click in place without repositioning', async () => {
+    const { pinia, interactionStore, navigateRule } = await mountDelegation()
+    const displayed = makeRule('rule-display', {
+      module_id: 'mod1',
+      number: '1.1',
+      title: 'Displayed Rule',
+      content: 'See {{L:9.9}}',
+    })
+    interactionStore.popupState = {
+      visible: true,
+      content: { type: 'rule', rule: displayed },
+      x: 42,
+      y: 84,
+      above: false,
+    }
+    const popup = mount(RulePopupOverlay, {
+      global: { plugins: [pinia], stubs: { Teleport: true } },
+      attachTo: document.body,
+    })
+    await nextTick()
+
+    const broken = popup.find('a[data-rule-number="9.9"]')
+    expect(broken.exists()).toBe(true)
+    broken.element.getBoundingClientRect = () =>
+      ({
+        left: 300,
+        top: 400,
+        bottom: 420,
+        right: 320,
+        width: 20,
+        height: 20,
+        x: 300,
+        y: 400,
+        toJSON: () => ({}),
+      }) as DOMRect
+
+    await broken.trigger('click')
+
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+    expect(interactionStore.popupState.x).toBe(42)
+    expect(interactionStore.popupState.y).toBe(84)
+    popup.unmount()
+  })
+
   it('dismisses on an outside touch pointerdown and Escape while staying open on overlay taps', async () => {
     const { interactionStore } = await mountDelegation()
     const link = ruleLink()

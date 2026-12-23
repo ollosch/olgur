@@ -7,7 +7,11 @@ import {
   type RuleLinkNavigation,
 } from '@/stores/interaction'
 import { useContentStore } from '@/stores/content'
-import { useRuleLinkTargets, type RuleLinkTarget } from '@/composables/useRuleLinkTargets'
+import {
+  useRuleLinkTargets,
+  type RuleLinkResolution,
+  type RuleLinkTarget,
+} from '@/composables/useRuleLinkTargets'
 import type { Rule, IndexEntry } from '@/types/domain'
 
 /** The reader's Rule-link navigation outcome plus the acronym Index lookup. */
@@ -20,12 +24,17 @@ const TOUCH_MOUSE_SUPPRESSION_MS = 1000
 const POPUP_MAX_WIDTH = 320
 const POPUP_MARGIN = 16
 
+interface TriggerMatch {
+  target: RuleLinkTarget | null
+  acronym: HTMLElement | null
+}
+
 /**
  * Attaches a single document-level pointer-aware delegation seam.
- * - [data-rule-number]  → rule popup on hover/tap, navigate on mouse click
- * - [data-rule-range]   → range popup on hover/tap, navigate on mouse click
- * - [data-acronym-term] → acronym popup on hover/tap
- * - Inside popup overlay → keep open
+ * - a[data-rule-number]  → rule popup on hover/tap, navigate on mouse click
+ * - a[data-rule-range]   → range popup on hover/tap, navigate on mouse click
+ * - [data-acronym-term]  → acronym popup on hover/tap
+ * - Inside popup overlay → keep open; overlay handles its own link clicks
  * - Outside tap/pointerdown or Escape → dismiss
  * - Anything else       → hide
  *
@@ -60,6 +69,16 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
       clearTimeout(showTimer)
       showTimer = null
     }
+  }
+
+  function clearActiveTrigger(): void {
+    clearShowTimer()
+    activeEl = null
+  }
+
+  function dismissPopup(): void {
+    clearActiveTrigger()
+    interactionStore.dismiss()
   }
 
   function popupX(rect: DOMRect): number {
@@ -99,6 +118,17 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     return element.closest<HTMLElement>('[data-acronym-term]')
   }
 
+  function findTrigger(element: HTMLElement): TriggerMatch {
+    const target = readTarget(element)
+    const acronym = target ? null : findAcronym(element)
+    return { target, acronym }
+  }
+
+  function isTouchPointer(e: Event): boolean {
+    const pointerType = (e as PointerEvent).pointerType
+    return pointerType === 'touch' || pointerType === 'pen'
+  }
+
   function suppressMouseFor(element: HTMLElement): void {
     suppressedTrigger = element
     suppressMouseUntil = Date.now() + TOUCH_MOUSE_SUPPRESSION_MS
@@ -128,8 +158,12 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     }
   }
 
+  function resolveTargetForNavigation(target: RuleLinkTarget): RuleLinkResolution | null {
+    return target.disabled ? null : resolveTarget(target)
+  }
+
   function isUnavailableTarget(target: RuleLinkTarget): boolean {
-    return target.disabled || resolveTarget(target) === null
+    return resolveTargetForNavigation(target) === null
   }
 
   function isMissingAcronym(acronym: HTMLElement): boolean {
@@ -138,11 +172,18 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     return !entries || entries.length === 0
   }
 
-  function openTargetPopup(target: RuleLinkTarget | null, rect: DOMRect): void {
-    if (!target) return
-    const resolution = target.disabled ? null : resolveTarget(target)
+  function showUnavailableFor(target: RuleLinkTarget, rect: DOMRect): void {
+    interactionStore.keepOpen()
+    showPopup({ type: 'message', message: unavailableMessage(target) }, rect)
+  }
+
+  function openTargetPopup(
+    target: RuleLinkTarget,
+    rect: DOMRect,
+    resolution: RuleLinkResolution | null = resolveTargetForNavigation(target),
+  ): void {
     if (!resolution) {
-      showPopup({ type: 'message', message: unavailableMessage(target) }, rect)
+      showUnavailableFor(target, rect)
       return
     }
     showPopup(
@@ -162,24 +203,26 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     showPopup({ type: 'message', message: `No Index entry found for \`${term}\`` }, rect)
   }
 
-  function handleTouchTap(element: HTMLElement, e: Event): void {
-    const target = readTarget(element)
-    const acronym = target ? null : findAcronym(element)
+  function handleTouchTap(
+    element: HTMLElement,
+    e: Event,
+    match: TriggerMatch = findTrigger(element),
+    resolution?: RuleLinkResolution | null,
+  ): void {
+    const { target, acronym } = match
     const trigger = target?.element ?? acronym
 
-    clearShowTimer()
-    activeEl = null
-
     if (!trigger) {
-      interactionStore.dismiss()
+      dismissPopup()
       return
     }
 
+    clearActiveTrigger()
     suppressMouseFor(trigger)
     e.preventDefault()
 
     if (acronym && !appSettings.acronymPopups) {
-      interactionStore.dismiss()
+      dismissPopup()
       return
     }
 
@@ -188,7 +231,7 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
 
     const rect = trigger.getBoundingClientRect()
     if (target) {
-      openTargetPopup(target, rect)
+      openTargetPopup(target, rect, resolution)
     } else if (acronym) {
       openAcronymPopup(acronym.dataset['acronymTerm'] ?? '', rect)
     }
@@ -198,8 +241,7 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     const element = targetElement(e.target)
     if (!element) return
 
-    const target = readTarget(element)
-    const rawAcronym = target ? null : findAcronym(element)
+    const { target, acronym: rawAcronym } = findTrigger(element)
     const acronym = rawAcronym && appSettings.acronymPopups ? rawAcronym : null
     const trigger = target?.element ?? acronym
     const insidePopup = isInsidePopup(element)
@@ -209,14 +251,12 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
         (target && isUnavailableTarget(target)) ||
         (acronym && isMissingAcronym(acronym))
       if (!trigger || !unavailable) {
-        clearShowTimer()
-        activeEl = null
+        clearActiveTrigger()
         interactionStore.keepOpen()
         return
       }
     } else if (!trigger) {
-      clearShowTimer()
-      activeEl = null
+      clearActiveTrigger()
       interactionStore.hide()
       return
     }
@@ -257,14 +297,20 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     if (!element) return
 
     if (isInsidePopup(element)) {
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-        const target = readTarget(element)
-        const acronym = target ? null : findAcronym(element)
-        if (
-          (target && isUnavailableTarget(target)) ||
-          (acronym && appSettings.acronymPopups && isMissingAcronym(acronym))
+      if (isTouchPointer(e)) {
+        const match = findTrigger(element)
+        if (match.target) {
+          const resolution = resolveTargetForNavigation(match.target)
+          if (!resolution) {
+            handleTouchTap(element, e, match, resolution)
+            return
+          }
+        } else if (
+          match.acronym &&
+          appSettings.acronymPopups &&
+          isMissingAcronym(match.acronym)
         ) {
-          handleTouchTap(element, e)
+          handleTouchTap(element, e, match)
           return
         }
       }
@@ -272,7 +318,7 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
       return
     }
 
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    if (isTouchPointer(e)) {
       handleTouchTap(element, e)
       return
     }
@@ -284,34 +330,32 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     }
 
     // Outside pointerdown on non-trigger content dismisses the popup.
-    const target = readTarget(element)
-    const acronym = target ? null : findAcronym(element)
+    const { target, acronym } = findTrigger(element)
     if (!target && !acronym) {
-      clearShowTimer()
-      activeEl = null
-      interactionStore.dismiss()
+      dismissPopup()
     }
   }
 
   function onDocClickCapture(e: MouseEvent): void {
     const element = targetElement(e.target)
     if (!element) return
-    const target = readTarget(element)
+
+    const insidePopup = isInsidePopup(element)
+    const { target, acronym } = findTrigger(element)
+
     if (target?.disabled) {
+      // Inside the popup, the overlay handles its own links in place.
+      if (insidePopup) return
       e.preventDefault()
       e.stopPropagation()
       if (isMouseSuppressedFor(target.element)) return
-      clearShowTimer()
-      activeEl = null
-      interactionStore.keepOpen()
-      openTargetPopup(target, target.element.getBoundingClientRect())
+      clearActiveTrigger()
+      showUnavailableFor(target, target.element.getBoundingClientRect())
       return
     }
-    if (
-      target &&
-      !target.element.closest('[data-popup-overlay]') &&
-      isMouseSuppressedFor(target.element)
-    ) {
+
+    const trigger = target?.element ?? acronym
+    if (!insidePopup && trigger && isMouseSuppressedFor(trigger)) {
       e.preventDefault()
       e.stopPropagation()
     }
@@ -320,38 +364,30 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   function onDocClick(e: MouseEvent): void {
     const element = targetElement(e.target)
     if (!element) return
-    const target = readTarget(element)
-    const pointerType = (e as PointerEvent).pointerType
-    const isTouchLike = pointerType === 'touch' || pointerType === 'pen'
 
-    if (isTouchLike) {
-      if (isInsidePopup(element)) return
-      e.preventDefault()
-      const trigger = target?.element ?? findAcronym(element)
+    // Don't navigate clicks inside the popup — those are handled by the overlay
+    if (isInsidePopup(element)) return
+
+    if (isTouchPointer(e)) {
+      const match = findTrigger(element)
+      const trigger = match.target?.element ?? match.acronym
       if (isMouseSuppressedFor(trigger)) return
-      handleTouchTap(element, e)
+      handleTouchTap(element, e, match)
       return
     }
 
+    const target = readTarget(element)
     if (!target) return
-    // Don't navigate clicks inside the popup — those are handled by the overlay
-    if (isInsidePopup(element)) return
     if (isMouseSuppressedFor(target.element)) {
       e.preventDefault()
       return
     }
 
     e.preventDefault()
-    if (target.disabled) {
-      interactionStore.keepOpen()
-      openTargetPopup(target, target.element.getBoundingClientRect())
-      return
-    }
-
-    const resolution = resolveTarget(target)
+    const resolution = resolveTargetForNavigation(target)
     if (!resolution) {
-      interactionStore.keepOpen()
-      openTargetPopup(target, target.element.getBoundingClientRect())
+      clearActiveTrigger()
+      showUnavailableFor(target, target.element.getBoundingClientRect())
       return
     }
 
@@ -361,9 +397,7 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
 
   function onDocKeyDown(e: KeyboardEvent): void {
     if (e.key !== 'Escape') return
-    clearShowTimer()
-    activeEl = null
-    interactionStore.dismiss()
+    dismissPopup()
   }
 
   onMounted(() => {

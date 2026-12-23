@@ -2,16 +2,18 @@ import { useContentStore } from '@/stores/content'
 import type { RuleLinkContext, RuleLinkState } from '@/lib/ruleReferences'
 import type { Rule } from '@/types/domain'
 
-const RULE_LINK_STATES: readonly RuleLinkState[] = [
-  'active',
-  'inactive',
-  'unavailable',
-  'error',
-  'ambiguous',
-]
+const UNAVAILABLE_MESSAGES: Record<RuleLinkState, string> = {
+  active: 'Target unavailable.',
+  unavailable: 'Rule unavailable.',
+  error: 'Rule unavailable: content failed to load.',
+  ambiguous: 'Rule unavailable: rule number is ambiguous across Modules.',
+  inactive: 'Target unavailable.',
+}
+
+const RULE_LINK_STATES = Object.keys(UNAVAILABLE_MESSAGES) as RuleLinkState[]
 
 function isRuleLinkState(value: string | undefined): value is RuleLinkState {
-  return RULE_LINK_STATES.includes(value as RuleLinkState)
+  return value !== undefined && RULE_LINK_STATES.includes(value as RuleLinkState)
 }
 
 /**
@@ -54,13 +56,15 @@ export function useRuleLinkTargets(): {
   const contentStore = useContentStore()
 
   /**
-   * Read the nearest rendered Rule link at or above `node`. Returns null for
+   * Read the nearest rendered Rule link anchor at or above `node`. Non-anchor
+   * elements carrying rule attributes (such as a search result row's number
+   * span) are not links and stay with their container. Returns null for
    * anything that is not a link, including acronym triggers.
    */
   function readTarget(node: EventTarget | null): RuleLinkTarget | null {
     if (!(node instanceof HTMLElement)) return null
 
-    const element = node.closest<HTMLElement>('[data-rule-number], [data-rule-range]')
+    const element = node.closest<HTMLElement>('a[data-rule-number], a[data-rule-range]')
     if (!element) return null
 
     const number = element.dataset['ruleNumber']
@@ -105,17 +109,7 @@ export function useRuleLinkTargets(): {
     const state = isRuleLinkState(renderedState)
       ? renderedState
       : contentStore.ruleReferenceState(target.reference, target.context)
-
-    switch (state) {
-      case 'unavailable':
-        return 'Rule unavailable.'
-      case 'error':
-        return 'Rule unavailable: content failed to load.'
-      case 'ambiguous':
-        return 'Rule unavailable: rule number is ambiguous across Modules.'
-      default:
-        return 'Target unavailable.'
-    }
+    return UNAVAILABLE_MESSAGES[state]
   }
 
   return { readTarget, resolveTarget, unavailableMessage }
