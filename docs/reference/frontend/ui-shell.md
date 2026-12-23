@@ -156,17 +156,23 @@ Current behavior:
 ### Global Search
 
 Component: `frontend/src/components/GlobalSearchOverlay.vue`
+Shared policy module: `frontend/src/lib/search.ts`
+
+The pure `lib/search.ts` module owns query normalization, active-Module and visible-Index-entry filtering, ranking, sorting, grouping, the shared result cap (10), and show-all/pagination policy; it has no Vue, Pinia, router, or DOM imports. Rules match number and title only (never Rule body content), with number matches before title matches and top-level before nested then number tie-break. Index entries match terms and definitions, with term matches before definition matches and definition-only matches carrying a short definition snippet; Index ordering stays root-before-nested, then match quality, then alphabetical. Results use a generic shape (`kind`, stable `id`, `label`, optional `snippet`, navigation `target`) grouped in fixed kind order with empty groups omitted.
+
+`GlobalSearchOverlay`, `IndexTab` text search (debounced), `RuleSearchInput`, and `IndexEntrySearchInput` consume the shared module; the pickers keep their narrower scopes, exclusions, and compact dropdowns. `IndexTab` text search presents the shared Index group with the shared cap/show-all; its letter browsing remains separate and paged at 50 root entries through the shared pagination helper. Expansions reset when the query changes.
 
 Searches the active scope only — Core-only when no Module is selected, otherwise Core plus the selected Module:
 
-- rules
-- visible index entries
+- rules (number and title only)
+- visible index entries (term and definition)
 
 Game data is not searched: SOP records never appear in global search, and there is no game-data search hook.
 
 Selection behavior:
 
 - Rule result -> navigate to `system-rule`
+- Index result -> keeps the existing `IndexEntryResult` outcome (including its `see-also` term query behavior); definition matches display the snippet in place of the full definition
 - A Rule or range link inside a result resolves through `useRuleLinkTargets`; search keeps its own route push and overlay close, and only rendered anchors are treated as links (a result row's Rule-number span still selects the row).
 
 ### Proofreading
@@ -203,7 +209,7 @@ Selection behavior:
 - UI shell and guards: `frontend/src/components/systems/SystemHeader.vue`, `frontend/src/composables/useModalShortcutGuard.ts`, `frontend/src/composables/useDialogMechanics.ts`
 - Shared metadata edit form and simulated join: `frontend/src/components/systems/MetadataEditForm.vue`, `frontend/src/components/systems/metadataForm.ts`, `frontend/src/components/systems/SimulatedJoinDialog.vue`, `frontend/src/composables/useSimulatedJoin.ts`
 - Left panel: `frontend/src/components/systems/LeftPanelShell.vue`, `frontend/src/components/systems/LeftPanelContent.vue`, `frontend/src/composables/usePanelFocus.ts`, `frontend/src/composables/useRuleSelection.ts`, `frontend/src/components/systems/DraftBadge.vue`
-- Search and popup behavior: `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/composables/useRuleLinkTargets.ts`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
+- Search and popup behavior: `frontend/src/lib/search.ts`, `frontend/src/components/GlobalSearchOverlay.vue`, `frontend/src/components/systems/IndexTab.vue`, `frontend/src/components/systems/RuleSearchInput.vue`, `frontend/src/components/systems/IndexEntrySearchInput.vue`, `frontend/src/composables/useRuleLinkTargets.ts`, `frontend/src/composables/useRuleDelegation.ts`, `frontend/src/components/RulePopupOverlay.vue`, `frontend/src/stores/interaction.ts`, `frontend/src/lib/renderContent.ts`
 - Game data surfaces: `frontend/src/components/game-data/ToolSurface.vue`, `frontend/src/components/game-data/SopSurface.vue`, `frontend/src/components/game-data/SequenceOfPlay.vue`, `frontend/src/components/game-data/SopSettingsPopover.vue`, `frontend/src/components/game-data/SopNodes.vue`, `frontend/src/components/game-data/SopStepItem.vue`, `frontend/src/components/game-data/TablePickerDialog.vue`, `frontend/src/components/game-data/TableSurface.vue`, `frontend/src/components/game-data/GameTable.vue`, `frontend/src/components/game-data/ModifierListBlock.vue`, `frontend/src/components/game-data/GridBlock.vue`, `frontend/src/components/game-data/TableContextControls.vue`, `frontend/src/components/game-data/TablePickerControl.vue`, `frontend/src/components/game-data/TableHelperSummary.vue`, `frontend/src/components/game-data/TableNoteRefs.vue`, `frontend/src/components/game-data/BlockPickerTotal.vue`, `frontend/src/lib/sopContent.ts`, `frontend/src/lib/tableStyles.ts`, `frontend/src/lib/tablePicker.ts`, `frontend/src/lib/toHitHelper.ts`, `frontend/src/lib/twoD6.ts`, `frontend/src/types/sop.ts`, `frontend/src/types/table.ts`, `frontend/src/stores/gameDataPanel.ts`
 - Rule and Index editing: `frontend/src/components/systems/EditRuleDialog.vue`, `frontend/src/components/systems/EditIndexEntryDialog.vue`, shared parent picker `frontend/src/components/systems/ParentPicker.vue` (with `frontend/src/composables/useParentSelection.ts`); delete and lint: `frontend/src/components/systems/DeleteRuleDialog.vue`, `frontend/src/components/systems/BrokenLinksDialog.vue`, `frontend/src/composables/useBrokenLinks.ts`
 - Settings and theming: `frontend/src/stores/appSettings.ts`, `frontend/src/views/AppSettingsView.vue`

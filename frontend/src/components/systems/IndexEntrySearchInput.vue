@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useContentStore } from '@/stores/content'
 import type { IndexEntry } from '@/types/domain'
-import { rankMatchLower } from '@/lib/utils'
+import { rankIndexEntryMatches } from '@/lib/search'
 
 import { Input } from '@/components/ui/input'
 
@@ -22,22 +22,17 @@ const contentStore = useContentStore()
 const search = ref('')
 
 const results = computed((): IndexEntry[] => {
-  const q = search.value.trim().toLowerCase()
-  if (!q) return []
-
   const moduleEntries = contentStore.indexEntriesByModule[props.moduleId] ?? []
+  const candidates = moduleEntries.filter(
+    (entry) =>
+      (!props.rootOnly || entry.parent_id === null) &&
+      !props.excludedIds?.has(entry.id) &&
+      !props.excludedTerms?.has(entry.term),
+  )
 
-  return moduleEntries
-    .filter(
-      (e) =>
-        (!props.rootOnly || e.parent_id === null) &&
-        !props.excludedIds?.has(e.id) &&
-        !props.excludedTerms?.has(e.term),
-    )
-    .map((e) => ({ entry: e, rank: rankMatchLower(e.term.toLowerCase(), q) }))
-    .filter((x) => x.rank < 3)
-    .sort((a, b) => a.rank - b.rank || a.entry.term.localeCompare(b.entry.term))
-    .map((x) => x.entry)
+  return rankIndexEntryMatches(candidates, search.value, { matchDefinitions: false }).map(
+    (match) => match.entry,
+  )
 })
 
 function select(entry: IndexEntry): void {

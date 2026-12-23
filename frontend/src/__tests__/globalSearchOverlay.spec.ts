@@ -31,10 +31,11 @@ import {
   contentSource,
   createTestRouter,
   makeGameDatum,
+  makeIndexEntry,
   makeMembership,
   makeRule,
 } from './helpers/fakeContentSource'
-import type { GameDatum, ModulePermissions, Rule } from '@/types/domain'
+import type { GameDatum, IndexEntry, ModulePermissions, Rule } from '@/types/domain'
 
 const draftReader: Partial<ModulePermissions> = {
   'content.view_draft': true,
@@ -67,6 +68,7 @@ interface SeedSearchOptions {
   modules?: { id: string; isCore?: boolean; sortOrder?: number }[]
   membership?: ReturnType<typeof makeMembership> | null
   rules?: Record<string, Rule[]>
+  index?: Record<string, IndexEntry[]>
   gameData?: Record<string, GameDatum[]>
 }
 
@@ -81,13 +83,14 @@ async function seedSearch(options: SeedSearchOptions = {}): Promise<void> {
   const moduleIds = new Set([
     ...moduleSpecs.map((module) => module.id),
     ...Object.keys(options.rules ?? {}),
+    ...Object.keys(options.index ?? {}),
     ...Object.keys(options.gameData ?? {}),
   ])
   for (const moduleId of moduleIds) {
     contentSource.seedDraftContent({
       moduleId,
       rules: options.rules?.[moduleId] ?? [],
-      index: [],
+      index: options.index?.[moduleId] ?? [],
       gameData: options.gameData?.[moduleId] ?? [],
     })
     await Promise.all([
@@ -353,6 +356,77 @@ describe('GlobalSearchOverlay — results', () => {
       params: { systemId: 'sys1', ruleId: 'core-1' },
       query: { to: 'core-2' },
     })
+  })
+
+  it('searches Index definitions and passes the definition snippet to Index results', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: { core: [rule('core-1', 'core', '1.1', 'Fire')] },
+      index: {
+        core: [
+          makeIndexEntry('idx-fire', {
+            module_id: 'core',
+            term: 'Movement',
+            definition:
+              'Alpha bravo charlie delta echo fire foxtrot golf hotel india juliet kilo lima mike november oscar',
+          }),
+        ],
+      },
+    })
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, buildRouter()],
+        stubs: {
+          ...dialogStubs(),
+          IndexEntryResult: {
+            props: ['entry', 'snippet'],
+            template: '<div data-test="index-result">{{ entry.term }}|{{ snippet ?? "" }}</div>',
+          },
+        },
+      },
+    })
+
+    await wrapper.find('input').setValue('fire')
+
+    const result = wrapper.find('[data-test="index-result"]')
+    expect(result.text()).toContain('Movement')
+    expect(result.text()).toContain('fire')
+    expect(result.text()).toContain('…')
+  })
+
+  it('caps groups at the shared limit, expands a group, and resets expansion on query change', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const manyRules = [
+      ...Array.from({ length: 12 }, (_, index) =>
+        rule(`fire-${index}`, 'core', `1.${index}`, `Fire ${index}`),
+      ),
+      ...Array.from({ length: 12 }, (_, index) =>
+        rule(`alpha-${index}`, 'core', `2.${index}`, `Alpha ${index}`),
+      ),
+    ]
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: { core: manyRules },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('fire')
+    expect(wrapper.findAll('[role="button"]')).toHaveLength(10)
+    expect(wrapper.text()).toContain('2 more…')
+
+    const more = wrapper.findAll('button').find((button) => button.text().includes('2 more…'))
+    await more!.trigger('click')
+    expect(wrapper.findAll('[role="button"]')).toHaveLength(12)
+    expect(wrapper.text()).not.toContain('2 more…')
+
+    await wrapper.find('input').setValue('alpha')
+    expect(wrapper.findAll('[role="button"]')).toHaveLength(10)
+    expect(wrapper.text()).toContain('2 more…')
   })
 
   it('does not search retired vehicle or ordnance game data', async () => {

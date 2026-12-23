@@ -5,13 +5,18 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
-import { rankMatchLower, compareIndexEntries, rankRule } from '@/lib/utils'
+import { search } from '@/lib/search'
+import type { SearchGroup, SearchResultKind } from '@/lib/search'
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
-import type { Rule, IndexEntry } from '@/types/domain'
+import type { Rule } from '@/types/domain'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import RuleContent from '@/components/RuleContent.vue'
 
-const DEFAULT_CAP = 10
+const GROUP_LABELS: Record<SearchResultKind, string> = {
+  rule: 'Rules',
+  index: 'Index',
+}
+
 const shortcutStore = useShortcutStore()
 const contentStore = useContentStore()
 const router = useRouter()
@@ -20,8 +25,11 @@ const { readTarget, resolveTarget } = useRuleLinkTargets()
 
 // Persistent state — survives open/close cycles
 const query = ref('')
-const showAllRules = ref(false)
-const showAllEntries = ref(false)
+const expandedKinds = ref<SearchResultKind[]>([])
+
+watch(query, () => {
+  expandedKinds.value = []
+})
 
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -42,71 +50,56 @@ watch(
   },
 )
 
-// ── Data ────────────────────────────────────────────────────────────────────
-
 // ── Ranking + search ─────────────────────────────────────────────────────────
 
-interface RuleResult {
-  rule: Rule
-  rank: number
+const searchGroups = computed((): SearchGroup[] =>
+  search(
+    {
+      query: query.value,
+      rules: contentStore.allRules,
+      indexEntries: contentStore.allIndexEntries,
+      activeModuleIds: contentStore.activeModules.map((module) => module.id),
+      visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
+    },
+    { expandedKinds: expandedKinds.value },
+  ),
+)
+
+const displayGroups = computed(() =>
+  searchGroups.value.map((group) => ({
+    kind: group.kind,
+    hiddenCount: group.hiddenCount,
+    results: group.results.map((result) => ({
+      result,
+      rule:
+        result.target.kind === 'rule'
+          ? contentStore.rulesById.get(result.target.ruleId)
+          : undefined,
+      entry:
+        result.target.kind === 'index'
+          ? contentStore.indexEntriesById.get(result.target.entryId)
+          : undefined,
+    })),
+  })),
+)
+
+const hasResults = computed((): boolean => searchGroups.value.length > 0)
+
+function groupLabel(kind: SearchResultKind): string {
+  return GROUP_LABELS[kind]
 }
 
-interface EntryResult {
-  entry: IndexEntry
-  rank: number
+function expandKind(kind: SearchResultKind): void {
+  if (!expandedKinds.value.includes(kind)) {
+    expandedKinds.value = [...expandedKinds.value, kind]
+  }
 }
 
-const entryResults = computed((): EntryResult[] => {
-  const q = query.value.trim().toLowerCase()
-  if (!q) return []
-  const results: EntryResult[] = []
-  const visibleIds = contentStore.visibleIndexEntryIds
-  for (const entry of contentStore.allIndexEntries) {
-    if (!visibleIds.has(entry.id)) continue
-    const r = rankMatchLower(entry.term.toLowerCase(), q)
-    if (r < 3) results.push({ entry, rank: r })
-  }
-  results.sort((a, b) => compareIndexEntries(a.entry, b.entry, q))
-  return results
-})
-
-const ruleResults = computed((): RuleResult[] => {
-  const q = query.value.trim().toLowerCase()
-  if (!q) return []
-  const results: RuleResult[] = []
-  for (const rule of contentStore.allRules) {
-    const best = rankRule(rule, q)
-    if (best < 6) results.push({ rule, rank: best })
-  }
-  results.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank
-    const aNested = a.rule.parent_id !== null ? 1 : 0
-    const bNested = b.rule.parent_id !== null ? 1 : 0
-    if (aNested !== bNested) return aNested - bNested
-    return a.rule.number.localeCompare(b.rule.number)
-  })
-  return results
-})
-
-const visibleEntries = computed((): EntryResult[] =>
-  showAllEntries.value ? entryResults.value : entryResults.value.slice(0, DEFAULT_CAP),
-)
-const hiddenEntriesCount = computed((): number =>
-  Math.max(0, entryResults.value.length - DEFAULT_CAP),
-)
-
-const visibleRules = computed((): RuleResult[] =>
-  showAllRules.value ? ruleResults.value : ruleResults.value.slice(0, DEFAULT_CAP),
-)
-const hiddenRulesCount = computed((): number => Math.max(0, ruleResults.value.length - DEFAULT_CAP))
-
-const hasResults = computed(
-  (): boolean => ruleResults.value.length > 0 || entryResults.value.length > 0,
-)
-
-function onQueryInput(): void {
-  showAllRules.value = false
-  showAllEntries.value = false
+function firstRule(): Rule | undefined {
+  const group = searchGroups.value.find((candidate) => candidate.kind === 'rule')
+  const result = group?.results[0]
+  if (!result || result.target.kind !== 'rule') return undefined
+  return contentStore.rulesById.get(result.target.ruleId)
 }
 
 function selectRule(rule: Rule): void {
@@ -167,10 +160,11 @@ function handleRuleResultClick(e: MouseEvent, rule: Rule): void {
 }
 
 function onKeyDown(e: KeyboardEvent): void {
-  if (e.key === 'Enter' && ruleResults.value.length > 0) {
-    e.preventDefault()
-    if (ruleResults.value[0]) {
-      selectRule(ruleResults.value[0].rule)
+  if (e.key === 'Enter') {
+    const first = firstRule()
+    if (first) {
+      e.preventDefault()
+      selectRule(first)
     }
   }
 }
@@ -193,7 +187,6 @@ function onKeyDown(e: KeyboardEvent): void {
           type="text"
           placeholder="Search rules &amp; index…"
           class="flex-1 bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground"
-          @input="onQueryInput"
           @keydown="onKeyDown"
         />
       </div>
@@ -202,79 +195,68 @@ function onKeyDown(e: KeyboardEvent): void {
       <div ref="listRef" class="overflow-y-auto max-h-[70vh] py-2">
         <!-- Has results -->
         <template v-if="query.trim() && hasResults">
-          <!-- Index group -->
-          <template v-if="entryResults.length > 0">
+          <template
+            v-for="(group, groupIndex) in displayGroups"
+            :key="group.kind"
+          >
+            <!-- Separator between groups -->
+            <div v-if="groupIndex > 0" class="border-t border-border/50 my-2" />
+
             <div class="px-3 pt-1 pb-1">
               <p class="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                Index
+                {{ groupLabel(group.kind) }}
               </p>
             </div>
 
-            <div class="mx-2" @click="handleEntryClick">
-              <IndexEntryResult
-                v-for="{ entry } in visibleEntries"
-                :key="entry.id"
-                :entry="entry"
-                @see-also-click="
-                  (t) => {
-                    query = t
-                  }
-                "
-              />
-            </div>
+            <template v-if="group.kind === 'index'">
+              <div class="mx-2" @click="handleEntryClick">
+                <template v-for="item in group.results" :key="item.result.id">
+                  <IndexEntryResult
+                    v-if="item.entry"
+                    :entry="item.entry"
+                    :snippet="item.result.snippet"
+                    @see-also-click="
+                      (t) => {
+                        query = t
+                      }
+                    "
+                  />
+                </template>
+              </div>
+            </template>
+
+            <template v-else>
+              <template v-for="item in group.results" :key="item.result.id">
+                <div
+                  v-if="item.rule"
+                  class="mx-2 px-2 py-1.5 rounded cursor-pointer hover:bg-accent flex items-baseline gap-2 transition-colors"
+                  role="button"
+                  tabindex="0"
+                  @click="handleRuleResultClick($event, item.rule)"
+                  @keydown.enter="selectRule(item.rule)"
+                >
+                  <span
+                    :data-rule-number="item.rule.number"
+                    :data-rule-context="item.rule.module_id"
+                    data-rule-state="active"
+                    class="font-mono text-xs text-primary font-semibold shrink-0"
+                    >{{ item.rule.number }}</span
+                  >
+                  <RuleContent
+                    class="text-foreground text-xs truncate"
+                    :content="item.rule.title"
+                    :module-id="item.rule.module_id"
+                  />
+                </div>
+              </template>
+            </template>
 
             <button
-              v-if="hiddenEntriesCount > 0 && !showAllEntries"
+              v-if="group.hiddenCount > 0"
               class="w-full px-4 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
-              @click="showAllEntries = true"
+              @click="expandKind(group.kind)"
             >
-              {{ hiddenEntriesCount }} more…
-            </button>
-          </template>
-
-          <!-- Separator between groups -->
-          <div
-            v-if="entryResults.length > 0 && ruleResults.length > 0"
-            class="border-t border-border/50 my-2"
-          />
-
-          <!-- Rules group -->
-          <template v-if="ruleResults.length > 0">
-            <div class="px-3 pt-1 pb-1">
-              <p class="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                Rules
-              </p>
-            </div>
-
-            <div
-              v-for="{ rule } in visibleRules"
-              :key="rule.id"
-              class="mx-2 px-2 py-1.5 rounded cursor-pointer hover:bg-accent flex items-baseline gap-2 transition-colors"
-              role="button"
-              tabindex="0"
-              @click="handleRuleResultClick($event, rule)"
-              @keydown.enter="selectRule(rule)"
-            >
-              <span
-                :data-rule-number="rule.number"
-                :data-rule-context="rule.module_id"
-                data-rule-state="active"
-                class="font-mono text-xs text-primary font-semibold shrink-0"
-                >{{ rule.number }}</span
-              >
-              <RuleContent
-                class="text-foreground text-xs truncate"
-                :content="rule.title"
-                :module-id="rule.module_id"
-              />
-            </div>
-
-            <button
-              v-if="hiddenRulesCount > 0 && !showAllRules"
-              class="w-full px-4 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
-              @click="showAllRules = true"
-            >
-              {{ hiddenRulesCount }} more…
+              {{ group.hiddenCount }} more…
             </button>
           </template>
         </template>

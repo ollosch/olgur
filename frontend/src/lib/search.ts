@@ -1,0 +1,328 @@
+import type { IndexEntry, Rule } from '@/types/domain'
+
+/**
+ * One pure search module for every search surface. It owns query normalization,
+ * active-scope and visibility filtering, ranking, sorting, grouping, result caps,
+ * and show-all/pagination. It has no Vue, Pinia, router, or DOM dependency.
+ */
+
+export type SearchResultKind = 'rule' | 'index'
+
+/** Fixed group order; empty groups are omitted. */
+export const SEARCH_KIND_ORDER: readonly SearchResultKind[] = ['rule', 'index']
+
+/** Shared default result cap for each search group (overlay and Index tab). */
+export const SEARCH_RESULT_CAP = 10
+
+/** Separate cap for Index-tab letter browsing (not text search). */
+export const INDEX_LETTER_BROWSE_CAP = 50
+
+/** Default length of a definition match snippet. */
+export const SEARCH_SNIPPET_LENGTH = 80
+
+type IdCollection = ReadonlySet<string> | readonly string[]
+
+export type SearchTarget =
+  | { kind: 'rule'; ruleId: string; moduleId: string }
+  | { kind: 'index'; entryId: string; moduleId: string }
+
+export interface SearchResult {
+  kind: SearchResultKind
+  id: string
+  label: string
+  snippet?: string
+  target: SearchTarget
+}
+
+export interface SearchGroup {
+  kind: SearchResultKind
+  results: SearchResult[]
+  total: number
+  hiddenCount: number
+}
+
+export interface SearchInput {
+  query: string
+  rules?: readonly Rule[]
+  indexEntries?: readonly IndexEntry[]
+  /** Only content from these Modules is eligible; omitted means all Modules. */
+  activeModuleIds?: IdCollection
+  /** Only Index entries in this visible-entry projection are eligible; omitted means all. */
+  visibleIndexEntryIds?: IdCollection
+}
+
+export interface SearchOptions {
+  expandedKinds?: ReadonlySet<SearchResultKind> | readonly SearchResultKind[]
+}
+
+export interface RuleMatch {
+  rule: Rule
+  rank: number
+}
+
+export type IndexMatchKind = 'term' | 'definition'
+
+export interface IndexEntryMatch {
+  entry: IndexEntry
+  rank: number
+  match: IndexMatchKind
+  snippet?: string
+}
+
+export interface IndexRankOptions {
+  /** Defaults to true. Pickers that match only terms pass false. */
+  matchDefinitions?: boolean
+}
+
+export interface PaginatedItems<T> {
+  items: T[]
+  total: number
+  hiddenCount: number
+}
+
+/** Trim and case-fold a raw query. Ranking primitives expect this normalized form. */
+export function normalizeQuery(query: string): string {
+  return query.trim().toLowerCase()
+}
+
+function containsId(ids: IdCollection | undefined, id: string): boolean {
+  if (!ids) return true
+  if (Array.isArray(ids)) return (ids as readonly string[]).includes(id)
+  return (ids as ReadonlySet<string>).has(id)
+}
+
+function isKindExpanded(
+  expanded: SearchOptions['expandedKinds'],
+  kind: SearchResultKind,
+): boolean {
+  if (!expanded) return false
+  if (Array.isArray(expanded)) return expanded.includes(kind)
+  return (expanded as ReadonlySet<SearchResultKind>).has(kind)
+}
+
+/**
+ * Returns a sort rank for `field` (already lowercased) against query `q` (already lowercased).
+ * 0 = exact, 1 = prefix, 2 = contains, 3 = no match.
+ * For single-character queries only exact matches score < 3.
+ */
+export function rankMatchLower(field: string, q: string): number {
+  if (field === q) return 0
+  if (q.length === 1) return 3
+  if (field.startsWith(q)) return 1
+  if (field.includes(q)) return 2
+  return 3
+}
+
+/**
+ * Ranks a rule against a search query. Only number and title are searched; body
+ * content is never part of the match.
+ * Number matches always beat title matches.
+ * 0 = number exact, 1 = number prefix, 2 = number contains,
+ * 3 = title exact, 4 = title prefix, 5 = title contains, 6 = no match.
+ */
+export function rankRule(rule: { number: string; title: string | null }, q: string): number {
+  const numRank = rankMatchLower(rule.number.toLowerCase(), q)
+  if (numRank < 3) return numRank
+  if (!rule.title) return 6
+  const titleRank = rankMatchLower(rule.title.toLowerCase(), q)
+  if (titleRank < 3) return titleRank + 3
+  return 6
+}
+
+function rankIndexEntry(
+  entry: IndexEntry,
+  q: string,
+  matchDefinitions: boolean,
+): { rank: number; match: IndexMatchKind } | null {
+  const termRank = rankMatchLower(entry.term.toLowerCase(), q)
+  if (termRank < 3) return { rank: termRank, match: 'term' }
+  if (!matchDefinitions) return null
+  const definitionRank = rankMatchLower((entry.definition ?? '').toLowerCase(), q)
+  if (definitionRank >= 3) return null
+  return { rank: definitionRank + 3, match: 'definition' }
+}
+
+/**
+ * Comparator for IndexEntry results.
+ * Priority: root entries before nested, then match quality (term exact → prefix →
+ * contains, then definition matches), then alphabetical.
+ */
+export function compareIndexEntries(a: IndexEntry, b: IndexEntry, q: string): number {
+  const aNested = a.parent_id !== null ? 1 : 0
+  const bNested = b.parent_id !== null ? 1 : 0
+  if (aNested !== bNested) return aNested - bNested
+  const aRank = rankIndexEntry(a, q, true)?.rank ?? 6
+  const bRank = rankIndexEntry(b, q, true)?.rank ?? 6
+  if (aRank !== bRank) return aRank - bRank
+  return a.term.localeCompare(b.term)
+}
+
+function compareRankedIndexEntries(a: IndexEntryMatch, b: IndexEntryMatch): number {
+  const aNested = a.entry.parent_id !== null ? 1 : 0
+  const bNested = b.entry.parent_id !== null ? 1 : 0
+  if (aNested !== bNested) return aNested - bNested
+  if (a.rank !== b.rank) return a.rank - b.rank
+  return a.entry.term.localeCompare(b.entry.term)
+}
+
+/**
+ * Short plain-text snippet around the matching definition text. Returns null
+ * when the definition does not contain the query.
+ */
+export function createDefinitionSnippet(
+  definition: string,
+  query: string,
+  maxLength = SEARCH_SNIPPET_LENGTH,
+): string | null {
+  const q = normalizeQuery(query)
+  if (!q) return null
+  const flat = definition.replace(/\s+/g, ' ').trim()
+  if (!flat) return null
+  const index = flat.toLowerCase().indexOf(q)
+  if (index < 0) return null
+  if (flat.length <= maxLength) return flat
+
+  const matchEnd = index + q.length
+  const padding = Math.max(0, Math.floor((maxLength - q.length) / 2))
+  let start = Math.max(0, index - padding)
+  let end = Math.min(flat.length, Math.max(matchEnd, start + maxLength))
+  if (end - start < maxLength) start = Math.max(0, end - maxLength)
+
+  if (start > 0) {
+    const nextSpace = flat.indexOf(' ', start)
+    if (nextSpace !== -1 && nextSpace < index) start = nextSpace + 1
+  }
+  if (end < flat.length) {
+    const previousSpace = flat.lastIndexOf(' ', end)
+    if (previousSpace > matchEnd) end = previousSpace
+  }
+
+  const body = flat.slice(start, end).trim()
+  return `${start > 0 ? '…' : ''}${body}${end < flat.length ? '…' : ''}`
+}
+
+/** Rules matching number/title, sorted with the shared unified Rule ordering. */
+export function rankRuleMatches(rules: readonly Rule[], query: string): RuleMatch[] {
+  const q = normalizeQuery(query)
+  if (!q) return []
+  const matches: RuleMatch[] = []
+  for (const rule of rules) {
+    const rank = rankRule(rule, q)
+    if (rank < 6) matches.push({ rule, rank })
+  }
+  matches.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank
+    const aNested = a.rule.parent_id !== null ? 1 : 0
+    const bNested = b.rule.parent_id !== null ? 1 : 0
+    if (aNested !== bNested) return aNested - bNested
+    return a.rule.number.localeCompare(b.rule.number)
+  })
+  return matches
+}
+
+/** Index entries matching term (and optionally definition), sorted with shared Index ordering. */
+export function rankIndexEntryMatches(
+  entries: readonly IndexEntry[],
+  query: string,
+  options: IndexRankOptions = {},
+): IndexEntryMatch[] {
+  const q = normalizeQuery(query)
+  if (!q) return []
+  const matchDefinitions = options.matchDefinitions ?? true
+  const matches: IndexEntryMatch[] = []
+  for (const entry of entries) {
+    const ranked = rankIndexEntry(entry, q, matchDefinitions)
+    if (!ranked) continue
+    const match: IndexEntryMatch = { entry, rank: ranked.rank, match: ranked.match }
+    if (ranked.match === 'definition') {
+      const snippet = createDefinitionSnippet(entry.definition, q)
+      if (snippet) match.snippet = snippet
+    }
+    matches.push(match)
+  }
+  matches.sort(compareRankedIndexEntries)
+  return matches
+}
+
+/** Shared pagination helper for search groups and Index-tab letter browsing. */
+export function paginateItems<T>(
+  items: readonly T[],
+  options: { expanded?: boolean; limit?: number } = {},
+): PaginatedItems<T> {
+  const limit = Math.max(0, options.limit ?? SEARCH_RESULT_CAP)
+  const visible = options.expanded ? [...items] : items.slice(0, limit)
+  return {
+    items: visible,
+    total: items.length,
+    hiddenCount: items.length - visible.length,
+  }
+}
+
+function toRuleResult(rule: Rule): SearchResult {
+  return {
+    kind: 'rule',
+    id: rule.id,
+    label: rule.title ? `${rule.number} ${rule.title}` : rule.number,
+    target: { kind: 'rule', ruleId: rule.id, moduleId: rule.module_id },
+  }
+}
+
+function toIndexResult(match: IndexEntryMatch): SearchResult {
+  const result: SearchResult = {
+    kind: 'index',
+    id: match.entry.id,
+    label: match.entry.term,
+    target: { kind: 'index', entryId: match.entry.id, moduleId: match.entry.module_id },
+  }
+  if (match.snippet) result.snippet = match.snippet
+  return result
+}
+
+/**
+ * Search the active scope and return grouped results in fixed kind order.
+ * Each group carries its visible results, total matches, and hidden count
+ * (zero when expanded). Empty groups are omitted.
+ */
+export function search(input: SearchInput, options: SearchOptions = {}): SearchGroup[] {
+  const q = normalizeQuery(input.query)
+  if (!q) return []
+
+  const ruleMatches = input.rules
+    ? rankRuleMatches(
+        input.rules.filter((rule) => containsId(input.activeModuleIds, rule.module_id)),
+        q,
+      )
+    : []
+
+  const indexMatches = input.indexEntries
+    ? rankIndexEntryMatches(
+        input.indexEntries.filter(
+          (entry) =>
+            containsId(input.activeModuleIds, entry.module_id) &&
+            containsId(input.visibleIndexEntryIds, entry.id),
+        ),
+        q,
+      )
+    : []
+
+  const groups: SearchGroup[] = []
+  for (const kind of SEARCH_KIND_ORDER) {
+    let results: SearchResult[]
+    if (kind === 'rule') {
+      results = ruleMatches.map((match) => toRuleResult(match.rule))
+    } else {
+      results = indexMatches.map(toIndexResult)
+    }
+    if (results.length === 0) continue
+    const page = paginateItems(results, {
+      expanded: isKindExpanded(options.expandedKinds, kind),
+    })
+    groups.push({
+      kind,
+      results: page.items,
+      total: page.total,
+      hiddenCount: page.hiddenCount,
+    })
+  }
+  return groups
+}

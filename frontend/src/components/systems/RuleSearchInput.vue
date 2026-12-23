@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import type { Rule } from '@/types/domain'
-import { rankRule } from '@/lib/utils'
+import { rankRuleMatches } from '@/lib/search'
 
 import { Input } from '@/components/ui/input'
 import RuleContent from '@/components/RuleContent.vue'
@@ -58,15 +58,9 @@ function moduleLabel(rule: Rule): string {
 }
 
 const results = computed((): Rule[] => {
-  const q = search.value.trim().toLowerCase()
-  if (q.length < 1) return []
-
-  return sourceRules.value
-    .filter((r) => !isExcluded(r))
-    .map((r) => ({ rule: r, rank: rankRule(r, q) }))
-    .filter((x) => x.rank < 6)
-    .sort((a, b) => a.rank - b.rank || a.rule.number.localeCompare(b.rule.number))
-    .map((x) => x.rule)
+  if (search.value.trim().length < 1) return []
+  const candidates = sourceRules.value.filter((rule) => !isExcluded(rule))
+  return rankRuleMatches(candidates, search.value).map((match) => match.rule)
 })
 
 const showDropdown = computed(() => search.value.trim().length >= 1)

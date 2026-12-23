@@ -2,10 +2,18 @@
 import { ref, computed, watch } from 'vue'
 import { refDebounced } from '@vueuse/core'
 import { Input } from '@/components/ui/input'
-import { compareIndexEntries, rankMatchLower, SEARCH_DEBOUNCE_MS } from '@/lib/utils'
+import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
+import {
+  INDEX_LETTER_BROWSE_CAP,
+  paginateItems,
+  search as runSearch,
+  type SearchGroup,
+  type SearchResultKind,
+} from '@/lib/search'
 import { useContentStore } from '@/stores/content'
 import { usePanelFocus } from '@/composables/usePanelFocus'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
+import type { IndexEntry } from '@/types/domain'
 
 interface Props {
   /** Focus the search input when this tab is opened in the visible panel. */
@@ -20,12 +28,12 @@ const search = ref('')
 const debouncedSearch = refDebounced(search, SEARCH_DEBOUNCE_MS)
 const activeLetter = ref<string | null>(null)
 const showAllRoots = ref(false)
-const showNested = ref(false)
+const expandedKinds = ref<SearchResultKind[]>([])
 
 watch(search, () => {
   activeLetter.value = null
   showAllRoots.value = false
-  showNested.value = false
+  expandedKinds.value = []
 })
 
 const availableLetters = computed(() => {
@@ -39,52 +47,56 @@ const availableLetters = computed(() => {
   return [...set].sort()
 })
 
-/** All matching entries in search mode */
-const filtered = computed(() => {
-  const q = debouncedSearch.value.trim().toLowerCase()
-  const visibleIds = contentStore.visibleIndexEntryIds
-
-  if (q) {
-    return contentStore.allIndexEntries
-      .filter((e) => visibleIds.has(e.id) && rankMatchLower(e.term.toLowerCase(), q) < 3)
-      .sort((a, b) => compareIndexEntries(a, b, q))
-  }
-
-  if (activeLetter.value) {
-    return contentStore.allIndexEntries.filter(
-      (e) =>
-        visibleIds.has(e.id) &&
-        e.parent_id === null &&
-        e.term.charAt(0).toUpperCase() === activeLetter.value,
-    )
-  }
-
-  return []
-})
-
 const isSearchMode = computed(() => debouncedSearch.value.trim().length > 0)
 
-/** Root-only subset (search mode) or full filtered list (letter mode) */
-const rootResults = computed(() =>
-  isSearchMode.value ? filtered.value.filter((e) => e.parent_id === null) : filtered.value,
+const indexGroup = computed((): SearchGroup | null => {
+  const groups = runSearch(
+    {
+      query: debouncedSearch.value,
+      indexEntries: contentStore.allIndexEntries,
+      activeModuleIds: contentStore.activeModules.map((module) => module.id),
+      visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
+    },
+    { expandedKinds: expandedKinds.value },
+  )
+  return groups.find((group) => group.kind === 'index') ?? null
+})
+
+const searchItems = computed(() =>
+  (indexGroup.value?.results ?? []).flatMap((result) => {
+    if (result.target.kind !== 'index') return []
+    const entry = contentStore.indexEntriesById.get(result.target.entryId)
+    return entry ? [{ result, entry }] : []
+  }),
 )
 
-/** Nested subset — only relevant in search mode */
-const nestedResults = computed(() =>
-  isSearchMode.value ? filtered.value.filter((e) => e.parent_id !== null) : [],
+const letterEntries = computed((): IndexEntry[] => {
+  if (isSearchMode.value || !activeLetter.value) return []
+  const visibleIds = contentStore.visibleIndexEntryIds
+  return contentStore.allIndexEntries.filter(
+    (e) =>
+      visibleIds.has(e.id) &&
+      e.parent_id === null &&
+      e.term.charAt(0).toUpperCase() === activeLetter.value,
+  )
+})
+
+const letterPage = computed(() =>
+  paginateItems(letterEntries.value, {
+    expanded: showAllRoots.value,
+    limit: INDEX_LETTER_BROWSE_CAP,
+  }),
 )
 
-const RESULT_CAP = 50
-
-const visibleRoots = computed(() =>
-  showAllRoots.value ? rootResults.value : rootResults.value.slice(0, RESULT_CAP),
+const hasResults = computed((): boolean =>
+  isSearchMode.value ? searchItems.value.length > 0 : letterPage.value.items.length > 0,
 )
 
-const hiddenRootsCount = computed(() =>
-  showAllRoots.value ? 0 : Math.max(0, rootResults.value.length - RESULT_CAP),
-)
-
-const visibleNested = computed(() => (showNested.value ? nestedResults.value : []))
+function expandIndexResults(): void {
+  if (!expandedKinds.value.includes('index')) {
+    expandedKinds.value = [...expandedKinds.value, 'index']
+  }
+}
 
 function toggleLetter(letter: string): void {
   activeLetter.value = activeLetter.value === letter ? null : letter
@@ -128,40 +140,39 @@ usePanelFocus({
 
     <div class="flex-1 overflow-y-auto px-3 pb-3">
       <div
-        v-if="visibleRoots.length === 0 && visibleNested.length === 0 && nestedResults.length === 0"
+        v-if="!hasResults"
         class="text-xs text-muted-foreground py-4 text-center"
       >
         <span v-if="search.trim() || activeLetter">No results.</span>
         <span v-else>Select a letter or search above.</span>
       </div>
 
-      <!-- Root results -->
-      <IndexEntryResult
-        v-for="entry in visibleRoots"
-        :key="entry.id"
-        :entry="entry"
-        @see-also-click="
-          (t) => {
-            search = t
-            activeLetter = null
-          }
-        "
-      />
-
-      <!-- Show remaining root results -->
-      <button
-        v-if="hiddenRootsCount > 0"
-        class="w-full px-1 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
-        @click="showAllRoots = true"
-      >
-        {{ hiddenRootsCount }} more…
-      </button>
-
-      <!-- Nested results (once expanded) -->
-      <template v-if="visibleNested.length > 0">
-        <div class="border-t border-border/50 my-2" />
+      <template v-if="isSearchMode">
         <IndexEntryResult
-          v-for="entry in visibleNested"
+          v-for="item in searchItems"
+          :key="item.result.id"
+          :entry="item.entry"
+          :snippet="item.result.snippet"
+          @see-also-click="
+            (t) => {
+              search = t
+              activeLetter = null
+            }
+          "
+        />
+
+        <button
+          v-if="indexGroup && indexGroup.hiddenCount > 0"
+          class="w-full px-1 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
+          @click="expandIndexResults"
+        >
+          {{ indexGroup.hiddenCount }} more…
+        </button>
+      </template>
+
+      <template v-else>
+        <IndexEntryResult
+          v-for="entry in letterPage.items"
           :key="entry.id"
           :entry="entry"
           @see-also-click="
@@ -171,16 +182,15 @@ usePanelFocus({
             }
           "
         />
-      </template>
 
-      <!-- Show nested results button -->
-      <button
-        v-if="isSearchMode && nestedResults.length > 0 && !showNested"
-        class="w-full px-1 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
-        @click="showNested = true"
-      >
-        {{ nestedResults.length }} nested result{{ nestedResults.length === 1 ? '' : 's' }}…
-      </button>
+        <button
+          v-if="letterPage.hiddenCount > 0"
+          class="w-full px-1 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
+          @click="showAllRoots = true"
+        >
+          {{ letterPage.hiddenCount }} more…
+        </button>
+      </template>
     </div>
   </div>
 </template>
