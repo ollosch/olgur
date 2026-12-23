@@ -1,6 +1,6 @@
 # Backend content deepening — spec
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-23
 Source: architecture review 2026-12-21, candidates #1, #2, #3, #5, #6, and #4 validation removal
