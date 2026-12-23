@@ -86,3 +86,4 @@ Remove every verified dead item from the architecture review's dead-surface audi
 
 - Domain vocabulary follows `GLOSSARY.md`; architectural vocabulary follows the codebase-design skill.
 - This spec is the mechanical cleanup bundle from architecture review candidate #10. If a new dead item is found during the work, include it only after confirming zero production callers and no conflict with deliberate preservation notes.
+- Follow-up after completion: `frontend/archive/` (retired standalone tables/tools reference code) was removed by user decision and its Vitest/ESLint exclusions were removed.
