@@ -10,6 +10,7 @@ use App\Models\System;
 use App\Models\User;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\assertDatabaseMissing;
 use function Pest\Laravel\deleteJson;
 
@@ -133,6 +134,62 @@ test('destroy re_parent records update changes for children and a delete for the
     expect($entryChange->change_type)->toBe('delete')
         ->and($entryChange->content_after)->toBeNull()
         ->and($module->refresh()->draft_revision)->toBe(2);
+});
+
+test('destroy re_parent rejects a collision under the target parent without mutating content', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $targetParent = IndexEntry::factory()->for($module)->create(['term' => 'Target']);
+    $entry = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $targetParent->id,
+        'term' => 'Doomed',
+    ]);
+    $child = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $entry->id,
+        'term' => 'Duplicate',
+    ]);
+    $existing = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $targetParent->id,
+        'term' => 'Duplicate',
+    ]);
+
+    actingAs($user);
+
+    deleteJson(indexEntryDeleteUrl($system, $module, $entry), ['mode' => 're_parent'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+
+    assertDatabaseHas('index_entries', ['id' => $entry->id]);
+    expect($entry->fresh()->parent_id)->toBe($targetParent->id)
+        ->and($child->fresh()->parent_id)->toBe($entry->id)
+        ->and($existing->fresh()->parent_id)->toBe($targetParent->id)
+        ->and($module->refresh()->draft_revision)->toBe(0)
+        ->and(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
+});
+
+test('destroy re_parent rejects a collision at the root level without mutating content', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create(['term' => 'Doomed']);
+    $child = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $entry->id,
+        'term' => 'Duplicate',
+    ]);
+    $existing = IndexEntry::factory()->for($module)->create(['term' => 'Duplicate']);
+
+    actingAs($user);
+
+    deleteJson(indexEntryDeleteUrl($system, $module, $entry), ['mode' => 're_parent'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+
+    assertDatabaseHas('index_entries', ['id' => $entry->id]);
+    expect($child->fresh()->parent_id)->toBe($entry->id)
+        ->and($existing->fresh()->parent_id)->toBeNull()
+        ->and($module->refresh()->draft_revision)->toBe(0)
+        ->and(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
 });
 
 // ── recursive mode ───────────────────────────────────────────────────────────

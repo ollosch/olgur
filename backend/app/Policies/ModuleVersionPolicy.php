@@ -19,11 +19,12 @@ final class ModuleVersionPolicy
     }
 
     /**
-     * Subscribers and system admins can read a released version's content.
+     * Whether the module has released content the user may read: a released
+     * snapshot must exist, and the user must be a system admin or subscriber.
      */
-    public function viewReleased(User $user, Module $module, ModuleVersion $version): bool
+    public function canReadReleasedContent(User $user, Module $module): bool
     {
-        if ($version->released_at === null) {
+        if (! $module->versions()->whereNotNull('released_at')->exists()) {
             return false;
         }
 
@@ -32,6 +33,18 @@ final class ModuleVersionPolicy
         }
 
         return $module->isSubscriber($user);
+    }
+
+    /**
+     * Subscribers and system admins can read a released version's content.
+     */
+    public function viewReleased(User $user, Module $module, ModuleVersion $version): bool
+    {
+        if ($version->released_at === null) {
+            return false;
+        }
+
+        return $this->canReadReleasedContent($user, $module);
     }
 
     /**

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Actions\ProvisionSystemAccess;
+use App\Actions\ProvisionMembership;
 use App\Http\Requests\StoreModuleRequest;
 use App\Http\Requests\UpdateModuleRequest;
 use App\Http\Resources\ModuleResource;
@@ -33,7 +33,7 @@ final class ModuleController
     public function store(
         StoreModuleRequest $request,
         System $system,
-        ProvisionSystemAccess $provisionSystemAccess,
+        ProvisionMembership $provisionMembership,
     ): ModuleResource {
         Gate::authorize('create', [Module::class, $system]);
 
@@ -42,10 +42,10 @@ final class ModuleController
         /** @var User $creator */
         $creator = $request->user();
 
-        $provisionSystemAccess->execute(
+        $provisionMembership->execute(
             $creator,
             $system,
-            module: $module,
+            modules: [$module],
             editor: true,
         );
 

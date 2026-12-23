@@ -10,22 +10,20 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 
-final readonly class ProvisionSystemAccess
+final readonly class ProvisionMembership
 {
-    public function __construct(
-        private SubscribeToModule $subscribeToModule,
-    ) {}
-
     /**
      * Ensure a user is a member of the system and subscribe them to the given
-     * module, or to the core module when none is given. When system-admin
-     * status is requested an existing membership is promoted.
+     * modules. When system-admin status is requested an existing membership is
+     * promoted.
+     *
+     * @param  list<Module>  $modules
      */
     public function execute(
         User $user,
         System $system,
         bool $admin = false,
-        ?Module $module = null,
+        array $modules = [],
         bool $editor = false,
     ): Membership {
         /** @var Membership $membership */
@@ -39,10 +37,13 @@ final readonly class ProvisionSystemAccess
             $membership->save();
         }
 
-        $targetModule = $module ?? $system->coreModule();
-
-        if ($targetModule instanceof Module) {
-            $this->subscribeToModule->execute($user, $targetModule, $editor);
+        foreach ($modules as $module) {
+            Subscription::query()->firstOrCreate([
+                'user_id' => $user->id,
+                'module_id' => $module->id,
+            ], [
+                'editor' => $editor,
+            ]);
         }
 
         return $membership;
@@ -58,13 +59,15 @@ final readonly class ProvisionSystemAccess
         bool $admin = false,
         bool $editor = false,
     ): Membership {
-        $membership = $this->execute($user, $system, $admin, $system->coreModule(), $editor);
+        $coreModule = $system->coreModule();
 
-        $system->modules()
-            ->where('is_core', false)
-            ->get()
-            ->each(fn (Module $module): Subscription => $this->subscribeToModule->execute($user, $module, $editor));
+        /** @var list<Module> $modules */
+        $modules = $coreModule instanceof Module ? [$coreModule] : [];
 
-        return $membership;
+        foreach ($system->modules()->where('is_core', false)->get() as $module) {
+            $modules[] = $module;
+        }
+
+        return $this->execute($user, $system, $admin, $modules, $editor);
     }
 }

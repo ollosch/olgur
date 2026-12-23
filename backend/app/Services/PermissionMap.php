@@ -7,8 +7,12 @@ namespace App\Services;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
+use App\Policies\MembershipPolicy;
 use App\Policies\ModulePolicy;
+use App\Policies\ModuleVersionPolicy;
 use App\Policies\ProofreadPolicy;
+use App\Policies\SubscriptionPolicy;
+use App\Policies\SystemPolicy;
 
 /**
  * Computes the current-user permission map exposed to the frontend.
@@ -23,8 +27,12 @@ final readonly class PermissionMap
 {
     public function __construct(
         private ContentAuthorization $contentAuthorization,
+        private MembershipPolicy $membershipPolicy,
         private ModulePolicy $modulePolicy,
+        private ModuleVersionPolicy $moduleVersionPolicy,
         private ProofreadPolicy $proofreadPolicy,
+        private SubscriptionPolicy $subscriptionPolicy,
+        private SystemPolicy $systemPolicy,
     ) {}
 
     /**
@@ -34,12 +42,14 @@ final readonly class PermissionMap
      */
     public function system(User $user, System $system): array
     {
-        $isAdmin = $user->super_admin || $system->isAdmin($user);
+        // The map does not run through Gate::before(), so project the global
+        // super_admin bypass explicitly.
+        $superAdmin = $user->super_admin;
 
         return [
-            'system.manage' => $isAdmin,
-            'membership.manage' => $isAdmin,
-            'module.create' => $isAdmin,
+            'system.manage' => $superAdmin || $this->systemPolicy->update($user, $system),
+            'membership.manage' => $superAdmin || $this->membershipPolicy->viewAny($user, $system),
+            'module.create' => $superAdmin || $this->modulePolicy->create($user, $system),
         ];
     }
 
@@ -50,24 +60,22 @@ final readonly class PermissionMap
      */
     public function module(User $user, System $system, Module $module): array
     {
+        // The map does not run through Gate::before(), so project the global
+        // super_admin bypass explicitly.
         if ($user->super_admin) {
             return $this->allModulePermissions(true);
         }
-
-        $isAdmin = $system->isAdmin($user);
-        $canEditContent = $this->contentAuthorization->edit($user, $module);
-        $hasReleasedSnapshot = $module->versions()->whereNotNull('released_at')->exists();
 
         return [
             'module.update' => $this->modulePolicy->update($user, $module),
             'module.delete' => $this->modulePolicy->delete($user, $module),
             'content.view_draft' => $this->contentAuthorization->viewDraft($user, $module),
-            'content.view_released' => $hasReleasedSnapshot && ($module->isSubscriber($user) || $isAdmin),
-            'content.edit' => $canEditContent,
+            'content.view_released' => $this->moduleVersionPolicy->canReadReleasedContent($user, $module),
+            'content.edit' => $this->contentAuthorization->edit($user, $module),
             'content.proofread' => $this->proofreadPolicy->viewAny($user, $system),
-            'version.publish' => $canEditContent,
-            'version.amend_latest' => $canEditContent,
-            'subscription.manage' => $isAdmin,
+            'version.publish' => $this->moduleVersionPolicy->create($user, $module),
+            'version.amend_latest' => $this->moduleVersionPolicy->amendLatest($user, $module),
+            'subscription.manage' => $this->subscriptionPolicy->manage($user, $system),
         ];
     }
 

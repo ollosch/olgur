@@ -165,14 +165,14 @@ Important current behavior:
 - Any authenticated user can create a system.
 - Creator gets an admin membership automatically.
 - Every system auto-creates exactly one core module named `Core` with slug `core` and `sort_order = 0`.
-- Creator is auto-subscribed to that auto-created core module as an editor through `ProvisionSystemAccess`.
+- Creator is auto-subscribed to that auto-created core module as an editor through `ProvisionMembership`.
 
-### Provisioning System Access
+### Provisioning Membership
 
-Action: `backend/app/Actions/ProvisionSystemAccess.php`
+Action: `backend/app/Actions/ProvisionMembership.php`
 
-- Owns membership and subscription setup shared by system creation, membership creation, module creation, and `import:game --user`. `SubscribeToModule` handles module/core subscription behavior, including automatic core subscription.
-- `execute()` ensures the membership, promotes an existing membership to system admin when requested, and subscribes the user to the given module (or the system's core module when none is given) with optional editor access.
+- Owns membership and subscription setup shared by system creation, membership creation, module creation, and `import:game --user`. Each caller explicitly names the modules to subscribe the user to; subscription provisioning does not auto-subscribe core.
+- `execute()` ensures the membership, promotes an existing membership to system admin when requested, and subscribes the user to the given modules with optional editor access.
 - `executeForAllModules()` ensures membership and subscribes the user to every module in the system, including the core module, subscribing core before expansions.
 - Existing memberships and subscriptions are preserved (`firstOrCreate`); admin promotion and new editor subscriptions apply when requested.
 
@@ -180,7 +180,7 @@ Action: `backend/app/Actions/ProvisionSystemAccess.php`
 
 - Controller: `backend/app/Http/Controllers/ModuleController.php`
 - Only system admins can create modules.
-- Creator provisioning uses `ProvisionSystemAccess`, ensuring membership and subscribing the creator to the new module as an editor (and to core when creating an expansion).
+- Creator provisioning uses `ProvisionMembership`, ensuring membership and subscribing the creator as an editor to the new module only; expansion creation does not create a core subscription.
 
 ### Granting A Module Subscription
 
@@ -261,7 +261,7 @@ Command: `backend/app/Console/Commands/ImportGame.php` (thin argument/reporting 
 - Every module definition may declare `vehicles`, `ordnance`, `sop`, and `tables` files; they are imported into that module, so non-core modules can add data or supply their own SOP/tables. Other module data kinds are not handled yet. SOP source data must follow the standard SOP schema used by the frontend viewer. The SOP source JSON `title` becomes the imported `game_data.name`; when the title is absent or empty the name falls back to `Sequence of Play`. The imported record keeps the known `id` `asop` and slug `sop-asop`.
 - Table source YAML lives in tracked `backend/resources/tables/asl/*.yaml` (`ambush.yaml`, `ift.yaml`, and `to-hit.yaml`, all verified against the authoritative PDFs; IFT includes the grid matrix, notes, and separate IFT FP Modifiers / IFT DRM modifier lists; `to-hit.yaml` is one Table document with C3/C4 grids, C5/C6 modifier lists, legend notes/styles, table-level contexts, multi-part C3 cells, picker-capable C4 grid rows, and picker metadata consumed by the generic picker and To Hit helper). `App\Services\TableSourceCompiler` + `php artisan tables:compile [source] [--output=data/asl/asl_tables.json]` check only the YAML source envelope (mapping, allowed top-level keys, required `slug`/`name`/`title`/`blocks`, kebab-case slug, non-empty name) and compile source files/directories into canonical table JSON rows (`{ slug, name, content }` sorted by slug, stable key order, pretty-printed with trailing newline) at the ignored import artifact `backend/data/asl/asl_tables.json`; `backend/data/asl/index.json` points its `tables` key there. The generated JSON is not hand-edited.
 - `ModuleDataImporter::importTables()` requires each table row's `content` to be an array before inserting and throws `DomainException` (`Invalid table "<slug>": content must be an array.`) otherwise, so `import:game` rolls back the transaction instead of storing an invalid row. It trusts the nested table JSON and rule-token syntax while the generic table schema is unsettled; server-side table-content validation is removed until that schema is fixed. Table JSON may contain multiple modules' tables.
-- Can optionally grant an existing user system-admin status and editor subscriptions to all modules through `ProvisionSystemAccess::executeForAllModules()`.
+- Can optionally grant an existing user system-admin status and editor subscriptions to all modules through `ProvisionMembership::executeForAllModules()`.
 - `GameImportVersionPublisher` handles `--create-version[=VALUE]`: it releases every module in the system after import by calling `PublishModuleVersion` (with `released_at`, `released_by` = the `--user`, and `version_string` = VALUE, or `"0.1"` when the option is passed without a value), carrying one release note per pending semantic group from `PendingSemanticGroups` into the release. Requires a valid `--user`; warns and skips version creation otherwise.
 - `JsonFileReader` tolerates line comments, block comments, and trailing commas left behind by commented-out lines, while leaving comment markers inside JSON strings untouched.
 
@@ -371,7 +371,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 ## Read These Files First
 
 - Systems and config: `backend/app/Models/System.php`, `backend/app/Data/SystemConfig.php`, `backend/app/Http/Requests/Concerns/ValidatesSystemConfig.php`, `backend/app/Http/Requests/StoreSystemRequest.php`, `backend/app/Http/Requests/UpdateSystemRequest.php`, `backend/app/Data/ModuleConfig.php`, `backend/app/Http/Requests/Concerns/ValidatesModuleConfig.php`
-- Modules and subscriptions: `backend/app/Models/Module.php`, `backend/app/Actions/ProvisionSystemAccess.php`, `backend/app/Actions/SubscribeToModule.php`, `backend/app/Actions/UnsubscribeFromModule.php`, `backend/app/Http/Controllers/ModuleController.php`
+- Modules and subscriptions: `backend/app/Models/Module.php`, `backend/app/Actions/ProvisionMembership.php`, `backend/app/Actions/SubscribeToModule.php`, `backend/app/Actions/UnsubscribeFromModule.php`, `backend/app/Http/Controllers/ModuleController.php`
 - Rules and numbering: `backend/app/Models/Rule.php`, `backend/app/Http/Requests/StoreRuleRequest.php`, `backend/app/Http/Controllers/RuleController.php`, `backend/app/Actions/DraftMutation.php`, `backend/app/Services/RuleReferenceParser.php`
 - Index and game data: `backend/app/Models/IndexEntry.php`, `backend/app/Models/GameDatum.php`, `backend/app/Http/Controllers/IndexEntryController.php`, `backend/app/Http/Controllers/GameDatumController.php`
 - Broken-link lint: `backend/app/Services/BrokenLinkLinter.php`, `backend/app/Actions/ScanBrokenLinks.php`, `backend/app/Http/Controllers/SystemLintController.php`, `backend/app/Console/Commands/LintBrokenLinks.php`

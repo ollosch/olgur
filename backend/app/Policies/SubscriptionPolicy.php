@@ -35,7 +35,7 @@ final class SubscriptionPolicy
      */
     public function create(User $user, System $system, ?User $subscriber = null): bool
     {
-        if ($system->isAdmin($user)) {
+        if ($this->manage($user, $system)) {
             return true;
         }
 
@@ -45,11 +45,19 @@ final class SubscriptionPolicy
     }
 
     /**
+     * System admins can manage subscriptions in their system.
+     */
+    public function manage(User $user, System $system): bool
+    {
+        return $system->isAdmin($user);
+    }
+
+    /**
      * System admins can promote/demote members in their system.
      */
     public function update(User $user, Subscription $subscription, System $system): bool
     {
-        return $system->isAdmin($user);
+        return $this->manage($user, $system);
     }
 
     /**
@@ -59,7 +67,7 @@ final class SubscriptionPolicy
      */
     public function delete(User $user, Subscription $subscription, System $system): bool
     {
-        if ($system->isAdmin($user)) {
+        if ($this->manage($user, $system)) {
             return true;
         }
 

@@ -655,7 +655,7 @@ test('store creates an editor subscription for the creator', function (): void {
     ]);
 });
 
-test('store auto-subscribes the creator to core when creating an expansion module', function (): void {
+test('store does not auto-subscribe the creator to core when creating an expansion module', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
@@ -677,10 +677,11 @@ test('store auto-subscribes the creator to core when creating an expansion modul
         'module_id' => $moduleId,
         'editor' => true,
     ]);
-    assertDatabaseHas('subscriptions', [
+    assertDatabaseMissing('subscriptions', [
         'user_id' => $user->id,
         'module_id' => $core->id,
     ]);
+    expect(Subscription::query()->where('user_id', $user->id)->count())->toBe(1);
 });
 
 test('store creates a membership for the creator if one does not exist', function (): void {

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Actions\ProvisionSystemAccess;
+use App\Actions\ProvisionMembership;
 use App\Models\System;
 use App\Models\User;
 
 final readonly class GameImportUserProvisioner
 {
     public function __construct(
-        private ProvisionSystemAccess $provisionSystemAccess,
+        private ProvisionMembership $provisionMembership,
     ) {}
 
     public function provision(
@@ -33,7 +33,7 @@ final readonly class GameImportUserProvisioner
 
         $system = System::query()->where('slug', $systemSlug)->firstOrFail();
 
-        $this->provisionSystemAccess->executeForAllModules(
+        $this->provisionMembership->executeForAllModules(
             $user,
             $system,
             admin: true,

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Actions\ProvisionSystemAccess;
+use App\Actions\ProvisionMembership;
 use App\Http\Requests\StoreSystemRequest;
 use App\Http\Requests\UpdateSystemRequest;
 use App\Http\Resources\SystemResource;
@@ -37,14 +37,14 @@ final class SystemController
      */
     public function store(
         StoreSystemRequest $request,
-        ProvisionSystemAccess $provisionSystemAccess,
+        ProvisionMembership $provisionMembership,
     ): SystemResource {
         Gate::authorize('create', System::class);
 
         /** @var User $creator */
         $creator = $request->user();
 
-        $system = DB::transaction(function () use ($request, $creator, $provisionSystemAccess): System {
+        $system = DB::transaction(function () use ($request, $creator, $provisionMembership): System {
             $system = System::query()->create($request->systemPayload());
 
             // Every system has exactly one core module; auto-create it so the system
@@ -58,11 +58,11 @@ final class SystemController
                 'sort_order' => 0,
             ]);
 
-            $provisionSystemAccess->execute(
+            $provisionMembership->execute(
                 $creator,
                 $system,
                 admin: true,
-                module: $coreModule,
+                modules: [$coreModule],
                 editor: true,
             );
 

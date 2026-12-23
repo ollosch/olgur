@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Actions\ProvisionSystemAccess;
+use App\Actions\ProvisionMembership;
 use App\Http\Requests\StoreMembershipRequest;
 use App\Http\Requests\UpdateMembershipRequest;
 use App\Http\Resources\MembershipResource;
 use App\Models\Membership;
+use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
@@ -38,7 +39,7 @@ final class MembershipController
     public function store(
         StoreMembershipRequest $request,
         System $system,
-        ProvisionSystemAccess $provisionSystemAccess,
+        ProvisionMembership $provisionMembership,
     ): MembershipResource {
         $validated = $request->validated();
 
@@ -65,10 +66,13 @@ final class MembershipController
             abort(409, 'The user is already a member of this system.');
         }
 
-        $membership = $provisionSystemAccess->execute(
+        $coreModule = $system->coreModule();
+
+        $membership = $provisionMembership->execute(
             $member,
             $system,
             admin: (bool) ($validated['admin'] ?? false),
+            modules: $coreModule instanceof Module ? [$coreModule] : [],
         );
 
         return new MembershipResource($membership);

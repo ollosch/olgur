@@ -176,6 +176,7 @@ final readonly class DraftMutation
                 return;
             }
 
+            $this->assertIndexEntriesCanBeReParented($module, $indexEntry);
             $this->reParentIndexEntryChildren($module, $indexEntry, $user, $classification);
 
             $this->deleteIndexEntryNode($module, $indexEntry, $user, $classification);
@@ -337,6 +338,37 @@ final readonly class DraftMutation
             $before,
             null,
         );
+    }
+
+    private function assertIndexEntriesCanBeReParented(Module $module, IndexEntry $indexEntry): void
+    {
+        $children = $indexEntry->children()->get();
+
+        if ($children->isEmpty()) {
+            return;
+        }
+
+        foreach ($children as $child) {
+            $query = IndexEntry::query()
+                ->where('module_id', $module->id)
+                ->where('term', $child->term)
+                ->whereKeyNot($child->id);
+
+            if ($indexEntry->parent_id === null) {
+                $query->whereNull('parent_id');
+            } else {
+                $query->where('parent_id', $indexEntry->parent_id);
+            }
+
+            if ($query->exists()) {
+                throw ValidationException::withMessages([
+                    'parent_id' => sprintf(
+                        'Cannot re-parent index entry "%s": an index entry with the same term already exists under the target parent.',
+                        $child->term,
+                    ),
+                ]);
+            }
+        }
     }
 
     private function reParentIndexEntryChildren(
