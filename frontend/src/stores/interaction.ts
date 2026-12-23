@@ -6,6 +6,7 @@ export type PopupContent =
   | { type: 'rule'; rule: Rule }
   | { type: 'range'; rules: Rule[] }
   | { type: 'acronym'; entries: IndexEntry[] }
+  | { type: 'message'; message: string }
 
 interface PopupState {
   visible: boolean

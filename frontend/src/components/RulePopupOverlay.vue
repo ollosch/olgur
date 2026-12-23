@@ -12,7 +12,7 @@ const interaction = useInteractionStore()
 const { popupState: state } = storeToRefs(interaction)
 const appSettings = useAppSettingsStore()
 const contentStore = useContentStore()
-const { readTarget, resolveTarget } = useRuleLinkTargets()
+const { readTarget, resolveTarget, unavailableMessage } = useRuleLinkTargets()
 
 const style = computed(() => {
   const base = {
@@ -35,15 +35,29 @@ function moduleLabel(entry: IndexEntry, entries: IndexEntry[]): string | null {
   return contentStore.moduleById.get(entry.module_id)?.name ?? entry.module_id
 }
 
+function showUnavailable(target: NonNullable<ReturnType<typeof readTarget>>): void {
+  state.value = {
+    ...state.value,
+    visible: true,
+    content: { type: 'message', message: unavailableMessage(target) },
+  }
+}
+
 /** The popup is open, so its own links resolve before closing and navigating. */
 function onClick(e: MouseEvent): void {
   const target = readTarget(e.target)
   if (!target) return
   e.preventDefault()
-  if (target.disabled) return
+  if (target.disabled) {
+    showUnavailable(target)
+    return
+  }
 
   const resolution = resolveTarget(target)
-  if (!resolution) return
+  if (!resolution) {
+    showUnavailable(target)
+    return
+  }
 
   if (resolution.kind === 'rule') interaction.navigateRule(resolution.rule)
   else interaction.navigateRange(resolution.from, resolution.to)
@@ -173,6 +187,11 @@ function openRange(): void {
               {{ entry.relations.see_also.join(', ') }}
             </p>
           </div>
+        </template>
+
+        <!-- Unavailable / missing-target message popup -->
+        <template v-else-if="state.content.type === 'message'">
+          <p class="text-foreground/80 leading-relaxed">{{ state.content.message }}</p>
         </template>
       </div>
     </Transition>

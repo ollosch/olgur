@@ -302,12 +302,50 @@ describe('rendered Rule link availability', () => {
     const broken = link(wrapper, 'data-rule-number="9.9"')
     expect(broken.attributes('data-rule-disabled')).toBe('true')
 
-    await broken.trigger('click')
-    expect(navigateRule).not.toHaveBeenCalled()
-    expect(navigateRange).not.toHaveBeenCalled()
-
     await inactive.trigger('click')
     expect(navigateRule).toHaveBeenCalledWith(expect.objectContaining({ id: 'exp-1' }))
+    expect(navigateRange).not.toHaveBeenCalled()
+
+    navigateRule.mockClear()
+    interactionStore.popupState = {
+      visible: true,
+      content: { type: 'rule', rule: displayed },
+      x: 0,
+      y: 0,
+      above: false,
+    }
+    await flushPromises()
+
+    await link(wrapper, 'data-rule-number="9.9"').trigger('click')
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(navigateRange).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+    expect(wrapper.text()).toContain('Rule unavailable.')
+  })
+
+  it('renders a typed unavailable message in the existing positioned popup surface', async () => {
+    const interactionStore = useInteractionStore()
+    interactionStore.popupState = {
+      visible: true,
+      content: { type: 'message', message: 'Target unavailable.' },
+      x: 42,
+      y: 84,
+      above: false,
+    }
+
+    const wrapper = mount(RulePopupOverlay, {
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    const overlay = wrapper.find('[data-popup-overlay]')
+    expect(overlay.exists()).toBe(true)
+    expect(overlay.text()).toBe('Target unavailable.')
+    expect((overlay.element as HTMLElement).style.left).toBe('42px')
+    expect((overlay.element as HTMLElement).style.top).toBe('84px')
   })
 
   it('navigates a range link inside a Rule popup through both endpoints', async () => {
@@ -500,6 +538,11 @@ describe('rendered Rule link availability', () => {
     await brokenLinks[0]!.trigger('click')
     expect(navigateRule).not.toHaveBeenCalled()
     expect(navigateRange).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+    expect(wrapper.text()).toContain('Rule unavailable.')
   })
 
   it('keeps an inactive Index rule reference clickable and disables a broken one', () => {

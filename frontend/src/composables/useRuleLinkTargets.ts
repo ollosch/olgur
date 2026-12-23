@@ -1,6 +1,18 @@
 import { useContentStore } from '@/stores/content'
-import type { RuleLinkContext } from '@/lib/ruleReferences'
+import type { RuleLinkContext, RuleLinkState } from '@/lib/ruleReferences'
 import type { Rule } from '@/types/domain'
+
+const RULE_LINK_STATES: readonly RuleLinkState[] = [
+  'active',
+  'inactive',
+  'unavailable',
+  'error',
+  'ambiguous',
+]
+
+function isRuleLinkState(value: string | undefined): value is RuleLinkState {
+  return RULE_LINK_STATES.includes(value as RuleLinkState)
+}
 
 /**
  * A rendered Rule link read off the DOM: the reference it advertises, the
@@ -37,6 +49,7 @@ export type RuleLinkResolution =
 export function useRuleLinkTargets(): {
   readTarget: (node: EventTarget | null) => RuleLinkTarget | null
   resolveTarget: (target: RuleLinkTarget) => RuleLinkResolution | null
+  unavailableMessage: (target: RuleLinkTarget) => string
 } {
   const contentStore = useContentStore()
 
@@ -83,5 +96,27 @@ export function useRuleLinkTargets(): {
     return endpoints ? { kind: 'range', from: endpoints.from, to: endpoints.to } : null
   }
 
-  return { readTarget, resolveTarget }
+  /**
+   * Explain why a Rule link has no navigable target. The rendered state wins
+   * when present; otherwise the live resolution state supplies the reason.
+   */
+  function unavailableMessage(target: RuleLinkTarget): string {
+    const renderedState = target.element.dataset['ruleState']
+    const state = isRuleLinkState(renderedState)
+      ? renderedState
+      : contentStore.ruleReferenceState(target.reference, target.context)
+
+    switch (state) {
+      case 'unavailable':
+        return 'Rule unavailable.'
+      case 'error':
+        return 'Rule unavailable: content failed to load.'
+      case 'ambiguous':
+        return 'Rule unavailable: rule number is ambiguous across Modules.'
+      default:
+        return 'Target unavailable.'
+    }
+  }
+
+  return { readTarget, resolveTarget, unavailableMessage }
 }

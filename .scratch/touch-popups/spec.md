@@ -1,6 +1,6 @@
 # Touch-usable popups — spec
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-23
 Source: architecture review 2026-12-21, candidate #16 (tablet interaction and missing-target message)

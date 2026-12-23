@@ -1,9 +1,13 @@
 import { onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useInteractionStore, type RuleLinkNavigation } from '@/stores/interaction'
+import {
+  useInteractionStore,
+  type PopupContent,
+  type RuleLinkNavigation,
+} from '@/stores/interaction'
 import { useContentStore } from '@/stores/content'
-import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
+import { useRuleLinkTargets, type RuleLinkTarget } from '@/composables/useRuleLinkTargets'
 import type { Rule, IndexEntry } from '@/types/domain'
 
 /** The reader's Rule-link navigation outcome plus the acronym Index lookup. */
@@ -43,7 +47,7 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   const { popupState: state } = storeToRefs(interactionStore)
   const appSettings = useAppSettingsStore()
   const contentStore = useContentStore()
-  const { readTarget, resolveTarget } = useRuleLinkTargets()
+  const { readTarget, resolveTarget, unavailableMessage } = useRuleLinkTargets()
   let showTimer: ReturnType<typeof setTimeout> | null = null
   let activeEl: HTMLElement | null = null
   let suppressedTrigger: HTMLElement | null = null
@@ -113,44 +117,49 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     )
   }
 
-  function openTargetPopup(target: ReturnType<typeof readTarget>, rect: DOMRect): void {
-    if (!target) return
-    const resolution = resolveTarget(target)
-    if (!resolution) return
+  function showPopup(content: PopupContent, rect: DOMRect): void {
     const { y, above } = popupY(rect)
-    state.value =
+    state.value = {
+      visible: true,
+      content,
+      x: popupX(rect),
+      y,
+      above,
+    }
+  }
+
+  function isUnavailableTarget(target: RuleLinkTarget): boolean {
+    return target.disabled || resolveTarget(target) === null
+  }
+
+  function isMissingAcronym(acronym: HTMLElement): boolean {
+    const term = acronym.dataset['acronymTerm'] ?? ''
+    const entries = options.getIndexEntriesMap?.().get(term)
+    return !entries || entries.length === 0
+  }
+
+  function openTargetPopup(target: RuleLinkTarget | null, rect: DOMRect): void {
+    if (!target) return
+    const resolution = target.disabled ? null : resolveTarget(target)
+    if (!resolution) {
+      showPopup({ type: 'message', message: unavailableMessage(target) }, rect)
+      return
+    }
+    showPopup(
       resolution.kind === 'rule'
-        ? {
-            visible: true,
-            content: { type: 'rule', rule: resolution.rule },
-            x: popupX(rect),
-            y,
-            above,
-          }
-        : {
-            visible: true,
-            content: {
-              type: 'range',
-              rules: rangePopupRules(resolution.from, resolution.to),
-            },
-            x: popupX(rect),
-            y,
-            above,
-          }
+        ? { type: 'rule', rule: resolution.rule }
+        : { type: 'range', rules: rangePopupRules(resolution.from, resolution.to) },
+      rect,
+    )
   }
 
   function openAcronymPopup(term: string, rect: DOMRect): void {
     const entries = options.getIndexEntriesMap?.().get(term)
     if (entries && entries.length > 0) {
-      const { y, above } = popupY(rect)
-      state.value = {
-        visible: true,
-        content: { type: 'acronym', entries },
-        x: popupX(rect),
-        y,
-        above,
-      }
+      showPopup({ type: 'acronym', entries }, rect)
+      return
     }
+    showPopup({ type: 'message', message: `No Index entry found for \`${term}\`` }, rect)
   }
 
   function handleTouchTap(element: HTMLElement, e: Event): void {
@@ -168,11 +177,6 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
 
     suppressMouseFor(trigger)
     e.preventDefault()
-
-    if (target?.disabled) {
-      interactionStore.hide()
-      return
-    }
 
     if (acronym && !appSettings.acronymPopups) {
       interactionStore.dismiss()
@@ -194,33 +198,33 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     const element = targetElement(e.target)
     if (!element) return
 
-    // Inside the popup — keep it open and do nothing else
-    if (isInsidePopup(element)) {
-      interactionStore.keepOpen()
-      return
-    }
-
     const target = readTarget(element)
-    const acronym = target ? null : findAcronym(element)
+    const rawAcronym = target ? null : findAcronym(element)
+    const acronym = rawAcronym && appSettings.acronymPopups ? rawAcronym : null
     const trigger = target?.element ?? acronym
+    const insidePopup = isInsidePopup(element)
 
-    if (!trigger) {
+    if (insidePopup) {
+      const unavailable =
+        (target && isUnavailableTarget(target)) ||
+        (acronym && isMissingAcronym(acronym))
+      if (!trigger || !unavailable) {
+        clearShowTimer()
+        activeEl = null
+        interactionStore.keepOpen()
+        return
+      }
+    } else if (!trigger) {
       clearShowTimer()
       activeEl = null
       interactionStore.hide()
       return
     }
+
+    if (!trigger) return
 
     // Ignore the mouseover browsers synthesize after a touch/pen tap.
     if (isMouseSuppressedFor(trigger)) return
-
-    // Broken or unreadable targets must not respond to hover.
-    if (target?.disabled) {
-      clearShowTimer()
-      activeEl = null
-      interactionStore.hide()
-      return
-    }
 
     // Trigger found — cancel any pending hide before doing anything else
     interactionStore.keepOpen()
@@ -240,7 +244,7 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
       return
     }
 
-    if (!acronym || !appSettings.acronymPopups) return
+    if (!acronym) return
     const term = acronym.dataset['acronymTerm'] ?? ''
     showTimer = setTimeout(() => {
       showTimer = null
@@ -253,6 +257,17 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     if (!element) return
 
     if (isInsidePopup(element)) {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        const target = readTarget(element)
+        const acronym = target ? null : findAcronym(element)
+        if (
+          (target && isUnavailableTarget(target)) ||
+          (acronym && appSettings.acronymPopups && isMissingAcronym(acronym))
+        ) {
+          handleTouchTap(element, e)
+          return
+        }
+      }
       interactionStore.keepOpen()
       return
     }
@@ -285,7 +300,11 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     if (target?.disabled) {
       e.preventDefault()
       e.stopPropagation()
-      interactionStore.hide()
+      if (isMouseSuppressedFor(target.element)) return
+      clearShowTimer()
+      activeEl = null
+      interactionStore.keepOpen()
+      openTargetPopup(target, target.element.getBoundingClientRect())
       return
     }
     if (
@@ -323,10 +342,18 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     }
 
     e.preventDefault()
-    if (target.disabled) return
+    if (target.disabled) {
+      interactionStore.keepOpen()
+      openTargetPopup(target, target.element.getBoundingClientRect())
+      return
+    }
 
     const resolution = resolveTarget(target)
-    if (!resolution) return
+    if (!resolution) {
+      interactionStore.keepOpen()
+      openTargetPopup(target, target.element.getBoundingClientRect())
+      return
+    }
 
     if (resolution.kind === 'rule') interactionStore.navigateRule(resolution.rule)
     else interactionStore.navigateRange(resolution.from, resolution.to)

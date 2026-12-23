@@ -20,6 +20,7 @@ import { useInteractionStore } from '@/stores/interaction'
 import { useContentStore } from '@/stores/content'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
+import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import {
   contentSource,
   makeIndexEntry,
@@ -165,53 +166,106 @@ describe('useRuleDelegation', () => {
     expect(interactionStore.popupState.visible).toBe(true)
   })
 
-  it('ignores a disabled link for both hover and click', async () => {
+  it('shows an unavailable message for a disabled rule link on hover and click without navigating', async () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
     const { navigateRule, interactionStore } = await mountDelegation()
     const link = document.createElement('a')
     link.dataset['ruleNumber'] = primaryRule.number
     link.dataset['ruleDisabled'] = 'true'
+    link.dataset['ruleState'] = 'unavailable'
     document.body.append(link)
 
     link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    vi.advanceTimersByTime(150)
-
-    expect(navigateRule).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(149)
     expect(interactionStore.popupState.visible).toBe(false)
+    vi.advanceTimersByTime(1)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
   })
 
-  it('stops a disabled nested link click from activating its containing control', async () => {
-    const { navigateRule } = await mountDelegation()
+  it('stops a disabled nested link click from activating its containing control and explains why', async () => {
+    const { interactionStore, navigateRule } = await mountDelegation()
     const rowActivate = vi.fn()
     const row = document.createElement('button')
     row.addEventListener('click', rowActivate)
     const link = document.createElement('a')
     link.dataset['ruleNumber'] = primaryRule.number
     link.dataset['ruleDisabled'] = 'true'
+    link.dataset['ruleState'] = 'unavailable'
     row.append(link)
     document.body.append(row)
 
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
 
     expect(rowActivate).not.toHaveBeenCalled()
     expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
   })
 
-  it('ignores a disabled range link for both hover and click', async () => {
+  it('shows an unavailable message for a disabled range link on hover and click without navigating', async () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
-    const { interactionStore } = await mountDelegation()
+    const { interactionStore, navigateRange, navigateRule } = await mountDelegation()
     const link = document.createElement('a')
     link.dataset['ruleRange'] = '1.1-1.2'
     link.dataset['ruleDisabled'] = 'true'
+    link.dataset['ruleState'] = 'unavailable'
     document.body.append(link)
 
     link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     vi.advanceTimersByTime(150)
 
-    expect(interactionStore.popupState.visible).toBe(false)
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRange).not.toHaveBeenCalled()
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
   })
+
+  it.each(['touch', 'pen'] as const)(
+    'opens an unavailable message immediately on %s tap of a disabled rule link',
+    async (pointerType) => {
+      const { interactionStore, navigateRule } = await mountDelegation()
+      const link = document.createElement('a')
+      link.dataset['ruleNumber'] = primaryRule.number
+      link.dataset['ruleDisabled'] = 'true'
+      link.dataset['ruleState'] = 'unavailable'
+      document.body.append(link)
+
+      const tap = pointerDown(link, pointerType)
+
+      expect(tap.defaultPrevented).toBe(true)
+      expect(navigateRule).not.toHaveBeenCalled()
+      expect(interactionStore.popupState.visible).toBe(true)
+      expect(interactionStore.popupState.content).toEqual({
+        type: 'message',
+        message: 'Rule unavailable.',
+      })
+    },
+  )
 
   it('navigates a range click through the registered range outcome', async () => {
     const { navigateRange, navigateRule } = await mountDelegation()
@@ -320,6 +374,259 @@ describe('useRuleDelegation', () => {
     expect(content?.type).toBe('acronym')
     if (content?.type !== 'acronym') throw new Error('expected acronym popup')
     expect(content.entries.map((entry) => entry.id)).toEqual(['entry-1', 'entry-2'])
+  })
+
+  it('shows a missing Index entry message for an acronym on hover and renders it in the popup overlay', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { pinia, interactionStore } = await mountDelegation()
+    const el = acronymTerm('FIRE')
+    document.body.append(el)
+
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(149)
+    expect(interactionStore.popupState.visible).toBe(false)
+    vi.advanceTimersByTime(1)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'No Index entry found for `FIRE`',
+    })
+
+    const popup = mount(RulePopupOverlay, {
+      global: { plugins: [pinia], stubs: { Teleport: true } },
+    })
+    await nextTick()
+
+    expect(popup.find('[data-popup-overlay]').exists()).toBe(true)
+    expect(popup.text()).toContain('No Index entry found for `FIRE`')
+  })
+
+  it.each(['touch', 'pen'] as const)(
+    'opens a missing Index entry message immediately on %s tap of an acronym',
+    async (pointerType) => {
+      const { interactionStore } = await mountDelegation()
+      const el = acronymTerm('FIRE')
+      document.body.append(el)
+
+      pointerDown(el, pointerType)
+
+      expect(interactionStore.popupState.visible).toBe(true)
+      expect(interactionStore.popupState.content).toEqual({
+        type: 'message',
+        message: 'No Index entry found for `FIRE`',
+      })
+    },
+  )
+
+  it('keeps a missing acronym inert on hover and tap when acronym popups are disabled', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore } = await mountDelegation()
+    useAppSettingsStore().acronymPopups = false
+    const el = acronymTerm('FIRE')
+    document.body.append(el)
+
+    pointerDown(el, 'touch')
+    expect(interactionStore.popupState.visible).toBe(false)
+    expect(interactionStore.popupState.content).toBeNull()
+
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+    expect(interactionStore.popupState.visible).toBe(false)
+    expect(interactionStore.popupState.content).toBeNull()
+  })
+
+  it('explains an unresolved rule link on hover, touch and click without navigating', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore, navigateRule } = await mountDelegation()
+    const link = ruleLink('9.9')
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    pointerDown(link, 'touch')
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+  })
+
+  it('explains an unresolved range link on hover and touch without navigating', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore, navigateRange } = await mountDelegation()
+    const link = rangeLink('1.1-9.9')
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRange).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    pointerDown(link, 'pen')
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+  })
+
+  it.each([
+    ['error', 'Rule unavailable: content failed to load.'],
+    ['ambiguous', 'Rule unavailable: rule number is ambiguous across Modules.'],
+  ] as const)(
+    'shows a state-specific unavailable message for a %s link',
+    async (state, message) => {
+      const { interactionStore } = await mountDelegation()
+      const link = document.createElement('a')
+      link.dataset['ruleNumber'] = primaryRule.number
+      link.dataset['ruleDisabled'] = 'true'
+      link.dataset['ruleState'] = state
+      document.body.append(link)
+
+      pointerDown(link, 'touch')
+
+      expect(interactionStore.popupState.content).toEqual({ type: 'message', message })
+    },
+  )
+
+  it('shows the unavailable message for a broken link inside an Index entry on hover and touch', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { pinia, interactionStore, navigateRule } = await mountDelegation()
+    const entry = makeIndexEntry('idx-broken', {
+      module_id: 'mod1',
+      term: 'Damaged',
+      definition: '',
+      relations: { rule_refs: ['9.9'] },
+    })
+    const wrapper = mount(IndexEntryResult, {
+      props: { entry },
+      global: { plugins: [pinia] },
+      attachTo: document.body,
+    })
+    const broken = wrapper.find('a[data-rule-number="9.9"]')
+    expect(broken.attributes('data-rule-disabled')).toBe('true')
+
+    broken.element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    pointerDown(broken.element, 'touch')
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    broken.element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+    wrapper.unmount()
+  })
+
+  it('shows the unavailable message for broken links inside popup content on hover and touch', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore, navigateRule } = await mountDelegation()
+    const overlay = document.createElement('div')
+    overlay.dataset['popupOverlay'] = ''
+    const link = document.createElement('a')
+    link.dataset['ruleNumber'] = '9.9'
+    link.dataset['ruleDisabled'] = 'true'
+    link.dataset['ruleState'] = 'unavailable'
+    overlay.append(link)
+    document.body.append(overlay)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    pointerDown(link, 'pen')
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+  })
+
+  it('shows the unavailable message for an unresolved link inside popup content', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore, navigateRule } = await mountDelegation()
+    const overlay = document.createElement('div')
+    overlay.dataset['popupOverlay'] = ''
+    const link = document.createElement('a')
+    link.dataset['ruleNumber'] = '9.9'
+    overlay.append(link)
+    document.body.append(overlay)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    pointerDown(link, 'touch')
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+    expect(navigateRule).not.toHaveBeenCalled()
   })
 
   it('opens a Rule popup immediately on touch tap without navigating and Open navigates', async () => {
