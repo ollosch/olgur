@@ -60,7 +60,6 @@ vi.mock('@/components/ui/tabs', () => ({
 vi.mock('@/components/ui/sheet', () => ({
   Sheet: passthrough('SheetStub'),
   SheetContent: passthrough('SheetContentStub'),
-  SheetTrigger: passthrough('SheetTriggerStub'),
 }))
 
 vi.mock('@/components/ui/dialog', () => {
