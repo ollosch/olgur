@@ -23,6 +23,13 @@ Router files: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 - `/settings` -> `AppSettingsView`
 - `/systems/:systemId` -> `SystemView`
 - `/systems/:systemId/rule/:ruleId` -> `RuleDetailView`
+- `/systems/:systemId/details` -> `SystemDetailView`
+- `/systems/:systemId/presentation` -> `SystemPresentationView`
+- `/systems/:systemId/modules/:moduleId` -> `ModuleDetailView`
+- `/systems/:systemId/modules/:moduleId/edit` -> `EditModuleView`
+- `/systems/:systemId/edit` -> `EditSystemView`
+
+`SystemDetailView`, `ModuleDetailView`, `EditSystemView`, and `EditModuleView` enter non-reader Systems through `nonReaderEntryStore` (see `stores.md` and `flows.md`). `SystemPresentationView` fetches only the presentation and entitlements without entering the System context.
 
 There is no route for the Sequence of Play or Tables; SOP opens from the System toolbar, and a Table opens in the shared Table surface after selection from the toolbar Tables picker modal.
 

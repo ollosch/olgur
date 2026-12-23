@@ -85,6 +85,11 @@ While inside a system:
 - A single reader session (`readerSessionStore`) owns the open System; its `AbortController` is the only staleness identity. `open()` starts a generation, `run(systemId, mode, operation)` hands the operation the session's run context, and `end()` aborts it. Every store operation (`enterSystem`, manifest/content loads, cache sync, source switch, proofreading) opens its own run internally; callers never pass a context. A background run for a System other than the open one is dropped without starting a session or resetting UI state, so a stray refresh can never abort or reset the draft reader. Opening another System or leaving the reader aborts the previous System's Axios/`useApi`, manifest, cache-sync, source-switch, and proofreading requests, and every late content or IndexedDB result is discarded inside the session. Deliberate cancellation is typed as `cancelled` and never becomes a content-load failure or an error toast.
 - The selected rule drives left-panel highlighting and focus behavior.
 
+Non-reader surfaces (`SystemDetailView`, `ModuleDetailView`, `EditSystemView`, `EditModuleView`) use `nonReaderEntryStore` instead of the reader entry:
+
+- `enter(systemId, options)` cancels a conflicting reader session before `systemStore.enterSystem(systemId)` when the current System differs (Module detail also when the current System has no loaded Modules), then loads memberships, subscriptions, and manifest in parallel as requested. Edit views reload an already-current System without cancelling its reader session.
+- Module detail loads memberships and subscriptions before deciding access: members enter the System and load the manifest; non-members fetch only `fetchPresentation` and never load System metadata or the manifest.
+
 ## Content Tiers And Offline Caching
 
 Content splits into two separately cached sources:
@@ -161,6 +166,6 @@ Used when a designer applies a post-release editorial amendment to the latest re
 ## Key Files
 
 - Boot and auth: `frontend/src/main.ts`, `frontend/src/stores/auth.ts`, `frontend/src/lib/http.ts`, `frontend/src/lib/globalErrorHandler.ts`, `frontend/src/composables/useApi.ts`
-- System session flow: `frontend/src/views/SystemView.vue`, `frontend/src/stores/readerEntry.ts`, `frontend/src/stores/system.ts`, `frontend/src/stores/content.ts`, `frontend/src/stores/membership.ts`
+- System session flow: `frontend/src/views/SystemView.vue`, `frontend/src/stores/readerEntry.ts`, `frontend/src/stores/nonReaderEntry.ts`, `frontend/src/stores/system.ts`, `frontend/src/stores/content.ts`, `frontend/src/stores/membership.ts`
 - Offline cache and connectivity: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`, `frontend/src/composables/useOnline.ts`, `frontend/vite.config.ts`
 - Versioning: `frontend/src/components/versions/RetrofixEditor.vue`, `frontend/src/composables/useRetrofix.ts`

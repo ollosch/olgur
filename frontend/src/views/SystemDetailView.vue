@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useContentStore } from '@/stores/content'
+import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 
 import { Button } from '@/components/ui/button'
 import ModuleCard from '@/components/systems/ModuleCard.vue'
@@ -14,6 +15,7 @@ const router = useRouter()
 const systemStore = useSystemStore()
 const membershipStore = useMembershipStore()
 const contentStore = useContentStore()
+const nonReaderEntry = useNonReaderEntryStore()
 
 const systemId = computed(() => route.params.systemId as string)
 const loading = ref(true)
@@ -43,21 +45,11 @@ const activeModuleIds = computed(() => new Set(contentStore.activeModules.map((m
 
 async function load(): Promise<void> {
   loading.value = true
-  const id = systemId.value
-
-  if (systemStore.currentSystem?.id !== id) {
-    // These admin views live outside the reader; end any session left by the
-    // previous System so its background entry cannot block this one.
-    systemStore.cancelSystemEntry()
-    await systemStore.enterSystem(id)
-  }
-
-  await Promise.all([
-    membershipStore.fetchMemberships(),
-    membershipStore.fetchSubscriptions(),
-    contentStore.fetchManifest(id),
-  ])
-
+  await nonReaderEntry.enter(systemId.value, {
+    memberships: true,
+    subscriptions: true,
+    manifest: true,
+  })
   loading.value = false
 }
 

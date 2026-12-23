@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
-import { useContentStore } from '@/stores/content'
+import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,7 +42,7 @@ const route = useRoute()
 const router = useRouter()
 const systemStore = useSystemStore()
 const membershipStore = useMembershipStore()
-const contentStore = useContentStore()
+const nonReaderEntry = useNonReaderEntryStore()
 
 const systemId = computed(() => route.params.systemId as string)
 const moduleId = computed(() => route.params.moduleId as string)
@@ -222,17 +222,10 @@ async function load(): Promise<void> {
 
   presentation.value = null
 
-  await Promise.all([membershipStore.fetchMemberships(), membershipStore.fetchSubscriptions()])
+  await nonReaderEntry.loadEntitlements()
 
   if (isMember.value) {
-    if (systemStore.currentSystem?.id !== id || systemStore.modules.length === 0) {
-      // This view lives outside the reader; end any session left by the
-      // previous System so its background entry cannot block this one.
-      systemStore.cancelSystemEntry()
-      await systemStore.enterSystem(id)
-    }
-
-    await contentStore.fetchManifest(id)
+    await nonReaderEntry.enter(id, { requireModules: true, manifest: true })
   } else {
     const result = await systemStore.fetchPresentation(id)
     if (result.ok) {

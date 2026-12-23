@@ -31,6 +31,7 @@ Key behaviors:
 - `init()` loads systems (memberships and subscriptions are loaded by `membershipStore`).
 - `enterSystem(systemId)` loads the system record and its modules (from the cache when offline). An online load reads the device copy too, merges current server Modules over it, and marks Modules the server omits or now denies as `deviceOnlyModuleIds`: their cached Released content stays readable, but they are never fetchable or editable for the current account. `hydrateCachedSystem(systemId)` loads the read-only device projection on its own. Both open their own background session `run`, so a caller never supplies or carries a run context.
 - `exitSystem()` clears the current system context.
+- `cancelSystemEntry()` ends the active reader session without clearing the loaded System, Modules, reader context, or device cache; non-reader entry uses it to cancel a conflicting session before entering another System.
 - `resetAccountState()` clears account-scoped bootstrap state (`initialized` and membership/subscription state), so a new sign-in refetches; device-local cached content is untouched.
 - `createSystem` / `deleteSystem` / `updateSystem` / `createModule` / `deleteModule` / `createVersion` — system/module lifecycle actions.
 - Holds raw systems/modules only; module composition (the "currently played" set) is derived in `contentStore` from `selected_module_id`, which is persisted by `membershipStore`.
@@ -148,7 +149,7 @@ Five responsibilities live in `frontend/src/stores/content.ts`. Extract a seam o
    - One source-aware loader plus per-kind adapters, both backed by the one saved-source read. The per-Module maps remain here; split again only if a fourth kind or a non-reader consumer needs its own adapter.
 3. **Device-copy lifecycle.**
    - Interface: `manifestByModule`, `manifestLoadFailed`, `hasReleasedContent`, `hasContentLoadFailures`, `hasGameDataLoadFailure`, `effectiveViewMode`, `switchViewMode`, `viewSwitching`, `canSwitchView`, `draftSourceAvailable`, `releaseSourceAvailable`, `selectedSourceMissing`, `draftSessionActive`, `cachedDraftModuleIds`, `hasCachedDraft`, `canReadDraft`, `usesDraftContent`, `contentModeFor`, `draftAccessUnverified`, `isUnavailable`, `canReadInCurrentMode`, `isRuleAvailable`, `initializeSourceMode`, `loadDeviceCopy`, `loadCachedManifest`, `fetchManifest`, `reloadReleasedContent`, `syncOfflineCopy`, `offlineSyncError`, `offlineSyncInProgress`, `deviceCopyStale`, `markDeviceCopyStale`, `clearOfflineSyncError`, `hasLoadedContent`, `releaseViewEmpty`, `clear`.
-   - Callers: `stores/readerEntry.ts`, `stores/cacheStore.ts`, `stores/bookmarks.ts`, `views/SystemView.vue`, `SystemHeader`, `OfflineBanner`, `RuleDetailChildren`, `useVersionStatus`.
+   - Callers: `stores/readerEntry.ts`, `stores/nonReaderEntry.ts`, `stores/cacheStore.ts`, `stores/bookmarks.ts`, `views/SystemView.vue`, `SystemHeader`, `OfflineBanner`, `RuleDetailChildren`, `useVersionStatus`.
    - Tests: `offline-content.spec.ts`, `offline-browsing-context.spec.ts`, `automatic-released-cache.spec.ts`, `symmetric-cached-reading.spec.ts`, `draft-content-cache.spec.ts`, `source-switch-transaction.spec.ts`, `content-manifest.spec.ts`, `readerEntry.spec.ts`, `cacheStore.spec.ts`.
    - Coupling: IndexedDB via `cacheStore`, `readerContextStore`'s source choice, `readerSession`'s sync/stale state, device-only Modules, the content maps and kind loader, and `readerEntry`'s ordering.
    - Trigger: the next storage-backed reader capability that is not content refresh (for example the deferred Rule-image prefetch) or a second consumer of source/copy state. Then extract a `deviceCopy` seam owning manifest, availability, and sync; today a new seam would only forward to `cacheStore`/`readerSession`/`readerEntry`. Order: **after editor mutations**.
@@ -217,6 +218,16 @@ The one operation that opens a System for reading. `SystemView` calls `enter(sys
 - `enter()` resolves with no result once the reader is readable: it exposes no status. The view derives loading, the signed-out/offline limits, every failure banner, and the stale-copy notice from the content and System state the entry leaves behind. Only the newest entry operation and the active session may still write session state, so a superseded System can never report over the open one. A failed Module-metadata load leaves an opened System with no Modules, and a first visit with no copy leaves no opened System.
 - Reconnect alone never retries: no polling, no version checks, no content fetches.
 
+## `nonReaderEntryStore`
+
+File: `frontend/src/stores/nonReaderEntry.ts`
+
+Entry for non-reader surfaces: `SystemDetailView`, `ModuleDetailView`, `EditSystemView`, and `EditModuleView` call it instead of repeating reader-session cancellation and metadata loading. The reader keeps `readerEntryStore` as its single entry.
+
+- `enter(systemId, options)` owns the order-sensitive sequence: when the System is not current (or `reload` re-enters an already-current System, or `requireModules` finds no loaded Modules), cancel the conflicting reader session with `systemStore.cancelSystemEntry()` when the current System differs or Modules are missing, then `await systemStore.enterSystem(systemId)`. After entry, any requested `memberships`, `subscriptions`, and `manifest` load together in one `Promise.all`; errors propagate as before.
+- Options: `reload` (edit views refresh an already-current System's metadata without cancelling its reader session), `requireModules` (Module detail member path re-enters when the current System has no Modules), `memberships` / `subscriptions` / `manifest` (load after entry).
+- `loadEntitlements()` loads memberships and subscriptions in parallel. Module detail calls it before deciding member vs non-member; non-members only fetch the presentation and never enter the System or load the manifest, while members call `enter(systemId, { requireModules: true, manifest: true })`.
+
 ## `proofreadStore`
 
 File: `frontend/src/stores/proofread.ts`
@@ -248,6 +259,7 @@ File: `frontend/src/stores/proofread.ts`
 - Content mutation path: `frontend/src/lib/contentMutations.ts`; update bodies: `frontend/src/lib/contentEditPayloads.ts`
 - Editing parent picker: `frontend/src/composables/useParentSelection.ts`, `frontend/src/components/systems/ParentPicker.vue`
 - Reader entry operation: `frontend/src/stores/readerEntry.ts`
+- Non-reader entry operation: `frontend/src/stores/nonReaderEntry.ts`
 - Reader session identity: `frontend/src/stores/readerSession.ts`
 - Offline cache: `frontend/src/stores/cacheStore.ts`, `frontend/src/lib/idb.ts`
 - Proofread: `frontend/src/stores/proofread.ts`

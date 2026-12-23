@@ -30,6 +30,7 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import EditModuleView from '@/views/EditModuleView.vue'
+import { useSystemStore } from '@/stores/system'
 import type { Module, ModulePermissions, System } from '@/types/domain'
 
 const noModulePermissions: ModulePermissions = {
@@ -143,6 +144,43 @@ describe('EditModuleView', () => {
     expect(
       (wrapper.find('[data-test="module-cover-image"]').element as HTMLInputElement).value,
     ).toBe('https://example.com/old.png')
+  })
+
+  it('cancels a conflicting reader session before entering the system on load', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = { ...makeSystem(), id: 'old-system', name: 'Old System' }
+    mockEditApi(makeModule())
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    const { wrapper } = await mountView()
+
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(enter).toHaveBeenCalledWith('sys1')
+    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(enter.mock.invocationCallOrder[0]!)
+    expect((wrapper.find('[data-test="module-name"]').element as HTMLInputElement).value).toBe(
+      'Module One',
+    )
+    expect(mockGet).not.toHaveBeenCalledWith('/me/memberships')
+    expect(mockGet).not.toHaveBeenCalledWith('/me/subscriptions')
+    expect(mockGet).not.toHaveBeenCalledWith('/systems/sys1/manifest', expect.anything())
+  })
+
+  it('re-enters an already-current system without cancelling and prefills the module', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem()
+    systemStore.modulesBySystem = { sys1: [makeModule()] }
+    mockEditApi(makeModule())
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    const { wrapper } = await mountView()
+
+    expect(cancel).not.toHaveBeenCalled()
+    expect(enter).toHaveBeenCalledWith('sys1')
+    expect((wrapper.find('[data-test="module-name"]').element as HTMLInputElement).value).toBe(
+      'Module One',
+    )
   })
 
   it('renders the image preview when a cover image is set', async () => {

@@ -30,6 +30,7 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import EditSystemView from '@/views/EditSystemView.vue'
+import { useSystemStore } from '@/stores/system'
 import type { System, SystemConfig } from '@/types/domain'
 
 const fullConfig: SystemConfig = {
@@ -113,6 +114,42 @@ describe('EditSystemView', () => {
     expect(
       (wrapper.find('[data-test="system-cover-image"]').element as HTMLInputElement).value,
     ).toBe('https://example.com/old.png')
+  })
+
+  it('cancels a conflicting reader session before entering the system on load', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+    mockEditApi(makeSystem())
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    const { wrapper } = await mountView()
+
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(enter).toHaveBeenCalledWith('sys1')
+    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(enter.mock.invocationCallOrder[0]!)
+    expect((wrapper.find('[data-test="system-name"]').element as HTMLInputElement).value).toBe(
+      'System One',
+    )
+    expect(mockGet).not.toHaveBeenCalledWith('/me/memberships')
+    expect(mockGet).not.toHaveBeenCalledWith('/me/subscriptions')
+    expect(mockGet).not.toHaveBeenCalledWith('/systems/sys1/manifest', expect.anything())
+  })
+
+  it('re-enters an already-current system without cancelling and prefills the form', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem()
+    mockEditApi(makeSystem())
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    const { wrapper } = await mountView()
+
+    expect(cancel).not.toHaveBeenCalled()
+    expect(enter).toHaveBeenCalledWith('sys1')
+    expect((wrapper.find('[data-test="system-name"]').element as HTMLInputElement).value).toBe(
+      'System One',
+    )
   })
 
   it('renders the image preview when a cover image is set', async () => {

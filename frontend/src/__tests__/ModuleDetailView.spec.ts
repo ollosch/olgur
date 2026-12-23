@@ -44,6 +44,7 @@ vi.mock('vue-sonner', () => ({
 import ModuleDetailView from '@/views/ModuleDetailView.vue'
 import { toast } from 'vue-sonner'
 import { useShortcutStore } from '@/stores/shortcut'
+import { useSystemStore } from '@/stores/system'
 import type {
   System,
   Module,
@@ -155,8 +156,9 @@ function makePresentation(module: Module): PresentationSystem {
   }
 }
 
-function installMockApi(state: ApiState): void {
+function installMockApi(state: ApiState, events: string[] = []): void {
   mockGet.mockImplementation((url: string) => {
+    events.push(url)
     if (url === '/me/memberships') {
       return Promise.resolve({
         ok: true,
@@ -199,6 +201,7 @@ function mockDetailApi(options: {
   modules?: Module[]
   subscribedModuleIds?: string[]
   manifest?: ManifestEntry[]
+  events?: string[]
 }): ApiState {
   const state: ApiState = {
     member: options.member ?? true,
@@ -211,7 +214,7 @@ function mockDetailApi(options: {
   const module = state.modules[0]
   if (module) state.presentation = makePresentation(module)
 
-  installMockApi(state)
+  installMockApi(state, options.events)
   return state
 }
 
@@ -273,6 +276,86 @@ describe('ModuleDetailView', () => {
       '/systems/sys1/manifest',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
+  })
+
+  it('cancels a conflicting reader session before entering the system, then loads the manifest', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+    const events: string[] = []
+    mockDetailApi({ modules: [makeModule('expansion')], events })
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    await mountView()
+
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(enter).toHaveBeenCalledWith('sys1')
+    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(enter.mock.invocationCallOrder[0]!)
+    const entitlementsAt = Math.max(
+      events.indexOf('/me/memberships'),
+      events.indexOf('/me/subscriptions'),
+    )
+    const enteredAt = Math.min(
+      events.indexOf('/systems/sys1'),
+      events.indexOf('/systems/sys1/modules'),
+    )
+    const manifestAt = events.indexOf('/systems/sys1/manifest')
+    expect(entitlementsAt).toBeGreaterThanOrEqual(0)
+    expect(enteredAt).toBeGreaterThan(entitlementsAt)
+    expect(manifestAt).toBeGreaterThan(enteredAt)
+  })
+
+  it('re-enters a current system with no loaded modules before loading the manifest', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem()
+    systemStore.modulesBySystem = {}
+    const events: string[] = []
+    mockDetailApi({ modules: [makeModule('expansion')], events })
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    await mountView()
+
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(enter).toHaveBeenCalledWith('sys1')
+    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(enter.mock.invocationCallOrder[0]!)
+    expect(events).toContain('/systems/sys1/manifest')
+  })
+
+  it('loads the manifest for an already-loaded member system without cancelling or re-entering', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem()
+    systemStore.modulesBySystem = { sys1: [makeModule('expansion')] }
+    const events: string[] = []
+    mockDetailApi({ subscribedModuleIds: ['expansion'], events })
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    await mountView()
+
+    expect(cancel).not.toHaveBeenCalled()
+    expect(enter).not.toHaveBeenCalled()
+    expect(events).not.toContain('/systems/sys1')
+    expect(events).toContain('/systems/sys1/manifest')
+  })
+
+  it('shows the presentation to a non-member without entering the system or loading its manifest', async () => {
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
+    const events: string[] = []
+    mockDetailApi({ member: false, modules: [makeModule('expansion')], events })
+    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
+    const enter = vi.spyOn(systemStore, 'enterSystem')
+
+    const { wrapper } = await mountView()
+
+    expect(cancel).not.toHaveBeenCalled()
+    expect(enter).not.toHaveBeenCalled()
+    expect(events).toContain('/systems/sys1/presentation')
+    expect(events).not.toContain('/systems/sys1')
+    expect(events).not.toContain('/systems/sys1/modules')
+    expect(events).not.toContain('/systems/sys1/manifest')
+    expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
   })
 
   it('renders name, description, cover image and author metadata', async () => {
@@ -484,5 +567,18 @@ describe('ModuleDetailView', () => {
 
     expect(wrapper.find('[data-test="module-not-found"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="module-name"]').exists()).toBe(false)
+  })
+
+  it('navigates from a missing module back to system details', async () => {
+    mockDetailApi({ modules: [makeModule('core', { is_core: true })] })
+
+    const { wrapper, router } = await mountView('/systems/sys1/modules/missing')
+    const back = wrapper.findAll('button').find((button) => button.text().includes('Back to system details'))
+
+    await back!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('system-details')
+    expect(router.currentRoute.value.params.systemId).toBe('sys1')
   })
 })
