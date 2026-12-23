@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Data\GameImportOptions;
 use App\Enums\DraftChangeClassification;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
@@ -15,6 +16,8 @@ use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Services\GameImporter;
+use App\Services\ImportReporter;
 use App\Services\TableSourceCompiler;
 
 use function Pest\Laravel\actingAs;
@@ -971,6 +974,136 @@ test('json files with line and block comments are parsed correctly', function ()
     expect(IndexEntry::query()->where('term', 'Alpha')->exists())->toBeTrue();
 
     removeGameDir($dir);
+});
+
+test('json files with line comments, block comments, and trailing commas import', function (): void {
+    $dir = sys_get_temp_dir().'/game_trailing_commas_'.uniqid('', true);
+    mkdir($dir, 0o755, true);
+
+    file_put_contents($dir.'/index.json', '{
+        // system manifest
+        "name": "Trailing Comma Game",
+        "slug": "trailing-comma-game",
+        /* modules */
+        "modules": [
+            {
+                "type": "core",
+                "name": "Core",
+                "slug": "core",
+                "path": "rules.json",
+                "index": "idx.json",
+            },
+        ],
+    }');
+
+    file_put_contents($dir.'/rules.json', '[
+        // first rule
+        {
+            "number": "1",
+            "title": "Rule with // slashes and /* markers */",
+            "content": "See http://example.com/a",
+            "children": [],
+        },
+    ]');
+
+    file_put_contents($dir.'/idx.json', '[
+        /* entry */ {"term": "Alpha", "definition": "First", "children": [],},
+    ]');
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    $rule = Rule::query()->firstOrFail();
+    expect($rule->title)->toBe('Rule with // slashes and /* markers */')
+        ->and($rule->content)->toBe('See http://example.com/a')
+        ->and(IndexEntry::query()->where('term', 'Alpha')->exists())->toBeTrue();
+
+    removeGameDir($dir);
+});
+
+test('import orchestration is callable without console argument handling', function () use ($simpleGameRules, $simpleGameIndex): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Callable Game',
+            'slug' => 'callable-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => $simpleGameIndex,
+        ]
+    );
+
+    $reporter = new class implements ImportReporter
+    {
+        /** @var list<string> */
+        public array $messages = [];
+
+        public function line(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function info(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function warn(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function error(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+    };
+
+    $success = resolve(GameImporter::class)->execute($dir, new GameImportOptions(), $reporter);
+
+    expect($success)->toBeTrue()
+        ->and($reporter->messages)->toContain('Import complete.')
+        ->and(System::query()->where('slug', 'callable-game')->exists())->toBeTrue()
+        ->and(Rule::query()->count())->toBe(3)
+        ->and(IndexEntry::query()->count())->toBe(2);
+
+    removeGameDir($dir);
+});
+
+test('callable import reports manifest failures without console argument handling', function (): void {
+    $reporter = new class implements ImportReporter
+    {
+        /** @var list<string> */
+        public array $messages = [];
+
+        public function line(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function info(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function warn(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function error(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+    };
+
+    $success = resolve(GameImporter::class)->execute('/tmp/does-not-exist-olgur-callable', new GameImportOptions(), $reporter);
+
+    expect($success)->toBeFalse()
+        ->and($reporter->messages)->toHaveCount(1)
+        ->and($reporter->messages[0])->toContain('Directory not found');
 });
 
 test('manifest with no core synthesizes an empty core', function () use ($simpleGameRules): void {
