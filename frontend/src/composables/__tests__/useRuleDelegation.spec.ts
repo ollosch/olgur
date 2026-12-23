@@ -346,13 +346,19 @@ describe('useRuleDelegation', () => {
     expect(content.rules.map((entry) => entry.id)).toEqual(['rule-1', 'rule-2'])
   })
 
-  it('shows every matching Index entry in an acronym popup', async () => {
+  it('shows every top-level matching Index entry in an acronym popup and excludes nested entries', async () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
     const entries = [
       makeIndexEntry('entry-1', {
         module_id: 'mod1',
         term: 'FIRE',
         definition: 'First definition.',
+      }),
+      makeIndexEntry('entry-nested', {
+        module_id: 'mod1',
+        term: 'FIRE',
+        parent_id: 'entry-1',
+        definition: 'Nested definition.',
       }),
       makeIndexEntry('entry-2', {
         module_id: 'mod1',
@@ -374,6 +380,35 @@ describe('useRuleDelegation', () => {
     expect(content?.type).toBe('acronym')
     if (content?.type !== 'acronym') throw new Error('expected acronym popup')
     expect(content.entries.map((entry) => entry.id)).toEqual(['entry-1', 'entry-2'])
+  })
+
+  it('shows the missing Index entry message when only nested entries match an acronym', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const entries = [
+      makeIndexEntry('entry-root', {
+        module_id: 'mod1',
+        term: 'Combat',
+        definition: 'Root definition.',
+      }),
+      makeIndexEntry('entry-nested', {
+        module_id: 'mod1',
+        term: 'FIRE',
+        parent_id: 'entry-root',
+        definition: 'Nested definition.',
+      }),
+    ]
+    const { interactionStore } = await mountDelegation(entries)
+    const el = acronymTerm('FIRE')
+    document.body.append(el)
+
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'No Index entry found for `FIRE`',
+    })
   })
 
   it('shows a missing Index entry message for an acronym on hover and renders it in the popup overlay', async () => {

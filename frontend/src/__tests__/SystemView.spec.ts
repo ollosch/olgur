@@ -358,6 +358,13 @@ function mockNestedIndexScopeSystemLoad(): void {
     rules: [makeRule('core-1', 'core', '1.1')],
     index: [
       makeIndexEntry('idx-core-combat', 'core', 'Combat', null),
+      makeIndexEntry(
+        'idx-core-fire-root',
+        'core',
+        'Fire',
+        null,
+        'Core top-level fire definition.',
+      ),
       makeIndexEntry('idx-core-fire', 'core', 'Fire', 'idx-core-combat', 'Core fire definition.'),
     ],
   })
@@ -366,6 +373,13 @@ function mockNestedIndexScopeSystemLoad(): void {
     rules: [makeRule('sel-1', 'sel', 'S.1')],
     index: [
       makeIndexEntry('idx-sel-combat', 'sel', 'Combat', null),
+      makeIndexEntry(
+        'idx-sel-fire-root',
+        'sel',
+        'Fire',
+        null,
+        'Selected top-level fire definition.',
+      ),
       makeIndexEntry('idx-sel-fire', 'sel', 'Fire', 'idx-sel-combat', 'Selected fire definition.'),
     ],
   })
@@ -380,6 +394,13 @@ function mockNestedIndexScopeSystemLoad(): void {
     ],
     index: [
       makeIndexEntry('idx-inactive-combat', 'inactive', 'Combat', null),
+      makeIndexEntry(
+        'idx-inactive-fire-root',
+        'inactive',
+        'Fire',
+        null,
+        'Inactive top-level fire definition.',
+      ),
       makeIndexEntry(
         'idx-inactive-fire',
         'inactive',
@@ -539,16 +560,21 @@ describe('SystemView content loading', () => {
       const content = useInteractionStore().popupState.content
       expect(content?.type).toBe('acronym')
       if (content?.type !== 'acronym') throw new Error('expected acronym popup')
-      expect(content.entries.map((entry) => entry.id)).toEqual(['idx-core-fire', 'idx-sel-fire'])
+      expect(content.entries.map((entry) => entry.id)).toEqual([
+        'idx-core-fire-root',
+        'idx-sel-fire-root',
+      ])
 
       const popup = mount(RulePopupOverlay, {
         global: { plugins: [pinia], stubs: { Teleport: true } },
       })
       await nextTick()
 
-      expect(popup.text()).toContain('Core fire definition.')
-      expect(popup.text()).toContain('Selected fire definition.')
-      expect(popup.text()).not.toContain('Inactive fire definition.')
+      expect(popup.text()).toContain('Core top-level fire definition.')
+      expect(popup.text()).toContain('Selected top-level fire definition.')
+      expect(popup.text()).not.toContain('Inactive top-level fire definition.')
+      expect(popup.text()).not.toContain('Core fire definition.')
+      expect(popup.text()).not.toContain('Selected fire definition.')
       expect(popup.text()).toContain('Core Rules')
       expect(popup.text()).toContain('Selected Module')
     } finally {

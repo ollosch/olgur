@@ -166,10 +166,15 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     return resolveTargetForNavigation(target) === null
   }
 
-  function isMissingAcronym(acronym: HTMLElement): boolean {
-    const term = acronym.dataset['acronymTerm'] ?? ''
+  /** Top-level Index entries matching an acronym term; nested entries are excluded. */
+  function acronymEntries(term: string): IndexEntry[] | null {
     const entries = options.getIndexEntriesMap?.().get(term)
-    return !entries || entries.length === 0
+    const topLevel = entries?.filter((entry) => entry.parent_id === null)
+    return topLevel && topLevel.length > 0 ? topLevel : null
+  }
+
+  function isMissingAcronym(acronym: HTMLElement): boolean {
+    return acronymEntries(acronym.dataset['acronymTerm'] ?? '') === null
   }
 
   function showUnavailableFor(target: RuleLinkTarget, rect: DOMRect): void {
@@ -195,8 +200,8 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   }
 
   function openAcronymPopup(term: string, rect: DOMRect): void {
-    const entries = options.getIndexEntriesMap?.().get(term)
-    if (entries && entries.length > 0) {
+    const entries = acronymEntries(term)
+    if (entries) {
       showPopup({ type: 'acronym', entries }, rect)
       return
     }
