@@ -134,8 +134,13 @@ Stored in `systems.config` and serialized to the API as a plain object.
 
 - `SystemConfig::hasGlobalRuleNumbers()` is the only place that derives cross-module rule-number uniqueness. When `true`, bare `{{L:n}}` links resolve system-wide and all entitled modules merge into one rulespace; when `false`, numbers are module-local and bare links resolve in the module that owns the content.
 - API-created systems create exactly one core module with the system. It cannot be deleted and `is_core` cannot be changed through the update request. The importer can set/update `is_core`.
-- `StoreSystemRequest` validates `global_rule_numbers`, `toc_depth`, and `cover_image` on create; it does **not** validate `proofread_threshold`. `global_rule_numbers` is immutable after creation.
-- `UpdateSystemRequest` validates only `config.cover_image`; other config keys pass through and `SystemConfig::fromArray()` resets omitted keys to defaults. Treat config updates as whole-object writes, not partial patches.
+
+## Config Write Semantics
+
+- System and Module configuration each have one whole-object validation and write contract shared by their Store and Update requests: `App\Http\Requests\Concerns\ValidatesSystemConfig` and `ValidatesModuleConfig`. Controllers persist only the request's validated payload (`systemPayload()` / `modulePayload()`); they never copy raw `config` input or restore immutable fields by hand.
+- System config validates every typed key from the System Config table above on create and update: `global_rule_numbers` boolean, `toc_depth` integer >= 1, `proofread_threshold` integer >= 1, and `cover_image` nullable URL string. Unknown keys and malformed config payloads are rejected. Omitted keys are allowed and normalised to `SystemConfig::fromArray()` defaults (`global_rule_numbers: false`, `toc_depth: 1`, `cover_image: null`, `proofread_threshold: 3`), so every write persists the complete typed object.
+- `global_rule_numbers` is immutable after creation. An update request may supply it and its type is validated, but the write contract always replaces it with the stored value; updates silently preserve the immutable value instead of rejecting the config. Other System config keys are mutable and written as a whole object, so omitted keys take typed defaults rather than their previous values.
+- Module config accepts an arbitrary JSON object whose keys are retained; malformed payloads (non-objects, lists when non-empty, missing config) and an invalid `cover_image` URL are rejected. `cover_image` is validated as a nullable URL string when present on both create and update. The validated write payload carries the complete config object, preserving arbitrary keys.
 
 ## Membership Config
 
@@ -357,7 +362,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 ## Read These Files First
 
-- Systems and config: `backend/app/Models/System.php`, `backend/app/Data/SystemConfig.php`, `backend/app/Http/Requests/StoreSystemRequest.php`, `backend/app/Http/Requests/UpdateSystemRequest.php`
+- Systems and config: `backend/app/Models/System.php`, `backend/app/Data/SystemConfig.php`, `backend/app/Http/Requests/Concerns/ValidatesSystemConfig.php`, `backend/app/Http/Requests/StoreSystemRequest.php`, `backend/app/Http/Requests/UpdateSystemRequest.php`, `backend/app/Data/ModuleConfig.php`, `backend/app/Http/Requests/Concerns/ValidatesModuleConfig.php`
 - Modules and subscriptions: `backend/app/Models/Module.php`, `backend/app/Actions/SubscribeToModule.php`, `backend/app/Actions/UnsubscribeFromModule.php`, `backend/app/Http/Controllers/ModuleController.php`
 - Rules and numbering: `backend/app/Models/Rule.php`, `backend/app/Http/Requests/StoreRuleRequest.php`, `backend/app/Http/Controllers/RuleController.php`, `backend/app/Actions/DraftMutation.php`, `backend/app/Services/RuleReferenceParser.php`
 - Index and game data: `backend/app/Models/IndexEntry.php`, `backend/app/Models/GameDatum.php`, `backend/app/Http/Controllers/IndexEntryController.php`, `backend/app/Http/Controllers/GameDatumController.php`

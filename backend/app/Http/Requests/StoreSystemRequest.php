@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesSystemConfig;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class StoreSystemRequest extends FormRequest
 {
+    use ValidatesSystemConfig;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -28,10 +31,7 @@ final class StoreSystemRequest extends FormRequest
             'slug' => ['required', 'string', 'max:255', 'unique:systems,slug', 'alpha_dash'],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['present', 'string'],
-            'config' => ['required', 'array'],
-            'config.toc_depth' => ['required', 'integer', 'min:1'],
-            'config.cover_image' => ['nullable', 'string', 'url'],
-            'config.global_rule_numbers' => ['boolean'],
+            ...$this->systemConfigRules(),
         ];
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesModuleConfig;
 use App\Models\System;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -12,6 +13,8 @@ use Illuminate\Validation\Rule;
 
 final class StoreModuleRequest extends FormRequest
 {
+    use ValidatesModuleConfig;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -34,8 +37,7 @@ final class StoreModuleRequest extends FormRequest
             'slug' => ['required', 'string', 'max:255', 'alpha_dash', Rule::unique('modules', 'slug')->where('system_id', $system->id)],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['present', 'string'],
-            'config' => ['present', 'array'],
-            'config.cover_image' => ['nullable', 'string', 'url'],
+            ...$this->moduleConfigRules(),
             'is_core' => [
                 'required',
                 'boolean',

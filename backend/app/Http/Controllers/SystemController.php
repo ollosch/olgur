@@ -42,7 +42,7 @@ final class SystemController
         $creator = $request->user();
 
         $system = DB::transaction(function () use ($request, $creator): System {
-            $system = System::query()->create($request->validated());
+            $system = System::query()->create($request->systemPayload());
 
             $system->memberships()->create([
                 'user_id' => $creator->id,
@@ -88,17 +88,7 @@ final class SystemController
     {
         Gate::authorize('update', $system);
 
-        /** @var array<string, mixed> $validated */
-        $validated = $request->validated();
-        /** @var array<string, mixed> $config */
-        $config = $request->input('config', []);
-
-        // Immutable fields are restored from the stored config.
-        $config['global_rule_numbers'] = $system->config?->globalRuleNumbers;
-
-        $validated['config'] = $config;
-
-        $system->update($validated);
+        $system->update($request->systemPayload($system));
 
         return new SystemResource($system);
     }

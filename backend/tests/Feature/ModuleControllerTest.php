@@ -450,6 +450,102 @@ test('update preserves unrelated module config keys while setting the cover imag
     ]);
 });
 
+test('store persists the whole validated module config object including arbitrary keys', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/modules', [
+        'slug' => 'expansion',
+        'name' => 'Expansion',
+        'description' => '',
+        'config' => [
+            'author_notes' => 'keep me',
+            'nested' => ['a' => 1],
+            'cover_image' => 'https://example.com/cover.png',
+        ],
+        'is_core' => false,
+        'sort_order' => 1,
+    ])->assertCreated();
+
+    expect($response->json('data.config'))->toBe([
+        'cover_image' => 'https://example.com/cover.png',
+        'author_notes' => 'keep me',
+        'nested' => ['a' => 1],
+    ]);
+});
+
+test('update accepts a null cover_image while preserving other module config keys', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create([
+        'config' => ['author_notes' => 'keep me', 'cover_image' => 'https://example.com/old.png'],
+    ]);
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
+        'slug' => $module->slug,
+        'name' => $module->name,
+        'description' => $module->description,
+        'config' => ['author_notes' => 'keep me', 'cover_image' => null],
+        'sort_order' => $module->sort_order,
+    ])->assertSuccessful()
+        ->assertJsonPath('data.config.cover_image', null)
+        ->assertJsonPath('data.config.author_notes', 'keep me');
+});
+
+test('store rejects malformed module config payloads', function (mixed $config): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    actingAs($user);
+
+    $payload = [
+        'slug' => 'expansion',
+        'name' => 'Expansion',
+        'description' => '',
+        'is_core' => false,
+        'sort_order' => 1,
+    ];
+
+    if ($config !== 'missing') {
+        $payload['config'] = $config;
+    }
+
+    postJson('/api/systems/'.$system->id.'/modules', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config']);
+})->with([
+    'string' => 'not-an-object',
+    'list' => [['unexpected']],
+    'missing' => 'missing',
+]);
+
+test('update rejects malformed module config payloads', function (mixed $config): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    actingAs($user);
+
+    $payload = [
+        'slug' => $module->slug,
+        'name' => $module->name,
+        'description' => $module->description,
+        'sort_order' => $module->sort_order,
+    ];
+
+    if ($config !== 'missing') {
+        $payload['config'] = $config;
+    }
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config']);
+})->with([
+    'string' => 'not-an-object',
+    'list' => [['unexpected']],
+    'missing' => 'missing',
+]);
+
 // ── destroy ───────────────────────────────────────────────────────────────────
 
 test('destroy deletes a module', function (): void {

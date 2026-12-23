@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesSystemConfig;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 final class UpdateSystemRequest extends FormRequest
 {
+    use ValidatesSystemConfig;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -29,8 +32,7 @@ final class UpdateSystemRequest extends FormRequest
             'slug' => ['required', 'string', 'max:255', Rule::unique('systems', 'slug')->ignore($this->route('system')), 'alpha_dash'],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['present', 'string'],
-            'config' => ['present', 'array'],
-            'config.cover_image' => ['nullable', 'string', 'url'],
+            ...$this->systemConfigRules(),
         ];
     }
 }

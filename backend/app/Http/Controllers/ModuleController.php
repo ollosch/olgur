@@ -34,7 +34,7 @@ final class ModuleController
     {
         Gate::authorize('create', [Module::class, $system]);
 
-        $module = $system->modules()->create($this->validatedWithCompleteConfig($request));
+        $module = $system->modules()->create($request->modulePayload());
 
         /** @var User $creator */
         $creator = $request->user();
@@ -73,7 +73,7 @@ final class ModuleController
     {
         Gate::authorize('update', $module);
 
-        $module->update($this->validatedWithCompleteConfig($request));
+        $module->update($request->modulePayload());
 
         return new ModuleResource($module);
     }
@@ -90,21 +90,5 @@ final class ModuleController
         $module->delete();
 
         return response()->noContent();
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function validatedWithCompleteConfig(StoreModuleRequest|UpdateModuleRequest $request): array
-    {
-        /** @var array<string, mixed> $validated */
-        $validated = $request->validated();
-
-        /** @var array<string, mixed> $config */
-        $config = $request->input('config', []);
-
-        $validated['config'] = $config;
-
-        return $validated;
     }
 }
