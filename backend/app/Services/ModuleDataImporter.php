@@ -11,8 +11,6 @@ use Illuminate\Support\Str;
 
 final readonly class ModuleDataImporter
 {
-    public function __construct(private TableContentValidator $tableContentValidator) {}
-
     /**
      * Import a recursive tree of rules into a module.
      *
@@ -173,17 +171,9 @@ final readonly class ModuleDataImporter
             $name = is_string($item['name'] ?? null) ? $item['name'] : $slug;
             $content = $item['content'] ?? null;
 
-            try {
-                $this->tableContentValidator->assertValid($content);
-            } catch (DomainException $exception) {
-                throw new DomainException(
-                    sprintf('Invalid table "%s": %s', $slug, $exception->getMessage()),
-                    0,
-                    $exception,
-                );
+            if (! is_array($content)) {
+                throw new DomainException(sprintf('Invalid table "%s": content must be an array.', $slug));
             }
-
-            assert(is_array($content));
 
             $rows[] = [
                 'id' => Str::lower((string) Str::ulid()),

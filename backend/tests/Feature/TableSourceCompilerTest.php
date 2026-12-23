@@ -41,21 +41,6 @@ function portableTableSource(): array
     ];
 }
 
-/**
- * @param  array<string, mixed>  $content
- * @return array<string, mixed>
- */
-function tableSourceWithContent(array $content): array
-{
-    return [
-        'slug' => 'broken',
-        'name' => 'Broken Table',
-        'title' => $content['title'] ?? 'Broken Table',
-        'notes' => $content['notes'] ?? [],
-        'blocks' => $content['blocks'] ?? [],
-    ];
-}
-
 test('committed Ambush YAML compiles to canonical table JSON', function (): void {
     $tables = (new TableSourceCompiler())->compilePath(base_path('resources/tables/asl/ambush.yaml'));
 
@@ -566,6 +551,57 @@ test('compiles context inputs, picker metadata, row refs, and multi-part cells c
     rmdir($dir);
 });
 
+test('accepts nested table JSON without nested content validation', function (): void {
+    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
+    mkdir($dir, 0o755, true);
+    writeTableSource($dir.'/trusted.yaml', [
+        'slug' => 'trusted',
+        'name' => 'Trusted Table',
+        'title' => 'Trusted Table',
+        'notes' => [['id' => 'Bad_ID', 'text' => 'See {{L:}}']],
+        'contexts' => [[
+            'id' => 'range-band',
+            'label' => 'Range',
+            'type' => 'choice',
+            'choices' => [
+                ['value' => 'Bad_Value', 'label' => 'A', 'min' => 0, 'max' => 6],
+                ['value' => 'band-b', 'label' => 'B', 'min' => 8, 'max' => 12],
+            ],
+        ]],
+        'blocks' => [[
+            'id' => 'drm',
+            'kind' => 'modifier_list',
+            'title' => 'Modifiers',
+            'columns' => [
+                ['field' => 'value', 'label' => 'DRM'],
+                ['field' => 'label', 'label' => 'Cause'],
+            ],
+            'entries' => [[
+                'id' => 'one',
+                'label' => 'See {{L:}}',
+                'value' => '+1',
+                'refs' => ['missing'],
+                'picker' => ['type' => 'fixed', 'value' => '1'],
+            ]],
+        ]],
+    ]);
+
+    $table = (new TableSourceCompiler())->compilePath($dir)[0];
+
+    expect($table['content']['notes'])->toBe([['id' => 'Bad_ID', 'text' => 'See {{L:}}']])
+        ->and($table['content']['contexts'][0]['choices'][1]['min'])->toBe(8)
+        ->and($table['content']['blocks'][0]['entries'][0])->toBe([
+            'id' => 'one',
+            'label' => 'See {{L:}}',
+            'value' => '+1',
+            'refs' => ['missing'],
+            'picker' => ['type' => 'fixed', 'value' => '1'],
+        ]);
+
+    unlink($dir.'/trusted.yaml');
+    rmdir($dir);
+});
+
 test('rejects invalid table sources with clear errors', function (): void {
     $compiler = new TableSourceCompiler();
 
@@ -590,6 +626,11 @@ test('rejects invalid table sources with clear errors', function (): void {
     mkdir($parserDir);
     file_put_contents($parserDir.'/invalid.yaml', "- not a mapping\n");
     expect(fn (): array => $compiler->compilePath($parserDir))
+        ->toThrow(DomainException::class, 'Invalid table source');
+
+    $scalarPath = $dir.'/scalar.yaml';
+    file_put_contents($scalarPath, "just a string\n");
+    expect(fn (): array => $compiler->compilePath($scalarPath))
         ->toThrow(DomainException::class, 'Invalid table source');
 
     $invalidDir = $dir.'/invalid';
@@ -642,109 +683,6 @@ test('rejects invalid table sources with clear errors', function (): void {
                 return $source;
             })(),
             'blocks is required',
-        ],
-        'unknown-note-ref' => [
-            tableSourceWithContent([
-                'title' => 'Broken Table',
-                'blocks' => [[
-                    'id' => 'drm',
-                    'kind' => 'modifier_list',
-                    'title' => 'Modifiers',
-                    'columns' => [
-                        ['field' => 'value', 'label' => 'DRM'],
-                        ['field' => 'label', 'label' => 'Cause'],
-                    ],
-                    'entries' => [[
-                        'id' => 'one',
-                        'label' => 'One',
-                        'value' => '+1',
-                        'refs' => ['missing'],
-                    ]],
-                ]],
-            ]),
-            'references unknown note "missing"',
-        ],
-        'broken-token' => [
-            tableSourceWithContent([
-                'title' => 'Broken Table',
-                'blocks' => [[
-                    'id' => 'drm',
-                    'kind' => 'modifier_list',
-                    'title' => 'Modifiers',
-                    'columns' => [
-                        ['field' => 'value', 'label' => 'DRM'],
-                        ['field' => 'label', 'label' => 'Cause'],
-                    ],
-                    'entries' => [[
-                        'id' => 'one',
-                        'label' => 'See {{L:}}',
-                        'value' => '+1',
-                    ]],
-                ]],
-            ]),
-            'malformed rule token',
-        ],
-        'unknown-context' => [
-            [
-                ...portableTableSource(),
-                'contexts' => [],
-                'blocks' => [[
-                    'id' => 'drm',
-                    'kind' => 'modifier_list',
-                    'title' => 'Modifiers',
-                    'columns' => [
-                        ['field' => 'value', 'label' => 'DRM'],
-                        ['field' => 'label', 'label' => 'Cause'],
-                    ],
-                    'entries' => [[
-                        'id' => 'one',
-                        'label' => 'One',
-                        'value' => '+1',
-                        'picker' => [
-                            'type' => 'context_lookup',
-                            'context' => 'missing',
-                            'values' => ['a' => 1],
-                        ],
-                    ]],
-                ]],
-            ],
-            'references unknown context "missing"',
-        ],
-        'bounded-range-gap' => [
-            [
-                ...portableTableSource(),
-                'contexts' => [[
-                    'id' => 'range-band',
-                    'label' => 'Range',
-                    'type' => 'choice',
-                    'choices' => [
-                        ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
-                        ['value' => 'band-b', 'label' => 'B', 'min' => 8, 'max' => 12],
-                    ],
-                ]],
-            ],
-            'must be 7 to avoid a gap',
-        ],
-        'invalid-picker-value' => [
-            [
-                ...portableTableSource(),
-                'blocks' => [[
-                    'id' => 'drm',
-                    'kind' => 'modifier_list',
-                    'title' => 'Modifiers',
-                    'columns' => [
-                        ['field' => 'value', 'label' => 'DRM'],
-                        ['field' => 'label', 'label' => 'Cause'],
-                    ],
-                    'entries' => [[
-                        'id' => 'one',
-                        'label' => 'One',
-                        'value' => '+1',
-                        'picker' => ['type' => 'fixed', 'value' => '1'],
-                    ]],
-                ]],
-            ],
-            'picker.value must be an integer',
         ],
     ];
 

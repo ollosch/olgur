@@ -13,7 +13,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final readonly class TableSourceCompiler
 {
-    public function __construct(private TableContentValidator $validator = new TableContentValidator()) {}
+    private const string SLUG_PATTERN = '/^[a-z][a-z0-9-]*$/';
 
     /**
      * @return array<int, array{slug: string, name: string, content: array<string, mixed>}>
@@ -102,7 +102,7 @@ final readonly class TableSourceCompiler
 
         $slug = $parsed['slug'];
 
-        if (! is_string($slug) || preg_match(TableContentValidator::ID_PATTERN, $slug) !== 1) {
+        if (! is_string($slug) || preg_match(self::SLUG_PATTERN, $slug) !== 1) {
             throw new DomainException(sprintf('Invalid table source %s: slug must be a kebab-case id.', $path));
         }
 
@@ -125,16 +125,6 @@ final readonly class TableSourceCompiler
         }
 
         $content['blocks'] = $parsed['blocks'];
-
-        try {
-            $this->validator->assertValid($content);
-        } catch (DomainException $domainException) {
-            throw new DomainException(
-                sprintf('Invalid table source %s: %s', $path, $domainException->getMessage()),
-                0,
-                $domainException,
-            );
-        }
 
         return [
             'slug' => $slug,

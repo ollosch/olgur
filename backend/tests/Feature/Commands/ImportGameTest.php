@@ -1904,37 +1904,45 @@ test('a compiled To Hit table imports through import:game', function () use ($si
     removeGameDir($dir);
 });
 
-test('malformed table content fails the import transaction', function () use ($simpleGameRules): void {
-    $tables = [
-        [
-            'slug' => 'broken-table',
-            'name' => 'Broken Table',
-            'content' => [
-                'title' => 'Broken Table',
-                'notes' => [],
-                'blocks' => [[
-                    'id' => 'drm',
-                    'kind' => 'modifier_list',
-                    'title' => 'Modifiers',
-                    'columns' => [
-                        ['field' => 'value', 'label' => 'DRM'],
-                        ['field' => 'label', 'label' => 'Cause'],
-                    ],
-                    'entries' => [[
-                        'id' => 'one',
-                        'label' => 'One',
-                        'value' => '+1',
-                        'refs' => ['missing'],
-                    ]],
-                ]],
+test('table import accepts nested table JSON without nested validation', function () use ($simpleGameRules): void {
+    $content = [
+        'title' => 'Trusted Table',
+        'notes' => [['id' => 'Bad_ID', 'text' => 'See {{L:}}']],
+        'contexts' => [[
+            'id' => 'range-band',
+            'label' => 'Range',
+            'type' => 'choice',
+            'choices' => [
+                ['value' => 'Band_A', 'label' => 'A', 'min' => 0, 'max' => 6],
+                ['value' => 'band-b', 'label' => 'B', 'min' => 8, 'max' => 12],
             ],
-        ],
+        ]],
+        'blocks' => [[
+            'id' => 'drm',
+            'kind' => 'modifier_list',
+            'title' => 'Modifiers',
+            'columns' => [
+                ['field' => 'value', 'label' => 'DRM'],
+                ['field' => 'label', 'label' => 'Cause'],
+            ],
+            'entries' => [[
+                'id' => 'one',
+                'label' => 'See {{L:}}',
+                'value' => '+1',
+                'refs' => ['missing'],
+                'picker' => ['type' => 'fixed', 'value' => '1'],
+            ]],
+        ]],
+    ];
+
+    $tables = [
+        ['slug' => 'trusted-table', 'name' => 'Trusted Table', 'content' => $content],
     ];
 
     $dir = makeGameDir(
         [
-            'name' => 'Malformed Tables Game',
-            'slug' => 'malformed-tables-game',
+            'name' => 'Trusted Tables Game',
+            'slug' => 'trusted-tables-game',
             'modules' => [
                 ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'tables.json'],
             ],
@@ -1947,14 +1955,45 @@ test('malformed table content fails the import transaction', function () use ($s
     );
 
     artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Imported 1 tables');
+
+    $datum = GameDatum::query()->where('type', 'table')->where('slug', 'trusted-table')->firstOrFail();
+
+    expect($datum->name)->toBe('Trusted Table')
+        ->and($datum->content)->toBe($content);
+
+    removeGameDir($dir);
+});
+
+test('table rows without an array content fail the import transaction', function (array $row) use ($simpleGameRules): void {
+    $dir = makeGameDir(
+        [
+            'name' => 'Malformed Tables Game',
+            'slug' => 'malformed-tables-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json', 'tables' => 'tables.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+            'tables.json' => [$row],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
         ->assertFailed()
-        ->expectsOutputToContain('Invalid table "broken-table"');
+        ->expectsOutputToContain('Invalid table "broken-table": content must be an array.');
 
     expect(GameDatum::query()->where('type', 'table')->count())->toBe(0)
         ->and(System::query()->where('slug', 'malformed-tables-game')->exists())->toBeFalse();
 
     removeGameDir($dir);
-});
+})->with([
+    'missing content' => [['slug' => 'broken-table', 'name' => 'Broken Table']],
+    'non-array content' => [['slug' => 'broken-table', 'name' => 'Broken Table', 'content' => 'not an array']],
+]);
 
 test('--fresh flag deletes and reimports tables', function () use ($simpleGameRules): void {
     $tables = [
