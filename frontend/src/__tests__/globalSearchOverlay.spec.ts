@@ -24,8 +24,10 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
 import { useContentStore } from '@/stores/content'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useInteractionStore } from '@/stores/interaction'
 import { useMembershipStore } from '@/stores/membership'
+import { useShortcutStore } from '@/stores/shortcut'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import {
   contentSource,
@@ -133,20 +135,345 @@ describe('GlobalSearchOverlay — results', () => {
     contentSource.reset()
   })
 
-  it('excludes SOP and retired table game data from search results', async () => {
+  it('includes active Table and SOP game data with Tables and Sequence of Play groups', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
-    await seedSearch(defaultContent)
+    await seedSearch({
+      ...defaultContent,
+      modules: [{ id: 'mod1', isCore: true }],
+    })
     const wrapper = mountOverlay(pinia)
 
     await wrapper.find('input').setValue('fire')
 
     const headings = wrapper.findAll('p').map((p) => p.text().trim())
-    expect(headings).not.toContain('SOP')
-    expect(headings).not.toContain('Tables')
-    expect(wrapper.text()).not.toContain('Fire SOP')
-    expect(wrapper.text()).not.toContain('Fire Table')
+    expect(headings).toContain('Tables')
+    expect(headings).toContain('Sequence of Play')
+    expect(wrapper.text()).toContain('Fire SOP')
+    expect(wrapper.text()).toContain('Fire Table')
+    expect(wrapper.text()).not.toContain('No results')
+  })
+
+  it('finds an active Table by name or slug and opens it in the tool surface', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: [
+          makeGameDatum('table-ambush', {
+            module_id: 'core',
+            type: 'table',
+            name: 'A11.4 Ambush',
+            slug: 'ambush',
+          }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('a11')
+    expect(wrapper.find('[data-test="search-table-result"]').text()).toContain('A11.4 Ambush')
+
+    await wrapper.find('input').setValue('ambush')
+    const result = wrapper.find('[data-test="search-table-result"]')
+    expect(result.exists()).toBe(true)
+    await result.trigger('click')
+
+    expect(useGameDataPanelStore().openTableId).toBe('table-ambush')
+    expect(useShortcutStore().overlayOpen).toBe(false)
+  })
+
+  it('selects a Table result with Enter', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: [
+          makeGameDatum('table-ift', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Infantry Fire Table',
+            slug: 'ift',
+          }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('ift')
+    await wrapper.find('[data-test="search-table-result"]').trigger('keydown', { key: 'Enter' })
+
+    expect(useGameDataPanelStore().openTableId).toBe('table-ift')
+    expect(useShortcutStore().overlayOpen).toBe(false)
+  })
+
+  it('resolves a selected-Module Table override in search results', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [
+        { id: 'core', isCore: true },
+        { id: 'exp', isCore: false, sortOrder: 1 },
+      ],
+      membership: makeMembership('sys1', { selected_module_id: 'exp' }),
+      gameData: {
+        core: [
+          makeGameDatum('core-ift', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Core IFT',
+            slug: 'ift',
+          }),
+        ],
+        exp: [
+          makeGameDatum('exp-ift', {
+            module_id: 'exp',
+            type: 'table',
+            name: 'Expansion IFT',
+            slug: 'ift',
+          }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('ift')
+
+    expect(wrapper.text()).toContain('Expansion IFT')
+    expect(wrapper.text()).not.toContain('Core IFT')
+    await wrapper.find('[data-test="search-table-result"]').trigger('click')
+    expect(useGameDataPanelStore().openTableId).toBe('exp-ift')
+  })
+
+  it('finds the active SOP and opens the SOP surface, clearing any open Table', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: [
+          makeGameDatum('sop-1', {
+            module_id: 'core',
+            type: 'sop',
+            slug: 'asop',
+            name: 'Advanced Sequence of Play',
+            content: { title: 'Advanced Sequence of Play' },
+          }),
+        ],
+      },
+    })
+    useGameDataPanelStore().openTable('table-prior')
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('advanced')
+    const result = wrapper.find('[data-test="search-sop-result"]')
+    expect(result.text()).toContain('Advanced Sequence of Play')
+    await result.trigger('click')
+
+    expect(useGameDataPanelStore().sopOpen).toBe(true)
+    expect(useGameDataPanelStore().openTableId).toBeNull()
+    expect(useShortcutStore().overlayOpen).toBe(false)
+  })
+
+  it('does not expose tool results without matching toolbar entries', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('tables')
+    expect(wrapper.find('[data-test="search-tool-result"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('No results')
+
+    await wrapper.find('input').setValue('sequence of play')
+    expect(wrapper.find('[data-test="search-tool-result"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('No results')
+  })
+
+  it('opens the Tables picker from the Tables tool result', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: [
+          makeGameDatum('table-ift', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Infantry Fire Table',
+            slug: 'ift',
+          }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('tables')
+    const result = wrapper.find('[data-test="search-tool-result"][data-tool-id="tables"]')
+    expect(result.exists()).toBe(true)
+    expect(result.text()).toContain('Tables')
+    await result.trigger('click')
+
+    expect(useGameDataPanelStore().tablePickerOpen).toBe(true)
+    expect(useGameDataPanelStore().openTableId).toBeNull()
+    expect(useShortcutStore().overlayOpen).toBe(false)
+
+    await wrapper.find('input').setValue('sequence')
+    expect(wrapper.find('[data-test="search-tool-result"]').exists()).toBe(false)
+  })
+
+  it('toggles SOP from the Sequence of Play tool result', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: [
+          makeGameDatum('sop-1', {
+            module_id: 'core',
+            type: 'sop',
+            slug: 'asop',
+            name: 'Advanced Sequence of Play',
+            content: { title: 'Advanced Sequence of Play' },
+          }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+    const panel = useGameDataPanelStore()
+
+    await wrapper.find('input').setValue('sequence')
+    const result = wrapper.find('[data-test="search-tool-result"][data-tool-id="sop"]')
+    expect(result.exists()).toBe(true)
+    expect(result.text()).toContain('Sequence of Play')
+    await result.trigger('click')
+
+    expect(panel.sopOpen).toBe(true)
+    expect(useShortcutStore().overlayOpen).toBe(false)
+
+    await wrapper.find('input').setValue('tables')
+    expect(wrapper.find('[data-test="search-tool-result"]').exists()).toBe(false)
+  })
+
+  it('groups results in fixed kind order with empty groups omitted', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: { core: [rule('table-rule', 'core', '1.1', 'Table Rule')] },
+      index: {
+        core: [
+          makeIndexEntry('table-entry', {
+            module_id: 'core',
+            term: 'Table Entry',
+            definition: 'A table entry definition.',
+          }),
+        ],
+      },
+      gameData: {
+        core: [
+          makeGameDatum('table-data', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Table Data',
+            slug: 'table-data',
+          }),
+          makeGameDatum('table-sop', {
+            module_id: 'core',
+            type: 'sop',
+            slug: 'table-sop',
+            name: 'Table Sequence of Play',
+            content: { title: 'Table Sequence of Play' },
+          }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('table')
+
+    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual([
+      'Rules',
+      'Index entries',
+      'Tables',
+      'Sequence of Play',
+      'Tools',
+    ])
+  })
+
+  it('caps Table results at the shared limit and expands show-all', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: Array.from({ length: 12 }, (_, index) =>
+          makeGameDatum(`table-${index}`, {
+            module_id: 'core',
+            type: 'table',
+            name: `Fire Table ${String(index).padStart(2, '0')}`,
+            slug: `fire-table-${index}`,
+          }),
+        ),
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('fire')
+    expect(wrapper.findAll('[data-test="search-table-result"]')).toHaveLength(10)
+    expect(wrapper.text()).toContain('2 more…')
+
+    const more = wrapper.findAll('button').find((button) => button.text().includes('2 more…'))
+    await more!.trigger('click')
+    expect(wrapper.findAll('[data-test="search-table-result"]')).toHaveLength(12)
+    expect(wrapper.text()).not.toContain('2 more…')
+  })
+
+  it('excludes Table and SOP game data from inactive Modules', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [
+        { id: 'core', isCore: true },
+        { id: 'exp', isCore: false, sortOrder: 1 },
+      ],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        exp: [
+          makeGameDatum('hidden-table', {
+            module_id: 'exp',
+            type: 'table',
+            name: 'Hidden Table',
+            slug: 'hidden-table',
+          }),
+          makeGameDatum('hidden-sop', {
+            module_id: 'exp',
+            type: 'sop',
+            name: 'Hidden SOP',
+            slug: 'hidden-sop',
+          }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('hidden')
+
+    expect(wrapper.text()).toContain('No results')
+    expect(wrapper.find('[data-test="search-table-result"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="search-sop-result"]').exists()).toBe(false)
   })
 
   it('searches only Core rules when no module is selected', async () => {

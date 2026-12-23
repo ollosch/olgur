@@ -91,6 +91,7 @@ onBeforeUnmount(() => {
 
 // Handle direct URL navigation between different systems
 watch(systemId, async (newId) => {
+  gameDataPanel.closeTablePicker()
   await openSystem(newId)
 })
 

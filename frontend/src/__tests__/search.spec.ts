@@ -11,9 +11,10 @@ import {
   rankRuleMatches,
   search,
   type SearchResultKind,
+  type SearchTool,
 } from '@/lib/search'
-import { makeIndexEntry, makeRule } from './helpers/fakeContentSource'
-import type { IndexEntry, Rule } from '@/types/domain'
+import { makeGameDatum, makeIndexEntry, makeRule } from './helpers/fakeContentSource'
+import type { GameDatum, IndexEntry, Rule } from '@/types/domain'
 
 function rule(
   id: string,
@@ -40,6 +41,20 @@ function entry(
     module_id: 'core',
     term,
     definition,
+    ...overrides,
+  })
+}
+
+function table(
+  id: string,
+  name: string,
+  overrides: Partial<GameDatum> = {},
+): GameDatum {
+  return makeGameDatum(id, {
+    module_id: 'core',
+    type: 'table',
+    name,
+    slug: id,
     ...overrides,
   })
 }
@@ -212,6 +227,167 @@ describe('rankRuleMatches', () => {
 })
 
 // ── search module ──────────────────────────────────────────────────────────────
+
+function tool(
+  id: string,
+  label: string,
+  names: string[] = [label],
+  target: SearchTool['target'] = { kind: 'tool', toolId: id },
+): SearchTool {
+  return { id, label, names, target }
+}
+
+function sop(
+  id: string,
+  name: string,
+  overrides: Partial<GameDatum> = {},
+): GameDatum {
+  return makeGameDatum(id, {
+    module_id: 'core',
+    type: 'sop',
+    slug: id,
+    name,
+    content: { title: name },
+    ...overrides,
+  })
+}
+
+describe('Sequence of Play search', () => {
+  it('matches the active SOP title/name, content title, and toolbar aliases', () => {
+    const active = sop('sop-1', 'Advanced Sequence of Play')
+
+    const byTitle = search({ query: '  ADVANCED ', sop: active, activeModuleIds: ['core'] })
+    expect(byTitle.map((group) => group.kind)).toEqual(['sop'])
+    expect(byTitle[0]?.results[0]).toMatchObject({
+      kind: 'sop',
+      id: 'sop-1',
+      label: 'Advanced Sequence of Play',
+      target: { kind: 'sop', sopId: 'sop-1' },
+    })
+
+    const byAlias = search({ query: 'sop', sop: active, activeModuleIds: ['core'] })
+    expect(byAlias[0]?.results.map((result) => result.id)).toEqual(['sop-1'])
+
+    const byContentTitle = search({
+      query: 'content',
+      sop: sop('sop-2', 'Display Name', { content: { title: 'Content Sequence Title' } }),
+      activeModuleIds: ['core'],
+    })
+    expect(byContentTitle[0]?.results.map((result) => result.id)).toEqual(['sop-2'])
+  })
+
+  it('ignores non-SOP game data and inactive SOP records', () => {
+    const notSop = makeGameDatum('table-1', {
+      module_id: 'core',
+      type: 'table',
+      name: 'SOP Table',
+      slug: 'sop-table',
+    })
+    expect(search({ query: 'sop', sop: notSop, activeModuleIds: ['core'] })).toEqual([])
+
+    expect(
+      search({
+        query: 'shared',
+        sop: sop('exp-sop', 'Shared SOP', { module_id: 'exp' }),
+        activeModuleIds: ['core'],
+      }),
+    ).toEqual([])
+  })
+})
+
+describe('Tool search', () => {
+  it('matches current tool-surface names and preserves generic targets', () => {
+    const tools = [
+      tool('tables', 'Tables', ['Tables']),
+      tool('sop', 'Sequence of Play', ['SOP', 'Sequence of Play']),
+    ]
+
+    const byAlias = search({ query: 'sop', tools })
+    expect(byAlias.map((group) => group.kind)).toEqual(['tool'])
+    expect(byAlias[0]?.results[0]).toMatchObject({
+      kind: 'tool',
+      id: 'sop',
+      label: 'Sequence of Play',
+      target: { kind: 'tool', toolId: 'sop' },
+    })
+
+    const byPrefix = search({ query: 'table', tools })
+    expect(byPrefix[0]?.results.map((result) => result.id)).toEqual(['tables'])
+  })
+
+  it('ties equal tool ranks alphabetically by label', () => {
+    const tools = [
+      tool('beta', 'Fire Beta', ['Fire Beta']),
+      tool('alpha', 'Fire Alpha', ['Fire Alpha']),
+    ]
+
+    const groups = search({ query: 'fire', tools })
+    expect(groups[0]?.results.map((result) => result.id)).toEqual(['alpha', 'beta'])
+  })
+})
+
+describe('Table search', () => {
+  it('matches Table names and slugs with shared rank and alphabetical tie-breaking', () => {
+    const tables = [
+      table('t-slug', 'Infantry Fire Table', { slug: 'fire' }),
+      table('t-name', 'Fire', { slug: 'fire-table' }),
+      table('t-prefix-b', 'Fire Beta', { slug: 'beta' }),
+      table('t-prefix-a', 'Fire Alpha', { slug: 'alpha' }),
+      table('t-contains', 'Bushfire', { slug: 'bush' }),
+    ]
+
+    const groups = search({ query: 'fire', tables, activeModuleIds: ['core'] })
+
+    expect(groups.map((group) => group.kind)).toEqual(['table'])
+    expect(groups[0]?.results.map((result) => result.id)).toEqual([
+      't-name',
+      't-slug',
+      't-prefix-a',
+      't-prefix-b',
+      't-contains',
+    ])
+    expect(groups[0]?.results[1]).toMatchObject({
+      kind: 'table',
+      label: 'Infantry Fire Table',
+      target: { kind: 'table', tableId: 't-slug', moduleId: 'core' },
+    })
+
+    const bySlug = search({
+      query: 'ift',
+      tables: [table('t-ift', 'Infantry Fire Table', { slug: 'ift' })],
+      activeModuleIds: ['core'],
+    })
+    expect(bySlug[0]?.results.map((result) => result.id)).toEqual(['t-ift'])
+  })
+
+  it('excludes inactive Tables and vehicle/ordnance game data', () => {
+    const tables = [
+      table('core-table', 'Shared Core', { slug: 'shared' }),
+      table('exp-table', 'Shared Exp', { module_id: 'exp' }),
+      makeGameDatum('vehicle', {
+        module_id: 'core',
+        type: 'vehicle',
+        name: 'Shared Vehicle',
+        slug: 'vehicle',
+      }),
+      makeGameDatum('ordnance', {
+        module_id: 'core',
+        type: 'ordnance',
+        name: 'Shared Ordnance',
+        slug: 'ordnance',
+      }),
+    ]
+
+    const groups = search({
+      query: 'shared',
+      tables,
+      activeModuleIds: ['core'],
+    })
+
+    expect(groups.map((group) => group.kind)).toEqual(['table'])
+    expect(groups[0]?.results.map((result) => result.id)).toEqual(['core-table'])
+  })
+})
 
 describe('search', () => {
   it('returns no results for empty or whitespace-only queries', () => {
@@ -412,6 +588,26 @@ describe('search', () => {
       activeModuleIds: ['core'],
     })
     expect(onlyRule.map((group) => group.kind)).toEqual(['rule'])
+
+    const all = search({
+      query: 'table',
+      rules: [rule('table-rule', '1.1', 'Table Rule')],
+      indexEntries: [entry('table-entry', 'Table Entry')],
+      tables: [table('table-data', 'Table Data')],
+      sop: sop('table-sop', 'Table Sequence of Play'),
+      tools: [tool('tables', 'Tables', ['Tables'])],
+      activeModuleIds: ['core'],
+      visibleIndexEntryIds: new Set(['table-entry']),
+    })
+    expect(all.map((group) => group.kind)).toEqual(['rule', 'index', 'table', 'sop', 'tool'])
+
+    const tableAndSop = search({
+      query: 'table',
+      tables: [table('table-data', 'Table Data')],
+      sop: sop('table-sop', 'Table Sequence of Play'),
+      activeModuleIds: ['core'],
+    })
+    expect(tableAndSop.map((group) => group.kind)).toEqual(['table', 'sop'])
   })
 
   it('applies one shared cap to every group and exposes show-all counts', () => {
@@ -462,6 +658,52 @@ describe('search', () => {
       { expandedKinds: new Set<SearchResultKind>(['rule']) },
     )
     expect(expandedSet[0]?.results).toHaveLength(12)
+  })
+
+  it('applies the shared cap and show-all policy to Table and Tool groups', () => {
+    const tables = Array.from({ length: SEARCH_RESULT_CAP + 2 }, (_, index) =>
+      table(`table-${index}`, `Fire Table ${index}`),
+    )
+    const tools = Array.from({ length: SEARCH_RESULT_CAP + 3 }, (_, index) =>
+      tool(`tool-${index}`, `Fire Tool ${index}`),
+    )
+
+    const capped = search({
+      query: 'fire',
+      tables,
+      tools,
+      activeModuleIds: ['core'],
+    })
+    expect(capped.map((group) => group.kind)).toEqual(['table', 'tool'])
+    expect(capped[0]).toMatchObject({ total: 12, hiddenCount: 2 })
+    expect(capped[0]?.results).toHaveLength(10)
+    expect(capped[1]).toMatchObject({ total: 13, hiddenCount: 3 })
+    expect(capped[1]?.results).toHaveLength(10)
+
+    const expandTableOnly = search(
+      {
+        query: 'fire',
+        tables,
+        tools,
+        activeModuleIds: ['core'],
+      },
+      { expandedKinds: ['table'] },
+    )
+    expect(expandTableOnly[0]).toMatchObject({ total: 12, hiddenCount: 0 })
+    expect(expandTableOnly[0]?.results).toHaveLength(12)
+    expect(expandTableOnly[1]).toMatchObject({ total: 13, hiddenCount: 3 })
+
+    const expanded = search(
+      {
+        query: 'fire',
+        tables,
+        tools,
+        activeModuleIds: ['core'],
+      },
+      { expandedKinds: new Set<SearchResultKind>(['table', 'tool']) },
+    )
+    expect(expanded[0]?.results).toHaveLength(12)
+    expect(expanded[1]?.results).toHaveLength(13)
   })
 
   it('preserves exact single-character matches while ignoring noisy single-character partials', () => {

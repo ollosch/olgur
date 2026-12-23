@@ -49,6 +49,32 @@ describe('game data panel store', () => {
     expect(panel.openTableId).toBeNull()
   })
 
+  it('opens the SOP surface and clears any open Table', () => {
+    const panel = useGameDataPanelStore()
+
+    panel.openTable('table-ambush')
+    panel.openSop()
+
+    expect(panel.sopOpen).toBe(true)
+    expect(panel.openTableId).toBeNull()
+  })
+
+  it('shares the Tables picker open state with the toolbar and overlay', () => {
+    const panel = useGameDataPanelStore()
+
+    expect(panel.tablePickerOpen).toBe(false)
+
+    panel.openTablePicker()
+    expect(panel.tablePickerOpen).toBe(true)
+
+    panel.setTablePickerOpen(false)
+    expect(panel.tablePickerOpen).toBe(false)
+
+    panel.openTablePicker()
+    panel.closeTablePicker()
+    expect(panel.tablePickerOpen).toBe(false)
+  })
+
   it('keeps remembered state per SOP and starts fresh in a new store', () => {
     const panel = useGameDataPanelStore()
     const first = panel.getSopState('sop-1')

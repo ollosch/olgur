@@ -26,7 +26,7 @@ import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import TablePickerDialog from '@/components/game-data/TablePickerDialog.vue'
 import type { GameDatum } from '@/types/domain'
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -42,8 +42,11 @@ const { selectedRule } = useRuleSelection()
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
 const proofreadOpen = ref(false)
-const tablesPickerOpen = ref(false)
 const retryingConnection = ref(false)
+
+onBeforeUnmount(() => {
+  gameDataPanel.closeTablePicker()
+})
 
 async function retryConnection(): Promise<void> {
   if (retryingConnection.value) return
@@ -222,12 +225,14 @@ async function logout(): Promise<void> {
         size="icon"
         class="w-8 h-8 shrink-0"
         :class="
-          tablesPickerOpen ? 'bg-muted text-primary hover:bg-muted hover:text-primary' : ''
+          gameDataPanel.tablePickerOpen
+            ? 'bg-muted text-primary hover:bg-muted hover:text-primary'
+            : ''
         "
-        :aria-pressed="tablesPickerOpen"
+        :aria-pressed="gameDataPanel.tablePickerOpen"
         title="Tables"
         data-test="tables-toolbar-button"
-        @click="tablesPickerOpen = true"
+        @click="gameDataPanel.openTablePicker()"
       >
         <Table2 class="w-4 h-4" />
       </Button>
@@ -329,9 +334,9 @@ async function logout(): Promise<void> {
   </header>
 
   <TablePickerDialog
-    :open="tablesPickerOpen"
+    :open="gameDataPanel.tablePickerOpen"
     :tables="contentStore.activeTables"
-    @update:open="tablesPickerOpen = $event"
+    @update:open="gameDataPanel.setTablePickerOpen($event)"
     @select="openTable"
   />
 

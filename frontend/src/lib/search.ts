@@ -1,4 +1,4 @@
-import type { IndexEntry, Rule } from '@/types/domain'
+import type { GameDatum, IndexEntry, Rule } from '@/types/domain'
 
 /**
  * One pure search module for every search surface. It owns query normalization,
@@ -6,10 +6,16 @@ import type { IndexEntry, Rule } from '@/types/domain'
  * and show-all/pagination. It has no Vue, Pinia, router, or DOM dependency.
  */
 
-export type SearchResultKind = 'rule' | 'index'
+export type SearchResultKind = 'rule' | 'index' | 'table' | 'sop' | 'tool'
 
 /** Fixed group order; empty groups are omitted. */
-export const SEARCH_KIND_ORDER: readonly SearchResultKind[] = ['rule', 'index']
+export const SEARCH_KIND_ORDER: readonly SearchResultKind[] = [
+  'rule',
+  'index',
+  'table',
+  'sop',
+  'tool',
+]
 
 /** Shared default result cap for each search group (overlay and Index tab). */
 export const SEARCH_RESULT_CAP = 10
@@ -25,12 +31,24 @@ type IdCollection = ReadonlySet<string> | readonly string[]
 export type SearchTarget =
   | { kind: 'rule'; ruleId: string; moduleId: string }
   | { kind: 'index'; entryId: string; moduleId: string }
+  | { kind: 'table'; tableId: string; moduleId: string }
+  | { kind: 'sop'; sopId: string }
+  | { kind: 'tool'; toolId: string }
 
 export interface SearchResult {
   kind: SearchResultKind
   id: string
   label: string
   snippet?: string
+  target: SearchTarget
+}
+
+/** Generic input for a current toolbar tool's searchable names and action target. */
+export interface SearchTool {
+  id: string
+  label: string
+  /** All searchable names/aliases for this tool. */
+  names: readonly string[]
   target: SearchTarget
 }
 
@@ -45,6 +63,11 @@ export interface SearchInput {
   query: string
   rules?: readonly Rule[]
   indexEntries?: readonly IndexEntry[]
+  tables?: readonly GameDatum[]
+  /** The active Sequence of Play projection, if any. */
+  sop?: GameDatum | null
+  /** Current toolbar tool entries, if any. */
+  tools?: readonly SearchTool[]
   /** Only content from these Modules is eligible; omitted means all Modules. */
   activeModuleIds?: IdCollection
   /** Only Index entries in this visible-entry projection are eligible; omitted means all. */
@@ -57,6 +80,21 @@ export interface SearchOptions {
 
 export interface RuleMatch {
   rule: Rule
+  rank: number
+}
+
+export interface TableMatch {
+  table: GameDatum
+  rank: number
+}
+
+export interface SopMatch {
+  sop: GameDatum
+  rank: number
+}
+
+export interface ToolMatch {
+  tool: SearchTool
   rank: number
 }
 
@@ -244,6 +282,66 @@ export function rankIndexEntryMatches(
   return matches
 }
 
+function rankFields(fields: readonly (string | null | undefined)[], q: string): number {
+  let best = 3
+  for (const field of fields) {
+    if (!field) continue
+    const rank = rankMatchLower(field.toLowerCase(), q)
+    if (rank < best) best = rank
+    if (best === 0) break
+  }
+  return best
+}
+
+/** Active Tables matching name or slug, sorted by shared rank then alphabetical label. */
+export function rankTableMatches(tables: readonly GameDatum[], query: string): TableMatch[] {
+  const q = normalizeQuery(query)
+  if (!q) return []
+  const matches: TableMatch[] = []
+  for (const table of tables) {
+    if (table.type !== 'table') continue
+    const rank = rankFields([table.name, table.slug], q)
+    if (rank < 3) matches.push({ table, rank })
+  }
+  matches.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return a.table.name.localeCompare(b.table.name) || a.table.id.localeCompare(b.table.id)
+  })
+  return matches
+}
+
+function sopSearchFields(sop: GameDatum): string[] {
+  const fields = [sop.name]
+  const contentTitle = sop.content?.['title']
+  if (typeof contentTitle === 'string' && contentTitle.trim()) fields.push(contentTitle)
+  fields.push('SOP', 'Sequence of Play')
+  return fields
+}
+
+/** The active SOP matching title/name or toolbar aliases, if any. */
+export function rankSopMatch(sop: GameDatum | null | undefined, query: string): SopMatch | null {
+  const q = normalizeQuery(query)
+  if (!q || !sop || sop.type !== 'sop') return null
+  const rank = rankFields(sopSearchFields(sop), q)
+  return rank < 3 ? { sop, rank } : null
+}
+
+/** Tool entries matching a display label or searchable name. */
+export function rankToolMatches(tools: readonly SearchTool[], query: string): ToolMatch[] {
+  const q = normalizeQuery(query)
+  if (!q) return []
+  const matches: ToolMatch[] = []
+  for (const tool of tools) {
+    const rank = rankFields([tool.label, ...tool.names], q)
+    if (rank < 3) matches.push({ tool, rank })
+  }
+  matches.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return a.tool.label.localeCompare(b.tool.label) || a.tool.id.localeCompare(b.tool.id)
+  })
+  return matches
+}
+
 /** Shared pagination helper for search groups and Index-tab letter browsing. */
 export function paginateItems<T>(
   items: readonly T[],
@@ -264,6 +362,33 @@ function toRuleResult(rule: Rule): SearchResult {
     id: rule.id,
     label: rule.title ? `${rule.number} ${rule.title}` : rule.number,
     target: { kind: 'rule', ruleId: rule.id, moduleId: rule.module_id },
+  }
+}
+
+function toTableResult(table: GameDatum): SearchResult {
+  return {
+    kind: 'table',
+    id: table.id,
+    label: table.name,
+    target: { kind: 'table', tableId: table.id, moduleId: table.module_id },
+  }
+}
+
+function toSopResult(sop: GameDatum): SearchResult {
+  return {
+    kind: 'sop',
+    id: sop.id,
+    label: sop.name,
+    target: { kind: 'sop', sopId: sop.id },
+  }
+}
+
+function toToolResult(tool: SearchTool): SearchResult {
+  return {
+    kind: 'tool',
+    id: tool.id,
+    label: tool.label,
+    target: tool.target,
   }
 }
 
@@ -305,14 +430,31 @@ export function search(input: SearchInput, options: SearchOptions = {}): SearchG
       )
     : []
 
+  const tableMatches = input.tables
+    ? rankTableMatches(
+        input.tables.filter((table) => containsId(input.activeModuleIds, table.module_id)),
+        q,
+      )
+    : []
+
+  const sopMatch =
+    input.sop && containsId(input.activeModuleIds, input.sop.module_id)
+      ? rankSopMatch(input.sop, q)
+      : null
+
+  const toolMatches = input.tools ? rankToolMatches(input.tools, q) : []
+
+  const resultsByKind: Record<SearchResultKind, SearchResult[]> = {
+    rule: ruleMatches.map((match) => toRuleResult(match.rule)),
+    index: indexMatches.map(toIndexResult),
+    table: tableMatches.map((match) => toTableResult(match.table)),
+    sop: sopMatch ? [toSopResult(sopMatch.sop)] : [],
+    tool: toolMatches.map((match) => toToolResult(match.tool)),
+  }
+
   const groups: SearchGroup[] = []
   for (const kind of SEARCH_KIND_ORDER) {
-    let results: SearchResult[]
-    if (kind === 'rule') {
-      results = ruleMatches.map((match) => toRuleResult(match.rule))
-    } else {
-      results = indexMatches.map(toIndexResult)
-    }
+    const results = resultsByKind[kind]
     if (results.length === 0) continue
     const page = paginateItems(results, {
       expanded: isKindExpanded(options.expandedKinds, kind),

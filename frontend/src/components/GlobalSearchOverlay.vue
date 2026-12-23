@@ -5,8 +5,9 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { search } from '@/lib/search'
-import type { SearchGroup, SearchResultKind } from '@/lib/search'
+import type { SearchGroup, SearchResult, SearchResultKind, SearchTool } from '@/lib/search'
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import type { Rule } from '@/types/domain'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
@@ -14,11 +15,15 @@ import RuleContent from '@/components/RuleContent.vue'
 
 const GROUP_LABELS: Record<SearchResultKind, string> = {
   rule: 'Rules',
-  index: 'Index',
+  index: 'Index entries',
+  table: 'Tables',
+  sop: 'Sequence of Play',
+  tool: 'Tools',
 }
 
 const shortcutStore = useShortcutStore()
 const contentStore = useContentStore()
+const gameDataPanel = useGameDataPanelStore()
 const router = useRouter()
 const route = useRoute()
 const { readTarget, resolveTarget } = useRuleLinkTargets()
@@ -52,12 +57,36 @@ watch(
 
 // ── Ranking + search ─────────────────────────────────────────────────────────
 
+const toolEntries = computed((): SearchTool[] => {
+  const tools: SearchTool[] = []
+  if (contentStore.activeTables.length > 0) {
+    tools.push({
+      id: 'tables',
+      label: 'Tables',
+      names: ['Tables'],
+      target: { kind: 'tool', toolId: 'tables' },
+    })
+  }
+  if (contentStore.activeSop) {
+    tools.push({
+      id: 'sop',
+      label: 'Sequence of Play',
+      names: ['SOP', 'Sequence of Play'],
+      target: { kind: 'tool', toolId: 'sop' },
+    })
+  }
+  return tools
+})
+
 const searchGroups = computed((): SearchGroup[] =>
   search(
     {
       query: query.value,
       rules: contentStore.allRules,
       indexEntries: contentStore.allIndexEntries,
+      tables: contentStore.activeTables,
+      sop: contentStore.activeSop,
+      tools: toolEntries.value,
       activeModuleIds: contentStore.activeModules.map((module) => module.id),
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
     },
@@ -159,6 +188,30 @@ function handleRuleResultClick(e: MouseEvent, rule: Rule): void {
   if (!handleRuleLink(e)) selectRule(rule)
 }
 
+function performToolAction(toolId: string): void {
+  if (toolId === 'tables') {
+    gameDataPanel.openTablePicker()
+    return
+  }
+  if (toolId === 'sop' && contentStore.activeSop) {
+    gameDataPanel.toggleSop()
+  }
+}
+
+function selectResult(result: SearchResult): void {
+  const target = result.target
+  if (target.kind === 'table') {
+    gameDataPanel.openTable(target.tableId)
+  } else if (target.kind === 'sop') {
+    gameDataPanel.openSop()
+  } else if (target.kind === 'tool') {
+    performToolAction(target.toolId)
+  } else {
+    return
+  }
+  shortcutStore.overlayOpen = false
+}
+
 function onKeyDown(e: KeyboardEvent): void {
   if (e.key === 'Enter') {
     const first = firstRule()
@@ -177,7 +230,9 @@ function onKeyDown(e: KeyboardEvent): void {
       class="top-16 translate-y-0 max-w-2xl p-0 gap-0 overflow-hidden flex flex-col"
     >
       <DialogTitle class="sr-only">Search</DialogTitle>
-      <DialogDescription class="sr-only">Search rules and index entries</DialogDescription>
+      <DialogDescription class="sr-only">
+        Search rules, index entries, tables, and tools
+      </DialogDescription>
       <!-- Search input -->
       <div class="flex items-center gap-2 border-b border-border px-4 py-3 shrink-0">
         <Search class="w-4 h-4 text-muted-foreground shrink-0" />
@@ -185,7 +240,7 @@ function onKeyDown(e: KeyboardEvent): void {
           ref="inputRef"
           v-model="query"
           type="text"
-          placeholder="Search rules &amp; index…"
+          placeholder="Search rules, index, tables &amp; tools…"
           class="flex-1 bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground"
           @keydown="onKeyDown"
         />
@@ -248,6 +303,25 @@ function onKeyDown(e: KeyboardEvent): void {
                     :module-id="item.rule.module_id"
                   />
                 </div>
+                <div
+                  v-else
+                  class="mx-2 px-2 py-1.5 rounded cursor-pointer hover:bg-accent flex items-baseline gap-2 transition-colors"
+                  role="button"
+                  tabindex="0"
+                  :data-test="`search-${item.result.kind}-result`"
+                  :data-table-id="
+                    item.result.target.kind === 'table'
+                      ? item.result.target.tableId
+                      : undefined
+                  "
+                  :data-tool-id="
+                    item.result.target.kind === 'tool' ? item.result.target.toolId : undefined
+                  "
+                  @click="selectResult(item.result)"
+                  @keydown.enter="selectResult(item.result)"
+                >
+                  <span class="text-foreground text-xs truncate">{{ item.result.label }}</span>
+                </div>
               </template>
             </template>
 
@@ -271,7 +345,7 @@ function onKeyDown(e: KeyboardEvent): void {
 
         <!-- Empty state (no query) -->
         <div v-else class="px-4 py-8 text-xs text-muted-foreground text-center">
-          Type to search rules &amp; index entries…
+          Type to search rules, index, tables, and tools…
         </div>
       </div>
     </DialogContent>

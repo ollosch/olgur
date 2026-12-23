@@ -24,6 +24,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const sopModalOpen = ref(false)
   /** The session-local id of the Table open in the minimal table surface. */
   const openTableId = ref<string | null>(null)
+  /** Shared Tables picker modal open state (toolbar button and search result). */
+  const tablePickerOpen = ref(false)
 
   function getSopState(sopId: string): SopViewerState {
     if (!sopStates.value[sopId]) {
@@ -42,6 +44,11 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     if (next) openTableId.value = null
   }
 
+  function openSop(): void {
+    sopOpen.value = true
+    openTableId.value = null
+  }
+
   function openTable(tableId: string): void {
     openTableId.value = tableId
     sopOpen.value = false
@@ -51,5 +58,31 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     openTableId.value = null
   }
 
-  return { sopStates, sopOpen, sopModalOpen, openTableId, getSopState, toggleSop, openTable, closeTable }
+  function openTablePicker(): void {
+    tablePickerOpen.value = true
+  }
+
+  function closeTablePicker(): void {
+    tablePickerOpen.value = false
+  }
+
+  function setTablePickerOpen(open: boolean): void {
+    tablePickerOpen.value = open
+  }
+
+  return {
+    sopStates,
+    sopOpen,
+    sopModalOpen,
+    openTableId,
+    tablePickerOpen,
+    getSopState,
+    toggleSop,
+    openSop,
+    openTable,
+    closeTable,
+    openTablePicker,
+    closeTablePicker,
+    setTablePickerOpen,
+  }
 })

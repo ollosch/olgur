@@ -686,6 +686,7 @@ describe('SystemHeader — draft/release switch', () => {
 
       await button.trigger('click')
 
+      expect(useGameDataPanelStore().tablePickerOpen).toBe(true)
       expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(true)
       expect(wrapper.findAll('[data-test="table-picker-item"]')).toHaveLength(2)
       expect(wrapper.find('[data-test="table-picker-dialog"]').text()).toContain('A11.4 Ambush')
@@ -706,7 +707,26 @@ describe('SystemHeader — draft/release switch', () => {
       await flushPromises()
 
       expect(useGameDataPanelStore().openTableId).toBe('table-ambush')
+      expect(useGameDataPanelStore().tablePickerOpen).toBe(false)
       expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
+    })
+
+    it('opens from the shared picker state and resets it when the header unmounts', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([makeGameDatum('table-ambush', { name: 'Ambush', slug: 'ambush' })])
+      const wrapper = mountHeader()
+      const panel = useGameDataPanelStore()
+
+      panel.openTablePicker()
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="tables-toolbar-button"]').attributes('aria-pressed')).toBe(
+        'true',
+      )
+
+      wrapper.unmount()
+      expect(panel.tablePickerOpen).toBe(false)
     })
   })
 

@@ -31,7 +31,7 @@ Router files: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 
 `SystemDetailView`, `ModuleDetailView`, `EditSystemView`, and `EditModuleView` enter non-reader Systems through `nonReaderEntryStore` (see `stores.md` and `flows.md`). `EditSystemView` and `EditModuleView` render the same shared `MetadataEditForm` (`frontend/src/components/systems/MetadataEditForm.vue`) and differ only by labels, test prefix, entity name, and save operation. `SystemPresentationView` fetches only the presentation and entitlements without entering the System context. `SystemPresentationView` and `ModuleDetailView` share the simulated-join flow (`useSimulatedJoin` plus `SimulatedJoinDialog`).
 
-There is no route for the Sequence of Play or Tables; SOP opens from the System toolbar, and a Table opens in the shared Table surface after selection from the toolbar Tables picker modal.
+There is no route for the Sequence of Play or Tables; SOP opens from the System toolbar, global search, or the `s` shortcut, and a Table opens in the shared Table surface after selection from the toolbar Tables picker modal or global search.
 
 ### Guard Behavior
 
@@ -88,7 +88,7 @@ Component: `frontend/src/components/systems/SystemHeader.vue`
 - Module selector ("currently played") lives in the System ▾ menu whenever a non-core module exists; with no selection the view is Core-only. Persists via `membershipStore.selectModule()`. Signed-out/offline readers see the restored selection as a label but cannot change it.
 - Super-Search — opens the global search overlay (`shortcutStore.overlayOpen`).
 - Sequence of Play — hidden unless `contentStore.activeSop` resolves one (selected Module's SOP first, then Core). Pressing `s` toggles the same surface when no input is focused (and can close its own full-screen modal); it is ignored when no SOP is active. Opens the real responsive surface (`SopSurface`) on the active SOP record; opening it focuses the SOP search input (an initially open pinned panel does not steal focus on mount). Strictly above 1500px (so 1500.5px qualifies) it docks as a right panel that pushes the Rule area aside; at exactly 1500px or narrower an unpinned surface is a full-screen modal. Pinning docks it at any width and unpinning returns it to the small-screen full-screen modal while open. The panel/modal title is the game-data record `name` (imported from the SOP JSON `title`); the reader stays mounted and keeps its selection and scroll position. Entry paragraphs use a hanging indent: wrapped continuation lines are indented 1rem while the first line stays flush.
-- Tables — hidden unless `contentStore.activeTables` is non-empty. Opens `TablePickerDialog`, a modal listing every active Table with a search input filtering case-insensitively by name or slug and an empty-state message. Selecting a Table closes the picker, stores its id in `gameDataPanel.openTableId`, and opens it in the shared tool surface (replacing an open SOP); opening SOP replaces an open Table.
+- Tables — hidden unless `contentStore.activeTables` is non-empty. Opens `TablePickerDialog`, a modal listing every active Table with a search input filtering case-insensitively by name or slug and an empty-state message. Its open state lives in `gameDataPanel.tablePickerOpen` (opened by the toolbar button or the global-search Tables tool result, closed from the dialog, and reset when the header unmounts or the System changes). Selecting a Table closes the picker, stores its id in `gameDataPanel.openTableId`, and opens it in the shared tool surface (replacing an open SOP); opening SOP replaces an open Table.
 - System ▾ — active module (when >1 non-core), exit system, manage members, broken links, proofread, profile, settings, logout. Signed-out/offline readers see only read-only actions and the restored active-module label; the module choices and server-backed items are hidden. While offline, the menu also shows Retry connection next to Exit System, which probes connectivity, re-bootstraps the account/session when needed, refreshes the current System metadata/permissions, and restores online state when the server responds.
 - Right side: Draft/Release tabs, only when `contentStore.canSwitchView`. The tabs reflect `effectiveViewMode` (the displayed source), not the requested source. The header awaits `switchViewMode`'s outcome and replaces the route with the translated Rule id only when the switch committed, or opens the system TOC when the open Rule has no counterpart in the target source. It never re-resolves the Rule after the switch, and the label does not flip before the target maps are ready. The Proofread and Broken Links menu items ask content-store capability reads (`canProofreadSystem`, `canLint`); every authoring control in the reader asks a capability read rather than combining a permission with read-only state and the displayed source itself.
 
@@ -158,21 +158,28 @@ Current behavior:
 Component: `frontend/src/components/GlobalSearchOverlay.vue`
 Shared policy module: `frontend/src/lib/search.ts`
 
-The pure `lib/search.ts` module owns query normalization, active-Module and visible-Index-entry filtering, ranking, sorting, grouping, the shared result cap (10), and show-all/pagination policy; it has no Vue, Pinia, router, or DOM imports. Rules match number and title only (never Rule body content), with number matches before title matches and top-level before nested then number tie-break. Index entries match terms and definitions, with term matches before definition matches and definition-only matches carrying a short definition snippet; Index ordering stays root-before-nested, then match quality, then alphabetical. Results use a generic shape (`kind`, stable `id`, `label`, optional `snippet`, navigation `target`) grouped in fixed kind order with empty groups omitted.
+The pure `lib/search.ts` module owns query normalization, active-Module and visible-Index-entry filtering, ranking, sorting, grouping, the shared result cap (10), and show-all/pagination policy; it has no Vue, Pinia, router, or DOM imports. Rules match number and title only (never Rule body content), with number matches before title matches and top-level before nested then number tie-break. Index entries match terms and definitions, with term matches before definition matches and definition-only matches carrying a short definition snippet; Index ordering stays root-before-nested, then match quality, then alphabetical. Active Tables match name and slug; the active SOP matches its display/content title, name, and `SOP`/`Sequence of Play` aliases; current toolbar tool entries match their tool-surface names. Table, SOP, and Tool matches use the shared match-quality ranks with alphabetical label tie-breaking (best rank across searchable fields). Results use a generic shape (`kind`, stable `id`, `label`, optional `snippet`, navigation `target`) grouped in fixed kind order — Rules, Index entries, Tables, Sequence of Play, Tools — with empty groups omitted.
 
-`GlobalSearchOverlay`, `IndexTab` text search (debounced), `RuleSearchInput`, and `IndexEntrySearchInput` consume the shared module; the pickers keep their narrower scopes, exclusions, and compact dropdowns. `IndexTab` text search presents the shared Index group with the shared cap/show-all; its letter browsing remains separate and paged at 50 root entries through the shared pagination helper. Expansions reset when the query changes.
+`GlobalSearchOverlay`, `IndexTab` text search (debounced), `RuleSearchInput`, and `IndexEntrySearchInput` consume the shared module; the pickers keep their narrower scopes, exclusions, and compact dropdowns. The overlay feeds active Tables (`contentStore.activeTables`), the active SOP projection (`contentStore.activeSop`), and current toolbar tool entries (only when the toolbar entry exists). `IndexTab` text search presents the shared Index group with the shared cap/show-all; its letter browsing remains separate and paged at 50 root entries through the shared pagination helper. Expansions reset when the query changes.
 
 Searches the active scope only — Core-only when no Module is selected, otherwise Core plus the selected Module:
 
 - rules (number and title only)
 - visible index entries (term and definition)
+- active Tables (name and slug; selected-Module overrides apply)
+- the active SOP (title/name and `SOP`/`Sequence of Play` aliases; selected-Module-first with Core fallback)
+- current toolbar tool names (Tables when active Tables exist; Sequence of Play/SOP when an active SOP exists)
 
-Game data is not searched: SOP records never appear in global search, and there is no game-data search hook.
+Inactive Modules, Game data without a search surface (vehicles, ordnance), Table bodies/notes, and future tool data are excluded.
 
 Selection behavior:
 
 - Rule result -> navigate to `system-rule`
 - Index result -> keeps the existing `IndexEntryResult` outcome (including its `see-also` term query behavior); definition matches display the snippet in place of the full definition
+- Table result -> opens that Table in the shared tool surface (`openTable`, using the active selected-Module override when one exists) and closes the overlay
+- SOP result -> opens the Sequence of Play surface and clears any open Table (`openSop`), then closes the overlay
+- Tool result -> performs the same action as its toolbar entry (Tables opens `TablePickerDialog` through shared `gameDataPanel.tablePickerOpen`; Sequence of Play toggles SOP) and closes the overlay
+- Enter still selects the first Rule result; result rows remain keyboard-selectable
 - A Rule or range link inside a result resolves through `useRuleLinkTargets`; search keeps its own route push and overlay close, and only rendered anchors are treated as links (a result row's Rule-number span still selects the row).
 
 ### Proofreading
