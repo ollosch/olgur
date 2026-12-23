@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Membership;
-use App\Models\Module;
-use App\Models\Subscription;
+use App\Actions\ProvisionSystemAccess;
 use App\Models\System;
 use App\Models\User;
 
 final readonly class GameImportUserProvisioner
 {
+    public function __construct(
+        private ProvisionSystemAccess $provisionSystemAccess,
+    ) {}
+
     public function provision(
         ?string $userEmail,
         string $systemSlug,
@@ -31,30 +33,14 @@ final readonly class GameImportUserProvisioner
 
         $system = System::query()->where('slug', $systemSlug)->firstOrFail();
 
-        /** @var Membership $membership */
-        $membership = Membership::query()->firstOrCreate(
-            ['user_id' => $user->id, 'system_id' => $system->id],
-            ['admin' => true, 'config' => []],
+        $this->provisionSystemAccess->executeForAllModules(
+            $user,
+            $system,
+            admin: true,
+            editor: true,
         );
 
-        if (! $membership->wasRecentlyCreated) {
-            $membership->admin = true;
-            $membership->save();
-        }
-
         $reporter->info(sprintf('User "%s" is now admin of system "%s".', $userEmail, $systemSlug));
-
-        // Subscribe the user to every module in the system (editor access)
-        // so the frontend shows them as subscribed, matching the behaviour
-        // of SystemController::store() which subscribes the creator to the
-        // auto-created core module.
-        $system->modules()->each(function (Module $module) use ($user): void {
-            Subscription::query()->firstOrCreate(
-                ['user_id' => $user->id, 'module_id' => $module->id],
-                ['editor' => true],
-            );
-        });
-
         $reporter->info(sprintf('User "%s" subscribed to all modules of system "%s".', $userEmail, $systemSlug));
 
         return $user;

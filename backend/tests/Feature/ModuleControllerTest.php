@@ -655,6 +655,34 @@ test('store creates an editor subscription for the creator', function (): void {
     ]);
 });
 
+test('store auto-subscribes the creator to core when creating an expansion module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/modules', [
+        'slug' => 'expansion',
+        'name' => 'Expansion',
+        'description' => '',
+        'config' => [],
+        'is_core' => false,
+        'sort_order' => 1,
+    ])->assertCreated();
+
+    $moduleId = $response->json('data.id');
+
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $user->id,
+        'module_id' => $moduleId,
+        'editor' => true,
+    ]);
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $user->id,
+        'module_id' => $core->id,
+    ]);
+});
+
 test('store creates a membership for the creator if one does not exist', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();

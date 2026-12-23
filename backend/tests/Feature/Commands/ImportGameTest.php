@@ -11,6 +11,7 @@ use App\Models\Membership;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\ModuleVersion;
+use App\Models\ModuleVersionReleaseNote;
 use App\Models\Rule;
 use App\Models\RuleVersion;
 use App\Models\Subscription;
@@ -1656,6 +1657,45 @@ test('--user option subscribes user to all modules with editor access', function
     removeGameDir($dir);
 });
 
+test('--user option subscribes the user to core as editor even when core is not first', function () use ($simpleGameRules): void {
+    $expansionRules = [['number' => 'X1', 'title' => 'X Section', 'content' => null, 'children' => []]];
+    $user = User::factory()->create(['email' => 'core-order@example.com']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Core Order Game',
+            'slug' => 'core-order-game',
+            'modules' => [
+                ['type' => 'module', 'name' => 'Expansion', 'slug' => 'exp', 'path' => 'exp.json'],
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'core.json', 'index' => 'idx.json'],
+            ],
+        ],
+        [
+            'core.json' => $simpleGameRules,
+            'exp.json' => $expansionRules,
+            'idx.json' => [],
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir, '--user' => 'core-order@example.com'])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'core-order-game')->firstOrFail();
+    $core = $system->modules()->where('is_core', true)->firstOrFail();
+    $expansion = $system->modules()->where('slug', 'exp')->firstOrFail();
+
+    foreach ([$core, $expansion] as $module) {
+        $subscription = Subscription::query()
+            ->where('user_id', $user->id)
+            ->where('module_id', $module->id)
+            ->first();
+
+        expect($subscription)->not->toBeNull()
+            ->and($subscription->editor)->toBeTrue();
+    }
+
+    removeGameDir($dir);
+});
+
 // ---------------------------------------------------------------------------
 // Vehicle and ordnance importing
 // ---------------------------------------------------------------------------
@@ -2370,6 +2410,80 @@ test('--create-version releases an existing module with pending draft changes', 
         ->firstOrFail();
 
     expect(ModuleDraftChange::query()->where('module_version_id', $version->id)->count())->toBe(1);
+
+    removeGameDir($dir);
+});
+
+test('--create-version groups pending semantic changes into one release note per entity', function () use ($simpleGameRules, $simpleGameIndex): void {
+    $user = User::factory()->create(['email' => 'grouped-releaser@example.com']);
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Grouped Release Game',
+            'slug' => 'grouped-release-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => $simpleGameIndex,
+        ]
+    );
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'grouped-releaser@example.com',
+    ])->assertSuccessful();
+
+    $system = System::query()->where('slug', 'grouped-release-game')->firstOrFail();
+    $module = Module::query()->where('system_id', $system->id)->where('slug', 'core')->firstOrFail();
+    $rule = $module->rules()->firstOrFail();
+    $indexEntry = $module->indexEntries()->firstOrFail();
+
+    $publishedVersion = ModuleVersion::factory()->for($module)->released()->create(['version_string' => '0.9']);
+
+    foreach ([
+        ['entity_type' => 'rule', 'entity_id' => $rule->id, 'classification' => DraftChangeClassification::Semantic],
+        ['entity_type' => 'rule', 'entity_id' => $rule->id, 'classification' => DraftChangeClassification::Semantic],
+        ['entity_type' => 'rule', 'entity_id' => $rule->id, 'classification' => DraftChangeClassification::Typo],
+        ['entity_type' => 'index_entry', 'entity_id' => $indexEntry->id, 'classification' => DraftChangeClassification::Semantic],
+        ['entity_type' => 'index_entry', 'entity_id' => $indexEntry->id, 'classification' => DraftChangeClassification::Semantic],
+    ] as $change) {
+        ModuleDraftChange::factory()->for($module)->create([
+            ...$change,
+            'changed_by' => $user->id,
+        ]);
+    }
+
+    ModuleDraftChange::factory()->for($module)->create([
+        'module_version_id' => $publishedVersion->id,
+        'entity_type' => 'index_entry',
+        'entity_id' => $indexEntry->id,
+        'classification' => DraftChangeClassification::Semantic,
+        'changed_by' => $user->id,
+    ]);
+
+    artisan('import:game', [
+        'path' => $dir,
+        '--user' => 'grouped-releaser@example.com',
+        '--fresh' => true,
+        '--create-version' => '2.0',
+    ])->assertSuccessful();
+
+    $version = ModuleVersion::query()
+        ->where('module_id', $module->id)
+        ->where('version_string', '2.0')
+        ->firstOrFail();
+
+    $notes = ModuleVersionReleaseNote::query()
+        ->where('module_version_id', $version->id)
+        ->get();
+
+    expect($notes)->toHaveCount(2)
+        ->and($notes->pluck('note')->unique()->values()->all())->toBe(['Included in imported release.'])
+        ->and($notes->map(fn (ModuleVersionReleaseNote $note): string => $note->entity_type.':'.$note->entity_id)->sort()->values()->all())
+        ->toBe(collect(['rule:'.$rule->id, 'index_entry:'.$indexEntry->id])->sort()->values()->all());
 
     removeGameDir($dir);
 });

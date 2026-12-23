@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Actions\ProvisionSystemAccess;
 use App\Http\Requests\StoreModuleRequest;
 use App\Http\Requests\UpdateModuleRequest;
 use App\Http\Resources\ModuleResource;
-use App\Models\Membership;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
@@ -30,8 +30,11 @@ final class ModuleController
     /**
      * Store a newly created module within the given system.
      */
-    public function store(StoreModuleRequest $request, System $system): ModuleResource
-    {
+    public function store(
+        StoreModuleRequest $request,
+        System $system,
+        ProvisionSystemAccess $provisionSystemAccess,
+    ): ModuleResource {
         Gate::authorize('create', [Module::class, $system]);
 
         $module = $system->modules()->create($request->modulePayload());
@@ -39,18 +42,11 @@ final class ModuleController
         /** @var User $creator */
         $creator = $request->user();
 
-        // Ensure the creator is a system member (they should already be, but guard just in case)
-        Membership::query()->firstOrCreate(
-            ['user_id' => $creator->id, 'system_id' => $system->id],
-            ['admin' => false],
-        );
-
-        // Auto-subscribe the creator as an editor of the new module.
-        // We bypass SubscribeToModule because the person creating a module is
-        // always entitled to edit it.
-        $module->subscriptions()->updateOrCreate(
-            ['user_id' => $creator->id],
-            ['editor' => true],
+        $provisionSystemAccess->execute(
+            $creator,
+            $system,
+            module: $module,
+            editor: true,
         );
 
         return new ModuleResource($module);

@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Enums\DraftChangeClassification;
+use App\Models\Module;
+use App\Models\ModuleDraftChange;
+
+final readonly class PendingSemanticGroups
+{
+    /**
+     * Pending semantic draft-change groups keyed by "entity_type:entity_id",
+     * preserving first-seen order.
+     *
+     * @return array<string, array{entity_type: string, entity_id: string}>
+     */
+    public function forModule(Module $module): array
+    {
+        /** @var array<string, array{entity_type: string, entity_id: string}> $groups */
+        $groups = [];
+
+        $changes = $module->draftChanges()
+            ->whereNull('module_version_id')
+            ->where('classification', DraftChangeClassification::Semantic->value)
+            ->get();
+
+        foreach ($changes as $change) {
+            /** @var ModuleDraftChange $change */
+            $key = $change->entity_type.':'.$change->entity_id;
+
+            if (! array_key_exists($key, $groups)) {
+                $groups[$key] = [
+                    'entity_type' => $change->entity_type,
+                    'entity_id' => $change->entity_id,
+                ];
+            }
+        }
+
+        return $groups;
+    }
+}

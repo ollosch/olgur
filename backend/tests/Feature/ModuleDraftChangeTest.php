@@ -467,6 +467,50 @@ test('a typo-only publish is valid without release notes', function (): void {
     ])->assertCreated();
 });
 
+test('publishing groups multiple semantic changes for one entity into one release note', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'number' => 'A.1',
+        'title' => 'Title',
+        'content' => 'New one.',
+        'sort_order' => 1,
+    ])->assertSuccessful();
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'number' => 'A.1',
+        'title' => 'Title',
+        'content' => 'Typo fix.',
+        'sort_order' => 1,
+        'classification' => 'typo',
+    ])->assertSuccessful();
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'number' => 'A.1',
+        'title' => 'Title',
+        'content' => 'New two.',
+        'sort_order' => 1,
+    ])->assertSuccessful();
+
+    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Release.',
+        'expected_draft_revision' => 3,
+        'release_notes' => [
+            ['entity_type' => 'rule', 'entity_id' => $rule->id, 'note' => 'Clarified the rule.'],
+        ],
+    ])->assertCreated();
+
+    $versionId = $response->json('data.id');
+
+    expect(ModuleVersionReleaseNote::query()->where('module_version_id', $versionId)->count())->toBe(1);
+});
+
 test('publishing rejects release notes that do not cover every semantic group', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

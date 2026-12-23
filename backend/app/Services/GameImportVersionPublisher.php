@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Actions\PublishModuleVersion;
-use App\Enums\DraftChangeClassification;
 use App\Models\Module;
-use App\Models\ModuleDraftChange;
 use App\Models\System;
 use App\Models\User;
 
@@ -15,6 +13,7 @@ final readonly class GameImportVersionPublisher
 {
     public function __construct(
         private PublishModuleVersion $publishModuleVersion,
+        private PendingSemanticGroups $pendingSemanticGroups,
     ) {}
 
     public function publish(
@@ -64,18 +63,14 @@ final readonly class GameImportVersionPublisher
             // previously reviewed draft. Carry any pending semantic
             // changes into the version's notes rather than requiring a
             // review that cannot happen inside the import command.
-            $releaseNotes = $module->draftChanges()
-                ->whereNull('module_version_id')
-                ->where('classification', DraftChangeClassification::Semantic->value)
-                ->get()
-                ->map(fn (ModuleDraftChange $change): array => [
-                    'entity_type' => $change->entity_type,
-                    'entity_id' => $change->entity_id,
+            $releaseNotes = array_values(array_map(
+                fn (array $group): array => [
+                    'entity_type' => $group['entity_type'],
+                    'entity_id' => $group['entity_id'],
                     'note' => 'Included in imported release.',
-                ])
-                ->unique(fn (array $note): string => $note['entity_type'].':'.$note['entity_id'])
-                ->values()
-                ->all();
+                ],
+                $this->pendingSemanticGroups->forModule($module),
+            ));
 
             $this->publishModuleVersion->execute(
                 $module,

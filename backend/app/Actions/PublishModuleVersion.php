@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
-use App\Enums\DraftChangeClassification;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PendingSemanticGroups;
 use App\Services\RuleNumberIntegrity;
 use Illuminate\Support\Facades\DB;
 
@@ -18,6 +18,7 @@ final readonly class PublishModuleVersion
     public function __construct(
         private SnapshotModuleVersion $snapshot,
         private RuleNumberIntegrity $ruleNumberIntegrity,
+        private PendingSemanticGroups $pendingSemanticGroups,
     ) {}
 
     /**
@@ -92,14 +93,7 @@ final readonly class PublishModuleVersion
      */
     private function validateReleaseNotesCoverage(Module $module, array $releaseNotes): void
     {
-        $semanticGroups = $module->draftChanges()
-            ->whereNull('module_version_id')
-            ->where('classification', DraftChangeClassification::Semantic->value)
-            ->get()
-            ->map(fn (ModuleDraftChange $change): string => $change->entity_type.':'.$change->entity_id)
-            ->unique()
-            ->values()
-            ->all();
+        $semanticGroups = array_keys($this->pendingSemanticGroups->forModule($module));
 
         $submittedGroups = array_map(
             fn (array $note): string => $note['entity_type'].':'.$note['entity_id'],

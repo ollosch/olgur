@@ -16,7 +16,7 @@ final class SubscribeToModule
      * Subscribing to an expansion also auto-subscribes the user to the system's
      * core module when one exists, since every member is always entitled to core.
      */
-    public function execute(User $user, Module $module): Subscription
+    public function execute(User $user, Module $module, bool $editor = false): Subscription
     {
         if (! $module->is_core) {
             $coreModule = Module::query()
@@ -36,6 +36,8 @@ final class SubscribeToModule
         $subscription = Subscription::query()->firstOrCreate([
             'user_id' => $user->id,
             'module_id' => $module->id,
+        ], [
+            'editor' => $editor,
         ]);
 
         return $subscription;
