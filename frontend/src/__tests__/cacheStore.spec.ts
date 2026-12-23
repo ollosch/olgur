@@ -263,7 +263,7 @@ describe('useCacheStore — offline pinning', () => {
     expect(store.cachedSystems).toEqual([])
   })
 
-  it('tracks the registry with name, version and non-zero size accounting', async () => {
+  it('tracks the registry with name, version, required metadata and size accounting', async () => {
     const system = makeSystem('sys1')
     const module = makeModule('mod1')
     seedApi(system, [module], [makeManifestEntry('mod1')])
@@ -277,6 +277,9 @@ describe('useCacheStore — offline pinning', () => {
     const meta = store.cachedSystems[0]
     expect(meta?.name).toBe('System sys1')
     expect(meta?.versionString).toBe('1.0')
+    expect(meta?.cachedReleases).toEqual({ mod1: 'v1' })
+    expect(meta?.cachedRevisions).toEqual({ mod1: 0 })
+    expect(meta?.cachedDraftModules).toEqual([])
     expect(meta?.size).toBeGreaterThan(0)
     expect(store.bytesUsed).toBe(meta?.size)
   })
@@ -522,34 +525,37 @@ describe('useCacheStore — offline pinning', () => {
     expect(await store.getCachedSystem('sys1')).toBeUndefined()
   })
 
-  it('reads a system cached by the earlier manual offline action', async () => {
-    const system = makeSystem('legacy')
+  it('reads a complete device copy from IndexedDB without network', async () => {
+    const system = makeSystem('cached')
     const module = makeModule('mod1')
-    await idbPut('systems', 'legacy', { system, modules: [module] })
-    await idbPut('manifests', 'legacy:mod1', makeManifestEntry('mod1'))
-    await idbPut('releasedContent', 'legacy:mod1:rules', {
+    await idbPut('systems', 'cached', { system, modules: [module] })
+    await idbPut('manifests', 'cached:mod1', makeManifestEntry('mod1'))
+    await idbPut('releasedContent', 'cached:mod1:rules', {
       version_id: 'v1',
-      items: [makeRule('legacy-rule')],
+      items: [makeRule('cached-rule')],
     })
-    await idbPut('meta', 'legacy', {
-      systemId: 'legacy',
-      name: 'System legacy',
+    await idbPut('meta', 'cached', {
+      systemId: 'cached',
+      name: 'System cached',
       versionString: '1.0',
       cachedAt: 0,
       size: 10,
+      cachedReleases: { mod1: 'v1' },
+      cachedRevisions: { mod1: 0 },
+      cachedDraftModules: [],
     })
 
     const store = useCacheStore()
     await store.loadRegistry()
 
-    expect(store.isCached('legacy')).toBe(true)
-    expect((await store.getCachedSystem('legacy'))?.system.id).toBe('legacy')
-    expect((await store.getCachedManifest('legacy', 'mod1'))?.version_id).toBe('v1')
+    expect(store.isCached('cached')).toBe(true)
+    expect((await store.getCachedSystem('cached'))?.system.id).toBe('cached')
+    expect((await store.getCachedManifest('cached', 'mod1'))?.version_id).toBe('v1')
     expect(
-      (await store.getCachedSourceContent<Rule>('legacy', 'mod1', 'release', 'rules'))?.items.map(
+      (await store.getCachedSourceContent<Rule>('cached', 'mod1', 'release', 'rules'))?.items.map(
         (r) => r.id,
       ),
-    ).toEqual(['legacy-rule'])
+    ).toEqual(['cached-rule'])
   })
 })
 
@@ -590,6 +596,8 @@ describe('useCacheStore — automatic sync', () => {
         cachedAt: 0,
         size: 10,
         cachedReleases: { mod1: 'v1' },
+        cachedRevisions: { mod1: 0 },
+        cachedDraftModules: [],
       },
     ]
 
@@ -632,7 +640,34 @@ describe('useCacheStore — automatic sync', () => {
     ])
   })
 
-  it('repairs a cache written before release completeness metadata existed', async () => {
+  it.each(['cachedReleases', 'cachedRevisions', 'cachedDraftModules'] as const)(
+    'discards a device copy whose metadata is missing %s',
+    async (missingField) => {
+      const system = makeSystem('sys1')
+      const module = makeModule('mod1')
+      seedApi(system, [module], [makeManifestEntry('mod1')])
+
+      const store = useCacheStore()
+      expect(await store.pinSystem('sys1')).toBe('pinned')
+      const complete = await store.getCachedSystemMeta('sys1')
+      expect(complete).toBeDefined()
+      const incomplete: Record<string, unknown> = { ...complete! }
+      delete incomplete[missingField]
+      await idbPut('meta', 'sys1', incomplete)
+
+      await store.loadRegistry()
+
+      expect(store.isCached('sys1')).toBe(false)
+      expect(await store.getCachedSystemMeta('sys1')).toBeUndefined()
+      expect(await store.getCachedSystem('sys1')).toBeUndefined()
+      expect(await store.getCachedManifest('sys1', 'mod1')).toBeUndefined()
+      expect(
+        await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules'),
+      ).toBeUndefined()
+    },
+  )
+
+  it('re-pins a device copy with incomplete metadata instead of repairing it', async () => {
     const system = makeSystem('sys1')
     const core = makeModule('core')
     const inactive = { ...makeModule('inactive'), is_core: false, sort_order: 1 }
@@ -641,8 +676,7 @@ describe('useCacheStore — automatic sync', () => {
     const store = useCacheStore()
     await store.pinSystem('sys1')
 
-    // Simulate a cache written by the earlier build, which had no
-    // `cachedReleases` map.
+    // Simulate a cache written by an older build with no required metadata.
     await idbPut('meta', 'sys1', {
       systemId: 'sys1',
       name: 'System sys1',
@@ -651,6 +685,10 @@ describe('useCacheStore — automatic sync', () => {
       size: 10,
     })
     await store.loadRegistry()
+
+    expect(store.isCached('sys1')).toBe(false)
+    expect(await store.getCachedSystem('sys1')).toBeUndefined()
+    expect(await store.getCachedSourceContent('sys1', 'core', 'release', 'rules')).toBeUndefined()
 
     seedApi(
       system,
@@ -665,6 +703,11 @@ describe('useCacheStore — automatic sync', () => {
       ]),
     ).toBe('pinned')
     expect(await store.getCachedSourceContent('sys1', 'inactive', 'release', 'rules')).toBeDefined()
+    expect(await store.getCachedSystemMeta('sys1')).toMatchObject({
+      cachedReleases: { core: 'v1', inactive: 'v1' },
+      cachedRevisions: { core: 0, inactive: 0 },
+      cachedDraftModules: [],
+    })
   })
 
   it('re-pins without removing other cached systems', async () => {
@@ -678,6 +721,8 @@ describe('useCacheStore — automatic sync', () => {
       cachedAt: 0,
       size: 10,
       cachedReleases: { mod1: 'v1' },
+      cachedRevisions: { mod1: 0 },
+      cachedDraftModules: [],
     })
     await idbPut('meta', 'sys2', {
       systemId: 'sys2',
@@ -685,6 +730,9 @@ describe('useCacheStore — automatic sync', () => {
       versionString: '5.0',
       cachedAt: 0,
       size: 20,
+      cachedReleases: {},
+      cachedRevisions: {},
+      cachedDraftModules: [],
     })
     await store.loadRegistry()
 
@@ -1050,18 +1098,45 @@ describe('useCacheStore — Draft content caching', () => {
     expect(store.isCached('sys1')).toBe(true)
     const meta = store.cachedSystems.find((entry) => entry.systemId === 'sys1')
     expect(meta?.cachedDraftModules).toEqual(['mod1'])
-    expect(meta?.cachedReleases).toBeUndefined()
+    expect(meta?.cachedReleases).toEqual({})
+    expect(meta?.cachedRevisions).toEqual({})
 
     const cached = await store.getCachedSystem('sys1')
     expect(cached?.system.id).toBe('sys1')
     expect(cached?.modules.map((entry) => entry.id)).toEqual(['mod1'])
-    expect((await store.getCachedSystemMeta('sys1'))?.cachedDraftModules).toEqual(['mod1'])
+    expect(await store.getCachedSystemMeta('sys1')).toMatchObject({
+      cachedDraftModules: ['mod1'],
+      cachedReleases: {},
+      cachedRevisions: {},
+    })
     expect(await store.getCachedSourceContent('sys1', 'mod1', 'release', 'rules')).toBeUndefined()
     expect(
       (await store.getCachedSourceContent<Rule>('sys1', 'mod1', 'draft', 'rules'))?.items.map(
         (rule) => rule.id,
       ),
     ).toEqual(['draft1'])
+  })
+
+  it('keeps cached Draft module ids when refreshing the Released copy', async () => {
+    const system = makeSystem('sys1')
+    const module = makeModule(
+      'mod1',
+      makePermissions({ 'content.view_draft': true, 'content.view_released': true }),
+    )
+    seedApi(system, [module], [makeManifestEntry('mod1', '1.0', 'v1')])
+
+    const store = useCacheStore()
+    expect(await store.pinSystem('sys1')).toBe('pinned')
+    await store.recordDraftSystemCopy('sys1', system, [module], ['mod1'])
+
+    seedApi(system, [module], [makeManifestEntry('mod1', '2.0', 'v2')])
+    expect(await store.syncSystem('sys1', [{ moduleId: 'mod1', versionId: 'v2' }])).toBe('pinned')
+
+    expect(await store.getCachedSystemMeta('sys1')).toMatchObject({
+      cachedDraftModules: ['mod1'],
+      cachedReleases: { mod1: 'v2' },
+      cachedRevisions: { mod1: 0 },
+    })
   })
 
   it('writes reactive store metadata as plain structured-cloneable records', async () => {

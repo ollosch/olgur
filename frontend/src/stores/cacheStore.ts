@@ -2,7 +2,7 @@ import { ref, toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { useApi } from '@/composables/useApi'
 import { isCancellation, request } from '@/lib/http'
-import { idbDelete, idbGet, idbGetAll, idbGetAllKeys, idbPutMany } from '@/lib/idb'
+import { idbDelete, idbGet, idbGetAllKeys, idbPutMany } from '@/lib/idb'
 import type { IdbWrite } from '@/lib/idb'
 import { CONTENT_KINDS, draftCollectionUrl } from '@/lib/contentKinds'
 import type { ContentKind } from '@/lib/contentKinds'
@@ -10,9 +10,6 @@ import type {
   System,
   Module,
   ManifestEntry,
-  Rule,
-  IndexEntry,
-  GameDatum,
   ContentMode,
   ApiResource,
   ApiCollection,
@@ -83,16 +80,15 @@ export interface CachedSystemMeta {
   versionString: string
   cachedAt: number
   size: number
-  /** Module id → cached released version id. Absent on caches from older builds. */
-  cachedReleases?: Record<string, string>
-  /** Module id → cached released revision. Absent on caches from older builds. */
-  cachedRevisions?: Record<string, number | null>
+  /** Module id → cached released version id. */
+  cachedReleases: Record<string, string>
+  /** Module id → cached released revision. */
+  cachedRevisions: Record<string, number | null>
   /**
    * Module ids with a cached Draft copy. A Draft-only System therefore has a
-   * registry entry even though it has no released content. Absent on caches
-   * from older builds; the Draft records themselves are still readable.
+   * registry entry even though it has no released content.
    */
-  cachedDraftModules?: string[]
+  cachedDraftModules: string[]
 }
 
 /**
@@ -104,6 +100,45 @@ export interface CacheTarget {
   moduleId: string
   versionId: string
   revision?: number | null
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isCompleteSystemMeta(value: unknown): value is CachedSystemMeta {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.systemId === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.versionString === 'string' &&
+    typeof value.cachedAt === 'number' &&
+    typeof value.size === 'number' &&
+    isRecord(value.cachedReleases) &&
+    Object.values(value.cachedReleases).every((versionId) => typeof versionId === 'string') &&
+    isRecord(value.cachedRevisions) &&
+    Object.values(value.cachedRevisions).every(
+      (revision) => revision === null || typeof revision === 'number',
+    ) &&
+    Array.isArray(value.cachedDraftModules) &&
+    value.cachedDraftModules.every((moduleId) => typeof moduleId === 'string')
+  )
+}
+
+/**
+ * Collect Rules, Index entries, and Game data for one Module through one
+ * per-kind path. Callers supply the source-specific fetch and record rules.
+ */
+async function collectContentKinds(
+  fetchKind: (kind: ContentKind) => Promise<unknown[]>,
+  recordKind: (kind: ContentKind, items: unknown[]) => void,
+): Promise<void> {
+  const collected = await Promise.all(
+    CONTENT_KINDS.map(async (kind) => ({ kind, items: await fetchKind(kind) })),
+  )
+  for (const { kind, items } of collected) {
+    recordKind(kind, items)
+  }
 }
 
 function manifestKey(systemId: string, moduleId: string): string {
@@ -172,10 +207,10 @@ export const useCacheStore = defineStore('cache', () => {
    * authenticated axios instance. Throws a descriptive Error on any failure so
    * a missing content kind aborts the pin rather than being silently skipped.
    */
-  async function fetchCollection<T>(url: string, signal?: AbortSignal): Promise<T[]> {
-    let json: T[]
+  async function fetchCollection(url: string, signal?: AbortSignal): Promise<unknown[]> {
+    let json: unknown[]
     try {
-      json = await request<T[]>({ method: 'GET', url, signal })
+      json = await request<unknown[]>({ method: 'GET', url, signal })
     } catch (error) {
       if (isCancellation(error)) throw error
       throw new Error(`Failed to download content from ${url}`)
@@ -190,13 +225,13 @@ export const useCacheStore = defineStore('cache', () => {
    * Fetch one kind of a Module's Draft content. A failed or malformed response
    * aborts that Module's refresh so its earlier Draft copy is kept.
    */
-  async function fetchDraftCollection<T>(
+  async function fetchDraftCollection(
     systemId: string,
     moduleId: string,
     kind: ContentKind,
     signal?: AbortSignal,
-  ): Promise<T[]> {
-    const result = await get<ApiCollection<T>>(draftCollectionUrl(systemId, moduleId, kind), {
+  ): Promise<unknown[]> {
+    const result = await get<ApiCollection<unknown>>(draftCollectionUrl(systemId, moduleId, kind), {
       signal,
     })
     if (!result.ok || !Array.isArray(result.data.data)) {
@@ -206,7 +241,13 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   async function loadRegistry(): Promise<void> {
-    const entries = await idbGetAll<CachedSystemMeta>('meta')
+    const keys = await idbGetAllKeys('meta')
+    const entries: CachedSystemMeta[] = []
+    for (const key of keys) {
+      if (typeof key !== 'string') continue
+      const entry = await getCachedSystemMeta(key)
+      if (entry) entries.push(entry)
+    }
     cachedSystems.value = entries
     bytesUsed.value = entries.reduce((sum, entry) => sum + entry.size, 0)
   }
@@ -269,7 +310,8 @@ export const useCacheStore = defineStore('cache', () => {
       // current account's Module metadata over whatever is already cached so a
       // later account with fewer permissions cannot hide previously cached
       // Modules. Only Modules this account can fetch are updated.
-      const existing = await getCachedSystem(systemId)
+      const cachedCopy = await readCachedCopyWithMeta(systemId)
+      const existing = cachedCopy?.system
       const modulesById = new Map<string, Module>()
       for (const module of existing?.modules ?? []) modulesById.set(module.id, module)
       for (const module of modules) modulesById.set(module.id, module)
@@ -309,34 +351,22 @@ export const useCacheStore = defineStore('cache', () => {
         size += jsonSize(entry)
         records.push({ store: 'manifests', key: manifestKey(systemId, module.id), value: entry })
 
-        const [rules, index, gameData] = await Promise.all([
-          fetchCollection<Rule>(content.rules, signal),
-          fetchCollection<IndexEntry>(content.index, signal),
-          fetchCollection<GameDatum>(content['game-data'], signal),
-        ])
-
-        const byKind: Record<ContentKind, unknown[]> = {
-          rules,
-          index,
-          'game-data': gameData,
-        }
-
-        for (const kind of CONTENT_KINDS) {
-          const items = byKind[kind]
-          size += jsonSize(items)
-          records.push({
-            store: 'releasedContent',
-            key: releasedContentKey(systemId, module.id, kind),
-            value: { version_id: versionId, items },
-          })
-        }
+        await collectContentKinds(
+          (kind) => fetchCollection(content[kind], signal),
+          (kind, items) => {
+            size += jsonSize(items)
+            records.push({
+              store: 'releasedContent',
+              key: releasedContentKey(systemId, module.id, kind),
+              value: { version_id: versionId, items },
+            })
+          },
+        )
       }
 
       // Keep any existing Draft copies registered when the Released copy is
-      // refreshed. Older caches may predate `cachedDraftModules`.
-      const previousMeta = await idbGet<CachedSystemMeta>('meta', systemId)
-      const cachedDraftModules =
-        previousMeta?.cachedDraftModules ?? (await draftModuleIdsFromStore(systemId))
+      // refreshed.
+      const cachedDraftModules = cachedCopy?.meta.cachedDraftModules ?? []
 
       const meta: CachedSystemMeta = {
         systemId,
@@ -352,7 +382,7 @@ export const useCacheStore = defineStore('cache', () => {
         size,
         cachedReleases,
         cachedRevisions,
-        ...(cachedDraftModules.length > 0 ? { cachedDraftModules } : {}),
+        cachedDraftModules,
       }
       records.push({ store: 'meta', key: systemId, value: meta })
 
@@ -390,27 +420,17 @@ export const useCacheStore = defineStore('cache', () => {
     for (const moduleId of moduleIds) {
       if (signal?.aborted) break
       try {
-        const [rules, index, gameData] = await Promise.all([
-          fetchDraftCollection<Rule>(systemId, moduleId, 'rules', signal),
-          fetchDraftCollection<IndexEntry>(systemId, moduleId, 'index', signal),
-          fetchDraftCollection<GameDatum>(systemId, moduleId, 'game-data', signal),
-        ])
-
-        const byKind: Record<ContentKind, unknown[]> = {
-          rules,
-          index,
-          'game-data': gameData,
-        }
-
-        for (const kind of CONTENT_KINDS) {
-          const items = byKind[kind]
-          size += jsonSize(items)
-          records.push({
-            store: 'draftContent',
-            key: draftContentKey(systemId, moduleId, kind),
-            value: { items, cachedAt },
-          })
-        }
+        await collectContentKinds(
+          (kind) => fetchDraftCollection(systemId, moduleId, kind, signal),
+          (kind, items) => {
+            size += jsonSize(items)
+            records.push({
+              store: 'draftContent',
+              key: draftContentKey(systemId, moduleId, kind),
+              value: { items, cachedAt },
+            })
+          },
+        )
       } catch {
         failures++
       }
@@ -428,23 +448,6 @@ export const useCacheStore = defineStore('cache', () => {
   }
 
   /**
-   * Module ids that have any cached Draft record, derived from the Draft store
-   * itself. Used for caches written before `cachedDraftModules` existed and to
-   * keep the registry accurate after a partial refresh.
-   */
-  async function draftModuleIdsFromStore(systemId: string): Promise<string[]> {
-    const prefix = `${systemId}:`
-    const keys = await idbGetAllKeys('draftContent')
-    const moduleIds = new Set<string>()
-    for (const key of keys) {
-      if (typeof key !== 'string' || !key.startsWith(prefix)) continue
-      const moduleId = key.slice(prefix.length).split(':')[0]
-      if (moduleId) moduleIds.add(moduleId)
-    }
-    return [...moduleIds]
-  }
-
-  /**
    * Record a Draft-only device copy in the registry and in the System metadata
    * store so it can be opened after a cold restart. A System that also has a
    * Released copy keeps that copy; this only merges the current Module metadata
@@ -456,11 +459,9 @@ export const useCacheStore = defineStore('cache', () => {
     modules: Module[],
     draftModuleIds: string[],
   ): Promise<void> {
-    const [existingSystem, existingMeta, existingDraftModuleIds] = await Promise.all([
-      getCachedSystem(systemId),
-      idbGet<CachedSystemMeta>('meta', systemId),
-      draftModuleIdsFromStore(systemId),
-    ])
+    const cachedCopy = await readCachedCopyWithMeta(systemId)
+    const existingSystem = cachedCopy?.system
+    const existingMeta = cachedCopy?.meta
 
     // Callers pass Pinia/Vue reactive objects. IndexedDB structured-clones its
     // values, which rejects proxies, so persist the raw objects instead.
@@ -482,7 +483,9 @@ export const useCacheStore = defineStore('cache', () => {
     }
     const mergedModules = [...modulesById.values()].sort(moduleOrder)
 
-    const cachedDraftModules = [...new Set([...existingDraftModuleIds, ...draftModuleIds])].sort()
+    const cachedDraftModules = [
+      ...new Set([...(existingMeta?.cachedDraftModules ?? []), ...draftModuleIds]),
+    ].sort()
 
     const meta: CachedSystemMeta = {
       systemId,
@@ -490,9 +493,9 @@ export const useCacheStore = defineStore('cache', () => {
       versionString: existingMeta?.versionString ?? '',
       cachedAt: Date.now(),
       size: existingMeta?.size ?? jsonSize(systemValue) + jsonSize(mergedModules),
-      ...(existingMeta?.cachedReleases ? { cachedReleases: existingMeta.cachedReleases } : {}),
-      ...(existingMeta?.cachedRevisions ? { cachedRevisions: existingMeta.cachedRevisions } : {}),
-      ...(cachedDraftModules.length > 0 ? { cachedDraftModules } : {}),
+      cachedReleases: existingMeta?.cachedReleases ?? {},
+      cachedRevisions: existingMeta?.cachedRevisions ?? {},
+      cachedDraftModules,
     }
 
     await writeRecords([
@@ -504,48 +507,12 @@ export const useCacheStore = defineStore('cache', () => {
     bytesUsed.value = cachedSystems.value.reduce((sum, e) => sum + e.size, 0)
   }
 
-  /**
-   * Check a device copy's stored manifests for completeness. This also covers
-   * a cache written before `cachedReleases`/`cachedRevisions` existed: its
-   * manifest records are still sufficient to decide completeness.
-   */
-  async function deviceCopyIsComplete(systemId: string, targets: CacheTarget[]): Promise<boolean> {
-    const cached = await getCachedSystem(systemId)
-    if (!cached) return false
-
-    for (const target of targets) {
-      const module = cached.modules.find((entry) => entry.id === target.moduleId)
-      if (!module || !(module.permissions?.['content.view_released'] ?? false)) return false
-      const manifest = await getCachedManifest(systemId, target.moduleId)
-      if (manifest?.content == null || manifest.version_id !== target.versionId) return false
-      if (target.revision != null && manifest.revision !== target.revision) return false
-    }
-
-    return true
-  }
-
   /** Whether the registry entry already records every target at its exact release. */
-  async function metaIsCurrent(
-    systemId: string,
-    meta: CachedSystemMeta,
-    targets: CacheTarget[],
-  ): Promise<boolean> {
-    if (!meta.cachedReleases) return deviceCopyIsComplete(systemId, targets)
-
+  function metaIsCurrent(meta: CachedSystemMeta, targets: CacheTarget[]): boolean {
     for (const target of targets) {
       if (meta.cachedReleases[target.moduleId] !== target.versionId) return false
       if (target.revision == null) continue
-
-      const cachedRevision = meta.cachedRevisions?.[target.moduleId]
-      if (cachedRevision !== undefined) {
-        if (cachedRevision !== target.revision) return false
-        continue
-      }
-
-      // Older metadata recorded the version but not the revision. Fall back to
-      // the cached manifest, which has carried the revision all along.
-      const manifest = await getCachedManifest(systemId, target.moduleId)
-      if (manifest?.revision !== target.revision) return false
+      if (meta.cachedRevisions[target.moduleId] !== target.revision) return false
     }
 
     return true
@@ -568,7 +535,7 @@ export const useCacheStore = defineStore('cache', () => {
     if (signal?.aborted) return 'request-failed'
     if (targets.length === 0) return meta ? 'up-to-date' : 'no-content'
 
-    if (meta && (await metaIsCurrent(systemId, meta, targets))) return 'up-to-date'
+    if (meta && isCompleteSystemMeta(meta) && metaIsCurrent(meta, targets)) return 'up-to-date'
 
     return pinSystem(systemId, signal)
   }
@@ -588,42 +555,56 @@ export const useCacheStore = defineStore('cache', () => {
     }
   }
 
-  async function unpinSystem(systemId: string): Promise<void> {
+  async function deleteStoredCopy(systemId: string): Promise<void> {
     const prefix = `${systemId}:`
     const [manifestKeys, releasedContentKeys, draftContentKeys] = await Promise.all([
       idbGetAllKeys('manifests'),
       idbGetAllKeys('releasedContent'),
       idbGetAllKeys('draftContent'),
     ])
-
-    const manifests = manifestKeys.filter(
-      (key) => typeof key === 'string' && key.startsWith(prefix),
-    )
-    const releasedContents = releasedContentKeys.filter(
-      (key) => typeof key === 'string' && key.startsWith(prefix),
-    )
-    const draftContents = draftContentKeys.filter(
-      (key) => typeof key === 'string' && key.startsWith(prefix),
-    )
+    const keysForSystem = (keys: IDBValidKey[]): string[] =>
+      keys.filter((key): key is string => typeof key === 'string' && key.startsWith(prefix))
 
     await Promise.all([
       idbDelete('systems', systemId),
       idbDelete('meta', systemId),
-      ...manifests.map((key) => idbDelete('manifests', key)),
-      ...releasedContents.map((key) => idbDelete('releasedContent', key)),
-      ...draftContents.map((key) => idbDelete('draftContent', key)),
+      ...keysForSystem(manifestKeys).map((key) => idbDelete('manifests', key)),
+      ...keysForSystem(releasedContentKeys).map((key) => idbDelete('releasedContent', key)),
+      ...keysForSystem(draftContentKeys).map((key) => idbDelete('draftContent', key)),
     ])
+  }
 
+  async function unpinSystem(systemId: string): Promise<void> {
+    await deleteStoredCopy(systemId)
     cachedSystems.value = cachedSystems.value.filter((e) => e.systemId !== systemId)
     bytesUsed.value = cachedSystems.value.reduce((sum, e) => sum + e.size, 0)
   }
 
-  function getCachedSystem(systemId: string): Promise<CachedSystem | undefined> {
-    return idbGet<CachedSystem>('systems', systemId)
+  async function getCachedSystemMeta(systemId: string): Promise<CachedSystemMeta | undefined> {
+    const entry = await idbGet<unknown>('meta', systemId)
+    if (entry === undefined) return undefined
+    if (!isCompleteSystemMeta(entry)) {
+      await deleteStoredCopy(systemId)
+      return undefined
+    }
+    return entry
   }
 
-  function getCachedSystemMeta(systemId: string): Promise<CachedSystemMeta | undefined> {
-    return idbGet<CachedSystemMeta>('meta', systemId)
+  /**
+   * Read a System and its validated metadata together. An incomplete metadata
+   * record discards the device copy instead of admitting it.
+   */
+  async function readCachedCopyWithMeta(
+    systemId: string,
+  ): Promise<{ meta: CachedSystemMeta; system: CachedSystem | undefined } | undefined> {
+    const meta = await getCachedSystemMeta(systemId)
+    if (!meta) return undefined
+    const system = await idbGet<CachedSystem>('systems', systemId)
+    return { meta, system }
+  }
+
+  async function getCachedSystem(systemId: string): Promise<CachedSystem | undefined> {
+    return (await readCachedCopyWithMeta(systemId))?.system
   }
 
   function getCachedManifest(

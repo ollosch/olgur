@@ -13,12 +13,13 @@
  *   - `meta`     — keyed by system id, value is the registry entry
  *
  * The v5 schema renamed the old `content`/`liveContent` stores to
- * `releasedContent`/`draftContent`. Older copies are discarded on upgrade, not
- * migrated; the next sync downloads them again.
+ * `releasedContent`/`draftContent`, and v6 requires complete cache metadata.
+ * Older copies are discarded on upgrade, not migrated; the next sync
+ * downloads them again.
  */
 
 const DB_NAME = 'olgur-offline'
-const DB_VERSION = 5
+const DB_VERSION = 6
 
 export type IdbStore = 'systems' | 'manifests' | 'releasedContent' | 'draftContent' | 'meta'
 
@@ -40,12 +41,12 @@ function openDatabase(): Promise<IDBDatabase> {
       for (const store of LEGACY_STORES) {
         if (db.objectStoreNames.contains(store)) db.deleteObjectStore(store)
       }
-      // The renamed content stores cannot take the old copies with them, so
-      // clear the rest of the cache too. Otherwise the registry would advertise
-      // Systems whose content records no longer exist.
+      // Older copies may no longer match the required record shapes, so clear
+      // every store too. Otherwise the registry or content stores could keep
+      // partial or corrupt records from an earlier schema.
       if (oldVersion > 0) {
         const tx = request.transaction
-        for (const store of ['systems', 'manifests', 'meta'] as const) {
+        for (const store of STORES) {
           if (tx && db.objectStoreNames.contains(store)) tx.objectStore(store).clear()
         }
       }

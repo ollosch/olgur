@@ -32,7 +32,16 @@ import { useOnline } from '@/composables/useOnline'
 import type { User } from '@/types/domain'
 
 function meta(systemId: string) {
-  return { systemId, name: `System ${systemId}`, versionString: '1.0', cachedAt: 0, size: 0 }
+  return {
+    systemId,
+    name: `System ${systemId}`,
+    versionString: '1.0',
+    cachedAt: 0,
+    size: 0,
+    cachedReleases: {},
+    cachedRevisions: {},
+    cachedDraftModules: [],
+  }
 }
 
 function makeUser(): User {

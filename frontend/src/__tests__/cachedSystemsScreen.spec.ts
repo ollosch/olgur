@@ -36,7 +36,16 @@ import { useCacheStore } from '@/stores/cacheStore'
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function meta(systemId: string, size: number, versionString = '1.0') {
-  return { systemId, name: `System ${systemId}`, versionString, cachedAt: 0, size }
+  return {
+    systemId,
+    name: `System ${systemId}`,
+    versionString,
+    cachedAt: 0,
+    size,
+    cachedReleases: {},
+    cachedRevisions: {},
+    cachedDraftModules: [],
+  }
 }
 
 function buildRouter() {
