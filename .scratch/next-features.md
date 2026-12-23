@@ -22,7 +22,8 @@ No remaining baseline features.
 - **Multiple active Modules:** Revisit Core plus several optional Modules when a concrete use case needs them; Core plus at most one is the current direction.
 - **General permission system:** Explore a fuller permission model beyond the current System admin and Module editor roles.
 - **Personal index entries:** Explore user-defined index entries, including Rule links and how they relate to shared index entries.
-- **Authoring chrome separation:** Separate authoring, proofreading, and simulated-payment controls from the game-table reader behind an explicit authoring mode. Postponed pending an explanation of the candidate to the user.
+- **Authoring mode / chrome separation:** Separate authoring, proofreading, publishing, and System management controls from the game-table reader behind an explicit author mode, separate from the Draft/Release content source. Postponed while the user thinks about the mode; no current spec depends on it.
+- **Stubbed payment UI gating:** The frontend shows Join/Subscribe/Unsubscribe and simulated-payment dialogs even when the backend payments stub is disabled, so self-service requests fail. Postpone exposing or gating self-service UI; keep the payments stub and backend policies untouched for now.
 
 ## Last Olgur core feature
 
