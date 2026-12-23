@@ -81,8 +81,8 @@
             "pint --parallel --test",
             "rector --dry-run"
         ],
-        "test:unit": "pest --testsuite=Unit,Feature",
-        "test:coverage": "XDEBUG_MODE=\"coverage\" pest --coverage --exactly=100.0 --testsuite=Unit,Feature",
+        "test:unit": "pest --parallel --testsuite=Unit,Feature",
+        "test:coverage": "XDEBUG_MODE=\"coverage\" pest --parallel --coverage --exactly=100.0 --testsuite=Unit,Feature",
         "test:browser": "pest --testsuite=Browser",
         "test:types": "phpstan",
         "test": [
