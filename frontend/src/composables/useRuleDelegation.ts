@@ -11,13 +11,24 @@ export interface RuleDelegationOptions extends RuleLinkNavigation {
   getIndexEntriesMap?: () => Map<string, IndexEntry[]>
 }
 
+const HOVER_DELAY_MS = 150
+const TOUCH_MOUSE_SUPPRESSION_MS = 1000
+const POPUP_MAX_WIDTH = 320
+const POPUP_MARGIN = 16
+
 /**
- * Attaches a single document-level mouseover listener.
- * - [data-rule-number]  → rule popup on hover, navigate on click
- * - [data-rule-range]   → range popup on hover, navigate to range on click
- * - [data-acronym-term] → acronym popup on hover
+ * Attaches a single document-level pointer-aware delegation seam.
+ * - [data-rule-number]  → rule popup on hover/tap, navigate on mouse click
+ * - [data-rule-range]   → range popup on hover/tap, navigate on mouse click
+ * - [data-acronym-term] → acronym popup on hover/tap
  * - Inside popup overlay → keep open
+ * - Outside tap/pointerdown or Escape → dismiss
  * - Anything else       → hide
+ *
+ * Mouse hover keeps the 150ms delay and desktop click keeps direct navigation.
+ * Touch/pen input opens popups immediately on the first tap and suppresses
+ * navigation; the popup's Open actions perform navigation. Synthesized mouse
+ * events after touch are ignored so a tap cannot open or navigate twice.
  *
  * Zero per-link Vue listeners. No container-boundary issues.
  *
@@ -35,6 +46,8 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   const { readTarget, resolveTarget } = useRuleLinkTargets()
   let showTimer: ReturnType<typeof setTimeout> | null = null
   let activeEl: HTMLElement | null = null
+  let suppressedTrigger: HTMLElement | null = null
+  let suppressMouseUntil = 0
 
   const disposeNavigation = interactionStore.registerNavigation(options)
 
@@ -46,11 +59,10 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   }
 
   function popupX(rect: DOMRect): number {
-    const maxW = 320
-    const margin = 16
+    const margin = POPUP_MARGIN
     let left = rect.left
-    if (left + maxW > window.innerWidth - margin) {
-      left = Math.max(8, window.innerWidth - maxW - margin)
+    if (left + POPUP_MAX_WIDTH > window.innerWidth - margin) {
+      left = Math.max(8, window.innerWidth - POPUP_MAX_WIDTH - margin)
     }
     return left
   }
@@ -71,18 +83,125 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     return fromIdx !== -1 && toIdx >= fromIdx ? flattened.slice(fromIdx, toIdx + 1) : [from, to]
   }
 
-  function onDocMouseOver(e: MouseEvent) {
-    if (!window.matchMedia('(hover: hover)').matches) return
-    if (!(e.target instanceof HTMLElement)) return
+  function targetElement(node: EventTarget | null): HTMLElement | null {
+    return node instanceof HTMLElement ? node : null
+  }
+
+  function isInsidePopup(element: HTMLElement): boolean {
+    return element.closest('[data-popup-overlay]') !== null
+  }
+
+  function findAcronym(element: HTMLElement): HTMLElement | null {
+    return element.closest<HTMLElement>('[data-acronym-term]')
+  }
+
+  function suppressMouseFor(element: HTMLElement): void {
+    suppressedTrigger = element
+    suppressMouseUntil = Date.now() + TOUCH_MOUSE_SUPPRESSION_MS
+  }
+
+  function isMouseSuppressedFor(element: HTMLElement | null): boolean {
+    if (!element || !suppressedTrigger) return false
+    if (Date.now() >= suppressMouseUntil) {
+      suppressedTrigger = null
+      return false
+    }
+    return (
+      element === suppressedTrigger ||
+      element.contains(suppressedTrigger) ||
+      suppressedTrigger.contains(element)
+    )
+  }
+
+  function openTargetPopup(target: ReturnType<typeof readTarget>, rect: DOMRect): void {
+    if (!target) return
+    const resolution = resolveTarget(target)
+    if (!resolution) return
+    const { y, above } = popupY(rect)
+    state.value =
+      resolution.kind === 'rule'
+        ? {
+            visible: true,
+            content: { type: 'rule', rule: resolution.rule },
+            x: popupX(rect),
+            y,
+            above,
+          }
+        : {
+            visible: true,
+            content: {
+              type: 'range',
+              rules: rangePopupRules(resolution.from, resolution.to),
+            },
+            x: popupX(rect),
+            y,
+            above,
+          }
+  }
+
+  function openAcronymPopup(term: string, rect: DOMRect): void {
+    const entries = options.getIndexEntriesMap?.().get(term)
+    if (entries && entries.length > 0) {
+      const { y, above } = popupY(rect)
+      state.value = {
+        visible: true,
+        content: { type: 'acronym', entries },
+        x: popupX(rect),
+        y,
+        above,
+      }
+    }
+  }
+
+  function handleTouchTap(element: HTMLElement, e: Event): void {
+    const target = readTarget(element)
+    const acronym = target ? null : findAcronym(element)
+    const trigger = target?.element ?? acronym
+
+    clearShowTimer()
+    activeEl = null
+
+    if (!trigger) {
+      interactionStore.dismiss()
+      return
+    }
+
+    suppressMouseFor(trigger)
+    e.preventDefault()
+
+    if (target?.disabled) {
+      interactionStore.hide()
+      return
+    }
+
+    if (acronym && !appSettings.acronymPopups) {
+      interactionStore.dismiss()
+      return
+    }
+
+    // Trigger found — cancel any pending hide before replacing the popup
+    interactionStore.keepOpen()
+
+    const rect = trigger.getBoundingClientRect()
+    if (target) {
+      openTargetPopup(target, rect)
+    } else if (acronym) {
+      openAcronymPopup(acronym.dataset['acronymTerm'] ?? '', rect)
+    }
+  }
+
+  function onDocMouseOver(e: MouseEvent): void {
+    const element = targetElement(e.target)
+    if (!element) return
 
     // Inside the popup — keep it open and do nothing else
-    if (e.target.closest('[data-popup-overlay]')) {
+    if (isInsidePopup(element)) {
       interactionStore.keepOpen()
       return
     }
 
-    const target = readTarget(e.target)
-    const acronym = target ? null : e.target.closest<HTMLElement>('[data-acronym-term]')
+    const target = readTarget(element)
+    const acronym = target ? null : findAcronym(element)
     const trigger = target?.element ?? acronym
 
     if (!trigger) {
@@ -91,6 +210,9 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
       interactionStore.hide()
       return
     }
+
+    // Ignore the mouseover browsers synthesize after a touch/pen tap.
+    if (isMouseSuppressedFor(trigger)) return
 
     // Broken or unreadable targets must not respond to hover.
     if (target?.disabled) {
@@ -113,29 +235,8 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     if (target) {
       showTimer = setTimeout(() => {
         showTimer = null
-        const resolution = resolveTarget(target)
-        if (!resolution) return
-        const { y, above } = popupY(rect)
-        state.value =
-          resolution.kind === 'rule'
-            ? {
-                visible: true,
-                content: { type: 'rule', rule: resolution.rule },
-                x: popupX(rect),
-                y,
-                above,
-              }
-            : {
-                visible: true,
-                content: {
-                  type: 'range',
-                  rules: rangePopupRules(resolution.from, resolution.to),
-                },
-                x: popupX(rect),
-                y,
-                above,
-              }
-      }, 150)
+        openTargetPopup(target, rect)
+      }, HOVER_DELAY_MS)
       return
     }
 
@@ -143,34 +244,83 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     const term = acronym.dataset['acronymTerm'] ?? ''
     showTimer = setTimeout(() => {
       showTimer = null
-      const entries = options.getIndexEntriesMap?.().get(term)
-      if (entries && entries.length > 0) {
-        const { y, above } = popupY(rect)
-        state.value = {
-          visible: true,
-          content: { type: 'acronym', entries },
-          x: popupX(rect),
-          y,
-          above,
-        }
-      }
-    }, 150)
+      openAcronymPopup(term, rect)
+    }, HOVER_DELAY_MS)
   }
 
-  function onDocClickCapture(e: MouseEvent) {
-    const target = readTarget(e.target)
-    if (!target?.disabled) return
+  function onDocPointerDown(e: PointerEvent): void {
+    const element = targetElement(e.target)
+    if (!element) return
 
-    e.preventDefault()
-    e.stopPropagation()
-    interactionStore.hide()
+    if (isInsidePopup(element)) {
+      interactionStore.keepOpen()
+      return
+    }
+
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      handleTouchTap(element, e)
+      return
+    }
+
+    // A real mouse pointerdown clears any touch suppression for future events.
+    if (e.pointerType === 'mouse') {
+      suppressedTrigger = null
+      suppressMouseUntil = 0
+    }
+
+    // Outside pointerdown on non-trigger content dismisses the popup.
+    const target = readTarget(element)
+    const acronym = target ? null : findAcronym(element)
+    if (!target && !acronym) {
+      clearShowTimer()
+      activeEl = null
+      interactionStore.dismiss()
+    }
   }
 
-  function onDocClick(e: MouseEvent) {
-    const target = readTarget(e.target)
+  function onDocClickCapture(e: MouseEvent): void {
+    const element = targetElement(e.target)
+    if (!element) return
+    const target = readTarget(element)
+    if (target?.disabled) {
+      e.preventDefault()
+      e.stopPropagation()
+      interactionStore.hide()
+      return
+    }
+    if (
+      target &&
+      !target.element.closest('[data-popup-overlay]') &&
+      isMouseSuppressedFor(target.element)
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+
+  function onDocClick(e: MouseEvent): void {
+    const element = targetElement(e.target)
+    if (!element) return
+    const target = readTarget(element)
+    const pointerType = (e as PointerEvent).pointerType
+    const isTouchLike = pointerType === 'touch' || pointerType === 'pen'
+
+    if (isTouchLike) {
+      if (isInsidePopup(element)) return
+      e.preventDefault()
+      const trigger = target?.element ?? findAcronym(element)
+      if (isMouseSuppressedFor(trigger)) return
+      handleTouchTap(element, e)
+      return
+    }
+
     if (!target) return
     // Don't navigate clicks inside the popup — those are handled by the overlay
-    if (target.element.closest('[data-popup-overlay]')) return
+    if (isInsidePopup(element)) return
+    if (isMouseSuppressedFor(target.element)) {
+      e.preventDefault()
+      return
+    }
 
     e.preventDefault()
     if (target.disabled) return
@@ -182,16 +332,28 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     else interactionStore.navigateRange(resolution.from, resolution.to)
   }
 
+  function onDocKeyDown(e: KeyboardEvent): void {
+    if (e.key !== 'Escape') return
+    clearShowTimer()
+    activeEl = null
+    interactionStore.dismiss()
+  }
+
   onMounted(() => {
     document.addEventListener('mouseover', onDocMouseOver)
+    document.addEventListener('pointerdown', onDocPointerDown)
     document.addEventListener('click', onDocClickCapture, true)
     document.addEventListener('click', onDocClick)
+    document.addEventListener('keydown', onDocKeyDown)
   })
 
   onUnmounted(() => {
     disposeNavigation()
+    clearShowTimer()
     document.removeEventListener('mouseover', onDocMouseOver)
+    document.removeEventListener('pointerdown', onDocPointerDown)
     document.removeEventListener('click', onDocClickCapture, true)
     document.removeEventListener('click', onDocClick)
+    document.removeEventListener('keydown', onDocKeyDown)
   })
 }

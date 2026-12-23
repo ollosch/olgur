@@ -144,10 +144,12 @@ Link resolution has one interface: `useRuleLinkTargets()` exposes `readTarget(no
 
 Current behavior:
 
-- Uses document-level event delegation rather than per-link listeners.
+- Uses one document-level pointer-aware event delegation seam (mouseover, pointerdown, click, keydown) rather than per-link listeners; no per-link Vue handlers are added.
 - Rendered links carry `data-rule-state`: `active`, `inactive` (readable but unselected module; still clickable and visually distinct), `unavailable` (broken), `error` (module content failed to load), or `ambiguous` (multiple Rules claim a global number). Unavailable, error, and ambiguous links ignore both clicks and hover popups.
-- Hovering an enabled rule-number link shows rule popup content (only on devices with hover support, per `matchMedia('(hover: hover)')`).
-- Hovering acronym terms shows every matching entry in the active Index, including duplicate terms, when acronym popups are enabled. Definitions render through the safe content renderer with their source Module context; matching entries are labelled by Module when needed.
+- Mouse hover opens an enabled rule-number or range link popup after the existing 150ms delay; a desktop mouse click continues to navigate directly. Pointer capability is judged from the pointer event type, not a hover-only media query, so hybrid touchscreen devices keep both mouse and touch behavior.
+- A touch/pen tap on an enabled rule-number or range link opens its popup immediately on first tap and suppresses direct navigation; the popup's Open/Open range action navigates through the shared interaction outcome. Synthesized mouseover/click events after touch are ignored so a tap cannot open or navigate twice.
+- Touch/pen tap or hover on acronym terms shows every matching entry in the active Index, including duplicate terms, when acronym popups are enabled. Definitions render through the safe content renderer with their source Module context; matching entries are labelled by Module when needed. With acronym popups disabled, acronym taps remain inert while Rule popups still work.
+- Tapping or clicking outside the popup dismisses it, as does Escape; pointer/mouse interaction inside the popup keeps it open, and the existing hover-out hide timing remains. Popup positioning, including viewport clamping and above/below placement, is shared by mouse and touch opening.
 - Popup state is shared singleton state.
 
 ### Global Search

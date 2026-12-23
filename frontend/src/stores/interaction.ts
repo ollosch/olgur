@@ -63,6 +63,19 @@ export const useInteractionStore = defineStore('interaction', () => {
     }
   }
 
+  /** Explicit dismissal (outside tap, Escape) without the hover-out delay. */
+  function dismiss(): void {
+    if (showTimer) {
+      clearTimeout(showTimer)
+      showTimer = null
+    }
+    if (hideTimer) {
+      clearTimeout(hideTimer)
+      hideTimer = null
+    }
+    popupState.value.visible = false
+  }
+
   /**
    * Register the reader's navigation outcome. Returns a disposer that only
    * clears the registration it created, so a later reader can never be
@@ -89,6 +102,7 @@ export const useInteractionStore = defineStore('interaction', () => {
     popupState,
     hide,
     keepOpen,
+    dismiss,
     registerNavigation,
     navigateRule,
     navigateRange,
