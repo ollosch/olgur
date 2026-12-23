@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Enums\DraftChangeClassification;
 use App\Models\IndexEntry;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleDraftChange;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
@@ -106,6 +108,115 @@ test('store creates an index entry within a module', function (): void {
     $response->assertJsonPath('data.module_id', $module->id);
 
     assertDatabaseHas('index_entries', ['term' => 'Ambush', 'module_id' => $module->id]);
+});
+
+test('store and update reject the same invalid index entry fields', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $invalid = [
+        'parent_id' => 123,
+        'term' => 123,
+        'definition' => [],
+        'notes' => [],
+        'relations' => ['rule_refs' => 'not-an-array', 'see_also' => [123]],
+        'classification' => 'bogus',
+    ];
+
+    $storeErrors = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', $invalid)
+        ->assertUnprocessable()
+        ->json('errors');
+
+    $updateErrors = patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, $invalid)
+        ->assertUnprocessable()
+        ->json('errors');
+
+    expect(array_keys($storeErrors))->toEqualCanonicalizing(array_keys($updateErrors))
+        ->and(array_keys($storeErrors))->toContain(
+            'parent_id',
+            'term',
+            'definition',
+            'notes',
+            'relations.rule_refs',
+            'relations.see_also.0',
+            'classification',
+        );
+});
+
+test('store and update persist only validated index entry payloads and classification', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $storeResponse = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => 'Notes.',
+        'relations' => [
+            'rule_refs' => ['A.1'],
+            'see_also' => ['Flanking'],
+            'extra' => 'ignored',
+        ],
+        'classification' => 'typo',
+        'id' => 'forged-id',
+        'extra' => 'ignored',
+    ])
+        ->assertCreated()
+        ->assertJsonPath('data.module_id', $module->id)
+        ->assertJsonPath('data.relations', [
+            'rule_refs' => ['A.1'],
+            'see_also' => ['Flanking'],
+        ]);
+
+    $entryId = $storeResponse->json('data.id');
+
+    expect($entryId)->not->toBe('forged-id');
+
+    $createChange = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'index_entry')
+        ->where('entity_id', $entryId)
+        ->where('change_type', 'create')
+        ->sole();
+
+    expect($createChange->classification)->toBe(DraftChangeClassification::Typo);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entryId, [
+        'term' => 'Ambush',
+        'definition' => 'Updated definition.',
+        'notes' => 'Notes.',
+        'relations' => [
+            'rule_refs' => ['A.1'],
+            'see_also' => ['Flanking'],
+            'extra' => 'ignored',
+        ],
+        'classification' => 'typo',
+        'id' => 'forged-update-id',
+        'extra' => 'ignored',
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.id', $entryId)
+        ->assertJsonPath('data.definition', 'Updated definition.')
+        ->assertJsonPath('data.relations', [
+            'rule_refs' => ['A.1'],
+            'see_also' => ['Flanking'],
+        ]);
+
+    $updateChange = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'index_entry')
+        ->where('entity_id', $entryId)
+        ->where('change_type', 'update')
+        ->sole();
+
+    expect($updateChange->classification)->toBe(DraftChangeClassification::Typo)
+        ->and($updateChange->content_after['definition'])->toBe('Updated definition.');
 });
 
 test('store requires term', function (): void {

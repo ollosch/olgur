@@ -38,7 +38,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Has many `subscriptions`, `rules`, `indexEntries`, `gameData`, and `versions`.
 - Helper methods: `isSubscriber(User)`, `isEditor(User)`.
 - API-created systems auto-create exactly one core module (`is_core`). It cannot be deleted and `is_core` cannot be changed through `UpdateModuleRequest`; the importer can set/update `is_core` from its manifest.
-- First-class game-data accessor: `sop(): ?GameDatum` (used by request validation).
+- First-class game-data accessor: `sop(): ?GameDatum` (used by the shared Game data validation definition).
 
 ### Membership
 
@@ -65,7 +65,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/Rule.php`
 - Hierarchical rule tree inside a module.
 - Fields: `number`, `title`, `content`, `sort_order`, `parent_id`. `title` and `content` are Markdown source.
-- Parent and child rules stay inside the same module; create/update validation (`App\Services\TreeGuard`) rejects a parent that belongs to another module, is the rule itself, or is one of its descendants.
+- Parent and child rules stay inside the same module; shared create/update validation (`App\Http\Requests\Concerns\ValidatesRule` via `App\Services\TreeGuard`) rejects a parent that belongs to another module, is the rule itself, or is one of its descendants.
 - DB uniqueness is module-local; cross-module uniqueness is enforced in request validation when required.
 
 ### IndexEntry
@@ -73,7 +73,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/IndexEntry.php`
 - Hierarchical glossary or index tree inside a module.
 - Fields: `term`, `definition`, `notes`, `relations`, `parent_id`. There is no `sort_order`; module listings and child relationships are ordered by `term`.
-- Terms are unique per `(module_id, parent_id, term)`, including root entries (`parent_id = null`); the same term is allowed under different parents.
+- Terms are unique per `(module_id, parent_id, term)`, including root entries (`parent_id = null`); the same term is allowed under different parents. Shared create/update validation (`App\Http\Requests\Concerns\ValidatesIndexEntry`) enforces this.
 - Parent validation shares `App\Services\TreeGuard` with Rules: a parent must belong to the same module and cannot be the entry itself or one of its descendants.
 - `relations` holds cross-references such as `rule_refs` and `see_also`.
 
@@ -84,7 +84,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Enum types: `sop`, `table`, `ordnance`, `vehicle`. The backend stores data only and knows nothing about tools. The frontend has active surfaces for `sop` (responsive Sequence of Play) and `table` (minimal Table surface rendered from generic blocks); `ordnance` and `vehicle` records are retained as data.
 - Fields: `type`, `slug`, `name`, `content`.
 - `slug` is unique per `module_id + type`.
-- A module has at most one `sop` row (enforced in `StoreGameDatumRequest` / `UpdateGameDatumRequest`).
+- A module has at most one `sop` row, enforced by the shared `App\Rules\UniqueModuleSop` rule used by both create and update validation (`App\Http\Requests\Concerns\ValidatesGameDatum`). Update allows keeping the existing SOP record.
 - Generic Table `content` is `{ title, notes, blocks }` with optional top-level `contexts`: `notes` have stable `id` and optional `marker` / `text` / `style`; ordered `blocks` have stable `id`, `kind`, and `title`; block kinds are `modifier_list` (ordered `columns` with `field: value | label` and `label`, plus `entries` with `id`, `label`, `value`, optional `refs` / `style` / `picker`) and `grid` (`columns` as ordered column ids, sparse `header` rows with a row-header `label` that may be an empty string for a blank corner, `cells` with `col` / `value` / optional `span` / `style` / `refs`, and `rows` with stable `id` / `label` / positional `cells` aligned to `columns`, plus optional `refs` / `style` / `picker`). Grid cells are scalars, `{ value, style?, refs? }` objects, or multi-part `{ parts: [{ key, value, style?, refs? }] }` objects with unique stable keys (e.g. C3 `black` / `red` Basic TH# values); header spans must stay in bounds, in column order, and non-overlapping. Note references use `refs` by note id; styles are presentation-only; display strings may contain `{{L:…}}` / `{{A:…}}` tokens.
 - Table-level `contexts` are picker inputs: `{ id, label, type: 'choice', choices: [{ value, label, min?, max? }] }` or `{ id, label, type: 'number', min?, max? }`; choice values are stable kebab-case ids, and optional `min`/`max` bounds let a numeric entry map to a range band (e.g. the To Hit `range-band` context). When any choice defines bounds, every choice must define `min`, non-final choices must define `max`, and bounded ranges must be ascending, contiguous, and non-overlapping (only the final choice may omit `max` for an open-ended range). Picker metadata is opt-in on modifier entries and grid rows: `{ type: 'fixed', value: int }`, `{ type: 'choice', options: [{ id, label, value: int }] }`, `{ type: 'quantity', per_unit: int }`, or `{ type: 'context_lookup', context, values? }`. Context lookups reference a choice context; modifier entries supply `values` mapping every choice value to an integer, while a grid row omits `values` and reads the integer cell in the column named by each context choice (C4 rows use `range-band` without duplicating values). Server-side table-content validation is removed until the generic table schema is settled; the frontend renders generic context inputs, inline picker controls, ephemeral per-table picker state, per-block signed totals, and the `to-hit` helper/probability summary computed directly from `lib/toHitHelper.ts`.
 
@@ -193,7 +193,7 @@ There is no runtime module activation. "Entitled to read" is purely subscription
 
 ### Rule Number Uniqueness
 
-Sources: `backend/app/Http/Requests/StoreRuleRequest.php`, `backend/app/Http/Controllers/RuleController.php`, `backend/app/Services/RuleNumberIntegrity.php`
+Sources: `backend/app/Http/Requests/Concerns/ValidatesRule.php`, `backend/app/Http/Controllers/RuleController.php`, `backend/app/Services/RuleNumberIntegrity.php`
 
 - DB constraint: unique per module.
 - Additional validation: unique across sibling modules in the same system only when `SystemConfig::hasGlobalRuleNumbers()` returns true. `global_rule_numbers` systems (e.g. ASL) require system-wide uniqueness; otherwise numbers are unique only within each module.
@@ -209,6 +209,8 @@ Action: `backend/app/Actions/DraftMutation.php`
 
 - Owns create, update, and delete of Rules, Index entries, and Game data, including the transaction, before/after snapshots, classification, revision bump, and Draft change recording.
 - Controllers authorize, validate, and delegate; they do not open transactions or coordinate snapshot helpers.
+- Each content kind has one shared validation definition used by both Store and Update requests (`App\Http\Requests\Concerns\ValidatesRule`, `ValidatesIndexEntry`, `ValidatesGameDatum`); only update-only optionality (Game data) and the ignored entity differ.
+- Controllers persist only the validated payload (`draftPayload()`, which excludes `classification`) and pass the validated classification separately; they never read raw request input or merge classification into content attributes.
 - Failed writes roll back the content mutation and its Draft change records together.
 
 ### Deleting A Rule Or Index Entry

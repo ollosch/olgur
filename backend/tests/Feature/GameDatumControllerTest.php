@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Enums\DraftChangeClassification;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleDraftChange;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
@@ -88,6 +90,92 @@ test('store creates a game datum within a module', function (): void {
     $response->assertJsonPath('data.module_id', $module->id);
 
     assertDatabaseHas('game_data', ['slug' => 'asop', 'module_id' => $module->id, 'type' => 'sop', 'name' => 'Advanced Sequence of Play']);
+});
+
+test('store and update reject the same invalid game data fields', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $invalid = [
+        'type' => 'bogus',
+        'slug' => 123,
+        'name' => str_repeat('a', 256),
+        'content' => 'not-an-array',
+        'classification' => 'bogus',
+    ];
+
+    $storeErrors = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', $invalid)
+        ->assertUnprocessable()
+        ->json('errors');
+
+    $updateErrors = patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, $invalid)
+        ->assertUnprocessable()
+        ->json('errors');
+
+    expect(array_keys($storeErrors))->toEqualCanonicalizing(array_keys($updateErrors))
+        ->and(array_keys($storeErrors))->toContain('type', 'slug', 'name', 'content', 'classification');
+});
+
+test('store and update persist only validated game data payloads and classification', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $payload = [
+        'type' => 'table',
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ];
+
+    $storeResponse = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', [
+        ...$payload,
+        'classification' => 'typo',
+        'id' => 'forged-id',
+        'extra' => 'ignored',
+    ])
+        ->assertCreated()
+        ->assertJsonPath('data.module_id', $module->id);
+
+    $gameDatumId = $storeResponse->json('data.id');
+
+    expect($gameDatumId)->not->toBe('forged-id');
+
+    $createChange = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'game_datum')
+        ->where('entity_id', $gameDatumId)
+        ->where('change_type', 'create')
+        ->sole();
+
+    expect($createChange->classification)->toBe(DraftChangeClassification::Typo);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatumId, [
+        ...$payload,
+        'name' => 'Updated Table',
+        'classification' => 'typo',
+        'id' => 'forged-update-id',
+        'extra' => 'ignored',
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.id', $gameDatumId)
+        ->assertJsonPath('data.name', 'Updated Table');
+
+    $updateChange = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'game_datum')
+        ->where('entity_id', $gameDatumId)
+        ->where('change_type', 'update')
+        ->sole();
+
+    expect($updateChange->classification)->toBe(DraftChangeClassification::Typo)
+        ->and($updateChange->content_after['name'])->toBe('Updated Table');
 });
 
 test('store requires type, slug, and data', function (): void {
@@ -237,6 +325,65 @@ test('update allows keeping the module sop type', function (): void {
         'type' => 'sop',
         'name' => 'Renamed SOP',
     ])->assertSuccessful();
+});
+
+test('update rejects duplicate slug for the existing type when type is omitted', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+    GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'taken']);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
+        'slug' => 'taken',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['slug']);
+});
+
+test('update rejects duplicate slug for the submitted type', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $datum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'pzib']);
+    GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'taken']);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$datum->id, [
+        'type' => 'vehicle',
+        'slug' => 'taken',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['slug']);
+});
+
+test('update allows keeping its own slug', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $datum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$datum->id, [
+        'type' => 'table',
+        'slug' => 'ift',
+    ])->assertSuccessful()->assertJsonPath('data.slug', 'ift');
+});
+
+test('update allows changing a non-sop datum into the module sop when none exists', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
+        'type' => 'sop',
+        'slug' => 'asop',
+    ])->assertSuccessful()->assertJsonPath('data.type', 'sop');
+
+    expect($module->sop()?->is($table))->toBeTrue();
 });
 
 test('update rejects changing a non-sop datum into a second sop', function (): void {

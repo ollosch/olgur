@@ -39,17 +39,11 @@ final class GameDatumController
     {
         Gate::authorize('create', [GameDatum::class, $system, $module]);
 
-        $validated = $request->validated();
-
-        $classification = $request->draftClassification();
-
-        unset($validated['classification']);
-
         /** @var User $user */
         $user = Auth::user();
 
         return new GameDatumResource(
-            $draftMutation->createGameDatum($module, $validated, $user, $classification)
+            $draftMutation->createGameDatum($module, $request->draftPayload(), $user, $request->draftClassification())
         );
     }
 
@@ -75,17 +69,11 @@ final class GameDatumController
     ): GameDatumResource {
         Gate::authorize('update', [GameDatum::class, $system, $module]);
 
-        $validated = $request->validated();
-
-        $classification = $request->draftClassification();
-
-        unset($validated['classification']);
-
         /** @var User $user */
         $user = Auth::user();
 
         return new GameDatumResource(
-            $draftMutation->updateGameDatum($module, $gameDatum, $validated, $user, $classification)
+            $draftMutation->updateGameDatum($module, $gameDatum, $request->draftPayload(), $user, $request->draftClassification())
         );
     }
 

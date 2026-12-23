@@ -43,17 +43,11 @@ final class RuleController
     ): RuleResource {
         Gate::authorize('create', [Rule::class, $system, $module]);
 
-        $validated = $request->validated();
-
-        $classification = $request->draftClassification();
-
-        unset($validated['classification']);
-
         /** @var User $user */
         $user = Auth::user();
 
         return new RuleResource(
-            $draftMutation->createRule($module, $validated, $user, $classification)
+            $draftMutation->createRule($module, $request->draftPayload(), $user, $request->draftClassification())
         );
     }
 
@@ -81,17 +75,11 @@ final class RuleController
     ): RuleResource {
         Gate::authorize('update', [Rule::class, $system, $module]);
 
-        $validated = $request->validated();
-
-        $classification = $request->draftClassification();
-
-        unset($validated['classification']);
-
         /** @var User $user */
         $user = Auth::user();
 
         return new RuleResource(
-            $draftMutation->updateRule($module, $rule, $validated, $user, $classification)
+            $draftMutation->updateRule($module, $rule, $request->draftPayload(), $user, $request->draftClassification())
         );
     }
 

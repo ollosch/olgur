@@ -30,4 +30,19 @@ trait ClassifiesDraftChange
 
         return DraftChangeClassification::from($classification);
     }
+
+    /**
+     * Resolve the validated payload without the draft-change classification.
+     *
+     * @return array<string, mixed>
+     */
+    public function draftPayload(): array
+    {
+        /** @var array<string, mixed> $validated */
+        $validated = $this->validated();
+
+        unset($validated['classification']);
+
+        return $validated;
+    }
 }

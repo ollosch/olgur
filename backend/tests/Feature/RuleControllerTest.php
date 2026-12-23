@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Enums\DraftChangeClassification;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleDraftChange;
 use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
@@ -105,6 +107,86 @@ test('store creates a rule within a module', function (): void {
         ->assertJsonPath('data.module_id', $module->id);
 
     assertDatabaseHas('rules', ['number' => $this->payload['number'], 'module_id' => $module->id]);
+});
+
+test('store and update reject the same invalid rule fields', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $invalid = [
+        'parent_id' => 123,
+        'number' => 123,
+        'title' => [],
+        'content' => [],
+        'sort_order' => 'first',
+        'classification' => 'bogus',
+    ];
+
+    $storeErrors = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', $invalid)
+        ->assertUnprocessable()
+        ->json('errors');
+
+    $updateErrors = patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, $invalid)
+        ->assertUnprocessable()
+        ->json('errors');
+
+    expect(array_keys($storeErrors))->toEqualCanonicalizing(array_keys($updateErrors))
+        ->and(array_keys($storeErrors))->toContain('parent_id', 'number', 'title', 'content', 'sort_order', 'classification');
+});
+
+test('store and update persist only validated rule payloads and classification', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $storeResponse = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        ...$this->payload,
+        'classification' => 'typo',
+        'id' => 'forged-id',
+        'extra' => 'ignored',
+    ])
+        ->assertCreated()
+        ->assertJsonPath('data.module_id', $module->id);
+
+    $ruleId = $storeResponse->json('data.id');
+
+    expect($ruleId)->not->toBe('forged-id');
+
+    $createChange = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'rule')
+        ->where('entity_id', $ruleId)
+        ->where('change_type', 'create')
+        ->sole();
+
+    expect($createChange->classification)->toBe(DraftChangeClassification::Typo);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$ruleId, [
+        ...$this->payload,
+        'title' => 'Updated Title',
+        'classification' => 'typo',
+        'id' => 'forged-update-id',
+        'extra' => 'ignored',
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.id', $ruleId)
+        ->assertJsonPath('data.title', 'Updated Title');
+
+    $updateChange = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'rule')
+        ->where('entity_id', $ruleId)
+        ->where('change_type', 'update')
+        ->sole();
+
+    expect($updateChange->classification)->toBe(DraftChangeClassification::Typo)
+        ->and($updateChange->content_after['title'])->toBe('Updated Title');
 });
 
 test('store requires number and title', function (): void {

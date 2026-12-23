@@ -37,17 +37,11 @@ final class IndexEntryController
     {
         Gate::authorize('create', [IndexEntry::class, $system, $module]);
 
-        $validated = $request->validated();
-
-        $classification = $request->draftClassification();
-
-        unset($validated['classification']);
-
         /** @var User $user */
         $user = Auth::user();
 
         return new IndexEntryResource(
-            $draftMutation->createIndexEntry($module, $validated, $user, $classification)
+            $draftMutation->createIndexEntry($module, $request->draftPayload(), $user, $request->draftClassification())
         );
     }
 
@@ -68,17 +62,11 @@ final class IndexEntryController
     {
         Gate::authorize('update', [IndexEntry::class, $system, $module]);
 
-        $validated = $request->validated();
-
-        $classification = $request->draftClassification();
-
-        unset($validated['classification']);
-
         /** @var User $user */
         $user = Auth::user();
 
         return new IndexEntryResource(
-            $draftMutation->updateIndexEntry($module, $indexEntry, $validated, $user, $classification)
+            $draftMutation->updateIndexEntry($module, $indexEntry, $request->draftPayload(), $user, $request->draftClassification())
         );
     }
 
