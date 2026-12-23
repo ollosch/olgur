@@ -278,7 +278,7 @@ Important policy files:
 - `backend/app/Policies/ModuleVersionPolicy.php`
 - `backend/app/Policies/ProofreadPolicy.php`
 
-The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`. `PermissionMap::module()` projects `content.proofread` as `isAdmin || isProofreader`; super_admins get all module permissions. Backend policies remain the authoritative enforcement.
+Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php`. The content policies are thin adapters to that module, and `ModulePolicy::viewDraft()` delegates to it. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ProofreadPolicy` outcomes, while super_admins get all module permissions. Proofreading behavior is unchanged, and backend policies remain the authoritative enforcement.
 
 ## API Shape
 

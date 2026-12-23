@@ -7,9 +7,12 @@ namespace App\Policies;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
+use App\Services\ContentAuthorization;
 
-final class ModulePolicy
+final readonly class ModulePolicy
 {
+    public function __construct(private ContentAuthorization $contentAuthorization) {}
+
     /**
      * System members can list modules.
      */
@@ -28,22 +31,10 @@ final class ModulePolicy
 
     /**
      * Whether the user may read this module's Draft content.
-     *
-     * System admins read every module in their system without a Subscription.
-     * An Editor elsewhere in the system may read the modules they subscribe to,
-     * including Core. A legacy Proofreader flag grants no Draft read.
      */
     public function viewDraft(User $user, Module $module): bool
     {
-        if ($module->system?->isAdmin($user) === true) {
-            return true;
-        }
-
-        if (! $module->isSubscriber($user)) {
-            return false;
-        }
-
-        return $module->system?->hasEditorSubscription($user) === true;
+        return $this->contentAuthorization->viewDraft($user, $module);
     }
 
     /**
@@ -59,11 +50,7 @@ final class ModulePolicy
      */
     public function update(User $user, Module $module): bool
     {
-        if ($module->system?->isAdmin($user)) {
-            return true;
-        }
-
-        return $module->isEditor($user);
+        return $this->contentAuthorization->edit($user, $module);
     }
 
     /**

@@ -7,19 +7,18 @@ namespace App\Policies;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
+use App\Services\ContentAuthorization;
 
-final class ModuleDraftChangePolicy
+final readonly class ModuleDraftChangePolicy
 {
+    public function __construct(private ContentAuthorization $contentAuthorization) {}
+
     /**
      * Only system admins and the module's editors may review draft provenance.
      */
     public function viewAny(User $user, System $system, Module $module): bool
     {
-        if ($module->isEditor($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->contentAuthorization->edit($user, $module);
     }
 
     /**
@@ -27,10 +26,6 @@ final class ModuleDraftChangePolicy
      */
     public function update(User $user, System $system, Module $module): bool
     {
-        if ($module->isEditor($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->contentAuthorization->edit($user, $module);
     }
 }

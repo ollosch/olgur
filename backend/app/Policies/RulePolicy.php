@@ -7,17 +7,18 @@ namespace App\Policies;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
+use App\Services\ContentAuthorization;
 
 final readonly class RulePolicy
 {
-    public function __construct(private ModulePolicy $modulePolicy) {}
+    public function __construct(private ContentAuthorization $contentAuthorization) {}
 
     /**
      * Readers with Draft access can list rules.
      */
     public function viewAny(User $user, System $system, Module $module): bool
     {
-        return $this->modulePolicy->viewDraft($user, $module);
+        return $this->contentAuthorization->viewDraft($user, $module);
     }
 
     /**
@@ -25,7 +26,7 @@ final readonly class RulePolicy
      */
     public function view(User $user, System $system, Module $module): bool
     {
-        return $this->modulePolicy->viewDraft($user, $module);
+        return $this->contentAuthorization->viewDraft($user, $module);
     }
 
     /**
@@ -33,11 +34,7 @@ final readonly class RulePolicy
      */
     public function create(User $user, System $system, Module $module): bool
     {
-        if ($module->isEditor($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->contentAuthorization->edit($user, $module);
     }
 
     /**
@@ -45,11 +42,7 @@ final readonly class RulePolicy
      */
     public function update(User $user, System $system, Module $module): bool
     {
-        if ($module->isEditor($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->contentAuthorization->edit($user, $module);
     }
 
     /**
@@ -57,10 +50,6 @@ final readonly class RulePolicy
      */
     public function delete(User $user, System $system, Module $module): bool
     {
-        if ($module->isEditor($user)) {
-            return true;
-        }
-
-        return $system->isAdmin($user);
+        return $this->contentAuthorization->edit($user, $module);
     }
 }

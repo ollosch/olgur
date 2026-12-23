@@ -4,13 +4,17 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] One shared content-authorization module expresses the view-draft and edit/delete decisions used by Rule, Index-entry, Game-data, and Draft-change policies.
-- [ ] The model policies become thin adapters that delegate to the shared module rather than repeating the same role checks.
-- [ ] The permission map reads the shared decisions instead of recomputing editor/admin/proofreader logic separately.
-- [ ] `super_admin` bypass remains global and is not reimplemented inside policies.
-- [ ] Proofreading policy behavior and its tests remain unchanged.
-- [ ] Existing HTTP authorization outcomes are preserved for members, editors, system admins, and super admins across all content routes.
-- [ ] Integration and policy tests cover the role matrix and permission projection for every content kind.
-- [ ] Full backend checks pass: 100% coverage, 100% type coverage, PHPStan, Pint, Rector.
+- [x] One shared content-authorization module expresses the view-draft and edit/delete decisions used by Rule, Index-entry, Game-data, and Draft-change policies.
+- [x] The model policies become thin adapters that delegate to the shared module rather than repeating the same role checks.
+- [x] The permission map reads the shared decisions instead of recomputing editor/admin/proofreader logic separately.
+- [x] `super_admin` bypass remains global and is not reimplemented inside policies.
+- [x] Proofreading policy behavior and its tests remain unchanged.
+- [x] Existing HTTP authorization outcomes are preserved for members, editors, system admins, and super admins across all content routes.
+- [x] Integration and policy tests cover the role matrix and permission projection for every content kind.
+- [x] Full backend checks pass: 100% coverage, 100% type coverage, PHPStan, Pint, Rector.
+
+## Comments
+
+- Resolved. Added `App\Services\ContentAuthorization` owning `viewDraft` and `edit` decisions for Rules, Index entries, Game data, and Draft changes (without reimplementing the global `super_admin` bypass). `RulePolicy`, `IndexEntryPolicy`, `GameDatumPolicy`, `ModuleDraftChangePolicy`, and `ModulePolicy` now delegate to it. `PermissionMap` projects the shared decisions plus `ModulePolicy` and `ProofreadPolicy` outcomes. Added `ContentAuthorizationTest` (HTTP role matrix and permission projection per content kind) and `ContentPolicyTest` (policy role matrix and super-admin bypass separation); proofreading tests are unchanged. Updated `docs/reference/backend.md`.

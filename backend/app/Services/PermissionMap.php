@@ -8,18 +8,24 @@ use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
 use App\Policies\ModulePolicy;
+use App\Policies\ProofreadPolicy;
 
 /**
  * Computes the current-user permission map exposed to the frontend.
  *
- * Backend policies remain the authoritative source of truth for every request;
- * this map is a read-only projection of the same role facts, serialized so the
- * frontend can gate actions and choose each module's content source without
- * inspecting role flags itself.
+ * Backend policies and the shared content-authorization decisions remain the
+ * authoritative source of truth for every request; this map is a read-only
+ * projection of those decisions, serialized so the frontend can gate actions
+ * and choose each module's content source without inspecting role flags
+ * itself.
  */
 final readonly class PermissionMap
 {
-    public function __construct(private ModulePolicy $modulePolicy) {}
+    public function __construct(
+        private ContentAuthorization $contentAuthorization,
+        private ModulePolicy $modulePolicy,
+        private ProofreadPolicy $proofreadPolicy,
+    ) {}
 
     /**
      * System-level permissions for the given user.
@@ -49,22 +55,18 @@ final readonly class PermissionMap
         }
 
         $isAdmin = $system->isAdmin($user);
-        $isProofreader = $system->isProofreader($user);
-        $isEditor = $module->isEditor($user);
-        $isSubscriber = $module->isSubscriber($user);
-        $canReadDraft = $this->modulePolicy->viewDraft($user, $module);
-        $canMutateModule = $isAdmin || $isEditor;
+        $canEditContent = $this->contentAuthorization->edit($user, $module);
         $hasReleasedSnapshot = $module->versions()->whereNotNull('released_at')->exists();
 
         return [
-            'module.update' => $canMutateModule,
-            'module.delete' => $isAdmin,
-            'content.view_draft' => $canReadDraft,
-            'content.view_released' => $hasReleasedSnapshot && ($isSubscriber || $isAdmin),
-            'content.edit' => $canMutateModule,
-            'content.proofread' => $isAdmin || $isProofreader,
-            'version.publish' => $canMutateModule,
-            'version.amend_latest' => $canMutateModule,
+            'module.update' => $this->modulePolicy->update($user, $module),
+            'module.delete' => $this->modulePolicy->delete($user, $module),
+            'content.view_draft' => $this->contentAuthorization->viewDraft($user, $module),
+            'content.view_released' => $hasReleasedSnapshot && ($module->isSubscriber($user) || $isAdmin),
+            'content.edit' => $canEditContent,
+            'content.proofread' => $this->proofreadPolicy->viewAny($user, $system),
+            'version.publish' => $canEditContent,
+            'version.amend_latest' => $canEditContent,
             'subscription.manage' => $isAdmin,
         ];
     }
