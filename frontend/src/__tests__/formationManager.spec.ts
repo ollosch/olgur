@@ -446,7 +446,11 @@ describe('formation manager marker persistence', () => {
     store.setFormationPreparedDefense('mod1', 'cca-4-arm-bde', true)
     store.setFormationMsrBlockedLevel('mod1', 'cca-4-arm-bde', 2)
     store.setFormationDone('mod1', 'cca-4-arm-bde', true)
-    store.setFormationArtilleryPoints('mod1', 'cca-4-arm-bde', 8)
+    store.setSideUnassignedArtilleryPoints('mod1', 'allies', 5)
+    for (let index = 0; index < 5; index++) {
+      store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    }
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', 1)
 
     expect(formationOf(store)).toMatchObject({
       fatigue: 'fresh',
@@ -455,6 +459,7 @@ describe('formation manager marker persistence', () => {
       done: true,
       artilleryPoints: 5,
     })
+    expect(store.documentFor('mod1')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
 
     contentSource.respondTo('put', stateUrl(), {
       ok: true,
@@ -465,6 +470,7 @@ describe('formation manager marker persistence', () => {
     expect(savedWrite.body).toMatchObject({ name: 'Arracourt' })
     const savedDocument = (savedWrite.body as { content: FormationStateDocument }).content
     expect(savedDocument.version).toBe(1)
+    expect(savedDocument.sides[0]?.unassignedArtilleryPoints).toBe(1)
     expect(savedDocument.sides[0]?.formations[0]).toMatchObject({
       formationId: 'cca-4-arm-bde',
       fatigue: 'fresh',
@@ -513,7 +519,9 @@ describe('formation manager marker persistence', () => {
     store.setFormationPreparedDefense('mod1', 'cca-4-arm-bde', true)
     store.setFormationMsrBlockedLevel('mod1', 'cca-4-arm-bde', 1)
     store.setFormationDone('mod1', 'cca-4-arm-bde', true)
-    store.setFormationArtilleryPoints('mod1', 'cca-4-arm-bde', 2)
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', 3)
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
     contentSource.respondTo('put', stateUrl(), {
       ok: true,
       data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
@@ -538,6 +546,7 @@ describe('formation manager marker persistence', () => {
       done: true,
       artilleryPoints: 2,
     })
+    expect(reloadedStore.documentFor('mod1')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
     expect(reloadedStore.statusFor('mod1')).toBe('saved')
   })
 
@@ -574,6 +583,204 @@ describe('formation manager marker persistence', () => {
       supportUnitIds: [],
     })
     expect(store.statusFor('mod1')).toBe('saved')
+  })
+})
+
+describe('formation manager artillery pool persistence', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  function sideOf(store: ReturnType<typeof useFormationManagerStore>, sideId = 'allies') {
+    return store.documentFor('mod1')?.sides.find((side) => side.id === sideId) ?? null
+  }
+
+  function formationOf(
+    store: ReturnType<typeof useFormationManagerStore>,
+    formationId = 'cca-4-arm-bde',
+  ) {
+    return (
+      store
+        .documentFor('mod1')
+        ?.sides.flatMap((side) => side.formations)
+        .find((formation) => formation.formationId === formationId) ?? null
+    )
+  }
+
+  it('marks pool and reassignment edits dirty and clears dirty after saving them', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.addFormation('mod1', roster, '35-inf-div')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', 3)
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(3)
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(1)
+    expect(formationOf(store)?.artilleryPoints).toBe(2)
+    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', '35-inf-div')
+    expect(formationOf(store, 'cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(formationOf(store, '35-inf-div')?.artilleryPoints).toBe(1)
+    store.unassignArtilleryPoint('mod1', '35-inf-div')
+    expect(formationOf(store, '35-inf-div')?.artilleryPoints).toBe(0)
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(2)
+    store.assignArtilleryPoint('mod1', '35-inf-div')
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    expect(await store.saveModule('mod1', roster)).toBe(true)
+    const writes = contentSource.writes('put')
+    const savedDocument = (writes[writes.length - 1]!.body as { content: FormationStateDocument })
+      .content
+    expect(savedDocument.sides[0]?.unassignedArtilleryPoints).toBe(1)
+    expect(savedDocument.sides[0]?.formations).toMatchObject([
+      { formationId: 'cca-4-arm-bde', artilleryPoints: 1 },
+      { formationId: '35-inf-div', artilleryPoints: 1 },
+    ])
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('does not mark state dirty for no-op artillery edits', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.addFormation('mod1', roster, '35-inf-div')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    const savedDocument = store.documentFor('mod1')
+
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', -1)
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', 0)
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', Number.NaN)
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'missing', 1)
+    store.setSideUnassignedArtilleryPoints('mod1', 'allies', 0)
+    store.setSideUnassignedArtilleryPoints('mod1', 'allies', -3)
+    store.setSideUnassignedArtilleryPoints('mod1', 'missing', 2)
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.unassignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', '35-inf-div')
+    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', 'cca-4-arm-bde')
+    store.moveArtilleryPoint('mod1', 'missing', '35-inf-div')
+
+    expect(store.documentFor('mod1')).toBe(savedDocument)
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('round-trips side pool and formation artillery counts through Save and reload', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.addFormation('mod1', roster, '35-inf-div')
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', 5)
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.assignArtilleryPoint('mod1', '35-inf-div')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    const savedContent = (
+      contentSource.writes('put')[0]!.body as { content: FormationStateDocument }
+    ).content
+
+    setActivePinia(createPinia())
+    login()
+    const reloadedStore = useFormationManagerStore()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent, 'state-1') },
+    })
+    await reloadedStore.openModule('mod1', roster, 'sys1')
+
+    expect(sideOf(reloadedStore)?.unassignedArtilleryPoints).toBe(2)
+    expect(formationOf(reloadedStore, 'cca-4-arm-bde')?.artilleryPoints).toBe(2)
+    expect(formationOf(reloadedStore, '35-inf-div')?.artilleryPoints).toBe(1)
+    expect(reloadedStore.getModuleState('mod1')?.warning).toBeNull()
+    expect(reloadedStore.statusFor('mod1')).toBe('saved')
+  })
+
+  it('defaults a missing side pool to zero and preserves saved formation artillery without enforcing conservation', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: stateResource({
+          version: 1,
+          sides: [
+            {
+              id: 'allies',
+              formations: [{ formationId: 'cca-4-arm-bde', artilleryPoints: 4 }],
+            },
+          ],
+        } as unknown as FormationStateDocument),
+      },
+    })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(0)
+    expect(formationOf(store)?.artilleryPoints).toBe(4)
+    expect(store.getModuleState('mod1')?.warning).toBeNull()
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('returns removed formation artillery to the side pool and marks the state unsaved', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.addFormation('mod1', roster, '35-inf-div')
+    store.adjustSideUnassignedArtilleryPoints('mod1', 'allies', 3)
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.assignArtilleryPoint('mod1', '35-inf-div')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+
+    store.removeFormation('mod1', 'cca-4-arm-bde')
+
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(2)
+    expect(formationOf(store, 'cca-4-arm-bde')).toBeNull()
+    expect(formationOf(store, '35-inf-div')?.artilleryPoints).toBe(1)
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.statusFor('mod1')).toBe('unsaved')
   })
 })
 

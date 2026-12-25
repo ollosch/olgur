@@ -93,3 +93,9 @@ export interface FormationSupportCandidate {
   steps: number
   startingSteps: number
 }
+
+export interface FormationArtilleryDestination {
+  formationId: string
+  name: string
+  artilleryPoints: number
+}

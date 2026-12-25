@@ -3,6 +3,8 @@ import {
   addFormationToState,
   adjustFormationUnitSteps,
   adjustIndependentUnitSteps,
+  adjustSideUnassignedArtilleryPoints,
+  assignArtilleryPointToFormation,
   assignIndependentUnitToFormation,
   clearDone,
   clearFormationSupport,
@@ -10,10 +12,10 @@ import {
   findFormationState,
   formationStepTotals,
   loadFormationState,
+  moveArtilleryPointBetweenFormations,
   parseFormationStateDocument,
   removeFormationFromState,
   serializeFormationState,
-  setFormationArtilleryPoints,
   setFormationDone,
   setFormationFatigue,
   setFormationMsrBlockedLevel,
@@ -23,9 +25,11 @@ import {
   setFormationUnitSteps,
   setIndependentUnitStatus,
   setIndependentUnitSteps,
+  setSideUnassignedArtilleryPoints,
   supportCandidateUnitIds,
   supportUnitIdsInUse,
   toggleFormationSupportUnit,
+  unassignArtilleryPointFromFormation,
   unassignIndependentUnit,
 } from '@/lib/formationState'
 import type { FormationStateDocument } from '@/types/formation'
@@ -799,26 +803,8 @@ describe('formation marker transitions', () => {
     expect(formationOf(withDone).done).toBe(true)
     expect(formationOf(withMsr).done).toBe(false)
 
-    const withArtillery = setFormationArtilleryPoints(withDone, 'cca-4-arm-bde', 3)
-    expect(formationOf(withArtillery).artilleryPoints).toBe(3)
-    expect(formationOf(withDone).artilleryPoints).toBe(0)
-
-    expect(withArtillery).not.toBe(withDone)
+    expect(withDone).not.toBe(withMsr)
     expect(withFatigue.sides[1]).toBe(state.sides[1])
-  })
-
-  it('clamps formation artillery points between zero and the cap', () => {
-    const state = addFormation()
-
-    expect(formationOf(setFormationArtilleryPoints(state, 'cca-4-arm-bde', -2)).artilleryPoints).toBe(
-      0,
-    )
-    expect(formationOf(setFormationArtilleryPoints(state, 'cca-4-arm-bde', 9)).artilleryPoints).toBe(
-      5,
-    )
-    expect(formationOf(setFormationArtilleryPoints(state, 'cca-4-arm-bde', 5)).artilleryPoints).toBe(
-      5,
-    )
   })
 
   it('returns the same state for unknown formations and unchanged marker values', () => {
@@ -828,12 +814,10 @@ describe('formation marker transitions', () => {
     expect(setFormationPreparedDefense(state, 'missing', true)).toBe(state)
     expect(setFormationMsrBlockedLevel(state, 'missing', 1)).toBe(state)
     expect(setFormationDone(state, 'missing', true)).toBe(state)
-    expect(setFormationArtilleryPoints(state, 'missing', 2)).toBe(state)
     expect(setFormationFatigue(state, 'cca-4-arm-bde', 0)).toBe(state)
     expect(setFormationPreparedDefense(state, 'cca-4-arm-bde', false)).toBe(state)
     expect(setFormationMsrBlockedLevel(state, 'cca-4-arm-bde', 0)).toBe(state)
     expect(setFormationDone(state, 'cca-4-arm-bde', false)).toBe(state)
-    expect(setFormationArtilleryPoints(state, 'cca-4-arm-bde', 0)).toBe(state)
   })
 
   it('clears Done for every formation across sides while preserving other markers', () => {
@@ -861,6 +845,194 @@ describe('formation marker transitions', () => {
     const state = addFormation()
 
     expect(clearDone(state)).toBe(state)
+  })
+})
+
+describe('artillery pool and reassignment transitions', () => {
+  function stateWithAlliesFormations(): FormationStateDocument {
+    const roster = makeFormationRoster()
+    let state = createEmptyFormationState(roster)
+    state = addFormationToState(state, roster, 'cca-4-arm-bde')
+    state = addFormationToState(state, roster, '35-inf-div')
+    state = addFormationToState(state, roster, '11-pz-div')
+    return state
+  }
+
+  function poolOf(state: FormationStateDocument, sideId = 'allies'): number | undefined {
+    return state.sides.find((side) => side.id === sideId)?.unassignedArtilleryPoints
+  }
+
+  function artilleryOf(state: FormationStateDocument, formationId: string): number | undefined {
+    return findFormationState(state, formationId)?.formation.artilleryPoints
+  }
+
+  function sideTotal(state: FormationStateDocument, sideId = 'allies'): number {
+    const side = state.sides.find((entry) => entry.id === sideId)
+    if (!side) return 0
+    return (
+      side.unassignedArtilleryPoints +
+      side.formations.reduce((sum, formation) => sum + formation.artilleryPoints, 0)
+    )
+  }
+
+  it('sets and adjusts a side pool non-negatively and integrally without mutating state', () => {
+    const state = stateWithAlliesFormations()
+
+    const withPool = setSideUnassignedArtilleryPoints(state, 'allies', 3)
+    expect(poolOf(withPool)).toBe(3)
+    expect(poolOf(state)).toBe(0)
+    expect(withPool.sides[1]).toBe(state.sides[1])
+
+    expect(poolOf(setSideUnassignedArtilleryPoints(state, 'allies', -2))).toBe(0)
+    expect(poolOf(setSideUnassignedArtilleryPoints(state, 'allies', 2.9))).toBe(2)
+    expect(poolOf(setSideUnassignedArtilleryPoints(state, 'allies', Number.NaN))).toBe(0)
+    expect(setSideUnassignedArtilleryPoints(state, 'allies', 0)).toBe(state)
+    expect(setSideUnassignedArtilleryPoints(state, 'missing', 2)).toBe(state)
+
+    const increased = adjustSideUnassignedArtilleryPoints(state, 'allies', 2)
+    expect(poolOf(increased)).toBe(2)
+    expect(poolOf(adjustSideUnassignedArtilleryPoints(increased, 'allies', -1))).toBe(1)
+    expect(poolOf(state)).toBe(0)
+    expect(adjustSideUnassignedArtilleryPoints(state, 'allies', -1)).toBe(state)
+    expect(adjustSideUnassignedArtilleryPoints(state, 'allies', 0)).toBe(state)
+    expect(adjustSideUnassignedArtilleryPoints(state, 'allies', Number.NaN)).toBe(state)
+    expect(adjustSideUnassignedArtilleryPoints(state, 'missing', 1)).toBe(state)
+  })
+
+  it('assigns one point from the side pool only when the pool is positive and the formation is below the cap', () => {
+    const state = setSideUnassignedArtilleryPoints(stateWithAlliesFormations(), 'allies', 7)
+
+    const assigned = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    expect(artilleryOf(assigned, 'cca-4-arm-bde')).toBe(1)
+    expect(poolOf(assigned)).toBe(6)
+    expect(sideTotal(assigned)).toBe(7)
+    expect(artilleryOf(state, 'cca-4-arm-bde')).toBe(0)
+    expect(poolOf(state)).toBe(7)
+    expect(assigned.sides[1]).toBe(state.sides[1])
+
+    let capped = assigned
+    for (let index = 0; index < 4; index++) {
+      capped = assignArtilleryPointToFormation(capped, 'cca-4-arm-bde')
+    }
+    expect(artilleryOf(capped, 'cca-4-arm-bde')).toBe(5)
+    expect(poolOf(capped)).toBe(2)
+    expect(assignArtilleryPointToFormation(capped, 'cca-4-arm-bde')).toBe(capped)
+
+    const emptyPool = stateWithAlliesFormations()
+    expect(assignArtilleryPointToFormation(emptyPool, 'cca-4-arm-bde')).toBe(emptyPool)
+    expect(assignArtilleryPointToFormation(state, 'missing')).toBe(state)
+  })
+
+  it('unassigns one point from a formation back to the side pool only when the formation has points', () => {
+    let state = setSideUnassignedArtilleryPoints(stateWithAlliesFormations(), 'allies', 3)
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    expect(artilleryOf(state, 'cca-4-arm-bde')).toBe(2)
+    expect(poolOf(state)).toBe(1)
+
+    const unassigned = unassignArtilleryPointFromFormation(state, 'cca-4-arm-bde')
+    expect(artilleryOf(unassigned, 'cca-4-arm-bde')).toBe(1)
+    expect(poolOf(unassigned)).toBe(2)
+    expect(sideTotal(unassigned)).toBe(sideTotal(state))
+    expect(artilleryOf(state, 'cca-4-arm-bde')).toBe(2)
+    expect(poolOf(state)).toBe(1)
+    expect(unassigned.sides[1]).toBe(state.sides[1])
+
+    const atZero = stateWithAlliesFormations()
+    expect(unassignArtilleryPointFromFormation(atZero, 'cca-4-arm-bde')).toBe(atZero)
+    expect(unassignArtilleryPointFromFormation(state, 'missing')).toBe(state)
+  })
+
+  it('moves one point directly between same-side formations, preserving the side total', () => {
+    let state = setSideUnassignedArtilleryPoints(stateWithAlliesFormations(), 'allies', 3)
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    state = assignArtilleryPointToFormation(state, '35-inf-div')
+    const total = sideTotal(state)
+    expect(total).toBe(3)
+
+    const moved = moveArtilleryPointBetweenFormations(state, 'cca-4-arm-bde', '35-inf-div')
+    expect(artilleryOf(moved, 'cca-4-arm-bde')).toBe(1)
+    expect(artilleryOf(moved, '35-inf-div')).toBe(2)
+    expect(poolOf(moved)).toBe(0)
+    expect(sideTotal(moved)).toBe(total)
+    expect(artilleryOf(state, 'cca-4-arm-bde')).toBe(2)
+    expect(artilleryOf(state, '35-inf-div')).toBe(1)
+    expect(moved.sides[1]).toBe(state.sides[1])
+
+    expect(moveArtilleryPointBetweenFormations(state, '35-inf-div', '35-inf-div')).toBe(state)
+    expect(moveArtilleryPointBetweenFormations(state, 'missing', '35-inf-div')).toBe(state)
+    expect(moveArtilleryPointBetweenFormations(state, 'cca-4-arm-bde', 'missing')).toBe(state)
+    expect(moveArtilleryPointBetweenFormations(state, 'cca-4-arm-bde', '11-pz-div')).toBe(state)
+
+    const sourceEmpty = unassignArtilleryPointFromFormation(
+      unassignArtilleryPointFromFormation(state, '35-inf-div'),
+      'cca-4-arm-bde',
+    )
+    expect(moveArtilleryPointBetweenFormations(sourceEmpty, '35-inf-div', 'cca-4-arm-bde')).toBe(
+      sourceEmpty,
+    )
+
+    let fullDestination = setSideUnassignedArtilleryPoints(state, 'allies', 4)
+    for (let index = 0; index < 4; index++) {
+      fullDestination = assignArtilleryPointToFormation(fullDestination, '35-inf-div')
+    }
+    expect(artilleryOf(fullDestination, '35-inf-div')).toBe(5)
+    expect(moveArtilleryPointBetweenFormations(fullDestination, 'cca-4-arm-bde', '35-inf-div')).toBe(
+      fullDestination,
+    )
+  })
+
+  it('moves a point indirectly through the pool without changing the side total', () => {
+    let state = setSideUnassignedArtilleryPoints(stateWithAlliesFormations(), 'allies', 2)
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    const total = sideTotal(state)
+
+    const unassigned = unassignArtilleryPointFromFormation(state, 'cca-4-arm-bde')
+    const reassigned = assignArtilleryPointToFormation(unassigned, '35-inf-div')
+
+    expect(artilleryOf(reassigned, 'cca-4-arm-bde')).toBe(1)
+    expect(artilleryOf(reassigned, '35-inf-div')).toBe(1)
+    expect(poolOf(reassigned)).toBe(0)
+    expect(sideTotal(reassigned)).toBe(total)
+  })
+
+  it('returns a removed formation artillery points to its side pool while preserving the side total', () => {
+    let state = setSideUnassignedArtilleryPoints(stateWithAlliesFormations(), 'allies', 5)
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
+    state = assignArtilleryPointToFormation(state, '35-inf-div')
+    state = assignArtilleryPointToFormation(state, '35-inf-div')
+    state = assignArtilleryPointToFormation(state, '35-inf-div')
+    const total = sideTotal(state)
+    expect(total).toBe(5)
+
+    const removed = removeFormationFromState(state, 'cca-4-arm-bde')
+
+    expect(poolOf(removed)).toBe(2)
+    expect(artilleryOf(removed, '35-inf-div')).toBe(3)
+    expect(findFormationState(removed, 'cca-4-arm-bde')).toBeNull()
+    expect(sideTotal(removed)).toBe(total)
+    expect(poolOf(state)).toBe(0)
+    expect(sideTotal(state)).toBe(total)
+  })
+
+  it('loads saved per-formation artillery with a missing side pool defaulting to zero without enforcing conservation', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [{ formationId: 'cca-4-arm-bde', artilleryPoints: 4 }],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.warning).toBeNull()
+    expect(result.document.sides[0]?.unassignedArtilleryPoints).toBe(0)
+    expect(result.document.sides[0]?.formations[0]?.artilleryPoints).toBe(4)
   })
 })
 

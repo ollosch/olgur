@@ -29,12 +29,13 @@ import FormationManagerSurface from '@/components/formations/FormationManagerSur
 import SystemView from '@/views/SystemView.vue'
 import {
   addFormationToState,
+  assignArtilleryPointToFormation,
   createEmptyFormationState,
-  setFormationArtilleryPoints,
   setFormationDone,
   setFormationFatigue,
   setFormationMsrBlockedLevel,
   setFormationPreparedDefense,
+  setSideUnassignedArtilleryPoints,
 } from '@/lib/formationState'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
@@ -664,7 +665,10 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     saved = setFormationPreparedDefense(saved, '11-pz-div', true)
     saved = setFormationMsrBlockedLevel(saved, '11-pz-div', 1)
     saved = setFormationDone(saved, '11-pz-div', true)
-    saved = setFormationArtilleryPoints(saved, '11-pz-div', 3)
+    saved = setSideUnassignedArtilleryPoints(saved, 'germans', 3)
+    for (let index = 0; index < 3; index++) {
+      saved = assignArtilleryPointToFormation(saved, '11-pz-div')
+    }
     saved.sides[1]!.formations[0]!.supportUnitIds = ['i-15-pz-bn', 'ii-110-inf-bn']
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
@@ -790,27 +794,37 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
       'true',
     )
 
+    const store = useFormationManagerStore()
     expect(
       detail().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
     ).toBeDefined()
+    expect(
+      detail().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
+    ).toBeDefined()
+    const alliesPanel = () =>
+      wrapper.find('[data-test="formation-side-panel"][data-side-id="allies"]')
+    for (let index = 0; index < 5; index++) {
+      await alliesPanel().find('[data-test="artillery-pool-increase"]').trigger('click')
+    }
+    await nextTick()
+    expect(alliesPanel().find('[data-test="artillery-pool-value"]').text()).toBe('5')
     await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
     expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
-    await detail().find('[data-test="formation-artillery-value"]').trigger('click')
-    await nextTick()
-    const artilleryPicker = wrapper.find('[data-test="value-picker-dialog"]')
-    expect(artilleryPicker.exists()).toBe(true)
-    await artilleryPicker
-      .find('[data-test="value-picker-option"][data-value="5"]')
-      .trigger('click')
+    expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(4)
+    for (let index = 0; index < 4; index++) {
+      await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
+    }
     await nextTick()
     expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(5)
+    expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(0)
     expect(
       detail().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeDefined()
     await detail().find('[data-test="formation-artillery-decrease"]').trigger('click')
     await nextTick()
     expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(4)
+    expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
 
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
 
@@ -917,6 +931,9 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     await wrapper.find('[data-test="formation-prepared-defense"]').trigger('click')
     await wrapper.find('[data-test="formation-msr-option"][data-msr-level="2"]').trigger('click')
     await wrapper.find('[data-test="formation-done-toggle"]').trigger('click')
+    const alliesPanel = wrapper.find('[data-test="formation-side-panel"][data-side-id="allies"]')
+    await alliesPanel.find('[data-test="artillery-pool-increase"]').trigger('click')
+    await alliesPanel.find('[data-test="artillery-pool-increase"]').trigger('click')
     await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
     await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
@@ -976,6 +993,7 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
 
     expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="formation-manager-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="artillery-pool"]').exists()).toBe(true)
     expect(
       wrapper.find('[data-test="formation-manager-clear-done"]').attributes('disabled'),
     ).toBeUndefined()
@@ -2042,6 +2060,395 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     const row = independentRow(wrapper)
     expect(row.find('[data-test="independent-unit-move-into-play"]').exists()).toBe(true)
     expect(row.find('[data-test="unit-step-decrease"]').exists()).toBe(true)
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+})
+
+describe('FormationManagerSurface — artillery pool and reassignment', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function sideOf(sideId = 'allies') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.find((side) => side.id === sideId)
+  }
+
+  function formationOf(formationId = 'cca-4-arm-bde') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.flatMap((side) => side.formations)
+      .find((formation) => formation.formationId === formationId)
+  }
+
+  function savedWithFormations() {
+    const roster = makeFormationRoster()
+    let saved = createEmptyFormationState(roster)
+    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    saved = addFormationToState(saved, roster, '35-inf-div')
+    saved = addFormationToState(saved, roster, '11-pz-div')
+    return saved
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountWith(
+    saved: ReturnType<typeof savedWithFormations>,
+    width = 1600,
+  ) {
+    installViewportMatchMedia(width)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const mounted = mountSurface({ pinia })
+    await flushPromises()
+    return mounted
+  }
+
+  function sidePanel(
+    wrapper: ReturnType<typeof mountSurface>['wrapper'],
+    sideId = 'allies',
+  ) {
+    return wrapper.find(`[data-test="formation-side-panel"][data-side-id="${sideId}"]`)
+  }
+
+  function detail(wrapper: ReturnType<typeof mountSurface>['wrapper']) {
+    return wrapper.find('[data-test="formation-detail"]')
+  }
+
+  it('renders per-side artillery pools, adjusts them without going negative, and uses keyboard-free controls', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    const allies = () => sidePanel(wrapper, 'allies')
+    const germans = () => sidePanel(wrapper, 'germans')
+
+    expect(allies().find('[data-test="artillery-pool"]').exists()).toBe(true)
+    expect(germans().find('[data-test="artillery-pool"]').exists()).toBe(true)
+    expect(allies().find('[data-test="artillery-pool-value"]').text()).toBe('0')
+    expect(germans().find('[data-test="artillery-pool-value"]').text()).toBe('0')
+    expect(
+      allies().find('[data-test="artillery-pool-decrease"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(
+      germans().find('[data-test="artillery-pool-decrease"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(allies().find('[data-test="artillery-pool-increase"]').attributes('aria-label')).toContain(
+      'artillery',
+    )
+
+    await allies().find('[data-test="artillery-pool-increase"]').trigger('click')
+    await allies().find('[data-test="artillery-pool-increase"]').trigger('click')
+    await nextTick()
+
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(2)
+    expect(allies().find('[data-test="artillery-pool-value"]').text()).toBe('2')
+    expect(allies().find('[data-test="artillery-pool-total"]').text()).toContain('2')
+    expect(germans().find('[data-test="artillery-pool-value"]').text()).toBe('0')
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+
+    await allies().find('[data-test="artillery-pool-decrease"]').trigger('click')
+    await nextTick()
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    await allies().find('[data-test="artillery-pool-decrease"]').trigger('click')
+    await nextTick()
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(0)
+    expect(
+      allies().find('[data-test="artillery-pool-decrease"]').attributes('disabled'),
+    ).toBeDefined()
+    await allies().find('[data-test="artillery-pool-decrease"]').trigger('click')
+    await nextTick()
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(0)
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+
+  it('assigns and unassigns detail artillery from the side pool with pool and cap bounds, updating tile indicators', async () => {
+    const saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 6)
+    const { wrapper } = await mountWith(saved)
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    const tile = () =>
+      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    const detailArtillery = () => detail(wrapper).find('[data-test="formation-artillery-control"]')
+
+    expect(detailArtillery().find('[data-test="formation-artillery-value"]').text()).toBe('0')
+    expect(
+      detailArtillery().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(
+      detailArtillery().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
+    ).toBeUndefined()
+
+    await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.artilleryPoints).toBe(1)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(5)
+    expect(tile().find('[data-test="formation-tile-artillery"]').text()).toContain('1')
+
+    for (let index = 0; index < 4; index++) {
+      await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
+    }
+    await nextTick()
+    expect(formationOf()?.artilleryPoints).toBe(5)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').text()).toContain('1')
+    expect(
+      detailArtillery().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
+    ).toBeDefined()
+    await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.artilleryPoints).toBe(5)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+
+    for (let index = 0; index < 5; index++) {
+      await detailArtillery().find('[data-test="formation-artillery-decrease"]').trigger('click')
+    }
+    await nextTick()
+    expect(formationOf()?.artilleryPoints).toBe(0)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(6)
+    expect(
+      detailArtillery().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(tile().find('[data-test="formation-tile-artillery"]').exists()).toBe(false)
+  })
+
+  it('moves one artillery point directly between same-side formations via the move picker while preserving the side total', async () => {
+    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 4)
+    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    saved = assignArtilleryPointToFormation(saved, '35-inf-div')
+    const { wrapper } = await mountWith(saved)
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(2)
+    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(1)
+
+    await detail(wrapper).find('[data-test="formation-artillery-value"]').trigger('click')
+    await nextTick()
+    const dialog = () => wrapper.find('[data-test="artillery-move-dialog"]')
+    expect(dialog().exists()).toBe(true)
+    expect(
+      dialog()
+        .findAll('[data-test="artillery-move-option"]')
+        .map((option) => option.attributes('data-formation-id')),
+    ).toEqual(['35-inf-div'])
+    expect(dialog().text()).toContain('35 Inf Div')
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+
+    await dialog()
+      .find('[data-test="artillery-move-option"][data-formation-id="35-inf-div"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="artillery-move-dialog"]').exists()).toBe(false)
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(2)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    expect(
+      wrapper
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery"]')
+        .text(),
+    ).toContain('1')
+    expect(
+      wrapper
+        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery"]')
+        .text(),
+    ).toContain('2')
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+  })
+
+  it('disables direct move destinations that are already at the five-point cap', async () => {
+    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 7)
+    for (let index = 0; index < 5; index++) {
+      saved = assignArtilleryPointToFormation(saved, '35-inf-div')
+    }
+    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    const { wrapper } = await mountWith(saved)
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    await detail(wrapper).find('[data-test="formation-artillery-value"]').trigger('click')
+    await nextTick()
+    const option = wrapper.find(
+      '[data-test="artillery-move-option"][data-formation-id="35-inf-div"]',
+    )
+    expect(option.exists()).toBe(true)
+    expect(option.attributes('disabled')).toBeDefined()
+    await option.trigger('click')
+    await nextTick()
+
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(5)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+  })
+
+  it('moves a point indirectly through the pool and returns removed formation points to the pool', async () => {
+    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 2)
+    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    const { wrapper } = await mountWith(saved)
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    await detail(wrapper).find('[data-test="formation-artillery-decrease"]').trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
+    await nextTick()
+    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(1)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(0)
+    expect(
+      sideOf()?.formations.reduce((sum, formation) => sum + formation.artilleryPoints, 0),
+    ).toBe(2)
+
+    await detail(wrapper).find('[data-test="remove-formation"]').trigger('click')
+    await nextTick()
+
+    expect(formationOf('35-inf-div')).toBeUndefined()
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    expect(sidePanel(wrapper, 'allies').find('[data-test="artillery-pool-value"]').text()).toBe('1')
+    expect(
+      wrapper
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery"]')
+        .text(),
+    ).toContain('1')
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+  })
+
+  it('saves and reloads the side pool and formation artillery counts', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    const allies = () => sidePanel(wrapper, 'allies')
+    for (let index = 0; index < 3; index++) {
+      await allies().find('[data-test="artillery-pool-increase"]').trigger('click')
+    }
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
+    await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
+    await nextTick()
+
+    const store = useFormationManagerStore()
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('core')!) },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+    const writes = contentSource.writes('put')
+    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content as {
+      sides: Array<{
+        id: string
+        unassignedArtilleryPoints: number
+        formations: Array<{ formationId: string; artilleryPoints: number }>
+      }>
+    }
+    expect(savedContent.sides[0]?.unassignedArtilleryPoints).toBe(0)
+    expect(savedContent.sides[0]?.formations).toMatchObject([
+      { formationId: 'cca-4-arm-bde', artilleryPoints: 2 },
+      { formationId: '35-inf-div', artilleryPoints: 1 },
+    ])
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    wrapper.unmount()
+
+    const reloadPinia = createPinia()
+    setActivePinia(reloadPinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent) },
+    })
+    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
+    await flushPromises()
+
+    expect(
+      sidePanel(reloaded, 'allies').find('[data-test="artillery-pool-value"]').text(),
+    ).toBe('0')
+    expect(
+      reloaded
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery"]')
+        .text(),
+    ).toContain('2')
+    expect(
+      reloaded
+        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery"]')
+        .text(),
+    ).toContain('1')
+    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    reloaded.unmount()
+  })
+
+  it('renders pool controls and the move picker keyboard-free in the shared modal at narrow widths', async () => {
+    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 2)
+    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    const { wrapper } = await mountWith(saved, 1200)
+
+    expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="artillery-pool"]').exists()).toBe(true)
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await detail(wrapper).find('[data-test="formation-artillery-value"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="artillery-move-dialog"]').exists()).toBe(true)
     expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
   })
 })

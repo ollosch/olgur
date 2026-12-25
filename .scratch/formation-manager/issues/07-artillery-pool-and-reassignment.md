@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Formation markers and detail panel
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] State documents include a per-side `unassignedArtilleryPoints` pool defaulting to zero and editable with keyboard-free increment/decrement controls.
 - [ ] Assigning one point moves it from the side pool to a formation up to the per-formation cap of five; unassigning moves one point from a formation back to the side pool; zero/negative pool values are prevented.

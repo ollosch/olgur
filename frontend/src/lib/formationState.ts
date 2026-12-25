@@ -195,16 +195,105 @@ export function setFormationDone(
   )
 }
 
-export function setFormationArtilleryPoints(
+function normalizeNonNegativeInteger(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(Math.trunc(value), 0)
+}
+
+/** Set one side's unassigned artillery pool to a non-negative integer. */
+export function setSideUnassignedArtilleryPoints(
+  state: FormationStateDocument,
+  sideId: string,
+  points: number,
+): FormationStateDocument {
+  const side = state.sides.find((entry) => entry.id === sideId)
+  if (!side) return state
+  const normalized = normalizeNonNegativeInteger(points)
+  if (side.unassignedArtilleryPoints === normalized) return state
+  return replaceSideState(state, sideId, { ...side, unassignedArtilleryPoints: normalized })
+}
+
+/** Adjust one side's unassigned artillery pool by a delta, clamped at zero. */
+export function adjustSideUnassignedArtilleryPoints(
+  state: FormationStateDocument,
+  sideId: string,
+  delta: number,
+): FormationStateDocument {
+  if (!Number.isFinite(delta)) return state
+  const side = state.sides.find((entry) => entry.id === sideId)
+  if (!side) return state
+  return setSideUnassignedArtilleryPoints(state, sideId, side.unassignedArtilleryPoints + delta)
+}
+
+/**
+ * Move one artillery point from the side pool to an in-play formation on that
+ * side, respecting the per-formation cap. Preserves the side total.
+ */
+export function assignArtilleryPointToFormation(
   state: FormationStateDocument,
   formationId: string,
-  artilleryPoints: number,
 ): FormationStateDocument {
-  const normalized = Number.isFinite(artilleryPoints) ? Math.trunc(artilleryPoints) : 0
-  const clamped = Math.min(Math.max(normalized, 0), FORMATION_ARTILLERY_MAX)
-  return updateFormationState(state, formationId, (formation) =>
-    formation.artilleryPoints === clamped ? formation : { ...formation, artilleryPoints: clamped },
-  )
+  const found = findFormationState(state, formationId)
+  if (!found) return state
+  if (found.side.unassignedArtilleryPoints <= 0) return state
+  if (found.formation.artilleryPoints >= FORMATION_ARTILLERY_MAX) return state
+  return replaceSideState(state, found.side.id, {
+    ...found.side,
+    unassignedArtilleryPoints: found.side.unassignedArtilleryPoints - 1,
+    formations: found.side.formations.map((formation) =>
+      formation.formationId === formationId
+        ? { ...formation, artilleryPoints: formation.artilleryPoints + 1 }
+        : formation,
+    ),
+  })
+}
+
+/** Move one artillery point from a formation back to its side pool. */
+export function unassignArtilleryPointFromFormation(
+  state: FormationStateDocument,
+  formationId: string,
+): FormationStateDocument {
+  const found = findFormationState(state, formationId)
+  if (!found || found.formation.artilleryPoints <= 0) return state
+  return replaceSideState(state, found.side.id, {
+    ...found.side,
+    unassignedArtilleryPoints: found.side.unassignedArtilleryPoints + 1,
+    formations: found.side.formations.map((formation) =>
+      formation.formationId === formationId
+        ? { ...formation, artilleryPoints: formation.artilleryPoints - 1 }
+        : formation,
+    ),
+  })
+}
+
+/**
+ * Move one artillery point directly between two in-play formations on the same
+ * side, respecting the source and destination bounds. The side pool is unused.
+ */
+export function moveArtilleryPointBetweenFormations(
+  state: FormationStateDocument,
+  fromFormationId: string,
+  toFormationId: string,
+): FormationStateDocument {
+  if (fromFormationId === toFormationId) return state
+  const source = findFormationState(state, fromFormationId)
+  if (!source || source.formation.artilleryPoints <= 0) return state
+  const destination = findFormationState(state, toFormationId)
+  if (!destination || destination.side.id !== source.side.id) return state
+  if (destination.formation.artilleryPoints >= FORMATION_ARTILLERY_MAX) return state
+
+  return replaceSideState(state, source.side.id, {
+    ...source.side,
+    formations: source.side.formations.map((formation) => {
+      if (formation.formationId === fromFormationId) {
+        return { ...formation, artilleryPoints: formation.artilleryPoints - 1 }
+      }
+      if (formation.formationId === toFormationId) {
+        return { ...formation, artilleryPoints: formation.artilleryPoints + 1 }
+      }
+      return formation
+    }),
+  })
 }
 
 export function clearDone(state: FormationStateDocument): FormationStateDocument {

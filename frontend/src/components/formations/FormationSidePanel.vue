@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Plus, Swords } from '@lucide/vue'
+import { Crosshair, Minus, Plus, Swords } from '@lucide/vue'
 import FormationIndependentSection from '@/components/formations/FormationIndependentSection.vue'
 import FormationTile from '@/components/formations/FormationTile.vue'
 import { formationStepTotals } from '@/lib/formationState'
@@ -16,16 +16,18 @@ const props = withDefaults(
   defineProps<{
     side: FormationRosterSide
     formations: FormationState[]
+    unassignedArtilleryPoints?: number
     independents?: FormationIndependentState[]
     selectedId: string | null
     availableCount: number
   }>(),
-  { independents: () => [] },
+  { unassignedArtilleryPoints: 0, independents: () => [] },
 )
 
 const emit = defineEmits<{
   select: [formationId: string]
   add: []
+  'adjust-artillery-pool': [delta: number]
   'update-independent-status': [unitId: string, status: FormationUnitStatus]
   'update-independent-steps': [unitId: string, steps: number]
   'assign-independent': [unitId: string, formationId: string | null]
@@ -74,6 +76,12 @@ const unitCount = computed(() =>
       sum + tile.formation.units.filter((unit) => unit.status === 'in_play').length,
     0,
   ),
+)
+
+const artilleryTotal = computed(
+  () =>
+    props.unassignedArtilleryPoints +
+    props.formations.reduce((sum, formation) => sum + formation.artilleryPoints, 0),
 )
 
 const accentClass = computed(() =>
@@ -131,6 +139,52 @@ function assignIndependent(unitId: string, formationId: string | null): void {
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+      <div
+        data-test="artillery-pool"
+        :data-side-id="side.id"
+        class="mb-2 flex items-center gap-2 rounded border border-border/70 bg-card/50 px-2 py-1"
+      >
+        <span
+          class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          <Crosshair class="h-3 w-3 text-sky-400" />
+          Artillery pool
+        </span>
+        <span data-test="artillery-pool-total" class="text-[9px] text-muted-foreground">
+          Total {{ artilleryTotal }}
+        </span>
+        <div class="ml-auto flex h-7 items-stretch rounded border border-border bg-secondary">
+          <button
+            type="button"
+            data-test="artillery-pool-decrease"
+            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+            :disabled="unassignedArtilleryPoints <= 0"
+            :aria-label="`Decrease ${side.name} unassigned artillery points`"
+            title="Remove one unassigned artillery point"
+            @click="emit('adjust-artillery-pool', -1)"
+          >
+            <Minus class="h-3 w-3" />
+          </button>
+          <span
+            data-test="artillery-pool-value"
+            class="flex min-w-7 items-center justify-center border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground"
+            :aria-label="`${side.name} unassigned artillery points`"
+          >
+            {{ unassignedArtilleryPoints }}
+          </span>
+          <button
+            type="button"
+            data-test="artillery-pool-increase"
+            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted"
+            :aria-label="`Increase ${side.name} unassigned artillery points`"
+            title="Add one unassigned artillery point"
+            @click="emit('adjust-artillery-pool', 1)"
+          >
+            <Plus class="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
       <div
         v-if="tiles.length === 0"
         data-test="formation-side-empty"

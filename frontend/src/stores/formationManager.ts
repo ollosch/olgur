@@ -6,15 +6,17 @@ import {
   addFormationToState,
   adjustFormationUnitSteps as adjustFormationUnitStepsInState,
   adjustIndependentUnitSteps as adjustIndependentUnitStepsInState,
+  adjustSideUnassignedArtilleryPoints as adjustSideUnassignedArtilleryPointsInState,
+  assignArtilleryPointToFormation,
   assignIndependentUnitToFormation,
   clearDone as clearDoneInState,
   clearFormationSupport as clearFormationSupportInState,
   createEmptyFormationState,
   findFormationState,
   loadFormationState,
+  moveArtilleryPointBetweenFormations,
   removeFormationFromState,
   serializeFormationState,
-  setFormationArtilleryPoints as setFormationArtilleryPointsInState,
   setFormationDone as setFormationDoneInState,
   setFormationFatigue as setFormationFatigueInState,
   setFormationMsrBlockedLevel as setFormationMsrBlockedLevelInState,
@@ -24,7 +26,9 @@ import {
   setFormationUnitSteps as setFormationUnitStepsInState,
   setIndependentUnitStatus as setIndependentUnitStatusInState,
   setIndependentUnitSteps as setIndependentUnitStepsInState,
+  setSideUnassignedArtilleryPoints as setSideUnassignedArtilleryPointsInState,
   toggleFormationSupportUnit as toggleFormationSupportUnitInState,
+  unassignArtilleryPointFromFormation,
   unassignIndependentUnit as unassignIndependentUnitInState,
 } from '@/lib/formationState'
 import { useAuthStore } from '@/stores/auth'
@@ -246,13 +250,45 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     updateDocument(moduleId, (document) => setFormationDoneInState(document, formationId, done))
   }
 
-  function setFormationArtilleryPoints(
+  function setSideUnassignedArtilleryPoints(
     moduleId: string,
-    formationId: string,
-    artilleryPoints: number,
+    sideId: string,
+    points: number,
   ): void {
     updateDocument(moduleId, (document) =>
-      setFormationArtilleryPointsInState(document, formationId, artilleryPoints),
+      setSideUnassignedArtilleryPointsInState(document, sideId, points),
+    )
+  }
+
+  function adjustSideUnassignedArtilleryPoints(
+    moduleId: string,
+    sideId: string,
+    delta: number,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      adjustSideUnassignedArtilleryPointsInState(document, sideId, delta),
+    )
+  }
+
+  function assignArtilleryPoint(moduleId: string, formationId: string): void {
+    updateDocument(moduleId, (document) =>
+      assignArtilleryPointToFormation(document, formationId),
+    )
+  }
+
+  function unassignArtilleryPoint(moduleId: string, formationId: string): void {
+    updateDocument(moduleId, (document) =>
+      unassignArtilleryPointFromFormation(document, formationId),
+    )
+  }
+
+  function moveArtilleryPoint(
+    moduleId: string,
+    fromFormationId: string,
+    toFormationId: string,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      moveArtilleryPointBetweenFormations(document, fromFormationId, toFormationId),
     )
   }
 
@@ -473,7 +509,11 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     setFormationPreparedDefense,
     setFormationMsrBlockedLevel,
     setFormationDone,
-    setFormationArtilleryPoints,
+    setSideUnassignedArtilleryPoints,
+    adjustSideUnassignedArtilleryPoints,
+    assignArtilleryPoint,
+    unassignArtilleryPoint,
+    moveArtilleryPoint,
     clearDone,
     setUnitSteps,
     adjustUnitSteps,
