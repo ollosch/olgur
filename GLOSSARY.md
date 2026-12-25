@@ -15,17 +15,17 @@ A ruleset container, for example ASL or BCS.
 _Avoid_: Game, ruleset
 
 **System configuration**:
-Shared settings that govern a **System** itself. They are never part of a **Scenario** or **Save game**.
+Shared settings that govern a **System** itself. They are never part of a **Game state**.
 
 **Olgur preferences**:
-App or device UI preferences stored for the reader on this device.
+App or device UI preferences stored for the reader on this device, such as colour scheme and content font size. They are never part of a **Game state**.
 
 **Membership preferences**:
 Per-user, per-**System** preferences stored on the **Membership**, such as hidden **Sequence of Play** topics and the nested-list presentation override.
 _Avoid_: System configuration, user settings
 
 **Module configuration**:
-Shared settings that govern a **Module** itself. They are never part of a **Scenario** or **Save game**.
+Shared settings that govern a **Module** itself. They are never part of a **Game state**.
 
 **Module**:
 A content container inside a **System**. Exactly one module is the **Core module**; other modules can hold expansions or content for individual games.
@@ -80,7 +80,7 @@ A **System**'s ordered pre-game and game phases, supplied by a **Module** as **G
 _Avoid_: Turn sequence
 
 **Game data**:
-A **Module**'s content other than **Rules** and **Index entries**, including the Sequence of Play and data for **Tools** and tables.
+A **Module**'s content other than **Rules** and **Index entries**, including the Sequence of Play, **Scenarios**, and data for **Tools** and tables.
 _Avoid_: Game item, asset
 
 **Table**:
@@ -103,7 +103,7 @@ _Avoid_: Edit, revision
 A table or **Tool** a player can open in a **System**. Different **Modules** can supply the same resource under a slug shared within the **System**.
 
 **Tool**:
-A capability for working with a **System** or its **Modules**, such as the Formation Manager.
+A capability for working with a **System** or its **Modules**, such as the Formation Manager or Sequence of Play viewer. A **Tool** may live in **Olgur core** or a **Module**.
 _Avoid_: Widget, plugin
 
 **Module override**:
@@ -115,13 +115,19 @@ A player's saved reference to a **Rule**. It does not occupy a **Bookmark slot**
 **Bookmark slot**:
 A player's numbered bookmark to a **System resource**, scoped to a **System** rather than a **Module**.
 
+**Game state**:
+A **System**-scoped collection of **Save sections** that a player can load. A **Scenario** is a **Module**-provided Game state; a **Save game** is a player-owned Game state.
+
 **Scenario**:
-A **Module**-provided starting game state that a player can load.
+A **Module**-provided **Game state** that a player can load.
 _Avoid_: Save game
 
 **Save game**:
-A player's saved game state for a **Module**, which may originate from a **Scenario** and include additional **Tool** settings.
+A player-owned **Game state** for a **System**, which may originate from a **Scenario**.
 _Avoid_: Scenario
+
+**Save section**:
+A named part of a **Game state**, owned by one feature.
 
 ### Publishing and delivery
 
