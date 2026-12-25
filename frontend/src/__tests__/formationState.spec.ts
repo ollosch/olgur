@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addFormationToState,
+  clearDone,
   createEmptyFormationState,
   findFormationState,
   formationStepTotals,
@@ -8,6 +9,11 @@ import {
   parseFormationStateDocument,
   removeFormationFromState,
   serializeFormationState,
+  setFormationArtilleryPoints,
+  setFormationDone,
+  setFormationFatigue,
+  setFormationMsrBlockedLevel,
+  setFormationPreparedDefense,
 } from '@/lib/formationState'
 import type { FormationStateDocument } from '@/types/formation'
 import { makeFormationRoster } from './helpers/formationFixtures'
@@ -124,6 +130,100 @@ describe('formation state', () => {
     const state = createEmptyFormationState(makeFormationRoster())
 
     expect(removeFormationFromState(state, 'missing')).toBe(state)
+  })
+})
+
+describe('formation marker transitions', () => {
+  function addFormation(): FormationStateDocument {
+    const roster = makeFormationRoster()
+    return addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+  }
+
+  function formationOf(state: FormationStateDocument) {
+    return findFormationState(state, 'cca-4-arm-bde')!.formation
+  }
+
+  it('sets each formation marker immutably', () => {
+    const state = addFormation()
+
+    const withFatigue = setFormationFatigue(state, 'cca-4-arm-bde', 'fresh')
+    expect(formationOf(withFatigue).fatigue).toBe('fresh')
+    expect(formationOf(state).fatigue).toBe(0)
+
+    const withPreparedDefense = setFormationPreparedDefense(withFatigue, 'cca-4-arm-bde', true)
+    expect(formationOf(withPreparedDefense).preparedDefense).toBe(true)
+    expect(formationOf(withFatigue).preparedDefense).toBe(false)
+
+    const withMsr = setFormationMsrBlockedLevel(withPreparedDefense, 'cca-4-arm-bde', 2)
+    expect(formationOf(withMsr).msrBlockedLevel).toBe(2)
+    expect(formationOf(withPreparedDefense).msrBlockedLevel).toBe(0)
+
+    const withDone = setFormationDone(withMsr, 'cca-4-arm-bde', true)
+    expect(formationOf(withDone).done).toBe(true)
+    expect(formationOf(withMsr).done).toBe(false)
+
+    const withArtillery = setFormationArtilleryPoints(withDone, 'cca-4-arm-bde', 3)
+    expect(formationOf(withArtillery).artilleryPoints).toBe(3)
+    expect(formationOf(withDone).artilleryPoints).toBe(0)
+
+    expect(withArtillery).not.toBe(withDone)
+    expect(withFatigue.sides[1]).toBe(state.sides[1])
+  })
+
+  it('clamps formation artillery points between zero and the cap', () => {
+    const state = addFormation()
+
+    expect(formationOf(setFormationArtilleryPoints(state, 'cca-4-arm-bde', -2)).artilleryPoints).toBe(
+      0,
+    )
+    expect(formationOf(setFormationArtilleryPoints(state, 'cca-4-arm-bde', 9)).artilleryPoints).toBe(
+      5,
+    )
+    expect(formationOf(setFormationArtilleryPoints(state, 'cca-4-arm-bde', 5)).artilleryPoints).toBe(
+      5,
+    )
+  })
+
+  it('returns the same state for unknown formations and unchanged marker values', () => {
+    const state = addFormation()
+
+    expect(setFormationFatigue(state, 'missing', 'fresh')).toBe(state)
+    expect(setFormationPreparedDefense(state, 'missing', true)).toBe(state)
+    expect(setFormationMsrBlockedLevel(state, 'missing', 1)).toBe(state)
+    expect(setFormationDone(state, 'missing', true)).toBe(state)
+    expect(setFormationArtilleryPoints(state, 'missing', 2)).toBe(state)
+    expect(setFormationFatigue(state, 'cca-4-arm-bde', 0)).toBe(state)
+    expect(setFormationPreparedDefense(state, 'cca-4-arm-bde', false)).toBe(state)
+    expect(setFormationMsrBlockedLevel(state, 'cca-4-arm-bde', 0)).toBe(state)
+    expect(setFormationDone(state, 'cca-4-arm-bde', false)).toBe(state)
+    expect(setFormationArtilleryPoints(state, 'cca-4-arm-bde', 0)).toBe(state)
+  })
+
+  it('clears Done for every formation across sides while preserving other markers', () => {
+    const roster = makeFormationRoster()
+    let state = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    state = addFormationToState(state, roster, '11-pz-div')
+    state = setFormationDone(state, 'cca-4-arm-bde', true)
+    state = setFormationDone(state, '11-pz-div', true)
+    state = setFormationFatigue(state, '11-pz-div', 3)
+    state = setFormationPreparedDefense(state, '11-pz-div', true)
+
+    const cleared = clearDone(state)
+
+    expect(findFormationState(cleared, 'cca-4-arm-bde')?.formation.done).toBe(false)
+    expect(findFormationState(cleared, '11-pz-div')?.formation).toMatchObject({
+      done: false,
+      fatigue: 3,
+      preparedDefense: true,
+    })
+    expect(findFormationState(state, 'cca-4-arm-bde')?.formation.done).toBe(true)
+    expect(findFormationState(state, '11-pz-div')?.formation.done).toBe(true)
+  })
+
+  it('leaves state unchanged when no formation is Done', () => {
+    const state = addFormation()
+
+    expect(clearDone(state)).toBe(state)
   })
 })
 

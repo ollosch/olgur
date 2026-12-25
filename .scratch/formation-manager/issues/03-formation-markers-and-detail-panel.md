@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — Save and load Formation Manager state in one server slot
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Formation tiles show formation name, current/starting step totals, and visible status indicators such as Fatigue, Prepared Defense, artillery points, MSR, Done, and Support presence.
 - [ ] Selecting a formation shows its detail in the opposite side panel; closing detail returns to the side list; Done formations are visibly dimmed and Clear Done asks for confirmation before clearing all Done flags.

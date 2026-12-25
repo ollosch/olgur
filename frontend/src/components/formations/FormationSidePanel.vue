@@ -27,10 +27,23 @@ const rosterById = computed((): Map<string, FormationRosterFormation> => {
   return map
 })
 
+const rosterUnitNames = computed((): Map<string, string> => {
+  const map = new Map<string, string>()
+  for (const formation of props.side.formations) {
+    for (const unit of formation.units) map.set(unit.id, unit.name)
+  }
+  for (const independent of props.side.independents) map.set(independent.id, independent.name)
+  return map
+})
+
 const tiles = computed(() =>
   props.formations.flatMap((formation) => {
     const rosterFormation = rosterById.value.get(formation.formationId)
-    return rosterFormation ? [{ formation, rosterFormation }] : []
+    if (!rosterFormation) return []
+    const supportNames = formation.supportUnitIds.map(
+      (unitId) => rosterUnitNames.value.get(unitId) ?? unitId,
+    )
+    return [{ formation, rosterFormation, supportNames }]
   }),
 )
 
@@ -119,6 +132,7 @@ const borderClass = computed(() =>
           :formation="tile.formation"
           :roster-formation="tile.rosterFormation"
           :selected="selectedId === tile.formation.formationId"
+          :support-names="tile.supportNames"
           @select="emit('select', tile.formation.formationId)"
         />
       </div>

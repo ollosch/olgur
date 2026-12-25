@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Undo2 } from '@lucide/vue'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
 import AddFormationDialog from '@/components/formations/AddFormationDialog.vue'
 import FormationDetail from '@/components/formations/FormationDetail.vue'
 import FormationSidePanel from '@/components/formations/FormationSidePanel.vue'
+import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { findFormationState } from '@/lib/formationState'
 import { findRosterFormation } from '@/lib/formationRoster'
 import { useFormationManagerStore } from '@/stores/formationManager'
@@ -23,6 +32,9 @@ const emit = defineEmits<{
 const store = useFormationManagerStore()
 const addOpen = ref(false)
 const addSideId = ref<string | null>(null)
+const clearDoneOpen = ref(false)
+
+useModalShortcutGuard(() => clearDoneOpen.value)
 
 watch(
   () => [props.moduleId, props.roster, props.systemId ?? '', props.open] as const,
@@ -36,6 +48,11 @@ watch(
 const moduleState = computed(() => store.getModuleState(props.moduleId))
 const document = computed(() => moduleState.value?.document ?? null)
 const selectedFormationId = computed(() => moduleState.value?.selectedFormationId ?? null)
+const hasDoneFormations = computed(
+  () =>
+    document.value?.sides.some((side) => side.formations.some((formation) => formation.done)) ??
+    false,
+)
 
 const saving = computed(() => moduleState.value?.saving ?? false)
 const loading = computed(() => moduleState.value?.loading ?? false)
@@ -136,6 +153,11 @@ function addFormation(formationId: string): void {
 function removeFormation(formationId: string): void {
   store.removeFormation(props.moduleId, formationId)
 }
+
+function confirmClearDone(): void {
+  store.clearDone(props.moduleId)
+  clearDoneOpen.value = false
+}
 </script>
 
 <template>
@@ -167,8 +189,20 @@ function removeFormation(formationId: string): void {
         </span>
         <button
           type="button"
+          data-test="formation-manager-clear-done"
+          class="ml-auto inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="!hasDoneFormations"
+          aria-label="Clear Done"
+          title="Clear all Done markers"
+          @click="clearDoneOpen = true"
+        >
+          <Undo2 class="h-3.5 w-3.5" />
+          Clear Done
+        </button>
+        <button
+          type="button"
           data-test="formation-manager-save-button"
-          class="ml-auto inline-flex h-7 shrink-0 items-center justify-center rounded border border-primary/60 bg-primary/15 px-2.5 text-[11px] font-semibold text-primary transition-colors active:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-40"
+          class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-primary/60 bg-primary/15 px-2.5 text-[11px] font-semibold text-primary transition-colors active:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="saveDisabledReason !== null || saving"
           :title="saveDisabledReason ?? 'Save formation state'"
           @click="save"
@@ -223,6 +257,41 @@ function removeFormation(formationId: string): void {
             :roster-formation="selectedFormation.rosterFormation"
             @close="clearSelection"
             @remove="removeFormation(selectedFormation.formation.formationId)"
+            @update-fatigue="
+              store.setFormationFatigue(
+                props.moduleId,
+                selectedFormation.formation.formationId,
+                $event,
+              )
+            "
+            @update-prepared-defense="
+              store.setFormationPreparedDefense(
+                props.moduleId,
+                selectedFormation.formation.formationId,
+                $event,
+              )
+            "
+            @update-msr="
+              store.setFormationMsrBlockedLevel(
+                props.moduleId,
+                selectedFormation.formation.formationId,
+                $event,
+              )
+            "
+            @update-done="
+              store.setFormationDone(
+                props.moduleId,
+                selectedFormation.formation.formationId,
+                $event,
+              )
+            "
+            @update-artillery="
+              store.setFormationArtilleryPoints(
+                props.moduleId,
+                selectedFormation.formation.formationId,
+                $event,
+              )
+            "
           />
           <FormationSidePanel
             v-else
@@ -244,5 +313,40 @@ function removeFormation(formationId: string): void {
       @update:open="addOpen = $event"
       @select="addFormation"
     />
+
+    <Dialog
+      v-if="clearDoneOpen"
+      :open="true"
+      @update:open="clearDoneOpen = $event"
+    >
+      <DialogContent data-test="clear-done-dialog" class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Clear all Done markers?</DialogTitle>
+          <DialogDescription>
+            Every formation in this scenario will be marked as not done.
+          </DialogDescription>
+        </DialogHeader>
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            data-test="clear-done-cancel"
+            class="inline-flex h-8 items-center rounded border border-border bg-secondary px-3 text-xs font-semibold text-muted-foreground transition-colors active:bg-muted"
+            aria-label="Cancel Clear Done"
+            @click="clearDoneOpen = false"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            data-test="clear-done-confirm"
+            class="inline-flex h-8 items-center rounded border border-primary/60 bg-primary/15 px-3 text-xs font-semibold text-primary transition-colors active:bg-primary/25"
+            aria-label="Confirm Clear Done"
+            @click="confirmClearDone"
+          >
+            Clear Done
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </ToolSurface>
 </template>

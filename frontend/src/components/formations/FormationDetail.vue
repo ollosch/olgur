@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Trash2, X } from '@lucide/vue'
+import { computed, ref } from 'vue'
+import { Check, Crosshair, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
 import StepBar from '@/components/formations/StepBar.vue'
+import ValuePickerDialog from '@/components/formations/ValuePickerDialog.vue'
 import { formationStepTotals } from '@/lib/formationState'
-import type { FormationRosterFormation, FormationState } from '@/types/formation'
+import {
+  FORMATION_ARTILLERY_MAX,
+  FORMATION_FATIGUE_LEVELS,
+  type FormationFatigue,
+  type FormationMsrBlockedLevel,
+  type FormationRosterFormation,
+  type FormationState,
+} from '@/types/formation'
 
 const props = defineProps<{
   formation: FormationState
@@ -13,7 +21,15 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   remove: []
+  'update-fatigue': [value: FormationFatigue]
+  'update-prepared-defense': [value: boolean]
+  'update-msr': [value: FormationMsrBlockedLevel]
+  'update-done': [value: boolean]
+  'update-artillery': [value: number]
 }>()
+
+const fatiguePickerOpen = ref(false)
+const artilleryPickerOpen = ref(false)
 
 const totals = computed(() => formationStepTotals(props.formation, props.rosterFormation))
 
@@ -25,12 +41,67 @@ const units = computed(() =>
       return rosterUnit ? [{ state: unit, roster: rosterUnit }] : []
     }),
 )
+
+function fatigueLabel(fatigue: FormationFatigue): string {
+  return fatigue === 'fresh' ? 'Fresh' : `Fat-${fatigue}`
+}
+
+const fatigueOptions = FORMATION_FATIGUE_LEVELS.map((level) => ({
+  value: String(level),
+  label: fatigueLabel(level),
+}))
+
+const artilleryOptions = Array.from({ length: FORMATION_ARTILLERY_MAX + 1 }, (_, value) => ({
+  value: String(value),
+  label: String(value),
+}))
+
+const msrOptions: Array<{
+  level: FormationMsrBlockedLevel
+  label: string
+  ariaLabel: string
+}> = [
+  { level: 0, label: 'Complete', ariaLabel: 'MSR Complete' },
+  { level: 1, label: 'Blocked Level 1', ariaLabel: 'MSR Blocked Level 1' },
+  { level: 2, label: 'Blocked Level 2', ariaLabel: 'MSR Blocked Level 2' },
+]
+
+const fatigueIndex = computed(() => FORMATION_FATIGUE_LEVELS.indexOf(props.formation.fatigue))
+const canDecreaseFatigue = computed(() => fatigueIndex.value > 0)
+const canIncreaseFatigue = computed(() => fatigueIndex.value < FORMATION_FATIGUE_LEVELS.length - 1)
+
+function stepFatigue(delta: number): void {
+  const next = FORMATION_FATIGUE_LEVELS[fatigueIndex.value + delta]
+  if (next !== undefined) emit('update-fatigue', next)
+}
+
+function chooseFatigue(value: string): void {
+  emit('update-fatigue', value === 'fresh' ? 'fresh' : (Number(value) as FormationFatigue))
+}
+
+const canDecreaseArtillery = computed(() => props.formation.artilleryPoints > 0)
+const canIncreaseArtillery = computed(
+  () => props.formation.artilleryPoints < FORMATION_ARTILLERY_MAX,
+)
+
+function stepArtillery(delta: number): void {
+  const next = Math.min(
+    Math.max(props.formation.artilleryPoints + delta, 0),
+    FORMATION_ARTILLERY_MAX,
+  )
+  emit('update-artillery', next)
+}
+
+function chooseArtillery(value: string): void {
+  emit('update-artillery', Number(value))
+}
 </script>
 
 <template>
   <article
     data-test="formation-detail"
     :data-formation-id="formation.formationId"
+    :data-done="formation.done ? 'true' : 'false'"
     class="flex min-h-0 flex-col bg-gradient-to-b from-card/30 to-background/60"
   >
     <header
@@ -60,6 +131,160 @@ const units = computed(() =>
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+      <div data-test="formation-markers" class="mt-2 space-y-1.5">
+        <div class="flex items-center gap-2 rounded border border-border/70 bg-card/50 px-2 py-1">
+          <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Fatigue
+          </span>
+          <div class="ml-auto flex h-7 items-stretch rounded border border-border bg-secondary">
+            <button
+              type="button"
+              data-test="formation-fatigue-decrease"
+              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+              :disabled="!canDecreaseFatigue"
+              aria-label="Reduce fatigue"
+              @click="stepFatigue(-1)"
+            >
+              <Minus class="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              data-test="formation-fatigue-value"
+              class="min-w-12 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted"
+              aria-label="Choose fatigue"
+              :title="fatigueLabel(formation.fatigue)"
+              @click="fatiguePickerOpen = true"
+            >
+              {{ fatigueLabel(formation.fatigue) }}
+            </button>
+            <button
+              type="button"
+              data-test="formation-fatigue-increase"
+              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+              :disabled="!canIncreaseFatigue"
+              aria-label="Increase fatigue"
+              @click="stepFatigue(1)"
+            >
+              <Plus class="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            data-test="formation-prepared-defense"
+            class="flex h-8 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
+            :class="
+              formation.preparedDefense
+                ? 'border-primary/60 bg-primary/20 text-primary'
+                : 'border-border bg-secondary text-muted-foreground'
+            "
+            :aria-pressed="formation.preparedDefense"
+            aria-label="Prepared Defense"
+            title="Prepared Defense"
+            @click="emit('update-prepared-defense', !formation.preparedDefense)"
+          >
+            <ShieldCheck class="h-3 w-3 shrink-0" />
+            <span class="truncate">Prepared Defense</span>
+          </button>
+
+          <button
+            type="button"
+            data-test="formation-done-toggle"
+            class="flex h-8 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
+            :class="
+              formation.done
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
+                : 'border-border bg-secondary text-muted-foreground'
+            "
+            :aria-pressed="formation.done"
+            aria-label="Done"
+            title="Done"
+            @click="emit('update-done', !formation.done)"
+          >
+            <Check class="h-3 w-3 shrink-0" />
+            Done
+          </button>
+        </div>
+
+        <div
+          data-test="formation-artillery-control"
+          class="flex items-center gap-2 rounded border border-border/70 bg-card/50 px-2 py-1"
+        >
+          <span
+            class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
+          >
+            <Crosshair class="h-3 w-3 text-sky-400" />
+            Artillery
+          </span>
+          <span class="text-[9px] text-muted-foreground">/ {{ FORMATION_ARTILLERY_MAX }}</span>
+          <div class="ml-auto flex h-7 items-stretch rounded border border-border bg-secondary">
+            <button
+              type="button"
+              data-test="formation-artillery-decrease"
+              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+              :disabled="!canDecreaseArtillery"
+              aria-label="Remove one artillery point"
+              @click="stepArtillery(-1)"
+            >
+              <Minus class="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              data-test="formation-artillery-value"
+              class="min-w-9 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted"
+              aria-label="Choose artillery points"
+              :title="`Artillery points: ${formation.artilleryPoints}`"
+              @click="artilleryPickerOpen = true"
+            >
+              {{ formation.artilleryPoints }}
+            </button>
+            <button
+              type="button"
+              data-test="formation-artillery-increase"
+              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+              :disabled="!canIncreaseArtillery"
+              aria-label="Add one artillery point"
+              @click="stepArtillery(1)"
+            >
+              <Plus class="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+
+        <div
+          data-test="formation-msr-control"
+          class="rounded border border-border/70 bg-card/50 px-2 py-1"
+        >
+          <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+            MSR
+          </span>
+          <div role="group" aria-label="MSR status" class="mt-1 grid grid-cols-3 gap-1">
+            <button
+              v-for="option in msrOptions"
+              :key="option.level"
+              type="button"
+              data-test="formation-msr-option"
+              :data-msr-level="option.level"
+              class="min-h-8 rounded border px-1 py-1 text-[9px] font-semibold leading-tight transition-colors"
+              :class="
+                formation.msrBlockedLevel === option.level
+                  ? option.level === 0
+                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
+                    : 'border-red-500/60 bg-red-500/15 text-red-400'
+                  : 'border-border bg-secondary text-muted-foreground'
+              "
+              :aria-pressed="formation.msrBlockedLevel === option.level"
+              :aria-label="option.ariaLabel"
+              @click="emit('update-msr', option.level)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="mt-2">
         <div class="mb-0.5 flex items-center justify-between">
           <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -105,5 +330,22 @@ const units = computed(() =>
         </button>
       </div>
     </div>
+
+    <ValuePickerDialog
+      v-model:open="fatiguePickerOpen"
+      title="Fatigue"
+      description="Fresh, then Fat-0 through Fat-4."
+      :options="fatigueOptions"
+      :selected="String(formation.fatigue)"
+      @select="chooseFatigue"
+    />
+    <ValuePickerDialog
+      v-model:open="artilleryPickerOpen"
+      title="Artillery points"
+      :description="`Maximum ${FORMATION_ARTILLERY_MAX} points per formation.`"
+      :options="artilleryOptions"
+      :selected="String(formation.artilleryPoints)"
+      @select="chooseArtillery"
+    />
   </article>
 </template>

@@ -4,15 +4,26 @@ import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import {
   addFormationToState,
+  clearDone as clearDoneInState,
   createEmptyFormationState,
   findFormationState,
   loadFormationState,
   removeFormationFromState,
   serializeFormationState,
+  setFormationArtilleryPoints as setFormationArtilleryPointsInState,
+  setFormationDone as setFormationDoneInState,
+  setFormationFatigue as setFormationFatigueInState,
+  setFormationMsrBlockedLevel as setFormationMsrBlockedLevelInState,
+  setFormationPreparedDefense as setFormationPreparedDefenseInState,
 } from '@/lib/formationState'
 import { useAuthStore } from '@/stores/auth'
 import type { ApiResource } from '@/types/domain'
-import type { FormationRoster, FormationStateDocument } from '@/types/formation'
+import type {
+  FormationFatigue,
+  FormationMsrBlockedLevel,
+  FormationRoster,
+  FormationStateDocument,
+} from '@/types/formation'
 
 export type FormationManagerSaveStatus = 'saved' | 'unsaved' | 'saving' | 'error'
 
@@ -187,6 +198,54 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     if (entry.selectedFormationId === formationId) entry.selectedFormationId = null
   }
 
+  function setFormationFatigue(
+    moduleId: string,
+    formationId: string,
+    fatigue: FormationFatigue,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationFatigueInState(document, formationId, fatigue),
+    )
+  }
+
+  function setFormationPreparedDefense(
+    moduleId: string,
+    formationId: string,
+    preparedDefense: boolean,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationPreparedDefenseInState(document, formationId, preparedDefense),
+    )
+  }
+
+  function setFormationMsrBlockedLevel(
+    moduleId: string,
+    formationId: string,
+    msrBlockedLevel: FormationMsrBlockedLevel,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationMsrBlockedLevelInState(document, formationId, msrBlockedLevel),
+    )
+  }
+
+  function setFormationDone(moduleId: string, formationId: string, done: boolean): void {
+    updateDocument(moduleId, (document) => setFormationDoneInState(document, formationId, done))
+  }
+
+  function setFormationArtilleryPoints(
+    moduleId: string,
+    formationId: string,
+    artilleryPoints: number,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationArtilleryPointsInState(document, formationId, artilleryPoints),
+    )
+  }
+
+  function clearDone(moduleId: string): void {
+    updateDocument(moduleId, (document) => clearDoneInState(document))
+  }
+
   function selectFormation(moduleId: string, formationId: string): void {
     const entry = moduleStates.value[moduleId]
     if (!entry) return
@@ -283,6 +342,12 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     updateDocument,
     addFormation,
     removeFormation,
+    setFormationFatigue,
+    setFormationPreparedDefense,
+    setFormationMsrBlockedLevel,
+    setFormationDone,
+    setFormationArtilleryPoints,
+    clearDone,
     selectFormation,
     clearSelectedFormation,
     statusFor,

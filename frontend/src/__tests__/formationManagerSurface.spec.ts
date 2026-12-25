@@ -27,7 +27,15 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
 import SystemView from '@/views/SystemView.vue'
-import { addFormationToState, createEmptyFormationState } from '@/lib/formationState'
+import {
+  addFormationToState,
+  createEmptyFormationState,
+  setFormationArtilleryPoints,
+  setFormationDone,
+  setFormationFatigue,
+  setFormationMsrBlockedLevel,
+  setFormationPreparedDefense,
+} from '@/lib/formationState'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -593,5 +601,396 @@ describe('FormationManagerSurface — save/load status, errors, and warnings', (
 
     await wrapper.find('[data-test="formation-manager-dismiss-warning"]').trigger('click')
     expect(wrapper.find('[data-test="formation-manager-warning"]').exists()).toBe(false)
+  })
+})
+
+describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function formationOf(formationId: string) {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.flatMap((side) => side.formations)
+      .find((formation) => formation.formationId === formationId)
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows visible tile markers for Fatigue, Prepared Defense, artillery, MSR, Done, and Support presence', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const roster = makeFormationRoster()
+    let saved = addFormationToState(
+      createEmptyFormationState(roster),
+      roster,
+      'cca-4-arm-bde',
+    )
+    saved = addFormationToState(saved, roster, '11-pz-div')
+    saved = setFormationFatigue(saved, '11-pz-div', 4)
+    saved = setFormationPreparedDefense(saved, '11-pz-div', true)
+    saved = setFormationMsrBlockedLevel(saved, '11-pz-div', 1)
+    saved = setFormationDone(saved, '11-pz-div', true)
+    saved = setFormationArtilleryPoints(saved, '11-pz-div', 3)
+    saved.sides[1]!.formations[0]!.supportUnitIds = ['i-15-pz-bn', 'ii-110-inf-bn']
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    const alliesTile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    expect(alliesTile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fat-0')
+    expect(alliesTile.find('[data-test="formation-tile-prepared-defense"]').exists()).toBe(false)
+    expect(alliesTile.find('[data-test="formation-tile-artillery"]').exists()).toBe(false)
+    expect(alliesTile.find('[data-test="formation-tile-msr"]').text()).toContain('Complete')
+    expect(alliesTile.find('[data-test="formation-tile-msr"]').attributes('data-msr-level')).toBe('0')
+    expect(alliesTile.find('[data-test="formation-tile-done"]').exists()).toBe(false)
+    expect(alliesTile.find('[data-test="formation-tile-support"]').exists()).toBe(false)
+    expect(alliesTile.classes()).not.toContain('brightness-75')
+
+    const germanTile = wrapper.find('[data-test="formation-tile"][data-formation-id="11-pz-div"]')
+    expect(germanTile.attributes('data-done')).toBe('true')
+    expect(germanTile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fat-4')
+    expect(germanTile.find('[data-test="formation-tile-prepared-defense"]').text()).toContain('PD')
+    expect(germanTile.find('[data-test="formation-tile-artillery"]').text()).toContain('3')
+    const msr = germanTile.find('[data-test="formation-tile-msr"]')
+    expect(msr.text()).toContain('Blocked')
+    expect(msr.text()).toContain('1')
+    expect(msr.attributes('data-msr-level')).toBe('1')
+    expect(germanTile.find('[data-test="formation-tile-done"]').text()).toContain('Done')
+    const support = germanTile.find('[data-test="formation-tile-support"]')
+    expect(support.text()).toContain('Support')
+    expect(support.text()).toContain('2')
+    expect(support.attributes('title')).toContain('I/15 Pz Bn')
+    expect(germanTile.classes()).toContain('brightness-75')
+    expect(germanTile.classes()).toContain('border-transparent')
+  })
+
+  it('shows detail in the opposite panel, edits each marker keyboard-free, and closes back to the side list', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    await wrapper
+      .find('[data-test="add-formation-button"][data-side-id="allies"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    const alliesPane = wrapper.find('[data-test="formation-side-pane"][data-side-id="allies"]')
+    const germansPane = wrapper.find('[data-test="formation-side-pane"][data-side-id="germans"]')
+    expect(alliesPane.find('[data-test="formation-side-panel"]').exists()).toBe(true)
+    expect(germansPane.find('[data-test="formation-detail"]').exists()).toBe(true)
+    expect(germansPane.find('[data-test="formation-unit-row"]').exists()).toBe(true)
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+
+    const detail = () => germansPane.find('[data-test="formation-detail"]')
+
+    await detail().find('[data-test="formation-fatigue-increase"]').trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.fatigue).toBe(1)
+    expect(detail().find('[data-test="formation-fatigue-value"]').text()).toContain('Fat-1')
+
+    await detail().find('[data-test="formation-fatigue-decrease"]').trigger('click')
+    await detail().find('[data-test="formation-fatigue-decrease"]').trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.fatigue).toBe('fresh')
+    expect(detail().find('[data-test="formation-fatigue-decrease"]').attributes('disabled')).toBeDefined()
+
+    await detail().find('[data-test="formation-fatigue-value"]').trigger('click')
+    await nextTick()
+    const fatiguePicker = wrapper.find('[data-test="value-picker-dialog"]')
+    expect(fatiguePicker.exists()).toBe(true)
+    await fatiguePicker
+      .find('[data-test="value-picker-option"][data-value="3"]')
+      .trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.fatigue).toBe(3)
+    expect(wrapper.find('[data-test="value-picker-dialog"]').exists()).toBe(false)
+
+    const preparedDefense = detail().find('[data-test="formation-prepared-defense"]')
+    expect(preparedDefense.attributes('aria-pressed')).toBe('false')
+    await preparedDefense.trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.preparedDefense).toBe(true)
+    expect(detail().find('[data-test="formation-prepared-defense"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+
+    await detail()
+      .find('[data-test="formation-msr-option"][data-msr-level="1"]')
+      .trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.msrBlockedLevel).toBe(1)
+    expect(
+      detail()
+        .find('[data-test="formation-msr-option"][data-msr-level="1"]')
+        .attributes('aria-pressed'),
+    ).toBe('true')
+    await detail()
+      .find('[data-test="formation-msr-option"][data-msr-level="2"]')
+      .trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.msrBlockedLevel).toBe(2)
+    await detail()
+      .find('[data-test="formation-msr-option"][data-msr-level="0"]')
+      .trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.msrBlockedLevel).toBe(0)
+
+    await detail().find('[data-test="formation-done-toggle"]').trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.done).toBe(true)
+    expect(detail().find('[data-test="formation-done-toggle"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+
+    expect(
+      detail().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
+    ).toBeDefined()
+    await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    await detail().find('[data-test="formation-artillery-value"]').trigger('click')
+    await nextTick()
+    const artilleryPicker = wrapper.find('[data-test="value-picker-dialog"]')
+    expect(artilleryPicker.exists()).toBe(true)
+    await artilleryPicker
+      .find('[data-test="value-picker-option"][data-value="5"]')
+      .trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(5)
+    expect(
+      detail().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
+    ).toBeDefined()
+    await detail().find('[data-test="formation-artillery-decrease"]').trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(4)
+
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+
+    await detail().find('[data-test="close-formation-detail"]').trigger('click')
+    await nextTick()
+    expect(germansPane.find('[data-test="formation-detail"]').exists()).toBe(false)
+    expect(germansPane.find('[data-test="formation-side-panel"]').exists()).toBe(true)
+    expect(useFormationManagerStore().selectedFormationIdFor('core')).toBeNull()
+  })
+
+  it('disables Clear Done until a formation is Done and clears all Done flags only after confirmation', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    const clearDoneButton = () =>
+      wrapper.find('[data-test="formation-manager-clear-done"]')
+    expect(clearDoneButton().attributes('disabled')).toBeDefined()
+
+    for (const [sideId, formationId] of [
+      ['allies', 'cca-4-arm-bde'],
+      ['germans', '11-pz-div'],
+    ] as const) {
+      await wrapper
+        .find(`[data-test="add-formation-button"][data-side-id="${sideId}"]`)
+        .trigger('click')
+      await wrapper
+        .find(`[data-test="add-formation-option"][data-formation-id="${formationId}"]`)
+        .trigger('click')
+    }
+    expect(clearDoneButton().attributes('disabled')).toBeDefined()
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-done-toggle"]').trigger('click')
+    await wrapper.find('[data-test="close-formation-detail"]').trigger('click')
+    await nextTick()
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="11-pz-div"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-done-toggle"]').trigger('click')
+    await nextTick()
+
+    expect(formationOf('cca-4-arm-bde')?.done).toBe(true)
+    expect(formationOf('11-pz-div')?.done).toBe(true)
+    expect(clearDoneButton().attributes('disabled')).toBeUndefined()
+
+    await clearDoneButton().trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="clear-done-dialog"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="clear-done-dialog"]').text()).toContain('Clear all Done markers')
+    await wrapper.find('[data-test="clear-done-cancel"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="clear-done-dialog"]').exists()).toBe(false)
+    expect(formationOf('cca-4-arm-bde')?.done).toBe(true)
+    expect(formationOf('11-pz-div')?.done).toBe(true)
+
+    await clearDoneButton().trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="clear-done-confirm"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="clear-done-dialog"]').exists()).toBe(false)
+    expect(formationOf('cca-4-arm-bde')?.done).toBe(false)
+    expect(formationOf('11-pz-div')?.done).toBe(false)
+    expect(clearDoneButton().attributes('disabled')).toBeDefined()
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+  })
+
+  it('saves marker edits and renders them again after reload', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    await wrapper
+      .find('[data-test="add-formation-button"][data-side-id="allies"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    await wrapper.find('[data-test="formation-fatigue-value"]').trigger('click')
+    await nextTick()
+    await wrapper
+      .find('[data-test="value-picker-option"][data-value="fresh"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-prepared-defense"]').trigger('click')
+    await wrapper.find('[data-test="formation-msr-option"][data-msr-level="2"]').trigger('click')
+    await wrapper.find('[data-test="formation-done-toggle"]').trigger('click')
+    await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
+    await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
+    await nextTick()
+
+    const store = useFormationManagerStore()
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('core')!) },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+    const writes = contentSource.writes('put')
+    const savedWrite = writes[writes.length - 1]!
+    const savedContent = (savedWrite.body as { content: unknown }).content
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    wrapper.unmount()
+
+    const reloadPinia = createPinia()
+    setActivePinia(reloadPinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent) },
+    })
+    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
+    await flushPromises()
+
+    const tile = reloaded.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    expect(tile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fresh')
+    expect(tile.find('[data-test="formation-tile-prepared-defense"]').text()).toContain('PD')
+    expect(tile.find('[data-test="formation-tile-artillery"]').text()).toContain('2')
+    expect(tile.find('[data-test="formation-tile-msr"]').attributes('data-msr-level')).toBe('2')
+    expect(tile.find('[data-test="formation-tile-done"]').text()).toContain('Done')
+    expect(tile.classes()).toContain('brightness-75')
+    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    reloaded.unmount()
+  })
+
+  it('renders tile markers, detail marker controls, and Clear Done in the shared modal at narrow widths', async () => {
+    installViewportMatchMedia(1200)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const roster = makeFormationRoster()
+    let saved = addFormationToState(
+      createEmptyFormationState(roster),
+      roster,
+      'cca-4-arm-bde',
+    )
+    saved = setFormationDone(saved, 'cca-4-arm-bde', true)
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-manager-panel"]').exists()).toBe(false)
+    expect(
+      wrapper.find('[data-test="formation-manager-clear-done"]').attributes('disabled'),
+    ).toBeUndefined()
+    const tile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    expect(tile.find('[data-test="formation-tile-done"]').exists()).toBe(true)
+
+    await tile.find('[data-test="formation-tile-select"]').trigger('click')
+    await nextTick()
+    const detail = wrapper.find('[data-test="formation-detail"]')
+    expect(detail.exists()).toBe(true)
+    expect(detail.find('[data-test="formation-fatigue-value"]').exists()).toBe(true)
+    expect(detail.find('[data-test="formation-prepared-defense"]').exists()).toBe(true)
+    expect(detail.find('[data-test="formation-msr-option"]').exists()).toBe(true)
+    expect(detail.find('[data-test="formation-done-toggle"]').exists()).toBe(true)
+    expect(detail.find('[data-test="formation-artillery-value"]').exists()).toBe(true)
+    expect(detail.findAll('input, select, textarea')).toHaveLength(0)
   })
 })

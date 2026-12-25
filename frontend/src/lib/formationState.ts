@@ -122,6 +122,100 @@ export function removeFormationFromState(
   return { version: state.version, sides }
 }
 
+function updateFormationState(
+  state: FormationStateDocument,
+  formationId: string,
+  update: (formation: FormationState) => FormationState,
+): FormationStateDocument {
+  for (let sideIndex = 0; sideIndex < state.sides.length; sideIndex++) {
+    const side = state.sides[sideIndex]
+    if (!side) continue
+    const formationIndex = side.formations.findIndex(
+      (formation) => formation.formationId === formationId,
+    )
+    if (formationIndex === -1) continue
+    const formation = side.formations[formationIndex]
+    if (!formation) continue
+    const nextFormation = update(formation)
+    if (nextFormation === formation) return state
+    const formations = [...side.formations]
+    formations[formationIndex] = nextFormation
+    const sides = [...state.sides]
+    sides[sideIndex] = { ...side, formations }
+    return { version: state.version, sides }
+  }
+  return state
+}
+
+export function setFormationFatigue(
+  state: FormationStateDocument,
+  formationId: string,
+  fatigue: FormationFatigue,
+): FormationStateDocument {
+  return updateFormationState(state, formationId, (formation) =>
+    formation.fatigue === fatigue ? formation : { ...formation, fatigue },
+  )
+}
+
+export function setFormationPreparedDefense(
+  state: FormationStateDocument,
+  formationId: string,
+  preparedDefense: boolean,
+): FormationStateDocument {
+  return updateFormationState(state, formationId, (formation) =>
+    formation.preparedDefense === preparedDefense ? formation : { ...formation, preparedDefense },
+  )
+}
+
+export function setFormationMsrBlockedLevel(
+  state: FormationStateDocument,
+  formationId: string,
+  msrBlockedLevel: FormationMsrBlockedLevel,
+): FormationStateDocument {
+  return updateFormationState(state, formationId, (formation) =>
+    formation.msrBlockedLevel === msrBlockedLevel
+      ? formation
+      : { ...formation, msrBlockedLevel },
+  )
+}
+
+export function setFormationDone(
+  state: FormationStateDocument,
+  formationId: string,
+  done: boolean,
+): FormationStateDocument {
+  return updateFormationState(state, formationId, (formation) =>
+    formation.done === done ? formation : { ...formation, done },
+  )
+}
+
+export function setFormationArtilleryPoints(
+  state: FormationStateDocument,
+  formationId: string,
+  artilleryPoints: number,
+): FormationStateDocument {
+  const normalized = Number.isFinite(artilleryPoints) ? Math.trunc(artilleryPoints) : 0
+  const clamped = Math.min(Math.max(normalized, 0), FORMATION_ARTILLERY_MAX)
+  return updateFormationState(state, formationId, (formation) =>
+    formation.artilleryPoints === clamped ? formation : { ...formation, artilleryPoints: clamped },
+  )
+}
+
+export function clearDone(state: FormationStateDocument): FormationStateDocument {
+  let changed = false
+  const sides = state.sides.map((side) => {
+    let sideChanged = false
+    const formations = side.formations.map((formation) => {
+      if (!formation.done) return formation
+      sideChanged = true
+      changed = true
+      return { ...formation, done: false }
+    })
+    return sideChanged ? { ...side, formations } : side
+  })
+  return changed ? { version: state.version, sides } : state
+}
+
 /** Active (in-play) unit step totals for one formation, ordered by roster data. */
 export function formationStepTotals(
   formation: FormationState,

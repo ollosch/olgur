@@ -406,3 +406,173 @@ describe('formation manager persistence', () => {
     expect(store.documentFor('mod1')).toBeNull()
   })
 })
+
+describe('formation manager marker persistence', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  function formationOf(store: ReturnType<typeof useFormationManagerStore>, formationId = 'cca-4-arm-bde') {
+    return (
+      store
+        .documentFor('mod1')
+        ?.sides.flatMap((side) => side.formations)
+        .find((formation) => formation.formationId === formationId) ?? null
+    )
+  }
+
+  it('marks marker edits dirty and unsaved and clears dirty after saving them', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    store.setFormationFatigue('mod1', 'cca-4-arm-bde', 'fresh')
+    expect(formationOf(store)?.fatigue).toBe('fresh')
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+
+    store.setFormationPreparedDefense('mod1', 'cca-4-arm-bde', true)
+    store.setFormationMsrBlockedLevel('mod1', 'cca-4-arm-bde', 2)
+    store.setFormationDone('mod1', 'cca-4-arm-bde', true)
+    store.setFormationArtilleryPoints('mod1', 'cca-4-arm-bde', 8)
+
+    expect(formationOf(store)).toMatchObject({
+      fatigue: 'fresh',
+      preparedDefense: true,
+      msrBlockedLevel: 2,
+      done: true,
+      artilleryPoints: 5,
+    })
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    expect(await store.saveModule('mod1', roster)).toBe(true)
+    const savedWrite = contentSource.writes('put')[1]!
+    expect(savedWrite.body).toMatchObject({ name: 'Arracourt' })
+    const savedDocument = (savedWrite.body as { content: FormationStateDocument }).content
+    expect(savedDocument.version).toBe(1)
+    expect(savedDocument.sides[0]?.formations[0]).toMatchObject({
+      formationId: 'cca-4-arm-bde',
+      fatigue: 'fresh',
+      preparedDefense: true,
+      msrBlockedLevel: 2,
+      done: true,
+      artilleryPoints: 5,
+    })
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('marks Clear Done as an unsaved change and clears every Done flag', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.addFormation('mod1', roster, '11-pz-div')
+    store.setFormationDone('mod1', 'cca-4-arm-bde', true)
+    store.setFormationDone('mod1', '11-pz-div', true)
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    store.clearDone('mod1')
+
+    expect(formationOf(store, 'cca-4-arm-bde')?.done).toBe(false)
+    expect(formationOf(store, '11-pz-div')?.done).toBe(false)
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+  })
+
+  it('round-trips formation markers through Save and reload', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.setFormationFatigue('mod1', 'cca-4-arm-bde', 4)
+    store.setFormationPreparedDefense('mod1', 'cca-4-arm-bde', true)
+    store.setFormationMsrBlockedLevel('mod1', 'cca-4-arm-bde', 1)
+    store.setFormationDone('mod1', 'cca-4-arm-bde', true)
+    store.setFormationArtilleryPoints('mod1', 'cca-4-arm-bde', 2)
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    const savedWrite = contentSource.writes('put')[0]!
+    const savedContent = (savedWrite.body as { content: FormationStateDocument }).content
+
+    setActivePinia(createPinia())
+    login()
+    const reloadedStore = useFormationManagerStore()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent, 'state-1') },
+    })
+    await reloadedStore.openModule('mod1', roster, 'sys1')
+
+    expect(formationOf(reloadedStore)).toMatchObject({
+      fatigue: 4,
+      preparedDefense: true,
+      msrBlockedLevel: 1,
+      done: true,
+      artilleryPoints: 2,
+    })
+    expect(reloadedStore.statusFor('mod1')).toBe('saved')
+  })
+
+  it('fills marker defaults when loading partial saved state', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: stateResource(
+          {
+            version: 1,
+            sides: [
+              {
+                id: 'allies',
+                formations: [{ formationId: 'cca-4-arm-bde' }],
+              },
+            ],
+          } as unknown as FormationStateDocument,
+        ),
+      },
+    })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(formationOf(store)).toMatchObject({
+      formationId: 'cca-4-arm-bde',
+      fatigue: 0,
+      preparedDefense: false,
+      msrBlockedLevel: 0,
+      done: false,
+      artilleryPoints: 0,
+      supportUnitIds: [],
+    })
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+})
