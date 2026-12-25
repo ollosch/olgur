@@ -92,6 +92,30 @@ test('store creates a game datum within a module', function (): void {
     assertDatabaseHas('game_data', ['slug' => 'asop', 'module_id' => $module->id, 'type' => 'sop', 'name' => 'Advanced Sequence of Play']);
 });
 
+test('store accepts formation game data type', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', [
+        'type' => 'formation',
+        'slug' => 'formation-arracourt',
+        'name' => 'Arracourt',
+        'content' => ['id' => 'arracourt', 'name' => 'Arracourt', 'sides' => []],
+    ])
+        ->assertCreated()
+        ->assertJsonPath('data.type', 'formation')
+        ->assertJsonPath('data.slug', 'formation-arracourt');
+
+    assertDatabaseHas('game_data', [
+        'module_id' => $module->id,
+        'type' => 'formation',
+        'slug' => 'formation-arracourt',
+    ]);
+});
+
 test('store and update reject the same invalid game data fields', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

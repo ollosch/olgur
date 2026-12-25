@@ -13,10 +13,11 @@ final readonly class GameImportModule
         'vehicles' => GameDataType::Vehicle,
         'ordnance' => GameDataType::Ordnance,
         'sop' => GameDataType::Sop,
+        'formations' => GameDataType::Formation,
     ];
 
     /**
-     * @param  array<string, string>  $gameDataFiles  keyed by manifest key ('vehicles', 'ordnance', 'sop')
+     * @param  array<string, string>  $gameDataFiles  keyed by manifest key ('vehicles', 'ordnance', 'sop', 'formations')
      */
     public function __construct(
         public string $slug,

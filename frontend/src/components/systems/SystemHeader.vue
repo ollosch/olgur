@@ -19,7 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Menu, Search, ListOrdered, Table2, TriangleAlert, Settings } from '@lucide/vue'
+import { Menu, Search, ListOrdered, Swords, Table2, TriangleAlert, Settings } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
@@ -76,10 +76,16 @@ async function retryConnection(): Promise<void> {
 }
 
 const activeSop = computed(() => contentStore.activeSop)
+const activeFormationRoster = computed(() => contentStore.activeFormationRoster)
 
 function toggleSop(): void {
   if (!activeSop.value) return
   gameDataPanel.toggleSop()
+}
+
+function toggleFormationManager(): void {
+  if (!activeFormationRoster.value) return
+  gameDataPanel.toggleFormationManager()
 }
 
 function openTable(table: GameDatum): void {
@@ -235,6 +241,25 @@ async function logout(): Promise<void> {
         @click="gameDataPanel.openTablePicker()"
       >
         <Table2 class="w-4 h-4" />
+      </Button>
+
+      <!-- Formation Manager -->
+      <Button
+        v-if="activeFormationRoster !== null"
+        variant="ghost"
+        size="icon"
+        class="w-8 h-8 shrink-0"
+        :class="
+          gameDataPanel.formationManagerOpen
+            ? 'bg-muted text-primary hover:bg-muted hover:text-primary'
+            : ''
+        "
+        :aria-pressed="gameDataPanel.formationManagerOpen"
+        title="Formation Manager"
+        data-test="formation-manager-toolbar-button"
+        @click="toggleFormationManager"
+      >
+        <Swords class="w-4 h-4" />
       </Button>
 
       <!-- System ▾ -->

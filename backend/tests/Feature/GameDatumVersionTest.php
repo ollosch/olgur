@@ -83,8 +83,9 @@ test('publish snapshots game data into game_datum_versions', function (): void {
     $module = Module::factory()->for($system)->create();
     GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop', 'content' => ['phases' => []]]);
     GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'pzib', 'content' => ['name' => 'PzKpfw IB']]);
+    GameDatum::factory()->for($module)->create(['type' => GameDataType::Formation, 'slug' => 'formation-arracourt', 'content' => ['id' => 'arracourt', 'name' => 'Arracourt', 'sides' => []]]);
 
     $moduleVersion = resolve(PublishModuleVersion::class)->execute($module, $user, '1.0.0', '', 0, []);
 
-    expect(GameDatumVersion::query()->where('module_version_id', $moduleVersion->id)->count())->toBe(2);
+    expect(GameDatumVersion::query()->where('module_version_id', $moduleVersion->id)->count())->toBe(3);
 });

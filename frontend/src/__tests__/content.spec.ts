@@ -39,6 +39,7 @@ import type {
   Rule,
   SystemConfig,
 } from '@/types/domain'
+import { makeFormationRoster } from './helpers/formationFixtures'
 
 type ContentStore = ReturnType<typeof useContentStore>
 
@@ -450,6 +451,92 @@ describe('useContentStore', () => {
       ])
 
       expect(contentStore.activeSop?.id).toBe('core-sop')
+    })
+  })
+
+  describe('activeFormationRoster', () => {
+    async function seedFormationModules(): Promise<void> {
+      await seedModules([
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_draft': true } },
+        { id: 'm1', isCore: false, sortOrder: 1, permissions: { 'content.view_draft': true } },
+      ])
+    }
+
+    function formationDatum(id: string, moduleId: string, name: string): GameDatum {
+      const roster = makeFormationRoster()
+      return makeGameDatum(id, {
+        module_id: moduleId,
+        type: 'formation',
+        slug: `formation-${id}`,
+        name,
+        content: { ...roster, name } as unknown as Record<string, unknown>,
+      })
+    }
+
+    it('is null when neither the selected module nor core has a formation roster', async () => {
+      await seedFormationModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('table-1', { module_id: 'core', type: 'table' }),
+      ])
+
+      expect(contentStore.activeFormationRoster).toBeNull()
+    })
+
+    it('prefers the selected module roster over the core roster', async () => {
+      await seedFormationModules()
+      select('m1')
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        formationDatum('core-formation', 'core', 'Core Roster'),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        formationDatum('m1-formation', 'm1', 'Selected Roster'),
+      ])
+
+      expect(contentStore.activeFormationRoster?.moduleId).toBe('m1')
+      expect(contentStore.activeFormationRoster?.datum.id).toBe('m1-formation')
+      expect(contentStore.activeFormationRoster?.roster.name).toBe('Selected Roster')
+    })
+
+    it('falls back to the core roster when the selected module has none', async () => {
+      await seedFormationModules()
+      select('m1')
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        formationDatum('core-formation', 'core', 'Core Roster'),
+      ])
+      await loadGameData(contentStore, 'm1', [])
+
+      expect(contentStore.activeFormationRoster?.moduleId).toBe('core')
+      expect(contentStore.activeFormationRoster?.roster.name).toBe('Core Roster')
+    })
+
+    it('uses the core roster when no module is selected', async () => {
+      await seedFormationModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        formationDatum('core-formation', 'core', 'Core Roster'),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        formationDatum('m1-formation', 'm1', 'Selected Roster'),
+      ])
+
+      expect(contentStore.activeFormationRoster?.datum.id).toBe('core-formation')
+    })
+
+    it('is null when the active formation content is malformed', async () => {
+      await seedFormationModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('bad-formation', {
+          module_id: 'core',
+          type: 'formation',
+          content: { id: 'arracourt' },
+        }),
+      ])
+
+      expect(contentStore.activeFormationRoster).toBeNull()
     })
   })
 

@@ -26,6 +26,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const openTableId = ref<string | null>(null)
   /** Shared Tables picker modal open state (toolbar button and search result). */
   const tablePickerOpen = ref(false)
+  /** Session-local open state of the shared Formation Manager tool surface. */
+  const formationManagerOpen = ref(false)
 
   function getSopState(sopId: string): SopViewerState {
     if (!sopStates.value[sopId]) {
@@ -36,7 +38,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
 
   /**
    * The shared tool surface shows one tool at a time: opening SOP replaces an
-   * open Table, and opening a Table replaces an open SOP.
+   * open Table or Formation Manager, and opening a Table or Formation Manager
+   * replaces an open SOP.
    */
   function toggleSop(): void {
     if (sopOpen.value) {
@@ -49,15 +52,35 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   function openSop(): void {
     sopOpen.value = true
     openTableId.value = null
+    formationManagerOpen.value = false
   }
 
   function openTable(tableId: string): void {
     openTableId.value = tableId
     sopOpen.value = false
+    formationManagerOpen.value = false
   }
 
   function closeTable(): void {
     openTableId.value = null
+  }
+
+  function toggleFormationManager(): void {
+    if (formationManagerOpen.value) {
+      formationManagerOpen.value = false
+      return
+    }
+    openFormationManager()
+  }
+
+  function openFormationManager(): void {
+    formationManagerOpen.value = true
+    sopOpen.value = false
+    openTableId.value = null
+  }
+
+  function closeFormationManager(): void {
+    formationManagerOpen.value = false
   }
 
   function openTablePicker(): void {
@@ -74,11 +97,15 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     sopModalOpen,
     openTableId,
     tablePickerOpen,
+    formationManagerOpen,
     getSopState,
     toggleSop,
     openSop,
     openTable,
     closeTable,
+    toggleFormationManager,
+    openFormationManager,
+    closeFormationManager,
     openTablePicker,
     closeTablePicker,
   }

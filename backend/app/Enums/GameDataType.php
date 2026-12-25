@@ -10,4 +10,5 @@ enum GameDataType: string
     case Table = 'table';
     case Ordnance = 'ordnance';
     case Vehicle = 'vehicle';
+    case Formation = 'formation';
 }

@@ -97,6 +97,54 @@ function importPortableTableContent(): array
     ];
 }
 
+/**
+ * @return array<int, array<string, mixed>>
+ */
+function importPortableFormationRoster(): array
+{
+    return [
+        [
+            'id' => 'arracourt',
+            'name' => 'Arracourt',
+            'sides' => [
+                [
+                    'id' => 'allies',
+                    'name' => 'Allies',
+                    'formations' => [
+                        [
+                            'id' => 'cca-4-arm-bde',
+                            'name' => 'CCA/4 Arm Bde',
+                            'units' => [
+                                ['id' => '10-arm-inf-bn', 'name' => '10 Arm Inf Bn', 'steps' => 4],
+                                ['id' => '37-arm-bn', 'name' => '37 Arm Bn', 'steps' => 3],
+                            ],
+                        ],
+                    ],
+                    'independents' => [
+                        ['id' => '602-td-bn', 'name' => '602 TD Bn', 'steps' => 3],
+                    ],
+                ],
+                [
+                    'id' => 'germans',
+                    'name' => 'Germans',
+                    'formations' => [
+                        [
+                            'id' => '11-pz-div',
+                            'name' => '11 Pz Div',
+                            'units' => [
+                                ['id' => 'i-15-pz-bn', 'name' => 'I/15 Pz Bn', 'steps' => 2],
+                            ],
+                        ],
+                    ],
+                    'independents' => [
+                        ['id' => '959-sec-static-bn', 'name' => '959 Sec Static Bn', 'steps' => 3],
+                    ],
+                ],
+            ],
+        ],
+    ];
+}
+
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
@@ -1843,6 +1891,166 @@ test('missing ordnance file warns and continues without aborting', function () u
         ->expectsOutputToContain('skipping');
 
     expect(GameDatum::query()->where('type', 'ordnance')->count())->toBe(0);
+
+    removeGameDir($dir);
+});
+
+test('formations on a module are imported as normalized formation game data', function () use ($simpleGameRules): void {
+    $roster = importPortableFormationRoster();
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Formation Game',
+            'slug' => 'formation-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Series Rules', 'slug' => 'bcs', 'path' => 'core.json'],
+                [
+                    'type' => 'module',
+                    'name' => 'Arracourt',
+                    'slug' => 'arracourt',
+                    'formations' => 'arracourt_formations.json',
+                ],
+            ],
+        ],
+        [
+            'core.json' => $simpleGameRules,
+            'arracourt_formations.json' => $roster,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Imported 1 formations');
+
+    $system = System::query()->where('slug', 'formation-game')->firstOrFail();
+    $module = Module::query()->where('system_id', $system->id)->where('slug', 'arracourt')->firstOrFail();
+    $datum = GameDatum::query()
+        ->whereBelongsTo($module)
+        ->where('type', 'formation')
+        ->where('slug', 'formation-arracourt')
+        ->firstOrFail();
+
+    expect($datum->name)->toBe('Arracourt')
+        ->and($datum->content)->toBe($roster[0])
+        ->and(GameDatum::query()->where('type', 'formation')->count())->toBe(1);
+
+    removeGameDir($dir);
+});
+
+test('formation import does not change other game data types', function () use ($simpleGameRules): void {
+    $roster = importPortableFormationRoster();
+    $vehicles = [['id' => '2001', 'name' => 'PzKpfw IB', 'nation' => 'german', 'type' => 'Tt']];
+    $ordnance = [['id' => '1001', 'name' => '5cm leGrW 36', 'nation' => 'german', 'type' => 'MTR']];
+    $sop = ['title' => 'Portable Sequence of Play', 'phases' => []];
+    $tables = [['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => importPortableTableContent()]];
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Formation Coexist Game',
+            'slug' => 'formation-coexist-game',
+            'modules' => [
+                [
+                    'type' => 'core',
+                    'name' => 'Core',
+                    'slug' => 'core',
+                    'path' => 'rules.json',
+                    'index' => 'idx.json',
+                    'formations' => 'formations.json',
+                    'vehicles' => 'vehicles.json',
+                    'ordnance' => 'ordnance.json',
+                    'sop' => 'sop.json',
+                    'tables' => 'tables.json',
+                ],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+            'formations.json' => $roster,
+            'vehicles.json' => $vehicles,
+            'ordnance.json' => $ordnance,
+            'sop.json' => $sop,
+            'tables.json' => $tables,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+
+    expect(GameDatum::query()->where('type', 'formation')->count())->toBe(1)
+        ->and(GameDatum::query()->where('type', 'vehicle')->where('slug', 'vehicle-2001')->exists())->toBeTrue()
+        ->and(GameDatum::query()->where('type', 'ordnance')->where('slug', 'ordnance-1001')->exists())->toBeTrue()
+        ->and(GameDatum::query()->where('type', 'sop')->where('slug', 'sop-asop')->firstOrFail()->name)->toBe('Portable Sequence of Play')
+        ->and(GameDatum::query()->where('type', 'table')->where('slug', 'ift')->exists())->toBeTrue();
+
+    removeGameDir($dir);
+});
+
+test('--fresh flag deletes and reimports formations', function () use ($simpleGameRules): void {
+    $roster = importPortableFormationRoster();
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Fresh Formations Game',
+            'slug' => 'fresh-formations-game',
+            'modules' => [
+                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'formations' => 'formations.json'],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'formations.json' => $roster,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    expect(GameDatum::query()->where('type', 'formation')->count())->toBe(1);
+
+    $updated = $roster;
+    $updated[0]['name'] = 'Arracourt Revised';
+    file_put_contents($dir.'/formations.json', json_encode($updated));
+
+    artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
+
+    expect(GameDatum::query()->where('type', 'formation')->count())->toBe(1)
+        ->and(GameDatum::query()->where('slug', 'formation-arracourt')->firstOrFail()->name)->toBe('Arracourt Revised');
+
+    removeGameDir($dir);
+});
+
+test('missing formations file warns and continues without aborting unrelated content', function () use ($simpleGameRules): void {
+    $vehicles = [['id' => '2001', 'name' => 'PzKpfw IB', 'nation' => 'german', 'type' => 'Tt']];
+
+    $dir = makeGameDir(
+        [
+            'name' => 'Missing Formations Game',
+            'slug' => 'missing-formations-game',
+            'modules' => [
+                [
+                    'type' => 'core',
+                    'name' => 'Core',
+                    'slug' => 'core',
+                    'path' => 'rules.json',
+                    'index' => 'idx.json',
+                    'formations' => 'nonexistent_formations.json',
+                    'vehicles' => 'vehicles.json',
+                ],
+            ],
+        ],
+        [
+            'rules.json' => $simpleGameRules,
+            'idx.json' => [],
+            'vehicles.json' => $vehicles,
+        ]
+    );
+
+    artisan('import:game', ['path' => $dir])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Formations file not found')
+        ->expectsOutputToContain('skipping');
+
+    expect(GameDatum::query()->where('type', 'formation')->count())->toBe(0)
+        ->and(GameDatum::query()->where('type', 'vehicle')->count())->toBe(1)
+        ->and(Rule::query()->count())->toBe(3);
 
     removeGameDir($dir);
 });

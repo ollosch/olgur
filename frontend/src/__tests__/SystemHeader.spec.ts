@@ -125,6 +125,7 @@ import {
   makeRule,
   makeSystem,
 } from './helpers/fakeContentSource'
+import { makeFormationDatum } from './helpers/formationFixtures'
 import type { GameDatum, ModulePermissions, Rule } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -651,6 +652,37 @@ describe('SystemHeader — draft/release switch', () => {
       const wrapper = mountHeader()
       const button = wrapper.find('button[title="SOP"]')
 
+      expect(button.attributes('aria-pressed')).toBe('true')
+      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
+    })
+  })
+
+  describe('Formation Manager toolbar button', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      contentSource.reset()
+      useOnline().online.value = true
+    })
+
+    it('is hidden when the active Modules provide no formation roster', async () => {
+      await seedSystem({ 'content.view_released': true })
+      const wrapper = mountHeader()
+
+      expect(wrapper.find('[data-test="formation-manager-toolbar-button"]').exists()).toBe(false)
+    })
+
+    it('toggles the shared Formation Manager surface when an active roster exists', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([makeFormationDatum()])
+      const wrapper = mountHeader()
+      const gameDataPanel = useGameDataPanelStore()
+      const button = wrapper.find('[data-test="formation-manager-toolbar-button"]')
+
+      expect(button.exists()).toBe(true)
+      expect(button.attributes('title')).toBe('Formation Manager')
+
+      await button.trigger('click')
+      expect(gameDataPanel.formationManagerOpen).toBe(true)
       expect(button.attributes('aria-pressed')).toBe('true')
       expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
     })

@@ -1,0 +1,85 @@
+/** Formation roster Game data and Formation Manager state types. */
+
+export interface FormationRosterUnit {
+  id: string
+  name: string
+  steps: number
+}
+
+export interface FormationRosterFormation {
+  id: string
+  name: string
+  units: FormationRosterUnit[]
+}
+
+export interface FormationRosterIndependent {
+  id: string
+  name: string
+  steps: number
+}
+
+export interface FormationRosterSide {
+  id: string
+  name: string
+  formations: FormationRosterFormation[]
+  independents: FormationRosterIndependent[]
+}
+
+export interface FormationRoster {
+  id: string
+  name: string
+  sides: FormationRosterSide[]
+}
+
+export type FormationUnitStatus = 'in_play' | 'waiting'
+
+export type FormationFatigue = 'fresh' | 0 | 1 | 2 | 3 | 4
+
+export type FormationMsrBlockedLevel = 0 | 1 | 2
+
+export const FORMATION_STATE_VERSION = 1 as const
+
+export const FORMATION_FATIGUE_LEVELS: readonly FormationFatigue[] = ['fresh', 0, 1, 2, 3, 4]
+
+export const FORMATION_ARTILLERY_MAX = 5
+
+export interface FormationUnitState {
+  unitId: string
+  status: FormationUnitStatus
+  steps: number
+}
+
+export interface FormationState {
+  formationId: string
+  fatigue: FormationFatigue
+  preparedDefense: boolean
+  msrBlockedLevel: FormationMsrBlockedLevel
+  done: boolean
+  artilleryPoints: number
+  supportUnitIds: string[]
+  units: FormationUnitState[]
+}
+
+export interface FormationIndependentState {
+  unitId: string
+  status: FormationUnitStatus
+  steps: number
+  assignedFormationId: string | null
+}
+
+export interface FormationSideState {
+  id: string
+  unassignedArtilleryPoints: number
+  formations: FormationState[]
+  independents: FormationIndependentState[]
+}
+
+export interface FormationStateDocument {
+  version: typeof FORMATION_STATE_VERSION
+  sides: FormationSideState[]
+}
+
+export interface FormationStepTotals {
+  steps: number
+  startingSteps: number
+}

@@ -59,6 +59,33 @@ describe('game data panel store', () => {
     expect(panel.openTableId).toBeNull()
   })
 
+  it('keeps one active tool with formation manager as well as SOP and tables', () => {
+    const panel = useGameDataPanelStore()
+
+    panel.toggleFormationManager()
+    expect(panel.formationManagerOpen).toBe(true)
+
+    panel.toggleSop()
+    expect(panel.sopOpen).toBe(true)
+    expect(panel.formationManagerOpen).toBe(false)
+
+    panel.openFormationManager()
+    expect(panel.formationManagerOpen).toBe(true)
+    expect(panel.sopOpen).toBe(false)
+    expect(panel.openTableId).toBeNull()
+
+    panel.openTable('table-ambush')
+    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.formationManagerOpen).toBe(false)
+
+    panel.openFormationManager()
+    expect(panel.formationManagerOpen).toBe(true)
+    expect(panel.openTableId).toBeNull()
+
+    panel.toggleFormationManager()
+    expect(panel.formationManagerOpen).toBe(false)
+  })
+
   it('shares the Tables picker open state with the toolbar and overlay', () => {
     const panel = useGameDataPanelStore()
 

@@ -4,6 +4,7 @@ import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
+import { useFormationManagerStore } from '@/stores/formationManager'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
@@ -24,6 +25,7 @@ import LeftPanelShell from '@/components/systems/LeftPanelShell.vue'
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopSurface from '@/components/game-data/SopSurface.vue'
 import TableSurface from '@/components/game-data/TableSurface.vue'
+import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
 import RuleTocRow from '@/components/systems/RuleTocRow.vue'
 
 const route = useRoute()
@@ -32,6 +34,7 @@ const systemStore = useSystemStore()
 const authStore = useAuthStore()
 const contentStore = useContentStore()
 const gameDataPanel = useGameDataPanelStore()
+const formationManagerStore = useFormationManagerStore()
 const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
@@ -87,11 +90,15 @@ onBeforeUnmount(() => {
   // preserved for a same-System reopen.
   readerSession.end()
   contentStore.setLocalReader(false)
+  gameDataPanel.closeFormationManager()
+  formationManagerStore.clearAll()
 })
 
 // Handle direct URL navigation between different systems
 watch(systemId, async (newId) => {
   gameDataPanel.closeTablePicker()
+  gameDataPanel.closeFormationManager()
+  formationManagerStore.clearAll()
   await openSystem(newId)
 })
 
@@ -217,6 +224,7 @@ useRuleDelegation({
 // ---------------------------------------------------------------------------
 
 const activeSop = computed((): GameDatum | null => contentStore.activeSop)
+const activeFormationRoster = computed(() => contentStore.activeFormationRoster)
 const activeTables = computed((): GameDatum[] => contentStore.activeTables)
 const activeTable = computed((): GameDatum | null => {
   if (gameDataPanel.openTableId === null) return null
@@ -229,6 +237,10 @@ watch(activeSop, (sop) => {
 
 watch(activeTable, (table) => {
   if (!table) gameDataPanel.closeTable()
+})
+
+watch(activeFormationRoster, (roster) => {
+  if (!roster) gameDataPanel.closeFormationManager()
 })
 
 // SOP preferences are membership-scoped. The viewer only sees serializable
@@ -403,6 +415,14 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
           :table="activeTable"
           :open="true"
           @close="gameDataPanel.closeTable()"
+        />
+
+        <FormationManagerSurface
+          v-if="activeFormationRoster"
+          :roster="activeFormationRoster.roster"
+          :module-id="activeFormationRoster.moduleId"
+          :open="gameDataPanel.formationManagerOpen"
+          @close="gameDataPanel.closeFormationManager()"
         />
       </div>
     </div>

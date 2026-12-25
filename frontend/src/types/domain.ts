@@ -201,7 +201,7 @@ export interface GameDatum {
   id: string
   game_datum_id?: string
   module_id: string
-  type: 'sop' | 'table' | 'ordnance' | 'vehicle'
+  type: 'sop' | 'table' | 'ordnance' | 'vehicle' | 'formation'
   slug: string
   name: string
   content: Record<string, unknown>

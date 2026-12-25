@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Plus, Swords } from '@lucide/vue'
+import FormationTile from '@/components/formations/FormationTile.vue'
+import { formationStepTotals } from '@/lib/formationState'
+import type {
+  FormationRosterFormation,
+  FormationRosterSide,
+  FormationState,
+} from '@/types/formation'
+
+const props = defineProps<{
+  side: FormationRosterSide
+  formations: FormationState[]
+  selectedId: string | null
+  availableCount: number
+}>()
+
+const emit = defineEmits<{
+  select: [formationId: string]
+  add: []
+}>()
+
+const rosterById = computed((): Map<string, FormationRosterFormation> => {
+  const map = new Map<string, FormationRosterFormation>()
+  for (const formation of props.side.formations) map.set(formation.id, formation)
+  return map
+})
+
+const tiles = computed(() =>
+  props.formations.flatMap((formation) => {
+    const rosterFormation = rosterById.value.get(formation.formationId)
+    return rosterFormation ? [{ formation, rosterFormation }] : []
+  }),
+)
+
+const totals = computed(() => {
+  let steps = 0
+  let startingSteps = 0
+  for (const tile of tiles.value) {
+    const tileTotals = formationStepTotals(tile.formation, tile.rosterFormation)
+    steps += tileTotals.steps
+    startingSteps += tileTotals.startingSteps
+  }
+  return { steps, startingSteps }
+})
+
+const unitCount = computed(() =>
+  tiles.value.reduce(
+    (sum, tile) =>
+      sum + tile.formation.units.filter((unit) => unit.status === 'in_play').length,
+    0,
+  ),
+)
+
+const accentClass = computed(() =>
+  props.side.id === 'allies' ? 'text-sky-400' : 'text-amber-400',
+)
+const borderClass = computed(() =>
+  props.side.id === 'allies' ? 'border-t-sky-500/70' : 'border-t-amber-500/70',
+)
+</script>
+
+<template>
+  <section
+    data-test="formation-side-panel"
+    :data-side-id="side.id"
+    class="flex min-h-0 min-w-0 flex-1 flex-col bg-gradient-to-b from-card/30 to-background/60"
+  >
+    <header
+      class="shrink-0 border-b border-t-2 border-border/70 bg-gradient-to-b from-card/60 to-card/30 px-2.5 py-1.5"
+      :class="borderClass"
+    >
+      <div class="flex items-center gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-[0.14em]" :class="accentClass">
+          {{ side.name }}
+        </span>
+        <span class="text-[10px] font-semibold tabular-nums text-muted-foreground">
+          {{ tiles.length }} fm · {{ unitCount }} units · {{ totals.steps }}/{{
+            totals.startingSteps
+          }}
+        </span>
+        <button
+          type="button"
+          data-test="add-formation-button"
+          :data-side-id="side.id"
+          class="ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded border border-border/80 bg-secondary px-2 text-[10px] font-semibold text-muted-foreground transition-colors active:bg-muted disabled:opacity-40"
+          :disabled="availableCount === 0"
+          :aria-label="`Add ${side.name} formations`"
+          @click="emit('add')"
+        >
+          <Plus class="h-3 w-3" />
+          {{ availableCount }}
+        </button>
+      </div>
+    </header>
+
+    <div class="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+      <div
+        v-if="tiles.length === 0"
+        data-test="formation-side-empty"
+        class="rounded-md border border-dashed border-border/70 px-3 py-6 text-center"
+      >
+        <Swords class="mx-auto h-6 w-6 text-muted-foreground/40" />
+        <p class="mt-1.5 text-xs font-semibold text-foreground">No formations in play</p>
+        <p class="mt-0.5 text-[10px] text-muted-foreground">
+          Add {{ side.name }} formations from the roster.
+        </p>
+      </div>
+
+      <div
+        v-else
+        data-test="formation-list"
+        class="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-1.5"
+      >
+        <FormationTile
+          v-for="tile in tiles"
+          :key="tile.formation.formationId"
+          :formation="tile.formation"
+          :roster-formation="tile.rosterFormation"
+          :selected="selectedId === tile.formation.formationId"
+          @select="emit('select', tile.formation.formationId)"
+        />
+      </div>
+    </div>
+  </section>
+</template>

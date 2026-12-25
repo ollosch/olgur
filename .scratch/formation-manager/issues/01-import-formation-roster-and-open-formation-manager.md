@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The Arracourt formation data is augmented into the normalized roster shape with stable side, formation, independent-unit, and unit ids; the existing `Independent` groups become each side's independent-unit list rather than formations; existing names and initial step values are preserved.
 - [ ] A `formation` Game data type is added and the import manifest's `formations` key imports the normalized roster through the existing Game data path, including draft/release behavior for Game data.

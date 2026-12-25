@@ -15,7 +15,13 @@ import { useResizablePanel } from '@/composables/useResizablePanel'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 
-export type ToolSurfaceKind = 'sop' | 'table'
+export type ToolSurfaceKind = 'sop' | 'table' | 'formation-manager'
+
+const TOOL_DESCRIPTIONS: Record<ToolSurfaceKind, string> = {
+  sop: 'Sequence of Play',
+  table: 'Table',
+  'formation-manager': 'Formation Manager',
+}
 
 const props = defineProps<{
   open: boolean
@@ -231,7 +237,7 @@ const ToolSurfaceHeader = defineComponent({
     >
       <DialogTitle class="sr-only">{{ title }}</DialogTitle>
       <DialogDescription class="sr-only">
-        {{ props.tool === 'sop' ? 'Sequence of Play' : 'Table' }}
+        {{ TOOL_DESCRIPTIONS[props.tool] }}
       </DialogDescription>
 
       <ToolSurfaceHeader

@@ -19,7 +19,9 @@ import type {
   UpdateCachedSourceItemsOptions,
 } from '@/stores/cacheStore'
 import { createContentMutations } from '@/lib/contentMutations'
+import { parseFormationRoster } from '@/lib/formationRoster'
 import { buildRuleTree } from '@/lib/ruleTree'
+import type { FormationRoster } from '@/types/formation'
 import {
   globalRuleNumberKey,
   resolveRuleReference as resolveRuleReferenceResolution,
@@ -152,6 +154,13 @@ export interface SourceSwitchOptions {
 export interface RuleComparisonOptions {
   /** A caller-owned cancellation signal, combined with the reader session's. */
   signal?: AbortSignal
+}
+
+/** The active formation roster Game data record and its validated roster. */
+export interface ActiveFormationRoster {
+  datum: GameDatum
+  moduleId: string
+  roster: FormationRoster
 }
 
 /** The Released snapshot text and its snapshot id (the amend `entity_id`). */
@@ -1107,6 +1116,31 @@ export const useContentStore = defineStore('content', () => {
     const core = coreModule.value
     if (!core || core.id === singular?.id) return null
     return (gameDataByModule.value[core.id] ?? []).find((datum) => datum.type === 'sop') ?? null
+  })
+
+  /**
+   * The active Formation Manager roster: the selected Module's formation Game
+   * data first, otherwise the Core module's. Invalid roster content resolves to
+   * null so the toolbar entry is simply unavailable.
+   */
+  const activeFormationRoster = computed((): ActiveFormationRoster | null => {
+    const singular = singularModule.value
+    let datum = singular
+      ? (gameDataByModule.value[singular.id] ?? []).find((entry) => entry.type === 'formation')
+      : undefined
+
+    if (!datum) {
+      const core = coreModule.value
+      if (core && core.id !== singular?.id) {
+        datum = (gameDataByModule.value[core.id] ?? []).find(
+          (entry) => entry.type === 'formation',
+        )
+      }
+    }
+    if (!datum) return null
+
+    const roster = parseFormationRoster(datum.content)
+    return roster ? { datum, moduleId: datum.module_id, roster } : null
   })
 
   /**
@@ -2236,6 +2270,7 @@ export const useContentStore = defineStore('content', () => {
     visibleIndexEntryIds,
     allGameData,
     activeSop,
+    activeFormationRoster,
     activeTables,
     fetchManifest,
     loadCachedManifest,
