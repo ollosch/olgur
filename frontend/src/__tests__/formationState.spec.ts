@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   addFormationToState,
+  adjustFormationUnitSteps,
   clearDone,
+  clearFormationSupport,
   createEmptyFormationState,
   findFormationState,
   formationStepTotals,
@@ -14,6 +16,11 @@ import {
   setFormationFatigue,
   setFormationMsrBlockedLevel,
   setFormationPreparedDefense,
+  setFormationSupportUnitIds,
+  setFormationUnitSteps,
+  supportCandidateUnitIds,
+  supportUnitIdsInUse,
+  toggleFormationSupportUnit,
 } from '@/lib/formationState'
 import type { FormationStateDocument } from '@/types/formation'
 import { makeFormationRoster } from './helpers/formationFixtures'
@@ -130,6 +137,260 @@ describe('formation state', () => {
     const state = createEmptyFormationState(makeFormationRoster())
 
     expect(removeFormationFromState(state, 'missing')).toBe(state)
+  })
+})
+
+describe('formation unit steps', () => {
+  function addFormation(): { state: FormationStateDocument; rosterFormation: ReturnType<typeof makeFormationRoster>['sides'][number]['formations'][number] } {
+    const roster = makeFormationRoster()
+    return {
+      state: addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde'),
+      rosterFormation: roster.sides[0]!.formations[0]!,
+    }
+  }
+
+  function unitSteps(state: FormationStateDocument, unitId = '10-arm-inf-bn'): number | undefined {
+    return findFormationState(state, 'cca-4-arm-bde')?.formation.units.find(
+      (unit) => unit.unitId === unitId,
+    )?.steps
+  }
+
+  it('sets unit steps immutably and clamps between zero and the roster step value', () => {
+    const { state, rosterFormation } = addFormation()
+
+    const reduced = setFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', 2, rosterFormation)
+    expect(unitSteps(reduced)).toBe(2)
+    expect(unitSteps(state)).toBe(4)
+    expect(reduced.sides[1]).toBe(state.sides[1])
+    expect(findFormationState(reduced, 'cca-4-arm-bde')?.formation.units[1]?.steps).toBe(3)
+
+    expect(unitSteps(setFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', 99, rosterFormation))).toBe(4)
+    expect(unitSteps(setFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', -3, rosterFormation))).toBe(0)
+    expect(unitSteps(setFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', Number.NaN, rosterFormation))).toBe(0)
+  })
+
+  it('adjusts unit steps immutably and clamps at both bounds without changing state on a no-op', () => {
+    const { state, rosterFormation } = addFormation()
+
+    const reduced = adjustFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', -1, rosterFormation)
+    expect(unitSteps(reduced)).toBe(3)
+    expect(unitSteps(state)).toBe(4)
+
+    const maxed = adjustFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', 1, rosterFormation)
+    expect(maxed).toBe(state)
+
+    const atZero = adjustFormationUnitSteps(
+      setFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', 0, rosterFormation),
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      -1,
+      rosterFormation,
+    )
+    expect(unitSteps(atZero)).toBe(0)
+    expect(adjustFormationUnitSteps(atZero, 'cca-4-arm-bde', '10-arm-inf-bn', 0, rosterFormation)).toBe(atZero)
+  })
+
+  it('ignores unknown formations, units, and roster units and returns the same state for unchanged steps', () => {
+    const { state, rosterFormation } = addFormation()
+
+    expect(setFormationUnitSteps(state, 'missing', '10-arm-inf-bn', 1, rosterFormation)).toBe(state)
+    expect(setFormationUnitSteps(state, 'cca-4-arm-bde', 'missing', 1, rosterFormation)).toBe(state)
+    expect(setFormationUnitSteps(state, 'cca-4-arm-bde', '1-137-inf-bn', 1, rosterFormation)).toBe(state)
+    expect(setFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', 4, rosterFormation)).toBe(state)
+    expect(adjustFormationUnitSteps(state, 'missing', '10-arm-inf-bn', -1, rosterFormation)).toBe(state)
+    expect(adjustFormationUnitSteps(state, 'cca-4-arm-bde', 'missing', -1, rosterFormation)).toBe(state)
+    expect(adjustFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', Number.NaN, rosterFormation)).toBe(state)
+  })
+
+  it('excludes waiting units from formation step totals while preserving their stored steps', () => {
+    const { state, rosterFormation } = addFormation()
+    const waiting = findFormationState(state, 'cca-4-arm-bde')!.formation
+    waiting.units[1] = { ...waiting.units[1]!, status: 'waiting', steps: 1 }
+
+    expect(formationStepTotals(waiting, rosterFormation)).toEqual({ steps: 4, startingSteps: 4 })
+    expect(waiting.units[1]?.steps).toBe(1)
+  })
+})
+
+describe('formation Support transitions', () => {
+  function addAllFormations(): FormationStateDocument {
+    const roster = makeFormationRoster()
+    let state = createEmptyFormationState(roster)
+    state = addFormationToState(state, roster, 'cca-4-arm-bde')
+    state = addFormationToState(state, roster, '35-inf-div')
+    state = addFormationToState(state, roster, '11-pz-div')
+    return state
+  }
+
+  function supportOf(state: FormationStateDocument, formationId: string): string[] {
+    return findFormationState(state, formationId)?.formation.supportUnitIds ?? []
+  }
+
+  it('offers only in-play intrinsic units as Support candidates', () => {
+    const state = addAllFormations()
+    const cca = findFormationState(state, 'cca-4-arm-bde')!.formation
+    const allies = state.sides[0]!
+    expect(supportCandidateUnitIds(allies, cca)).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+
+    const withWaiting = {
+      ...cca,
+      units: [
+        { ...cca.units[0]!, status: 'waiting' as const },
+        cca.units[1]!,
+      ],
+    }
+    expect(supportCandidateUnitIds(allies, withWaiting)).toEqual(['37-arm-bn'])
+  })
+
+  it('toggles and clears Support immutably while filtering unowned, waiting, duplicate, and unknown ids', () => {
+    const state = addAllFormations()
+
+    const withOne = toggleFormationSupportUnit(state, 'cca-4-arm-bde', '10-arm-inf-bn')
+    expect(supportOf(withOne, 'cca-4-arm-bde')).toEqual(['10-arm-inf-bn'])
+    expect(supportOf(state, 'cca-4-arm-bde')).toEqual([])
+    expect(withOne.sides[1]).toBe(state.sides[1])
+
+    const withBoth = toggleFormationSupportUnit(withOne, 'cca-4-arm-bde', '37-arm-bn')
+    expect(supportOf(withBoth, 'cca-4-arm-bde')).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+
+    const removed = toggleFormationSupportUnit(withBoth, 'cca-4-arm-bde', '10-arm-inf-bn')
+    expect(supportOf(removed, 'cca-4-arm-bde')).toEqual(['37-arm-bn'])
+
+    expect(toggleFormationSupportUnit(state, 'cca-4-arm-bde', '1-137-inf-bn')).toBe(state)
+    expect(toggleFormationSupportUnit(state, 'cca-4-arm-bde', 'ghost')).toBe(state)
+    expect(toggleFormationSupportUnit(state, 'missing', '10-arm-inf-bn')).toBe(state)
+
+    const set = setFormationSupportUnitIds(state, 'cca-4-arm-bde', [
+      '10-arm-inf-bn',
+      '10-arm-inf-bn',
+      '1-137-inf-bn',
+      'i-15-pz-bn',
+      'ghost',
+      '37-arm-bn',
+    ])
+    expect(supportOf(set, 'cca-4-arm-bde')).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    expect(setFormationSupportUnitIds(state, 'cca-4-arm-bde', [])).toBe(state)
+    expect(clearFormationSupport(state, 'cca-4-arm-bde')).toBe(state)
+    expect(supportOf(clearFormationSupport(withOne, 'cca-4-arm-bde'), 'cca-4-arm-bde')).toEqual([])
+  })
+
+  it('cleans up Support when a unit becomes ineligible', () => {
+    const state = addAllFormations()
+    const withSupport = toggleFormationSupportUnit(state, 'cca-4-arm-bde', '10-arm-inf-bn')
+    const cca = findFormationState(withSupport, 'cca-4-arm-bde')!.formation
+    const waitingSide = {
+      ...withSupport.sides[0]!,
+      formations: withSupport.sides[0]!.formations.map((formation) =>
+        formation.formationId === 'cca-4-arm-bde'
+          ? {
+              ...formation,
+              units: formation.units.map((unit) =>
+                unit.unitId === '10-arm-inf-bn' ? { ...unit, status: 'waiting' as const } : unit,
+              ),
+            }
+          : formation,
+      ),
+    }
+    const waitingState: FormationStateDocument = {
+      version: 1,
+      sides: [waitingSide, withSupport.sides[1]!],
+    }
+    const waitingFormation = findFormationState(waitingState, 'cca-4-arm-bde')!.formation
+    expect(supportCandidateUnitIds(waitingSide, waitingFormation)).toEqual(['37-arm-bn'])
+    expect(supportCandidateUnitIds(waitingSide, cca)).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    expect(supportOf(setFormationSupportUnitIds(waitingState, 'cca-4-arm-bde', ['10-arm-inf-bn']), 'cca-4-arm-bde')).toEqual([])
+    expect(setFormationSupportUnitIds(waitingState, 'cca-4-arm-bde', ['10-arm-inf-bn']).sides[0]?.formations[0]?.supportUnitIds).toEqual([])
+  })
+
+  it('enforces single-Support ownership across formations on the same side', () => {
+    const base = addAllFormations()
+    const sharedUnit = { unitId: '10-arm-inf-bn', status: 'in_play' as const, steps: 4 }
+    const sharedState: FormationStateDocument = {
+      version: 1,
+      sides: [
+        {
+          ...base.sides[0]!,
+          formations: base.sides[0]!.formations.map((formation) =>
+            formation.formationId === '35-inf-div'
+              ? { ...formation, units: [...formation.units, sharedUnit] }
+              : formation,
+          ),
+        },
+        base.sides[1]!,
+      ],
+    }
+    const cca = findFormationState(sharedState, 'cca-4-arm-bde')!.formation
+    const other = findFormationState(sharedState, '35-inf-div')!.formation
+    expect(supportCandidateUnitIds(sharedState.sides[0]!, other)).toEqual(['1-137-inf-bn', '10-arm-inf-bn'])
+
+    const supported = toggleFormationSupportUnit(sharedState, 'cca-4-arm-bde', '10-arm-inf-bn')
+    expect(supportOf(supported, 'cca-4-arm-bde')).toEqual(['10-arm-inf-bn'])
+    expect(supportUnitIdsInUse(supported, 'allies', '35-inf-div')).toEqual(['10-arm-inf-bn'])
+    expect(supportUnitIdsInUse(supported, 'allies', 'cca-4-arm-bde')).toEqual([])
+    expect(supportUnitIdsInUse(supported, 'allies')).toEqual(['10-arm-inf-bn'])
+    expect(supportUnitIdsInUse(supported, 'germans')).toEqual([])
+
+    expect(toggleFormationSupportUnit(supported, '35-inf-div', '10-arm-inf-bn')).toBe(supported)
+    expect(
+      supportOf(
+        setFormationSupportUnitIds(supported, '35-inf-div', ['10-arm-inf-bn', '1-137-inf-bn']),
+        '35-inf-div',
+      ),
+    ).toEqual(['1-137-inf-bn'])
+    expect(supportOf(setFormationSupportUnitIds(supported, '35-inf-div', ['10-arm-inf-bn']), '35-inf-div')).toEqual([])
+    expect(supportCandidateUnitIds(sharedState.sides[0]!, cca)).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+  })
+
+  it('scopes Support ownership to the same side', () => {
+    const base = addAllFormations()
+    const sharedUnit = { unitId: '10-arm-inf-bn', status: 'in_play' as const, steps: 4 }
+    const sharedState: FormationStateDocument = {
+      version: 1,
+      sides: [
+        base.sides[0]!,
+        {
+          ...base.sides[1]!,
+          formations: base.sides[1]!.formations.map((formation) => ({
+            ...formation,
+            units: [...formation.units, sharedUnit],
+          })),
+        },
+      ],
+    }
+
+    const alliesSupport = toggleFormationSupportUnit(sharedState, 'cca-4-arm-bde', '10-arm-inf-bn')
+    const bothSides = toggleFormationSupportUnit(alliesSupport, '11-pz-div', '10-arm-inf-bn')
+    expect(supportOf(bothSides, 'cca-4-arm-bde')).toEqual(['10-arm-inf-bn'])
+    expect(supportOf(bothSides, '11-pz-div')).toEqual(['10-arm-inf-bn'])
+    expect(supportUnitIdsInUse(bothSides, 'germans', '11-pz-div')).toEqual([])
+  })
+
+  it('clears removed formation Support references, including assigned independents, when removing a formation', () => {
+    const base = addAllFormations()
+    const allies = base.sides[0]!
+    const modified: FormationStateDocument = {
+      version: 1,
+      sides: [
+        {
+          ...allies,
+          formations: allies.formations.map((formation) =>
+            formation.formationId === '35-inf-div'
+              ? { ...formation, supportUnitIds: ['10-arm-inf-bn', '602-td-bn', '1-137-inf-bn'] }
+              : formation,
+          ),
+          independents: allies.independents.map((independent) => ({
+            ...independent,
+            status: 'in_play',
+            assignedFormationId: 'cca-4-arm-bde',
+          })),
+        },
+        base.sides[1]!,
+      ],
+    }
+
+    const next = removeFormationFromState(modified, 'cca-4-arm-bde')
+    expect(supportOf(next, '35-inf-div')).toEqual(['1-137-inf-bn'])
+    expect(next.sides[0]?.independents[0]?.assignedFormationId).toBeNull()
   })
 })
 
@@ -392,6 +653,42 @@ describe('formation state document serialization and tolerant loading', () => {
       ],
     })
     expect(result.document.sides[1]).toEqual(createEmptyFormationState(roster).sides[1])
+  })
+
+  it('skips unknown, unowned, duplicate, and other-side Support references with warnings', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [
+            {
+              formationId: 'cca-4-arm-bde',
+              supportUnitIds: [
+                '10-arm-inf-bn',
+                '10-arm-inf-bn',
+                '1-137-inf-bn',
+                'i-15-pz-bn',
+                'ghost-support',
+              ],
+            },
+            {
+              formationId: '35-inf-div',
+              supportUnitIds: ['10-arm-inf-bn', '1-137-inf-bn'],
+            },
+          ],
+          independents: [],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.document.sides[0]?.formations[0]?.supportUnitIds).toEqual(['10-arm-inf-bn'])
+    expect(result.document.sides[0]?.formations[1]?.supportUnitIds).toEqual(['1-137-inf-bn'])
+    expect(result.warning).toContain('10-arm-inf-bn')
+    expect(result.warning).toContain('1-137-inf-bn')
+    expect(result.warning).toContain('i-15-pz-bn')
+    expect(result.warning).toContain('ghost-support')
   })
 
   it('skips unknown entries, keeps valid state, and reports what could not be matched', () => {

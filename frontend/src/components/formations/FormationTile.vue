@@ -102,6 +102,7 @@ const supportTitle = computed(() =>
       </span>
 
       <StepBar
+        data-test="formation-tile-step-bar"
         :steps="totals.steps"
         :starting-steps="totals.startingSteps"
         :segments="segments"

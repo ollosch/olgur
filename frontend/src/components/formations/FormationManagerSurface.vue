@@ -13,7 +13,11 @@ import AddFormationDialog from '@/components/formations/AddFormationDialog.vue'
 import FormationDetail from '@/components/formations/FormationDetail.vue'
 import FormationSidePanel from '@/components/formations/FormationSidePanel.vue'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
-import { findFormationState } from '@/lib/formationState'
+import {
+  findFormationState,
+  supportCandidateUnitIds,
+  supportUnitIdsInUse,
+} from '@/lib/formationState'
 import { findRosterFormation } from '@/lib/formationRoster'
 import { useFormationManagerStore } from '@/stores/formationManager'
 import type { FormationRoster, FormationRosterFormation } from '@/types/formation'
@@ -95,6 +99,21 @@ const selectedFormation = computed(() => {
   }
 })
 
+const selectedSupportContext = computed(() => {
+  const selected = selectedFormation.value
+  if (!selected || !document.value) return { candidateIds: [], usedElsewhere: [] }
+  const sideState = document.value.sides.find((side) => side.id === selected.side.id)
+  if (!sideState) return { candidateIds: [], usedElsewhere: [] }
+  return {
+    candidateIds: supportCandidateUnitIds(sideState, selected.formation),
+    usedElsewhere: supportUnitIdsInUse(
+      document.value,
+      selected.side.id,
+      selected.formation.formationId,
+    ),
+  }
+})
+
 const panes = computed(() =>
   props.roster.sides.map((side) => ({
     side,
@@ -152,6 +171,18 @@ function addFormation(formationId: string): void {
 
 function removeFormation(formationId: string): void {
   store.removeFormation(props.moduleId, formationId)
+}
+
+function updateUnitSteps(unitId: string, steps: number): void {
+  const selected = selectedFormation.value
+  if (!selected) return
+  store.setUnitSteps(
+    props.moduleId,
+    selected.formation.formationId,
+    unitId,
+    steps,
+    selected.rosterFormation,
+  )
 }
 
 function confirmClearDone(): void {
@@ -255,6 +286,8 @@ function confirmClearDone(): void {
             :key="selectedFormation.formation.formationId"
             :formation="selectedFormation.formation"
             :roster-formation="selectedFormation.rosterFormation"
+            :support-candidate-ids="selectedSupportContext.candidateIds"
+            :support-used-elsewhere="selectedSupportContext.usedElsewhere"
             @close="clearSelection"
             @remove="removeFormation(selectedFormation.formation.formationId)"
             @update-fatigue="
@@ -291,6 +324,17 @@ function confirmClearDone(): void {
                 selectedFormation.formation.formationId,
                 $event,
               )
+            "
+            @update-unit-steps="updateUnitSteps"
+            @toggle-support="
+              store.toggleFormationSupport(
+                props.moduleId,
+                selectedFormation.formation.formationId,
+                $event,
+              )
+            "
+            @clear-support="
+              store.clearFormationSupport(props.moduleId, selectedFormation.formation.formationId)
             "
           />
           <FormationSidePanel

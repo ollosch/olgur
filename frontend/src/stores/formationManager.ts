@@ -4,7 +4,9 @@ import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import {
   addFormationToState,
+  adjustFormationUnitSteps as adjustFormationUnitStepsInState,
   clearDone as clearDoneInState,
+  clearFormationSupport as clearFormationSupportInState,
   createEmptyFormationState,
   findFormationState,
   loadFormationState,
@@ -15,6 +17,9 @@ import {
   setFormationFatigue as setFormationFatigueInState,
   setFormationMsrBlockedLevel as setFormationMsrBlockedLevelInState,
   setFormationPreparedDefense as setFormationPreparedDefenseInState,
+  setFormationSupportUnitIds as setFormationSupportUnitIdsInState,
+  setFormationUnitSteps as setFormationUnitStepsInState,
+  toggleFormationSupportUnit as toggleFormationSupportUnitInState,
 } from '@/lib/formationState'
 import { useAuthStore } from '@/stores/auth'
 import type { ApiResource } from '@/types/domain'
@@ -22,6 +27,7 @@ import type {
   FormationFatigue,
   FormationMsrBlockedLevel,
   FormationRoster,
+  FormationRosterFormation,
   FormationStateDocument,
 } from '@/types/formation'
 
@@ -246,6 +252,56 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     updateDocument(moduleId, (document) => clearDoneInState(document))
   }
 
+  function setUnitSteps(
+    moduleId: string,
+    formationId: string,
+    unitId: string,
+    steps: number,
+    rosterFormation: FormationRosterFormation,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationUnitStepsInState(document, formationId, unitId, steps, rosterFormation),
+    )
+  }
+
+  function adjustUnitSteps(
+    moduleId: string,
+    formationId: string,
+    unitId: string,
+    delta: number,
+    rosterFormation: FormationRosterFormation,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      adjustFormationUnitStepsInState(document, formationId, unitId, delta, rosterFormation),
+    )
+  }
+
+  function setFormationSupport(
+    moduleId: string,
+    formationId: string,
+    unitIds: string[],
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationSupportUnitIdsInState(document, formationId, unitIds),
+    )
+  }
+
+  function toggleFormationSupport(
+    moduleId: string,
+    formationId: string,
+    unitId: string,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      toggleFormationSupportUnitInState(document, formationId, unitId),
+    )
+  }
+
+  function clearFormationSupport(moduleId: string, formationId: string): void {
+    updateDocument(moduleId, (document) =>
+      clearFormationSupportInState(document, formationId),
+    )
+  }
+
   function selectFormation(moduleId: string, formationId: string): void {
     const entry = moduleStates.value[moduleId]
     if (!entry) return
@@ -348,6 +404,11 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     setFormationDone,
     setFormationArtilleryPoints,
     clearDone,
+    setUnitSteps,
+    adjustUnitSteps,
+    setFormationSupport,
+    toggleFormationSupport,
+    clearFormationSupport,
     selectFormation,
     clearSelectedFormation,
     statusFor,

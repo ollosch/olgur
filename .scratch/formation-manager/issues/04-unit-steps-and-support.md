@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Formation markers and detail panel
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The detail view lists intrinsic units with increment/decrement step controls bounded from zero through the unit's roster step value, and shows unit/formation step totals and step pips/loss state consistently on tiles and detail.
 - [ ] A Support picker lets the player select one or more in-play intrinsic units of that formation as Support using keyboard-free controls.

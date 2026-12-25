@@ -99,7 +99,12 @@ export function removeFormationFromState(
   const found = findFormationState(state, formationId)
   if (!found) return state
 
-  const removedUnitIds = new Set(found.formation.units.map((unit) => unit.unitId))
+  const removedUnitIds = new Set([
+    ...found.formation.units.map((unit) => unit.unitId),
+    ...found.side.independents
+      .filter((independent) => independent.assignedFormationId === formationId)
+      .map((independent) => independent.unitId),
+  ])
   const sides = state.sides.map((side) => {
     if (side.id !== found.side.id) return side
     return {
@@ -214,6 +219,144 @@ export function clearDone(state: FormationStateDocument): FormationStateDocument
     return sideChanged ? { ...side, formations } : side
   })
   return changed ? { version: state.version, sides } : state
+}
+
+function clampUnitSteps(value: number, maxSteps: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.min(Math.max(Math.trunc(value), 0), Math.max(maxSteps, 0))
+}
+
+/**
+ * Set one intrinsic unit's current steps, clamped from 0 through that unit's
+ * roster step value. Unknown formations, units, or roster units are no-ops.
+ */
+export function setFormationUnitSteps(
+  state: FormationStateDocument,
+  formationId: string,
+  unitId: string,
+  steps: number,
+  rosterFormation: FormationRosterFormation,
+): FormationStateDocument {
+  const rosterUnit = rosterFormation.units.find((unit) => unit.id === unitId)
+  if (!rosterUnit) return state
+  const clamped = clampUnitSteps(steps, rosterUnit.steps)
+  return updateFormationState(state, formationId, (formation) => {
+    const unitIndex = formation.units.findIndex((unit) => unit.unitId === unitId)
+    if (unitIndex === -1) return formation
+    const unit = formation.units[unitIndex]
+    if (!unit || unit.steps === clamped) return formation
+    const units = [...formation.units]
+    units[unitIndex] = { ...unit, steps: clamped }
+    return { ...formation, units }
+  })
+}
+
+/** Adjust one intrinsic unit's current steps by a delta, clamped to its roster bounds. */
+export function adjustFormationUnitSteps(
+  state: FormationStateDocument,
+  formationId: string,
+  unitId: string,
+  delta: number,
+  rosterFormation: FormationRosterFormation,
+): FormationStateDocument {
+  if (!Number.isFinite(delta)) return state
+  const rosterUnit = rosterFormation.units.find((unit) => unit.id === unitId)
+  if (!rosterUnit) return state
+  const found = findFormationState(state, formationId)
+  const unit = found?.formation.units.find((entry) => entry.unitId === unitId)
+  if (!unit) return state
+  return setFormationUnitSteps(state, formationId, unitId, unit.steps + delta, rosterFormation)
+}
+
+/**
+ * Unit ids eligible to be Support for a formation. Currently the formation's
+ * in-play intrinsic units; later tickets extend this with its in-play assigned
+ * independent units.
+ */
+export function supportCandidateUnitIds(
+  side: FormationSideState,
+  formation: FormationState,
+): string[] {
+  if (!side.formations.some((entry) => entry.formationId === formation.formationId)) return []
+  return formation.units
+    .filter((unit) => unit.status === 'in_play')
+    .map((unit) => unit.unitId)
+}
+
+/** Support unit ids already owned by a formation on one side, optionally excluding one formation. */
+export function supportUnitIdsInUse(
+  state: FormationStateDocument,
+  sideId: string,
+  excludeFormationId?: string,
+): string[] {
+  const side = state.sides.find((entry) => entry.id === sideId)
+  if (!side) return []
+  const used: string[] = []
+  for (const formation of side.formations) {
+    if (formation.formationId === excludeFormationId) continue
+    for (const unitId of formation.supportUnitIds) {
+      if (!used.includes(unitId)) used.push(unitId)
+    }
+  }
+  return used
+}
+
+/**
+ * Replace a formation's Support list. Entries must be eligible for that
+ * formation and not already Support for another formation on the same side;
+ * duplicates and invalid entries are dropped.
+ */
+export function setFormationSupportUnitIds(
+  state: FormationStateDocument,
+  formationId: string,
+  unitIds: string[],
+): FormationStateDocument {
+  return updateFormationState(state, formationId, (formation) => {
+    const found = findFormationState(state, formationId)
+    if (!found) return formation
+    const allowed = new Set(supportCandidateUnitIds(found.side, formation))
+    const usedElsewhere = new Set(supportUnitIdsInUse(state, found.side.id, formationId))
+    const next: string[] = []
+    for (const unitId of unitIds) {
+      if (!allowed.has(unitId) || usedElsewhere.has(unitId) || next.includes(unitId)) continue
+      next.push(unitId)
+    }
+    if (
+      next.length === formation.supportUnitIds.length &&
+      next.every((unitId, index) => unitId === formation.supportUnitIds[index])
+    ) {
+      return formation
+    }
+    return { ...formation, supportUnitIds: next }
+  })
+}
+
+/** Toggle one eligible, unowned unit in a formation's Support list. */
+export function toggleFormationSupportUnit(
+  state: FormationStateDocument,
+  formationId: string,
+  unitId: string,
+): FormationStateDocument {
+  const found = findFormationState(state, formationId)
+  if (!found) return state
+  if (found.formation.supportUnitIds.includes(unitId)) {
+    return setFormationSupportUnitIds(
+      state,
+      formationId,
+      found.formation.supportUnitIds.filter((entry) => entry !== unitId),
+    )
+  }
+  if (!supportCandidateUnitIds(found.side, found.formation).includes(unitId)) return state
+  if (supportUnitIdsInUse(state, found.side.id, formationId).includes(unitId)) return state
+  return setFormationSupportUnitIds(state, formationId, [...found.formation.supportUnitIds, unitId])
+}
+
+/** Clear all Support units for one formation. */
+export function clearFormationSupport(
+  state: FormationStateDocument,
+  formationId: string,
+): FormationStateDocument {
+  return setFormationSupportUnitIds(state, formationId, [])
 }
 
 /** Active (in-play) unit step totals for one formation, ordered by roster data. */

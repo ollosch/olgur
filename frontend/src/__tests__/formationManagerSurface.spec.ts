@@ -994,3 +994,357 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(detail.findAll('input, select, textarea')).toHaveLength(0)
   })
 })
+
+describe('FormationManagerSurface — unit steps and Support', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function formationOf(formationId = 'cca-4-arm-bde') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.flatMap((side) => side.formations)
+      .find((formation) => formation.formationId === formationId)
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountWithFormation(roster = makeFormationRoster()) {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const mounted = mountSurface({ pinia, roster })
+    await flushPromises()
+    await mounted.wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    return mounted
+  }
+
+  it('adjusts unit steps keyboard-free within roster bounds and updates detail, tile totals, pips, and loss state', async () => {
+    const { wrapper } = await mountWithFormation()
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    const tile = () => wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    const unitRow = (unitId: string) =>
+      detail().find(`[data-test="formation-unit-row"][data-unit-id="${unitId}"]`)
+
+    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
+      '7 of 7 steps remaining',
+    )
+    expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '7 of 7 steps remaining',
+    )
+    expect(unitRow('10-arm-inf-bn').find('[data-test="unit-step-increase"]').attributes('disabled')).toBeDefined()
+    expect(unitRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').attributes('disabled')).toBeUndefined()
+    expect(unitRow('10-arm-inf-bn').find('[data-test="unit-loss-state"]').exists()).toBe(false)
+
+    await unitRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').trigger('click')
+    await nextTick()
+
+    expect(formationOf()?.units[0]?.steps).toBe(3)
+    expect(unitRow('10-arm-inf-bn').text()).toContain('3')
+    expect(unitRow('10-arm-inf-bn').find('[data-test="unit-loss-state"]').text()).toBe('-1')
+    expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '6 of 7 steps remaining',
+    )
+    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
+      '6 of 7 steps remaining',
+    )
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+
+    for (let index = 0; index < 3; index++) {
+      await unitRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').trigger('click')
+      await nextTick()
+    }
+
+    expect(formationOf()?.units[0]?.steps).toBe(0)
+    expect(unitRow('10-arm-inf-bn').find('[data-test="unit-loss-state"]').text()).toBe('Dead')
+    expect(unitRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').attributes('disabled')).toBeDefined()
+    await unitRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.units[0]?.steps).toBe(0)
+    expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '3 of 7 steps remaining',
+    )
+
+    await unitRow('10-arm-inf-bn').find('[data-test="unit-step-increase"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.units[0]?.steps).toBe(1)
+    expect(unitRow('10-arm-inf-bn').find('[data-test="unit-loss-state"]').text()).toBe('-3')
+
+    for (let index = 0; index < 3; index++) {
+      await unitRow('37-arm-bn').find('[data-test="unit-step-decrease"]').trigger('click')
+      await nextTick()
+    }
+    await unitRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').trigger('click')
+    await nextTick()
+    expect(tile().text()).toContain('No steps')
+    expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '0 of 7 steps remaining',
+    )
+    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
+      '0 of 7 steps remaining',
+    )
+  })
+
+  it('assigns, toggles, clears, and removes Support from the keyboard-free picker and updates shared unit steps', async () => {
+    const { wrapper } = await mountWithFormation()
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    const tile = () => wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    const supportRow = (unitId: string) =>
+      detail().find(`[data-test="formation-support-row"][data-unit-id="${unitId}"]`)
+    const unitRow = (unitId: string) =>
+      detail().find(`[data-test="formation-unit-row"][data-unit-id="${unitId}"]`)
+
+    expect(detail().find('[data-test="formation-support-empty"]').exists()).toBe(true)
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+
+    await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    const picker = () => wrapper.find('[data-test="support-picker-dialog"]')
+    expect(picker().exists()).toBe(true)
+    expect(
+      picker()
+        .findAll('[data-test="support-picker-option"]')
+        .map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+
+    await picker().find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.supportUnitIds).toEqual(['10-arm-inf-bn'])
+    expect(
+      picker().find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]').attributes('aria-pressed'),
+    ).toBe('true')
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+
+    await picker().find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="support-picker-dialog"]').exists()).toBe(false)
+
+    expect(supportRow('10-arm-inf-bn').exists()).toBe(true)
+    expect(supportRow('10-arm-inf-bn').text()).toContain('10 Arm Inf Bn')
+    expect(tile().find('[data-test="formation-tile-support"]').text()).toContain('1')
+    expect(unitRow('10-arm-inf-bn').text()).toContain('4')
+    expect(supportRow('10-arm-inf-bn').text()).toContain('4')
+
+    await supportRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.units[0]?.steps).toBe(3)
+    expect(supportRow('10-arm-inf-bn').text()).toContain('3')
+    expect(unitRow('10-arm-inf-bn').text()).toContain('3')
+    expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '6 of 7 steps remaining',
+    )
+
+    await unitRow('10-arm-inf-bn').find('[data-test="unit-step-increase"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.units[0]?.steps).toBe(4)
+    expect(supportRow('10-arm-inf-bn').text()).toContain('4')
+    expect(supportRow('10-arm-inf-bn').find('[data-test="unit-step-increase"]').attributes('disabled')).toBeDefined()
+
+    await supportRow('10-arm-inf-bn').find('[data-test="formation-support-remove"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.supportUnitIds).toEqual([])
+    expect(supportRow('10-arm-inf-bn').exists()).toBe(false)
+    expect(tile().find('[data-test="formation-tile-support"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-support-empty"]').exists()).toBe(true)
+
+    await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    await picker().find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]').trigger('click')
+    await picker().find('[data-test="support-picker-option"][data-unit-id="37-arm-bn"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.supportUnitIds).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    await picker().find('[data-test="support-picker-option"][data-unit-id="37-arm-bn"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.supportUnitIds).toEqual(['10-arm-inf-bn'])
+    await picker().find('[data-test="support-picker-clear"]').trigger('click')
+    await nextTick()
+    expect(formationOf()?.supportUnitIds).toEqual([])
+    expect(wrapper.find('[data-test="support-picker-dialog"]').exists()).toBe(false)
+  })
+
+  it('prevents assigning Support already used by another formation on the same side', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const roster = makeFormationRoster()
+    roster.sides[0]!.formations[1]!.units.push({
+      id: '10-arm-inf-bn',
+      name: 'Shared Arm Bn',
+      steps: 4,
+    })
+    let saved = createEmptyFormationState(roster)
+    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    saved = addFormationToState(saved, roster, '35-inf-div')
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const { wrapper } = mountSurface({ pinia, roster })
+    await flushPromises()
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    await wrapper
+      .find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]')
+      .trigger('click')
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+    expect(formationOf('cca-4-arm-bde')?.supportUnitIds).toEqual(['10-arm-inf-bn'])
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+
+    const option = wrapper.find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]')
+    expect(option.exists()).toBe(true)
+    expect(option.attributes('disabled')).toBeDefined()
+    expect(option.attributes('title')).toContain('another formation')
+    await option.trigger('click')
+    await nextTick()
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual([])
+    expect(formationOf('cca-4-arm-bde')?.supportUnitIds).toEqual(['10-arm-inf-bn'])
+
+    const otherOption = wrapper.find(
+      '[data-test="support-picker-option"][data-unit-id="1-137-inf-bn"]',
+    )
+    expect(otherOption.attributes('disabled')).toBeUndefined()
+    await otherOption.trigger('click')
+    await nextTick()
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual(['1-137-inf-bn'])
+  })
+
+  it('saves unit steps and Support and renders them again after reload', async () => {
+    const { wrapper } = await mountWithFormation()
+
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    await detail()
+      .find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="unit-step-decrease"]')
+      .trigger('click')
+    await detail()
+      .find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="unit-step-decrease"]')
+      .trigger('click')
+    await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    await wrapper
+      .find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]')
+      .trigger('click')
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+
+    const store = useFormationManagerStore()
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('core')!) },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+    const writes = contentSource.writes('put')
+    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    wrapper.unmount()
+
+    const reloadPinia = createPinia()
+    setActivePinia(reloadPinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent) },
+    })
+    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
+    await flushPromises()
+
+    const tile = reloaded.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    expect(tile.find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '5 of 7 steps remaining',
+    )
+    expect(tile.find('[data-test="formation-tile-support"]').text()).toContain('1')
+    await tile.find('[data-test="formation-tile-select"]').trigger('click')
+    await nextTick()
+
+    const reloadedDetail = reloaded.find('[data-test="formation-detail"]')
+    expect(
+      reloadedDetail.find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"]').text(),
+    ).toContain('2')
+    expect(
+      reloadedDetail.find('[data-test="formation-support-row"][data-unit-id="10-arm-inf-bn"]').text(),
+    ).toContain('2')
+    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    reloaded.unmount()
+  })
+
+  it('renders unit step and Support controls in the shared modal at narrow widths', async () => {
+    installViewportMatchMedia(1200)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const roster = makeFormationRoster()
+    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    const detail = wrapper.find('[data-test="formation-detail"]')
+    expect(detail.find('[data-test="formation-unit-row"]').exists()).toBe(true)
+    expect(detail.find('[data-test="unit-step-decrease"]').exists()).toBe(true)
+    await detail.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="support-picker-dialog"]').exists()).toBe(true)
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+})

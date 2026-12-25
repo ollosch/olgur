@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Check, Crosshair, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
+import { Check, Crosshair, Link2, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
 import StepBar from '@/components/formations/StepBar.vue'
+import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
+import UnitStepRow from '@/components/formations/UnitStepRow.vue'
 import ValuePickerDialog from '@/components/formations/ValuePickerDialog.vue'
 import { formationStepTotals } from '@/lib/formationState'
 import {
@@ -13,10 +15,18 @@ import {
   type FormationState,
 } from '@/types/formation'
 
-const props = defineProps<{
-  formation: FormationState
-  rosterFormation: FormationRosterFormation
-}>()
+const props = withDefaults(
+  defineProps<{
+    formation: FormationState
+    rosterFormation: FormationRosterFormation
+    supportCandidateIds?: string[]
+    supportUsedElsewhere?: string[]
+  }>(),
+  {
+    supportCandidateIds: () => [],
+    supportUsedElsewhere: () => [],
+  },
+)
 
 const emit = defineEmits<{
   close: []
@@ -26,10 +36,14 @@ const emit = defineEmits<{
   'update-msr': [value: FormationMsrBlockedLevel]
   'update-done': [value: boolean]
   'update-artillery': [value: number]
+  'update-unit-steps': [unitId: string, steps: number]
+  'toggle-support': [unitId: string]
+  'clear-support': []
 }>()
 
 const fatiguePickerOpen = ref(false)
 const artilleryPickerOpen = ref(false)
+const supportPickerOpen = ref(false)
 
 const totals = computed(() => formationStepTotals(props.formation, props.rosterFormation))
 
@@ -41,6 +55,32 @@ const units = computed(() =>
       return rosterUnit ? [{ state: unit, roster: rosterUnit }] : []
     }),
 )
+
+const unitSegments = computed(() =>
+  units.value.map((unit) => ({
+    steps: unit.state.steps,
+    startingSteps: unit.roster.steps,
+  })),
+)
+
+const supportUnits = computed(() =>
+  props.formation.supportUnitIds.flatMap((unitId) => {
+    const state = props.formation.units.find((unit) => unit.unitId === unitId)
+    const roster = props.rosterFormation.units.find((unit) => unit.id === unitId)
+    if (!state || !roster || state.status !== 'in_play') return []
+    return [{ state, roster }]
+  }),
+)
+
+const supportGroups = computed(() => {
+  const candidates = props.supportCandidateIds.flatMap((unitId) => {
+    const roster = props.rosterFormation.units.find((unit) => unit.id === unitId)
+    const state = props.formation.units.find((unit) => unit.unitId === unitId)
+    if (!roster || !state || state.status !== 'in_play') return []
+    return [{ id: unitId, name: roster.name }]
+  })
+  return candidates.length > 0 ? [{ label: props.rosterFormation.name, units: candidates }] : []
+})
 
 function fatigueLabel(fatigue: FormationFatigue): string {
   return fatigue === 'fresh' ? 'Fresh' : `Fat-${fatigue}`
@@ -95,6 +135,10 @@ function stepArtillery(delta: number): void {
 function chooseArtillery(value: string): void {
   emit('update-artillery', Number(value))
 }
+
+function updateUnitSteps(unitId: string, steps: number): void {
+  emit('update-unit-steps', unitId, steps)
+}
 </script>
 
 <template>
@@ -107,16 +151,27 @@ function chooseArtillery(value: string): void {
     <header
       class="shrink-0 border-b border-t-2 border-border/70 bg-gradient-to-b from-card/60 to-background/95 px-2.5 py-1.5"
     >
-      <div class="flex items-center gap-2">
+      <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
           <h3 class="truncate text-[13px] font-bold leading-tight text-foreground">
             {{ rosterFormation.name }}
           </h3>
-          <p class="text-[9px] uppercase tracking-wide text-muted-foreground">
+          <p
+            data-test="formation-detail-steps"
+            class="text-[9px] uppercase tracking-wide text-muted-foreground"
+          >
             In play ·
             <span class="tabular-nums">{{ totals.steps }} / {{ totals.startingSteps }}</span>
             steps
           </p>
+          <StepBar
+            data-test="formation-detail-step-bar"
+            :steps="totals.steps"
+            :starting-steps="totals.startingSteps"
+            :segments="unitSegments"
+            compact
+            class="mt-1"
+          />
         </div>
         <button
           type="button"
@@ -285,6 +340,63 @@ function chooseArtillery(value: string): void {
         </div>
       </div>
 
+      <div
+        data-test="formation-support-section"
+        class="mt-2 rounded border border-border/70 bg-card/50 px-2 py-1.5"
+      >
+        <div class="flex items-center gap-2">
+          <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Support
+          </span>
+          <span class="text-[9px] tabular-nums text-muted-foreground">
+            {{ supportUnits.length }}
+          </span>
+          <button
+            type="button"
+            data-test="formation-support-open-picker"
+            class="ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded px-1 text-[10px] font-semibold text-primary transition-colors active:bg-muted"
+            :aria-label="supportUnits.length > 0 ? 'Edit support' : 'Assign support'"
+            :title="supportUnits.length > 0 ? 'Edit support' : 'Assign support'"
+            @click="supportPickerOpen = true"
+          >
+            <Link2 class="h-3 w-3 shrink-0" />
+            {{ supportUnits.length > 0 ? 'Edit' : 'Assign support' }}
+          </button>
+        </div>
+
+        <div v-if="supportUnits.length > 0" class="mt-1 space-y-1">
+          <div
+            v-for="unit in supportUnits"
+            :key="unit.state.unitId"
+            data-test="formation-support-row"
+            :data-unit-id="unit.state.unitId"
+            class="flex items-center gap-1 rounded bg-muted/60 px-1.5 py-1"
+          >
+            <UnitStepRow
+              class="min-w-0 flex-1"
+              :unit-id="unit.state.unitId"
+              :name="unit.roster.name"
+              :steps="unit.state.steps"
+              :starting-steps="unit.roster.steps"
+              @update-steps="updateUnitSteps(unit.state.unitId, $event)"
+            />
+            <button
+              type="button"
+              data-test="formation-support-remove"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
+              :aria-label="`Remove ${unit.roster.name} from support`"
+              :title="`Remove ${unit.roster.name} from support`"
+              @click="emit('toggle-support', unit.state.unitId)"
+            >
+              <X class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+        <p v-else data-test="formation-support-empty" class="mt-0.5 text-[10px] text-muted-foreground">
+          No support assigned
+        </p>
+      </div>
+
       <div class="mt-2">
         <div class="mb-0.5 flex items-center justify-between">
           <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -298,21 +410,14 @@ function chooseArtillery(value: string): void {
             :key="unit.state.unitId"
             data-test="formation-unit-row"
             :data-unit-id="unit.state.unitId"
-            class="flex flex-col gap-1 py-1.5"
+            class="py-1.5"
           >
-            <div class="flex items-center gap-2">
-              <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">
-                {{ unit.roster.name }}
-              </span>
-              <span class="shrink-0 text-[11px] font-bold tabular-nums text-foreground">
-                {{ unit.state.steps }}
-                <span class="font-normal text-muted-foreground">/ {{ unit.roster.steps }}</span>
-              </span>
-            </div>
-            <StepBar
+            <UnitStepRow
+              :unit-id="unit.state.unitId"
+              :name="unit.roster.name"
               :steps="unit.state.steps"
               :starting-steps="unit.roster.steps"
-              compact
+              @update-steps="updateUnitSteps(unit.state.unitId, $event)"
             />
           </div>
         </div>
@@ -331,6 +436,14 @@ function chooseArtillery(value: string): void {
       </div>
     </div>
 
+    <SupportPickerDialog
+      v-model:open="supportPickerOpen"
+      :groups="supportGroups"
+      :selected="formation.supportUnitIds"
+      :disabled="supportUsedElsewhere"
+      @toggle="emit('toggle-support', $event)"
+      @clear="emit('clear-support')"
+    />
     <ValuePickerDialog
       v-model:open="fatiguePickerOpen"
       title="Fatigue"
