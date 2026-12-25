@@ -5,6 +5,8 @@ import { useOnline } from '@/composables/useOnline'
 import {
   addFormationToState,
   adjustFormationUnitSteps as adjustFormationUnitStepsInState,
+  adjustIndependentUnitSteps as adjustIndependentUnitStepsInState,
+  assignIndependentUnitToFormation,
   clearDone as clearDoneInState,
   clearFormationSupport as clearFormationSupportInState,
   createEmptyFormationState,
@@ -20,7 +22,10 @@ import {
   setFormationSupportUnitIds as setFormationSupportUnitIdsInState,
   setFormationUnitStatus as setFormationUnitStatusInState,
   setFormationUnitSteps as setFormationUnitStepsInState,
+  setIndependentUnitStatus as setIndependentUnitStatusInState,
+  setIndependentUnitSteps as setIndependentUnitStepsInState,
   toggleFormationSupportUnit as toggleFormationSupportUnitInState,
+  unassignIndependentUnit as unassignIndependentUnitInState,
 } from '@/lib/formationState'
 import { useAuthStore } from '@/stores/auth'
 import type { ApiResource } from '@/types/domain'
@@ -29,6 +34,7 @@ import type {
   FormationMsrBlockedLevel,
   FormationRoster,
   FormationRosterFormation,
+  FormationRosterIndependent,
   FormationStateDocument,
   FormationUnitStatus,
 } from '@/types/formation'
@@ -289,6 +295,58 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     )
   }
 
+  function setIndependentUnitStatus(
+    moduleId: string,
+    sideId: string,
+    unitId: string,
+    status: FormationUnitStatus,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setIndependentUnitStatusInState(document, sideId, unitId, status),
+    )
+  }
+
+  function setIndependentUnitSteps(
+    moduleId: string,
+    sideId: string,
+    unitId: string,
+    steps: number,
+    rosterIndependent: FormationRosterIndependent,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setIndependentUnitStepsInState(document, sideId, unitId, steps, rosterIndependent),
+    )
+  }
+
+  function adjustIndependentUnitSteps(
+    moduleId: string,
+    sideId: string,
+    unitId: string,
+    delta: number,
+    rosterIndependent: FormationRosterIndependent,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      adjustIndependentUnitStepsInState(document, sideId, unitId, delta, rosterIndependent),
+    )
+  }
+
+  function assignIndependentUnit(
+    moduleId: string,
+    sideId: string,
+    unitId: string,
+    formationId: string,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      assignIndependentUnitToFormation(document, sideId, unitId, formationId),
+    )
+  }
+
+  function unassignIndependentUnit(moduleId: string, sideId: string, unitId: string): void {
+    updateDocument(moduleId, (document) =>
+      unassignIndependentUnitInState(document, sideId, unitId),
+    )
+  }
+
   function setFormationSupport(
     moduleId: string,
     formationId: string,
@@ -420,6 +478,11 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     setUnitSteps,
     adjustUnitSteps,
     setUnitStatus,
+    setIndependentUnitStatus,
+    setIndependentUnitSteps,
+    adjustIndependentUnitSteps,
+    assignIndependentUnit,
+    unassignIndependentUnit,
     setFormationSupport,
     toggleFormationSupport,
     clearFormationSupport,

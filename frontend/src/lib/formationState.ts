@@ -269,6 +269,172 @@ export function adjustFormationUnitSteps(
   return setFormationUnitSteps(state, formationId, unitId, unit.steps + delta, rosterFormation)
 }
 
+function findIndependentState(
+  state: FormationStateDocument,
+  sideId: string,
+  unitId: string,
+): { side: FormationSideState; independent: FormationIndependentState } | null {
+  const side = state.sides.find((entry) => entry.id === sideId)
+  const independent = side?.independents.find((entry) => entry.unitId === unitId)
+  return side && independent ? { side, independent } : null
+}
+
+function replaceSideState(
+  state: FormationStateDocument,
+  sideId: string,
+  nextSide: FormationSideState,
+): FormationStateDocument {
+  return {
+    version: state.version,
+    sides: state.sides.map((side) => (side.id === sideId ? nextSide : side)),
+  }
+}
+
+function clearSideSupportForUnit(side: FormationSideState, unitId: string): FormationSideState {
+  let changed = false
+  const formations = side.formations.map((formation) => {
+    if (!formation.supportUnitIds.includes(unitId)) return formation
+    changed = true
+    return {
+      ...formation,
+      supportUnitIds: formation.supportUnitIds.filter((entry) => entry !== unitId),
+    }
+  })
+  return changed ? { ...side, formations } : side
+}
+
+/**
+ * Move one side's independent unit between waiting and in play without
+ * resetting its steps. Waiting independent units are always unassigned and
+ * cannot remain in Support, so they clear both on the way to waiting.
+ */
+export function setIndependentUnitStatus(
+  state: FormationStateDocument,
+  sideId: string,
+  unitId: string,
+  status: FormationUnitStatus,
+): FormationStateDocument {
+  const found = findIndependentState(state, sideId, unitId)
+  if (!found) return state
+  const { side, independent } = found
+
+  if (status === 'in_play') {
+    if (independent.status === 'in_play') return state
+    const sideWithoutSupport = clearSideSupportForUnit(side, unitId)
+    return replaceSideState(state, sideId, {
+      ...sideWithoutSupport,
+      independents: side.independents.map((entry) =>
+        entry.unitId === unitId
+          ? { ...entry, status: 'in_play', assignedFormationId: null }
+          : entry,
+      ),
+    })
+  }
+
+  const needsNormalization = independent.assignedFormationId !== null
+  const sideWithoutSupport = clearSideSupportForUnit(side, unitId)
+  if (independent.status === 'waiting' && !needsNormalization && sideWithoutSupport === side) {
+    return state
+  }
+  return replaceSideState(state, sideId, {
+    ...sideWithoutSupport,
+    independents: side.independents.map((entry) =>
+      entry.unitId === unitId
+        ? { ...entry, status: 'waiting', assignedFormationId: null }
+        : entry,
+    ),
+  })
+}
+
+/** Set one side independent unit's steps, clamped from 0 through its roster steps. */
+export function setIndependentUnitSteps(
+  state: FormationStateDocument,
+  sideId: string,
+  unitId: string,
+  steps: number,
+  rosterIndependent: FormationRosterIndependent,
+): FormationStateDocument {
+  if (rosterIndependent.id !== unitId) return state
+  const found = findIndependentState(state, sideId, unitId)
+  if (!found) return state
+  const clamped = clampUnitSteps(steps, rosterIndependent.steps)
+  if (found.independent.steps === clamped) return state
+  const { side } = found
+  return replaceSideState(state, sideId, {
+    ...side,
+    independents: side.independents.map((entry) =>
+      entry.unitId === unitId ? { ...entry, steps: clamped } : entry,
+    ),
+  })
+}
+
+/** Adjust one side independent unit's steps by a delta, clamped to its roster bounds. */
+export function adjustIndependentUnitSteps(
+  state: FormationStateDocument,
+  sideId: string,
+  unitId: string,
+  delta: number,
+  rosterIndependent: FormationRosterIndependent,
+): FormationStateDocument {
+  if (!Number.isFinite(delta) || rosterIndependent.id !== unitId) return state
+  const found = findIndependentState(state, sideId, unitId)
+  if (!found) return state
+  return setIndependentUnitSteps(
+    state,
+    sideId,
+    unitId,
+    found.independent.steps + delta,
+    rosterIndependent,
+  )
+}
+
+/**
+ * Assign an in-play independent unit to one in-play formation on its own side.
+ * Reassigning moves it directly and clears any Support reference to it on that
+ * side. Waiting or unknown units and unknown or other-side formation targets
+ * are no-ops.
+ */
+export function assignIndependentUnitToFormation(
+  state: FormationStateDocument,
+  sideId: string,
+  unitId: string,
+  formationId: string,
+): FormationStateDocument {
+  const found = findIndependentState(state, sideId, unitId)
+  if (!found || found.independent.status !== 'in_play') return state
+  if (found.independent.assignedFormationId === formationId) return state
+  if (!found.side.formations.some((formation) => formation.formationId === formationId)) {
+    return state
+  }
+  const sideWithoutSupport = clearSideSupportForUnit(found.side, unitId)
+  return replaceSideState(state, sideId, {
+    ...sideWithoutSupport,
+    independents: found.side.independents.map((entry) =>
+      entry.unitId === unitId ? { ...entry, assignedFormationId: formationId } : entry,
+    ),
+  })
+}
+
+/** Unassign an independent unit and clear any Support reference to it on its side. */
+export function unassignIndependentUnit(
+  state: FormationStateDocument,
+  sideId: string,
+  unitId: string,
+): FormationStateDocument {
+  const found = findIndependentState(state, sideId, unitId)
+  if (!found) return state
+  const sideWithoutSupport = clearSideSupportForUnit(found.side, unitId)
+  if (found.independent.assignedFormationId === null && sideWithoutSupport === found.side) {
+    return state
+  }
+  return replaceSideState(state, sideId, {
+    ...sideWithoutSupport,
+    independents: found.side.independents.map((entry) =>
+      entry.unitId === unitId ? { ...entry, assignedFormationId: null } : entry,
+    ),
+  })
+}
+
 /**
  * Move one intrinsic unit between waiting and in play without resetting its
  * steps. Sending a unit to waiting clears any Support reference to it on the
@@ -310,18 +476,27 @@ export function setFormationUnitStatus(
 }
 
 /**
- * Unit ids eligible to be Support for a formation. Currently the formation's
- * in-play intrinsic units; later tickets extend this with its in-play assigned
- * independent units.
+ * Unit ids eligible to be Support for a formation: its in-play intrinsic units
+ * plus same-side independent units currently in play and assigned to it.
  */
 export function supportCandidateUnitIds(
   side: FormationSideState,
   formation: FormationState,
 ): string[] {
   if (!side.formations.some((entry) => entry.formationId === formation.formationId)) return []
-  return formation.units
+  const candidates = formation.units
     .filter((unit) => unit.status === 'in_play')
     .map((unit) => unit.unitId)
+  for (const independent of side.independents) {
+    if (
+      independent.status === 'in_play' &&
+      independent.assignedFormationId === formation.formationId &&
+      !candidates.includes(independent.unitId)
+    ) {
+      candidates.push(independent.unitId)
+    }
+  }
+  return candidates
 }
 
 /** Support unit ids already owned by a formation on one side, optionally excluding one formation. */
@@ -676,19 +851,22 @@ function loadSide(
     const rawIndependent = rawIndependentById.get(rosterIndependent.id)
     if (!rawIndependent) return defaultIndependentState(rosterIndependent)
 
+    const status = rawIndependent['status'] === 'in_play' ? 'in_play' : 'waiting'
     const rawAssignment = rawIndependent['assignedFormationId']
     let assignedFormationId: string | null = null
     if (isNonEmptyString(rawAssignment)) {
-      if (seenFormationIds.has(rawAssignment)) {
-        assignedFormationId = rawAssignment
-      } else {
+      if (!seenFormationIds.has(rawAssignment)) {
         skipped.push(`assignment target "${rawAssignment}"`)
+      } else if (status === 'waiting') {
+        skipped.push(`assignment for waiting unit "${rosterIndependent.id}"`)
+      } else {
+        assignedFormationId = rawAssignment
       }
     }
 
     return {
       unitId: rosterIndependent.id,
-      status: rawIndependent['status'] === 'in_play' ? 'in_play' : 'waiting',
+      status,
       steps: parseSteps(rawIndependent['steps'], rosterIndependent.steps),
       assignedFormationId,
     } satisfies FormationIndependentState

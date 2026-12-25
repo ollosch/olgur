@@ -757,12 +757,28 @@ describe('formation manager waiting unit persistence', () => {
     useOnline().online.value = true
   })
 
-  function formationOf(store: ReturnType<typeof useFormationManagerStore>) {
+  function formationOf(
+    store: ReturnType<typeof useFormationManagerStore>,
+    formationId = 'cca-4-arm-bde',
+  ) {
     return (
       store
         .documentFor('mod1')
         ?.sides.flatMap((side) => side.formations)
-        .find((formation) => formation.formationId === 'cca-4-arm-bde') ?? null
+        .find((formation) => formation.formationId === formationId) ?? null
+    )
+  }
+
+  function independentOf(
+    store: ReturnType<typeof useFormationManagerStore>,
+    sideId = 'allies',
+    unitId = sideId === 'germans' ? '959-sec-static-bn' : '602-td-bn',
+  ) {
+    return (
+      store
+        .documentFor('mod1')
+        ?.sides.find((side) => side.id === sideId)
+        ?.independents.find((independent) => independent.unitId === unitId) ?? null
     )
   }
 
@@ -913,6 +929,216 @@ describe('formation manager waiting unit persistence', () => {
       { unitId: '10-arm-inf-bn', status: 'in_play', steps: 2 },
       { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
     ])
+  })
+
+  it('marks independent unit status, step, and assignment edits dirty and clears Support on reassignment, unassignment, and waiting', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const rosterIndependent = roster.sides[0]!.independents[0]!
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.addFormation('mod1', roster, '35-inf-div')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    store.setIndependentUnitSteps('mod1', 'allies', '602-td-bn', 2, rosterIndependent)
+    expect(independentOf(store)?.steps).toBe(2)
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+
+    store.setIndependentUnitStatus('mod1', 'allies', '602-td-bn', 'in_play')
+    store.assignIndependentUnit('mod1', 'allies', '602-td-bn', 'cca-4-arm-bde')
+    store.toggleFormationSupport('mod1', 'cca-4-arm-bde', '602-td-bn')
+    expect(independentOf(store)).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: 'cca-4-arm-bde',
+    })
+    expect(formationOf(store)?.supportUnitIds).toEqual(['602-td-bn'])
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    expect(await store.saveModule('mod1', roster)).toBe(true)
+    const writes = contentSource.writes('put')
+    const savedDocument = (writes[writes.length - 1]!.body as { content: FormationStateDocument })
+      .content
+    expect(savedDocument.sides[0]?.independents).toEqual([
+      {
+        unitId: '602-td-bn',
+        status: 'in_play',
+        steps: 2,
+        assignedFormationId: 'cca-4-arm-bde',
+      },
+    ])
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    store.assignIndependentUnit('mod1', 'allies', '602-td-bn', '35-inf-div')
+    expect(independentOf(store)?.assignedFormationId).toBe('35-inf-div')
+    expect(formationOf(store)?.supportUnitIds).toEqual([])
+    expect(store.statusFor('mod1')).toBe('unsaved')
+
+    store.toggleFormationSupport('mod1', '35-inf-div', '602-td-bn')
+    expect(formationOf(store, '35-inf-div')?.supportUnitIds).toEqual(['602-td-bn'])
+    store.unassignIndependentUnit('mod1', 'allies', '602-td-bn')
+    expect(independentOf(store)?.assignedFormationId).toBeNull()
+    expect(independentOf(store)?.steps).toBe(2)
+    expect(formationOf(store, '35-inf-div')?.supportUnitIds).toEqual([])
+
+    store.assignIndependentUnit('mod1', 'allies', '602-td-bn', 'cca-4-arm-bde')
+    store.toggleFormationSupport('mod1', 'cca-4-arm-bde', '602-td-bn')
+    store.setIndependentUnitStatus('mod1', 'allies', '602-td-bn', 'waiting')
+    expect(independentOf(store)).toEqual({
+      unitId: '602-td-bn',
+      status: 'waiting',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(formationOf(store)?.supportUnitIds).toEqual([])
+    expect(formationOf(store)?.units.find((unit) => unit.unitId === '602-td-bn')).toBeUndefined()
+  })
+
+  it('does not mark state dirty for no-op independent edits', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const rosterIndependent = roster.sides[0]!.independents[0]!
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    const savedDocument = store.documentFor('mod1')
+
+    store.setIndependentUnitStatus('mod1', 'allies', '602-td-bn', 'waiting')
+    store.setIndependentUnitSteps('mod1', 'allies', '602-td-bn', 99, rosterIndependent)
+    store.adjustIndependentUnitSteps('mod1', 'allies', '602-td-bn', 1, rosterIndependent)
+    store.assignIndependentUnit('mod1', 'allies', '602-td-bn', 'cca-4-arm-bde')
+    store.unassignIndependentUnit('mod1', 'allies', '602-td-bn')
+    store.setIndependentUnitStatus('mod1', 'missing', '602-td-bn', 'in_play')
+    store.setIndependentUnitSteps('mod1', 'allies', 'missing', 1, rosterIndependent)
+    store.assignIndependentUnit('mod1', 'allies', 'missing', 'cca-4-arm-bde')
+
+    expect(store.documentFor('mod1')).toBe(savedDocument)
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('round-trips independent status, steps, assignment, and Support through Save and reload', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const rosterIndependent = roster.sides[0]!.independents[0]!
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.setIndependentUnitSteps('mod1', 'allies', '602-td-bn', 1, rosterIndependent)
+    store.setIndependentUnitStatus('mod1', 'allies', '602-td-bn', 'in_play')
+    store.assignIndependentUnit('mod1', 'allies', '602-td-bn', 'cca-4-arm-bde')
+    store.toggleFormationSupport('mod1', 'cca-4-arm-bde', '602-td-bn')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    const savedContent = (
+      contentSource.writes('put')[0]!.body as { content: FormationStateDocument }
+    ).content
+
+    setActivePinia(createPinia())
+    login()
+    const reloadedStore = useFormationManagerStore()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent, 'state-1') },
+    })
+    await reloadedStore.openModule('mod1', roster, 'sys1')
+
+    expect(independentOf(reloadedStore)).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 1,
+      assignedFormationId: 'cca-4-arm-bde',
+    })
+    expect(formationOf(reloadedStore)?.supportUnitIds).toEqual(['602-td-bn'])
+    expect(reloadedStore.getModuleState('mod1')?.warning).toBeNull()
+    expect(reloadedStore.statusFor('mod1')).toBe('saved')
+  })
+
+  it('normalizes and warns about unknown assignment targets, waiting assignments, and ineligible independent Support on load', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: stateResource({
+          version: 1,
+          sides: [
+            {
+              id: 'allies',
+              formations: [
+                {
+                  formationId: 'cca-4-arm-bde',
+                  supportUnitIds: ['602-td-bn'],
+                },
+              ],
+              independents: [
+                {
+                  unitId: '602-td-bn',
+                  status: 'waiting',
+                  steps: 1,
+                  assignedFormationId: 'cca-4-arm-bde',
+                },
+              ],
+            },
+            {
+              id: 'germans',
+              formations: [{ formationId: '11-pz-div' }],
+              independents: [
+                {
+                  unitId: '959-sec-static-bn',
+                  status: 'in_play',
+                  steps: 2,
+                  assignedFormationId: 'ghost-formation',
+                },
+              ],
+            },
+          ],
+        } as unknown as FormationStateDocument),
+      },
+    })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(independentOf(store)).toEqual({
+      unitId: '602-td-bn',
+      status: 'waiting',
+      steps: 1,
+      assignedFormationId: null,
+    })
+    expect(formationOf(store)?.supportUnitIds).toEqual([])
+    expect(independentOf(store, 'germans')).toEqual({
+      unitId: '959-sec-static-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(store.getModuleState('mod1')?.warning).toContain('602-td-bn')
+    expect(store.getModuleState('mod1')?.warning).toContain('ghost-formation')
+    expect(store.statusFor('mod1')).toBe('saved')
   })
 
   it('warns and drops saved Support that references a waiting unit on load', async () => {

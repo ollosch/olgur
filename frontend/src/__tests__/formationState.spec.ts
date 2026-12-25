@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   addFormationToState,
   adjustFormationUnitSteps,
+  adjustIndependentUnitSteps,
+  assignIndependentUnitToFormation,
   clearDone,
   clearFormationSupport,
   createEmptyFormationState,
@@ -19,9 +21,12 @@ import {
   setFormationSupportUnitIds,
   setFormationUnitStatus,
   setFormationUnitSteps,
+  setIndependentUnitStatus,
+  setIndependentUnitSteps,
   supportCandidateUnitIds,
   supportUnitIdsInUse,
   toggleFormationSupportUnit,
+  unassignIndependentUnit,
 } from '@/lib/formationState'
 import type { FormationStateDocument } from '@/types/formation'
 import { makeFormationRoster } from './helpers/formationFixtures'
@@ -324,6 +329,264 @@ describe('formation unit waiting status', () => {
     expect(unitOf(waiting)?.status).toBe('waiting')
   })
 })
+
+describe('independent unit transitions', () => {
+  function addAllFormations(): FormationStateDocument {
+    const roster = makeFormationRoster()
+    let state = createEmptyFormationState(roster)
+    state = addFormationToState(state, roster, 'cca-4-arm-bde')
+    state = addFormationToState(state, roster, '35-inf-div')
+    state = addFormationToState(state, roster, '11-pz-div')
+    return state
+  }
+
+  function independentOf(state: FormationStateDocument, sideId = 'allies') {
+    return state.sides
+      .find((side) => side.id === sideId)
+      ?.independents.find((independent) => independent.unitId === '602-td-bn')
+  }
+
+  function supportOf(state: FormationStateDocument, formationId: string): string[] {
+    return findFormationState(state, formationId)?.formation.supportUnitIds ?? []
+  }
+
+  it('moves an independent unit into play and back to waiting, preserving steps and clearing assignment and Support on waiting', () => {
+    const roster = makeFormationRoster()
+    const rosterIndependent = roster.sides[0]!.independents[0]!
+    let state = addAllFormations()
+    state = setIndependentUnitSteps(state, 'allies', '602-td-bn', 2, rosterIndependent)
+    const inPlay = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    expect(independentOf(inPlay)).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(independentOf(inPlay, 'germans')).toEqual(independentOf(state, 'germans'))
+    expect(inPlay.sides[1]).toBe(state.sides[1])
+
+    const assigned = assignIndependentUnitToFormation(inPlay, 'allies', '602-td-bn', 'cca-4-arm-bde')
+    const supported = toggleFormationSupportUnit(assigned, 'cca-4-arm-bde', '602-td-bn')
+    expect(supportOf(supported, 'cca-4-arm-bde')).toEqual(['602-td-bn'])
+
+    const waiting = setIndependentUnitStatus(supported, 'allies', '602-td-bn', 'waiting')
+    expect(independentOf(waiting)).toEqual({
+      unitId: '602-td-bn',
+      status: 'waiting',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(supportOf(waiting, 'cca-4-arm-bde')).toEqual([])
+    expect(independentsCandidateIds(waiting, 'cca-4-arm-bde')).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+
+    const unchanged = setIndependentUnitStatus(waiting, 'allies', '602-td-bn', 'waiting')
+    expect(unchanged).toBe(waiting)
+    expect(setIndependentUnitStatus(state, 'allies', '602-td-bn', 'waiting')).toBe(state)
+    expect(setIndependentUnitStatus(state, 'missing', '602-td-bn', 'in_play')).toBe(state)
+    expect(setIndependentUnitStatus(state, 'allies', 'missing', 'in_play')).toBe(state)
+  })
+
+  it('normalizes an inconsistent waiting independent unit back to unassigned and clears its Support when sent to waiting', () => {
+    const state = addAllFormations()
+    const malformed: FormationStateDocument = {
+      version: 1,
+      sides: [
+        {
+          ...state.sides[0]!,
+          formations: state.sides[0]!.formations.map((formation) =>
+            formation.formationId === 'cca-4-arm-bde'
+              ? { ...formation, supportUnitIds: ['602-td-bn'] }
+              : formation,
+          ),
+          independents: state.sides[0]!.independents.map((independent) => ({
+            ...independent,
+            status: 'waiting',
+            assignedFormationId: 'cca-4-arm-bde',
+          })),
+        },
+        state.sides[1]!,
+      ],
+    }
+
+    const normalized = setIndependentUnitStatus(malformed, 'allies', '602-td-bn', 'waiting')
+
+    expect(independentOf(normalized)).toMatchObject({
+      status: 'waiting',
+      assignedFormationId: null,
+    })
+    expect(supportOf(normalized, 'cca-4-arm-bde')).toEqual([])
+  })
+
+  it('sets and adjusts independent unit steps clamped to the roster bounds', () => {
+    const roster = makeFormationRoster()
+    const rosterIndependent = roster.sides[0]!.independents[0]!
+    const state = addAllFormations()
+
+    const reduced = setIndependentUnitSteps(state, 'allies', '602-td-bn', 1, rosterIndependent)
+    expect(independentOf(reduced)?.steps).toBe(1)
+    expect(independentOf(state)?.steps).toBe(3)
+
+    expect(independentOf(setIndependentUnitSteps(state, 'allies', '602-td-bn', 99, rosterIndependent))?.steps).toBe(3)
+    expect(independentOf(setIndependentUnitSteps(state, 'allies', '602-td-bn', -2, rosterIndependent))?.steps).toBe(0)
+    expect(independentOf(setIndependentUnitSteps(state, 'allies', '602-td-bn', Number.NaN, rosterIndependent))?.steps).toBe(0)
+
+    const adjusted = adjustIndependentUnitSteps(state, 'allies', '602-td-bn', -1, rosterIndependent)
+    expect(independentOf(adjusted)?.steps).toBe(2)
+    expect(independentOf(state)?.steps).toBe(3)
+    expect(adjusted.sides[1]).toBe(state.sides[1])
+    expect(adjustIndependentUnitSteps(state, 'allies', '602-td-bn', 1, rosterIndependent)).toBe(state)
+    const atZero = setIndependentUnitSteps(state, 'allies', '602-td-bn', 0, rosterIndependent)
+    expect(adjustIndependentUnitSteps(atZero, 'allies', '602-td-bn', -1, rosterIndependent)).toBe(atZero)
+
+    expect(setIndependentUnitSteps(state, 'missing', '602-td-bn', 1, rosterIndependent)).toBe(state)
+    expect(setIndependentUnitSteps(state, 'allies', 'missing', 1, rosterIndependent)).toBe(state)
+    expect(setIndependentUnitSteps(state, 'allies', '602-td-bn', 1, { ...rosterIndependent, id: 'other' })).toBe(state)
+    expect(adjustIndependentUnitSteps(state, 'allies', '602-td-bn', Number.NaN, rosterIndependent)).toBe(state)
+    expect(adjustIndependentUnitSteps(state, 'allies', '602-td-bn', -1, { ...rosterIndependent, id: 'other' })).toBe(state)
+    expect(adjustIndependentUnitSteps(state, 'missing', '602-td-bn', -1, rosterIndependent)).toBe(state)
+    expect(adjustIndependentUnitSteps(state, 'allies', 'missing', -1, rosterIndependent)).toBe(state)
+  })
+
+  it('assigns an in-play independent to a same-side in-play formation exclusively and preserves steps', () => {
+    const roster = makeFormationRoster()
+    const rosterIndependent = roster.sides[0]!.independents[0]!
+    let state = addAllFormations()
+    state = setIndependentUnitSteps(state, 'allies', '602-td-bn', 2, rosterIndependent)
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+
+    const assigned = assignIndependentUnitToFormation(state, 'allies', '602-td-bn', 'cca-4-arm-bde')
+    expect(independentOf(assigned)).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: 'cca-4-arm-bde',
+    })
+    expect(independentOf(state)?.assignedFormationId).toBeNull()
+    expect(assigned.sides[1]).toBe(state.sides[1])
+
+    const moved = assignIndependentUnitToFormation(assigned, 'allies', '602-td-bn', '35-inf-div')
+    expect(independentOf(moved)).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: '35-inf-div',
+    })
+    expect(independentOf(assigned)?.assignedFormationId).toBe('cca-4-arm-bde')
+
+    expect(assignIndependentUnitToFormation(assigned, 'allies', '602-td-bn', 'cca-4-arm-bde')).toBe(assigned)
+    const waiting = addAllFormations()
+    expect(assignIndependentUnitToFormation(waiting, 'allies', '602-td-bn', 'cca-4-arm-bde')).toBe(waiting)
+    expect(assignIndependentUnitToFormation(assigned, 'allies', '602-td-bn', 'missing')).toBe(assigned)
+    expect(assignIndependentUnitToFormation(assigned, 'allies', '602-td-bn', '11-pz-div')).toBe(assigned)
+    expect(assignIndependentUnitToFormation(assigned, 'germans', '602-td-bn', '11-pz-div')).toBe(assigned)
+    expect(assignIndependentUnitToFormation(assigned, 'allies', 'missing', 'cca-4-arm-bde')).toBe(assigned)
+  })
+
+  it('clears Support from the old formation when moving or unassigning an independent unit', () => {
+    let state = addAllFormations()
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    state = assignIndependentUnitToFormation(state, 'allies', '602-td-bn', 'cca-4-arm-bde')
+    state = toggleFormationSupportUnit(state, 'cca-4-arm-bde', '602-td-bn')
+    expect(supportOf(state, 'cca-4-arm-bde')).toEqual(['602-td-bn'])
+
+    const moved = assignIndependentUnitToFormation(state, 'allies', '602-td-bn', '35-inf-div')
+    expect(supportOf(moved, 'cca-4-arm-bde')).toEqual([])
+    expect(supportOf(moved, '35-inf-div')).toEqual([])
+    expect(independentOf(moved)?.assignedFormationId).toBe('35-inf-div')
+
+    const reassignedWithSupport = toggleFormationSupportUnit(moved, '35-inf-div', '602-td-bn')
+    expect(supportOf(reassignedWithSupport, '35-inf-div')).toEqual(['602-td-bn'])
+    const unassigned = unassignIndependentUnit(reassignedWithSupport, 'allies', '602-td-bn')
+    expect(independentOf(unassigned)).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 3,
+      assignedFormationId: null,
+    })
+    expect(supportOf(unassigned, '35-inf-div')).toEqual([])
+    const unassignedBase = setIndependentUnitStatus(addAllFormations(), 'allies', '602-td-bn', 'in_play')
+    expect(unassignIndependentUnit(unassignedBase, 'allies', '602-td-bn')).toBe(unassignedBase)
+    expect(unassignIndependentUnit(state, 'missing', '602-td-bn')).toBe(state)
+    expect(unassignIndependentUnit(state, 'allies', 'missing')).toBe(state)
+  })
+
+  it('offers only in-play assigned independent units as Support candidates and allows them as Support', () => {
+    const state = addAllFormations()
+    const unassignedInPlay = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    expect(independentsCandidateIds(unassignedInPlay, 'cca-4-arm-bde')).toEqual([
+      '10-arm-inf-bn',
+      '37-arm-bn',
+    ])
+
+    const assigned = assignIndependentUnitToFormation(
+      unassignedInPlay,
+      'allies',
+      '602-td-bn',
+      'cca-4-arm-bde',
+    )
+    expect(independentsCandidateIds(assigned, 'cca-4-arm-bde')).toEqual([
+      '10-arm-inf-bn',
+      '37-arm-bn',
+      '602-td-bn',
+    ])
+    expect(independentsCandidateIds(assigned, '35-inf-div')).toEqual(['1-137-inf-bn'])
+
+    const supported = toggleFormationSupportUnit(assigned, 'cca-4-arm-bde', '602-td-bn')
+    expect(supportOf(supported, 'cca-4-arm-bde')).toEqual(['602-td-bn'])
+    expect(toggleFormationSupportUnit(assigned, '35-inf-div', '602-td-bn')).toBe(assigned)
+    expect(
+      supportOf(
+        setFormationSupportUnitIds(assigned, '35-inf-div', ['602-td-bn', '1-137-inf-bn']),
+        '35-inf-div',
+      ),
+    ).toEqual(['1-137-inf-bn'])
+
+    const waiting = setIndependentUnitStatus(
+      assignIndependentUnitToFormation(
+        setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play'),
+        'allies',
+        '602-td-bn',
+        'cca-4-arm-bde',
+      ),
+      'allies',
+      '602-td-bn',
+      'waiting',
+    )
+    expect(independentsCandidateIds(waiting, 'cca-4-arm-bde')).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    expect(toggleFormationSupportUnit(waiting, 'cca-4-arm-bde', '602-td-bn')).toBe(waiting)
+  })
+
+  it('unassigns assigned independent units and clears their Support when removing a formation while preserving steps', () => {
+    let state = addAllFormations()
+    state = setIndependentUnitSteps(
+      state,
+      'allies',
+      '602-td-bn',
+      1,
+      makeFormationRoster().sides[0]!.independents[0]!,
+    )
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    state = assignIndependentUnitToFormation(state, 'allies', '602-td-bn', 'cca-4-arm-bde')
+    state = toggleFormationSupportUnit(state, 'cca-4-arm-bde', '602-td-bn')
+
+    const removed = removeFormationFromState(state, 'cca-4-arm-bde')
+
+    expect(independentOf(removed)).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 1,
+      assignedFormationId: null,
+    })
+    expect(supportOf(removed, '35-inf-div')).toEqual([])
+    expect(independentsCandidateIds(removed, '35-inf-div')).toEqual(['1-137-inf-bn'])
+  })
+})
+
+function independentsCandidateIds(state: FormationStateDocument, formationId: string): string[] {
+  const found = findFormationState(state, formationId)
+  if (!found) return []
+  return supportCandidateUnitIds(found.side, found.formation)
+}
 
 describe('formation Support transitions', () => {
   function addAllFormations(): FormationStateDocument {
@@ -867,6 +1130,174 @@ describe('formation state document serialization and tolerant loading', () => {
     expect(result.warning).toContain('ghost-support')
     expect(result.warning).toContain('602-td-bn')
     expect(result.warning).toContain('10-arm-inf-bn')
+  })
+
+  it('normalizes a saved waiting independent assignment to unassigned with a warning', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [{ formationId: 'cca-4-arm-bde' }],
+          independents: [
+            {
+              unitId: '602-td-bn',
+              status: 'waiting',
+              steps: 2,
+              assignedFormationId: 'cca-4-arm-bde',
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.document.sides[0]?.independents).toEqual([
+      {
+        unitId: '602-td-bn',
+        status: 'waiting',
+        steps: 2,
+        assignedFormationId: null,
+      },
+    ])
+    expect(result.warning).toContain('602-td-bn')
+  })
+
+  it('saves and loads independent status, steps, and assignment through version 1', () => {
+    const document = fullDocument()
+    const serialized = serializeFormationState(document)
+    const loaded = loadFormationState(makeFormationRoster(), serialized)
+
+    expect(loaded.loadable).toBe(true)
+    expect(loaded.warning).toBeNull()
+    expect(loaded.document.sides[0]?.independents).toEqual([
+      {
+        unitId: '602-td-bn',
+        status: 'in_play',
+        steps: 2,
+        assignedFormationId: 'cca-4-arm-bde',
+      },
+    ])
+    expect(loaded.document).toEqual(document)
+  })
+
+  it('skips unknown or duplicate independent ids with warnings and defaults missing independents', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          independents: [
+            { unitId: 'ghost-independent', status: 'in_play', steps: 1 },
+            { unitId: '602-td-bn', status: 'in_play', steps: 2, assignedFormationId: null },
+            { unitId: '602-td-bn', status: 'in_play', steps: 1, assignedFormationId: null },
+          ],
+        },
+        { id: 'germans' },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.document.sides[0]?.independents).toEqual([
+      {
+        unitId: '602-td-bn',
+        status: 'in_play',
+        steps: 2,
+        assignedFormationId: null,
+      },
+    ])
+    expect(result.document.sides[1]?.independents).toEqual([
+      {
+        unitId: '959-sec-static-bn',
+        status: 'waiting',
+        steps: 3,
+        assignedFormationId: null,
+      },
+    ])
+    expect(result.warning).toContain('ghost-independent')
+    expect(result.warning).toContain('602-td-bn')
+  })
+
+  it('skips saved Support references to unassigned, waiting, and unknown independent units with warnings', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [
+            {
+              formationId: 'cca-4-arm-bde',
+              supportUnitIds: [
+                '10-arm-inf-bn',
+                '602-td-bn',
+                'ghost-independent',
+              ],
+            },
+          ],
+          independents: [
+            {
+              unitId: '602-td-bn',
+              status: 'waiting',
+              steps: 2,
+              assignedFormationId: null,
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.document.sides[0]?.formations[0]?.supportUnitIds).toEqual(['10-arm-inf-bn'])
+    expect(result.warning).toContain('602-td-bn')
+    expect(result.warning).toContain('ghost-independent')
+
+    const unassigned = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [
+            {
+              formationId: 'cca-4-arm-bde',
+              supportUnitIds: ['602-td-bn'],
+            },
+          ],
+          independents: [
+            {
+              unitId: '602-td-bn',
+              status: 'in_play',
+              steps: 2,
+              assignedFormationId: null,
+            },
+          ],
+        },
+      ],
+    })
+    expect(unassigned.document.sides[0]?.formations[0]?.supportUnitIds).toEqual([])
+    expect(unassigned.warning).toContain('602-td-bn')
+
+    const assignedOther = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [
+            { formationId: 'cca-4-arm-bde', supportUnitIds: ['602-td-bn'] },
+            { formationId: '35-inf-div' },
+          ],
+          independents: [
+            {
+              unitId: '602-td-bn',
+              status: 'in_play',
+              steps: 2,
+              assignedFormationId: '35-inf-div',
+            },
+          ],
+        },
+      ],
+    })
+    expect(assignedOther.document.sides[0]?.formations[0]?.supportUnitIds).toEqual([])
+    expect(assignedOther.warning).toContain('602-td-bn')
   })
 
   it('skips saved Support references to waiting intrinsic units with a warning', () => {

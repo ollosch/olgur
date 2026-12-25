@@ -83,3 +83,13 @@ export interface FormationStepTotals {
   steps: number
   startingSteps: number
 }
+
+export type FormationSupportUnitSource = 'intrinsic' | 'independent'
+
+export interface FormationSupportCandidate {
+  unitId: string
+  name: string
+  source: FormationSupportUnitSource
+  steps: number
+  startingSteps: number
+}

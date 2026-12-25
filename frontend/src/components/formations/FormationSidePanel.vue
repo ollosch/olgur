@@ -1,24 +1,34 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Plus, Swords } from '@lucide/vue'
+import FormationIndependentSection from '@/components/formations/FormationIndependentSection.vue'
 import FormationTile from '@/components/formations/FormationTile.vue'
 import { formationStepTotals } from '@/lib/formationState'
 import type {
+  FormationIndependentState,
   FormationRosterFormation,
   FormationRosterSide,
   FormationState,
+  FormationUnitStatus,
 } from '@/types/formation'
 
-const props = defineProps<{
-  side: FormationRosterSide
-  formations: FormationState[]
-  selectedId: string | null
-  availableCount: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    side: FormationRosterSide
+    formations: FormationState[]
+    independents?: FormationIndependentState[]
+    selectedId: string | null
+    availableCount: number
+  }>(),
+  { independents: () => [] },
+)
 
 const emit = defineEmits<{
   select: [formationId: string]
   add: []
+  'update-independent-status': [unitId: string, status: FormationUnitStatus]
+  'update-independent-steps': [unitId: string, steps: number]
+  'assign-independent': [unitId: string, formationId: string | null]
 }>()
 
 const rosterById = computed((): Map<string, FormationRosterFormation> => {
@@ -72,6 +82,18 @@ const accentClass = computed(() =>
 const borderClass = computed(() =>
   props.side.id === 'allies' ? 'border-t-sky-500/70' : 'border-t-amber-500/70',
 )
+
+function updateIndependentStatus(unitId: string, status: FormationUnitStatus): void {
+  emit('update-independent-status', unitId, status)
+}
+
+function updateIndependentSteps(unitId: string, steps: number): void {
+  emit('update-independent-steps', unitId, steps)
+}
+
+function assignIndependent(unitId: string, formationId: string | null): void {
+  emit('assign-independent', unitId, formationId)
+}
 </script>
 
 <template>
@@ -136,6 +158,15 @@ const borderClass = computed(() =>
           @select="emit('select', tile.formation.formationId)"
         />
       </div>
+
+      <FormationIndependentSection
+        :side="side"
+        :independents="props.independents"
+        :formations="formations"
+        @update-status="updateIndependentStatus"
+        @update-steps="updateIndependentSteps"
+        @assign="assignIndependent"
+      />
     </div>
   </section>
 </template>

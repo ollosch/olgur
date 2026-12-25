@@ -23,6 +23,7 @@ import { useFormationManagerStore } from '@/stores/formationManager'
 import type {
   FormationRoster,
   FormationRosterFormation,
+  FormationSupportCandidate,
   FormationUnitStatus,
 } from '@/types/formation'
 
@@ -103,13 +104,47 @@ const selectedFormation = computed(() => {
   }
 })
 
-const selectedSupportContext = computed(() => {
+const selectedSupportContext = computed((): {
+  candidates: FormationSupportCandidate[]
+  usedElsewhere: string[]
+} => {
   const selected = selectedFormation.value
-  if (!selected || !document.value) return { candidateIds: [], usedElsewhere: [] }
+  if (!selected || !document.value) return { candidates: [], usedElsewhere: [] }
   const sideState = document.value.sides.find((side) => side.id === selected.side.id)
-  if (!sideState) return { candidateIds: [], usedElsewhere: [] }
+  if (!sideState) return { candidates: [], usedElsewhere: [] }
+  const candidates = supportCandidateUnitIds(sideState, selected.formation).flatMap(
+    (unitId): FormationSupportCandidate[] => {
+      const intrinsicRoster = selected.rosterFormation.units.find((unit) => unit.id === unitId)
+      const intrinsicState = selected.formation.units.find((unit) => unit.unitId === unitId)
+      if (intrinsicRoster && intrinsicState) {
+        return [
+          {
+            unitId,
+            name: intrinsicRoster.name,
+            source: 'intrinsic',
+            steps: intrinsicState.steps,
+            startingSteps: intrinsicRoster.steps,
+          },
+        ]
+      }
+      const independentRoster = selected.side.independents.find((unit) => unit.id === unitId)
+      const independentState = sideState.independents.find((unit) => unit.unitId === unitId)
+      if (independentRoster && independentState) {
+        return [
+          {
+            unitId,
+            name: independentRoster.name,
+            source: 'independent',
+            steps: independentState.steps,
+            startingSteps: independentRoster.steps,
+          },
+        ]
+      }
+      return []
+    },
+  )
   return {
-    candidateIds: supportCandidateUnitIds(sideState, selected.formation),
+    candidates,
     usedElsewhere: supportUnitIdsInUse(
       document.value,
       selected.side.id,
@@ -119,12 +154,16 @@ const selectedSupportContext = computed(() => {
 })
 
 const panes = computed(() =>
-  props.roster.sides.map((side) => ({
-    side,
-    formations: document.value?.sides.find((sideState) => sideState.id === side.id)?.formations ?? [],
-    showDetail:
-      selectedFormation.value !== null && selectedFormation.value.side.id !== side.id,
-  })),
+  props.roster.sides.map((side) => {
+    const sideState = document.value?.sides.find((entry) => entry.id === side.id)
+    return {
+      side,
+      formations: sideState?.formations ?? [],
+      independents: sideState?.independents ?? [],
+      showDetail:
+        selectedFormation.value !== null && selectedFormation.value.side.id !== side.id,
+    }
+  }),
 )
 
 const boardStyle = computed(() => ({
@@ -193,6 +232,49 @@ function updateUnitStatus(unitId: string, status: FormationUnitStatus): void {
   const selected = selectedFormation.value
   if (!selected) return
   store.setUnitStatus(props.moduleId, selected.formation.formationId, unitId, status)
+}
+
+function updateSelectedIndependentSteps(unitId: string, steps: number): void {
+  const selected = selectedFormation.value
+  if (!selected) return
+  const rosterIndependent = selected.side.independents.find((unit) => unit.id === unitId)
+  if (!rosterIndependent) return
+  store.setIndependentUnitSteps(
+    props.moduleId,
+    selected.side.id,
+    unitId,
+    steps,
+    rosterIndependent,
+  )
+}
+
+function updateIndependentStatus(
+  sideId: string,
+  unitId: string,
+  status: FormationUnitStatus,
+): void {
+  store.setIndependentUnitStatus(props.moduleId, sideId, unitId, status)
+}
+
+function updateIndependentSteps(sideId: string, unitId: string, steps: number): void {
+  const rosterSide = props.roster.sides.find((side) => side.id === sideId)
+  const rosterIndependent = rosterSide?.independents.find((unit) => unit.id === unitId)
+  if (!rosterIndependent) return
+  store.setIndependentUnitSteps(
+    props.moduleId,
+    sideId,
+    unitId,
+    steps,
+    rosterIndependent,
+  )
+}
+
+function assignIndependent(sideId: string, unitId: string, formationId: string | null): void {
+  if (formationId === null) {
+    store.unassignIndependentUnit(props.moduleId, sideId, unitId)
+    return
+  }
+  store.assignIndependentUnit(props.moduleId, sideId, unitId, formationId)
 }
 
 function confirmClearDone(): void {
@@ -296,7 +378,7 @@ function confirmClearDone(): void {
             :key="selectedFormation.formation.formationId"
             :formation="selectedFormation.formation"
             :roster-formation="selectedFormation.rosterFormation"
-            :support-candidate-ids="selectedSupportContext.candidateIds"
+            :support-candidates="selectedSupportContext.candidates"
             :support-used-elsewhere="selectedSupportContext.usedElsewhere"
             @close="clearSelection"
             @remove="removeFormation(selectedFormation.formation.formationId)"
@@ -336,6 +418,7 @@ function confirmClearDone(): void {
               )
             "
             @update-unit-steps="updateUnitSteps"
+            @update-independent-steps="updateSelectedIndependentSteps"
             @update-unit-status="updateUnitStatus"
             @toggle-support="
               store.toggleFormationSupport(
@@ -352,10 +435,20 @@ function confirmClearDone(): void {
             v-else
             :side="pane.side"
             :formations="pane.formations"
+            :independents="pane.independents"
             :selected-id="selectedFormationId"
             :available-count="availableCount(pane.side.id)"
             @select="selectFormation"
             @add="openAdd(pane.side.id)"
+            @update-independent-status="
+              (unitId, status) => updateIndependentStatus(pane.side.id, unitId, status)
+            "
+            @update-independent-steps="
+              (unitId, steps) => updateIndependentSteps(pane.side.id, unitId, steps)
+            "
+            @assign-independent="
+              (unitId, formationId) => assignIndependent(pane.side.id, unitId, formationId)
+            "
           />
         </div>
       </div>

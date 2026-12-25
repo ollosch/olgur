@@ -63,7 +63,7 @@ function clear(): void {
             Assign support
           </DialogTitle>
           <DialogDescription class="text-[10px] text-muted-foreground">
-            Pick one or more of this formation's in-play units as Support.
+            Pick one or more in-play formation units or assigned independents as Support.
           </DialogDescription>
         </div>
         <button

@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 — Waiting-arrival units
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Each side's roster independent units are held in state as waiting, unassigned, at roster steps; the UI shows independent units separately from formations with unassigned and assigned groups and keyboard-free move-in/move-to-waiting actions.
 - [ ] An in-play independent unit can be assigned to any in-play formation on its side, moved directly from one formation to another, or unassigned, preserving its steps and never being assigned to two formations.

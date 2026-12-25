@@ -13,6 +13,7 @@ import {
   type FormationMsrBlockedLevel,
   type FormationRosterFormation,
   type FormationState,
+  type FormationSupportCandidate,
   type FormationUnitStatus,
 } from '@/types/formation'
 
@@ -20,11 +21,11 @@ const props = withDefaults(
   defineProps<{
     formation: FormationState
     rosterFormation: FormationRosterFormation
-    supportCandidateIds?: string[]
+    supportCandidates?: FormationSupportCandidate[]
     supportUsedElsewhere?: string[]
   }>(),
   {
-    supportCandidateIds: () => [],
+    supportCandidates: () => [],
     supportUsedElsewhere: () => [],
   },
 )
@@ -38,6 +39,7 @@ const emit = defineEmits<{
   'update-done': [value: boolean]
   'update-artillery': [value: number]
   'update-unit-steps': [unitId: string, steps: number]
+  'update-independent-steps': [unitId: string, steps: number]
   'update-unit-status': [unitId: string, status: FormationUnitStatus]
   'toggle-support': [unitId: string]
   'clear-support': []
@@ -76,21 +78,22 @@ const waitingUnits = computed(() =>
 
 const supportUnits = computed(() =>
   props.formation.supportUnitIds.flatMap((unitId) => {
-    const state = props.formation.units.find((unit) => unit.unitId === unitId)
-    const roster = props.rosterFormation.units.find((unit) => unit.id === unitId)
-    if (!state || !roster || state.status !== 'in_play') return []
-    return [{ state, roster }]
+    const candidate = props.supportCandidates.find((entry) => entry.unitId === unitId)
+    return candidate ? [candidate] : []
   }),
 )
 
 const supportGroups = computed(() => {
-  const candidates = props.supportCandidateIds.flatMap((unitId) => {
-    const roster = props.rosterFormation.units.find((unit) => unit.id === unitId)
-    const state = props.formation.units.find((unit) => unit.unitId === unitId)
-    if (!roster || !state || state.status !== 'in_play') return []
-    return [{ id: unitId, name: roster.name }]
-  })
-  return candidates.length > 0 ? [{ label: props.rosterFormation.name, units: candidates }] : []
+  const intrinsic = props.supportCandidates
+    .filter((candidate) => candidate.source === 'intrinsic')
+    .map((candidate) => ({ id: candidate.unitId, name: candidate.name }))
+  const independent = props.supportCandidates
+    .filter((candidate) => candidate.source === 'independent')
+    .map((candidate) => ({ id: candidate.unitId, name: candidate.name }))
+  const groups = []
+  if (intrinsic.length > 0) groups.push({ label: 'Formation units', units: intrinsic })
+  if (independent.length > 0) groups.push({ label: 'Independent units', units: independent })
+  return groups
 })
 
 function fatigueLabel(fatigue: FormationFatigue): string {
@@ -149,6 +152,14 @@ function chooseArtillery(value: string): void {
 
 function updateUnitSteps(unitId: string, steps: number): void {
   emit('update-unit-steps', unitId, steps)
+}
+
+function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number): void {
+  if (unit.source === 'independent') {
+    emit('update-independent-steps', unit.unitId, steps)
+  } else {
+    emit('update-unit-steps', unit.unitId, steps)
+  }
 }
 </script>
 
@@ -378,26 +389,27 @@ function updateUnitSteps(unitId: string, steps: number): void {
         <div v-if="supportUnits.length > 0" class="mt-1 space-y-1">
           <div
             v-for="unit in supportUnits"
-            :key="unit.state.unitId"
+            :key="unit.unitId"
             data-test="formation-support-row"
-            :data-unit-id="unit.state.unitId"
+            :data-unit-id="unit.unitId"
+            :data-support-source="unit.source"
             class="flex items-center gap-1 rounded bg-muted/60 px-1.5 py-1"
           >
             <UnitStepRow
               class="min-w-0 flex-1"
-              :unit-id="unit.state.unitId"
-              :name="unit.roster.name"
-              :steps="unit.state.steps"
-              :starting-steps="unit.roster.steps"
-              @update-steps="updateUnitSteps(unit.state.unitId, $event)"
+              :unit-id="unit.unitId"
+              :name="unit.name"
+              :steps="unit.steps"
+              :starting-steps="unit.startingSteps"
+              @update-steps="updateSupportUnitSteps(unit, $event)"
             />
             <button
               type="button"
               data-test="formation-support-remove"
               class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
-              :aria-label="`Remove ${unit.roster.name} from support`"
-              :title="`Remove ${unit.roster.name} from support`"
-              @click="emit('toggle-support', unit.state.unitId)"
+              :aria-label="`Remove ${unit.name} from support`"
+              :title="`Remove ${unit.name} from support`"
+              @click="emit('toggle-support', unit.unitId)"
             >
               <X class="h-3.5 w-3.5" />
             </button>

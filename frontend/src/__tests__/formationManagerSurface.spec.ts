@@ -1586,3 +1586,462 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     reloaded.unmount()
   })
 })
+
+describe('FormationManagerSurface — independent units and reassignment', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function formationOf(formationId = 'cca-4-arm-bde') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.flatMap((side) => side.formations)
+      .find((formation) => formation.formationId === formationId)
+  }
+
+  function independentOf(sideId = 'allies', unitId = '602-td-bn') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.find((side) => side.id === sideId)
+      ?.independents.find((independent) => independent.unitId === unitId)
+  }
+
+  function savedWithFormations(roster = makeFormationRoster()) {
+    let saved = createEmptyFormationState(roster)
+    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    saved = addFormationToState(saved, roster, '35-inf-div')
+    return saved
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountWith(
+    saved: ReturnType<typeof savedWithFormations>,
+    roster = makeFormationRoster(),
+  ) {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const mounted = mountSurface({ pinia, roster })
+    await flushPromises()
+    return mounted
+  }
+
+  function independentSection(
+    wrapper: ReturnType<typeof mountSurface>['wrapper'],
+    sideId = 'allies',
+  ) {
+    return wrapper.find(`[data-test="independent-section"][data-side-id="${sideId}"]`)
+  }
+
+  function independentRow(
+    wrapper: ReturnType<typeof mountSurface>['wrapper'],
+    unitId = '602-td-bn',
+    sideId = 'allies',
+  ) {
+    return independentSection(wrapper, sideId).find(
+      `[data-test="independent-unit-row"][data-unit-id="${unitId}"]`,
+    )
+  }
+
+  async function openAssignmentDialog(
+    wrapper: ReturnType<typeof mountSurface>['wrapper'],
+    unitId = '602-td-bn',
+  ) {
+    await independentRow(wrapper, unitId)
+      .find('[data-test="independent-unit-assign"]')
+      .trigger('click')
+    await nextTick()
+    return wrapper.find('[data-test="independent-assignment-dialog"]')
+  }
+
+  it('renders unassigned and assigned groups with waiting/in-play controls, bounded steps, and no typed inputs', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+
+    const section = independentSection(wrapper)
+    expect(section.exists()).toBe(true)
+    expect(independentSection(wrapper, 'germans').exists()).toBe(true)
+    expect(section.find('[data-test="independent-group"][data-group="unassigned"]').exists()).toBe(true)
+    expect(section.find('[data-test="independent-group"][data-group="assigned"]').exists()).toBe(true)
+
+    const row = independentRow(wrapper)
+    expect(row.exists()).toBe(true)
+    expect(row.attributes('data-status')).toBe('waiting')
+    expect(row.find('[data-test="independent-unit-status"]').text()).toContain('Waiting')
+    expect(row.find('[data-test="independent-unit-assignment"]').text()).toContain('Unassigned')
+    expect(row.find('[data-test="independent-unit-move-into-play"]').exists()).toBe(true)
+    expect(row.find('[data-test="independent-unit-move-to-waiting"]').exists()).toBe(false)
+    expect(row.find('[data-test="independent-unit-assign"]').attributes('disabled')).toBeDefined()
+    expect(row.find('[data-test="unit-step-increase"]').attributes('disabled')).toBeDefined()
+
+    await row.find('[data-test="unit-step-decrease"]').trigger('click')
+    await nextTick()
+    expect(independentOf()?.steps).toBe(2)
+    expect(independentRow(wrapper).text()).toContain('2')
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+
+    await independentRow(wrapper)
+      .find('[data-test="independent-unit-move-into-play"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf()).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(independentRow(wrapper).attributes('data-status')).toBe('in_play')
+    expect(independentRow(wrapper).find('[data-test="independent-unit-status"]').text()).toContain(
+      'In play',
+    )
+    expect(independentRow(wrapper).find('[data-test="independent-unit-move-to-waiting"]').exists()).toBe(true)
+    expect(independentRow(wrapper).find('[data-test="independent-unit-assign"]').attributes('disabled')).toBeUndefined()
+
+    await independentRow(wrapper)
+      .find('[data-test="independent-unit-move-to-waiting"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf()).toEqual({
+      unitId: '602-td-bn',
+      status: 'waiting',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+
+  it('assigns an in-play independent to an in-play same-side formation, moves it directly, and unassigns via the picker', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    await independentRow(wrapper)
+      .find('[data-test="independent-unit-move-into-play"]')
+      .trigger('click')
+    await nextTick()
+
+    let dialog = await openAssignmentDialog(wrapper)
+    expect(dialog.exists()).toBe(true)
+    expect(
+      dialog
+        .findAll('[data-test="independent-assignment-option"]')
+        .map((option) => option.attributes('data-formation-id')),
+    ).toEqual(['unassigned', 'cca-4-arm-bde', '35-inf-div'])
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="independent-assignment-dialog"]').exists()).toBe(false)
+    expect(independentOf()).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 3,
+      assignedFormationId: 'cca-4-arm-bde',
+    })
+    expect(independentRow(wrapper).text()).toContain('Assigned to CCA/4 Arm Bde')
+    expect(
+      independentSection(wrapper)
+        .find('[data-test="independent-group"][data-group="assigned"]')
+        .find('[data-test="independent-unit-row"][data-unit-id="602-td-bn"]')
+        .exists(),
+    ).toBe(true)
+
+    dialog = await openAssignmentDialog(wrapper)
+    expect(
+      dialog
+        .find('[data-test="independent-assignment-option"][data-formation-id="cca-4-arm-bde"]')
+        .attributes('aria-pressed'),
+    ).toBe('true')
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="35-inf-div"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf()).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 3,
+      assignedFormationId: '35-inf-div',
+    })
+    expect(independentRow(wrapper).text()).toContain('Assigned to 35 Inf Div')
+
+    dialog = await openAssignmentDialog(wrapper)
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="unassigned"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf()?.assignedFormationId).toBeNull()
+    expect(independentRow(wrapper).text()).toContain('Unassigned')
+  })
+
+  it('includes assigned in-play independent units in Support, excludes unassigned/waiting/other formations, and shares step state', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    await independentRow(wrapper)
+      .find('[data-test="independent-unit-move-into-play"]')
+      .trigger('click')
+    await nextTick()
+
+    // Unassigned: not offered to either formation.
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    expect(
+      wrapper
+        .findAll('[data-test="support-picker-option"]')
+        .map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+
+    // Assign to CCA via the picker the independent section provides.
+    let dialog = await openAssignmentDialog(wrapper)
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await nextTick()
+
+    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    const picker = wrapper.find('[data-test="support-picker-dialog"]')
+    expect(
+      picker.findAll('[data-test="support-picker-option"]').map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['10-arm-inf-bn', '37-arm-bn', '602-td-bn'])
+    expect(picker.text()).toContain('Formation units')
+    expect(picker.text()).toContain('Independent units')
+    await picker.find('[data-test="support-picker-option"][data-unit-id="602-td-bn"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+
+    const supportRow = () =>
+      wrapper.find(
+        '[data-test="formation-detail"] [data-test="formation-support-row"][data-unit-id="602-td-bn"]',
+      )
+    expect(supportRow().exists()).toBe(true)
+    expect(supportRow().text()).toContain('602 TD Bn')
+    expect(supportRow().text()).toContain('3')
+
+    // Editing the independent unit in the side section updates the Support row.
+    await independentRow(wrapper).find('[data-test="unit-step-decrease"]').trigger('click')
+    await nextTick()
+    expect(independentOf()?.steps).toBe(2)
+    expect(supportRow().text()).toContain('2')
+    expect(formationOf()?.supportUnitIds).toEqual(['602-td-bn'])
+
+    // Editing the Support row updates the independent unit state and side section.
+    await supportRow().find('[data-test="unit-step-increase"]').trigger('click')
+    await nextTick()
+    expect(independentOf()?.steps).toBe(3)
+    expect(independentRow(wrapper).text()).toContain('3')
+
+    // Moving to another formation clears the old Support and removes it as a candidate.
+    dialog = await openAssignmentDialog(wrapper)
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="35-inf-div"]')
+      .trigger('click')
+    await nextTick()
+    expect(formationOf()?.supportUnitIds).toEqual([])
+    expect(supportRow().exists()).toBe(false)
+    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    expect(
+      wrapper
+        .findAll('[data-test="support-picker-option"]')
+        .map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+
+    // The other formation now offers the independent but CCA does not.
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    expect(
+      wrapper
+        .findAll('[data-test="support-picker-option"]')
+        .map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['1-137-inf-bn', '602-td-bn'])
+    await wrapper.find('[data-test="support-picker-option"][data-unit-id="602-td-bn"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual(['602-td-bn'])
+
+    // Unassigning clears the Support reference and keeps steps.
+    dialog = await openAssignmentDialog(wrapper)
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="unassigned"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf()).toMatchObject({ status: 'in_play', steps: 3, assignedFormationId: null })
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual([])
+
+    // Waiting is not eligible Support and also clears old Support.
+    dialog = await openAssignmentDialog(wrapper)
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="35-inf-div"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper
+      .find('[data-test="formation-detail"] [data-test="formation-support-open-picker"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="support-picker-option"][data-unit-id="602-td-bn"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual(['602-td-bn'])
+    await independentRow(wrapper)
+      .find('[data-test="independent-unit-move-to-waiting"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf()).toEqual({
+      unitId: '602-td-bn',
+      status: 'waiting',
+      steps: 3,
+      assignedFormationId: null,
+    })
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual([])
+  })
+
+  it('unassigns assigned independents while preserving steps when removing a formation', async () => {
+    const saved = savedWithFormations()
+    saved.sides[0]!.independents[0] = {
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: 'cca-4-arm-bde',
+    }
+    saved.sides[0]!.formations[0]!.supportUnitIds = ['602-td-bn']
+    const { wrapper } = await mountWith(saved)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="remove-formation"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists()).toBe(false)
+    expect(independentOf()).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(independentRow(wrapper).text()).toContain('Unassigned')
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual([])
+  })
+
+  it('saves and reloads independent status, steps, assignment, and Support', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    await independentRow(wrapper).find('[data-test="unit-step-decrease"]').trigger('click')
+    await nextTick()
+    await independentRow(wrapper)
+      .find('[data-test="independent-unit-move-into-play"]')
+      .trigger('click')
+    await nextTick()
+    const dialog = await openAssignmentDialog(wrapper)
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="support-picker-option"][data-unit-id="602-td-bn"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+
+    const store = useFormationManagerStore()
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('core')!) },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+    const writes = contentSource.writes('put')
+    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    wrapper.unmount()
+
+    const reloadPinia = createPinia()
+    setActivePinia(reloadPinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent) },
+    })
+    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
+    await flushPromises()
+
+    expect(independentRow(reloaded).attributes('data-status')).toBe('in_play')
+    expect(independentRow(reloaded).text()).toContain('Assigned to CCA/4 Arm Bde')
+    expect(independentRow(reloaded).text()).toContain('2')
+    expect(reloaded.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-support"]').text()).toContain('1')
+    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    reloaded.unmount()
+  })
+
+  it('renders independent controls keyboard-free in the shared modal at narrow widths', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedWithFormations()) },
+    })
+    installViewportMatchMedia(1200)
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
+    const row = independentRow(wrapper)
+    expect(row.find('[data-test="independent-unit-move-into-play"]').exists()).toBe(true)
+    expect(row.find('[data-test="unit-step-decrease"]').exists()).toBe(true)
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+})
