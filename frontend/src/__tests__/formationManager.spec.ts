@@ -749,3 +749,206 @@ describe('formation manager unit step and Support persistence', () => {
     expect(store.statusFor('mod1')).toBe('saved')
   })
 })
+
+describe('formation manager waiting unit persistence', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  function formationOf(store: ReturnType<typeof useFormationManagerStore>) {
+    return (
+      store
+        .documentFor('mod1')
+        ?.sides.flatMap((side) => side.formations)
+        .find((formation) => formation.formationId === 'cca-4-arm-bde') ?? null
+    )
+  }
+
+  it('marks unit status edits dirty, clears Support on waiting, preserves steps, and clears dirty after saving', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const rosterFormation = roster.sides[0]!.formations[0]!
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.setUnitSteps('mod1', 'cca-4-arm-bde', '10-arm-inf-bn', 2, rosterFormation)
+    store.toggleFormationSupport('mod1', 'cca-4-arm-bde', '10-arm-inf-bn')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    store.setUnitStatus('mod1', 'cca-4-arm-bde', '10-arm-inf-bn', 'waiting')
+
+    expect(formationOf(store)?.units).toEqual([
+      { unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 },
+      { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+    ])
+    expect(formationOf(store)?.supportUnitIds).toEqual([])
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    expect(await store.saveModule('mod1', roster)).toBe(true)
+    const writes = contentSource.writes('put')
+    const savedDocument = (writes[writes.length - 1]!.body as { content: FormationStateDocument })
+      .content
+    expect(savedDocument.sides[0]?.formations[0]).toMatchObject({
+      supportUnitIds: [],
+      units: [
+        { unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 },
+        { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+      ],
+    })
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    store.setUnitStatus('mod1', 'cca-4-arm-bde', '10-arm-inf-bn', 'in_play')
+    expect(formationOf(store)?.units[0]).toEqual({
+      unitId: '10-arm-inf-bn',
+      status: 'in_play',
+      steps: 2,
+    })
+    expect(formationOf(store)?.supportUnitIds).toEqual([])
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+  })
+
+  it('does not mark state dirty for no-op unit status edits', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    const savedDocument = store.documentFor('mod1')
+
+    store.setUnitStatus('mod1', 'cca-4-arm-bde', '10-arm-inf-bn', 'in_play')
+    store.setUnitStatus('mod1', 'cca-4-arm-bde', 'missing', 'waiting')
+    store.setUnitStatus('mod1', 'missing', '10-arm-inf-bn', 'waiting')
+
+    expect(store.documentFor('mod1')).toBe(savedDocument)
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('round-trips waiting status and steps through Save and reload', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const rosterFormation = roster.sides[0]!.formations[0]!
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.setUnitSteps('mod1', 'cca-4-arm-bde', '37-arm-bn', 1, rosterFormation)
+    store.setUnitStatus('mod1', 'cca-4-arm-bde', '37-arm-bn', 'waiting')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-1') },
+    })
+    await store.saveModule('mod1', roster)
+    const savedContent = (
+      contentSource.writes('put')[0]!.body as { content: FormationStateDocument }
+    ).content
+
+    setActivePinia(createPinia())
+    login()
+    const reloadedStore = useFormationManagerStore()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent, 'state-1') },
+    })
+    await reloadedStore.openModule('mod1', roster, 'sys1')
+
+    expect(formationOf(reloadedStore)?.units).toEqual([
+      { unitId: '10-arm-inf-bn', status: 'in_play', steps: 4 },
+      { unitId: '37-arm-bn', status: 'waiting', steps: 1 },
+    ])
+    expect(formationOf(reloadedStore)?.supportUnitIds).toEqual([])
+    expect(reloadedStore.getModuleState('mod1')?.warning).toBeNull()
+    expect(reloadedStore.statusFor('mod1')).toBe('saved')
+  })
+
+  it('defaults saved units missing a status field to in play', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: stateResource({
+          version: 1,
+          sides: [
+            {
+              id: 'allies',
+              formations: [
+                {
+                  formationId: 'cca-4-arm-bde',
+                  units: [{ unitId: '10-arm-inf-bn', steps: 2 }],
+                },
+              ],
+            },
+          ],
+        } as unknown as FormationStateDocument),
+      },
+    })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(formationOf(store)?.units).toEqual([
+      { unitId: '10-arm-inf-bn', status: 'in_play', steps: 2 },
+      { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+    ])
+  })
+
+  it('warns and drops saved Support that references a waiting unit on load', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: stateResource({
+          version: 1,
+          sides: [
+            {
+              id: 'allies',
+              formations: [
+                {
+                  formationId: 'cca-4-arm-bde',
+                  supportUnitIds: ['10-arm-inf-bn'],
+                  units: [{ unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 }],
+                },
+              ],
+            },
+          ],
+        } as unknown as FormationStateDocument),
+      },
+    })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(formationOf(store)?.supportUnitIds).toEqual([])
+    expect(formationOf(store)?.units[0]).toEqual({
+      unitId: '10-arm-inf-bn',
+      status: 'waiting',
+      steps: 2,
+    })
+    expect(store.getModuleState('mod1')?.warning).toContain('10-arm-inf-bn')
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+})

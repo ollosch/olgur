@@ -18,6 +18,7 @@ import {
   setFormationMsrBlockedLevel as setFormationMsrBlockedLevelInState,
   setFormationPreparedDefense as setFormationPreparedDefenseInState,
   setFormationSupportUnitIds as setFormationSupportUnitIdsInState,
+  setFormationUnitStatus as setFormationUnitStatusInState,
   setFormationUnitSteps as setFormationUnitStepsInState,
   toggleFormationSupportUnit as toggleFormationSupportUnitInState,
 } from '@/lib/formationState'
@@ -29,6 +30,7 @@ import type {
   FormationRoster,
   FormationRosterFormation,
   FormationStateDocument,
+  FormationUnitStatus,
 } from '@/types/formation'
 
 export type FormationManagerSaveStatus = 'saved' | 'unsaved' | 'saving' | 'error'
@@ -276,6 +278,17 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     )
   }
 
+  function setUnitStatus(
+    moduleId: string,
+    formationId: string,
+    unitId: string,
+    status: FormationUnitStatus,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationUnitStatusInState(document, formationId, unitId, status),
+    )
+  }
+
   function setFormationSupport(
     moduleId: string,
     formationId: string,
@@ -406,6 +419,7 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     clearDone,
     setUnitSteps,
     adjustUnitSteps,
+    setUnitStatus,
     setFormationSupport,
     toggleFormationSupport,
     clearFormationSupport,

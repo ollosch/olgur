@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Check, Crosshair, Link2, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
+import { Check, Clock, Crosshair, Link2, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
 import StepBar from '@/components/formations/StepBar.vue'
 import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
@@ -13,6 +13,7 @@ import {
   type FormationMsrBlockedLevel,
   type FormationRosterFormation,
   type FormationState,
+  type FormationUnitStatus,
 } from '@/types/formation'
 
 const props = withDefaults(
@@ -37,6 +38,7 @@ const emit = defineEmits<{
   'update-done': [value: boolean]
   'update-artillery': [value: number]
   'update-unit-steps': [unitId: string, steps: number]
+  'update-unit-status': [unitId: string, status: FormationUnitStatus]
   'toggle-support': [unitId: string]
   'clear-support': []
 }>()
@@ -61,6 +63,15 @@ const unitSegments = computed(() =>
     steps: unit.state.steps,
     startingSteps: unit.roster.steps,
   })),
+)
+
+const waitingUnits = computed(() =>
+  props.formation.units
+    .filter((unit) => unit.status === 'waiting')
+    .flatMap((unit) => {
+      const rosterUnit = props.rosterFormation.units.find((entry) => entry.id === unit.unitId)
+      return rosterUnit ? [{ state: unit, roster: rosterUnit }] : []
+    }),
 )
 
 const supportUnits = computed(() =>
@@ -412,15 +423,83 @@ function updateUnitSteps(unitId: string, steps: number): void {
             :data-unit-id="unit.state.unitId"
             class="py-1.5"
           >
-            <UnitStepRow
-              :unit-id="unit.state.unitId"
-              :name="unit.roster.name"
-              :steps="unit.state.steps"
-              :starting-steps="unit.roster.steps"
-              @update-steps="updateUnitSteps(unit.state.unitId, $event)"
-            />
+            <div class="flex items-center gap-2">
+              <UnitStepRow
+                class="min-w-0 flex-1"
+                :unit-id="unit.state.unitId"
+                :name="unit.roster.name"
+                :steps="unit.state.steps"
+                :starting-steps="unit.roster.steps"
+                @update-steps="updateUnitSteps(unit.state.unitId, $event)"
+              />
+              <button
+                type="button"
+                data-test="formation-unit-move-to-waiting"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
+                :aria-label="`Move ${unit.roster.name} to waiting`"
+                :title="`Move ${unit.roster.name} to waiting`"
+                @click="emit('update-unit-status', unit.state.unitId, 'waiting')"
+              >
+                <Clock class="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </div>
+      </div>
+
+      <div
+        data-test="formation-waiting-section"
+        class="mt-2 rounded border border-dashed border-amber-500/40 bg-amber-500/5 px-2 py-1.5"
+      >
+        <div class="flex items-center gap-2">
+          <span
+            class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-amber-400"
+          >
+            <Clock class="h-3 w-3" />
+            Waiting / Arrivals
+          </span>
+          <span class="ml-auto text-[9px] tabular-nums text-muted-foreground">
+            {{ waitingUnits.length }}
+          </span>
+        </div>
+        <div v-if="waitingUnits.length > 0" class="mt-1 divide-y divide-amber-500/20">
+          <div
+            v-for="unit in waitingUnits"
+            :key="unit.state.unitId"
+            data-test="formation-waiting-row"
+            :data-unit-id="unit.state.unitId"
+            class="flex items-center gap-2 py-1"
+          >
+            <div class="min-w-0 flex-1">
+              <span class="block truncate text-[11px] font-medium text-foreground">
+                {{ unit.roster.name }}
+              </span>
+              <span
+                data-test="formation-waiting-steps"
+                class="block text-[10px] tabular-nums text-muted-foreground"
+              >
+                {{ unit.state.steps }} / {{ unit.roster.steps }} steps
+              </span>
+            </div>
+            <button
+              type="button"
+              data-test="formation-unit-move-into-play"
+              class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-primary/50 bg-primary/10 px-2 text-[10px] font-semibold text-primary transition-colors active:bg-primary/20"
+              :aria-label="`Move ${unit.roster.name} into play`"
+              :title="`Move ${unit.roster.name} into play`"
+              @click="emit('update-unit-status', unit.state.unitId, 'in_play')"
+            >
+              Into play
+            </button>
+          </div>
+        </div>
+        <p
+          v-else
+          data-test="formation-waiting-empty"
+          class="mt-0.5 text-[10px] text-muted-foreground"
+        >
+          No waiting units
+        </p>
       </div>
 
       <div class="mt-3">

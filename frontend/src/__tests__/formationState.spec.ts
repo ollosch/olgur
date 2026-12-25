@@ -17,6 +17,7 @@ import {
   setFormationMsrBlockedLevel,
   setFormationPreparedDefense,
   setFormationSupportUnitIds,
+  setFormationUnitStatus,
   setFormationUnitSteps,
   supportCandidateUnitIds,
   supportUnitIdsInUse,
@@ -209,6 +210,118 @@ describe('formation unit steps', () => {
 
     expect(formationStepTotals(waiting, rosterFormation)).toEqual({ steps: 4, startingSteps: 4 })
     expect(waiting.units[1]?.steps).toBe(1)
+  })
+})
+
+describe('formation unit waiting status', () => {
+  function addFormation(): {
+    state: FormationStateDocument
+    rosterFormation: ReturnType<typeof makeFormationRoster>['sides'][number]['formations'][number]
+  } {
+    const roster = makeFormationRoster()
+    return {
+      state: addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde'),
+      rosterFormation: roster.sides[0]!.formations[0]!,
+    }
+  }
+
+  function unitOf(state: FormationStateDocument, unitId = '10-arm-inf-bn') {
+    return findFormationState(state, 'cca-4-arm-bde')?.formation.units.find(
+      (unit) => unit.unitId === unitId,
+    )
+  }
+
+  function supportOf(state: FormationStateDocument, formationId = 'cca-4-arm-bde'): string[] {
+    return findFormationState(state, formationId)?.formation.supportUnitIds ?? []
+  }
+
+  it('moves an intrinsic unit to waiting and back immutably, preserving steps and clearing Support on waiting', () => {
+    const { state, rosterFormation } = addFormation()
+    const reduced = setFormationUnitSteps(state, 'cca-4-arm-bde', '10-arm-inf-bn', 2, rosterFormation)
+    const supported = toggleFormationSupportUnit(reduced, 'cca-4-arm-bde', '10-arm-inf-bn')
+
+    const waiting = setFormationUnitStatus(supported, 'cca-4-arm-bde', '10-arm-inf-bn', 'waiting')
+
+    expect(unitOf(waiting)).toEqual({ unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 })
+    expect(unitOf(supported)?.status).toBe('in_play')
+    expect(supportOf(waiting)).toEqual([])
+    expect(supportOf(supported)).toEqual(['10-arm-inf-bn'])
+    expect(waiting.sides[1]).toBe(supported.sides[1])
+    expect(unitOf(waiting, '37-arm-bn')).toEqual({
+      unitId: '37-arm-bn',
+      status: 'in_play',
+      steps: 3,
+    })
+
+    const waitingFound = findFormationState(waiting, 'cca-4-arm-bde')!
+    expect(formationStepTotals(waitingFound.formation, rosterFormation)).toEqual({
+      steps: 3,
+      startingSteps: 3,
+    })
+    expect(supportCandidateUnitIds(waitingFound.side, waitingFound.formation)).toEqual([
+      '37-arm-bn',
+    ])
+
+    const inPlay = setFormationUnitStatus(waiting, 'cca-4-arm-bde', '10-arm-inf-bn', 'in_play')
+    expect(unitOf(inPlay)).toEqual({ unitId: '10-arm-inf-bn', status: 'in_play', steps: 2 })
+    expect(supportOf(inPlay)).toEqual([])
+    const inPlayFound = findFormationState(inPlay, 'cca-4-arm-bde')!
+    expect(formationStepTotals(inPlayFound.formation, rosterFormation)).toEqual({
+      steps: 5,
+      startingSteps: 7,
+    })
+    expect(supportCandidateUnitIds(inPlayFound.side, inPlayFound.formation)).toEqual([
+      '10-arm-inf-bn',
+      '37-arm-bn',
+    ])
+  })
+
+  it('ignores unknown formations, units, and same-status updates', () => {
+    const { state } = addFormation()
+
+    expect(setFormationUnitStatus(state, 'missing', '10-arm-inf-bn', 'waiting')).toBe(state)
+    expect(setFormationUnitStatus(state, 'cca-4-arm-bde', 'missing', 'waiting')).toBe(state)
+    expect(setFormationUnitStatus(state, 'cca-4-arm-bde', '10-arm-inf-bn', 'in_play')).toBe(state)
+
+    const waiting = setFormationUnitStatus(state, 'cca-4-arm-bde', '10-arm-inf-bn', 'waiting')
+    expect(setFormationUnitStatus(waiting, 'cca-4-arm-bde', '10-arm-inf-bn', 'waiting')).toBe(
+      waiting,
+    )
+  })
+
+  it('clears any same-side Support reference to a unit moved to waiting', () => {
+    const roster = makeFormationRoster()
+    let state = addFormationToState(
+      createEmptyFormationState(roster),
+      roster,
+      'cca-4-arm-bde',
+    )
+    state = addFormationToState(state, roster, '35-inf-div')
+    const allies = state.sides[0]!
+    const withCrossSupport: FormationStateDocument = {
+      version: 1,
+      sides: [
+        {
+          ...allies,
+          formations: allies.formations.map((formation) =>
+            formation.formationId === '35-inf-div'
+              ? { ...formation, supportUnitIds: ['10-arm-inf-bn', '1-137-inf-bn'] }
+              : formation,
+          ),
+        },
+        state.sides[1]!,
+      ],
+    }
+
+    const waiting = setFormationUnitStatus(
+      withCrossSupport,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      'waiting',
+    )
+
+    expect(supportOf(waiting, '35-inf-div')).toEqual(['1-137-inf-bn'])
+    expect(unitOf(waiting)?.status).toBe('waiting')
   })
 })
 
@@ -733,7 +846,7 @@ describe('formation state document serialization and tolerant loading', () => {
         msrBlockedLevel: 0,
         done: false,
         artilleryPoints: 5,
-        supportUnitIds: ['10-arm-inf-bn'],
+        supportUnitIds: [],
         units: [
           { unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 },
           { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
@@ -753,5 +866,36 @@ describe('formation state document serialization and tolerant loading', () => {
     expect(result.warning).toContain('ghost-unit')
     expect(result.warning).toContain('ghost-support')
     expect(result.warning).toContain('602-td-bn')
+    expect(result.warning).toContain('10-arm-inf-bn')
+  })
+
+  it('skips saved Support references to waiting intrinsic units with a warning', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [
+            {
+              formationId: 'cca-4-arm-bde',
+              supportUnitIds: ['10-arm-inf-bn', '37-arm-bn'],
+              units: [
+                { unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 },
+                { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+              ],
+            },
+          ],
+          independents: [],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.document.sides[0]?.formations[0]?.supportUnitIds).toEqual(['37-arm-bn'])
+    expect(result.document.sides[0]?.formations[0]?.units).toEqual([
+      { unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 },
+      { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+    ])
+    expect(result.warning).toContain('10-arm-inf-bn')
   })
 })

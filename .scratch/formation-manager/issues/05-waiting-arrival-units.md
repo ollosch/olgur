@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 — Unit steps and Support within a formation
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Each unit has an `in_play` or `waiting` lifecycle in the state document; waiting units remain held with their stored steps and can move between waiting and in play.
 - [ ] The formation detail view includes a waiting/arrivals section listing held units with a move-into-play action; in-play units can be moved back to waiting.

@@ -20,7 +20,11 @@ import {
 } from '@/lib/formationState'
 import { findRosterFormation } from '@/lib/formationRoster'
 import { useFormationManagerStore } from '@/stores/formationManager'
-import type { FormationRoster, FormationRosterFormation } from '@/types/formation'
+import type {
+  FormationRoster,
+  FormationRosterFormation,
+  FormationUnitStatus,
+} from '@/types/formation'
 
 const props = defineProps<{
   roster: FormationRoster
@@ -185,6 +189,12 @@ function updateUnitSteps(unitId: string, steps: number): void {
   )
 }
 
+function updateUnitStatus(unitId: string, status: FormationUnitStatus): void {
+  const selected = selectedFormation.value
+  if (!selected) return
+  store.setUnitStatus(props.moduleId, selected.formation.formationId, unitId, status)
+}
+
 function confirmClearDone(): void {
   store.clearDone(props.moduleId)
   clearDoneOpen.value = false
@@ -326,6 +336,7 @@ function confirmClearDone(): void {
               )
             "
             @update-unit-steps="updateUnitSteps"
+            @update-unit-status="updateUnitStatus"
             @toggle-support="
               store.toggleFormationSupport(
                 props.moduleId,

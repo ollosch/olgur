@@ -14,6 +14,7 @@ import {
   type FormationStateDocument,
   type FormationStepTotals,
   type FormationUnitState,
+  type FormationUnitStatus,
 } from '@/types/formation'
 
 /**
@@ -266,6 +267,46 @@ export function adjustFormationUnitSteps(
   const unit = found?.formation.units.find((entry) => entry.unitId === unitId)
   if (!unit) return state
   return setFormationUnitSteps(state, formationId, unitId, unit.steps + delta, rosterFormation)
+}
+
+/**
+ * Move one intrinsic unit between waiting and in play without resetting its
+ * steps. Sending a unit to waiting clears any Support reference to it on the
+ * same side; moving it into play leaves Support selection to the caller.
+ */
+export function setFormationUnitStatus(
+  state: FormationStateDocument,
+  formationId: string,
+  unitId: string,
+  status: FormationUnitStatus,
+): FormationStateDocument {
+  const found = findFormationState(state, formationId)
+  const unit = found?.formation.units.find((entry) => entry.unitId === unitId)
+  if (!found || !unit || unit.status === status) return state
+
+  const sides = state.sides.map((side) => {
+    if (side.id !== found.side.id) return side
+    const formations = side.formations.map((formation) => {
+      let nextFormation = formation
+      if (formation.formationId === formationId) {
+        nextFormation = {
+          ...nextFormation,
+          units: formation.units.map((entry) =>
+            entry.unitId === unitId ? { ...entry, status } : entry,
+          ),
+        }
+      }
+      if (status === 'waiting' && nextFormation.supportUnitIds.includes(unitId)) {
+        nextFormation = {
+          ...nextFormation,
+          supportUnitIds: nextFormation.supportUnitIds.filter((entry) => entry !== unitId),
+        }
+      }
+      return nextFormation
+    })
+    return { ...side, formations }
+  })
+  return { version: state.version, sides }
 }
 
 /**
@@ -708,15 +749,19 @@ function loadFormation(
     }
   })
 
+  const inPlayIntrinsicIds = units
+    .filter((unit) => unit.status === 'in_play')
+    .map((unit) => unit.unitId)
   const assignedIndependentIds = new Set(
     independents
-      .filter((independent) => independent.assignedFormationId === rosterFormation.id)
+      .filter(
+        (independent) =>
+          independent.assignedFormationId === rosterFormation.id &&
+          independent.status === 'in_play',
+      )
       .map((independent) => independent.unitId),
   )
-  const allowedSupportIds = new Set([
-    ...rosterFormation.units.map((unit) => unit.id),
-    ...assignedIndependentIds,
-  ])
+  const allowedSupportIds = new Set([...inPlayIntrinsicIds, ...assignedIndependentIds])
   const supportUnitIds: string[] = []
   const rawSupportIds = Array.isArray(rawFormation['supportUnitIds'])
     ? rawFormation['supportUnitIds']
