@@ -12,6 +12,7 @@ import type { FormationRoster, FormationRosterFormation } from '@/types/formatio
 const props = defineProps<{
   roster: FormationRoster
   moduleId: string
+  systemId?: string
   open: boolean
 }>()
 
@@ -24,9 +25,10 @@ const addOpen = ref(false)
 const addSideId = ref<string | null>(null)
 
 watch(
-  () => [props.moduleId, props.roster] as const,
-  () => {
-    store.ensureModuleState(props.moduleId, props.roster)
+  () => [props.moduleId, props.roster, props.systemId ?? '', props.open] as const,
+  ([moduleId, roster, systemId, open]) => {
+    store.ensureModuleState(moduleId, roster, systemId)
+    if (open) void store.openModule(moduleId, roster, systemId)
   },
   { immediate: true },
 )
@@ -34,6 +36,35 @@ watch(
 const moduleState = computed(() => store.getModuleState(props.moduleId))
 const document = computed(() => moduleState.value?.document ?? null)
 const selectedFormationId = computed(() => moduleState.value?.selectedFormationId ?? null)
+
+const saving = computed(() => moduleState.value?.saving ?? false)
+const loading = computed(() => moduleState.value?.loading ?? false)
+const error = computed(() => moduleState.value?.error ?? null)
+const warning = computed(() => moduleState.value?.warning ?? null)
+const saveDisabledReason = computed(() => store.saveDisabledReason(props.moduleId))
+
+const statusLabel = computed((): string => {
+  if (loading.value) return 'Loading saved state…'
+  const status = store.statusFor(props.moduleId)
+  switch (status) {
+    case 'saved':
+      return 'Saved'
+    case 'saving':
+      return 'Saving…'
+    case 'error':
+      return 'Error'
+    default:
+      return 'Unsaved changes'
+  }
+})
+
+async function save(): Promise<void> {
+  await store.saveModule(props.moduleId, props.roster)
+}
+
+function dismissWarning(): void {
+  store.clearWarning(props.moduleId)
+}
 
 const selectedFormation = computed(() => {
   if (!selectedFormationId.value || !document.value) return null
@@ -115,6 +146,64 @@ function removeFormation(formationId: string): void {
     @close="emit('close')"
   >
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        data-test="formation-manager-status-bar"
+        class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/70 bg-card/40 px-2.5 py-1.5"
+      >
+        <span
+          data-test="formation-manager-save-status"
+          role="status"
+          aria-live="polite"
+          class="text-[11px] font-semibold text-foreground"
+        >
+          {{ statusLabel }}
+        </span>
+        <span
+          v-if="saveDisabledReason"
+          data-test="formation-manager-save-disabled-reason"
+          class="text-[10px] text-muted-foreground"
+        >
+          {{ saveDisabledReason }}
+        </span>
+        <button
+          type="button"
+          data-test="formation-manager-save-button"
+          class="ml-auto inline-flex h-7 shrink-0 items-center justify-center rounded border border-primary/60 bg-primary/15 px-2.5 text-[11px] font-semibold text-primary transition-colors active:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="saveDisabledReason !== null || saving"
+          :title="saveDisabledReason ?? 'Save formation state'"
+          @click="save"
+        >
+          Save
+        </button>
+      </div>
+
+      <div
+        v-if="error"
+        data-test="formation-manager-error"
+        role="alert"
+        class="shrink-0 border-b border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive"
+      >
+        {{ error }}
+      </div>
+
+      <div
+        v-if="warning"
+        data-test="formation-manager-warning"
+        role="alert"
+        class="flex shrink-0 items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-400"
+      >
+        <span class="min-w-0 flex-1">{{ warning }}</span>
+        <button
+          type="button"
+          data-test="formation-manager-dismiss-warning"
+          class="shrink-0 rounded border border-amber-500/40 px-1.5 py-0.5 text-[10px] font-semibold active:bg-amber-500/20"
+          aria-label="Dismiss warning"
+          @click="dismissWarning"
+        >
+          Dismiss
+        </button>
+      </div>
+
       <div
         data-test="formation-manager-board"
         class="grid min-h-0 flex-1 divide-x divide-border/70"

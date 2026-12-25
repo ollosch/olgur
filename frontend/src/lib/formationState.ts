@@ -1,12 +1,19 @@
 import { findRosterFormation } from '@/lib/formationRoster'
 import {
+  FORMATION_ARTILLERY_MAX,
   FORMATION_STATE_VERSION,
+  type FormationFatigue,
+  type FormationIndependentState,
+  type FormationMsrBlockedLevel,
   type FormationRoster,
   type FormationRosterFormation,
+  type FormationRosterIndependent,
+  type FormationRosterSide,
   type FormationSideState,
   type FormationState,
   type FormationStateDocument,
   type FormationStepTotals,
+  type FormationUnitState,
 } from '@/types/formation'
 
 /**
@@ -20,13 +27,20 @@ export function createEmptyFormationState(roster: FormationRoster): FormationSta
       id: side.id,
       unassignedArtilleryPoints: 0,
       formations: [],
-      independents: side.independents.map((unit) => ({
-        unitId: unit.id,
-        status: 'waiting',
-        steps: unit.steps,
-        assignedFormationId: null,
-      })),
+      independents: side.independents.map((unit) => defaultIndependentState(unit)),
     })),
+  }
+}
+
+function defaultIndependentState(
+  unit: FormationRosterIndependent,
+  status: FormationIndependentState['status'] = 'waiting',
+): FormationIndependentState {
+  return {
+    unitId: unit.id,
+    status,
+    steps: unit.steps,
+    assignedFormationId: null,
   }
 }
 
@@ -124,4 +138,376 @@ export function formationStepTotals(
   }
 
   return { steps, startingSteps }
+}
+
+/** Deep-copy the current document into the canonical version 1 wire shape. */
+export function serializeFormationState(state: FormationStateDocument): FormationStateDocument {
+  return {
+    version: FORMATION_STATE_VERSION,
+    sides: state.sides.map((side) => ({
+      id: side.id,
+      unassignedArtilleryPoints: side.unassignedArtilleryPoints,
+      formations: side.formations.map((formation) => ({
+        formationId: formation.formationId,
+        fatigue: formation.fatigue,
+        preparedDefense: formation.preparedDefense,
+        msrBlockedLevel: formation.msrBlockedLevel,
+        done: formation.done,
+        artilleryPoints: formation.artilleryPoints,
+        supportUnitIds: [...formation.supportUnitIds],
+        units: formation.units.map((unit) => ({
+          unitId: unit.unitId,
+          status: unit.status,
+          steps: unit.steps,
+        })),
+      })),
+      independents: side.independents.map((independent) => ({
+        unitId: independent.unitId,
+        status: independent.status,
+        steps: independent.steps,
+        assignedFormationId: independent.assignedFormationId,
+      })),
+    })),
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+export interface ParsedFormationStateDocument {
+  version: typeof FORMATION_STATE_VERSION
+  sides: unknown[]
+}
+
+export type FormationStateParseResult =
+  | { ok: true; document: ParsedFormationStateDocument }
+  | { ok: false; reason: 'missing-version' | 'unsupported-version' | 'malformed'; message: string }
+
+/**
+ * Validate the version-1 document envelope. Entry-level matching against the
+ * roster is tolerant and happens in `loadFormationState`.
+ */
+export function parseFormationStateDocument(content: unknown): FormationStateParseResult {
+  if (!isRecord(content)) {
+    return {
+      ok: false,
+      reason: 'malformed',
+      message: 'Saved formation state is malformed and could not be loaded.',
+    }
+  }
+
+  const version = content['version']
+  if (version === undefined || version === null) {
+    return {
+      ok: false,
+      reason: 'missing-version',
+      message: 'Saved formation state is missing a version and could not be loaded.',
+    }
+  }
+
+  if (version !== FORMATION_STATE_VERSION) {
+    return {
+      ok: false,
+      reason: 'unsupported-version',
+      message: `Saved formation state version ${String(version)} is not supported and could not be loaded.`,
+    }
+  }
+
+  const sides = content['sides']
+  if (!Array.isArray(sides)) {
+    return {
+      ok: false,
+      reason: 'malformed',
+      message: 'Saved formation state is malformed and could not be loaded.',
+    }
+  }
+
+  return {
+    ok: true,
+    document: { version: FORMATION_STATE_VERSION, sides },
+  }
+}
+
+export interface FormationStateLoadResult {
+  document: FormationStateDocument
+  loadable: boolean
+  warning: string | null
+  skipped: string[]
+}
+
+function parseNonNegativeInteger(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return fallback
+  return value
+}
+
+function parseSteps(value: unknown, rosterSteps: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return rosterSteps
+  return Math.min(Math.max(value, 0), rosterSteps)
+}
+
+function parseFatigue(value: unknown): FormationFatigue {
+  if (value === 'fresh') return 'fresh'
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 4) {
+    return value as FormationFatigue
+  }
+  return 0
+}
+
+function parseMsr(value: unknown): FormationMsrBlockedLevel {
+  if (value === 0 || value === 1 || value === 2) return value
+  return 0
+}
+
+function parseBoolean(value: unknown): boolean {
+  return value === true
+}
+
+function skippedEntriesWarning(skipped: string[]): string {
+  const unique = [...new Set(skipped)]
+  return `Some saved formation state entries could not be matched to the current roster and were skipped: ${unique.join(', ')}.`
+}
+
+/**
+ * Tolerantly load a saved version-1 document against the active roster.
+ * Unsupported/missing versions or malformed content start empty with a warning;
+ * unknown references are skipped while valid entries load.
+ */
+export function loadFormationState(roster: FormationRoster, content: unknown): FormationStateLoadResult {
+  const parsed = parseFormationStateDocument(content)
+  if (!parsed.ok) {
+    return {
+      document: createEmptyFormationState(roster),
+      loadable: false,
+      warning: parsed.message,
+      skipped: [],
+    }
+  }
+
+  const skipped: string[] = []
+  const rosterSideById = new Map(roster.sides.map((side) => [side.id, side]))
+  const savedSideById = new Map<string, Record<string, unknown>>()
+
+  for (const rawSide of parsed.document.sides) {
+    if (!isRecord(rawSide) || !isNonEmptyString(rawSide['id'])) {
+      skipped.push('invalid side entry')
+      continue
+    }
+    const sideId = rawSide['id']
+    if (!rosterSideById.has(sideId)) {
+      skipped.push(`side "${sideId}"`)
+      continue
+    }
+    if (savedSideById.has(sideId)) {
+      skipped.push(`duplicate side "${sideId}"`)
+      continue
+    }
+    savedSideById.set(sideId, rawSide)
+  }
+
+  const sides: FormationSideState[] = roster.sides.map((rosterSide) => {
+    const rawSide = savedSideById.get(rosterSide.id)
+    if (!rawSide) {
+      return {
+        id: rosterSide.id,
+        unassignedArtilleryPoints: 0,
+        formations: [],
+        independents: rosterSide.independents.map((unit) => defaultIndependentState(unit)),
+      }
+    }
+
+    return loadSide(rosterSide, rawSide, skipped)
+  })
+
+  const uniqueSkipped = [...new Set(skipped)]
+  return {
+    document: { version: FORMATION_STATE_VERSION, sides },
+    loadable: true,
+    warning: uniqueSkipped.length > 0 ? skippedEntriesWarning(uniqueSkipped) : null,
+    skipped: uniqueSkipped,
+  }
+}
+
+function loadSide(
+  rosterSide: FormationRosterSide,
+  rawSide: Record<string, unknown>,
+  skipped: string[],
+): FormationSideState {
+  const unassignedArtilleryPoints = parseNonNegativeInteger(
+    rawSide['unassignedArtilleryPoints'],
+    0,
+  )
+
+  const rawFormations = Array.isArray(rawSide['formations']) ? rawSide['formations'] : []
+  const rosterFormationById = new Map(
+    rosterSide.formations.map((formation) => [formation.id, formation]),
+  )
+  const validFormations: Array<{
+    rosterFormation: FormationRosterFormation
+    rawFormation: Record<string, unknown>
+  }> = []
+  const seenFormationIds = new Set<string>()
+
+  for (const rawFormation of rawFormations) {
+    if (!isRecord(rawFormation) || !isNonEmptyString(rawFormation['formationId'])) {
+      skipped.push('invalid formation entry')
+      continue
+    }
+    const formationId = rawFormation['formationId']
+    const rosterFormation = rosterFormationById.get(formationId)
+    if (!rosterFormation) {
+      skipped.push(`formation "${formationId}"`)
+      continue
+    }
+    if (seenFormationIds.has(formationId)) {
+      skipped.push(`duplicate formation "${formationId}"`)
+      continue
+    }
+    seenFormationIds.add(formationId)
+    validFormations.push({ rosterFormation, rawFormation })
+  }
+
+  const rawIndependents = Array.isArray(rawSide['independents']) ? rawSide['independents'] : []
+  const rawIndependentById = new Map<string, Record<string, unknown>>()
+  const rosterIndependentIds = new Set(rosterSide.independents.map((unit) => unit.id))
+  const seenIndependentIds = new Set<string>()
+
+  for (const rawIndependent of rawIndependents) {
+    if (!isRecord(rawIndependent) || !isNonEmptyString(rawIndependent['unitId'])) {
+      skipped.push('invalid independent entry')
+      continue
+    }
+    const unitId = rawIndependent['unitId']
+    if (!rosterIndependentIds.has(unitId)) {
+      skipped.push(`unit "${unitId}"`)
+      continue
+    }
+    if (seenIndependentIds.has(unitId)) {
+      skipped.push(`duplicate unit "${unitId}"`)
+      continue
+    }
+    seenIndependentIds.add(unitId)
+    rawIndependentById.set(unitId, rawIndependent)
+  }
+
+  const independents = rosterSide.independents.map((rosterIndependent) => {
+    const rawIndependent = rawIndependentById.get(rosterIndependent.id)
+    if (!rawIndependent) return defaultIndependentState(rosterIndependent)
+
+    const rawAssignment = rawIndependent['assignedFormationId']
+    let assignedFormationId: string | null = null
+    if (isNonEmptyString(rawAssignment)) {
+      if (seenFormationIds.has(rawAssignment)) {
+        assignedFormationId = rawAssignment
+      } else {
+        skipped.push(`assignment target "${rawAssignment}"`)
+      }
+    }
+
+    return {
+      unitId: rosterIndependent.id,
+      status: rawIndependent['status'] === 'in_play' ? 'in_play' : 'waiting',
+      steps: parseSteps(rawIndependent['steps'], rosterIndependent.steps),
+      assignedFormationId,
+    } satisfies FormationIndependentState
+  })
+
+  const usedSupportIds = new Set<string>()
+  const formations = validFormations.map(({ rosterFormation, rawFormation }) =>
+    loadFormation(rosterFormation, rawFormation, independents, usedSupportIds, skipped),
+  )
+
+  return {
+    id: rosterSide.id,
+    unassignedArtilleryPoints,
+    formations,
+    independents,
+  }
+}
+
+function loadFormation(
+  rosterFormation: FormationRosterFormation,
+  rawFormation: Record<string, unknown>,
+  independents: FormationIndependentState[],
+  usedSupportIds: Set<string>,
+  skipped: string[],
+): FormationState {
+  const rawUnits = Array.isArray(rawFormation['units']) ? rawFormation['units'] : []
+  const rawUnitById = new Map<string, Record<string, unknown>>()
+  const rosterUnitIds = new Set(rosterFormation.units.map((unit) => unit.id))
+  const seenUnitIds = new Set<string>()
+
+  for (const rawUnit of rawUnits) {
+    if (!isRecord(rawUnit) || !isNonEmptyString(rawUnit['unitId'])) {
+      skipped.push('invalid unit entry')
+      continue
+    }
+    const unitId = rawUnit['unitId']
+    if (!rosterUnitIds.has(unitId)) {
+      skipped.push(`unit "${unitId}"`)
+      continue
+    }
+    if (seenUnitIds.has(unitId)) {
+      skipped.push(`duplicate unit "${unitId}"`)
+      continue
+    }
+    seenUnitIds.add(unitId)
+    rawUnitById.set(unitId, rawUnit)
+  }
+
+  const units: FormationUnitState[] = rosterFormation.units.map((rosterUnit) => {
+    const rawUnit = rawUnitById.get(rosterUnit.id)
+    if (!rawUnit) {
+      return { unitId: rosterUnit.id, status: 'in_play', steps: rosterUnit.steps }
+    }
+    return {
+      unitId: rosterUnit.id,
+      status: rawUnit['status'] === 'waiting' ? 'waiting' : 'in_play',
+      steps: parseSteps(rawUnit['steps'], rosterUnit.steps),
+    }
+  })
+
+  const assignedIndependentIds = new Set(
+    independents
+      .filter((independent) => independent.assignedFormationId === rosterFormation.id)
+      .map((independent) => independent.unitId),
+  )
+  const allowedSupportIds = new Set([
+    ...rosterFormation.units.map((unit) => unit.id),
+    ...assignedIndependentIds,
+  ])
+  const supportUnitIds: string[] = []
+  const rawSupportIds = Array.isArray(rawFormation['supportUnitIds'])
+    ? rawFormation['supportUnitIds']
+    : []
+
+  for (const rawSupportId of rawSupportIds) {
+    if (!isNonEmptyString(rawSupportId)) {
+      skipped.push('invalid support unit entry')
+      continue
+    }
+    if (!allowedSupportIds.has(rawSupportId) || usedSupportIds.has(rawSupportId)) {
+      skipped.push(`unit "${rawSupportId}"`)
+      continue
+    }
+    usedSupportIds.add(rawSupportId)
+    supportUnitIds.push(rawSupportId)
+  }
+
+  const rawArtilleryPoints = parseNonNegativeInteger(rawFormation['artilleryPoints'], 0)
+
+  return {
+    formationId: rosterFormation.id,
+    fatigue: parseFatigue(rawFormation['fatigue']),
+    preparedDefense: parseBoolean(rawFormation['preparedDefense']),
+    msrBlockedLevel: parseMsr(rawFormation['msrBlockedLevel']),
+    done: parseBoolean(rawFormation['done']),
+    artilleryPoints: Math.min(rawArtilleryPoints, FORMATION_ARTILLERY_MAX),
+    supportUnitIds,
+    units,
+  }
 }

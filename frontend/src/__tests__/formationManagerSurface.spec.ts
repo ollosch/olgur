@@ -27,6 +27,7 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
 import SystemView from '@/views/SystemView.vue'
+import { addFormationToState, createEmptyFormationState } from '@/lib/formationState'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -51,19 +52,21 @@ function mountSurface(options: {
   open?: boolean
   roster?: FormationRoster
   moduleId?: string
+  systemId?: string
 } = {}) {
   const pinia = options.pinia ?? createPinia()
   setActivePinia(pinia)
   const open = ref(options.open ?? true)
   const roster = ref(options.roster ?? makeFormationRoster())
-  const moduleId = options.moduleId ?? 'core'
+  const moduleId = ref(options.moduleId ?? 'core')
+  const systemId = ref(options.systemId ?? 'sys1')
 
   const wrapper = mount(
     defineComponent({
       components: { FormationManagerSurface },
-      setup: () => ({ open, roster, moduleId }),
+      setup: () => ({ open, roster, moduleId, systemId }),
       template:
-        '<FormationManagerSurface :roster="roster" :module-id="moduleId" :open="open" @close="open = false" />',
+        '<FormationManagerSurface :roster="roster" :module-id="moduleId" :system-id="systemId" :open="open" @close="open = false" />',
     }),
     {
       global: {
@@ -72,7 +75,7 @@ function mountSurface(options: {
       },
     },
   )
-  return { wrapper, open, roster, moduleId, pinia }
+  return { wrapper, open, roster, moduleId, systemId, pinia }
 }
 
 describe('FormationManagerSurface — split panels and in-memory roster', () => {
@@ -387,6 +390,7 @@ describe('SystemView Formation Manager workspace integration', () => {
     expect(wrapper.findAll('[data-tool-surface]')).toHaveLength(1)
 
     wrapper.unmount()
+    expect(formationStore.documentFor('core')).toBeNull()
   })
 
   it('hides the toolbar entry and does not open a formation surface without a roster', async () => {
@@ -396,5 +400,198 @@ describe('SystemView Formation Manager workspace integration', () => {
     expect(wrapper.find('[data-test="formation-manager-toolbar-button"]').exists()).toBe(false)
     expect(useContentStore().activeFormationRoster).toBeNull()
     wrapper.unmount()
+  })
+})
+
+describe('FormationManagerSurface — save/load status, errors, and warnings', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows unsaved state, saves the current document, and marks it saved', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    const saveButton = wrapper.find('[data-test="formation-manager-save-button"]')
+    expect(saveButton.exists()).toBe(true)
+    expect(saveButton.attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain(
+      'Unsaved',
+    )
+
+    await wrapper
+      .find('[data-test="add-formation-button"][data-side-id="allies"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain(
+      'Unsaved',
+    )
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(useFormationManagerStore().documentFor('core')) },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('put')).toContainEqual(
+      expect.objectContaining({
+        url: stateUrl(),
+        body: expect.objectContaining({
+          content: expect.objectContaining({ version: 1 }),
+        }),
+      }),
+    )
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    expect(useFormationManagerStore().statusFor('core')).toBe('saved')
+  })
+
+  it('shows saved status when loaded state exists', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const roster = makeFormationRoster()
+    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+  })
+
+  it('disables Save with an explanation when offline', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    useOnline().online.value = false
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    const saveButton = wrapper.find('[data-test="formation-manager-save-button"]')
+    expect(saveButton.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="formation-manager-save-disabled-reason"]').text()).toContain(
+      'Offline',
+    )
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).not.toContain(
+      'Saved',
+    )
+    expect(contentSource.getReads(stateUrl())).toBe(0)
+  })
+
+  it('disables Save with an explanation when signed out', async () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+    await flushPromises()
+
+    const saveButton = wrapper.find('[data-test="formation-manager-save-button"]')
+    expect(saveButton.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="formation-manager-save-disabled-reason"]').text()).toContain(
+      'Signed out',
+    )
+  })
+
+  it('shows a load failure error and keeps the workspace usable', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), { type: 'network' })
+    const { wrapper } = mountSurface({ pinia })
+    await flushPromises()
+
+    const error = wrapper.find('[data-test="formation-manager-error"]')
+    expect(error.exists()).toBe(true)
+    expect(error.attributes('role')).toBe('alert')
+    expect(error.text()).toContain('Could not load saved formation state')
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Error')
+    expect(wrapper.find('[data-test="formation-manager-save-button"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper
+      .find('[data-test="add-formation-button"][data-side-id="allies"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    expect(
+      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
+    ).toBe(true)
+  })
+
+  it('shows a skipped-entry warning until dismissed across close and reopen', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: stateResource({
+          version: 1,
+          sides: [{ id: 'ghost-side', unassignedArtilleryPoints: 0, formations: [], independents: [] }],
+        }),
+      },
+    })
+    const { wrapper, open } = mountSurface({ pinia })
+    await flushPromises()
+
+    const warning = wrapper.find('[data-test="formation-manager-warning"]')
+    expect(warning.exists()).toBe(true)
+    expect(warning.text()).toContain('ghost-side')
+
+    open.value = false
+    await nextTick()
+    open.value = true
+    await flushPromises()
+    expect(wrapper.find('[data-test="formation-manager-warning"]').exists()).toBe(true)
+    expect(contentSource.getReads(stateUrl())).toBe(1)
+
+    await wrapper.find('[data-test="formation-manager-dismiss-warning"]').trigger('click')
+    expect(wrapper.find('[data-test="formation-manager-warning"]').exists()).toBe(false)
   })
 })

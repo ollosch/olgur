@@ -143,6 +143,14 @@ final class Module extends Model
         return $this->hasMany(ModuleDraftChange::class);
     }
 
+    /**
+     * @return HasMany<ToolState, $this>
+     */
+    public function toolStates(): HasMany
+    {
+        return $this->hasMany(ToolState::class);
+    }
+
     public function isSubscriber(User $user): bool
     {
         return $this->subscriptions()->where('user_id', $user->id)->exists();

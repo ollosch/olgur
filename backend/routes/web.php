@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\DiscoverableSystemsController;
+use App\Http\Controllers\FormationManagerStateController;
 use App\Http\Controllers\GameDatumController;
 use App\Http\Controllers\IndexEntryController;
 use App\Http\Controllers\MeController;
@@ -69,6 +70,11 @@ Route::prefix('api')->group(function (): void {
                 ->name('versions.game-data');
             Route::patch('/systems/{system}/modules/{module}/versions/{version}/amend', [ModuleVersionController::class, 'amend'])
                 ->name('versions.amend');
+
+            Route::get('/systems/{system}/modules/{module}/formation-manager-state', [FormationManagerStateController::class, 'show'])
+                ->name('formation-manager-state.show');
+            Route::put('/systems/{system}/modules/{module}/formation-manager-state', [FormationManagerStateController::class, 'update'])
+                ->name('formation-manager-state.update');
 
             Route::get('/systems/{system}/modules/{module}/draft-changes', [ModuleDraftChangeController::class, 'index'])
                 ->name('draft-changes.index');

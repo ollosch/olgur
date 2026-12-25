@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Import the Arracourt formation roster and open the Formation Manager
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A shared `tool_states` table stores id, user, module, tool id, name, JSON content, and timestamps, indexed by user/module/tool without enforcing a single-row constraint.
 - [ ] Authenticated scoped GET and PUT endpoints manage the current user's Formation Manager state (`tool = formation-manager`) for a module: GET returns the state or `{ data: null }`; PUT validates and upserts the single current row while preserving its id; other tool rows and other users' rows are inaccessible.

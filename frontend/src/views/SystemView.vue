@@ -421,6 +421,7 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
           v-if="activeFormationRoster"
           :roster="activeFormationRoster.roster"
           :module-id="activeFormationRoster.moduleId"
+          :system-id="systemStore.currentSystem?.id ?? systemId"
           :open="gameDataPanel.formationManagerOpen"
           @close="gameDataPanel.closeFormationManager()"
         />

@@ -1,24 +1,76 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
+import { useApi } from '@/composables/useApi'
+import { useOnline } from '@/composables/useOnline'
 import {
   addFormationToState,
   createEmptyFormationState,
   findFormationState,
+  loadFormationState,
   removeFormationFromState,
+  serializeFormationState,
 } from '@/lib/formationState'
+import { useAuthStore } from '@/stores/auth'
+import type { ApiResource } from '@/types/domain'
 import type { FormationRoster, FormationStateDocument } from '@/types/formation'
 
+export type FormationManagerSaveStatus = 'saved' | 'unsaved' | 'saving' | 'error'
+
 export interface FormationManagerModuleState {
+  systemId: string
   document: FormationStateDocument
   selectedFormationId: string | null
+  dirty: boolean
+  saved: boolean
+  savedStateId: string | null
+  loadAttempted: boolean
+  loading: boolean
+  saving: boolean
+  error: string | null
+  warning: string | null
+}
+
+export interface FormationManagerStateResource {
+  id: string
+  name: string
+  content: unknown
+  created_at: string | null
+  updated_at: string | null
+}
+
+function stateUrl(systemId: string, moduleId: string): string {
+  return `/systems/${systemId}/modules/${moduleId}/formation-manager-state`
+}
+
+function firstError(errors: Record<string, string | string[]>): string | null {
+  for (const value of Object.values(errors)) {
+    const first = Array.isArray(value) ? value[0] : value
+    if (typeof first === 'string' && first.length > 0) return first
+  }
+  return null
+}
+
+function describeRequestError(error: unknown, fallback: string): string {
+  if (typeof error === 'object' && error !== null) {
+    const message = (error as { message?: unknown }).message
+    if (typeof message === 'string' && message.length > 0) return message
+    const type = (error as { type?: unknown }).type
+    if (type === 'network') return `${fallback} Check your connection and try again.`
+    if (type === 'forbidden') return `${fallback} You do not have access to this module.`
+  }
+  return fallback
 }
 
 /**
- * In-memory Formation Manager working state, scoped by Module id. The store is
- * intentionally not device-persisted in this cut; closing/reopening the panel
- * keeps state and System exit clears it.
+ * Formation Manager working state scoped by Module id. Working and saved
+ * metadata live in memory only and clear on System exit; explicit Save writes
+ * one server slot per user, module, and tool.
  */
 export const useFormationManagerStore = defineStore('formationManager', () => {
+  const { get, put } = useApi()
+  const { online } = useOnline()
+  const authStore = useAuthStore()
+
   const moduleStates = ref<Record<string, FormationManagerModuleState>>({})
 
   function getModuleState(moduleId: string): FormationManagerModuleState | null {
@@ -33,24 +85,105 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     return moduleStates.value[moduleId]?.selectedFormationId ?? null
   }
 
-  function ensureModuleState(moduleId: string, roster: FormationRoster): void {
-    if (moduleStates.value[moduleId]) return
+  function ensureModuleState(moduleId: string, roster: FormationRoster, systemId = ''): void {
+    if (moduleStates.value[moduleId]) {
+      if (systemId && !moduleStates.value[moduleId].systemId) {
+        moduleStates.value[moduleId].systemId = systemId
+      }
+      return
+    }
     moduleStates.value[moduleId] = {
+      systemId,
       document: createEmptyFormationState(roster),
       selectedFormationId: null,
+      dirty: false,
+      saved: false,
+      savedStateId: null,
+      loadAttempted: false,
+      loading: false,
+      saving: false,
+      error: null,
+      warning: null,
     }
+  }
+
+  async function openModule(
+    moduleId: string,
+    roster: FormationRoster,
+    systemId: string,
+  ): Promise<void> {
+    ensureModuleState(moduleId, roster, systemId)
+    const entry = moduleStates.value[moduleId]
+    if (!entry) return
+    if (systemId) entry.systemId = systemId
+    if (entry.loadAttempted) return
+    entry.loadAttempted = true
+
+    if (!online.value || !authStore.user) return
+
+    entry.loading = true
+    entry.error = null
+    try {
+      const result = await get<ApiResource<FormationManagerStateResource | null>>(
+        stateUrl(entry.systemId, moduleId),
+      )
+      if (moduleStates.value[moduleId] !== entry) return
+      if (!result.ok) {
+        entry.error = firstError(result.errors) ?? 'Could not load saved formation state.'
+        entry.saved = false
+        return
+      }
+
+      const resource = result.data.data
+      if (resource === null) {
+        entry.saved = false
+        return
+      }
+
+      const loaded = loadFormationState(roster, resource.content)
+      entry.warning = loaded.warning
+      if (!entry.dirty) {
+        entry.document = loaded.document
+      }
+
+      if (loaded.loadable && !entry.dirty) {
+        entry.savedStateId = resource.id
+        entry.saved = true
+      } else {
+        entry.savedStateId = null
+        entry.saved = false
+      }
+    } catch (error) {
+      if (moduleStates.value[moduleId] !== entry) return
+      entry.error = describeRequestError(error, 'Could not load saved formation state.')
+      entry.saved = false
+    } finally {
+      if (moduleStates.value[moduleId] === entry) entry.loading = false
+    }
+  }
+
+  function updateDocument(
+    moduleId: string,
+    update: (document: FormationStateDocument) => FormationStateDocument,
+  ): void {
+    const entry = moduleStates.value[moduleId]
+    if (!entry) return
+    const next = update(entry.document)
+    if (next === entry.document) return
+    entry.document = next
+    entry.dirty = true
+    entry.saved = false
   }
 
   function addFormation(moduleId: string, roster: FormationRoster, formationId: string): void {
     ensureModuleState(moduleId, roster)
-    const entry = moduleStates.value[moduleId]!
-    entry.document = addFormationToState(entry.document, roster, formationId)
+    updateDocument(moduleId, (document) => addFormationToState(document, roster, formationId))
   }
 
   function removeFormation(moduleId: string, formationId: string): void {
     const entry = moduleStates.value[moduleId]
     if (!entry) return
-    entry.document = removeFormationFromState(entry.document, formationId)
+    updateDocument(moduleId, (document) => removeFormationFromState(document, formationId))
     if (entry.selectedFormationId === formationId) entry.selectedFormationId = null
   }
 
@@ -70,6 +203,67 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     if (entry) entry.selectedFormationId = null
   }
 
+  async function saveModule(moduleId: string, roster?: FormationRoster): Promise<boolean> {
+    const entry = moduleStates.value[moduleId]
+    if (!entry || entry.saving || entry.loading) return false
+    if (!online.value || !authStore.user) return false
+
+    entry.saving = true
+    entry.error = null
+    const savedContent = serializeFormationState(entry.document)
+    const body = roster ? { name: roster.name, content: savedContent } : { content: savedContent }
+
+    try {
+      const result = await put<ApiResource<FormationManagerStateResource>, typeof body>(
+        stateUrl(entry.systemId, moduleId),
+        body,
+      )
+      if (moduleStates.value[moduleId] !== entry) return false
+      if (!result.ok) {
+        entry.error = firstError(result.errors) ?? 'Could not save formation state.'
+        entry.saved = false
+        return false
+      }
+
+      const unchanged =
+        JSON.stringify(serializeFormationState(entry.document)) === JSON.stringify(savedContent)
+      entry.savedStateId = result.data.data.id
+      entry.dirty = !unchanged
+      entry.saved = unchanged
+      return true
+    } catch (error) {
+      if (moduleStates.value[moduleId] !== entry) return false
+      entry.error = describeRequestError(error, 'Could not save formation state.')
+      entry.saved = false
+      return false
+    } finally {
+      if (moduleStates.value[moduleId] === entry) entry.saving = false
+    }
+  }
+
+  function statusFor(moduleId: string): FormationManagerSaveStatus {
+    const entry = moduleStates.value[moduleId]
+    if (!entry) return 'unsaved'
+    if (entry.saving) return 'saving'
+    if (entry.error) return 'error'
+    if (entry.saved && !entry.dirty) return 'saved'
+    return 'unsaved'
+  }
+
+  function saveDisabledReason(moduleId: string): string | null {
+    if (!online.value) return 'Offline: saving is disabled until you reconnect.'
+    if (!authStore.user) return 'Signed out: sign in to save your state.'
+    const entry = moduleStates.value[moduleId]
+    if (entry?.saving) return 'Saving state…'
+    if (entry?.loading) return 'Loading saved state…'
+    return null
+  }
+
+  function clearWarning(moduleId: string): void {
+    const entry = moduleStates.value[moduleId]
+    if (entry) entry.warning = null
+  }
+
   function clearModule(moduleId: string): void {
     delete moduleStates.value[moduleId]
   }
@@ -84,10 +278,16 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     documentFor,
     selectedFormationIdFor,
     ensureModuleState,
+    openModule,
+    saveModule,
+    updateDocument,
     addFormation,
     removeFormation,
     selectFormation,
     clearSelectedFormation,
+    statusFor,
+    saveDisabledReason,
+    clearWarning,
     clearModule,
     clearAll,
   }

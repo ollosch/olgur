@@ -65,4 +65,12 @@ final class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasMany(Subscription::class);
     }
+
+    /**
+     * @return HasMany<ToolState, $this>
+     */
+    public function toolStates(): HasMany
+    {
+        return $this->hasMany(ToolState::class);
+    }
 }

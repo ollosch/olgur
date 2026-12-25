@@ -1,11 +1,67 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('vue-sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}))
+
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
+
+import {
+  addFormationToState,
+  createEmptyFormationState,
+} from '@/lib/formationState'
+import { useAuthStore } from '@/stores/auth'
 import { useFormationManagerStore } from '@/stores/formationManager'
+import { useOnline } from '@/composables/useOnline'
+import { contentSource } from './helpers/fakeContentSource'
 import { makeFormationRoster } from './helpers/formationFixtures'
+import type { FormationStateDocument } from '@/types/formation'
+
+function login(): void {
+  useAuthStore().user = {
+    id: 'user1',
+    name: 'Test User',
+    email: 'test@example.com',
+    super_admin: false,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function stateUrl(moduleId = 'mod1', systemId = 'sys1'): string {
+  return `/systems/${systemId}/modules/${moduleId}/formation-manager-state`
+}
+
+function stateResource(content: FormationStateDocument, id = 'state1') {
+  return {
+    id,
+    name: 'Arracourt',
+    content,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
 
 describe('formation manager store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
   })
 
   it('initializes independent module working state from a roster and seeds formations in memory', () => {
@@ -70,5 +126,283 @@ describe('formation manager store', () => {
 
     store.clearAll()
     expect(store.documentFor('mod2')).toBeNull()
+  })
+})
+
+describe('formation manager persistence', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  it('loads saved state when the panel opens for the active module', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    saved.sides[0]!.formations[0]!.fatigue = 'fresh'
+    saved.sides[0]!.formations[0]!.preparedDefense = true
+    saved.sides[0]!.formations[0]!.done = true
+    saved.sides[0]!.formations[0]!.msrBlockedLevel = 2
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(contentSource.getReads(stateUrl())).toBe(1)
+    expect(store.documentFor('mod1')).toEqual(saved)
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.statusFor('mod1')).toBe('saved')
+    expect(store.saveDisabledReason('mod1')).toBeNull()
+  })
+
+  it('starts empty without claiming saved when no saved state exists', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(store.documentFor('mod1')).toEqual(createEmptyFormationState(roster))
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+  })
+
+  it('saves the current document, marks it saved, and clears dirty', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.statusFor('mod1')).toBe('unsaved')
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-created') },
+    })
+
+    const result = await store.saveModule('mod1', roster)
+
+    expect(result).toBe(true)
+    const writes = contentSource.writes('put')
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({
+      method: 'put',
+      url: stateUrl(),
+      body: {
+        name: 'Arracourt',
+        content: store.documentFor('mod1'),
+      },
+    })
+    expect(store.getModuleState('mod1')?.dirty).toBe(false)
+    expect(store.getModuleState('mod1')?.saved).toBe(true)
+    expect(store.getModuleState('mod1')?.savedStateId).toBe('state-created')
+    expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('preserves working state and dirty state when saving fails', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    const working = store.documentFor('mod1')!
+    contentSource.respondTo('put', stateUrl(), new Error('Server unavailable'))
+
+    const result = await store.saveModule('mod1', roster)
+
+    expect(result).toBe(false)
+    expect(store.documentFor('mod1')).toEqual(working)
+    expect(store.getModuleState('mod1')?.dirty).toBe(true)
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.statusFor('mod1')).toBe('error')
+    expect(store.getModuleState('mod1')?.error).toContain('Server unavailable')
+  })
+
+  it('reports server validation errors on save without discarding state', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    contentSource.respondTo('put', stateUrl(), {
+      ok: false,
+      errors: { content: ['The content field must be an object.'] },
+    })
+
+    expect(await store.saveModule('mod1', roster)).toBe(false)
+    expect(store.getModuleState('mod1')?.error).toBe('The content field must be an object.')
+    expect(store.documentFor('mod1')?.sides[0]?.formations).toHaveLength(1)
+  })
+
+  it('skips load and disables save when offline', async () => {
+    login()
+    useOnline().online.value = false
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(contentSource.getReads(stateUrl())).toBe(0)
+    expect(store.documentFor('mod1')).toEqual(createEmptyFormationState(roster))
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.saveDisabledReason('mod1')).toContain('Offline')
+    expect(await store.saveModule('mod1', roster)).toBe(false)
+    expect(contentSource.writes('put')).toHaveLength(0)
+    expect(store.documentFor('mod1')).toEqual(createEmptyFormationState(roster))
+  })
+
+  it('skips load and disables save when signed out', async () => {
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(contentSource.getReads(stateUrl())).toBe(0)
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.saveDisabledReason('mod1')).toContain('Signed out')
+    expect(await store.saveModule('mod1', roster)).toBe(false)
+    expect(contentSource.writes('put')).toHaveLength(0)
+  })
+
+  it('keeps a load failure usable without claiming saved', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { type: 'network' })
+
+    await store.openModule('mod1', roster, 'sys1')
+
+    expect(store.statusFor('mod1')).toBe('error')
+    expect(store.getModuleState('mod1')?.error).toContain('Could not load saved formation state')
+    expect(store.getModuleState('mod1')?.saved).toBe(false)
+    expect(store.documentFor('mod1')).toEqual(createEmptyFormationState(roster))
+
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    expect(store.documentFor('mod1')?.sides[0]?.formations).toHaveLength(1)
+  })
+
+  it('scopes working and saved state separately per module', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const moduleOne = addFormationToState(
+      createEmptyFormationState(roster),
+      roster,
+      'cca-4-arm-bde',
+    )
+    contentSource.respondTo('get', stateUrl('mod1'), {
+      ok: true,
+      data: { data: stateResource(moduleOne, 'state-mod1') },
+    })
+    contentSource.respondTo('get', stateUrl('mod2'), { ok: true, data: { data: null } })
+
+    await store.openModule('mod1', roster, 'sys1')
+    await store.openModule('mod2', roster, 'sys1')
+    expect(store.statusFor('mod1')).toBe('saved')
+    expect(store.statusFor('mod2')).toBe('unsaved')
+
+    store.addFormation('mod2', roster, '11-pz-div')
+    expect(store.documentFor('mod1')).toEqual(moduleOne)
+    expect(store.documentFor('mod2')?.sides[1]?.formations).toHaveLength(1)
+    expect(store.getModuleState('mod1')?.savedStateId).toBe('state-mod1')
+    expect(store.getModuleState('mod2')?.savedStateId).toBeNull()
+
+    contentSource.respondTo('put', stateUrl('mod2'), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod2')!, 'state-mod2') },
+    })
+    await store.saveModule('mod2', roster)
+
+    expect(store.getModuleState('mod1')?.savedStateId).toBe('state-mod1')
+    expect(store.statusFor('mod1')).toBe('saved')
+    expect(store.getModuleState('mod2')?.savedStateId).toBe('state-mod2')
+    expect(store.statusFor('mod2')).toBe('saved')
+  })
+
+  it('keeps a skipped-entry warning until dismissed and does not reload on reopen', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: stateResource({
+          version: 1,
+          sides: [{ id: 'ghost-side', unassignedArtilleryPoints: 0, formations: [], independents: [] }],
+        }),
+      },
+    })
+
+    await store.openModule('mod1', roster, 'sys1')
+    expect(store.getModuleState('mod1')?.warning).toContain('ghost-side')
+    expect(store.statusFor('mod1')).toBe('saved')
+
+    await store.openModule('mod1', roster, 'sys1')
+    expect(contentSource.getReads(stateUrl())).toBe(1)
+    expect(store.getModuleState('mod1')?.warning).toContain('ghost-side')
+
+    store.clearWarning('mod1')
+    expect(store.getModuleState('mod1')?.warning).toBeNull()
+    await store.openModule('mod1', roster, 'sys1')
+    expect(store.getModuleState('mod1')?.warning).toBeNull()
+  })
+
+  it('disables save while loading and while a save request is in flight', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const deferred = contentSource.deferGet(stateUrl())
+
+    const opening = store.openModule('mod1', roster, 'sys1')
+    expect(store.getModuleState('mod1')?.loading).toBe(true)
+    expect(store.saveDisabledReason('mod1')).toContain('Loading')
+    expect(await store.saveModule('mod1', roster)).toBe(false)
+
+    deferred.resolve(0, { ok: true, data: { data: null } })
+    await opening
+    expect(store.saveDisabledReason('mod1')).toBeNull()
+
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    let resolveSave!: (value: unknown) => void
+    const savePromise = new Promise<unknown>((resolve) => {
+      resolveSave = resolve
+    })
+    const api = contentSource.api() as { put: ReturnType<typeof vi.fn> }
+    api.put.mockImplementationOnce(() => savePromise)
+
+    const saving = store.saveModule('mod1', roster)
+    expect(store.getModuleState('mod1')?.saving).toBe(true)
+    expect(store.statusFor('mod1')).toBe('saving')
+    expect(store.saveDisabledReason('mod1')).toContain('Saving')
+    expect(await store.saveModule('mod1', roster)).toBe(false)
+
+    resolveSave({
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!, 'state-saved') },
+    })
+    expect(await saving).toBe(true)
+    expect(store.statusFor('mod1')).toBe('saved')
+    expect(store.saveDisabledReason('mod1')).toBeNull()
+  })
+
+  it('clears all module working state on System exit', () => {
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+
+    store.clearAll()
+
+    expect(store.getModuleState('mod1')).toBeNull()
+    expect(store.documentFor('mod1')).toBeNull()
   })
 })

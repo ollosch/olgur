@@ -19,7 +19,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/User.php`
 - Authenticated via Laravel session auth with Sanctum CSRF protection.
 - `super_admin` is a global authorization bypass via `Gate::before()` in `backend/app/Providers/AppServiceProvider.php`.
-- Has many `memberships` and `subscriptions`.
+- Has many `memberships`, `subscriptions`, and `toolStates`.
 
 ### System
 
@@ -35,7 +35,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/Module.php`
 - Child container inside a system. Contains all game data (rules, index, gameData).
 - Fields: `slug`, `name`, `description`, `config`, `is_core`, `sort_order`.
-- Has many `subscriptions`, `rules`, `indexEntries`, `gameData`, and `versions`.
+- Has many `subscriptions`, `rules`, `indexEntries`, `gameData`, `versions`, and `toolStates`.
 - Helper methods: `isSubscriber(User)`, `isEditor(User)`.
 - API-created systems auto-create exactly one core module (`is_core`). It cannot be deleted and `is_core` cannot be changed through `UpdateModuleRequest`; the importer can set/update `is_core` from its manifest.
 - First-class game-data accessor: `sop(): ?GameDatum` (used by the shared Game data validation definition).
@@ -98,6 +98,17 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - `resolveEntity(entityType, entityId)` resolves the target to a `Rule`, `IndexEntry`, or `GameDatum`.
 - Rows cascade-delete with their user or system.
 
+### ToolState
+
+- Model: `backend/app/Models/ToolState.php`
+- Shared `tool_states` table for user-owned tool documents: ULID `id`, `user_id` and `module_id` foreign keys with cascade delete, `tool` string tool id, `name` label, JSON `content`, timestamps, and a non-unique index on `(user_id, module_id, tool)`. The table is list-capable for future named slots/tools; there is no uniqueness constraint on the tuple.
+- `User` and `Module` expose `hasMany(ToolState::class)` (`toolStates`); a state belongs to one `user` and one `module`. `content` is cast to an array.
+- The Formation Manager uses tool id `formation-manager` with default name `Formation Manager`. Scope is one state for the current user, module, and tool; the system is implied by the module. There are no list, delete, export, multi-slot, or generic tool-state endpoints yet; other tool rows never leak into Formation Manager reads/writes.
+- Only the Formation Manager state endpoints are exposed, and persistence is online-only (no offline copy or write queue):
+  - `GET /api/systems/{system}/modules/{module}/formation-manager-state` — the current user's saved state resource, or `{ data: null }`.
+  - `PUT /api/systems/{system}/modules/{module}/formation-manager-state` — accepts `{ name?: string, content: object }`; validates missing/malformed content and invalid names; creates or updates the current user's single row, overwriting `content` and optionally `name` while preserving the row `id`; omitting `name` keeps an existing name and uses `Formation Manager` on creation. Returns the state resource (`id`, `name`, `content`, `created_at`, `updated_at`).
+- Authorization lives in `ToolStatePolicy` (`view`/`update`): reading or saving requires system admin or module subscriber access to the module's content; `super_admin` bypasses through the global gate hook. Endpoints only query by the authenticated user, so another user's row cannot be read or changed by id. Scoped route bindings reject mismatched system/module pairs, and deleting the user or module cascades the row.
+
 ### ModuleVersion And Snapshot Tables
 
 - Models: `backend/app/Models/ModuleVersion.php`, `RuleVersion.php`, `IndexEntryVersion.php`, `GameDatumVersion.php`
@@ -115,7 +126,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 
 ### Tools
 
-The backend knows nothing about tools: there is no module tool registry, no tool-declaration validation, and no `tools` field on modules. The frontend has three active game-data surfaces: the responsive Sequence of Play, the minimal generic Table surface, and the Formation Manager (roster Game data opened from a toolbar entry when an active roster exists); `ordnance` and `vehicle` records are stored as game data.
+The backend knows nothing about tools beyond storing user-owned tool state documents in the shared `tool_states` table: there is no module tool registry, no tool-declaration validation, and no `tools` field on modules. The frontend has three active game-data surfaces: the responsive Sequence of Play, the minimal generic Table surface, and the Formation Manager (roster Game data opened from a toolbar entry when an active roster exists, with explicit server save/load through the Formation Manager state endpoints above); `ordnance` and `vehicle` records are stored as game data.
 
 ## System Config
 
@@ -286,6 +297,7 @@ Command: `backend/app/Console/Commands/ImportGame.php` (thin argument/reporting 
 | Rule | system admin, or a subscriber who is an Editor in that System | module editor or system admin |
 | IndexEntry | system admin, or a subscriber who is an Editor in that System | module editor or system admin |
 | GameDatum | system admin, or a subscriber who is an Editor in that System | module editor or system admin |
+| ToolState | own state when system admin or module subscriber | own state save when system admin or module subscriber |
 | Membership | list: system admin | create/update: system admin; delete: system admin or the member themselves |
 | Subscription | list module subscriptions: system admin or module editor | create/update/delete: system admin; future payment integration may grant or revoke entitlements |
 | ModuleVersion | list: any authenticated user; released content: module subscriber or system admin (version must be released) | publish/amend: system admin or module editor |
@@ -302,6 +314,7 @@ Important policy files:
 - `backend/app/Policies/SubscriptionPolicy.php`
 - `backend/app/Policies/ModuleVersionPolicy.php`
 - `backend/app/Policies/ProofreadPolicy.php`
+- `backend/app/Policies/ToolStatePolicy.php`
 
 Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php`. The content policies are thin adapters to that module, and `ModulePolicy::viewDraft()` delegates to it. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ProofreadPolicy` outcomes, while super_admins get all module permissions. Proofreading behavior is unchanged, and backend policies remain the authoritative enforcement.
 
@@ -333,6 +346,8 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 - `apiResource('systems.modules.index-entries', ...)`
 - `apiResource('systems.modules.game-data', ...)`
 - `apiResource('systems.modules.subscriptions', ...)` except `show`
+- `GET /api/systems/{system}/modules/{module}/formation-manager-state`
+- `PUT /api/systems/{system}/modules/{module}/formation-manager-state`
 
 ### Version Endpoints
 
@@ -378,5 +393,6 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 - Versions and export: `backend/app/Actions/PublishModuleVersion.php`, `backend/app/Actions/SnapshotModuleVersion.php`, `backend/app/Actions/ApplyModuleVersionBackEdit.php`, `backend/app/Services/PendingSemanticGroups.php`, `backend/app/Services/ModuleVersionContent.php`, `backend/app/Http/Controllers/ModuleVersionController.php`, `backend/app/Http/Controllers/ModuleVersionContentController.php`, `backend/app/Http/Controllers/SystemManifestController.php`
 - Auth and current user: `backend/routes/auth.php`, `backend/app/Http/Controllers/MeController.php`, `backend/app/Providers/AppServiceProvider.php`
 - Proofreads: `backend/app/Models/Proofread.php`, `backend/app/Http/Controllers/ProofreadController.php`, `backend/app/Http/Requests/StoreProofreadRequest.php`, `backend/app/Http/Requests/DeleteProofreadRequest.php`, `backend/app/Policies/ProofreadPolicy.php`
+- Tool states: `backend/app/Models/ToolState.php`, `backend/database/migrations/2026_12_25_185533_create_tool_states_table.php`, `backend/app/Http/Controllers/FormationManagerStateController.php`, `backend/app/Http/Requests/UpdateFormationManagerStateRequest.php`, `backend/app/Http/Resources/ToolStateResource.php`, `backend/app/Policies/ToolStatePolicy.php`
 - Import pipeline: `backend/app/Console/Commands/ImportGame.php` (thin adapter), `backend/app/Services/GameImporter.php`, `backend/app/Services/GameImportManifestLoader.php`, `backend/app/Services/GameImportModuleProcessor.php`, `backend/app/Services/GameImportCoreReconciler.php`, `backend/app/Services/GameImportUserProvisioner.php`, `backend/app/Services/GameImportVersionPublisher.php`, `backend/app/Services/JsonFileReader.php`, `backend/app/Services/ImportReporter.php`, `backend/app/Services/ConsoleImportReporter.php`, `backend/app/Services/ModuleDataImporter.php`
 - Generic tables: `backend/resources/tables/asl/ambush.yaml`, `backend/resources/tables/asl/ift.yaml`, `backend/resources/tables/asl/to-hit.yaml`, `backend/app/Console/Commands/CompileTables.php`, `backend/app/Services/TableSourceCompiler.php`

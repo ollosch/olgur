@@ -4,8 +4,12 @@ import {
   createEmptyFormationState,
   findFormationState,
   formationStepTotals,
+  loadFormationState,
+  parseFormationStateDocument,
   removeFormationFromState,
+  serializeFormationState,
 } from '@/lib/formationState'
+import type { FormationStateDocument } from '@/types/formation'
 import { makeFormationRoster } from './helpers/formationFixtures'
 
 describe('formation state', () => {
@@ -120,5 +124,237 @@ describe('formation state', () => {
     const state = createEmptyFormationState(makeFormationRoster())
 
     expect(removeFormationFromState(state, 'missing')).toBe(state)
+  })
+})
+
+function fullDocument(): FormationStateDocument {
+  return {
+    version: 1,
+    sides: [
+      {
+        id: 'allies',
+        unassignedArtilleryPoints: 2,
+        formations: [
+          {
+            formationId: 'cca-4-arm-bde',
+            fatigue: 'fresh',
+            preparedDefense: true,
+            msrBlockedLevel: 2,
+            done: true,
+            artilleryPoints: 3,
+            supportUnitIds: ['10-arm-inf-bn', '602-td-bn'],
+            units: [
+              { unitId: '10-arm-inf-bn', status: 'in_play', steps: 4 },
+              { unitId: '37-arm-bn', status: 'waiting', steps: 1 },
+            ],
+          },
+        ],
+        independents: [
+          {
+            unitId: '602-td-bn',
+            status: 'in_play',
+            steps: 2,
+            assignedFormationId: 'cca-4-arm-bde',
+          },
+        ],
+      },
+      {
+        id: 'germans',
+        unassignedArtilleryPoints: 1,
+        formations: [
+          {
+            formationId: '11-pz-div',
+            fatigue: 4,
+            preparedDefense: false,
+            msrBlockedLevel: 1,
+            done: false,
+            artilleryPoints: 5,
+            supportUnitIds: [],
+            units: [
+              { unitId: 'i-15-pz-bn', status: 'in_play', steps: 0 },
+              { unitId: 'ii-110-inf-bn', status: 'waiting', steps: 4 },
+            ],
+          },
+        ],
+        independents: [
+          {
+            unitId: '959-sec-static-bn',
+            status: 'waiting',
+            steps: 3,
+            assignedFormationId: null,
+          },
+        ],
+      },
+    ],
+  }
+}
+
+describe('formation state document serialization and tolerant loading', () => {
+  it('serializes a full version 1 document as an independent plain copy', () => {
+    const document = fullDocument()
+
+    const serialized = serializeFormationState(document)
+
+    expect(serialized).toEqual(document)
+    expect(serialized).not.toBe(document)
+    expect(serialized.sides[0]?.formations[0]?.units).not.toBe(
+      document.sides[0]?.formations[0]?.units,
+    )
+    expect(serialized.sides[0]?.formations[0]?.supportUnitIds).not.toBe(
+      document.sides[0]?.formations[0]?.supportUnitIds,
+    )
+  })
+
+  it('parses a version 1 document envelope', () => {
+    const result = parseFormationStateDocument(fullDocument())
+
+    expect(result).toMatchObject({
+      ok: true,
+      document: { version: 1, sides: [expect.anything(), expect.anything()] },
+    })
+  })
+
+  it.each([
+    ['non-object content', null, 'malformed'],
+    ['a list', [{ version: 1 }], 'malformed'],
+    ['missing version', { sides: [] }, 'missing-version'],
+    ['unsupported version', { version: 2, sides: [] }, 'unsupported-version'],
+    ['missing sides', { version: 1 }, 'malformed'],
+    ['non-list sides', { version: 1, sides: {} }, 'malformed'],
+  ])('rejects %s', (_label, content, reason) => {
+    const result = parseFormationStateDocument(content)
+
+    expect(result).toMatchObject({ ok: false, reason })
+  })
+
+  it.each([
+    ['malformed content', 'not-an-object', 'malformed'],
+    ['missing version', { sides: [] }, 'missing-version'],
+    ['unsupported version', { version: 2, sides: [] }, 'unsupported-version'],
+  ])('starts empty with a warning when saved content is %s', (_label, content, reason) => {
+    const roster = makeFormationRoster()
+
+    const result = loadFormationState(roster, content)
+
+    expect(result.loadable).toBe(false)
+    expect(result.document).toEqual(createEmptyFormationState(roster))
+    expect(result.warning).toContain(reason === 'unsupported-version' ? '2' : 'could not be loaded')
+  })
+
+  it('round-trips a full valid version 1 document without warnings', () => {
+    const result = loadFormationState(makeFormationRoster(), fullDocument())
+
+    expect(result.loadable).toBe(true)
+    expect(result.warning).toBeNull()
+    expect(result.document).toEqual(fullDocument())
+  })
+
+  it('uses defaults when optional fields are missing', () => {
+    const roster = makeFormationRoster()
+
+    const result = loadFormationState(roster, {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [{ formationId: 'cca-4-arm-bde' }],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.warning).toBeNull()
+    expect(result.document.sides[0]).toEqual({
+      id: 'allies',
+      unassignedArtilleryPoints: 0,
+      formations: [
+        {
+          formationId: 'cca-4-arm-bde',
+          fatigue: 0,
+          preparedDefense: false,
+          msrBlockedLevel: 0,
+          done: false,
+          artilleryPoints: 0,
+          supportUnitIds: [],
+          units: [
+            { unitId: '10-arm-inf-bn', status: 'in_play', steps: 4 },
+            { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+          ],
+        },
+      ],
+      independents: [
+        {
+          unitId: '602-td-bn',
+          status: 'waiting',
+          steps: 3,
+          assignedFormationId: null,
+        },
+      ],
+    })
+    expect(result.document.sides[1]).toEqual(createEmptyFormationState(roster).sides[1])
+  })
+
+  it('skips unknown entries, keeps valid state, and reports what could not be matched', () => {
+    const result = loadFormationState(makeFormationRoster(), {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          unassignedArtilleryPoints: 2,
+          formations: [
+            {
+              formationId: 'cca-4-arm-bde',
+              artilleryPoints: 9,
+              supportUnitIds: ['10-arm-inf-bn', 'ghost-support', '602-td-bn'],
+              units: [
+                { unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 },
+                { unitId: 'ghost-unit', status: 'in_play', steps: 1 },
+              ],
+            },
+            { formationId: 'ghost-formation', units: [] },
+          ],
+          independents: [
+            {
+              unitId: '602-td-bn',
+              status: 'in_play',
+              steps: 2,
+              assignedFormationId: 'ghost-formation',
+            },
+          ],
+        },
+        { id: 'ghost-side', unassignedArtilleryPoints: 1, formations: [], independents: [] },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.document.sides).toHaveLength(2)
+    expect(result.document.sides[0]?.formations).toEqual([
+      {
+        formationId: 'cca-4-arm-bde',
+        fatigue: 0,
+        preparedDefense: false,
+        msrBlockedLevel: 0,
+        done: false,
+        artilleryPoints: 5,
+        supportUnitIds: ['10-arm-inf-bn'],
+        units: [
+          { unitId: '10-arm-inf-bn', status: 'waiting', steps: 2 },
+          { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
+        ],
+      },
+    ])
+    expect(result.document.sides[0]?.independents).toEqual([
+      {
+        unitId: '602-td-bn',
+        status: 'in_play',
+        steps: 2,
+        assignedFormationId: null,
+      },
+    ])
+    expect(result.warning).toContain('ghost-side')
+    expect(result.warning).toContain('ghost-formation')
+    expect(result.warning).toContain('ghost-unit')
+    expect(result.warning).toContain('ghost-support')
+    expect(result.warning).toContain('602-td-bn')
   })
 })
