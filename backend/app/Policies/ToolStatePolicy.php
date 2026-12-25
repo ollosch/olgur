@@ -8,8 +8,9 @@ use App\Models\Module;
 use App\Models\User;
 
 /**
- * Reading and saving a tool state requires access to the module's content:
- * system admins and module subscribers. The global super_admin bypass lives in
+ * Reading and saving a tool state requires access to the module's released
+ * content: a released module version must exist, and the user must be a system
+ * admin or module subscriber. The global super_admin bypass lives in
  * Gate::before() and is intentionally not reimplemented here.
  */
 final class ToolStatePolicy
@@ -32,6 +33,10 @@ final class ToolStatePolicy
 
     private function canAccessModule(User $user, Module $module): bool
     {
+        if (! $module->versions()->whereNotNull('released_at')->exists()) {
+            return false;
+        }
+
         if ($module->system?->isAdmin($user) === true) {
             return true;
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\ToolState;
@@ -22,6 +23,8 @@ function formationManagerStateUrlFor(System $system, Module $module): string
 
 function formationManagerSubscriberFor(System $system, Module $module): User
 {
+    ModuleVersion::factory()->for($module)->released()->create();
+
     $user = User::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
@@ -264,8 +267,27 @@ test('put rejects missing or malformed content', function (array $payload): void
     'missing content' => [[]],
     'string content' => [['content' => 'not-an-object']],
     'list content' => [['content' => ['a', 'b']]],
+    'empty list content' => [['content' => []]],
     'numeric content' => [['content' => 42]],
 ]);
+
+test('put accepts an empty JSON object content', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $user = formationManagerSubscriberFor($system, $module);
+
+    actingAs($user);
+
+    putJson(formationManagerStateUrlFor($system, $module), [
+        'content' => (object) [],
+    ])->assertSuccessful();
+
+    assertDatabaseHas('tool_states', [
+        'user_id' => $user->id,
+        'module_id' => $module->id,
+        'tool' => 'formation-manager',
+    ]);
+});
 
 test('put rejects invalid names', function (array $payload): void {
     $system = System::factory()->create();
@@ -315,9 +337,44 @@ test('a user with no membership or subscription is forbidden', function (): void
     getJson(formationManagerStateUrlFor($system, $module))->assertForbidden();
 });
 
+test('a subscriber on a module with no released version is forbidden', function (string $method): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    ModuleVersion::factory()->for($module)->create();
+    $user = User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+
+    actingAs($user);
+
+    $this->$method(formationManagerStateUrlFor($system, $module), [
+        'content' => formationManagerDocument(),
+    ])->assertForbidden();
+})->with([
+    'get' => ['getJson'],
+    'put' => ['putJson'],
+]);
+
+test('a system admin cannot read or save a module with no released version', function (string $method): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+
+    actingAs($admin);
+
+    $this->$method(formationManagerStateUrlFor($system, $module), [
+        'content' => formationManagerDocument(),
+    ])->assertForbidden();
+})->with([
+    'get' => ['getJson'],
+    'put' => ['putJson'],
+]);
+
 test('a system admin can read and save without a module subscription', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
+    ModuleVersion::factory()->for($module)->released()->create();
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
 

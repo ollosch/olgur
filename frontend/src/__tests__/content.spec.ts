@@ -508,7 +508,9 @@ describe('useContentStore', () => {
       ])
       await loadGameData(contentStore, 'm1', [])
 
-      expect(contentStore.activeFormationRoster?.moduleId).toBe('core')
+      expect(contentStore.activeFormationRoster?.moduleId).toBe('m1')
+      expect(contentStore.activeFormationRoster?.datum.id).toBe('core-formation')
+      expect(contentStore.activeFormationRoster?.datum.module_id).toBe('core')
       expect(contentStore.activeFormationRoster?.roster.name).toBe('Core Roster')
     })
 
@@ -537,6 +539,54 @@ describe('useContentStore', () => {
       ])
 
       expect(contentStore.activeFormationRoster).toBeNull()
+    })
+
+    it('is null when the active module has multiple formation rows', async () => {
+      await seedFormationModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        formationDatum('core-formation-a', 'core', 'Core Roster A'),
+        formationDatum('core-formation-b', 'core', 'Core Roster B'),
+      ])
+
+      expect(contentStore.activeFormationRoster).toBeNull()
+    })
+
+    it('does not resolve a selected module with multiple formation rows and falls back to core', async () => {
+      await seedFormationModules()
+      select('m1')
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        formationDatum('core-formation', 'core', 'Core Roster'),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        formationDatum('m1-formation-a', 'm1', 'Selected Roster A'),
+        formationDatum('m1-formation-b', 'm1', 'Selected Roster B'),
+      ])
+
+      expect(contentStore.activeFormationRoster?.moduleId).toBe('m1')
+      expect(contentStore.activeFormationRoster?.datum.id).toBe('core-formation')
+      expect(contentStore.activeFormationRoster?.roster.name).toBe('Core Roster')
+    })
+
+    it('scopes a core-fallback roster state to each selected module', async () => {
+      await seedModules([
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_draft': true } },
+        { id: 'm1', isCore: false, sortOrder: 1, permissions: { 'content.view_draft': true } },
+        { id: 'm2', isCore: false, sortOrder: 2, permissions: { 'content.view_draft': true } },
+      ])
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        formationDatum('core-formation', 'core', 'Core Roster'),
+      ])
+
+      select('m1')
+      expect(contentStore.activeFormationRoster?.moduleId).toBe('m1')
+      expect(contentStore.activeFormationRoster?.datum.module_id).toBe('core')
+
+      select('m2')
+      expect(contentStore.activeFormationRoster?.moduleId).toBe('m2')
+      expect(contentStore.activeFormationRoster?.datum.module_id).toBe('core')
     })
   })
 

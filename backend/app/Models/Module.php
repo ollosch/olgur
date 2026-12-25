@@ -105,6 +105,19 @@ final class Module extends Model
     }
 
     /**
+     * The module's formation roster row, if it defines one.
+     *
+     * A module has at most one formation roster (enforced by game-data
+     * validation).
+     */
+    public function formation(): ?GameDatum
+    {
+        return $this->gameData()
+            ->where('type', GameDataType::Formation->value)
+            ->first();
+    }
+
+    /**
      * @return HasMany<ModuleVersion, $this>
      */
     public function versions(): HasMany

@@ -156,7 +156,13 @@ export interface RuleComparisonOptions {
   signal?: AbortSignal
 }
 
-/** The active formation roster Game data record and its validated roster. */
+/**
+ * The active formation roster Game data record and its validated roster.
+ *
+ * `moduleId` is the state-scoped active module (selected module, or Core when
+ * none is selected), which may differ from `datum.module_id` when the Core
+ * roster is used as a fallback.
+ */
 export interface ActiveFormationRoster {
   datum: GameDatum
   moduleId: string
@@ -1118,29 +1124,42 @@ export const useContentStore = defineStore('content', () => {
     return (gameDataByModule.value[core.id] ?? []).find((datum) => datum.type === 'sop') ?? null
   })
 
+  function resolveModuleFormationRoster(
+    moduleId: string,
+  ): { datum: GameDatum; roster: FormationRoster } | null {
+    const formations = (gameDataByModule.value[moduleId] ?? []).filter(
+      (entry) => entry.type === 'formation',
+    )
+    if (formations.length !== 1) return null
+
+    const datum = formations[0]!
+    const roster = parseFormationRoster(datum.content)
+    return roster ? { datum, roster } : null
+  }
+
   /**
-   * The active Formation Manager roster: the selected Module's formation Game
-   * data first, otherwise the Core module's. Invalid roster content resolves to
-   * null so the toolbar entry is simply unavailable.
+   * The active Formation Manager roster: the selected Module's single valid
+   * formation Game data record first, otherwise the Core module's. A module
+   * with multiple rows or invalid content supplies no roster, and the resolved
+   * state scope stays the active singular module id.
    */
   const activeFormationRoster = computed((): ActiveFormationRoster | null => {
     const singular = singularModule.value
-    let datum = singular
-      ? (gameDataByModule.value[singular.id] ?? []).find((entry) => entry.type === 'formation')
-      : undefined
+    let resolved = singular ? resolveModuleFormationRoster(singular.id) : null
 
-    if (!datum) {
+    if (!resolved) {
       const core = coreModule.value
       if (core && core.id !== singular?.id) {
-        datum = (gameDataByModule.value[core.id] ?? []).find(
-          (entry) => entry.type === 'formation',
-        )
+        resolved = resolveModuleFormationRoster(core.id)
       }
     }
-    if (!datum) return null
+    if (!resolved) return null
 
-    const roster = parseFormationRoster(datum.content)
-    return roster ? { datum, moduleId: datum.module_id, roster } : null
+    return {
+      datum: resolved.datum,
+      moduleId: singular?.id ?? resolved.datum.module_id,
+      roster: resolved.roster,
+    }
   })
 
   /**

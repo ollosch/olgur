@@ -28,10 +28,25 @@ final class UpdateFormationManagerStateRequest extends FormRequest
         return [
             'name' => ['sometimes', 'filled', 'string', 'min:1', 'max:255'],
             'content' => [
-                'required',
+                'present',
                 'array',
                 function (string $attribute, mixed $value, Closure $fail): void {
-                    if (is_array($value) && $value !== [] && array_is_list($value)) {
+                    if (! is_array($value) || ! array_is_list($value)) {
+                        return;
+                    }
+
+                    if ($value !== []) {
+                        $fail('The content field must be an object.');
+
+                        return;
+                    }
+
+                    $raw = $this->isJson() ? json_decode((string) $this->getContent()) : null;
+                    if (
+                        is_object($raw)
+                        && property_exists($raw, 'content')
+                        && is_array($raw->content)
+                    ) {
                         $fail('The content field must be an object.');
                     }
                 },

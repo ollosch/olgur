@@ -277,6 +277,45 @@ test('store rejects a second sop for a module', function (): void {
     ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
 });
 
+test('store rejects a second formation roster for a module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Formation,
+        'slug' => 'formation-arracourt',
+    ]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', [
+        'type' => 'formation',
+        'slug' => 'formation-another',
+        'name' => 'Another Roster',
+        'content' => ['id' => 'another', 'name' => 'Another Roster', 'sides' => []],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
+});
+
+test('store allows a formation roster on another module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Formation,
+        'slug' => 'formation-arracourt',
+    ]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$other->id.'/game-data', [
+        'type' => 'formation',
+        'slug' => 'formation-arracourt',
+        'name' => 'Other Roster',
+        'content' => ['id' => 'other', 'name' => 'Other Roster', 'sides' => []],
+    ])->assertCreated()->assertJsonPath('data.type', 'formation');
+});
+
 // ── show ─────────────────────────────────────────────────────────────────────
 
 test('show returns a single game datum', function (): void {
@@ -349,6 +388,41 @@ test('update allows keeping the module sop type', function (): void {
         'type' => 'sop',
         'name' => 'Renamed SOP',
     ])->assertSuccessful();
+});
+
+test('update allows keeping the module formation type', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Formation,
+        'slug' => 'formation-arracourt',
+    ]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'type' => 'formation',
+        'name' => 'Renamed Roster',
+    ])->assertSuccessful()->assertJsonPath('data.name', 'Renamed Roster');
+});
+
+test('update rejects changing a non-formation datum into a second formation', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Formation,
+        'slug' => 'formation-arracourt',
+    ]);
+    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
+        'type' => 'formation',
+        'slug' => 'formation-other',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
 });
 
 test('update rejects duplicate slug for the existing type when type is omitted', function (): void {
