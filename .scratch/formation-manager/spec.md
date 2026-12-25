@@ -98,7 +98,7 @@ Restore the BCS Formation Manager as a System Tool, reusing the good interaction
   - `created_at`, `updated_at`
   - Index on `(user_id, module_id, tool)`; no uniqueness constraint on that tuple yet, so the table is list-capable for future named slots and future tools without a schema change or extra table.
 - This is a small persistence table, not the deferred generic Game state/Save section/Tool registry architecture. Keep the API and validation scoped to the Formation Manager; other features reuse the table later if they have comparable bulk state.
-- Simple preference or bookmark data (for example ASL Tank Tool bookmarks) belongs in existing Membership preferences/bookmarks or its own small preference shape, not in `tool_states`. A sidecar saved-state table is only for larger user-owned tool documents.
+- Simple preference or bookmark data (for example base ASL Tank Tool bookmarks) belongs in existing Membership preferences/bookmarks. Scenario-specific tool state (for example bookmarks saved inside a future ASL Scenario or Save game) belongs in `tool_states`. A sidecar saved-state table is only for user-owned tool documents.
 - Scope is one state per user, module, and tool. System is implied by module.
 - Add authenticated, scoped endpoints:
   - `GET /api/systems/{system}/modules/{module}/formation-manager-state` — returns the current user's saved state resource, or `{ data: null }` when none exists.
