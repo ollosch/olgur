@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 — Independent units and reassignment
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The Dead Pool is derived from held formation and independent units whose steps are zero, excluding waiting units, and lists unit name, formation or independent origin, and steps.
 - [ ] The Dead Pool is displayed per side with keyboard-free navigation/controls and updates immediately as unit steps reach zero or return above zero.

@@ -22,6 +22,7 @@ import { findRosterFormation } from '@/lib/formationRoster'
 import { useFormationManagerStore } from '@/stores/formationManager'
 import type {
   FormationArtilleryDestination,
+  FormationDeadPoolEntry,
   FormationRoster,
   FormationRosterFormation,
   FormationSupportCandidate,
@@ -310,6 +311,35 @@ function assignIndependent(sideId: string, unitId: string, formationId: string |
   store.assignIndependentUnit(props.moduleId, sideId, unitId, formationId)
 }
 
+function restoreDeadPoolUnit(sideId: string, entry: FormationDeadPoolEntry): void {
+  const rosterSide = props.roster.sides.find((side) => side.id === sideId)
+  if (!rosterSide) return
+  if (entry.source === 'intrinsic') {
+    if (entry.formationId === null) return
+    const rosterFormation = rosterSide.formations.find(
+      (formation) => formation.id === entry.formationId,
+    )
+    if (!rosterFormation) return
+    store.adjustUnitSteps(
+      props.moduleId,
+      entry.formationId,
+      entry.unitId,
+      1,
+      rosterFormation,
+    )
+    return
+  }
+  const rosterIndependent = rosterSide.independents.find((unit) => unit.id === entry.unitId)
+  if (!rosterIndependent) return
+  store.adjustIndependentUnitSteps(
+    props.moduleId,
+    sideId,
+    entry.unitId,
+    1,
+    rosterIndependent,
+  )
+}
+
 function confirmClearDone(): void {
   store.clearDone(props.moduleId)
   clearDoneOpen.value = false
@@ -494,6 +524,9 @@ function confirmClearDone(): void {
             "
             @assign-independent="
               (unitId, formationId) => assignIndependent(pane.side.id, unitId, formationId)
+            "
+            @restore-dead-pool-unit="
+              (entry) => restoreDeadPoolUnit(pane.side.id, entry)
             "
           />
         </div>

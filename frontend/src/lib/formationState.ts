@@ -2,6 +2,7 @@ import { findRosterFormation } from '@/lib/formationRoster'
 import {
   FORMATION_ARTILLERY_MAX,
   FORMATION_STATE_VERSION,
+  type FormationDeadPoolEntry,
   type FormationFatigue,
   type FormationIndependentState,
   type FormationMsrBlockedLevel,
@@ -680,6 +681,62 @@ export function formationStepTotals(
   }
 
   return { steps, startingSteps }
+}
+
+/**
+ * Derive one side's Dead Pool from held unit state: in-play intrinsic units
+ * and in-play side independents (assigned or unassigned) at zero steps. Waiting
+ * units and unselected roster formations are excluded; nothing is persisted.
+ */
+export function deriveDeadPoolForSide(
+  rosterSide: FormationRosterSide,
+  formations: FormationState[],
+  independents: FormationIndependentState[],
+): FormationDeadPoolEntry[] {
+  const entries: FormationDeadPoolEntry[] = []
+  const rosterFormationById = new Map(
+    rosterSide.formations.map((formation) => [formation.id, formation]),
+  )
+
+  for (const formation of formations) {
+    const rosterFormation = rosterFormationById.get(formation.formationId)
+    if (!rosterFormation) continue
+    const rosterUnitById = new Map(rosterFormation.units.map((unit) => [unit.id, unit]))
+    for (const unit of formation.units) {
+      if (unit.status !== 'in_play' || unit.steps !== 0) continue
+      const rosterUnit = rosterUnitById.get(unit.unitId)
+      if (!rosterUnit) continue
+      entries.push({
+        unitId: unit.unitId,
+        name: rosterUnit.name,
+        source: 'intrinsic',
+        origin: rosterFormation.name,
+        steps: unit.steps,
+        formationId: formation.formationId,
+        startingSteps: rosterUnit.steps,
+      })
+    }
+  }
+
+  const rosterIndependentById = new Map(
+    rosterSide.independents.map((unit) => [unit.id, unit]),
+  )
+  for (const independent of independents) {
+    if (independent.status !== 'in_play' || independent.steps !== 0) continue
+    const rosterIndependent = rosterIndependentById.get(independent.unitId)
+    if (!rosterIndependent) continue
+    entries.push({
+      unitId: independent.unitId,
+      name: rosterIndependent.name,
+      source: 'independent',
+      origin: 'Independent',
+      steps: independent.steps,
+      formationId: null,
+      startingSteps: rosterIndependent.steps,
+    })
+  }
+
+  return entries
 }
 
 /** Deep-copy the current document into the canonical version 1 wire shape. */

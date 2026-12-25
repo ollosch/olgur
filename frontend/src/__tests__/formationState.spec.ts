@@ -9,6 +9,7 @@ import {
   clearDone,
   clearFormationSupport,
   createEmptyFormationState,
+  deriveDeadPoolForSide,
   findFormationState,
   formationStepTotals,
   loadFormationState,
@@ -1500,5 +1501,318 @@ describe('formation state document serialization and tolerant loading', () => {
       { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
     ])
     expect(result.warning).toContain('10-arm-inf-bn')
+  })
+})
+
+describe('derived Dead Pool', () => {
+  const roster = makeFormationRoster()
+  const rosterFormation = (formationId: string) =>
+    roster.sides.flatMap((side) => side.formations).find((formation) => formation.id === formationId)!
+  const rosterIndependent = (sideId: string, unitId: string) =>
+    roster.sides
+      .find((side) => side.id === sideId)!
+      .independents.find((unit) => unit.id === unitId)!
+
+  function stateWithFormations(formationIds: string[], sourceRoster = roster): FormationStateDocument {
+    let state = createEmptyFormationState(sourceRoster)
+    for (const formationId of formationIds) {
+      state = addFormationToState(state, sourceRoster, formationId)
+    }
+    return state
+  }
+
+  function poolFor(
+    state: FormationStateDocument,
+    sideId = 'allies',
+    sourceRoster = roster,
+  ) {
+    const rosterSide = sourceRoster.sides.find((side) => side.id === sideId)!
+    const sideState = state.sides.find((side) => side.id === sideId)!
+    return deriveDeadPoolForSide(rosterSide, sideState.formations, sideState.independents)
+  }
+
+  it('derives in-play intrinsic and independent units with zero steps, names, origins, and steps', () => {
+    let state = stateWithFormations(['cca-4-arm-bde', '35-inf-div', '11-pz-div'])
+    state = setFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      rosterFormation('cca-4-arm-bde'),
+    )
+    state = setIndependentUnitSteps(
+      state,
+      'allies',
+      '602-td-bn',
+      0,
+      rosterIndependent('allies', '602-td-bn'),
+    )
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    state = setIndependentUnitSteps(
+      state,
+      'germans',
+      '959-sec-static-bn',
+      0,
+      rosterIndependent('germans', '959-sec-static-bn'),
+    )
+    state = setIndependentUnitStatus(state, 'germans', '959-sec-static-bn', 'in_play')
+
+    expect(poolFor(state, 'allies')).toEqual([
+      {
+        unitId: '10-arm-inf-bn',
+        name: '10 Arm Inf Bn',
+        source: 'intrinsic',
+        origin: 'CCA/4 Arm Bde',
+        steps: 0,
+        formationId: 'cca-4-arm-bde',
+        startingSteps: 4,
+      },
+      {
+        unitId: '602-td-bn',
+        name: '602 TD Bn',
+        source: 'independent',
+        origin: 'Independent',
+        steps: 0,
+        formationId: null,
+        startingSteps: 3,
+      },
+    ])
+    expect(poolFor(state, 'germans')).toEqual([
+      {
+        unitId: '959-sec-static-bn',
+        name: '959 Sec Static Bn',
+        source: 'independent',
+        origin: 'Independent',
+        steps: 0,
+        formationId: null,
+        startingSteps: 3,
+      },
+    ])
+
+    const assigned = assignIndependentUnitToFormation(state, 'allies', '602-td-bn', 'cca-4-arm-bde')
+    expect(poolFor(assigned, 'allies')).toEqual(poolFor(state, 'allies'))
+  })
+
+  it('excludes waiting units and formations not held in state', () => {
+    const rosterWithZeroUnselected = makeFormationRoster()
+    rosterWithZeroUnselected.sides[0]!.formations[1]!.units[0]!.steps = 0
+    let state = stateWithFormations(['cca-4-arm-bde'], rosterWithZeroUnselected)
+    state = setFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      rosterWithZeroUnselected.sides[0]!.formations[0]!,
+    )
+    state = setFormationUnitStatus(state, 'cca-4-arm-bde', '10-arm-inf-bn', 'waiting')
+    state = setIndependentUnitSteps(
+      state,
+      'allies',
+      '602-td-bn',
+      0,
+      rosterWithZeroUnselected.sides[0]!.independents[0]!,
+    )
+
+    expect(poolFor(state, 'allies', rosterWithZeroUnselected)).toEqual([])
+
+    const withWaitingIntrinsicInPlay = setFormationUnitStatus(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      'in_play',
+    )
+    expect(poolFor(withWaitingIntrinsicInPlay, 'allies', rosterWithZeroUnselected).map((entry) => entry.unitId)).toEqual([
+      '10-arm-inf-bn',
+    ])
+
+    const withIndependentInPlay = setIndependentUnitStatus(
+      withWaitingIntrinsicInPlay,
+      'allies',
+      '602-td-bn',
+      'in_play',
+    )
+    expect(poolFor(withIndependentInPlay, 'allies', rosterWithZeroUnselected).map((entry) => entry.unitId)).toEqual([
+      '10-arm-inf-bn',
+      '602-td-bn',
+    ])
+  })
+
+  it('removes units from the derived pool when steps are restored above zero', () => {
+    let state = stateWithFormations(['cca-4-arm-bde'])
+    state = setFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      rosterFormation('cca-4-arm-bde'),
+    )
+    state = setIndependentUnitSteps(
+      state,
+      'allies',
+      '602-td-bn',
+      0,
+      rosterIndependent('allies', '602-td-bn'),
+    )
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    expect(poolFor(state).map((entry) => entry.unitId)).toEqual(['10-arm-inf-bn', '602-td-bn'])
+
+    let restored = adjustFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      1,
+      rosterFormation('cca-4-arm-bde'),
+    )
+    expect(poolFor(restored).map((entry) => entry.unitId)).toEqual(['602-td-bn'])
+    restored = adjustIndependentUnitSteps(
+      restored,
+      'allies',
+      '602-td-bn',
+      1,
+      rosterIndependent('allies', '602-td-bn'),
+    )
+    expect(poolFor(restored)).toEqual([])
+    expect(restored.sides[0]?.formations[0]?.units[0]?.steps).toBe(1)
+    expect(restored.sides[0]?.independents[0]?.steps).toBe(1)
+  })
+
+  it('removes intrinsic dead entries with their formation while keeping unassigned dead independents', () => {
+    let state = stateWithFormations(['cca-4-arm-bde'])
+    state = setFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      rosterFormation('cca-4-arm-bde'),
+    )
+    state = setIndependentUnitSteps(
+      state,
+      'allies',
+      '602-td-bn',
+      0,
+      rosterIndependent('allies', '602-td-bn'),
+    )
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    state = assignIndependentUnitToFormation(state, 'allies', '602-td-bn', 'cca-4-arm-bde')
+
+    const removed = removeFormationFromState(state, 'cca-4-arm-bde')
+
+    expect(poolFor(removed)).toEqual([
+      {
+        unitId: '602-td-bn',
+        name: '602 TD Bn',
+        source: 'independent',
+        origin: 'Independent',
+        steps: 0,
+        formationId: null,
+        startingSteps: 3,
+      },
+    ])
+    expect(removed.sides[0]?.independents[0]).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 0,
+      assignedFormationId: null,
+    })
+  })
+
+  it('does not persist Dead Pool fields and survives save/load solely through unit state', () => {
+    let state = stateWithFormations(['cca-4-arm-bde'])
+    state = setFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      rosterFormation('cca-4-arm-bde'),
+    )
+    state = setFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '37-arm-bn',
+      0,
+      rosterFormation('cca-4-arm-bde'),
+    )
+    state = setFormationUnitStatus(state, 'cca-4-arm-bde', '37-arm-bn', 'waiting')
+    state = setIndependentUnitSteps(
+      state,
+      'allies',
+      '602-td-bn',
+      0,
+      rosterIndependent('allies', '602-td-bn'),
+    )
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+
+    const serialized = serializeFormationState(state)
+
+    expect(serialized).toEqual(state)
+    expect(Object.keys(serialized.sides[0]!)).toEqual([
+      'id',
+      'unassignedArtilleryPoints',
+      'formations',
+      'independents',
+    ])
+    expect(Object.keys(serialized.sides[0]!.formations[0]!)).toEqual([
+      'formationId',
+      'fatigue',
+      'preparedDefense',
+      'msrBlockedLevel',
+      'done',
+      'artilleryPoints',
+      'supportUnitIds',
+      'units',
+    ])
+    expect(Object.keys(serialized.sides[0]!.formations[0]!.units[0]!)).toEqual([
+      'unitId',
+      'status',
+      'steps',
+    ])
+    expect(JSON.stringify(serialized)).not.toContain('deadPool')
+
+    const loaded = loadFormationState(roster, serialized)
+    expect(loaded.loadable).toBe(true)
+    expect(loaded.warning).toBeNull()
+    expect(loaded.document).toEqual(state)
+    expect(poolFor(loaded.document).map((entry) => [entry.unitId, entry.origin, entry.steps])).toEqual([
+      ['10-arm-inf-bn', 'CCA/4 Arm Bde', 0],
+      ['602-td-bn', 'Independent', 0],
+    ])
+  })
+
+  it('derives the Dead Pool from valid loaded unit state while tolerating unknown references', () => {
+    const result = loadFormationState(roster, {
+      version: 1,
+      sides: [
+        {
+          id: 'allies',
+          formations: [
+            {
+              formationId: 'ghost-formation',
+              units: [{ unitId: 'ghost-unit', status: 'in_play', steps: 0 }],
+            },
+            {
+              formationId: 'cca-4-arm-bde',
+              units: [
+                { unitId: '10-arm-inf-bn', status: 'in_play', steps: 0 },
+                { unitId: '37-arm-bn', status: 'waiting', steps: 0 },
+                { unitId: 'ghost-unit', status: 'in_play', steps: 0 },
+              ],
+            },
+          ],
+          independents: [
+            { unitId: 'ghost-independent', status: 'in_play', steps: 0 },
+            { unitId: '602-td-bn', status: 'in_play', steps: 0, assignedFormationId: null },
+          ],
+        },
+      ],
+    })
+
+    expect(result.loadable).toBe(true)
+    expect(result.warning).toContain('ghost-formation')
+    expect(result.warning).toContain('ghost-unit')
+    expect(result.warning).toContain('ghost-independent')
+    expect(poolFor(result.document).map((entry) => entry.unitId)).toEqual([
+      '10-arm-inf-bn',
+      '602-td-bn',
+    ])
   })
 })

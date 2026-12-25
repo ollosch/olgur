@@ -30,11 +30,16 @@ import SystemView from '@/views/SystemView.vue'
 import {
   addFormationToState,
   assignArtilleryPointToFormation,
+  assignIndependentUnitToFormation,
   createEmptyFormationState,
   setFormationDone,
   setFormationFatigue,
   setFormationMsrBlockedLevel,
   setFormationPreparedDefense,
+  setFormationUnitStatus,
+  setFormationUnitSteps,
+  setIndependentUnitStatus,
+  setIndependentUnitSteps,
   setSideUnassignedArtilleryPoints,
 } from '@/lib/formationState'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -2450,5 +2455,401 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     await nextTick()
     expect(wrapper.find('[data-test="artillery-move-dialog"]').exists()).toBe(true)
     expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+})
+
+describe('FormationManagerSurface — derived Dead Pool', () => {
+  const roster = makeFormationRoster()
+
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function formationOf(formationId = 'cca-4-arm-bde') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.flatMap((side) => side.formations)
+      .find((formation) => formation.formationId === formationId)
+  }
+
+  function independentOf(sideId = 'allies', unitId = '602-td-bn') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.find((side) => side.id === sideId)
+      ?.independents.find((independent) => independent.unitId === unitId)
+  }
+
+  function savedWithFormations() {
+    let saved = createEmptyFormationState(roster)
+    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    saved = addFormationToState(saved, roster, '35-inf-div')
+    saved = addFormationToState(saved, roster, '11-pz-div')
+    return saved
+  }
+
+  function deadPool(
+    wrapper: ReturnType<typeof mountSurface>['wrapper'],
+    sideId = 'allies',
+  ) {
+    return wrapper.find(`[data-test="dead-pool"][data-side-id="${sideId}"]`)
+  }
+
+  function deadPoolRow(
+    wrapper: ReturnType<typeof mountSurface>['wrapper'],
+    unitId: string,
+    sideId = 'allies',
+  ) {
+    return deadPool(wrapper, sideId).find(
+      `[data-test="dead-pool-row"][data-unit-id="${unitId}"]`,
+    )
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountWith(
+    saved: ReturnType<typeof savedWithFormations>,
+    width = 1600,
+  ) {
+    installViewportMatchMedia(width)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const mounted = mountSurface({ pinia })
+    await flushPromises()
+    return mounted
+  }
+
+  it('renders each side Dead Pool with unit name, origin, and steps for intrinsic and independent units', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    saved = setFormationUnitSteps(
+      saved,
+      '35-inf-div',
+      '1-137-inf-bn',
+      0,
+      roster.sides[0]!.formations[1]!,
+    )
+    saved = setIndependentUnitSteps(
+      saved,
+      'allies',
+      '602-td-bn',
+      0,
+      roster.sides[0]!.independents[0]!,
+    )
+    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    saved = setIndependentUnitSteps(
+      saved,
+      'germans',
+      '959-sec-static-bn',
+      0,
+      roster.sides[1]!.independents[0]!,
+    )
+    saved = setIndependentUnitStatus(saved, 'germans', '959-sec-static-bn', 'in_play')
+    const { wrapper } = await mountWith(saved)
+
+    expect(deadPool(wrapper, 'allies').exists()).toBe(true)
+    expect(deadPool(wrapper, 'germans').exists()).toBe(true)
+    expect(deadPool(wrapper, 'allies').text()).toContain('Dead Pool')
+
+    const intrinsicRow = deadPoolRow(wrapper, '10-arm-inf-bn')
+    expect(intrinsicRow.exists()).toBe(true)
+    expect(intrinsicRow.attributes('data-source')).toBe('intrinsic')
+    expect(intrinsicRow.text()).toContain('10 Arm Inf Bn')
+    expect(intrinsicRow.text()).toContain('CCA/4 Arm Bde')
+    expect(intrinsicRow.find('[data-test="dead-pool-steps"]').text()).toContain('0')
+
+    const secondIntrinsicRow = deadPoolRow(wrapper, '1-137-inf-bn')
+    expect(secondIntrinsicRow.exists()).toBe(true)
+    expect(secondIntrinsicRow.text()).toContain('1/137 Inf Bn')
+    expect(secondIntrinsicRow.text()).toContain('35 Inf Div')
+
+    const independentRow = deadPoolRow(wrapper, '602-td-bn')
+    expect(independentRow.exists()).toBe(true)
+    expect(independentRow.attributes('data-source')).toBe('independent')
+    expect(independentRow.text()).toContain('602 TD Bn')
+    expect(independentRow.text()).toContain('Independent')
+    expect(independentRow.find('[data-test="dead-pool-steps"]').text()).toContain('0')
+
+    const germanIndependentRow = deadPoolRow(wrapper, '959-sec-static-bn', 'germans')
+    expect(germanIndependentRow.exists()).toBe(true)
+    expect(germanIndependentRow.text()).toContain('959 Sec Static Bn')
+    expect(germanIndependentRow.text()).toContain('Independent')
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+
+  it('updates the Dead Pool immediately as steps reach zero and restores units above zero', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    const alliesDeadPool = () => deadPool(wrapper, 'allies')
+    expect(alliesDeadPool().find('[data-test="dead-pool-empty"]').exists()).toBe(true)
+    expect(deadPool(wrapper, 'germans').find('[data-test="dead-pool-empty"]').exists()).toBe(true)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    const intrinsicRow = () =>
+      wrapper
+        .find('[data-test="formation-detail"]')
+        .find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"]')
+    for (let index = 0; index < 4; index++) {
+      await intrinsicRow().find('[data-test="unit-step-decrease"]').trigger('click')
+      await nextTick()
+    }
+    expect(formationOf()?.units[0]?.steps).toBe(0)
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+
+    const deadIntrinsic = deadPoolRow(wrapper, '10-arm-inf-bn')
+    expect(deadIntrinsic.exists()).toBe(true)
+    expect(deadIntrinsic.text()).toContain('10 Arm Inf Bn')
+    expect(deadIntrinsic.text()).toContain('CCA/4 Arm Bde')
+    expect(alliesDeadPool().find('[data-test="dead-pool-empty"]').exists()).toBe(false)
+    const restore = deadIntrinsic.find('[data-test="dead-pool-restore"]')
+    expect(restore.element.tagName).toBe('BUTTON')
+    expect(restore.attributes('aria-label')).toBe('Restore one step to 10 Arm Inf Bn')
+
+    await restore.trigger('click')
+    await nextTick()
+    expect(formationOf()?.units[0]?.steps).toBe(1)
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
+    expect(alliesDeadPool().find('[data-test="dead-pool-empty"]').exists()).toBe(true)
+    expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
+
+    const independentSection = wrapper.find(
+      '[data-test="independent-section"][data-side-id="allies"]',
+    )
+    await independentSection
+      .find('[data-test="independent-unit-row"][data-unit-id="602-td-bn"] [data-test="independent-unit-move-into-play"]')
+      .trigger('click')
+    await nextTick()
+    for (let index = 0; index < 3; index++) {
+      await independentSection
+        .find('[data-test="independent-unit-row"][data-unit-id="602-td-bn"] [data-test="unit-step-decrease"]')
+        .trigger('click')
+      await nextTick()
+    }
+    expect(independentOf()?.steps).toBe(0)
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(true)
+    expect(deadPoolRow(wrapper, '602-td-bn').text()).toContain('Independent')
+
+    await independentSection
+      .find('[data-test="independent-unit-row"][data-unit-id="602-td-bn"] [data-test="unit-step-increase"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf()?.steps).toBe(1)
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(false)
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+  })
+
+  it('excludes waiting dead units and includes them only while in play', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    saved = setFormationUnitStatus(saved, 'cca-4-arm-bde', '10-arm-inf-bn', 'waiting')
+    saved = setIndependentUnitSteps(
+      saved,
+      'allies',
+      '602-td-bn',
+      0,
+      roster.sides[0]!.independents[0]!,
+    )
+    const { wrapper } = await mountWith(saved)
+
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(false)
+    expect(deadPool(wrapper, 'allies').find('[data-test="dead-pool-empty"]').exists()).toBe(true)
+
+    await wrapper
+      .find('[data-test="independent-section"][data-side-id="allies"] [data-test="independent-unit-row"][data-unit-id="602-td-bn"] [data-test="independent-unit-move-into-play"]')
+      .trigger('click')
+    await nextTick()
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(true)
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    const detail = wrapper.find('[data-test="formation-detail"]')
+    const waitingRow = detail.find(
+      '[data-test="formation-waiting-row"][data-unit-id="10-arm-inf-bn"]',
+    )
+    expect(waitingRow.exists()).toBe(true)
+    await waitingRow.find('[data-test="formation-unit-move-into-play"]').trigger('click')
+    await nextTick()
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(true)
+
+    await detail
+      .find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="formation-unit-move-to-waiting"]')
+      .trigger('click')
+    await nextTick()
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(true)
+  })
+
+  it('removes intrinsic dead entries with a removed formation and keeps dead independents as Independent', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    saved = setIndependentUnitSteps(
+      saved,
+      'allies',
+      '602-td-bn',
+      0,
+      roster.sides[0]!.independents[0]!,
+    )
+    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    saved = assignIndependentUnitToFormation(saved, 'allies', '602-td-bn', 'cca-4-arm-bde')
+    const { wrapper } = await mountWith(saved)
+
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(true)
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(true)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="formation-detail"] [data-test="remove-formation"]').trigger('click')
+    await nextTick()
+
+    expect(formationOf('cca-4-arm-bde')).toBeUndefined()
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
+    const survived = deadPoolRow(wrapper, '602-td-bn')
+    expect(survived.exists()).toBe(true)
+    expect(survived.text()).toContain('Independent')
+    expect(survived.find('[data-test="dead-pool-steps"]').text()).toContain('0')
+    expect(independentOf()).toEqual({
+      unitId: '602-td-bn',
+      status: 'in_play',
+      steps: 0,
+      assignedFormationId: null,
+    })
+  })
+
+  it('saves and reloads the Dead Pool solely through unit state', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    saved = setIndependentUnitSteps(
+      saved,
+      'allies',
+      '602-td-bn',
+      0,
+      roster.sides[0]!.independents[0]!,
+    )
+    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    const { wrapper } = await mountWith(saved)
+
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(true)
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(true)
+
+    const store = useFormationManagerStore()
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('core')!) },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+    const writes = contentSource.writes('put')
+    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
+    expect(JSON.stringify(savedContent)).not.toContain('deadPool')
+    expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+    wrapper.unmount()
+
+    const reloadPinia = createPinia()
+    setActivePinia(reloadPinia)
+    login()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent) },
+    })
+    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
+    await flushPromises()
+
+    expect(deadPoolRow(reloaded, '10-arm-inf-bn').text()).toContain('CCA/4 Arm Bde')
+    expect(deadPoolRow(reloaded, '10-arm-inf-bn').find('[data-test="dead-pool-steps"]').text()).toContain('0')
+    expect(deadPoolRow(reloaded, '602-td-bn').text()).toContain('Independent')
+    expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
+  })
+
+  it('renders Dead Pool rows and keyboard-free restore controls in the shared modal at narrow widths', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    const { wrapper } = await mountWith(saved, 1200)
+
+    expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
+    expect(deadPool(wrapper, 'allies').exists()).toBe(true)
+    const row = deadPoolRow(wrapper, '10-arm-inf-bn')
+    expect(row.exists()).toBe(true)
+    const restore = row.find('[data-test="dead-pool-restore"]')
+    expect(restore.attributes('aria-label')).toContain('10 Arm Inf Bn')
+    expect(restore.attributes('title')).toContain('10 Arm Inf Bn')
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+
+    await restore.trigger('click')
+    await nextTick()
+    expect(formationOf()?.units[0]?.steps).toBe(1)
+    expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
   })
 })

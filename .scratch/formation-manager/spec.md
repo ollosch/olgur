@@ -1,6 +1,6 @@
 # BCS Formation Manager — first cut
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-25
 Source: discussion on Scenarios/Save games and BCS Formation Manager, with review of BCS Arracourt formation data, BCS formation rules (1.3, 1.7, 1.8, 3.1.c, 5.4), and the retired Formation Manager in git history

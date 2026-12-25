@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Crosshair, Minus, Plus, Swords } from '@lucide/vue'
+import FormationDeadPoolSection from '@/components/formations/FormationDeadPoolSection.vue'
 import FormationIndependentSection from '@/components/formations/FormationIndependentSection.vue'
 import FormationTile from '@/components/formations/FormationTile.vue'
-import { formationStepTotals } from '@/lib/formationState'
+import { deriveDeadPoolForSide, formationStepTotals } from '@/lib/formationState'
 import type {
+  FormationDeadPoolEntry,
   FormationIndependentState,
   FormationRosterFormation,
   FormationRosterSide,
@@ -31,6 +33,7 @@ const emit = defineEmits<{
   'update-independent-status': [unitId: string, status: FormationUnitStatus]
   'update-independent-steps': [unitId: string, steps: number]
   'assign-independent': [unitId: string, formationId: string | null]
+  'restore-dead-pool-unit': [entry: FormationDeadPoolEntry]
 }>()
 
 const rosterById = computed((): Map<string, FormationRosterFormation> => {
@@ -82,6 +85,10 @@ const artilleryTotal = computed(
   () =>
     props.unassignedArtilleryPoints +
     props.formations.reduce((sum, formation) => sum + formation.artilleryPoints, 0),
+)
+
+const deadPool = computed(() =>
+  deriveDeadPoolForSide(props.side, props.formations, props.independents),
 )
 
 const accentClass = computed(() =>
@@ -220,6 +227,12 @@ function assignIndependent(unitId: string, formationId: string | null): void {
         @update-status="updateIndependentStatus"
         @update-steps="updateIndependentSteps"
         @assign="assignIndependent"
+      />
+
+      <FormationDeadPoolSection
+        :side="side"
+        :entries="deadPool"
+        @restore="emit('restore-dead-pool-unit', $event)"
       />
     </div>
   </section>

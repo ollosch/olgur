@@ -24,6 +24,7 @@ vi.mock('@/stores/cacheStore', async () => {
 import {
   addFormationToState,
   createEmptyFormationState,
+  deriveDeadPoolForSide,
 } from '@/lib/formationState'
 import { useAuthStore } from '@/stores/auth'
 import { useFormationManagerStore } from '@/stores/formationManager'
@@ -1383,5 +1384,69 @@ describe('formation manager waiting unit persistence', () => {
     })
     expect(store.getModuleState('mod1')?.warning).toContain('10-arm-inf-bn')
     expect(store.statusFor('mod1')).toBe('saved')
+  })
+
+  it('updates the derived Dead Pool as store steps reach zero or restore, marking unsaved and surviving save/load', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    const rosterSide = roster.sides[0]!
+    const rosterFormation = rosterSide.formations[0]!
+    const rosterIndependent = rosterSide.independents[0]!
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.setIndependentUnitStatus('mod1', 'allies', '602-td-bn', 'in_play')
+
+    const poolFor = (target: typeof store) => {
+      const document = target.documentFor('mod1')!
+      const side = document.sides.find((entry) => entry.id === 'allies')!
+      return deriveDeadPoolForSide(rosterSide, side.formations, side.independents)
+    }
+
+    expect(poolFor(store)).toEqual([])
+    store.setUnitSteps('mod1', 'cca-4-arm-bde', '10-arm-inf-bn', 0, rosterFormation)
+    store.setIndependentUnitSteps('mod1', 'allies', '602-td-bn', 0, rosterIndependent)
+    expect(poolFor(store).map((entry) => [entry.unitId, entry.origin, entry.steps])).toEqual([
+      ['10-arm-inf-bn', 'CCA/4 Arm Bde', 0],
+      ['602-td-bn', 'Independent', 0],
+    ])
+    expect(store.statusFor('mod1')).toBe('unsaved')
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('mod1')!) },
+    })
+    await store.saveModule('mod1', roster)
+    expect(store.statusFor('mod1')).toBe('saved')
+    const savedContent = (
+      contentSource.writes('put')[0]!.body as { content: FormationStateDocument }
+    ).content
+    expect(savedContent.sides[0]?.formations[0]?.units[0]?.steps).toBe(0)
+    expect(savedContent.sides[0]?.independents[0]?.steps).toBe(0)
+    expect(JSON.stringify(savedContent)).not.toContain('deadPool')
+
+    setActivePinia(createPinia())
+    login()
+    const reloaded = useFormationManagerStore()
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(savedContent, 'state-1') },
+    })
+    await reloaded.openModule('mod1', roster, 'sys1')
+    expect(poolFor(reloaded).map((entry) => [entry.unitId, entry.origin, entry.steps])).toEqual([
+      ['10-arm-inf-bn', 'CCA/4 Arm Bde', 0],
+      ['602-td-bn', 'Independent', 0],
+    ])
+    expect(reloaded.statusFor('mod1')).toBe('saved')
+
+    reloaded.adjustUnitSteps('mod1', 'cca-4-arm-bde', '10-arm-inf-bn', 1, rosterFormation)
+    expect(poolFor(reloaded).map((entry) => entry.unitId)).toEqual(['602-td-bn'])
+    expect(reloaded.statusFor('mod1')).toBe('unsaved')
+    reloaded.adjustIndependentUnitSteps('mod1', 'allies', '602-td-bn', 1, rosterIndependent)
+    expect(poolFor(reloaded)).toEqual([])
+    expect(reloaded.statusFor('mod1')).toBe('unsaved')
+    expect(reloaded.documentFor('mod1')?.sides[0]?.formations[0]?.units[0]?.steps).toBe(1)
+    expect(reloaded.documentFor('mod1')?.sides[0]?.independents[0]?.steps).toBe(1)
   })
 })

@@ -99,3 +99,15 @@ export interface FormationArtilleryDestination {
   name: string
   artilleryPoints: number
 }
+
+export type FormationDeadPoolUnitSource = 'intrinsic' | 'independent'
+
+export interface FormationDeadPoolEntry {
+  unitId: string
+  name: string
+  source: FormationDeadPoolUnitSource
+  origin: string
+  steps: number
+  formationId: string | null
+  startingSteps: number
+}
