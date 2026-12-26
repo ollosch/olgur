@@ -1,0 +1,39 @@
+{
+    "id": "fixture",
+    "name": "Fixture Game",
+    "counterArchive": "counter_archive.json",
+    "sides": [
+        {
+            "id": "germans",
+            "name": "Germans",
+            "formations": [
+                {
+                    "id": "beta",
+                    "name": "Beta Brigade",
+                    "color": "#af6947"
+                }
+            ]
+        },
+        {
+            "id": "allies",
+            "name": "Allies",
+            "formations": [
+                {
+                    "id": "zulu",
+                    "name": "Zulu Division",
+                    "color": "#234dab"
+                },
+                {
+                    "id": "alpha",
+                    "name": "Alpha Group",
+                    "color": "#f13330"
+                },
+                {
+                    "id": "empty",
+                    "name": "Empty Group",
+                    "color": "#6bbb96"
+                }
+            ]
+        }
+    ]
+}

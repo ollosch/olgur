@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Counter extraction guide and Arracourt counter archive
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add backend compiler service and Artisan command `formations:compile` (default Arracourt manifest/output, optional manifest argument and `--output=`), analogous to `tables:compile`.
 - [ ] Read the manifest (`id`, `name`, `counterArchive`, sides/formations `id`/`name`/`color`) and raw archive (`sources`, `counters`); join counters by `formationId`; build formation `units` from `kind: "unit"`, side `independents` from `formationId: null`; preserve archive order for units and manifest order for sides/formations.

@@ -1,0 +1,160 @@
+[
+    {
+        "id": "fixture",
+        "name": "Fixture Game",
+        "sides": [
+            {
+                "id": "germans",
+                "name": "Germans",
+                "formations": [
+                    {
+                        "id": "beta",
+                        "name": "Beta Brigade",
+                        "color": "#af6947",
+                        "intrinsicArtillery": 0,
+                        "units": [
+                            {
+                                "id": "beta-light",
+                                "name": "Beta Light",
+                                "steps": 2,
+                                "hasAv": true,
+                                "supportOnly": false,
+                                "static": false,
+                                "supportType": "limited"
+                            },
+                            {
+                                "id": "beta-support-pref",
+                                "name": "Beta Support Pref",
+                                "steps": 3,
+                                "hasAv": true,
+                                "supportOnly": false,
+                                "static": false,
+                                "supportType": "standOff"
+                            },
+                            {
+                                "id": "beta-back-av",
+                                "name": "Beta Back AV",
+                                "steps": 1,
+                                "hasAv": true,
+                                "supportOnly": false,
+                                "static": true,
+                                "supportType": "standOff"
+                            }
+                        ]
+                    }
+                ],
+                "independents": [
+                    {
+                        "id": "ind-germans-static",
+                        "name": "Static Independent",
+                        "steps": 3,
+                        "hasAv": false,
+                        "supportOnly": false,
+                        "static": true
+                    }
+                ]
+            },
+            {
+                "id": "allies",
+                "name": "Allies",
+                "formations": [
+                    {
+                        "id": "zulu",
+                        "name": "Zulu Division",
+                        "color": "#234dab",
+                        "intrinsicArtillery": 3,
+                        "units": [
+                            {
+                                "id": "zulu-unit-b",
+                                "name": "Zulu Second",
+                                "steps": 2,
+                                "hasAv": true,
+                                "supportOnly": false,
+                                "static": false,
+                                "supportType": "red"
+                            },
+                            {
+                                "id": "zulu-unit-a",
+                                "name": "Zulu First",
+                                "steps": 1,
+                                "hasAv": true,
+                                "supportOnly": false,
+                                "static": false,
+                                "supportType": "limited"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "alpha",
+                        "name": "Alpha Group",
+                        "color": "#f13330",
+                        "intrinsicArtillery": 0,
+                        "units": [
+                            {
+                                "id": "alpha-support-only",
+                                "name": "Alpha Support Only",
+                                "steps": 1,
+                                "hasAv": true,
+                                "supportOnly": true,
+                                "static": false,
+                                "supportType": "limited"
+                            },
+                            {
+                                "id": "alpha-both-support",
+                                "name": "Alpha Both Support",
+                                "steps": 2,
+                                "hasAv": true,
+                                "supportOnly": true,
+                                "static": false,
+                                "supportType": "red"
+                            },
+                            {
+                                "id": "alpha-support-null-av",
+                                "name": "Alpha Fallback",
+                                "steps": 2,
+                                "hasAv": true,
+                                "supportOnly": false,
+                                "static": false,
+                                "supportType": "red"
+                            },
+                            {
+                                "id": "alpha-non-av",
+                                "name": "Alpha Non-AV",
+                                "steps": 4,
+                                "hasAv": false,
+                                "supportOnly": false,
+                                "static": false
+                            }
+                        ]
+                    },
+                    {
+                        "id": "empty",
+                        "name": "Empty Group",
+                        "color": "#6bbb96",
+                        "intrinsicArtillery": 4,
+                        "units": []
+                    }
+                ],
+                "independents": [
+                    {
+                        "id": "ind-allies-2",
+                        "name": "Allies Independent Two",
+                        "steps": 3,
+                        "hasAv": true,
+                        "supportOnly": false,
+                        "static": false,
+                        "supportType": "red"
+                    },
+                    {
+                        "id": "ind-allies-1",
+                        "name": "Allies Independent One",
+                        "steps": 6,
+                        "hasAv": false,
+                        "supportOnly": false,
+                        "static": false
+                    }
+                ]
+            }
+        ]
+    }
+]

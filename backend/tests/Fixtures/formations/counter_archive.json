@@ -1,0 +1,346 @@
+{
+    "rosterId": "fixture",
+    "sources": [
+        {
+            "id": "sheet-1",
+            "front": "fixture_front.jpg",
+            "back": "fixture_back.jpg"
+        }
+    ],
+    "counters": [
+        {
+            "id": "ind-allies-2",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": null,
+            "name": "Allies Independent Two",
+            "front": {
+                "steps": 3,
+                "av": {
+                    "value": 2,
+                    "type": "red"
+                },
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": null
+        },
+        {
+            "id": "zulu-unit-b",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "zulu",
+            "name": "Zulu Second",
+            "front": {
+                "steps": 2,
+                "av": {
+                    "value": 2,
+                    "type": "red"
+                },
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": {
+                "steps": 2,
+                "av": {
+                    "value": 3,
+                    "type": "red"
+                },
+                "supportLabeled": false,
+                "static": false
+            }
+        },
+        {
+            "id": "zulu-hq",
+            "kind": "hq",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "zulu",
+            "name": "Zulu HQ",
+            "front": {
+                "intrinsicArtillery": 3
+            },
+            "back": {
+                "activationRoll": 4
+            }
+        },
+        {
+            "id": "zulu-combat-trains",
+            "kind": "combat-trains",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "zulu",
+            "name": "Zulu Trains",
+            "front": {
+                "symbol": "combat-trains"
+            },
+            "back": {
+                "symbol": "combat-trains-ghost"
+            }
+        },
+        {
+            "id": "zulu-unit-a",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "zulu",
+            "name": "Zulu First",
+            "front": {
+                "steps": 1,
+                "av": {
+                    "value": 1,
+                    "type": "limited"
+                },
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": null
+        },
+        {
+            "id": "beta-hq",
+            "kind": "hq",
+            "sheetId": "sheet-1",
+            "sideId": "germans",
+            "formationId": "beta",
+            "name": "Beta HQ",
+            "front": {
+                "intrinsicArtillery": null
+            },
+            "back": null
+        },
+        {
+            "id": "beta-light",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "germans",
+            "formationId": "beta",
+            "name": "Beta Light",
+            "front": {
+                "steps": 2,
+                "av": {
+                    "value": 1,
+                    "type": "light"
+                },
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": null
+        },
+        {
+            "id": "beta-support-pref",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "germans",
+            "formationId": "beta",
+            "name": "Beta Support Pref",
+            "front": {
+                "steps": 3,
+                "av": {
+                    "value": 2,
+                    "type": "red"
+                },
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": {
+                "steps": 3,
+                "av": {
+                    "value": 2,
+                    "type": "standOff"
+                },
+                "supportLabeled": true,
+                "static": false
+            }
+        },
+        {
+            "id": "beta-back-av",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "germans",
+            "formationId": "beta",
+            "name": "Beta Back AV",
+            "front": {
+                "steps": 1,
+                "av": null,
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": {
+                "steps": 1,
+                "av": {
+                    "value": 5,
+                    "type": "standOff"
+                },
+                "supportLabeled": false,
+                "static": true
+            }
+        },
+        {
+            "id": "beta-combat-trains",
+            "kind": "combat-trains",
+            "sheetId": "sheet-1",
+            "sideId": "germans",
+            "formationId": "beta",
+            "name": "Beta Trains",
+            "front": {
+                "symbol": "combat-trains"
+            },
+            "back": null
+        },
+        {
+            "id": "ind-germans-static",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "germans",
+            "formationId": null,
+            "name": "Static Independent",
+            "front": {
+                "steps": 3,
+                "av": null,
+                "supportLabeled": false,
+                "static": true
+            },
+            "back": null
+        },
+        {
+            "id": "alpha-support-only",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "alpha",
+            "name": "Alpha Support Only",
+            "front": {
+                "steps": 1,
+                "av": {
+                    "value": 3,
+                    "type": "limited"
+                },
+                "supportLabeled": true,
+                "static": false
+            },
+            "back": null
+        },
+        {
+            "id": "alpha-both-support",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "alpha",
+            "name": "Alpha Both Support",
+            "front": {
+                "steps": 2,
+                "av": {
+                    "value": 1,
+                    "type": "red"
+                },
+                "supportLabeled": true,
+                "static": false
+            },
+            "back": {
+                "steps": 2,
+                "av": {
+                    "value": 1,
+                    "type": "limited"
+                },
+                "supportLabeled": true,
+                "static": false
+            }
+        },
+        {
+            "id": "alpha-support-null-av",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "alpha",
+            "name": "Alpha Fallback",
+            "front": {
+                "steps": 2,
+                "av": {
+                    "value": 2,
+                    "type": "red"
+                },
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": {
+                "steps": 2,
+                "av": null,
+                "supportLabeled": true,
+                "static": false
+            }
+        },
+        {
+            "id": "alpha-non-av",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "alpha",
+            "name": "Alpha Non-AV",
+            "front": {
+                "steps": 4,
+                "av": null,
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": {
+                "steps": 4,
+                "av": null,
+                "supportLabeled": false,
+                "static": false
+            }
+        },
+        {
+            "id": "ind-allies-1",
+            "kind": "unit",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": null,
+            "name": "Allies Independent One",
+            "front": {
+                "steps": 6,
+                "av": null,
+                "supportLabeled": false,
+                "static": false
+            },
+            "back": null
+        },
+        {
+            "id": "alpha-hq",
+            "kind": "hq",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "alpha",
+            "name": "Alpha HQ",
+            "front": {
+                "symbol": "hq"
+            },
+            "back": null
+        },
+        {
+            "id": "empty-hq",
+            "kind": "hq",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "empty",
+            "name": "Empty HQ",
+            "front": {
+                "intrinsicArtillery": 4
+            },
+            "back": null
+        },
+        {
+            "id": "empty-combat-trains",
+            "kind": "combat-trains",
+            "sheetId": "sheet-1",
+            "sideId": "allies",
+            "formationId": "empty",
+            "name": "Empty Trains",
+            "front": {
+                "symbol": "combat-trains"
+            },
+            "back": null
+        }
+    ]
+}
