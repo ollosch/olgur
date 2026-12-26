@@ -17,12 +17,24 @@ A side's command grouping of units that acts under one identity and shares Fatig
 _Avoid_: Brigade, unit
 
 **Support**:
-A unit assigned to support a Formation. Only an in-play AV (Assault Value) unit belonging to that Formation, or an in-play AV independent unit assigned to it, is eligible; a unit can Support only one Formation at a time.
+A unit assigned to support a Formation. Any unit with a printed AV (Assault Value) rating is eligible; only an in-play AV unit belonging to that Formation, or an in-play AV non-Static independent unit assigned to it, can Support it; a unit can Support only one Formation at a time.
 _Avoid_: Attachment
+
+**Support type**:
+The type of Support a unit provides, determined by its Support-side AV colour/outline: Red (red AV), Limited (outline AV; Light AV is treated as Limited in Support), or Stand-Off (black AV). Support markers carry these three types; Breakthrough AV is a separate symbol property, not a Support type.
+_Avoid_: Support colour, AV type
 
 **Support-only**:
 A unit whose counters have only a Support side and no regular side. While in play and assigned to a Formation it must always be Support and cannot act as a map unit; a waiting (not in play) Support-only unit is not Support.
 _Avoid_: Dedicated support, non-combat unit
+
+**Breakthrough AV**:
+An AV unit whose symbol carries the Breakthrough Armor designation. It is always qualified to conduct Shock Attacks; this is independent of its AV colour/Support type.
+_Avoid_: Assault AV, breakthrough support
+
+**Counter archive**:
+The raw extracted record of a game's printed counters, preserving front and back sides and printed values. It is the authoring source for a Formation roster.
+_Avoid_: Roster, counter data file
 
 **Intrinsic artillery**:
 The fixed artillery value printed on a Formation's HQ counter, belonging to the Formation itself and not assigned or moved between Formations.
