@@ -413,9 +413,15 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
   }
 
   function unassignIndependentUnit(moduleId: string, sideId: string, unitId: string): void {
-    updateDocument(moduleId, (document) =>
-      unassignIndependentUnitInState(document, sideId, unitId),
-    )
+    const rosterSide = rosterFor(moduleId)?.sides.find((side) => side.id === sideId)
+    const rosterIndependent = rosterSide?.independents.find((unit) => unit.id === unitId)
+    if (!rosterIndependent) return
+    updateDocument(moduleId, (document) => {
+      const side = document.sides.find((entry) => entry.id === sideId)
+      const independent = side?.independents.find((entry) => entry.unitId === unitId)
+      if (independent?.status === 'in_play' && rosterIndependent.supportOnly) return document
+      return unassignIndependentUnitInState(document, sideId, unitId, rosterIndependent)
+    })
   }
 
   function setFormationSupport(

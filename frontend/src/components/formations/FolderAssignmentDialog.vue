@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { X } from '@lucide/vue'
 import {
   Dialog,
@@ -35,6 +36,8 @@ function optionLabel(folder: string | null): string {
 function optionAriaLabel(folder: string | null): string {
   return `Move ${props.formationName} to ${optionLabel(folder)}`
 }
+
+const folderOptions = computed((): (string | null)[] => [null, ...props.folders])
 </script>
 
 <template>
@@ -68,28 +71,11 @@ function optionAriaLabel(folder: string | null): string {
       <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         <div class="grid gap-1">
           <button
+            v-for="folder in folderOptions"
+            :key="folder ?? '__unfiled__'"
             type="button"
             data-test="folder-assignment-option"
-            data-folder=""
-            class="flex min-h-9 items-center justify-between rounded border px-2 py-1.5 text-left text-[11px] font-medium transition-colors"
-            :class="
-              props.currentFolder === null
-                ? 'border-primary/70 bg-primary/20 text-primary'
-                : 'border-border bg-secondary text-foreground active:bg-muted'
-            "
-            :aria-pressed="props.currentFolder === null"
-            :aria-label="optionAriaLabel(null)"
-            :title="optionAriaLabel(null)"
-            @click="choose(null)"
-          >
-            Unfiled
-          </button>
-          <button
-            v-for="folder in props.folders"
-            :key="folder"
-            type="button"
-            data-test="folder-assignment-option"
-            :data-folder="folder"
+            :data-folder="folder ?? ''"
             class="flex min-h-9 items-center justify-between rounded border px-2 py-1.5 text-left text-[11px] font-medium transition-colors"
             :class="
               props.currentFolder === folder
@@ -101,7 +87,7 @@ function optionAriaLabel(folder: string | null): string {
             :title="optionAriaLabel(folder)"
             @click="choose(folder)"
           >
-            {{ folder }}
+            {{ optionLabel(folder) }}
           </button>
         </div>
         <p

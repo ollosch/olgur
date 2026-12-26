@@ -11,6 +11,7 @@ import {
   type FormationDisplayPreferences,
 } from '@/lib/formationDisplayPreferences'
 import {
+  formationMsrControlClass,
   formationMsrFullLabel,
   formationMsrShortLabel,
   nextFormationMsrBlockedLevel,
@@ -191,16 +192,9 @@ const msrFullLabel = computed(() => formationMsrFullLabel(props.formation.msrBlo
 const nextMsrLevel = computed(() =>
   nextFormationMsrBlockedLevel(props.formation.msrBlockedLevel),
 )
-const msrClass = computed(() => {
-  switch (props.formation.msrBlockedLevel) {
-    case 1:
-      return 'border-amber-500/60 bg-amber-500/15 text-amber-400'
-    case 2:
-      return 'border-red-500/60 bg-red-500/15 text-red-400'
-    default:
-      return 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
-  }
-})
+const msrClass = computed(() =>
+  formationMsrControlClass(props.formation.msrBlockedLevel),
+)
 
 const fatigueIndex = computed(() => FORMATION_FATIGUE_LEVELS.indexOf(props.formation.fatigue))
 const canDecreaseFatigue = computed(() => fatigueIndex.value > 0)
@@ -579,9 +573,18 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
                 v-else
                 type="button"
                 data-test="formation-unit-unassign"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
-                :aria-label="`Unassign ${unit.roster.name}`"
-                :title="`Unassign ${unit.roster.name}`"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                :disabled="unit.roster.supportOnly"
+                :aria-label="
+                  unit.roster.supportOnly
+                    ? `Support-only units must stay assigned while in play: ${unit.roster.name}`
+                    : `Unassign ${unit.roster.name}`
+                "
+                :title="
+                  unit.roster.supportOnly
+                    ? 'Support-only units must stay assigned to a formation while in play; move to waiting to unassign'
+                    : `Unassign ${unit.roster.name}`
+                "
                 @click="emit('unassign-independent', unit.state.unitId)"
               >
                 <X class="h-3.5 w-3.5" />

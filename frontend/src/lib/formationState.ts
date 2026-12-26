@@ -53,6 +53,12 @@ function defaultIndependentState(
   }
 }
 
+// Support-only units auto-enter Support only when they are AV, matching the
+// AV-only Support eligibility rule.
+function isAutoSupportUnit(unit: { hasAv: boolean; supportOnly: boolean }): boolean {
+  return unit.supportOnly && unit.hasAv
+}
+
 function createInitialFormationState(rosterFormation: FormationRosterFormation): FormationState {
   return {
     formationId: rosterFormation.id,
@@ -63,7 +69,7 @@ function createInitialFormationState(rosterFormation: FormationRosterFormation):
     done: false,
     assignedArtilleryPoints: 0,
     supportUnitIds: rosterFormation.units
-      .filter((unit) => unit.supportOnly && unit.hasAv)
+      .filter(isAutoSupportUnit)
       .map((unit) => unit.id),
     units: rosterFormation.units.map((unit) => ({
       unitId: unit.id,
@@ -553,7 +559,7 @@ export function assignIndependentUnitToFormation(
   if (!found.side.formations.some((formation) => formation.formationId === formationId)) {
     return state
   }
-  const autoSupport = rosterIndependent.supportOnly && rosterIndependent.hasAv
+  const autoSupport = isAutoSupportUnit(rosterIndependent)
   if (found.independent.assignedFormationId === formationId) {
     if (!autoSupport) return state
     const target = found.side.formations.find(
@@ -581,14 +587,21 @@ export function assignIndependentUnitToFormation(
   })
 }
 
-/** Unassign an independent unit and clear any Support reference to it on its side. */
+/**
+ * Unassign an independent unit and clear any Support reference to it on its
+ * side. An in-play Support-only independent cannot be explicitly unassigned;
+ * moving it to waiting clears its assignment and Support instead.
+ */
 export function unassignIndependentUnit(
   state: FormationStateDocument,
   sideId: string,
   unitId: string,
+  rosterIndependent: FormationRosterIndependent,
 ): FormationStateDocument {
+  if (rosterIndependent.id !== unitId) return state
   const found = findIndependentState(state, sideId, unitId)
   if (!found) return state
+  if (found.independent.status === 'in_play' && rosterIndependent.supportOnly) return state
   const sideWithoutSupport = clearSideSupportForUnit(found.side, unitId)
   if (found.independent.assignedFormationId === null && sideWithoutSupport === found.side) {
     return state
@@ -619,8 +632,7 @@ export function setFormationUnitStatus(
   if (!found || !unit || unit.status === status) return state
 
   const rosterUnit = rosterUnitById(rosterFormation, unitId)
-  const autoSupport =
-    status === 'in_play' && rosterUnit?.supportOnly === true && rosterUnit.hasAv === true
+  const autoSupport = status === 'in_play' && rosterUnit !== undefined && isAutoSupportUnit(rosterUnit)
   const sides = state.sides.map((side) => {
     if (side.id !== found.side.id) return side
     const formations = side.formations.map((formation) => {
@@ -814,31 +826,32 @@ export function clearFormationSupport(
   return setFormationSupportUnitIds(state, formationId, [], rosterSide)
 }
 
+interface FormationStepEntry {
+  hasAv: boolean
+  steps: number
+  startingSteps: number
+}
+
 /**
- * Active (in-play) step totals for one formation, split into AV and non-AV
- * lines. Includes in-play intrinsic units and in-play independents assigned to
- * the formation; waiting units are excluded.
+ * One formation's active (in-play) step entries: in-play intrinsic units plus
+ * in-play independents assigned to it. Waiting units are excluded.
  */
-export function formationStepTotals(
+function formationStepEntries(
   formation: FormationState,
   rosterFormation: FormationRosterFormation,
-  independents: FormationIndependentState[] = [],
+  independents: readonly FormationIndependentState[] = [],
   rosterIndependents: readonly FormationRosterIndependent[] = [],
-): FormationStepTotals {
-  const av = { steps: 0, startingSteps: 0 }
-  const nonAv = { steps: 0, startingSteps: 0 }
-  function add(hasAv: boolean, steps: number, startingSteps: number): void {
-    const line = hasAv ? av : nonAv
-    line.steps += steps
-    line.startingSteps += startingSteps
-  }
-
+): FormationStepEntry[] {
+  const entries: FormationStepEntry[] = []
   for (const unit of formation.units) {
     if (unit.status !== 'in_play') continue
     const rosterUnit = rosterUnitById(rosterFormation, unit.unitId)
-    add(rosterUnit?.hasAv === true, unit.steps, rosterUnit?.steps ?? unit.steps)
+    entries.push({
+      hasAv: rosterUnit?.hasAv === true,
+      steps: unit.steps,
+      startingSteps: rosterUnit?.steps ?? unit.steps,
+    })
   }
-
   for (const independent of independents) {
     if (
       independent.status !== 'in_play' ||
@@ -849,15 +862,94 @@ export function formationStepTotals(
     const rosterIndependent = rosterIndependents.find(
       (entry) => entry.id === independent.unitId,
     )
-    add(rosterIndependent?.hasAv === true, independent.steps, rosterIndependent?.steps ?? independent.steps)
+    entries.push({
+      hasAv: rosterIndependent?.hasAv === true,
+      steps: independent.steps,
+      startingSteps: rosterIndependent?.steps ?? independent.steps,
+    })
   }
+  return entries
+}
 
+function emptyStepTotals(): FormationStepTotals {
   return {
-    steps: av.steps + nonAv.steps,
-    startingSteps: av.startingSteps + nonAv.startingSteps,
-    av,
-    nonAv,
+    steps: 0,
+    startingSteps: 0,
+    av: { steps: 0, startingSteps: 0 },
+    nonAv: { steps: 0, startingSteps: 0 },
   }
+}
+
+function addStepTotals(target: FormationStepTotals, source: FormationStepTotals): void {
+  target.steps += source.steps
+  target.startingSteps += source.startingSteps
+  target.av.steps += source.av.steps
+  target.av.startingSteps += source.av.startingSteps
+  target.nonAv.steps += source.nonAv.steps
+  target.nonAv.startingSteps += source.nonAv.startingSteps
+}
+
+/** Count a formation's in-play intrinsic units plus its in-play assigned independents. */
+export function formationUnitCount(
+  formation: FormationState,
+  independents: readonly FormationIndependentState[] = [],
+): number {
+  let count = formation.units.filter((unit) => unit.status === 'in_play').length
+  for (const independent of independents) {
+    if (
+      independent.status === 'in_play' &&
+      independent.assignedFormationId === formation.formationId
+    ) {
+      count += 1
+    }
+  }
+  return count
+}
+
+/**
+ * Active (in-play) step totals for one formation, split into AV and non-AV
+ * lines. Includes in-play intrinsic units and in-play independents assigned to
+ * the formation; waiting units are excluded.
+ */
+export function formationStepTotals(
+  formation: FormationState,
+  rosterFormation: FormationRosterFormation,
+  independents: readonly FormationIndependentState[] = [],
+  rosterIndependents: readonly FormationRosterIndependent[] = [],
+): FormationStepTotals {
+  const totals = emptyStepTotals()
+  for (const entry of formationStepEntries(
+    formation,
+    rosterFormation,
+    independents,
+    rosterIndependents,
+  )) {
+    const line = entry.hasAv ? totals.av : totals.nonAv
+    line.steps += entry.steps
+    line.startingSteps += entry.startingSteps
+    totals.steps += entry.steps
+    totals.startingSteps += entry.startingSteps
+  }
+  return totals
+}
+
+/** Sum formation step totals across a set of in-play formations. */
+export function sumFormationStepTotals(
+  formations: readonly {
+    formation: FormationState
+    rosterFormation: FormationRosterFormation
+  }[],
+  independents: readonly FormationIndependentState[] = [],
+  rosterIndependents: readonly FormationRosterIndependent[] = [],
+): FormationStepTotals {
+  const totals = emptyStepTotals()
+  for (const { formation, rosterFormation } of formations) {
+    addStepTotals(
+      totals,
+      formationStepTotals(formation, rosterFormation, independents, rosterIndependents),
+    )
+  }
+  return totals
 }
 
 /**
@@ -868,38 +960,19 @@ export function formationStepTotals(
 export function formationStepSegments(
   formation: FormationState,
   rosterFormation: FormationRosterFormation,
-  independents: FormationIndependentState[] = [],
+  independents: readonly FormationIndependentState[] = [],
   rosterIndependents: readonly FormationRosterIndependent[] = [],
 ): FormationStepSegments {
   const segments: FormationStepSegments = { av: [], nonAv: [] }
-  function add(hasAv: boolean, steps: number, startingSteps: number): void {
-    const line = hasAv ? segments.av : segments.nonAv
-    line.push({ steps, startingSteps })
+  for (const entry of formationStepEntries(
+    formation,
+    rosterFormation,
+    independents,
+    rosterIndependents,
+  )) {
+    const line = entry.hasAv ? segments.av : segments.nonAv
+    line.push({ steps: entry.steps, startingSteps: entry.startingSteps })
   }
-
-  for (const unit of formation.units) {
-    if (unit.status !== 'in_play') continue
-    const rosterUnit = rosterUnitById(rosterFormation, unit.unitId)
-    add(rosterUnit?.hasAv === true, unit.steps, rosterUnit?.steps ?? unit.steps)
-  }
-
-  for (const independent of independents) {
-    if (
-      independent.status !== 'in_play' ||
-      independent.assignedFormationId !== formation.formationId
-    ) {
-      continue
-    }
-    const rosterIndependent = rosterIndependents.find(
-      (entry) => entry.id === independent.unitId,
-    )
-    add(
-      rosterIndependent?.hasAv === true,
-      independent.steps,
-      rosterIndependent?.steps ?? independent.steps,
-    )
-  }
-
   return segments
 }
 
@@ -1068,24 +1141,23 @@ export function formationFolderSummary(
     av: { steps: 0, startingSteps: 0 },
     nonAv: { steps: 0, startingSteps: 0 },
   }
+  const included: Array<{
+    formation: FormationState
+    rosterFormation: FormationRosterFormation
+  }> = []
   for (const formation of formationsInFolder(side, folder)) {
     const rosterFormation = rosterFormationById.get(formation.formationId)
     if (!rosterFormation) continue
     summary.formationCount += 1
-    summary.unitCount += formation.units.filter((unit) => unit.status === 'in_play').length
-    const totals = formationStepTotals(
-      formation,
-      rosterFormation,
-      side.independents,
-      rosterSide.independents,
-    )
-    summary.steps += totals.steps
-    summary.startingSteps += totals.startingSteps
-    summary.av.steps += totals.av.steps
-    summary.av.startingSteps += totals.av.startingSteps
-    summary.nonAv.steps += totals.nonAv.steps
-    summary.nonAv.startingSteps += totals.nonAv.startingSteps
+    summary.unitCount += formationUnitCount(formation, side.independents)
+    included.push({ formation, rosterFormation })
   }
+  const totals = sumFormationStepTotals(
+    included,
+    side.independents,
+    rosterSide.independents,
+  )
+  addStepTotals(summary, totals)
   return summary
 }
 

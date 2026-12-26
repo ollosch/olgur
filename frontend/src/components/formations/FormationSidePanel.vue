@@ -26,9 +26,11 @@ import {
 import {
   deriveDeadPoolForSide,
   formationFolderSummary,
-  formationStepTotals,
+  formationUnitCount,
   formationsInFolder,
+  sumFormationStepTotals,
 } from '@/lib/formationState'
+import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import {
   loadCollapsedFormationFolders,
   saveCollapsedFormationFolders,
@@ -56,7 +58,7 @@ interface FormationTileView {
   supportNames: string[]
 }
 
-interface FormationFolderGroupView {
+interface FormationFolderView {
   folder: string | null
   label: string
   summary: FormationFolderSummary
@@ -145,7 +147,7 @@ const tiles = computed(() =>
   ),
 )
 
-const groups = computed((): FormationFolderGroupView[] => {
+const folderViews = computed((): FormationFolderView[] => {
   const entries = [
     ...props.folders.map((folder) => ({ folder, label: folder })),
     { folder: null, label: 'Unfiled' },
@@ -201,8 +203,8 @@ function folderBodyId(index: number): string {
   return `formation-folder-body-${props.side.id}-${index}`
 }
 
-function folderToggleLabel(group: FormationFolderGroupView): string {
-  return `${isFolderCollapsed(group.folder) ? 'Expand' : 'Collapse'} ${group.label} folder`
+function folderToggleLabel(folderView: FormationFolderView): string {
+  return `${isFolderCollapsed(folderView.folder) ? 'Expand' : 'Collapse'} ${folderView.label} folder`
 }
 
 const folderNameDialogOpen = ref(false)
@@ -232,17 +234,20 @@ function submitFolderName(name: string): void {
 }
 
 const folderDeleteTarget = ref<string | null>(null)
-const folderDeleteTargetGroup = computed(
+const folderDeleteTargetView = computed(
   () =>
     folderDeleteTarget.value === null
       ? null
-      : (groups.value.find((group) => group.folder === folderDeleteTarget.value) ?? null),
+      : (folderViews.value.find((folderView) => folderView.folder === folderDeleteTarget.value) ??
+        null),
 )
 
+useModalShortcutGuard(() => folderDeleteTargetView.value !== null)
+
 const folderDeleteDescription = computed(() => {
-  const group = folderDeleteTargetGroup.value
-  if (!group) return ''
-  const count = group.summary.formationCount
+  const folderView = folderDeleteTargetView.value
+  if (!folderView) return ''
+  const count = folderView.summary.formationCount
   if (count === 0) return 'This empty folder will be removed.'
   return `${count} formation${count === 1 ? '' : 's'} will move to Unfiled.`
 })
@@ -301,34 +306,13 @@ function chooseFolder(folder: string | null): void {
   if (target) emit('set-formation-folder', target.formationId, folder)
 }
 
-const totals = computed(() => {
-  const totals = {
-    steps: 0,
-    startingSteps: 0,
-    av: { steps: 0, startingSteps: 0 },
-    nonAv: { steps: 0, startingSteps: 0 },
-  }
-  for (const tile of tiles.value) {
-    const tileTotals = formationStepTotals(
-      tile.formation,
-      tile.rosterFormation,
-      props.independents,
-      props.side.independents,
-    )
-    totals.steps += tileTotals.steps
-    totals.startingSteps += tileTotals.startingSteps
-    totals.av.steps += tileTotals.av.steps
-    totals.av.startingSteps += tileTotals.av.startingSteps
-    totals.nonAv.steps += tileTotals.nonAv.steps
-    totals.nonAv.startingSteps += tileTotals.nonAv.startingSteps
-  }
-  return totals
-})
+const totals = computed(() =>
+  sumFormationStepTotals(tiles.value, props.independents, props.side.independents),
+)
 
 const unitCount = computed(() =>
   tiles.value.reduce(
-    (sum, tile) =>
-      sum + tile.formation.units.filter((unit) => unit.status === 'in_play').length,
+    (sum, tile) => sum + formationUnitCount(tile.formation, props.independents),
     0,
   ),
 )
@@ -474,13 +458,13 @@ function assignIndependent(unitId: string, formationId: string | null): void {
         </p>
       </div>
 
-      <div v-else data-test="formation-groups" class="space-y-1.5">
+      <div v-else data-test="formation-folder-sections" class="space-y-1.5">
         <section
-          v-for="(group, groupIndex) in groups"
-          :key="group.folder ?? '__unfiled__'"
-          data-test="formation-folder-group"
-          :data-folder="group.folder ?? ''"
-          :data-folder-kind="group.folder === null ? 'unfiled' : 'folder'"
+          v-for="(folderView, folderIndex) in folderViews"
+          :key="folderView.folder ?? '__unfiled__'"
+          data-test="formation-folder-section"
+          :data-folder="folderView.folder ?? ''"
+          :data-folder-kind="folderView.folder === null ? 'unfiled' : 'folder'"
           class="rounded border border-border/60 bg-background/30"
         >
           <div
@@ -491,14 +475,14 @@ function assignIndependent(unitId: string, formationId: string | null): void {
               type="button"
               data-test="folder-collapse-toggle"
               class="flex min-h-6 min-w-0 flex-1 items-center gap-1 text-left"
-              :aria-expanded="!isFolderCollapsed(group.folder)"
-              :aria-controls="folderBodyId(groupIndex)"
-              :aria-label="folderToggleLabel(group)"
-              :title="folderToggleLabel(group)"
-              @click="toggleFolder(group.folder)"
+              :aria-expanded="!isFolderCollapsed(folderView.folder)"
+              :aria-controls="folderBodyId(folderIndex)"
+              :aria-label="folderToggleLabel(folderView)"
+              :title="folderToggleLabel(folderView)"
+              @click="toggleFolder(folderView.folder)"
             >
               <ChevronDown
-                v-if="!isFolderCollapsed(group.folder)"
+                v-if="!isFolderCollapsed(folderView.folder)"
                 class="h-3 w-3 shrink-0 text-muted-foreground"
               />
               <ChevronRight v-else class="h-3 w-3 shrink-0 text-muted-foreground" />
@@ -506,25 +490,25 @@ function assignIndependent(unitId: string, formationId: string | null): void {
                 data-test="folder-name"
                 class="shrink-0 truncate text-[10px] font-bold uppercase tracking-wide text-foreground"
               >
-                {{ group.label }}
+                {{ folderView.label }}
               </span>
               <span
                 data-test="folder-summary"
                 class="min-w-0 flex-1 truncate text-[9px] font-semibold tabular-nums text-muted-foreground"
               >
-                {{ group.summary.formationCount }} fm · {{ group.summary.unitCount }} units · AV
-                {{ group.summary.av.steps }}/{{ group.summary.av.startingSteps }} · Non-AV
-                {{ group.summary.nonAv.steps }}/{{ group.summary.nonAv.startingSteps }}
+                {{ folderView.summary.formationCount }} fm · {{ folderView.summary.unitCount }} units · AV
+                {{ folderView.summary.av.steps }}/{{ folderView.summary.av.startingSteps }} · Non-AV
+                {{ folderView.summary.nonAv.steps }}/{{ folderView.summary.nonAv.startingSteps }}
               </span>
             </button>
-            <template v-if="group.folder !== null">
+            <template v-if="folderView.folder !== null">
               <button
                 type="button"
                 data-test="folder-rename-button"
                 class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors active:bg-muted"
-                :aria-label="`Rename ${group.label} folder`"
-                :title="`Rename ${group.label} folder`"
-                @click="openRenameFolder(group.folder)"
+                :aria-label="`Rename ${folderView.label} folder`"
+                :title="`Rename ${folderView.label} folder`"
+                @click="openRenameFolder(folderView.folder)"
               >
                 <Pencil class="h-3 w-3" />
               </button>
@@ -532,17 +516,17 @@ function assignIndependent(unitId: string, formationId: string | null): void {
                 type="button"
                 data-test="folder-delete-button"
                 class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors active:bg-muted"
-                :aria-label="`Delete ${group.label} folder`"
-                :title="`Delete ${group.label} folder`"
-                @click="openDeleteFolder(group.folder)"
+                :aria-label="`Delete ${folderView.label} folder`"
+                :title="`Delete ${folderView.label} folder`"
+                @click="openDeleteFolder(folderView.folder)"
               >
                 <Trash2 class="h-3 w-3" />
               </button>
             </template>
           </div>
-          <div v-if="!isFolderCollapsed(group.folder)" :id="folderBodyId(groupIndex)" class="px-1.5 py-1.5">
+          <div v-if="!isFolderCollapsed(folderView.folder)" :id="folderBodyId(folderIndex)" class="px-1.5 py-1.5">
             <p
-              v-if="group.tiles.length === 0"
+              v-if="folderView.tiles.length === 0"
               data-test="folder-empty"
               class="px-1 py-1 text-[9px] text-muted-foreground"
             >
@@ -554,12 +538,12 @@ function assignIndependent(unitId: string, formationId: string | null): void {
               class="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-1.5"
             >
               <FormationTile
-                v-for="tile in group.tiles"
+                v-for="tile in folderView.tiles"
                 :key="tile.formation.formationId"
                 :formation="tile.formation"
                 :roster-formation="tile.rosterFormation"
                 :selected="selectedId === tile.formation.formationId"
-                :folder="group.folder"
+                :folder="folderView.folder"
                 :support-names="tile.supportNames"
                 :independents="independents"
                 :roster-independents="side.independents"
@@ -609,13 +593,13 @@ function assignIndependent(unitId: string, formationId: string | null): void {
     />
 
     <Dialog
-      v-if="folderDeleteTargetGroup"
+      v-if="folderDeleteTargetView"
       :open="true"
       @update:open="handleDeleteDialogOpen"
     >
       <DialogContent data-test="folder-delete-dialog" class="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Delete folder “{{ folderDeleteTargetGroup.folder }}”?</DialogTitle>
+          <DialogTitle>Delete folder “{{ folderDeleteTargetView.folder }}”?</DialogTitle>
           <DialogDescription>{{ folderDeleteDescription }}</DialogDescription>
         </DialogHeader>
         <div class="flex justify-end gap-2">
@@ -633,8 +617,8 @@ function assignIndependent(unitId: string, formationId: string | null): void {
             type="button"
             data-test="folder-delete-confirm"
             class="inline-flex h-8 items-center rounded border border-red-500/50 bg-red-500/15 px-3 text-xs font-semibold text-red-400 transition-colors active:bg-red-500/25"
-            :aria-label="`Delete ${folderDeleteTargetGroup.label} folder`"
-            :title="`Delete ${folderDeleteTargetGroup.label} folder`"
+            :aria-label="`Delete ${folderDeleteTargetView.label} folder`"
+            :title="`Delete ${folderDeleteTargetView.label} folder`"
             @click="confirmDeleteFolder"
           >
             Delete

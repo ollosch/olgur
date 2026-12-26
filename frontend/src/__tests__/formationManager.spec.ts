@@ -1531,7 +1531,7 @@ describe('formation manager Support rules and guards', () => {
     ).toBeNull()
   })
 
-  it('auto-supports Support-only units, locks them in Support, follows reassignment, and clears on waiting or unassign', async () => {
+  it('auto-supports Support-only units, locks them in Support and assignment, follows reassignment, and clears on waiting', async () => {
     login()
     const store = useFormationManagerStore()
     const roster = makeFormationRosterWithSupportRules()
@@ -1601,18 +1601,25 @@ describe('formation manager Support rules and guards', () => {
       'support-only-ind',
     ])
 
+    const assignedSupportOnly = store.documentFor('mod1')
     store.unassignIndependentUnit('mod1', 'allies', 'support-only-ind')
+    expect(store.documentFor('mod1')).toBe(assignedSupportOnly)
     expect(independentOf('support-only-ind')).toMatchObject({
       status: 'in_play',
-      assignedFormationId: null,
+      assignedFormationId: 'cca-4-arm-bde',
     })
     expect(formationOf('cca-4-arm-bde')?.supportUnitIds).toEqual([
       '37-arm-bn',
       'cca-support-only',
+      'support-only-ind',
     ])
 
     store.assignIndependentUnit('mod1', 'allies', 'support-only-ind', '35-inf-div')
     expect(formationOf('35-inf-div')?.supportUnitIds).toEqual(['support-only-ind'])
+    expect(formationOf('cca-4-arm-bde')?.supportUnitIds).toEqual([
+      '37-arm-bn',
+      'cca-support-only',
+    ])
     store.setIndependentUnitStatus('mod1', 'allies', 'support-only-ind', 'waiting')
     expect(independentOf('support-only-ind')).toMatchObject({
       status: 'waiting',

@@ -635,7 +635,12 @@ describe('independent unit transitions', () => {
       rosterSide,
     )
     expect(supportOf(reassignedWithSupport, '35-inf-div')).toEqual(['602-td-bn'])
-    const unassigned = unassignIndependentUnit(reassignedWithSupport, 'allies', '602-td-bn')
+    const unassigned = unassignIndependentUnit(
+      reassignedWithSupport,
+      'allies',
+      '602-td-bn',
+      rosterIndependent,
+    )
     expect(independentOf(unassigned)).toEqual({
       unitId: '602-td-bn',
       status: 'in_play',
@@ -644,9 +649,11 @@ describe('independent unit transitions', () => {
     })
     expect(supportOf(unassigned, '35-inf-div')).toEqual([])
     const unassignedBase = setIndependentUnitStatus(addAllFormations(), 'allies', '602-td-bn', 'in_play')
-    expect(unassignIndependentUnit(unassignedBase, 'allies', '602-td-bn')).toBe(unassignedBase)
-    expect(unassignIndependentUnit(state, 'missing', '602-td-bn')).toBe(state)
-    expect(unassignIndependentUnit(state, 'allies', 'missing')).toBe(state)
+    expect(unassignIndependentUnit(unassignedBase, 'allies', '602-td-bn', rosterIndependent)).toBe(
+      unassignedBase,
+    )
+    expect(unassignIndependentUnit(state, 'missing', '602-td-bn', rosterIndependent)).toBe(state)
+    expect(unassignIndependentUnit(state, 'allies', 'missing', rosterIndependent)).toBe(state)
   })
 
   it('offers only in-play assigned independent units as Support candidates and allows them as Support', () => {
@@ -2325,7 +2332,7 @@ describe('Support-only units', () => {
     )
   })
 
-  it('auto-supports Support-only independents on assignment, follows reassignment, locks Support, and clears on waiting or unassign', () => {
+  it('auto-supports Support-only independents on assignment, follows reassignment, locks Support and assignment, and clears on waiting', () => {
     const roster = makeFormationRosterWithSupportRules()
     const rosterSide = roster.sides[0]!
     const rosterIndependent = rosterSide.independents.find(
@@ -2403,9 +2410,27 @@ describe('Support-only units', () => {
     )
     expect(supportOf(reassigned, '35-inf-div')).toEqual(['support-only-ind'])
 
-    const unassigned = unassignIndependentUnit(reassigned, 'allies', 'support-only-ind')
-    expect(independentOf(unassigned, 'allies', 'support-only-ind')?.assignedFormationId).toBeNull()
-    expect(supportOf(unassigned, '35-inf-div')).toEqual([])
+    expect(
+      unassignIndependentUnit(reassigned, 'allies', 'support-only-ind', rosterIndependent),
+    ).toBe(reassigned)
+    expect(independentOf(reassigned, 'allies', 'support-only-ind')?.assignedFormationId).toBe(
+      '35-inf-div',
+    )
+    expect(supportOf(reassigned, '35-inf-div')).toEqual(['support-only-ind'])
+
+    const waitingAgain = setIndependentUnitStatus(
+      reassigned,
+      'allies',
+      'support-only-ind',
+      'waiting',
+    )
+    expect(independentOf(waitingAgain, 'allies', 'support-only-ind')).toEqual({
+      unitId: 'support-only-ind',
+      status: 'waiting',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(supportOf(waitingAgain, '35-inf-div')).toEqual([])
   })
 })
 
@@ -2482,7 +2507,15 @@ describe('formation step totals splits', () => {
       nonAv: { steps: 5, startingSteps: 5 },
     })
 
-    const unassigned = unassignIndependentUnit(waiting, 'allies', 'support-only-ind')
+    expect(
+      unassignIndependentUnit(waiting, 'allies', 'support-only-ind', rosterIndependent),
+    ).toBe(waiting)
+    const unassigned = unassignIndependentUnit(
+      waiting,
+      'allies',
+      'non-av-ind',
+      nonAvIndependent,
+    )
     expect(
       formationStepTotals(
         findFormationState(unassigned, 'cca-4-arm-bde')!.formation,
@@ -2492,9 +2525,9 @@ describe('formation step totals splits', () => {
       ),
     ).toEqual({
       steps: 7,
-      startingSteps: 7,
-      av: { steps: 2, startingSteps: 2 },
-      nonAv: { steps: 5, startingSteps: 5 },
+      startingSteps: 8,
+      av: { steps: 3, startingSteps: 4 },
+      nonAv: { steps: 4, startingSteps: 4 },
     })
   })
 

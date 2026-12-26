@@ -51,6 +51,7 @@ import { useContentStore } from '@/stores/content'
 import { useFormationManagerStore } from '@/stores/formationManager'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useMembershipStore } from '@/stores/membership'
+import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
 import { dialogStubs } from './helpers/dialogStubs'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
@@ -2311,6 +2312,80 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     expect(avCount(tile().find('[data-test="formation-tile-step-bar"]'))).toBe('3/3')
   })
 
+  it('blocks unassigning an in-play Support-only independent while allowing reassignment and waiting', async () => {
+    const roster = makeFormationRosterWithSupportRules()
+    const rosterIndependent = roster.sides[0]!.independents.find(
+      (unit) => unit.id === 'support-only-ind',
+    )!
+    let saved = savedWithFormations(roster)
+    saved = setIndependentUnitStatus(saved, 'allies', 'support-only-ind', 'in_play')
+    saved = assignIndependentUnitToFormation(
+      saved,
+      'allies',
+      'support-only-ind',
+      'cca-4-arm-bde',
+      rosterIndependent,
+    )
+    const { wrapper } = await mountWith(saved, roster)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+
+    const assignedRow = wrapper.find(
+      '[data-test="formation-detail"] [data-test="formation-unit-row"][data-unit-id="support-only-ind"][data-assigned="true"]',
+    )
+    expect(assignedRow.exists()).toBe(true)
+    const unassign = assignedRow.find('[data-test="formation-unit-unassign"]')
+    expect(unassign.attributes('disabled')).toBeDefined()
+    expect(unassign.attributes('aria-label')).toContain('Support-only')
+    expect(unassign.attributes('title')).toContain('Support-only')
+    await unassign.trigger('click')
+    await nextTick()
+    expect(independentOf('allies', 'support-only-ind')).toMatchObject({
+      status: 'in_play',
+      assignedFormationId: 'cca-4-arm-bde',
+    })
+    expect(formationOf('cca-4-arm-bde')?.supportUnitIds).toContain('support-only-ind')
+
+    const dialog = await openAssignmentDialog(wrapper, 'support-only-ind')
+    const unassignedOption = dialog.find(
+      '[data-test="independent-assignment-option"][data-formation-id="unassigned"]',
+    )
+    expect(unassignedOption.attributes('disabled')).toBeDefined()
+    expect(unassignedOption.attributes('aria-label')).toContain('Support-only')
+    expect(unassignedOption.attributes('title')).toContain('Support-only')
+    expect(
+      dialog
+        .find('[data-test="independent-assignment-option"][data-formation-id="35-inf-div"]')
+        .attributes('disabled'),
+    ).toBeUndefined()
+
+    await dialog
+      .find('[data-test="independent-assignment-option"][data-formation-id="35-inf-div"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf('allies', 'support-only-ind')).toMatchObject({
+      status: 'in_play',
+      assignedFormationId: '35-inf-div',
+    })
+    expect(formationOf('cca-4-arm-bde')?.supportUnitIds).not.toContain('support-only-ind')
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual(['support-only-ind'])
+
+    await independentRow(wrapper, 'support-only-ind')
+      .find('[data-test="independent-unit-move-to-waiting"]')
+      .trigger('click')
+    await nextTick()
+    expect(independentOf('allies', 'support-only-ind')).toEqual({
+      unitId: 'support-only-ind',
+      status: 'waiting',
+      steps: 2,
+      assignedFormationId: null,
+    })
+    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual([])
+  })
+
   it('unassigns assigned independents while preserving steps when removing a formation', async () => {
     const saved = savedWithFormations()
     saved.sides[0]!.independents[0] = {
@@ -3457,44 +3532,44 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     return wrapper.find(`[data-test="formation-side-panel"][data-side-id="${sideId}"]`)
   }
 
-  function folderGroup(
+  function folderSection(
     wrapper: ReturnType<typeof mountSurface>['wrapper'],
     folder: string,
     sideId = 'allies',
   ) {
     return sidePanel(wrapper, sideId).find(
-      `[data-test="formation-folder-group"][data-folder="${folder}"]`,
+      `[data-test="formation-folder-section"][data-folder="${folder}"]`,
     )
   }
 
-  it('groups tiles by folder order with an Unfiled group, sorts naturally inside groups, and shows empty folders', async () => {
+  it('sections tiles by folder order with an Unfiled section, sorts naturally inside sections, and shows empty folders', async () => {
     const { roster, saved } = savedWithFolders()
     const { wrapper } = await mountWith(saved, roster)
     const allies = sidePanel(wrapper)
 
-    const groups = allies.findAll('[data-test="formation-folder-group"]')
-    expect(groups.map((group) => group.attributes('data-folder'))).toEqual([
+    const sections = allies.findAll('[data-test="formation-folder-section"]')
+    expect(sections.map((section) => section.attributes('data-folder'))).toEqual([
       'Reserve',
       'Spearhead',
       'Empty',
       '',
     ])
-    expect(groups.map((group) => group.find('[data-test="folder-name"]').text())).toEqual([
+    expect(sections.map((section) => section.find('[data-test="folder-name"]').text())).toEqual([
       'Reserve',
       'Spearhead',
       'Empty',
       'Unfiled',
     ])
     expect(
-      folderGroup(wrapper, 'Spearhead')
+      folderSection(wrapper, 'Spearhead')
         .findAll('[data-test="formation-tile"]')
         .map((tile) => tile.attributes('data-formation-id')),
     ).toEqual(['35-inf-div', 'cca-4-arm-bde'])
-    expect(folderGroup(wrapper, 'Empty').find('[data-test="folder-empty"]').exists()).toBe(true)
-    expect(folderGroup(wrapper, 'Reserve').findAll('[data-test="formation-tile"]')).toHaveLength(0)
-    expect(folderGroup(wrapper, '').findAll('[data-test="formation-tile"]')).toHaveLength(0)
+    expect(folderSection(wrapper, 'Empty').find('[data-test="folder-empty"]').exists()).toBe(true)
+    expect(folderSection(wrapper, 'Reserve').findAll('[data-test="formation-tile"]')).toHaveLength(0)
+    expect(folderSection(wrapper, '').findAll('[data-test="formation-tile"]')).toHaveLength(0)
     expect(allies.find('[data-test="independent-section"]').exists()).toBe(true)
-    expect(folderGroup(wrapper, 'Spearhead').find('[data-test="independent-section"]').exists()).toBe(
+    expect(folderSection(wrapper, 'Spearhead').find('[data-test="independent-section"]').exists()).toBe(
       false,
     )
     expect(allies.find('[data-test="dead-pool"]').exists()).toBe(true)
@@ -3526,7 +3601,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     expect(store.documentFor('core')?.sides[0]?.folders).toEqual(['Reserve'])
     expect(store.getModuleState('core')?.dirty).toBe(true)
     expect(store.statusFor('core')).toBe('unsaved')
-    expect(folderGroup(wrapper, 'Reserve').exists()).toBe(true)
+    expect(folderSection(wrapper, 'Reserve').exists()).toBe(true)
 
     await sidePanel(wrapper).find('[data-test="create-folder-button"]').trigger('click')
     await nextTick()
@@ -3548,7 +3623,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     const store = useFormationManagerStore()
     const dialog = () => wrapper.find('[data-test="folder-name-dialog"]')
     const renameButton = (folder: string) =>
-      folderGroup(wrapper, folder).find('[data-test="folder-rename-button"]')
+      folderSection(wrapper, folder).find('[data-test="folder-rename-button"]')
 
     await renameButton('Spearhead').trigger('click')
     await nextTick()
@@ -3590,27 +3665,31 @@ describe('FormationManagerSurface — folders and summary headers', () => {
       store.documentFor('core')?.sides[0]?.formations.map((formation) => formation.folder),
     ).toEqual(['Line', 'Line'])
     expect(store.getModuleState('core')?.dirty).toBe(true)
-    expect(folderGroup(wrapper, 'Line').findAll('[data-test="formation-tile"]')).toHaveLength(2)
-    expect(folderGroup(wrapper, 'Spearhead').exists()).toBe(false)
+    expect(folderSection(wrapper, 'Line').findAll('[data-test="formation-tile"]')).toHaveLength(2)
+    expect(folderSection(wrapper, 'Spearhead').exists()).toBe(false)
   })
 
   it('deletes folders after confirmation, moving member formations to Unfiled', async () => {
     const { roster, saved } = savedWithFolders()
     const { wrapper } = await mountWith(saved, roster)
     const store = useFormationManagerStore()
+    const shortcuts = useShortcutStore()
     const deleteButton = (folder: string) =>
-      folderGroup(wrapper, folder).find('[data-test="folder-delete-button"]')
+      folderSection(wrapper, folder).find('[data-test="folder-delete-button"]')
     const deleteDialog = () => wrapper.find('[data-test="folder-delete-dialog"]')
 
+    expect(shortcuts.modalCount).toBe(0)
     await deleteButton('Spearhead').trigger('click')
     await nextTick()
     expect(deleteDialog().exists()).toBe(true)
+    expect(shortcuts.modalCount).toBe(1)
     expect(deleteDialog().text()).toContain('Spearhead')
     expect(deleteDialog().text()).toContain('2 formations')
 
     await deleteDialog().find('[data-test="folder-delete-cancel"]').trigger('click')
     await nextTick()
     expect(deleteDialog().exists()).toBe(false)
+    expect(shortcuts.modalCount).toBe(0)
     expect(store.documentFor('core')?.sides[0]?.folders).toEqual([
       'Reserve',
       'Spearhead',
@@ -3620,27 +3699,31 @@ describe('FormationManagerSurface — folders and summary headers', () => {
 
     await deleteButton('Spearhead').trigger('click')
     await nextTick()
+    expect(shortcuts.modalCount).toBe(1)
     await deleteDialog().find('[data-test="folder-delete-confirm"]').trigger('click')
     await nextTick()
 
     expect(deleteDialog().exists()).toBe(false)
+    expect(shortcuts.modalCount).toBe(0)
     expect(store.documentFor('core')?.sides[0]?.folders).toEqual(['Reserve', 'Empty'])
     expect(
       store.documentFor('core')?.sides[0]?.formations.map((formation) => formation.folder),
     ).toEqual([null, null])
     expect(store.getModuleState('core')?.dirty).toBe(true)
     expect(
-      folderGroup(wrapper, '')
+      folderSection(wrapper, '')
         .findAll('[data-test="formation-tile"]')
         .map((tile) => tile.attributes('data-formation-id')),
     ).toEqual(['35-inf-div', 'cca-4-arm-bde'])
-    expect(folderGroup(wrapper, 'Spearhead').exists()).toBe(false)
+    expect(folderSection(wrapper, 'Spearhead').exists()).toBe(false)
 
     await deleteButton('Empty').trigger('click')
     await nextTick()
+    expect(shortcuts.modalCount).toBe(1)
     expect(deleteDialog().text()).toContain('empty folder')
     await deleteDialog().find('[data-test="folder-delete-confirm"]').trigger('click')
     await nextTick()
+    expect(shortcuts.modalCount).toBe(0)
     expect(store.documentFor('core')?.sides[0]?.folders).toEqual(['Reserve'])
   })
 
@@ -3682,7 +3765,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
         ?.folder,
     ).toBe('Reserve')
     expect(
-      folderGroup(wrapper, 'Reserve')
+      folderSection(wrapper, 'Reserve')
         .findAll('[data-test="formation-tile"]')
         .map((tile) => tile.attributes('data-formation-id')),
     ).toEqual(['cca-4-arm-bde'])
@@ -3700,19 +3783,19 @@ describe('FormationManagerSurface — folders and summary headers', () => {
         ?.folder,
     ).toBeNull()
     expect(
-      folderGroup(wrapper, '')
+      folderSection(wrapper, '')
         .findAll('[data-test="formation-tile"]')
         .map((tile) => tile.attributes('data-formation-id')),
     ).toEqual(['cca-4-arm-bde'])
     expect(
-      folderGroup(wrapper, 'Spearhead')
+      folderSection(wrapper, 'Spearhead')
         .findAll('[data-test="formation-tile"]')
         .map((tile) => tile.attributes('data-formation-id')),
     ).toEqual(['35-inf-div'])
     expect(ccaTile().find('[data-test="formation-tile-folder"]').text()).toBe('Unfiled')
   })
 
-  it('shows folder summary counts including assigned in-play independents and updates live', async () => {
+  it('shows folder and side summary counts including assigned in-play independents and updates live', async () => {
     const roster = makeFormationRoster()
     let saved = createEmptyFormationState(roster)
     saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
@@ -3723,13 +3806,16 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
     const { wrapper } = await mountWith(saved, roster)
     const summary = () =>
-      folderGroup(wrapper, 'Spearhead').find('[data-test="folder-summary"]').text()
+      folderSection(wrapper, 'Spearhead').find('[data-test="folder-summary"]').text()
+    const sideTotals = () =>
+      sidePanel(wrapper).find('[data-test="formation-side-totals"]').text()
 
     expect(summary()).toContain('2 fm')
     expect(summary()).toContain('3 units')
     expect(summary()).toContain('AV 3/3')
     expect(summary()).toContain('Non-AV 10/10')
-    expect(folderGroup(wrapper, '').find('[data-test="folder-summary"]').text()).toContain(
+    expect(sideTotals()).toContain('2 fm · 3 units')
+    expect(folderSection(wrapper, '').find('[data-test="folder-summary"]').text()).toContain(
       '0 fm · 0 units · AV 0/0 · Non-AV 0/0',
     )
 
@@ -3743,10 +3829,12 @@ describe('FormationManagerSurface — folders and summary headers', () => {
       .trigger('click')
     await nextTick()
 
+    expect(summary()).toContain('4 units')
     expect(summary()).toContain('AV 6/6')
     expect(summary()).toContain('Non-AV 10/10')
+    expect(sideTotals()).toContain('2 fm · 4 units')
 
-    await folderGroup(wrapper, 'Spearhead')
+    await folderSection(wrapper, 'Spearhead')
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
       .trigger('click')
     await nextTick()
@@ -3757,6 +3845,14 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     await nextTick()
     expect(summary()).toContain('AV 5/6')
     expect(summary()).toContain('Non-AV 10/10')
+
+    await sidePanel(wrapper)
+      .find('[data-test="independent-unit-row"][data-unit-id="602-td-bn"] [data-test="independent-unit-move-to-waiting"]')
+      .trigger('click')
+    await nextTick()
+    expect(summary()).toContain('3 units')
+    expect(summary()).toContain('AV 2/3')
+    expect(sideTotals()).toContain('2 fm · 3 units')
   })
 
   it('saves and reloads folder operations including empty folders and memberships', async () => {
@@ -3811,17 +3907,17 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     const { wrapper: reloaded } = await mountWith(savedContent, roster)
     expect(
       sidePanel(reloaded)
-        .findAll('[data-test="formation-folder-group"]')
-        .map((group) => group.attributes('data-folder')),
+        .findAll('[data-test="formation-folder-section"]')
+        .map((section) => section.attributes('data-folder')),
     ).toEqual(['Reserve', 'Empty', ''])
     expect(
-      folderGroup(reloaded, 'Reserve')
+      folderSection(reloaded, 'Reserve')
         .findAll('[data-test="formation-tile"]')
         .map((tile) => tile.attributes('data-formation-id')),
     ).toEqual(['cca-4-arm-bde'])
-    expect(folderGroup(reloaded, 'Empty').find('[data-test="folder-empty"]').exists()).toBe(true)
+    expect(folderSection(reloaded, 'Empty').find('[data-test="folder-empty"]').exists()).toBe(true)
     expect(
-      folderGroup(reloaded, '')
+      folderSection(reloaded, '')
         .findAll('[data-test="formation-tile"]')
         .map((tile) => tile.attributes('data-formation-id')),
     ).toEqual(['35-inf-div'])
@@ -3829,18 +3925,18 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     reloaded.unmount()
   })
 
-  it('collapses and expands folder groups including Unfiled with device-local persistence', async () => {
+  it('collapses and expands folder sections including Unfiled with device-local persistence', async () => {
     const { roster, saved } = savedWithFolders()
     const { wrapper } = await mountWith(saved, roster)
     const toggle = (folder: string) =>
-      folderGroup(wrapper, folder).find('[data-test="folder-collapse-toggle"]')
+      folderSection(wrapper, folder).find('[data-test="folder-collapse-toggle"]')
 
     expect(toggle('Spearhead').attributes('aria-expanded')).toBe('true')
-    expect(folderGroup(wrapper, 'Spearhead').findAll('[data-test="formation-tile"]')).toHaveLength(2)
+    expect(folderSection(wrapper, 'Spearhead').findAll('[data-test="formation-tile"]')).toHaveLength(2)
 
     await toggle('Spearhead').trigger('click')
     expect(toggle('Spearhead').attributes('aria-expanded')).toBe('false')
-    expect(folderGroup(wrapper, 'Spearhead').findAll('[data-test="formation-tile"]')).toHaveLength(0)
+    expect(folderSection(wrapper, 'Spearhead').findAll('[data-test="formation-tile"]')).toHaveLength(0)
     await toggle('').trigger('click')
     expect(toggle('').attributes('aria-expanded')).toBe('false')
 
@@ -3852,10 +3948,10 @@ describe('FormationManagerSurface — folders and summary headers', () => {
 
     const { wrapper: remounted } = await mountWith(saved, roster)
     const remountedToggle = (folder: string) =>
-      folderGroup(remounted, folder).find('[data-test="folder-collapse-toggle"]')
+      folderSection(remounted, folder).find('[data-test="folder-collapse-toggle"]')
     expect(remountedToggle('Spearhead').attributes('aria-expanded')).toBe('false')
     expect(
-      folderGroup(remounted, 'Spearhead').findAll('[data-test="formation-tile"]'),
+      folderSection(remounted, 'Spearhead').findAll('[data-test="formation-tile"]'),
     ).toHaveLength(0)
     expect(remountedToggle('').attributes('aria-expanded')).toBe('false')
     expect(remountedToggle('Reserve').attributes('aria-expanded')).toBe('true')
@@ -3863,7 +3959,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     await remountedToggle('Spearhead').trigger('click')
     expect(remountedToggle('Spearhead').attributes('aria-expanded')).toBe('true')
     expect(
-      folderGroup(remounted, 'Spearhead').findAll('[data-test="formation-tile"]'),
+      folderSection(remounted, 'Spearhead').findAll('[data-test="formation-tile"]'),
     ).toHaveLength(2)
   })
 })

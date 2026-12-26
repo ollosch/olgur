@@ -82,6 +82,11 @@ const assignmentTarget = computed(
   () => rows.value.find((row) => row.state.unitId === assignmentTargetId.value) ?? null,
 )
 
+const assignmentUnassignLocked = computed(() => {
+  const target = assignmentTarget.value
+  return target !== null && target.roster.supportOnly && target.state.status === 'in_play'
+})
+
 function isAssignable(row: IndependentRow): boolean {
   return row.state.status === 'in_play' && !row.roster.static
 }
@@ -110,6 +115,9 @@ function assignmentActionAriaLabel(row: IndependentRow): string {
 function assignmentActionTitle(row: IndependentRow): string {
   if (row.state.status !== 'in_play') return 'Move into play to assign'
   if (row.roster.static) return 'Static units cannot be assigned to a formation'
+  if (row.roster.supportOnly) {
+    return `${assignmentActionAriaLabel(row)} (Support-only units must stay assigned while in play)`
+  }
   return assignmentActionAriaLabel(row)
 }
 </script>
@@ -239,6 +247,7 @@ function assignmentActionTitle(row: IndependentRow): string {
       :unit-name="assignmentTarget?.roster.name ?? ''"
       :current-formation-id="assignmentTarget?.state.assignedFormationId ?? null"
       :formations="inPlayFormations"
+      :unassign-locked="assignmentUnassignLocked"
       @select="chooseAssignment"
     />
   </section>

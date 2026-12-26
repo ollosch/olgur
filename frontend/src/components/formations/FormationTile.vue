@@ -7,6 +7,7 @@ import {
   type FormationDisplayPreferences,
 } from '@/lib/formationDisplayPreferences'
 import {
+  formationMsrBadgeClass,
   formationMsrFullLabel,
   formationMsrShortLabel,
 } from '@/lib/formationMarkers'
@@ -73,6 +74,7 @@ const fatigueLabel = computed(() =>
 
 const msrLabel = computed(() => formationMsrShortLabel(props.formation.msrBlockedLevel))
 const msrFullLabel = computed(() => formationMsrFullLabel(props.formation.msrBlockedLevel))
+const msrClass = computed(() => formationMsrBadgeClass(props.formation.msrBlockedLevel))
 
 const supportCount = computed(() =>
   props.supportNames.length > 0
@@ -181,13 +183,7 @@ const supportTitle = computed(() =>
           data-test="formation-tile-msr"
           :data-msr-level="formation.msrBlockedLevel"
           class="inline-flex items-center rounded px-1 py-0.5 text-[9px] font-semibold"
-          :class="
-            formation.msrBlockedLevel === 0
-              ? 'bg-emerald-500/15 text-emerald-400'
-              : formation.msrBlockedLevel === 1
-                ? 'bg-amber-500/15 text-amber-400'
-                : 'bg-red-500/15 text-red-400'
-          "
+          :class="msrClass"
           role="img"
           :aria-label="msrFullLabel"
           :title="msrFullLabel"

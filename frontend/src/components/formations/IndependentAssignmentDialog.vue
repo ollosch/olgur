@@ -13,12 +13,16 @@ export interface IndependentAssignmentFormation {
   name: string
 }
 
-const props = defineProps<{
-  open: boolean
-  unitName: string
-  currentFormationId: string | null
-  formations: IndependentAssignmentFormation[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    unitName: string
+    currentFormationId: string | null
+    formations: IndependentAssignmentFormation[]
+    unassignLocked?: boolean
+  }>(),
+  { unassignLocked: false },
+)
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
@@ -66,14 +70,24 @@ function choose(formationId: string | null): void {
             type="button"
             data-test="independent-assignment-option"
             data-formation-id="unassigned"
-            class="flex min-h-9 items-center justify-between rounded border px-2 py-1.5 text-left text-[11px] font-medium transition-colors"
+            class="flex min-h-9 items-center justify-between rounded border px-2 py-1.5 text-left text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
             :class="
               props.currentFormationId === null
                 ? 'border-primary/70 bg-primary/20 text-primary'
                 : 'border-border bg-secondary text-foreground active:bg-muted'
             "
+            :disabled="props.unassignLocked"
             :aria-pressed="props.currentFormationId === null"
-            aria-label="Leave unassigned"
+            :aria-label="
+              props.unassignLocked
+                ? 'Support-only units must stay assigned while in play'
+                : 'Leave unassigned'
+            "
+            :title="
+              props.unassignLocked
+                ? 'Support-only units must stay assigned to a formation while in play; move to waiting to unassign'
+                : 'Leave unassigned'
+            "
             @click="choose(null)"
           >
             Unassigned

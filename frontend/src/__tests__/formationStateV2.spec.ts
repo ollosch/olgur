@@ -253,11 +253,11 @@ describe('formation folders', () => {
       '35-inf-div',
     ])
 
-    // CCA: 2 in-play intrinsic units; 10 non-AV 4/4 + 37 AV 3/3 + assigned 602 AV 3/3.
+    // CCA: 2 in-play intrinsic units plus assigned 602; 10 non-AV 4/4 + 37 AV 3/3 + 602 AV 3/3.
     expect(formationFolderSummary(rosterSide, side, 'Spearhead')).toEqual({
       folder: 'Spearhead',
       formationCount: 1,
-      unitCount: 2,
+      unitCount: 3,
       steps: 10,
       startingSteps: 10,
       av: { steps: 6, startingSteps: 6 },
