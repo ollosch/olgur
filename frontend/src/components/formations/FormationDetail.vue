@@ -420,14 +420,14 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
         >
           <button
             type="button"
-            data-test="formation-artillery-increase"
+            data-test="formation-artillery-decrease"
             class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-            :disabled="!canAssignArtillery"
-            aria-label="Assign one artillery point from the pool"
-            title="Assign one generic artillery point from the side pool"
-            @click="emit('assign-artillery')"
+            :disabled="!canUnassignArtillery"
+            aria-label="Return one assigned artillery point to the pool"
+            title="Return one assigned artillery point to the side pool"
+            @click="emit('unassign-artillery')"
           >
-            <Plus class="h-3 w-3" />
+            <Minus class="h-3 w-3" />
           </button>
           <button
             type="button"
@@ -450,14 +450,14 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
           </button>
           <button
             type="button"
-            data-test="formation-artillery-decrease"
+            data-test="formation-artillery-increase"
             class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-            :disabled="!canUnassignArtillery"
-            aria-label="Return one assigned artillery point to the pool"
-            title="Return one assigned artillery point to the side pool"
-            @click="emit('unassign-artillery')"
+            :disabled="!canAssignArtillery"
+            aria-label="Assign one artillery point from the pool"
+            title="Assign one generic artillery point from the side pool"
+            @click="emit('assign-artillery')"
           >
-            <Minus class="h-3 w-3" />
+            <Plus class="h-3 w-3" />
           </button>
         </div>
         <span
@@ -491,12 +491,12 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
             type="button"
             data-test="formation-support-open-picker"
             class="ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded px-1 text-[10px] font-semibold text-primary transition-colors active:bg-muted"
-            :aria-label="supportUnits.length > 0 ? 'Edit support' : 'Assign support'"
-            :title="supportUnits.length > 0 ? 'Edit support' : 'Assign support'"
+            aria-label="(un)assign support"
+            title="(un)assign support"
             @click="supportPickerOpen = true"
           >
             <Link2 class="h-3 w-3 shrink-0" />
-            {{ supportUnits.length > 0 ? 'Edit' : 'Assign support' }}
+            (un)assign
           </button>
         </div>
 
@@ -517,21 +517,6 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
               :starting-steps="unit.startingSteps"
               @update-steps="updateSupportUnitSteps(unit, $event)"
             />
-            <button
-              type="button"
-              data-test="formation-support-remove"
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="lockedSupportUnitIds.includes(unit.unitId)"
-              :aria-label="`Remove ${unit.name} from support`"
-              :title="
-                lockedSupportUnitIds.includes(unit.unitId)
-                  ? 'Support-only units must stay in Support while in play'
-                  : `Remove ${unit.name} from support`
-              "
-              @click="emit('toggle-support', unit.unitId)"
-            >
-              <X class="h-3.5 w-3.5" />
-            </button>
           </div>
         </div>
         <p v-else data-test="formation-support-empty" class="mt-0.5 text-[10px] text-muted-foreground">
@@ -664,7 +649,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
         </p>
       </div>
 
-      <div class="mt-3">
+      <div v-if="editMode" class="mt-3">
         <button
           type="button"
           data-test="remove-formation"

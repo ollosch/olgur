@@ -175,7 +175,7 @@ describe('FormationDetail layout', () => {
     ])
   })
 
-  it('leaves step steppers, Support, markers, artillery, remove, and independent unassign available regardless of edit mode', async () => {
+  it('leaves step steppers, Support, markers, artillery, and independent unassign available regardless of edit mode and gates remove behind edit mode', async () => {
     const roster = makeFormationRoster()
     const rosterFormation = roster.sides[0]!.formations[0]!
     const rosterIndependents = roster.sides[0]!.independents
@@ -195,7 +195,6 @@ describe('FormationDetail layout', () => {
     const expectAlwaysAvailable = () => {
       expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
-      expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
       expect(
         wrapper.find(
@@ -217,12 +216,14 @@ describe('FormationDetail layout', () => {
     expectAlwaysAvailable()
     expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(false)
 
     await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
 
     expectAlwaysAvailable()
     expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(true)
   })
 
   it('resets edit mode to off on close and when the formation changes', async () => {
@@ -310,9 +311,9 @@ describe('FormationDetail layout', () => {
     const stepper = control.find('[data-test="formation-artillery-stepper"]')
     expect(stepper.exists()).toBe(true)
     expect(stepper.findAll('button').map((button) => button.attributes('data-test'))).toEqual([
-      'formation-artillery-increase',
-      'formation-artillery-value',
       'formation-artillery-decrease',
+      'formation-artillery-value',
+      'formation-artillery-increase',
     ])
     expect(stepper.attributes('aria-label')).toBe(
       'Artillery: Intrinsic 2, Assigned 2, Total 4, Pool 5',
@@ -439,24 +440,27 @@ describe('FormationDetail layout', () => {
     expect(unitRowIds()).toEqual(['10-arm-inf-bn'])
     expect(wrapper.find('[data-test="formation-unit-count"]').text()).toBe('1 units')
     expect(supportRowIds()).toEqual(['cca-support-only', '37-arm-bn'])
+    expect(wrapper.find('[data-test="formation-support-remove"]').exists()).toBe(false)
+    const supportButton = wrapper.find('[data-test="formation-support-open-picker"]')
+    expect(supportButton.text()).toBe('(un)assign')
+    expect(supportButton.attributes('aria-label')).toBe('(un)assign support')
+    expect(supportButton.attributes('title')).toBe('(un)assign support')
     expect(wrapper.find('[data-test="formation-detail-steps"]').text()).toBe(
       'In play · AV 5/5 · Non-AV 4/4',
     )
-    expect(
-      wrapper
-        .find('[data-test="formation-support-row"][data-unit-id="cca-support-only"] [data-test="formation-support-remove"]')
-        .attributes('disabled'),
-    ).toBeDefined()
-    expect(
-      wrapper
-        .find('[data-test="formation-support-row"][data-unit-id="37-arm-bn"] [data-test="formation-support-remove"]')
-        .attributes('disabled'),
-    ).toBeUndefined()
 
+    await supportButton.trigger('click')
+    await nextTick()
+    const lockedOption = wrapper.find(
+      '[data-test="support-picker-option"][data-unit-id="cca-support-only"]',
+    )
+    expect(lockedOption.attributes('disabled')).toBeDefined()
     await wrapper
-      .find('[data-test="formation-support-row"][data-unit-id="37-arm-bn"] [data-test="formation-support-remove"]')
+      .find('[data-test="support-picker-option"][data-unit-id="37-arm-bn"]')
       .trigger('click')
     expect(wrapper.emitted('toggle-support')).toEqual([['37-arm-bn']])
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
 
     await wrapper.setProps({
       formation: { ...formation, supportUnitIds: ['cca-support-only'] },

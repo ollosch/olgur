@@ -21,10 +21,16 @@ import type {
 } from '@/types/formation'
 
 const SUPPORT_TYPE_ORDER: readonly FormationSupportType[] = ['red', 'limited', 'standOff']
+const SUPPORT_PRECEDENCE: readonly FormationSupportType[] = ['red', 'standOff', 'limited']
 const SUPPORT_TYPE_LABELS: Record<FormationSupportType, string> = {
   red: 'Red',
   limited: 'Limited',
   standOff: 'Stand-Off',
+}
+const SUPPORT_TYPE_UNDERLINES: Record<FormationSupportType, string> = {
+  red: 'bg-red-500',
+  limited: 'bg-white',
+  standOff: 'bg-black ring-1 ring-white',
 }
 
 const props = withDefaults(
@@ -86,24 +92,34 @@ const msrLabel = computed(() => formationMsrShortLabel(props.formation.msrBlocke
 const msrFullLabel = computed(() => formationMsrFullLabel(props.formation.msrBlockedLevel))
 const msrClass = computed(() => formationMsrBadgeClass(props.formation.msrBlockedLevel))
 
-const supportLine = computed((): { text: string; label: string } | null => {
-  if (props.formation.supportUnitIds.length === 0) return null
-  const presentTypes = new Set<FormationSupportType>()
-  for (const unitId of props.formation.supportUnitIds) {
-    const rosterUnit =
-      props.rosterFormation.units.find((unit) => unit.id === unitId) ??
-      props.rosterIndependents.find((unit) => unit.id === unitId)
-    if (rosterUnit?.supportType) presentTypes.add(rosterUnit.supportType)
-  }
-  if (presentTypes.size === 0) return null
-  const types = SUPPORT_TYPE_ORDER.filter((type) => presentTypes.has(type)).map(
-    (type) => SUPPORT_TYPE_LABELS[type],
-  )
-  const names =
-    props.supportNames.length > 0 ? props.supportNames : props.formation.supportUnitIds
-  const label = `Support: ${types.join(', ')} — ${names.join(', ')}`
-  return { text: types.join(', '), label }
-})
+const supportLine = computed(
+  (): {
+    text: string
+    label: string
+    underline: { key: FormationSupportType; className: string }
+  } | null => {
+    if (props.formation.supportUnitIds.length === 0) return null
+    const presentTypes = new Set<FormationSupportType>()
+    for (const unitId of props.formation.supportUnitIds) {
+      const rosterUnit =
+        props.rosterFormation.units.find((unit) => unit.id === unitId) ??
+        props.rosterIndependents.find((unit) => unit.id === unitId)
+      if (rosterUnit?.supportType) presentTypes.add(rosterUnit.supportType)
+    }
+    if (presentTypes.size === 0) return null
+    const types = SUPPORT_TYPE_ORDER.filter((type) => presentTypes.has(type)).map(
+      (type) => SUPPORT_TYPE_LABELS[type],
+    )
+    const bestType = SUPPORT_PRECEDENCE.find((type) => presentTypes.has(type))!
+    const names =
+      props.supportNames.length > 0 ? props.supportNames : props.formation.supportUnitIds
+    return {
+      text: `Support: ${types.join(', ')}`,
+      label: `Support: ${types.join(', ')} — ${names.join(', ')}`,
+      underline: { key: bestType, className: SUPPORT_TYPE_UNDERLINES[bestType] },
+    }
+  },
+)
 </script>
 
 <template>
@@ -120,7 +136,7 @@ const supportLine = computed((): { text: string; label: string } | null => {
           : isSpent
             ? 'border-red-500/40 bg-card/60'
             : 'border-muted-foreground/70 bg-card/60',
-      doneVisible ? 'brightness-75' : '',
+      doneVisible ? 'brightness-[0.65]' : '',
     ]"
   >
     <span
@@ -136,7 +152,7 @@ const supportLine = computed((): { text: string; label: string } | null => {
       <button
         type="button"
         data-test="formation-tile-folder-assign"
-        class="absolute left-1 top-1 z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors active:bg-muted"
+        class="absolute right-1 top-1 z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors active:bg-muted"
         :aria-label="`Change folder for ${rosterFormation.name}`"
         :title="`Move ${rosterFormation.name} to a folder`"
         @click.stop="emit('assign-folder')"
@@ -151,10 +167,33 @@ const supportLine = computed((): { text: string; label: string } | null => {
         :title="rosterFormation.name"
         @click="emit('select')"
       >
-        <span
-          class="line-clamp-2 min-h-7 pl-7 text-[12px] font-semibold leading-tight text-foreground"
-        >
-          {{ rosterFormation.name }}
+        <span class="flex min-h-7 items-start gap-1 pr-7">
+          <span class="relative min-w-0 pb-1">
+            <span
+              data-test="formation-tile-name"
+              class="line-clamp-2 text-[12px] font-semibold leading-tight text-foreground"
+            >
+              {{ rosterFormation.name }}
+            </span>
+            <span
+              v-if="supportLine"
+              aria-hidden="true"
+              data-test="formation-tile-name-underline"
+              :data-support-type="supportLine.underline.key"
+              class="absolute inset-x-0 bottom-0 h-0.5 rounded-full"
+              :class="supportLine.underline.className"
+            />
+          </span>
+          <span
+            v-if="doneVisible"
+            data-test="formation-tile-done"
+            role="img"
+            class="mt-0.5 inline-flex shrink-0 text-emerald-400"
+            aria-label="Done"
+            title="Done"
+          >
+            <Check class="h-3 w-3" />
+          </span>
         </span>
 
         <span class="flex items-center justify-between gap-2">
@@ -223,14 +262,6 @@ const supportLine = computed((): { text: string; label: string } | null => {
             :title="msrFullLabel"
           >
             {{ msrLabel }}
-          </span>
-          <span
-            v-if="doneVisible"
-            data-test="formation-tile-done"
-            class="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-400"
-          >
-            <Check class="h-2.5 w-2.5" />
-            Done
           </span>
         </span>
 
