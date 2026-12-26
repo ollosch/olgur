@@ -1359,8 +1359,11 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     const sideTotals = wrapper.find(
       '[data-test="formation-side-panel"][data-side-id="allies"] [data-test="formation-side-totals"]',
     )
-    expect(sideTotals.text()).toContain('AV 3/3')
-    expect(sideTotals.text()).toContain('Non-AV 25/25')
+    expect(sideTotals.text()).toBe('1 fm · 2 u · 3/3 AV · 25/25')
+    const sideTotalsLabel =
+      '1 formation, 2 units, AV 3 of 3 steps, Non-AV 25 of 25 steps'
+    expect(sideTotals.attributes('aria-label')).toBe(sideTotalsLabel)
+    expect(sideTotals.attributes('title')).toBe(sideTotalsLabel)
   })
 
   it('offers only in-play AV units as Support and includes assigned in-play independent steps in formation totals', async () => {
@@ -4103,13 +4106,12 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     const sideTotals = () =>
       sidePanel(wrapper).find('[data-test="formation-side-totals"]').text()
 
-    expect(summary()).toContain('2 fm')
-    expect(summary()).toContain('3 units')
-    expect(summary()).toContain('AV 3/3')
-    expect(summary()).toContain('Non-AV 10/10')
-    expect(sideTotals()).toContain('2 fm · 3 units')
-    expect(folderSection(wrapper, '').find('[data-test="folder-summary"]').text()).toContain(
-      '0 fm · 0 units · AV 0/0 · Non-AV 0/0',
+    expect(summary()).toBe('2 fm · 3 units')
+    expect(summary()).not.toContain('AV')
+    expect(sideTotals()).toBe('2 fm · 3 u · 3/3 AV · 10/10')
+    expect(sideTotals()).not.toContain('Non-AV')
+    expect(folderSection(wrapper, '').find('[data-test="folder-summary"]').text()).toBe(
+      '0 fm · 0 units',
     )
 
     const independentRow = sidePanel(wrapper).find(
@@ -4122,10 +4124,8 @@ describe('FormationManagerSurface — folders and summary headers', () => {
       .trigger('click')
     await nextTick()
 
-    expect(summary()).toContain('4 units')
-    expect(summary()).toContain('AV 6/6')
-    expect(summary()).toContain('Non-AV 10/10')
-    expect(sideTotals()).toContain('2 fm · 4 units')
+    expect(summary()).toBe('2 fm · 4 units')
+    expect(sideTotals()).toBe('2 fm · 4 u · 6/6 AV · 10/10')
 
     await folderSection(wrapper, 'Spearhead')
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
@@ -4136,16 +4136,74 @@ describe('FormationManagerSurface — folders and summary headers', () => {
       .find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"] [data-test="unit-step-decrease"]')
       .trigger('click')
     await nextTick()
-    expect(summary()).toContain('AV 5/6')
-    expect(summary()).toContain('Non-AV 10/10')
+    expect(summary()).toBe('2 fm · 4 units')
+    expect(sideTotals()).toBe('2 fm · 4 u · 5/6 AV · 10/10')
 
     await sidePanel(wrapper)
       .find('[data-test="independent-unit-row"][data-unit-id="602-td-bn"] [data-test="independent-unit-move-to-waiting"]')
       .trigger('click')
     await nextTick()
-    expect(summary()).toContain('3 units')
-    expect(summary()).toContain('AV 2/3')
-    expect(sideTotals()).toContain('2 fm · 3 units')
+    expect(summary()).toBe('2 fm · 3 units')
+    expect(sideTotals()).toBe('2 fm · 3 u · 2/3 AV · 10/10')
+  })
+
+  it('uses singular units and invariant fm/u abbreviations in side totals and folder summaries', async () => {
+    const roster = makeFormationRoster()
+    let saved = addFormationToState(
+      createEmptyFormationState(roster),
+      roster,
+      'cca-4-arm-bde',
+    )
+    saved = setFormationUnitStatus(
+      saved,
+      'cca-4-arm-bde',
+      '37-arm-bn',
+      'waiting',
+      roster.sides[0]!.formations[0]!,
+    )
+    const { wrapper } = await mountWith(saved, roster)
+    const sideTotals = sidePanel(wrapper).find('[data-test="formation-side-totals"]')
+    const sideTotalsLabel =
+      '1 formation, 1 unit, AV 0 of 0 steps, Non-AV 4 of 4 steps'
+
+    expect(sideTotals.text()).toBe('1 fm · 1 u · 0/0 AV · 4/4')
+    expect(sideTotals.attributes('aria-label')).toBe(sideTotalsLabel)
+    expect(sideTotals.attributes('title')).toBe(sideTotalsLabel)
+
+    const unfiled = folderSection(wrapper, '')
+    expect(unfiled.find('[data-test="folder-name"]').text()).toBe('Unfiled')
+    const unfiledSummary = unfiled.find('[data-test="folder-summary"]')
+    expect(unfiledSummary.text()).toBe('1 fm · 1 unit')
+    expect(unfiledSummary.text()).not.toContain('AV')
+    expect(unfiledSummary.text()).not.toContain('Non-AV')
+  })
+
+  it('renders compact summary container-query hooks on side and folder headers without changing the card grid', async () => {
+    const roster = makeFormationRoster()
+    let saved = createEmptyFormationState(roster)
+    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    saved = createFormationFolder(saved, 'allies', 'Spearhead')
+    saved = setFormationFolder(saved, 'cca-4-arm-bde', 'Spearhead')
+    const { wrapper } = await mountWith(saved, roster)
+    const allies = sidePanel(wrapper)
+
+    const sideHeader = allies.find('[data-test="formation-side-header"]')
+    const sideTotals = allies.find('[data-test="formation-side-totals"]')
+    expect(sideHeader.classes()).toContain('@container/side-header')
+    expect(sideTotals.classes()).toContain('hidden')
+    expect(sideTotals.classes()).toContain('@min-[220px]/side-header:inline')
+
+    for (const folder of ['Spearhead', '']) {
+      const section = folderSection(wrapper, folder)
+      const header = section.find('[data-test="folder-header"]')
+      const summary = section.find('[data-test="folder-summary"]')
+      expect(header.classes()).toContain('@container/folder-header')
+      expect(summary.classes()).toContain('hidden')
+      expect(summary.classes()).toContain('@min-[220px]/folder-header:inline')
+    }
+
+    const grid = folderSection(wrapper, 'Spearhead').find('[data-test="formation-list"]')
+    expect(grid.classes()).toContain('grid-cols-[repeat(auto-fill,minmax(140px,1fr))]')
   })
 
   it('saves and reloads folder operations including empty folders and memberships', async () => {

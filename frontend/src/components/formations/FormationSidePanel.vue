@@ -317,6 +317,24 @@ const unitCount = computed(() =>
   ),
 )
 
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`
+}
+
+const sideTotalsText = computed(
+  () =>
+    `${tiles.value.length} fm · ${unitCount.value} u · ${totals.value.av.steps}/${totals.value.av.startingSteps} AV · ${totals.value.nonAv.steps}/${totals.value.nonAv.startingSteps}`,
+)
+
+const sideTotalsLabel = computed(
+  () =>
+    `${pluralize(tiles.value.length, 'formation', 'formations')}, ${pluralize(unitCount.value, 'unit', 'units')}, AV ${totals.value.av.steps} of ${totals.value.av.startingSteps} steps, Non-AV ${totals.value.nonAv.steps} of ${totals.value.nonAv.startingSteps} steps`,
+)
+
+function folderSummaryText(summary: FormationFolderSummary): string {
+  return `${summary.formationCount} fm · ${pluralize(summary.unitCount, 'unit', 'units')}`
+}
+
 const artilleryTotal = computed(
   () =>
     props.unassignedArtilleryPoints +
@@ -354,7 +372,8 @@ function assignIndependent(unitId: string, formationId: string | null): void {
     class="flex min-h-0 min-w-0 flex-1 flex-col bg-gradient-to-b from-card/30 to-background/60"
   >
     <header
-      class="shrink-0 border-b border-t-2 border-border/70 bg-gradient-to-b from-card/60 to-card/30 px-2.5 py-1.5"
+      data-test="formation-side-header"
+      class="@container/side-header shrink-0 border-b border-t-2 border-border/70 bg-gradient-to-b from-card/60 to-card/30 px-2.5 py-1.5"
       :class="borderClass"
     >
       <div class="flex items-center gap-2">
@@ -363,12 +382,11 @@ function assignIndependent(unitId: string, formationId: string | null): void {
         </span>
         <span
           data-test="formation-side-totals"
-          class="text-[10px] font-semibold tabular-nums text-muted-foreground"
+          class="hidden text-[10px] font-semibold tabular-nums text-muted-foreground @min-[220px]/side-header:inline"
+          :title="sideTotalsLabel"
+          :aria-label="sideTotalsLabel"
         >
-          {{ tiles.length }} fm · {{ unitCount }} units · AV {{ totals.av.steps }}/{{
-            totals.av.startingSteps
-          }}
-          · Non-AV {{ totals.nonAv.steps }}/{{ totals.nonAv.startingSteps }}
+          {{ sideTotalsText }}
         </span>
         <div class="ml-auto flex shrink-0 items-center gap-1">
           <button
@@ -469,7 +487,7 @@ function assignIndependent(unitId: string, formationId: string | null): void {
         >
           <div
             data-test="folder-header"
-            class="flex min-h-7 items-center gap-1 border-b border-border/50 px-1.5 py-1"
+            class="@container/folder-header flex min-h-7 items-center gap-1 border-b border-border/50 px-1.5 py-1"
           >
             <button
               type="button"
@@ -494,11 +512,9 @@ function assignIndependent(unitId: string, formationId: string | null): void {
               </span>
               <span
                 data-test="folder-summary"
-                class="min-w-0 flex-1 truncate text-[9px] font-semibold tabular-nums text-muted-foreground"
+                class="hidden min-w-0 flex-1 truncate text-[9px] font-semibold tabular-nums text-muted-foreground @min-[220px]/folder-header:inline"
               >
-                {{ folderView.summary.formationCount }} fm · {{ folderView.summary.unitCount }} units · AV
-                {{ folderView.summary.av.steps }}/{{ folderView.summary.av.startingSteps }} · Non-AV
-                {{ folderView.summary.nonAv.steps }}/{{ folderView.summary.nonAv.startingSteps }}
+                {{ folderSummaryText(folderView.summary) }}
               </span>
             </button>
             <template v-if="folderView.folder !== null">

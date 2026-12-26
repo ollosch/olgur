@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Roster Support type schema and Formation state v3
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Side header compact stats: `N fm · N u · AV cur/start · nonAv cur/start` (e.g. `2 fm · 16 u · 15/18 AV · 58/58`), abbreviations invariant; trailing Non-AV count visually unlabeled with full accessible label/title enumerating formations, units, AV steps, Non-AV steps. Use compact format instead of the previous fuller stats.
 - [ ] Folder and Unfiled title bars show only folder name + compact summary `N fm · N units` (`1 unit` singular, `N units` plural); remove AV/Non-AV step counts.
