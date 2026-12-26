@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Create `docs/glossary/bcs.md` with BCS Formation Manager terms: Formation roster, Formation state, Formation, Support, Support-only, Intrinsic artillery, Arty Point pool, Formation colour, Folder, MSR, Prepared Defense, Fatigue. Definitions are vocabulary-focused, without implementation details.
 - [ ] Leave root `GLOSSARY.md` for Olgur-wide terms; do not add BCS-only vocabulary there.
