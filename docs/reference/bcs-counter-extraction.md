@@ -1,6 +1,6 @@
 # BCS Counter Extraction Reference
 
-> **LLM REFERENCE — terse by design.** This guide documents how to extract a complete BCS counter sheet pair into the raw counter archive used as the authoring source for a Formation roster. The raw archive and roster manifest live locally beside the scans under `backend/data/bcs/Counters/` and are gitignored; only this guide and the compiler implementation/tests are tracked.
+> **LLM REFERENCE — terse by design.** This guide documents how to extract a complete BCS counter sheet pair into the raw counter archive used as the authoring source for a Formation roster. The raw archive and roster manifest live locally beside the scans under `backend/data/bcs/Counters/` and are gitignored; only this guide, the compiler implementation/tests, and the tracked compiler fixtures under `backend/tests/Fixtures/formations/` are committed.
 
 ## Workflow
 
@@ -46,6 +46,8 @@
 - Keep counters in a deterministic order (the roster/scan order) so the compiler preserves `units` order within a Formation.
 
 ## Side object
+
+The compiler reads only the compilation-relevant fields from side objects (unit `steps`, `av`, `supportLabeled`, `static`, and HQ front `intrinsicArtillery`); the remaining raw-only fields below are preserved for future features and are not validated at compile time.
 
 Each `front`/`back` side object holds:
 
@@ -93,8 +95,8 @@ Infantry/other non-AV units print AR plus a yellow-backed MA (Leg/Truck/Tactical
 
 A **Support** face is identified by the large white `Support` text across the bottom. It shows only the Support AV (and Range if printed); AR/MA are absent, `assaultCapable: false`, and `supportLabeled: true`.
 
-- A unit with a Support-labelled face and **no regular face** (single-sided, blank reverse) is **Support-Only**. Its roster record has `supportOnly: true`.
-- A two-sided unit may have one regular face and one Support-labelled face; it is **not** Support-Only (`supportOnly: false`).
+- A unit with a Support-labelled face and **no regular (non-Support-labelled) face** is **Support-Only**: this covers single-sided units (blank reverse) and units whose faces are Support-labelled on both sides. Its roster record has `supportOnly: true`.
+- A two-sided unit with one regular face and one Support-labelled face is **not** Support-Only (`supportOnly: false`).
 - The side object's AV type drives roster `supportType`: prefer the Support-labelled side's AV type, else the front AV type, else the back AV type. Normalize `light` → `limited`. Every `hasAv: true` roster unit/independent must end with a valid `supportType` (`red`, `limited`, `standOff`); non-AV units have no `supportType`.
 
 ### HQs
@@ -134,7 +136,7 @@ If a game ships more than one front/back scan pair, add each pair to `sources` a
 }
 ```
 
-Formation colours and display names are authoring metadata and must be preserved from the existing roster. `counterArchive` resolves relative to the manifest file's directory.
+Formation colours (`#rrggbb` hex) and display names are authoring metadata and must be preserved from the existing roster. `counterArchive` resolves relative to the manifest file's directory. The compiler validates the manifest envelope: non-empty roster `id`/`name`, non-empty `counterArchive` and `sides`, unique non-empty side and formation ids, non-empty formation names, and valid formation colours; each side's `formations` must be an array (it may be empty).
 
 ## Compiling the roster
 
@@ -144,6 +146,6 @@ Run the reusable compiler:
 docker exec olgur-workspace-1 php artisan formations:compile
 ```
 
-Defaults: manifest `data/bcs/Counters/arracourt_roster_manifest.json`, output `data/bcs/arracourt_formations.json`. Pass another manifest path as the argument and `--output=` to target another game/file. The compiler joins counters by `formationId`, builds Formation `units` from `kind: "unit"` counters in archive order, builds side `independents` from `formationId: null` counters in archive order, preserves manifest order for sides/formations, excludes HQs/Combat Trains from tracked units, and derives `steps`, `hasAv`, `supportOnly`, `static`, `supportType`, and Formation `intrinsicArtillery` (from the Formation HQ front). It fails loudly on missing/invalid manifest or archive data, duplicate ids, unknown/mismatched side/formation references, missing Formation HQ counters, invalid AV/support data, or front/back step mismatches.
+Defaults: manifest `data/bcs/Counters/arracourt_roster_manifest.json`, output `data/bcs/arracourt_formations.json`; argument and `--output` paths are relative to the backend root unless absolute. Pass another manifest path as the argument and `--output=` to target another game/file. The compiler reads the manifest and its `counterArchive`, writes canonical pretty-printed JSON with a trailing newline as a list of roster records, joins counters by `formationId`, builds Formation `units` from `kind: "unit"` counters in archive order, builds side `independents` from `formationId: null` unit counters in archive order, preserves manifest order for sides/formations, excludes HQs and Combat Trains from tracked units, and derives `steps` (front, validating matching back steps when present), `hasAv`, `supportOnly`, `static`, `supportType`, and Formation `intrinsicArtillery` (from the Formation HQ front; missing = `0`). Roster unit keys are `id`, `name`, `steps`, `hasAv`, `supportOnly`, `static`, plus `supportType` only for AV units; the command prints `Compiled <name> (<n> units, <m> formations).` on success. It fails loudly (throws `DomainException`; command exits non-zero with the message) on missing/unparseable/invalid manifest or archive data, `rosterId`/manifest id mismatch, duplicate source/counter/side/formation IDs or duplicate HQ per formation, unknown/mismatched side/formation references, missing Formation HQ counters, missing required envelope/counter fields (`front`/`back` and their required unit/HQ fields), invalid colour/steps/AV values or unknown AV types, malformed flags, or front/back step mismatches.
 
 Generic backend mechanics for adding a new BCS game's raw data/compiler pipeline are also summarized in `docs/reference/backend.md`.

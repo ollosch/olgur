@@ -5,7 +5,7 @@ Battalion Combat Series (BCS) vocabulary for the Formation Manager. Olgur-wide t
 ## Language
 
 **Formation roster**:
-The reference list of a scenario's sides, their Formations, and the units belonging to or available to them, including starting steps and formation traits.
+The lean reference list of a scenario's sides, their Formations, and the units belonging to or available to them, including starting steps, formation colour/intrinsic artillery, and unit AV/Support-only/Static/Support-type flags. It is compiled from the raw Counter archive by `formations:compile` and is the only counter-derived roster consumed at runtime.
 _Avoid_: Order of battle, army list
 
 **Formation state**:
@@ -17,23 +17,23 @@ A side's command grouping of units that acts under one identity and shares Fatig
 _Avoid_: Brigade, unit
 
 **Support**:
-A unit assigned to support a Formation. Any unit with a printed AV (Assault Value) rating is eligible; only an in-play AV unit belonging to that Formation, or an in-play AV non-Static independent unit assigned to it, can Support it; a unit can Support only one Formation at a time.
+A BCS Support assignment. Any unit with a printed AV (Assault Value) rating is eligible (BCS 1.5); for a Formation, eligibility is limited to its in-play AV intrinsic units plus same-side in-play AV non-Static independent units assigned to it, and a unit can Support only one Formation at a time. In-play Support-only units must stay in Support (BCS 1.5.b, 1.5.c); waiting units, including waiting Support-only units, are not Support. Units currently in Support appear only in the Support section of the Formation detail and remain included in Formation unit and step totals.
 _Avoid_: Attachment
 
 **Support type**:
-The type of Support a unit provides, determined by its Support-side AV colour/outline: Red (red AV), Limited (outline AV; Light AV is treated as Limited in Support), or Stand-Off (black AV). Support markers carry these three types; Breakthrough AV is a separate symbol property, not a Support type.
+The BCS Support marker type a unit provides: Red, Limited, or Stand-Off, in that canonical order. It is derived from the printed AV colour/outline: Red (red AV), Limited (outlined AV; Light AV is treated and marked as Limited, BCS 1.5.e), or Stand-Off (black AV). The raw Counter archive's `av.type` preserves `light`, while the Formation roster `supportType` is `red`, `limited`, or `standOff`. Support markers carry these three types; Breakthrough AV is a separate symbol property, not a Support type.
 _Avoid_: Support colour, AV type
 
 **Support-only**:
-A unit whose counters have only a Support side and no regular side. While in play and assigned to a Formation it must always be Support and cannot act as a map unit; a waiting (not in play) Support-only unit is not Support.
+A unit whose counters have only a Support-labelled side and no regular (non-Support-labelled) side. While in play and assigned to a Formation it auto-enters Support and is locked there: it cannot be toggled out or cleared, cannot act as a map unit, and as an independent cannot be explicitly unassigned while in play (reassigning it moves Support with it). A waiting (not in play) Support-only unit is not Support.
 _Avoid_: Dedicated support, non-combat unit
 
 **Breakthrough AV**:
-An AV unit whose symbol carries the Breakthrough Armor designation. It is always qualified to conduct Shock Attacks; this is independent of its AV colour/Support type.
+An AV unit whose symbol carries the Breakthrough Armor designation. It is always qualified to conduct Shock Attacks; this is independent of its AV colour/Support type. It is recorded only as a per-side `breakthrough` boolean in the raw Counter archive and is not part of the runtime Formation roster until a runtime feature needs it (all Arracourt counters are `false`).
 _Avoid_: Assault AV, breakthrough support
 
 **Counter archive**:
-The raw extracted record of a game's printed counters, preserving front and back sides and printed values. It is the authoring source for a Formation roster.
+The local, gitignored raw extracted record of a game's printed counters (`backend/data/bcs/Counters/<game>_counters.json`), preserving scanned front/back side objects and printed values. It covers only `unit`, `hq`, and `combat-trains` counters (no markers), including raw `av.type` (where `light` is preserved) and per-side `breakthrough` flags. Alongside a per-game roster manifest it is the authoring source for a Formation roster; HQs, Combat Trains, combat values, and Breakthrough stay in the archive only.
 _Avoid_: Roster, counter data file
 
 **Intrinsic artillery**:

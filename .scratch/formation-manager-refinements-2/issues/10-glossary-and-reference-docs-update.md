@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 09
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Verify/complete `docs/glossary/bcs.md` entries for Support, Support-only, Support type, Breakthrough AV, and Counter archive.
 - [ ] Update `docs/reference/frontend.md` and `docs/reference/frontend/*` for roster `supportType`, state v3, card/detail/header/folder layout, edit mode, container-query responsive behavior, Dead Pool click, and Add Formations multi-add.

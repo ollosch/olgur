@@ -1,6 +1,6 @@
 # BCS Formation Manager — round 2: Support types, counter archive, and UI refinements
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-26
 Source: follow-up grilling session on Support rules/data, full BCS counter extraction, and Formation Manager layout
