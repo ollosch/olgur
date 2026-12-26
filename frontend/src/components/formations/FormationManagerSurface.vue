@@ -213,6 +213,7 @@ const panes = computed(() =>
     return {
       side,
       formations: sideState?.formations ?? [],
+      folders: sideState?.folders ?? [],
       unassignedArtilleryPoints: sideState?.unassignedArtilleryPoints ?? 0,
       independents: sideState?.independents ?? [],
       showDetail:
@@ -272,6 +273,22 @@ function addFormation(formationId: string): void {
 
 function removeFormation(formationId: string): void {
   store.removeFormation(props.moduleId, formationId)
+}
+
+function createFolder(sideId: string, name: string): void {
+  store.createFolder(props.moduleId, sideId, name)
+}
+
+function renameFolder(sideId: string, folderName: string, newName: string): void {
+  store.renameFolder(props.moduleId, sideId, folderName, newName)
+}
+
+function deleteFolder(sideId: string, folderName: string): void {
+  store.deleteFolder(props.moduleId, sideId, folderName)
+}
+
+function setFormationFolder(formationId: string, folder: string | null): void {
+  store.setFormationFolder(props.moduleId, formationId, folder)
 }
 
 function updateUnitSteps(unitId: string, steps: number): void {
@@ -539,12 +556,19 @@ function confirmClearDone(): void {
             v-else
             :side="pane.side"
             :formations="pane.formations"
+            :folders="pane.folders"
             :unassigned-artillery-points="pane.unassignedArtilleryPoints"
             :independents="pane.independents"
             :selected-id="selectedFormationId"
             :available-count="availableCount(pane.side.id)"
             @select="selectFormation"
             @add="openAdd(pane.side.id)"
+            @create-folder="(name) => createFolder(pane.side.id, name)"
+            @rename-folder="
+              (folderName, newName) => renameFolder(pane.side.id, folderName, newName)
+            "
+            @delete-folder="(folderName) => deleteFolder(pane.side.id, folderName)"
+            @set-formation-folder="setFormationFolder"
             @adjust-artillery-pool="
               (delta) =>
                 store.adjustSideUnassignedArtilleryPoints(props.moduleId, pane.side.id, delta)

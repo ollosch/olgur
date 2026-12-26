@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, Crosshair, Link2, ShieldCheck } from '@lucide/vue'
+import { Check, Crosshair, Folder, FolderInput, Link2, ShieldCheck } from '@lucide/vue'
 import FormationStepLines from '@/components/formations/FormationStepLines.vue'
 import {
   formationMsrFullLabel,
@@ -19,11 +19,13 @@ const props = withDefaults(
     formation: FormationState
     rosterFormation: FormationRosterFormation
     selected: boolean
+    folder?: string | null
     supportNames?: string[]
     independents?: FormationIndependentState[]
     rosterIndependents?: FormationRosterIndependent[]
   }>(),
   {
+    folder: null,
     supportNames: () => [],
     independents: () => [],
     rosterIndependents: () => [],
@@ -32,6 +34,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   select: []
+  'assign-folder': []
 }>()
 
 const totals = computed(() =>
@@ -200,5 +203,24 @@ const supportTitle = computed(() =>
         </span>
       </span>
     </button>
+    <div class="flex items-center gap-1 border-t border-border/50 px-2 py-1">
+      <Folder class="h-2.5 w-2.5 shrink-0 text-muted-foreground" />
+      <span
+        data-test="formation-tile-folder"
+        class="min-w-0 flex-1 truncate text-[9px] text-muted-foreground"
+      >
+        {{ folder ?? 'Unfiled' }}
+      </span>
+      <button
+        type="button"
+        data-test="formation-tile-folder-assign"
+        class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors active:bg-muted"
+        :aria-label="`Change folder for ${rosterFormation.name}`"
+        :title="`Move ${rosterFormation.name} to a folder`"
+        @click="emit('assign-folder')"
+      >
+        <FolderInput class="h-3 w-3" />
+      </button>
+    </div>
   </div>
 </template>
