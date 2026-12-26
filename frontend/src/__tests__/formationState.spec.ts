@@ -39,13 +39,13 @@ import type { FormationStateDocument } from '@/types/formation'
 import { makeFormationRoster, makeFormationRosterWithSupportRules } from './helpers/formationFixtures'
 
 describe('formation state', () => {
-  it('creates an empty version 1 state with sides, empty formations, and roster independents held waiting', () => {
+  it('creates an empty version 3 state with sides, empty formations, and roster independents held waiting', () => {
     const roster = makeFormationRoster()
 
     const state = createEmptyFormationState(roster)
 
     expect(state).toEqual({
-      version: 2,
+      version: 3,
       roster,
       sides: [
         {
@@ -247,6 +247,7 @@ describe('formation unit waiting status', () => {
   } {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
     return {
       state: addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde'),
       roster,
@@ -756,7 +757,9 @@ describe('formation Support transitions', () => {
   function makeSupportRoster() {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
     roster.sides[0]!.formations[1]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[1]!.units[0]!.supportType = 'limited'
     return roster
   }
 
@@ -873,6 +876,7 @@ describe('formation Support transitions', () => {
       hasAv: true,
       supportOnly: false,
       static: false,
+      supportType: 'red',
     })
     const rosterSide = roster.sides[0]!
     const sharedState = addAllFormations(roster)
@@ -930,6 +934,7 @@ describe('formation Support transitions', () => {
       hasAv: true,
       supportOnly: false,
       static: false,
+      supportType: 'limited',
     })
     const alliesRosterSide = roster.sides[0]!
     const germansRosterSide = roster.sides[1]!
@@ -1254,7 +1259,7 @@ describe('artillery pool and reassignment transitions', () => {
 
   it('loads saved assigned artillery without a cap and defaults a missing side pool to zero without enforcing conservation', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1272,7 +1277,7 @@ describe('artillery pool and reassignment transitions', () => {
 
   it('defaults missing assigned artillery to zero and ignores the legacy editable artilleryPoints field', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1290,7 +1295,7 @@ describe('artillery pool and reassignment transitions', () => {
   it('defaults malformed assigned artillery values to zero', () => {
     for (const value of [-1, 1.5, '3', null]) {
       const result = loadFormationState(makeFormationRoster(), {
-        version: 2,
+        version: 3,
       roster: makeFormationRoster(),
         sides: [
           {
@@ -1309,7 +1314,7 @@ describe('artillery pool and reassignment transitions', () => {
 
 function fullDocument(): FormationStateDocument {
   return {
-    version: 2,
+    version: 3,
     roster: makeFormationRoster(),
     sides: [
       {
@@ -1375,7 +1380,7 @@ function fullDocument(): FormationStateDocument {
 }
 
 describe('formation state document serialization and tolerant loading', () => {
-  it('serializes a full version 2 document as an independent plain copy', () => {
+  it('serializes a full version 3 document as an independent plain copy', () => {
     const document = fullDocument()
 
     const serialized = serializeFormationState(document)
@@ -1388,14 +1393,16 @@ describe('formation state document serialization and tolerant loading', () => {
     expect(serialized.sides[0]?.formations[0]?.supportUnitIds).not.toBe(
       document.sides[0]?.formations[0]?.supportUnitIds,
     )
+    expect(serialized.roster.sides[0]?.formations[0]?.units[1]?.supportType).toBe('red')
+    expect(serialized.roster.sides[0]?.formations[0]?.units[0]?.supportType).toBeNull()
   })
 
-  it('parses a version 2 document envelope', () => {
+  it('parses a version 3 document envelope', () => {
     const result = parseFormationStateDocument(fullDocument())
 
     expect(result).toMatchObject({
       ok: true,
-      document: { version: 2, roster: expect.anything(), sides: [expect.anything(), expect.anything()] },
+      document: { version: 3, roster: expect.anything(), sides: [expect.anything(), expect.anything()] },
     })
   })
 
@@ -1404,9 +1411,10 @@ describe('formation state document serialization and tolerant loading', () => {
     ['a list', [{ version: 1 }], 'malformed'],
     ['missing version', { sides: [] }, 'missing-version'],
     ['unsupported version', { version: 1, sides: [] }, 'unsupported-version'],
-    ['malformed roster snapshot', { version: 2, sides: [] }, 'malformed'],
-    ['missing sides', { version: 2, roster: makeFormationRoster() }, 'malformed'],
-    ['non-list sides', { version: 2, roster: makeFormationRoster(), sides: {} }, 'malformed'],
+    ['version 2 document', { version: 2, roster: makeFormationRoster(), sides: [] }, 'unsupported-version'],
+    ['malformed roster snapshot', { version: 3, sides: [] }, 'malformed'],
+    ['missing sides', { version: 3, roster: makeFormationRoster() }, 'malformed'],
+    ['non-list sides', { version: 3, roster: makeFormationRoster(), sides: {} }, 'malformed'],
   ])('rejects %s', (_label, content, reason) => {
     const result = parseFormationStateDocument(content)
 
@@ -1414,20 +1422,21 @@ describe('formation state document serialization and tolerant loading', () => {
   })
 
   it.each([
-    ['malformed content', 'not-an-object', 'malformed'],
-    ['missing version', { sides: [] }, 'missing-version'],
-    ['unsupported version', { version: 1, sides: [] }, 'unsupported-version'],
-  ])('starts empty with a warning when saved content is %s', (_label, content, reason) => {
+    ['malformed content', 'not-an-object', 'malformed', 'could not be loaded'],
+    ['missing version', { sides: [] }, 'missing-version', 'could not be loaded'],
+    ['version 1 state', { version: 1, sides: [] }, 'unsupported-version', 'version 1'],
+    ['version 2 state', { version: 2, sides: [] }, 'unsupported-version', 'version 2'],
+  ])('starts empty with a warning when saved content is %s', (_label, content, reason, warningText) => {
     const roster = makeFormationRoster()
 
     const result = loadFormationState(roster, content)
 
     expect(result.loadable).toBe(false)
     expect(result.document).toEqual(createEmptyFormationState(roster))
-    expect(result.warning).toContain(reason === 'unsupported-version' ? '1' : 'could not be loaded')
+    expect(result.warning).toContain(warningText)
   })
 
-  it('round-trips a full valid version 2 document without warnings', () => {
+  it('round-trips a full valid version 3 document without warnings', () => {
     const result = loadFormationState(makeFormationRoster(), fullDocument())
 
     expect(result.loadable).toBe(true)
@@ -1439,7 +1448,7 @@ describe('formation state document serialization and tolerant loading', () => {
     const roster = makeFormationRoster()
 
     const result = loadFormationState(roster, {
-      version: 2,
+      version: 3,
       roster: roster,
       sides: [
         {
@@ -1486,9 +1495,11 @@ describe('formation state document serialization and tolerant loading', () => {
   it('skips unknown, unowned, duplicate, and other-side Support references with warnings', () => {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
     roster.sides[0]!.formations[1]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[1]!.units[0]!.supportType = 'limited'
     const result = loadFormationState(roster, {
-      version: 2,
+      version: 3,
       roster: roster,
       sides: [
         {
@@ -1525,7 +1536,7 @@ describe('formation state document serialization and tolerant loading', () => {
 
   it('skips unknown entries, keeps valid state, and reports what could not be matched', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1592,7 +1603,7 @@ describe('formation state document serialization and tolerant loading', () => {
 
   it('normalizes a saved waiting independent assignment to unassigned with a warning', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1622,7 +1633,7 @@ describe('formation state document serialization and tolerant loading', () => {
     expect(result.warning).toContain('602-td-bn')
   })
 
-  it('saves and loads independent status, steps, and assignment through version 1', () => {
+  it('saves and loads independent status, steps, and assignment through version 3', () => {
     const document = fullDocument()
     const serialized = serializeFormationState(document)
     const loaded = loadFormationState(makeFormationRoster(), serialized)
@@ -1642,7 +1653,7 @@ describe('formation state document serialization and tolerant loading', () => {
 
   it('skips unknown or duplicate independent ids with warnings and defaults missing independents', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1680,7 +1691,7 @@ describe('formation state document serialization and tolerant loading', () => {
 
   it('skips saved Support references to unassigned, waiting, and unknown independent units with warnings', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1713,7 +1724,7 @@ describe('formation state document serialization and tolerant loading', () => {
     expect(result.warning).toContain('ghost-independent')
 
     const unassigned = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1739,7 +1750,7 @@ describe('formation state document serialization and tolerant loading', () => {
     expect(unassigned.warning).toContain('602-td-bn')
 
     const assignedOther = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -1765,7 +1776,7 @@ describe('formation state document serialization and tolerant loading', () => {
 
   it('skips saved Support references to waiting intrinsic units with a warning', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {
@@ -2099,7 +2110,7 @@ describe('derived Dead Pool', () => {
 
   it('derives the Dead Pool from valid loaded unit state while tolerating unknown references', () => {
     const result = loadFormationState(roster, {
-      version: 2,
+      version: 3,
       roster: roster,
       sides: [
         {
@@ -2163,6 +2174,7 @@ describe('Support eligibility and Static assignment rules', () => {
   it('offers only in-play AV intrinsic and assigned in-play AV independent units as Support candidates', () => {
     const roster = makeFormationRoster()
     roster.sides[1]!.independents[0]!.hasAv = true
+    roster.sides[1]!.independents[0]!.supportType = 'red'
     let state = addAllFormations(roster)
 
     expect(candidates(state, roster, 'cca-4-arm-bde')).toEqual(['37-arm-bn'])
@@ -2602,7 +2614,7 @@ describe('Support rule tolerant loading', () => {
   it('auto-supports in-play Support-only units on load and drops static independent assignments with a warning', () => {
     const roster = makeFormationRosterWithSupportRules()
     const result = loadFormationState(roster, {
-      version: 2,
+      version: 3,
       roster: roster,
       sides: [
         {
@@ -2660,7 +2672,7 @@ describe('Support rule tolerant loading', () => {
 
   it('drops saved Support references to non-AV units with a warning', () => {
     const result = loadFormationState(makeFormationRoster(), {
-      version: 2,
+      version: 3,
       roster: makeFormationRoster(),
       sides: [
         {

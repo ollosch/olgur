@@ -4,6 +4,7 @@ import type {
   FormationRosterIndependent,
   FormationRosterSide,
   FormationRosterUnit,
+  FormationSupportType,
 } from '@/types/formation'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,10 +32,25 @@ function parseBooleanFlag(
   return typeof value === 'boolean' ? value : null
 }
 
+function isFormationSupportType(value: unknown): value is FormationSupportType {
+  return value === 'red' || value === 'limited' || value === 'standOff'
+}
+
+function parseSupportType(
+  record: Record<string, unknown>,
+  hasAv: boolean,
+): FormationSupportType | null | undefined {
+  const value = record['supportType']
+  if (hasAv) return isFormationSupportType(value) ? value : undefined
+  if (value === undefined || value === null) return null
+  return undefined
+}
+
 interface ParsedUnitFlags {
   hasAv: boolean
   supportOnly: boolean
   static: boolean
+  supportType: FormationSupportType | null
 }
 
 function parseUnitFlags(record: Record<string, unknown>): ParsedUnitFlags | null {
@@ -43,7 +59,9 @@ function parseUnitFlags(record: Record<string, unknown>): ParsedUnitFlags | null
   const staticFlag = parseBooleanFlag(record, 'static')
   if (hasAv === null || supportOnly === null || staticFlag === null) return null
 
-  return { hasAv, supportOnly, static: staticFlag }
+  const supportType = parseSupportType(record, hasAv)
+  if (supportType === undefined) return null
+  return { hasAv, supportOnly, static: staticFlag, supportType }
 }
 
 function parseUnit(value: unknown): FormationRosterUnit | null {
@@ -156,6 +174,7 @@ export function snapshotFormationRoster(roster: FormationRoster): FormationRoste
     hasAv: unit.hasAv,
     supportOnly: unit.supportOnly,
     static: unit.static,
+    supportType: unit.supportType,
   })
   return {
     id: roster.id,

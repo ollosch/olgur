@@ -1,5 +1,7 @@
 /** Formation roster Game data and Formation Manager state types. */
 
+export type FormationSupportType = 'red' | 'limited' | 'standOff'
+
 export interface FormationRosterUnit {
   id: string
   name: string
@@ -7,6 +9,7 @@ export interface FormationRosterUnit {
   hasAv: boolean
   supportOnly: boolean
   static: boolean
+  supportType: FormationSupportType | null
 }
 
 export interface FormationRosterFormation {
@@ -25,6 +28,7 @@ export interface FormationRosterIndependent {
   hasAv: boolean
   supportOnly: boolean
   static: boolean
+  supportType: FormationSupportType | null
 }
 
 export interface FormationRosterSide {
@@ -46,7 +50,7 @@ export type FormationFatigue = 'fresh' | 0 | 1 | 2 | 3 | 4
 
 export type FormationMsrBlockedLevel = 0 | 1 | 2
 
-export const FORMATION_STATE_VERSION = 2 as const
+export const FORMATION_STATE_VERSION = 3 as const
 
 export const FORMATION_FATIGUE_LEVELS: readonly FormationFatigue[] = ['fresh', 0, 1, 2, 3, 4]
 

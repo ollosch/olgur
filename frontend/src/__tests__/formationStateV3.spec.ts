@@ -20,13 +20,13 @@ import {
 import type { FormationRoster } from '@/types/formation'
 import { makeFormationRoster } from './helpers/formationFixtures'
 
-describe('formation state v2 embedded roster snapshot', () => {
-  it('creates an empty version 2 state with a self-contained roster snapshot and folders', () => {
+describe('formation state v3 embedded roster snapshot', () => {
+  it('creates an empty version 3 state with a self-contained roster snapshot and folders', () => {
     const roster = makeFormationRoster()
 
     const state = createEmptyFormationState(roster)
 
-    expect(state.version).toBe(2)
+    expect(state.version).toBe(3)
     expect(state.roster).toEqual(roster)
     expect(state.roster).not.toBe(roster)
     expect(state.sides).toEqual([
@@ -68,7 +68,7 @@ describe('formation state v2 embedded roster snapshot', () => {
     expect(state.sides[0]?.formations[0]?.folder).toBeNull()
   })
 
-  it('round-trips version 2 documents with the embedded roster snapshot', () => {
+  it('round-trips version 3 documents with the embedded roster snapshot', () => {
     const roster = makeFormationRoster()
     let state = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
     state = setFormationFatigue(state, 'cca-4-arm-bde', 2)
@@ -82,6 +82,9 @@ describe('formation state v2 embedded roster snapshot', () => {
     expect(serialized.roster.sides[0]?.formations[0]?.units).not.toBe(
       state.roster.sides[0]?.formations[0]?.units,
     )
+    expect(serialized.roster.sides[0]?.formations[0]?.units[1]?.supportType).toBe('red')
+    expect(serialized.roster.sides[0]?.formations[0]?.units[0]?.supportType).toBeNull()
+    expect(serialized.roster.sides[0]?.independents[0]?.supportType).toBe('red')
 
     const loaded = loadFormationState(roster, serialized)
     expect(loaded.loadable).toBe(true)
@@ -97,6 +100,7 @@ describe('formation state v2 embedded roster snapshot', () => {
     savedRoster.sides[0]!.formations[0]!.name = 'Snapshot Formation'
     savedRoster.sides[0]!.formations[0]!.units[0]!.steps = 5
     savedRoster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+    savedRoster.sides[0]!.formations[0]!.units[0]!.supportType = 'limited'
 
     const saved = addFormationToState(
       createEmptyFormationState(savedRoster),
@@ -108,14 +112,25 @@ describe('formation state v2 embedded roster snapshot', () => {
     expect(loaded.loadable).toBe(true)
     expect(loaded.warning).toBeNull()
     expect(loaded.document.roster).toEqual(savedRoster)
+    expect(loaded.document.roster.sides[0]?.formations[0]?.units[0]?.supportType).toBe(
+      'limited',
+    )
     expect(loaded.document.sides[0]?.formations[0]?.units).toEqual([
       { unitId: '10-arm-inf-bn', status: 'in_play', steps: 5 },
       { unitId: '37-arm-bn', status: 'in_play', steps: 3 },
     ])
   })
 
-  it('rejects version 1 and malformed snapshots with a tolerant-load warning', () => {
+  it('rejects version 2, version 1, and malformed snapshots with a tolerant-load warning', () => {
     const roster = makeFormationRoster()
+
+    const versionTwo = loadFormationState(roster, {
+      version: 2,
+      sides: [],
+    })
+    expect(versionTwo.loadable).toBe(false)
+    expect(versionTwo.warning).toContain('version 2')
+    expect(versionTwo.document).toEqual(createEmptyFormationState(roster))
 
     const versionOne = loadFormationState(roster, {
       version: 1,
@@ -126,7 +141,7 @@ describe('formation state v2 embedded roster snapshot', () => {
     expect(versionOne.document).toEqual(createEmptyFormationState(roster))
 
     const malformedSnapshot = loadFormationState(roster, {
-      version: 2,
+      version: 3,
       roster: { id: 'broken' },
       sides: [],
     })
@@ -134,7 +149,11 @@ describe('formation state v2 embedded roster snapshot', () => {
     expect(malformedSnapshot.warning).toContain('roster snapshot')
     expect(malformedSnapshot.document).toEqual(createEmptyFormationState(roster))
 
-    expect(parseFormationStateDocument({ version: 2, sides: [] })).toMatchObject({
+    expect(parseFormationStateDocument({ version: 2, roster, sides: [] })).toMatchObject({
+      ok: false,
+      reason: 'unsupported-version',
+    })
+    expect(parseFormationStateDocument({ version: 3, sides: [] })).toMatchObject({
       ok: false,
       reason: 'malformed',
     })
@@ -292,7 +311,7 @@ describe('formation folders', () => {
   it('loads folders tolerantly, defaults missing optional fields, and warns on malformed entries', () => {
     const roster = makeFormationRoster()
     const result = loadFormationState(roster, {
-      version: 2,
+      version: 3,
       roster,
       sides: [
         {
@@ -326,7 +345,7 @@ describe('formation folders', () => {
   it('defaults missing folder fields to none', () => {
     const roster = makeFormationRoster()
     const result = loadFormationState(roster, {
-      version: 2,
+      version: 3,
       roster,
       sides: [{ id: 'allies', formations: [{ formationId: 'cca-4-arm-bde' }] }],
     })

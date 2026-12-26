@@ -1172,7 +1172,7 @@ export function formationFolderSummaries(
   ]
 }
 
-/** Deep-copy the current document into the canonical version 2 wire shape. */
+/** Deep-copy the current document into the canonical version 3 wire shape. */
 export function serializeFormationState(state: FormationStateDocument): FormationStateDocument {
   return {
     version: FORMATION_STATE_VERSION,
@@ -1225,7 +1225,7 @@ export type FormationStateParseResult =
   | { ok: false; reason: 'missing-version' | 'unsupported-version' | 'malformed'; message: string }
 
 /**
- * Validate the version-2 document envelope and embedded roster snapshot.
+ * Validate the version-3 document envelope and embedded roster snapshot.
  * Entry-level matching against the embedded snapshot is tolerant and happens in
  * `loadFormationState`.
  */
@@ -1319,7 +1319,7 @@ function skippedEntriesWarning(skipped: string[]): string {
 }
 
 /**
- * Tolerantly load a saved version-2 document. The embedded roster snapshot is
+ * Tolerantly load a saved version-3 document. The embedded roster snapshot is
  * authoritative; `roster` is only used to build an empty document when the
  * saved content is rejected. Unsupported/missing versions or malformed content
  * start empty with a warning; unknown references inside a valid snapshot are

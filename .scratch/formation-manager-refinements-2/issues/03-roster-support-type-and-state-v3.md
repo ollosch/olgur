@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — Formation roster compiler and regenerated Arracourt roster
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `FormationSupportType = 'red' | 'limited' | 'standOff'` and `supportType` on roster units/independents (`supportType` null/omitted for non-AV).
 - [ ] Validate strictly in the roster parser: every `hasAv: true` unit/independent requires one of the three Support types; reject unknown values and non-null `supportType` on non-AV units; update roster fixtures and parser tests.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   findRosterFormation,
   parseFormationRoster,
+  snapshotFormationRoster,
   sortByFormationName,
 } from '@/lib/formationRoster'
 import { makeFormationRoster } from './helpers/formationFixtures'
@@ -49,6 +50,7 @@ describe('formation roster parsing', () => {
         hasAv: true,
         supportOnly: false,
         static: false,
+        supportType: 'red',
       },
     ])
   })
@@ -68,7 +70,15 @@ describe('formation roster parsing', () => {
               color: '#234dab',
               intrinsicArtillery: 2,
               units: [
-                { id: 'u1', name: 'Unit 1', steps: 4, hasAv: true, supportOnly: true, static: true },
+                {
+                  id: 'u1',
+                  name: 'Unit 1',
+                  steps: 4,
+                  hasAv: true,
+                  supportOnly: true,
+                  static: true,
+                  supportType: 'limited',
+                },
               ],
             },
           ],
@@ -80,6 +90,7 @@ describe('formation roster parsing', () => {
               hasAv: false,
               supportOnly: true,
               static: false,
+              supportType: null,
             },
           ],
         },
@@ -99,6 +110,7 @@ describe('formation roster parsing', () => {
       hasAv: false,
       supportOnly: false,
       static: false,
+      supportType: null,
     })
     expect(parsed?.sides[0]?.independents[0]).toEqual({
       id: 'i1',
@@ -107,7 +119,157 @@ describe('formation roster parsing', () => {
       hasAv: false,
       supportOnly: false,
       static: false,
+      supportType: null,
     })
+  })
+
+  it('parses all Support types on AV units and independents and normalizes non-AV Support type to null', () => {
+    const content = {
+      id: 'arracourt',
+      name: 'Arracourt',
+      sides: [
+        {
+          id: 'allies',
+          name: 'Allies',
+          formations: [
+            {
+              id: 'f1',
+              name: 'Formation 1',
+              color: '#234dab',
+              intrinsicArtillery: 0,
+              units: [
+                {
+                  id: 'u-red',
+                  name: 'Red Unit',
+                  steps: 2,
+                  hasAv: true,
+                  supportOnly: false,
+                  static: false,
+                  supportType: 'red',
+                },
+                {
+                  id: 'u-limited',
+                  name: 'Limited Unit',
+                  steps: 2,
+                  hasAv: true,
+                  supportOnly: false,
+                  static: false,
+                  supportType: 'limited',
+                },
+                {
+                  id: 'u-stand-off',
+                  name: 'Stand-Off Unit',
+                  steps: 2,
+                  hasAv: true,
+                  supportOnly: false,
+                  static: false,
+                  supportType: 'standOff',
+                },
+                {
+                  id: 'u-non-av-missing',
+                  name: 'Non-AV Unit Missing',
+                  steps: 2,
+                  hasAv: false,
+                  supportOnly: false,
+                  static: false,
+                },
+                {
+                  id: 'u-non-av-null',
+                  name: 'Non-AV Unit Null',
+                  steps: 2,
+                  hasAv: false,
+                  supportOnly: false,
+                  static: false,
+                  supportType: null,
+                },
+              ],
+            },
+          ],
+          independents: [
+            {
+              id: 'i-stand-off',
+              name: 'Stand-Off Independent',
+              steps: 1,
+              hasAv: true,
+              supportOnly: false,
+              static: false,
+              supportType: 'standOff',
+            },
+            {
+              id: 'i-non-av',
+              name: 'Non-AV Independent',
+              steps: 1,
+              hasAv: false,
+              supportOnly: false,
+              static: false,
+            },
+          ],
+        },
+      ],
+    }
+
+    const parsed = parseFormationRoster(content)
+
+    expect(
+      parsed?.sides[0]?.formations[0]?.units.map((unit) => [unit.id, unit.supportType]),
+    ).toEqual([
+      ['u-red', 'red'],
+      ['u-limited', 'limited'],
+      ['u-stand-off', 'standOff'],
+      ['u-non-av-missing', null],
+      ['u-non-av-null', null],
+    ])
+    expect(
+      parsed?.sides[0]?.independents.map((independent) => [
+        independent.id,
+        independent.supportType,
+      ]),
+    ).toEqual([
+      ['i-stand-off', 'standOff'],
+      ['i-non-av', null],
+    ])
+  })
+
+  const invalidSupportTypeCases: Array<
+    [
+      string,
+      Record<string, unknown>,
+      Record<string, unknown>,
+      Record<string, unknown>?,
+    ]
+  > = [
+    ['missing Support type on an AV unit', {}, { hasAv: true }],
+    ['null Support type on an AV unit', {}, { hasAv: true, supportType: null }],
+    ['unknown Support type on an AV unit', {}, { hasAv: true, supportType: 'heavy' }],
+    ['non-string Support type on an AV unit', {}, { hasAv: true, supportType: 2 }],
+    ['non-null Support type on a non-AV unit', {}, { supportType: 'red' }],
+    ['missing Support type on an AV independent', {}, {}, { hasAv: true }],
+    ['null Support type on an AV independent', {}, {}, { hasAv: true, supportType: null }],
+    ['unknown Support type on an AV independent', {}, {}, { hasAv: true, supportType: 'none' }],
+    ['non-null Support type on a non-AV independent', {}, {}, { supportType: 'limited' }],
+  ]
+
+  it.each(invalidSupportTypeCases)(
+    'rejects %s',
+    (_label, formationOverrides, unitOverrides, independentOverrides = {}) => {
+      expect(
+        parseFormationRoster(
+          singleFormationRoster(formationOverrides, unitOverrides, independentOverrides),
+        ),
+      ).toBeNull()
+    },
+  )
+
+  it('snapshots Support types faithfully for units and independents', () => {
+    const roster = makeFormationRoster()
+
+    const snapshot = snapshotFormationRoster(roster)
+
+    expect(snapshot).toEqual(roster)
+    expect(snapshot).not.toBe(roster)
+    expect(snapshot.sides[0]?.formations[0]?.units[1]?.supportType).toBe('red')
+    expect(snapshot.sides[0]?.formations[0]?.units[0]?.supportType).toBeNull()
+    expect(snapshot.sides[0]?.independents[0]?.supportType).toBe('red')
   })
 
   it('finds a roster formation and its side by roster-wide formation id', () => {

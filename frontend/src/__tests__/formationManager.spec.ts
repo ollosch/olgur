@@ -37,7 +37,7 @@ import { useFormationManagerStore } from '@/stores/formationManager'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource } from './helpers/fakeContentSource'
 import { makeFormationRoster, makeFormationRosterWithSupportRules } from './helpers/formationFixtures'
-import type { FormationStateDocument } from '@/types/formation'
+import type { FormationRoster, FormationStateDocument } from '@/types/formation'
 
 function login(): void {
   useAuthStore().user = {
@@ -79,7 +79,7 @@ describe('formation manager store', () => {
     store.addFormation('mod1', roster, 'cca-4-arm-bde')
 
     const state = store.documentFor('mod1')
-    expect(state?.version).toBe(2)
+    expect(state?.version).toBe(3)
     expect(state?.sides[0]?.formations.map((formation) => formation.formationId)).toEqual([
       'cca-4-arm-bde',
     ])
@@ -344,7 +344,7 @@ describe('formation manager persistence', () => {
       ok: true,
       data: {
         data: stateResource({
-          version: 2,
+          version: 3,
           roster,
           sides: [
             {
@@ -485,7 +485,7 @@ describe('formation manager marker persistence', () => {
     const savedWrite = contentSource.writes('put')[1]!
     expect(savedWrite.body).toMatchObject({ name: 'Arracourt' })
     const savedDocument = (savedWrite.body as { content: FormationStateDocument }).content
-    expect(savedDocument.version).toBe(2)
+    expect(savedDocument.version).toBe(3)
     expect(savedDocument.sides[0]?.unassignedArtilleryPoints).toBe(1)
     expect(savedDocument.sides[0]?.formations[0]).toMatchObject({
       formationId: 'cca-4-arm-bde',
@@ -575,7 +575,7 @@ describe('formation manager marker persistence', () => {
       data: {
         data: stateResource(
           {
-            version: 2,
+            version: 3,
             roster,
             sides: [
               {
@@ -754,7 +754,7 @@ describe('formation manager artillery pool persistence', () => {
       ok: true,
       data: {
         data: stateResource({
-          version: 2,
+          version: 3,
           roster,
           sides: [
             {
@@ -966,7 +966,7 @@ describe('formation manager unit step and Support persistence', () => {
       ok: true,
       data: {
         data: stateResource({
-          version: 2,
+          version: 3,
           roster,
           sides: [
             {
@@ -1158,7 +1158,7 @@ describe('formation manager waiting unit persistence', () => {
       ok: true,
       data: {
         data: stateResource({
-          version: 2,
+          version: 3,
           roster,
           sides: [
             {
@@ -1337,7 +1337,7 @@ describe('formation manager waiting unit persistence', () => {
       ok: true,
       data: {
         data: stateResource({
-          version: 2,
+          version: 3,
           roster,
           sides: [
             {
@@ -1402,7 +1402,7 @@ describe('formation manager waiting unit persistence', () => {
       ok: true,
       data: {
         data: stateResource({
-          version: 2,
+          version: 3,
           roster,
           sides: [
             {
@@ -1629,7 +1629,7 @@ describe('formation manager Support rules and guards', () => {
   })
 })
 
-describe('formation manager state v2 snapshot and folders', () => {
+describe('formation manager state v3 snapshot and folders', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     contentSource.reset()
@@ -1659,7 +1659,7 @@ describe('formation manager state v2 snapshot and folders', () => {
     await store.openModule('mod1', roster, 'sys1')
     store.addFormation('mod1', roster, 'cca-4-arm-bde')
     const document = store.documentFor('mod1')!
-    expect(document.version).toBe(2)
+    expect(document.version).toBe(3)
     expect(document.roster).toEqual(roster)
     expect(store.rosterFor('mod1')).toEqual(roster)
 
@@ -1670,11 +1670,13 @@ describe('formation manager state v2 snapshot and folders', () => {
     expect(await store.saveModule('mod1', roster)).toBe(true)
     const body = contentSource.writes('put')[0]!.body as {
       name: string
-      content: { version: number; roster: unknown }
+      content: { version: number; roster: FormationRoster }
     }
     expect(body.name).toBe('Arracourt')
-    expect(body.content.version).toBe(2)
+    expect(body.content.version).toBe(3)
     expect(body.content.roster).toEqual(roster)
+    expect(body.content.roster.sides[0]?.formations[0]?.units[1]?.supportType).toBe('red')
+    expect(body.content.roster.sides[0]?.formations[0]?.units[0]?.supportType).toBeNull()
   })
 
   it('loads the embedded snapshot as authoritative for transitions and saving', async () => {
@@ -1685,6 +1687,7 @@ describe('formation manager state v2 snapshot and folders', () => {
     savedRoster.id = 'saved-roster'
     savedRoster.name = 'Snapshot Arracourt'
     savedRoster.sides[0]!.formations[0]!.name = 'Snapshot CCA'
+    savedRoster.sides[0]!.formations[0]!.units[1]!.supportType = 'standOff'
     savedRoster.sides[0]!.independents[0]!.static = true
     const saved = addFormationToState(
       createEmptyFormationState(savedRoster),
@@ -1700,6 +1703,9 @@ describe('formation manager state v2 snapshot and folders', () => {
 
     expect(store.documentFor('mod1')?.roster).toEqual(savedRoster)
     expect(store.rosterFor('mod1')).toEqual(savedRoster)
+    expect(store.rosterFor('mod1')?.sides[0]?.formations[0]?.units[1]?.supportType).toBe(
+      'standOff',
+    )
     expect(store.statusFor('mod1')).toBe('saved')
 
     // The snapshot marks 602 TD Bn static, so assignment is rejected even though
@@ -1716,15 +1722,18 @@ describe('formation manager state v2 snapshot and folders', () => {
     expect(await store.saveModule('mod1', activeRoster)).toBe(true)
     const body = contentSource.writes('put')[0]!.body as {
       name: string
-      content: { version: number; roster: { id: string; name: string } }
+      content: { version: number; roster: FormationRoster }
     }
     expect(body.name).toBe('Snapshot Arracourt')
-    expect(body.content.version).toBe(2)
+    expect(body.content.version).toBe(3)
     expect(body.content.roster.id).toBe('saved-roster')
     expect(body.content.roster.name).toBe('Snapshot Arracourt')
+    expect(body.content.roster.sides[0]?.formations[0]?.units[1]?.supportType).toBe(
+      'standOff',
+    )
   })
 
-  it('starts empty with a warning when loading version 1 or malformed snapshot state', async () => {
+  it('starts empty with a warning when loading version 2 or malformed snapshot state', async () => {
     login()
     const store = useFormationManagerStore()
     const roster = makeFormationRoster()
@@ -1732,7 +1741,7 @@ describe('formation manager state v2 snapshot and folders', () => {
       ok: true,
       data: {
         data: resource({
-          version: 1,
+          version: 2,
           sides: [],
         }),
       },
@@ -1741,7 +1750,7 @@ describe('formation manager state v2 snapshot and folders', () => {
     await store.openModule('mod1', roster, 'sys1')
 
     expect(store.documentFor('mod1')).toEqual(createEmptyFormationState(roster))
-    expect(store.getModuleState('mod1')?.warning).toContain('version 1')
+    expect(store.getModuleState('mod1')?.warning).toContain('version 2')
     expect(store.statusFor('mod1')).toBe('unsaved')
   })
 

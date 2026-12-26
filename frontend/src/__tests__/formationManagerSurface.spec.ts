@@ -577,7 +577,7 @@ describe('FormationManagerSurface — save/load status, errors, and warnings', (
       expect.objectContaining({
         url: stateUrl(),
         body: expect.objectContaining({
-          content: expect.objectContaining({ version: 2 }),
+          content: expect.objectContaining({ version: 3 }),
         }),
       }),
     )
@@ -671,7 +671,7 @@ describe('FormationManagerSurface — save/load status, errors, and warnings', (
       ok: true,
       data: {
         data: stateResource({
-          version: 2,
+          version: 3,
           roster: makeFormationRoster(),
           sides: [{ id: 'ghost-side', unassignedArtilleryPoints: 0, formations: [], independents: [] }],
         }),
@@ -1167,6 +1167,7 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
 function makeSupportCapableRoster(): FormationRoster {
   const roster = makeFormationRoster()
   roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+  roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
   return roster
 }
 
@@ -1507,7 +1508,9 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     login()
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[0]!.units[0]!.supportType = 'red'
     roster.sides[0]!.formations[1]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[1]!.units[0]!.supportType = 'limited'
     let saved = createEmptyFormationState(roster)
     saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
     saved = addFormationToState(saved, roster, '35-inf-div')
@@ -3451,7 +3454,7 @@ describe('FormationManagerSurface — embedded roster snapshot', () => {
       content: { version: number; roster: { id: string } }
     }
     expect(body.name).toBe('Saved Snapshot')
-    expect(body.content.version).toBe(2)
+    expect(body.content.version).toBe(3)
     expect(body.content.roster.id).toBe('saved-roster')
     wrapper.unmount()
   })

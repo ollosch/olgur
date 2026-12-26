@@ -24,6 +24,7 @@ export function makeFormationRoster(): FormationRoster {
                 hasAv: false,
                 supportOnly: false,
                 static: false,
+                supportType: null,
               },
               {
                 id: '37-arm-bn',
@@ -32,6 +33,7 @@ export function makeFormationRoster(): FormationRoster {
                 hasAv: true,
                 supportOnly: false,
                 static: false,
+                supportType: 'red',
               },
             ],
           },
@@ -48,6 +50,7 @@ export function makeFormationRoster(): FormationRoster {
                 hasAv: false,
                 supportOnly: false,
                 static: false,
+                supportType: null,
               },
             ],
           },
@@ -60,6 +63,7 @@ export function makeFormationRoster(): FormationRoster {
             hasAv: true,
             supportOnly: false,
             static: false,
+            supportType: 'red',
           },
         ],
       },
@@ -80,6 +84,7 @@ export function makeFormationRoster(): FormationRoster {
                 hasAv: true,
                 supportOnly: false,
                 static: false,
+                supportType: 'limited',
               },
               {
                 id: 'ii-110-inf-bn',
@@ -88,6 +93,7 @@ export function makeFormationRoster(): FormationRoster {
                 hasAv: false,
                 supportOnly: false,
                 static: false,
+                supportType: null,
               },
             ],
           },
@@ -100,6 +106,7 @@ export function makeFormationRoster(): FormationRoster {
             hasAv: false,
             supportOnly: false,
             static: true,
+            supportType: null,
           },
         ],
       },
@@ -116,6 +123,7 @@ export function makeFormationRosterWithSupportRules(): FormationRoster {
     hasAv: true,
     supportOnly: true,
     static: false,
+    supportType: 'red',
   })
   roster.sides[0]!.independents.push(
     {
@@ -125,6 +133,7 @@ export function makeFormationRosterWithSupportRules(): FormationRoster {
       hasAv: true,
       supportOnly: true,
       static: false,
+      supportType: 'limited',
     },
     {
       id: 'non-av-ind',
@@ -133,9 +142,11 @@ export function makeFormationRosterWithSupportRules(): FormationRoster {
       hasAv: false,
       supportOnly: false,
       static: false,
+      supportType: null,
     },
   )
   roster.sides[1]!.independents[0]!.hasAv = true
+  roster.sides[1]!.independents[0]!.supportType = 'red'
   return roster
 }
 
