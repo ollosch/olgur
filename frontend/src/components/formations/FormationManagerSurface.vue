@@ -30,7 +30,6 @@ import {
 import { findRosterFormation, sortByFormationName } from '@/lib/formationRoster'
 import { useFormationManagerStore } from '@/stores/formationManager'
 import type {
-  FormationArtilleryDestination,
   FormationDeadPoolEntry,
   FormationIndependentState,
   FormationRoster,
@@ -198,36 +197,13 @@ const selectedSupportContext = computed((): {
   }
 })
 
-const selectedArtilleryContext = computed((): {
-  unassignedArtilleryPoints: number
-  destinations: FormationArtilleryDestination[]
-} => {
+const selectedUnassignedArtilleryPoints = computed((): number => {
   const selected = selectedFormation.value
-  if (!selected || !document.value) {
-    return { unassignedArtilleryPoints: 0, destinations: [] }
-  }
-  const sideState = document.value.sides.find((side) => side.id === selected.side.id)
-  if (!sideState) return { unassignedArtilleryPoints: 0, destinations: [] }
-  const destinations = sideState.formations.flatMap((formation) => {
-    if (formation.formationId === selected.formation.formationId) return []
-    const rosterFormation = selected.side.formations.find(
-      (entry) => entry.id === formation.formationId,
-    )
-    return rosterFormation
-      ? [
-          {
-            formationId: formation.formationId,
-            name: rosterFormation.name,
-            assignedArtilleryPoints: formation.assignedArtilleryPoints,
-            intrinsicArtillery: rosterFormation.intrinsicArtillery,
-          },
-        ]
-      : []
-  })
-  return {
-    unassignedArtilleryPoints: sideState.unassignedArtilleryPoints,
-    destinations,
-  }
+  if (!selected || !document.value) return 0
+  return (
+    document.value.sides.find((side) => side.id === selected.side.id)
+      ?.unassignedArtilleryPoints ?? 0
+  )
 })
 
 const panes = computed(() =>
@@ -241,6 +217,22 @@ const panes = computed(() =>
       independents: sideState?.independents ?? [],
       showDetail:
         selectedFormation.value !== null && selectedFormation.value.side.id !== side.id,
+    }
+  }),
+)
+
+const artilleryPools = computed(() =>
+  roster.value.sides.map((side) => {
+    const sideState = document.value?.sides.find((entry) => entry.id === side.id)
+    const formations = sideState?.formations ?? []
+    const unassignedArtilleryPoints = sideState?.unassignedArtilleryPoints ?? 0
+    return {
+      sideId: side.id,
+      sideName: side.name,
+      unassignedArtilleryPoints,
+      totalArtilleryPoints:
+        unassignedArtilleryPoints +
+        formations.reduce((sum, formation) => sum + formation.assignedArtilleryPoints, 0),
     }
   }),
 )
@@ -452,7 +444,12 @@ function confirmClearDone(): void {
           <FormationDisplaySettingsPopover
             v-if="displaySettingsOpen"
             :preferences="displayPreferences"
+            :artillery-pools="artilleryPools"
             @toggle="toggleDisplayPreference"
+            @adjust-artillery-pool="
+              (sideId, delta) =>
+                store.adjustSideUnassignedArtilleryPoints(props.moduleId, sideId, delta)
+            "
           />
         </div>
         <button
@@ -526,8 +523,7 @@ function confirmClearDone(): void {
             :roster-formation="selectedFormation.rosterFormation"
             :independents="selectedIndependentContext.independents"
             :roster-independents="selectedIndependentContext.rosterIndependents"
-            :unassigned-artillery-points="selectedArtilleryContext.unassignedArtilleryPoints"
-            :artillery-destinations="selectedArtilleryContext.destinations"
+            :unassigned-artillery-points="selectedUnassignedArtilleryPoints"
             :support-candidates="selectedSupportContext.candidates"
             :support-used-elsewhere="selectedSupportContext.usedElsewhere"
             :display="displayPreferences"
@@ -566,13 +562,6 @@ function confirmClearDone(): void {
             "
             @unassign-artillery="
               store.unassignArtilleryPoint(props.moduleId, selectedFormation.formation.formationId)
-            "
-            @move-artillery="
-              store.moveArtilleryPoint(
-                props.moduleId,
-                selectedFormation.formation.formationId,
-                $event,
-              )
             "
             @update-unit-steps="updateUnitSteps"
             @update-independent-steps="updateSelectedIndependentSteps"
@@ -613,10 +602,6 @@ function confirmClearDone(): void {
             "
             @delete-folder="(folderName) => deleteFolder(pane.side.id, folderName)"
             @set-formation-folder="setFormationFolder"
-            @adjust-artillery-pool="
-              (delta) =>
-                store.adjustSideUnassignedArtilleryPoints(props.moduleId, pane.side.id, delta)
-            "
             @update-independent-status="
               (unitId, status) => updateIndependentStatus(pane.side.id, unitId, status)
             "

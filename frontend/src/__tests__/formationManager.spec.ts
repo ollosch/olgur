@@ -651,8 +651,10 @@ describe('formation manager artillery pool persistence', () => {
     store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
     expect(sideOf(store)?.unassignedArtilleryPoints).toBe(1)
     expect(formationOf(store)?.assignedArtilleryPoints).toBe(2)
-    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', '35-inf-div')
+    store.unassignArtilleryPoint('mod1', 'cca-4-arm-bde')
     expect(formationOf(store, 'cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(2)
+    store.assignArtilleryPoint('mod1', '35-inf-div')
     expect(formationOf(store, '35-inf-div')?.assignedArtilleryPoints).toBe(1)
     store.unassignArtilleryPoint('mod1', '35-inf-div')
     expect(formationOf(store, '35-inf-div')?.assignedArtilleryPoints).toBe(0)
@@ -700,9 +702,6 @@ describe('formation manager artillery pool persistence', () => {
     store.setSideUnassignedArtilleryPoints('mod1', 'missing', 2)
     store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
     store.unassignArtilleryPoint('mod1', 'cca-4-arm-bde')
-    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', '35-inf-div')
-    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', 'cca-4-arm-bde')
-    store.moveArtilleryPoint('mod1', 'missing', '35-inf-div')
 
     expect(store.documentFor('mod1')).toBe(savedDocument)
     expect(store.getModuleState('mod1')?.dirty).toBe(false)
@@ -774,7 +773,7 @@ describe('formation manager artillery pool persistence', () => {
     expect(store.statusFor('mod1')).toBe('saved')
   })
 
-  it('assigns and moves artillery beyond the old five-point cap through the store', async () => {
+  it('assigns artillery beyond the old five-point cap through the store', async () => {
     login()
     const store = useFormationManagerStore()
     const roster = makeFormationRoster()
@@ -790,7 +789,8 @@ describe('formation manager artillery pool persistence', () => {
     expect(formationOf(store, 'cca-4-arm-bde')?.assignedArtilleryPoints).toBe(7)
     expect(sideOf(store)?.unassignedArtilleryPoints).toBe(0)
 
-    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', '35-inf-div')
+    store.unassignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    store.assignArtilleryPoint('mod1', '35-inf-div')
 
     expect(formationOf(store, 'cca-4-arm-bde')?.assignedArtilleryPoints).toBe(6)
     expect(formationOf(store, '35-inf-div')?.assignedArtilleryPoints).toBe(1)

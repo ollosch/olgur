@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Check, Clock, Crosshair, Link2, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
-import ArtilleryMoveDialog from '@/components/formations/ArtilleryMoveDialog.vue'
 import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
 import ValuePickerDialog from '@/components/formations/ValuePickerDialog.vue'
@@ -21,7 +20,6 @@ import {
 } from '@/lib/formationState'
 import {
   FORMATION_FATIGUE_LEVELS,
-  type FormationArtilleryDestination,
   type FormationFatigue,
   type FormationIndependentState,
   type FormationMsrBlockedLevel,
@@ -39,7 +37,6 @@ const props = withDefaults(
     independents?: FormationIndependentState[]
     rosterIndependents?: FormationRosterIndependent[]
     unassignedArtilleryPoints?: number
-    artilleryDestinations?: FormationArtilleryDestination[]
     supportCandidates?: FormationSupportCandidate[]
     supportUsedElsewhere?: string[]
     display?: FormationDisplayPreferences
@@ -48,7 +45,6 @@ const props = withDefaults(
     independents: () => [],
     rosterIndependents: () => [],
     unassignedArtilleryPoints: 0,
-    artilleryDestinations: () => [],
     supportCandidates: () => [],
     supportUsedElsewhere: () => [],
     display: () => defaultFormationDisplayPreferences(),
@@ -64,7 +60,6 @@ const emit = defineEmits<{
   'update-done': [value: boolean]
   'assign-artillery': []
   'unassign-artillery': []
-  'move-artillery': [destinationFormationId: string]
   'update-unit-steps': [unitId: string, steps: number]
   'update-independent-steps': [unitId: string, steps: number]
   'unassign-independent': [unitId: string]
@@ -75,7 +70,6 @@ const emit = defineEmits<{
 
 const editMode = ref(false)
 const fatiguePickerOpen = ref(false)
-const artilleryMoveOpen = ref(false)
 const supportPickerOpen = ref(false)
 
 watch(
@@ -102,13 +96,6 @@ watch(
   () => props.display.fatigue,
   (visible) => {
     if (!visible) fatiguePickerOpen.value = false
-  },
-)
-
-watch(
-  () => props.display.artillery,
-  (visible) => {
-    if (!visible) artilleryMoveOpen.value = false
   },
 )
 
@@ -227,13 +214,6 @@ const artilleryStepperLabel = computed(
 )
 const canUnassignArtillery = computed(() => props.formation.assignedArtilleryPoints > 0)
 const canAssignArtillery = computed(() => props.unassignedArtilleryPoints > 0)
-const canMoveArtillery = computed(
-  () => props.formation.assignedArtilleryPoints > 0 && props.artilleryDestinations.length > 0,
-)
-
-function openArtilleryMove(): void {
-  if (canMoveArtillery.value) artilleryMoveOpen.value = true
-}
 
 function updateUnitSteps(unitId: string, steps: number): void {
   emit('update-unit-steps', unitId, steps)
@@ -429,25 +409,12 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
           >
             <Minus class="h-3 w-3" />
           </button>
-          <button
-            type="button"
+          <span
             data-test="formation-artillery-value"
-            class="min-w-9 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted disabled:opacity-40"
-            :disabled="!canMoveArtillery"
-            :aria-label="
-              canMoveArtillery
-                ? 'Move assigned artillery point'
-                : 'No assigned artillery point to move'
-            "
-            :title="
-              canMoveArtillery
-                ? 'Move one assigned artillery point to another formation'
-                : 'No assigned artillery point to move'
-            "
-            @click="openArtilleryMove"
+            class="flex min-w-9 items-center justify-center border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground"
           >
             {{ formation.assignedArtilleryPoints }}
-          </button>
+          </span>
           <button
             type="button"
             data-test="formation-artillery-increase"
@@ -679,13 +646,6 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
       :options="fatigueOptions"
       :selected="String(formation.fatigue)"
       @select="chooseFatigue"
-    />
-    <ArtilleryMoveDialog
-      v-if="display.artillery"
-      v-model:open="artilleryMoveOpen"
-      :source-name="rosterFormation.name"
-      :destinations="artilleryDestinations"
-      @select="emit('move-artillery', $event)"
     />
   </article>
 </template>

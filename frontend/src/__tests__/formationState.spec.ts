@@ -15,7 +15,6 @@ import {
   formationStepTotals,
   formationUsableArtilleryPoints,
   loadFormationState,
-  moveArtilleryPointBetweenFormations,
   parseFormationStateDocument,
   removeFormationFromState,
   serializeFormationState,
@@ -1174,52 +1173,6 @@ describe('artillery pool and reassignment transitions', () => {
     const atZero = stateWithAlliesFormations()
     expect(unassignArtilleryPointFromFormation(atZero, 'cca-4-arm-bde')).toBe(atZero)
     expect(unassignArtilleryPointFromFormation(state, 'missing')).toBe(state)
-  })
-
-  it('moves one assigned point directly between same-side formations without a destination cap, preserving the side total', () => {
-    let state = setSideUnassignedArtilleryPoints(stateWithAlliesFormations(), 'allies', 3)
-    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
-    state = assignArtilleryPointToFormation(state, 'cca-4-arm-bde')
-    state = assignArtilleryPointToFormation(state, '35-inf-div')
-    const total = sideTotal(state)
-    expect(total).toBe(3)
-
-    const moved = moveArtilleryPointBetweenFormations(state, 'cca-4-arm-bde', '35-inf-div')
-    expect(artilleryOf(moved, 'cca-4-arm-bde')).toBe(1)
-    expect(artilleryOf(moved, '35-inf-div')).toBe(2)
-    expect(poolOf(moved)).toBe(0)
-    expect(sideTotal(moved)).toBe(total)
-    expect(artilleryOf(state, 'cca-4-arm-bde')).toBe(2)
-    expect(artilleryOf(state, '35-inf-div')).toBe(1)
-    expect(moved.sides[1]).toBe(state.sides[1])
-
-    expect(moveArtilleryPointBetweenFormations(state, '35-inf-div', '35-inf-div')).toBe(state)
-    expect(moveArtilleryPointBetweenFormations(state, 'missing', '35-inf-div')).toBe(state)
-    expect(moveArtilleryPointBetweenFormations(state, 'cca-4-arm-bde', 'missing')).toBe(state)
-    expect(moveArtilleryPointBetweenFormations(state, 'cca-4-arm-bde', '11-pz-div')).toBe(state)
-
-    const sourceEmpty = unassignArtilleryPointFromFormation(
-      unassignArtilleryPointFromFormation(state, '35-inf-div'),
-      'cca-4-arm-bde',
-    )
-    expect(moveArtilleryPointBetweenFormations(sourceEmpty, '35-inf-div', 'cca-4-arm-bde')).toBe(
-      sourceEmpty,
-    )
-
-    let heavyDestination = setSideUnassignedArtilleryPoints(state, 'allies', 8)
-    for (let index = 0; index < 6; index++) {
-      heavyDestination = assignArtilleryPointToFormation(heavyDestination, '35-inf-div')
-    }
-    expect(artilleryOf(heavyDestination, '35-inf-div')).toBe(7)
-    expect(artilleryOf(heavyDestination, 'cca-4-arm-bde')).toBe(2)
-    const beyondOldCap = moveArtilleryPointBetweenFormations(
-      heavyDestination,
-      'cca-4-arm-bde',
-      '35-inf-div',
-    )
-    expect(artilleryOf(beyondOldCap, 'cca-4-arm-bde')).toBe(1)
-    expect(artilleryOf(beyondOldCap, '35-inf-div')).toBe(8)
-    expect(sideTotal(beyondOldCap)).toBe(sideTotal(heavyDestination))
   })
 
   it('moves a point indirectly through the pool without changing the side total', () => {

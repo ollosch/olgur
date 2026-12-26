@@ -10,7 +10,6 @@ import {
   makeFormationRosterWithSupportRules,
 } from './helpers/formationFixtures'
 import type {
-  FormationArtilleryDestination,
   FormationIndependentState,
   FormationRosterFormation,
   FormationRosterIndependent,
@@ -75,7 +74,6 @@ function mountDetail(
     independents?: FormationIndependentState[]
     rosterIndependents?: FormationRosterIndependent[]
     unassignedArtilleryPoints?: number
-    artilleryDestinations?: FormationArtilleryDestination[]
     supportCandidates?: FormationSupportCandidate[]
     display?: DisplayPreferences
   } = {},
@@ -92,7 +90,6 @@ function mountDetail(
       independents: options.independents ?? [],
       rosterIndependents: options.rosterIndependents ?? [],
       unassignedArtilleryPoints: options.unassignedArtilleryPoints ?? 0,
-      artilleryDestinations: options.artilleryDestinations ?? [],
       supportCandidates:
         options.supportCandidates ?? supportCandidatesFor(rosterFormation, formation),
       display: options.display ?? defaultDisplay(),
@@ -288,14 +285,6 @@ describe('FormationDetail layout', () => {
       rosterFormation,
       formation,
       unassignedArtilleryPoints: 5,
-      artilleryDestinations: [
-        {
-          formationId: '35-inf-div',
-          name: '35 Inf Div',
-          assignedArtilleryPoints: 0,
-          intrinsicArtillery: 2,
-        },
-      ],
     })
 
     const control = wrapper.find('[data-test="formation-artillery-control"]')
@@ -312,9 +301,12 @@ describe('FormationDetail layout', () => {
     expect(stepper.exists()).toBe(true)
     expect(stepper.findAll('button').map((button) => button.attributes('data-test'))).toEqual([
       'formation-artillery-decrease',
-      'formation-artillery-value',
       'formation-artillery-increase',
     ])
+    const value = stepper.find('[data-test="formation-artillery-value"]')
+    expect(value.element.tagName).toBe('SPAN')
+    expect(value.text()).toBe('2')
+    expect(value.attributes('disabled')).toBeUndefined()
     expect(stepper.attributes('aria-label')).toBe(
       'Artillery: Intrinsic 2, Assigned 2, Total 4, Pool 5',
     )
@@ -335,32 +327,24 @@ describe('FormationDetail layout', () => {
     expect(total.classes()).toContain('text-foreground')
   })
 
-  it('preserves artillery disabled states, assign/unassign emissions, move dialog, and read-only intrinsic', async () => {
+  it('preserves artillery disabled states, assign/unassign emissions, display-only assigned value, and read-only intrinsic', async () => {
     const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
     const wrapper = mountDetail({
       rosterFormation,
       formation: formationFor(rosterFormation),
       unassignedArtilleryPoints: 0,
-      artilleryDestinations: [
-        {
-          formationId: '35-inf-div',
-          name: '35 Inf Div',
-          assignedArtilleryPoints: 0,
-          intrinsicArtillery: 2,
-        },
-      ],
     })
 
     expect(
       wrapper.find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeDefined()
     expect(
-      wrapper.find('[data-test="formation-artillery-value"]').attributes('disabled'),
-    ).toBeDefined()
-    expect(
       wrapper.find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
     ).toBeDefined()
-    expect(wrapper.find('[data-test="artillery-move-dialog"]').exists()).toBe(false)
+    const value = () => wrapper.find('[data-test="formation-artillery-value"]')
+    expect(value().element.tagName).toBe('SPAN')
+    expect(value().text()).toBe('0')
+    expect(value().attributes('disabled')).toBeUndefined()
 
     await wrapper.setProps({
       formation: formationFor(rosterFormation, { assignedArtilleryPoints: 2 }),
@@ -372,38 +356,29 @@ describe('FormationDetail layout', () => {
       wrapper.find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeUndefined()
     expect(
-      wrapper.find('[data-test="formation-artillery-value"]').attributes('disabled'),
-    ).toBeUndefined()
-    expect(
       wrapper.find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
     ).toBeUndefined()
     expect(wrapper.find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
     expect(wrapper.find('[data-test="formation-artillery-total"]').text()).toBe('4')
-    expect(wrapper.find('[data-test="formation-artillery-value"]').text()).toBe('2')
+    expect(value().text()).toBe('2')
+    expect(value().element.tagName).toBe('SPAN')
 
     await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
     await wrapper.find('[data-test="formation-artillery-decrease"]').trigger('click')
     expect(wrapper.emitted('assign-artillery')).toHaveLength(1)
     expect(wrapper.emitted('unassign-artillery')).toHaveLength(1)
 
-    await wrapper.find('[data-test="formation-artillery-value"]').trigger('click')
+    await value().trigger('click')
     await nextTick()
-    const dialog = wrapper.find('[data-test="artillery-move-dialog"]')
-    expect(dialog.exists()).toBe(true)
-    expect(dialog.text()).toContain('Move assigned artillery point')
-    await dialog.find('[data-test="artillery-move-option"][data-formation-id="35-inf-div"]').trigger('click')
-    await nextTick()
-    expect(wrapper.emitted('move-artillery')).toEqual([['35-inf-div']])
-    expect(wrapper.find('[data-test="artillery-move-dialog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-artillery-value"]').text()).toBe('2')
   })
 
-  it('disables the move button when there are no other destinations and hides the row via display preferences', async () => {
+  it('hides the artillery row via display preferences and keeps the assigned value display-only', async () => {
     const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
     const formation = formationFor(rosterFormation, { assignedArtilleryPoints: 2 })
     const wrapper = mountDetail({
       rosterFormation,
       formation,
-      artilleryDestinations: [],
       display: defaultDisplay({ artillery: false }),
     })
 
@@ -411,9 +386,10 @@ describe('FormationDetail layout', () => {
     await wrapper.setProps({ display: defaultDisplay({ artillery: true }) })
     await nextTick()
     expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
-    expect(
-      wrapper.find('[data-test="formation-artillery-value"]').attributes('disabled'),
-    ).toBeDefined()
+    const value = wrapper.find('[data-test="formation-artillery-value"]')
+    expect(value.element.tagName).toBe('SPAN')
+    expect(value.text()).toBe('2')
+    expect(value.attributes('disabled')).toBeUndefined()
   })
 
   it('excludes all in-Support units from Units while preserving Support rows, totals, and locking', async () => {

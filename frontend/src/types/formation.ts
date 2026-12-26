@@ -131,13 +131,6 @@ export interface FormationSupportCandidate {
   supportOnly: boolean
 }
 
-export interface FormationArtilleryDestination {
-  formationId: string
-  name: string
-  assignedArtilleryPoints: number
-  intrinsicArtillery: number
-}
-
 export type FormationDeadPoolUnitSource = 'intrinsic' | 'independent'
 
 export interface FormationDeadPoolEntry {

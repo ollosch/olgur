@@ -3,9 +3,7 @@ import { computed, ref, watch } from 'vue'
 import {
   ChevronDown,
   ChevronRight,
-  Crosshair,
   FolderPlus,
-  Minus,
   Pencil,
   Plus,
   Swords,
@@ -55,7 +53,6 @@ import type {
 interface FormationTileView {
   formation: FormationState
   rosterFormation: FormationRosterFormation
-  supportNames: string[]
 }
 
 interface FormationFolderView {
@@ -91,7 +88,6 @@ const emit = defineEmits<{
   'rename-folder': [folderName: string, newName: string]
   'delete-folder': [folderName: string]
   'set-formation-folder': [formationId: string, folder: string | null]
-  'adjust-artillery-pool': [delta: number]
   'update-independent-status': [unitId: string, status: FormationUnitStatus]
   'update-independent-steps': [unitId: string, steps: number]
   'assign-independent': [unitId: string, formationId: string | null]
@@ -101,15 +97,6 @@ const emit = defineEmits<{
 const rosterById = computed((): Map<string, FormationRosterFormation> => {
   const map = new Map<string, FormationRosterFormation>()
   for (const formation of props.side.formations) map.set(formation.id, formation)
-  return map
-})
-
-const rosterUnitNames = computed((): Map<string, string> => {
-  const map = new Map<string, string>()
-  for (const formation of props.side.formations) {
-    for (const unit of formation.units) map.set(unit.id, unit.name)
-  }
-  for (const independent of props.side.independents) map.set(independent.id, independent.name)
   return map
 })
 
@@ -131,10 +118,7 @@ const sideState = computed((): FormationSideState => {
 function makeTileView(formation: FormationState): FormationTileView | null {
   const rosterFormation = rosterById.value.get(formation.formationId)
   if (!rosterFormation) return null
-  const supportNames = formation.supportUnitIds.map(
-    (unitId) => rosterUnitNames.value.get(unitId) ?? unitId,
-  )
-  return { formation, rosterFormation, supportNames }
+  return { formation, rosterFormation }
 }
 
 const tiles = computed(() =>
@@ -335,12 +319,6 @@ function folderSummaryText(summary: FormationFolderSummary): string {
   return `${summary.formationCount} fm · ${pluralize(summary.unitCount, 'unit', 'units')}`
 }
 
-const artilleryTotal = computed(
-  () =>
-    props.unassignedArtilleryPoints +
-    props.formations.reduce((sum, formation) => sum + formation.assignedArtilleryPoints, 0),
-)
-
 const deadPool = computed(() =>
   deriveDeadPoolForSide(props.side, props.formations, props.independents),
 )
@@ -417,52 +395,15 @@ function assignIndependent(unitId: string, formationId: string | null): void {
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
-      <div
-        v-if="display.artillery"
-        data-test="artillery-pool"
+      <p
+        v-if="display.artillery && unassignedArtilleryPoints > 0"
+        data-test="side-artillery-pool-note"
         :data-side-id="side.id"
-        class="mb-2 flex items-center gap-2 rounded border border-border/70 bg-card/50 px-2 py-1"
+        :aria-label="`${side.name} artillery pool: ${unassignedArtilleryPoints} unassigned`"
+        class="mb-2 rounded border border-border/70 bg-card/50 px-2 py-1 text-[10px] text-muted-foreground"
       >
-        <span
-          class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
-        >
-          <Crosshair class="h-3 w-3 text-sky-400" />
-          Artillery pool
-        </span>
-        <span data-test="artillery-pool-total" class="text-[9px] text-muted-foreground">
-          Total {{ artilleryTotal }}
-        </span>
-        <div class="ml-auto flex h-7 items-stretch rounded border border-border bg-secondary">
-          <button
-            type="button"
-            data-test="artillery-pool-decrease"
-            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-            :disabled="unassignedArtilleryPoints <= 0"
-            :aria-label="`Decrease ${side.name} unassigned artillery points`"
-            title="Remove one unassigned artillery point"
-            @click="emit('adjust-artillery-pool', -1)"
-          >
-            <Minus class="h-3 w-3" />
-          </button>
-          <span
-            data-test="artillery-pool-value"
-            class="flex min-w-7 items-center justify-center border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground"
-            :aria-label="`${side.name} unassigned artillery points`"
-          >
-            {{ unassignedArtilleryPoints }}
-          </span>
-          <button
-            type="button"
-            data-test="artillery-pool-increase"
-            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted"
-            :aria-label="`Increase ${side.name} unassigned artillery points`"
-            title="Add one unassigned artillery point"
-            @click="emit('adjust-artillery-pool', 1)"
-          >
-            <Plus class="h-3 w-3" />
-          </button>
-        </div>
-      </div>
+        Artillery pool: {{ unassignedArtilleryPoints }}
+      </p>
 
       <div
         v-if="showEmptyState"
@@ -559,7 +500,6 @@ function assignIndependent(unitId: string, formationId: string | null): void {
                 :formation="tile.formation"
                 :roster-formation="tile.rosterFormation"
                 :selected="selectedId === tile.formation.formationId"
-                :support-names="tile.supportNames"
                 :independents="independents"
                 :roster-independents="side.independents"
                 :display="display"

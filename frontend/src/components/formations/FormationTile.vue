@@ -20,13 +20,7 @@ import type {
   FormationSupportType,
 } from '@/types/formation'
 
-const SUPPORT_TYPE_ORDER: readonly FormationSupportType[] = ['red', 'limited', 'standOff']
 const SUPPORT_PRECEDENCE: readonly FormationSupportType[] = ['red', 'standOff', 'limited']
-const SUPPORT_TYPE_LABELS: Record<FormationSupportType, string> = {
-  red: 'Red',
-  limited: 'Limited',
-  standOff: 'Stand-Off',
-}
 const SUPPORT_TYPE_UNDERLINES: Record<FormationSupportType, string> = {
   red: 'bg-red-500',
   limited: 'bg-white',
@@ -38,13 +32,11 @@ const props = withDefaults(
     formation: FormationState
     rosterFormation: FormationRosterFormation
     selected: boolean
-    supportNames?: string[]
     independents?: FormationIndependentState[]
     rosterIndependents?: FormationRosterIndependent[]
     display?: FormationDisplayPreferences
   }>(),
   {
-    supportNames: () => [],
     independents: () => [],
     rosterIndependents: () => [],
     display: () => defaultFormationDisplayPreferences(),
@@ -92,12 +84,8 @@ const msrLabel = computed(() => formationMsrShortLabel(props.formation.msrBlocke
 const msrFullLabel = computed(() => formationMsrFullLabel(props.formation.msrBlockedLevel))
 const msrClass = computed(() => formationMsrBadgeClass(props.formation.msrBlockedLevel))
 
-const supportLine = computed(
-  (): {
-    text: string
-    label: string
-    underline: { key: FormationSupportType; className: string }
-  } | null => {
+const supportUnderline = computed(
+  (): { key: FormationSupportType; className: string } | null => {
     if (props.formation.supportUnitIds.length === 0) return null
     const presentTypes = new Set<FormationSupportType>()
     for (const unitId of props.formation.supportUnitIds) {
@@ -107,17 +95,8 @@ const supportLine = computed(
       if (rosterUnit?.supportType) presentTypes.add(rosterUnit.supportType)
     }
     if (presentTypes.size === 0) return null
-    const types = SUPPORT_TYPE_ORDER.filter((type) => presentTypes.has(type)).map(
-      (type) => SUPPORT_TYPE_LABELS[type],
-    )
     const bestType = SUPPORT_PRECEDENCE.find((type) => presentTypes.has(type))!
-    const names =
-      props.supportNames.length > 0 ? props.supportNames : props.formation.supportUnitIds
-    return {
-      text: `Support: ${types.join(', ')}`,
-      label: `Support: ${types.join(', ')} — ${names.join(', ')}`,
-      underline: { key: bestType, className: SUPPORT_TYPE_UNDERLINES[bestType] },
-    }
+    return { key: bestType, className: SUPPORT_TYPE_UNDERLINES[bestType] }
   },
 )
 </script>
@@ -136,7 +115,7 @@ const supportLine = computed(
           : isSpent
             ? 'border-red-500/40 bg-card/60'
             : 'border-muted-foreground/70 bg-card/60',
-      doneVisible ? 'brightness-[0.65]' : '',
+      doneVisible ? 'brightness-50' : '',
     ]"
   >
     <span
@@ -176,12 +155,12 @@ const supportLine = computed(
               {{ rosterFormation.name }}
             </span>
             <span
-              v-if="supportLine"
+              v-if="supportUnderline"
               aria-hidden="true"
               data-test="formation-tile-name-underline"
-              :data-support-type="supportLine.underline.key"
+              :data-support-type="supportUnderline.key"
               class="absolute inset-x-0 bottom-0 h-0.5 rounded-full"
-              :class="supportLine.underline.className"
+              :class="supportUnderline.className"
             />
           </span>
           <span
@@ -242,7 +221,7 @@ const supportLine = computed(
             PD
           </span>
           <span
-            v-if="display.artillery && usableArtillery > 0"
+            v-if="display.artillery"
             data-test="formation-tile-artillery"
             class="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-500/15 px-1 py-0.5 text-[9px] font-semibold text-sky-400"
             :title="`Artillery ${usableArtillery} usable`"
@@ -252,7 +231,7 @@ const supportLine = computed(
             <span data-test="formation-tile-artillery-total">{{ usableArtillery }}</span>
           </span>
           <span
-            v-if="display.msr"
+            v-if="display.msr && formation.msrBlockedLevel > 0"
             data-test="formation-tile-msr"
             :data-msr-level="formation.msrBlockedLevel"
             class="inline-flex shrink-0 items-center rounded px-1 py-0.5 text-[9px] font-semibold"
@@ -263,17 +242,6 @@ const supportLine = computed(
           >
             {{ msrLabel }}
           </span>
-        </span>
-
-        <span
-          v-if="supportLine"
-          data-test="formation-tile-support-types"
-          role="note"
-          class="block truncate text-[9px] font-semibold text-muted-foreground"
-          :title="supportLine.label"
-          :aria-label="supportLine.label"
-        >
-          {{ supportLine.text }}
         </span>
       </button>
     </div>

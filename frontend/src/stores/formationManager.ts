@@ -16,7 +16,6 @@ import {
   deleteFormationFolder,
   findFormationState,
   loadFormationState,
-  moveArtilleryPointBetweenFormations,
   removeFormationFromState,
   renameFormationFolder,
   serializeFormationState,
@@ -312,16 +311,6 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     )
   }
 
-  function moveArtilleryPoint(
-    moduleId: string,
-    fromFormationId: string,
-    toFormationId: string,
-  ): void {
-    updateDocument(moduleId, (document) =>
-      moveArtilleryPointBetweenFormations(document, fromFormationId, toFormationId),
-    )
-  }
-
   function clearDone(moduleId: string): void {
     updateDocument(moduleId, (document) => clearDoneInState(document))
   }
@@ -595,7 +584,6 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     adjustSideUnassignedArtilleryPoints,
     assignArtilleryPoint,
     unassignArtilleryPoint,
-    moveArtilleryPoint,
     clearDone,
     setUnitSteps,
     adjustUnitSteps,

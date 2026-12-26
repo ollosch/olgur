@@ -284,42 +284,6 @@ export function unassignArtilleryPointFromFormation(
 }
 
 /**
- * Move one assigned generic artillery point directly between two in-play
- * formations on the same side. The source must have an assigned point; there is
- * no destination cap. The side pool is unused.
- */
-export function moveArtilleryPointBetweenFormations(
-  state: FormationStateDocument,
-  fromFormationId: string,
-  toFormationId: string,
-): FormationStateDocument {
-  if (fromFormationId === toFormationId) return state
-  const source = findFormationState(state, fromFormationId)
-  if (!source || source.formation.assignedArtilleryPoints <= 0) return state
-  const destination = findFormationState(state, toFormationId)
-  if (!destination || destination.side.id !== source.side.id) return state
-
-  return replaceSideState(state, source.side.id, {
-    ...source.side,
-    formations: source.side.formations.map((formation) => {
-      if (formation.formationId === fromFormationId) {
-        return {
-          ...formation,
-          assignedArtilleryPoints: formation.assignedArtilleryPoints - 1,
-        }
-      }
-      if (formation.formationId === toFormationId) {
-        return {
-          ...formation,
-          assignedArtilleryPoints: formation.assignedArtilleryPoints + 1,
-        }
-      }
-      return formation
-    }),
-  })
-}
-
-/**
  * A formation's usable artillery is its fixed roster intrinsic artillery plus
  * its editable assigned generic points.
  */
