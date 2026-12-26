@@ -37,7 +37,10 @@ function optionAriaLabel(folder: string | null): string {
   return `Move ${props.formationName} to ${optionLabel(folder)}`
 }
 
-const folderOptions = computed((): (string | null)[] => [null, ...props.folders])
+const folderOptions = computed((): (string | null)[] => [
+  ...[...props.folders].sort((left, right) => left.localeCompare(right, undefined, { sensitivity: 'base' })),
+  null,
+])
 </script>
 
 <template>

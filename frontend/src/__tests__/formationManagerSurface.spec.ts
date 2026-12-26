@@ -4254,22 +4254,22 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     )
   }
 
-  it('sections tiles by folder order with an Unfiled section, sorts naturally inside sections, and shows empty folders', async () => {
+  it('sections tiles by alphabetical folder order with Unfiled last, sorts naturally inside sections, and shows empty folders', async () => {
     const { roster, saved } = savedWithFolders()
     const { wrapper } = await mountWith(saved, roster)
     const allies = sidePanel(wrapper)
 
     const sections = allies.findAll('[data-test="formation-folder-section"]')
     expect(sections.map((section) => section.attributes('data-folder'))).toEqual([
+      'Empty',
       'Reserve',
       'Spearhead',
-      'Empty',
       '',
     ])
     expect(sections.map((section) => section.find('[data-test="folder-name"]').text())).toEqual([
+      'Empty',
       'Reserve',
       'Spearhead',
-      'Empty',
       'Unfiled',
     ])
     expect(
@@ -4285,6 +4285,22 @@ describe('FormationManagerSurface — folders and summary headers', () => {
       false,
     )
     expect(allies.find('[data-test="dead-pool"]').exists()).toBe(true)
+  })
+
+  it('shows formations directly without an Unfiled folder container when no folders exist', async () => {
+    const roster = makeFormationRoster()
+    const saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    const { wrapper } = await mountWith(saved, roster)
+    const allies = sidePanel(wrapper)
+
+    expect(allies.find('[data-test="formation-folder-section"]').exists()).toBe(false)
+    expect(allies.find('[data-test="folder-header"]').exists()).toBe(false)
+    expect(
+      allies
+        .find('[data-test="formation-list"]')
+        .findAll('[data-test="formation-tile"]')
+        .map((tile) => tile.attributes('data-formation-id')),
+    ).toEqual(['cca-4-arm-bde'])
   })
 
   it('creates folders from the side panel with validation and marks the state unsaved', async () => {
@@ -4470,10 +4486,10 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     expect(wrapper.find('[data-test="formation-detail"]').exists()).toBe(false)
     const options = dialog().findAll('[data-test="folder-assignment-option"]')
     expect(options.map((option) => option.attributes('data-folder'))).toEqual([
-      '',
+      'Empty',
       'Reserve',
       'Spearhead',
-      'Empty',
+      '',
     ])
     expect(options[2]?.attributes('aria-pressed')).toBe('true')
     expect(options[0]?.attributes('aria-label')).toContain('CCA/4 Arm Bde')
@@ -4589,6 +4605,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
       roster,
       'cca-4-arm-bde',
     )
+    saved = createFormationFolder(saved, 'allies', 'Reserve')
     saved = setFormationUnitStatus(
       saved,
       'cca-4-arm-bde',
@@ -4695,7 +4712,7 @@ describe('FormationManagerSurface — folders and summary headers', () => {
       sidePanel(reloaded)
         .findAll('[data-test="formation-folder-section"]')
         .map((section) => section.attributes('data-folder')),
-    ).toEqual(['Reserve', 'Empty', ''])
+    ).toEqual(['Empty', 'Reserve', ''])
     expect(
       folderSection(reloaded, 'Reserve')
         .findAll('[data-test="formation-tile"]')

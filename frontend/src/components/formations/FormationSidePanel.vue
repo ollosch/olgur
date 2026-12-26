@@ -38,7 +38,7 @@ import {
   defaultFormationDisplayPreferences,
   type FormationDisplayPreferences,
 } from '@/lib/formationDisplayPreferences'
-import { sortByFormationName } from '@/lib/formationRoster'
+import { compareFormationNames, sortByFormationName } from '@/lib/formationRoster'
 import type {
   FormationDeadPoolEntry,
   FormationFolderSummary,
@@ -131,9 +131,11 @@ const tiles = computed(() =>
   ),
 )
 
+const sortedFolders = computed(() => [...props.folders].sort(compareFormationNames))
+
 const folderViews = computed((): FormationFolderView[] => {
   const entries = [
-    ...props.folders.map((folder) => ({ folder, label: folder })),
+    ...sortedFolders.value.map((folder) => ({ folder, label: folder })),
     { folder: null, label: 'Unfiled' },
   ]
   return entries.map(({ folder, label }) => ({
@@ -418,6 +420,25 @@ function assignIndependent(unitId: string, formationId: string | null): void {
       </div>
 
       <div v-else data-test="formation-folder-sections" class="space-y-1.5">
+        <div
+          v-if="props.folders.length === 0"
+          data-test="formation-list"
+          class="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-1.5"
+        >
+          <FormationTile
+            v-for="tile in tiles"
+            :key="tile.formation.formationId"
+            :formation="tile.formation"
+            :roster-formation="tile.rosterFormation"
+            :selected="selectedId === tile.formation.formationId"
+            :independents="independents"
+            :roster-independents="side.independents"
+            :display="display"
+            @select="emit('select', tile.formation.formationId)"
+            @assign-folder="openFolderAssignment(tile.formation.formationId)"
+          />
+        </div>
+        <template v-else>
         <section
           v-for="(folderView, folderIndex) in folderViews"
           :key="folderView.folder ?? '__unfiled__'"
@@ -509,6 +530,7 @@ function assignIndependent(unitId: string, formationId: string | null): void {
             </div>
           </div>
         </section>
+        </template>
       </div>
 
       <FormationIndependentSection
