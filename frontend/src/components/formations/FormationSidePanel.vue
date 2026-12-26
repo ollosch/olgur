@@ -583,6 +583,7 @@ function assignIndependent(unitId: string, formationId: string | null): void {
       <FormationDeadPoolSection
         :side="side"
         :entries="deadPool"
+        @select="emit('select', $event)"
         @restore="emit('restore-dead-pool-unit', $event)"
       />
     </div>

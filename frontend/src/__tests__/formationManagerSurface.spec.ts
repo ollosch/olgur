@@ -3401,6 +3401,182 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
     expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
   })
 
+  it('opens the formation detail when clicking a dead intrinsic row without scrolling or entering edit mode', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    const { wrapper } = await mountWith(saved)
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const store = useFormationManagerStore()
+
+    await deadPoolRow(wrapper, '10-arm-inf-bn').trigger('click')
+    await nextTick()
+
+    expect(store.selectedFormationIdFor('core')).toBe('cca-4-arm-bde')
+    const germansPane = wrapper.find('[data-test="formation-side-pane"][data-side-id="germans"]')
+    const detail = germansPane.find('[data-test="formation-detail"]')
+    expect(detail.exists()).toBe(true)
+    expect(detail.attributes('data-formation-id')).toBe('cca-4-arm-bde')
+    expect(detail.text()).toContain('CCA/4 Arm Bde')
+    expect(detail.find('[data-test="formation-detail-edit-toggle"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    expect(detail.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    await detail.find('[data-test="close-formation-detail"]').trigger('click')
+    await nextTick()
+    expect(store.selectedFormationIdFor('core')).toBeNull()
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    expect(store.selectedFormationIdFor('core')).toBe('cca-4-arm-bde')
+    expect(
+      wrapper
+        .find('[data-test="formation-side-pane"][data-side-id="germans"] [data-test="formation-detail"]')
+        .attributes('data-formation-id'),
+    ).toBe('cca-4-arm-bde')
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    scrollIntoView.mockRestore()
+  })
+
+  it('opens the assigned formation detail from a dead assigned independent row', async () => {
+    let saved = savedWithFormations()
+    saved = setIndependentUnitSteps(
+      saved,
+      'allies',
+      '602-td-bn',
+      0,
+      roster.sides[0]!.independents[0]!,
+    )
+    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    saved = assignIndependentUnitToFormation(
+      saved,
+      'allies',
+      '602-td-bn',
+      'cca-4-arm-bde',
+      roster.sides[0]!.independents[0]!,
+    )
+    const { wrapper } = await mountWith(saved)
+
+    await deadPoolRow(wrapper, '602-td-bn').trigger('click')
+    await nextTick()
+
+    expect(useFormationManagerStore().selectedFormationIdFor('core')).toBe('cca-4-arm-bde')
+    const detail = wrapper.find('[data-test="formation-detail"]')
+    expect(detail.exists()).toBe(true)
+    expect(detail.attributes('data-formation-id')).toBe('cca-4-arm-bde')
+    expect(
+      detail.find('[data-test="formation-unit-row"][data-unit-id="602-td-bn"]').exists(),
+    ).toBe(true)
+  })
+
+  it('isolates the +1 restore action from row navigation and restores exactly one step', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    const { wrapper } = await mountWith(saved)
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    await deadPoolRow(wrapper, '10-arm-inf-bn').find('[data-test="dead-pool-restore"]').trigger('click')
+    await nextTick()
+
+    expect(formationOf()?.units[0]?.steps).toBe(1)
+    expect(useFormationManagerStore().selectedFormationIdFor('core')).toBeNull()
+    expect(wrapper.find('[data-test="formation-detail"]').exists()).toBe(false)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    scrollIntoView.mockRestore()
+  })
+
+  it('keeps unassigned dead independents non-clickable while leaving restore available', async () => {
+    let saved = savedWithFormations()
+    saved = setIndependentUnitSteps(
+      saved,
+      'allies',
+      '602-td-bn',
+      0,
+      roster.sides[0]!.independents[0]!,
+    )
+    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    const { wrapper } = await mountWith(saved)
+
+    const row = deadPoolRow(wrapper, '602-td-bn')
+    expect(row.exists()).toBe(true)
+    expect(row.attributes('data-clickable')).toBe('false')
+    expect(row.classes()).not.toContain('cursor-pointer')
+    expect(row.attributes('role')).toBeUndefined()
+    expect(row.attributes('tabindex')).toBeUndefined()
+    const main = row.find('[data-test="dead-pool-row-main"]')
+    expect(main.element.tagName).toBe('DIV')
+    expect(main.attributes('role')).toBeUndefined()
+    expect(main.attributes('tabindex')).toBeUndefined()
+    expect(row.findAll('button')).toHaveLength(1)
+
+    await row.trigger('click')
+    await nextTick()
+    expect(useFormationManagerStore().selectedFormationIdFor('core')).toBeNull()
+    expect(wrapper.find('[data-test="formation-detail"]').exists()).toBe(false)
+
+    await row.find('[data-test="dead-pool-restore"]').trigger('click')
+    await nextTick()
+    expect(independentOf()?.steps).toBe(1)
+    expect(useFormationManagerStore().selectedFormationIdFor('core')).toBeNull()
+    expect(deadPoolRow(wrapper, '602-td-bn').exists()).toBe(false)
+  })
+
+  it('makes navigable dead pool rows keyboard accessible with Enter and Space', async () => {
+    let saved = savedWithFormations()
+    saved = setFormationUnitSteps(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      roster.sides[0]!.formations[0]!,
+    )
+    const { wrapper } = await mountWith(saved)
+    const store = useFormationManagerStore()
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    const row = deadPoolRow(wrapper, '10-arm-inf-bn')
+    expect(row.attributes('data-clickable')).toBe('true')
+    expect(row.classes()).toContain('cursor-pointer')
+    const main = row.find('[data-test="dead-pool-row-main"]')
+    expect(main.element.tagName).toBe('BUTTON')
+    expect(main.attributes('type')).toBe('button')
+    expect(main.attributes('aria-label')).toContain('10 Arm Inf Bn')
+
+    await main.trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(store.selectedFormationIdFor('core')).toBe('cca-4-arm-bde')
+    const detail = wrapper.find('[data-test="formation-detail"]')
+    expect(detail.exists()).toBe(true)
+    expect(detail.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    await detail.find('[data-test="close-formation-detail"]').trigger('click')
+    await nextTick()
+    expect(store.selectedFormationIdFor('core')).toBeNull()
+
+    await deadPoolRow(wrapper, '10-arm-inf-bn').trigger('keydown', { key: ' ' })
+    await nextTick()
+    expect(store.selectedFormationIdFor('core')).toBe('cca-4-arm-bde')
+    expect(wrapper.find('[data-test="formation-detail"]').exists()).toBe(true)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    scrollIntoView.mockRestore()
+  })
+
   it('updates the Dead Pool immediately as steps reach zero and restores units above zero', async () => {
     const { wrapper } = await mountWith(savedWithFormations())
     const alliesDeadPool = () => deadPool(wrapper, 'allies')

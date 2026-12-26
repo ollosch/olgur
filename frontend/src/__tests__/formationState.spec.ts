@@ -1898,7 +1898,62 @@ describe('derived Dead Pool', () => {
       'cca-4-arm-bde',
       rosterIndependent('allies', '602-td-bn'),
     )
-    expect(poolFor(assigned, 'allies')).toEqual(poolFor(state, 'allies'))
+    expect(poolFor(assigned, 'allies')).toEqual([
+      {
+        unitId: '10-arm-inf-bn',
+        name: '10 Arm Inf Bn',
+        source: 'intrinsic',
+        origin: 'CCA/4 Arm Bde',
+        steps: 0,
+        formationId: 'cca-4-arm-bde',
+        startingSteps: 4,
+      },
+      {
+        unitId: '602-td-bn',
+        name: '602 TD Bn',
+        source: 'independent',
+        origin: 'Independent',
+        steps: 0,
+        formationId: 'cca-4-arm-bde',
+        startingSteps: 3,
+      },
+    ])
+  })
+
+  it('carries the assigned formation id for dead in-play assigned independents and null for unassigned ones', () => {
+    let state = stateWithFormations(['cca-4-arm-bde'])
+    state = setFormationUnitSteps(
+      state,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      0,
+      rosterFormation('cca-4-arm-bde'),
+    )
+    state = setIndependentUnitSteps(
+      state,
+      'allies',
+      '602-td-bn',
+      0,
+      rosterIndependent('allies', '602-td-bn'),
+    )
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+
+    expect(poolFor(state, 'allies').map((entry) => [entry.unitId, entry.formationId])).toEqual([
+      ['10-arm-inf-bn', 'cca-4-arm-bde'],
+      ['602-td-bn', null],
+    ])
+
+    const assigned = assignIndependentUnitToFormation(
+      state,
+      'allies',
+      '602-td-bn',
+      'cca-4-arm-bde',
+      rosterIndependent('allies', '602-td-bn'),
+    )
+    expect(poolFor(assigned, 'allies').map((entry) => [entry.unitId, entry.formationId])).toEqual([
+      ['10-arm-inf-bn', 'cca-4-arm-bde'],
+      ['602-td-bn', 'cca-4-arm-bde'],
+    ])
   })
 
   it('excludes waiting units and formations not held in state', () => {

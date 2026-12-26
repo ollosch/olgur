@@ -8,8 +8,27 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  select: [formationId: string]
   restore: [entry: FormationDeadPoolEntry]
 }>()
+
+function isNavigable(entry: FormationDeadPoolEntry): boolean {
+  return entry.formationId !== null
+}
+
+function activateEntry(entry: FormationDeadPoolEntry): void {
+  if (entry.formationId === null) return
+  emit('select', entry.formationId)
+}
+
+function handleRowKeydown(event: KeyboardEvent, entry: FormationDeadPoolEntry): void {
+  const target = event.target
+  if (target instanceof Element && target.closest('[data-test="dead-pool-restore"]')) return
+  if (!isNavigable(entry)) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  activateEntry(entry)
+}
 </script>
 
 <template>
@@ -35,30 +54,48 @@ const emit = defineEmits<{
         data-test="dead-pool-row"
         :data-unit-id="entry.unitId"
         :data-source="entry.source"
-        class="flex items-center gap-1.5 rounded border border-border/60 bg-card/60 px-1.5 py-1"
+        :data-clickable="isNavigable(entry) ? 'true' : 'false'"
+        class="flex items-center gap-1 rounded border border-border/60 bg-card/60 pr-1.5"
+        :class="isNavigable(entry) ? 'cursor-pointer' : ''"
+        @click="activateEntry(entry)"
+        @keydown="handleRowKeydown($event, entry)"
       >
-        <div class="min-w-0 flex-1">
-          <div class="flex items-baseline gap-1.5">
+        <component
+          :is="isNavigable(entry) ? 'button' : 'div'"
+          data-test="dead-pool-row-main"
+          :type="isNavigable(entry) ? 'button' : undefined"
+          :aria-label="isNavigable(entry) ? `Open ${entry.name} in ${entry.origin}` : undefined"
+          :title="isNavigable(entry) ? `Open ${entry.name} in ${entry.origin}` : undefined"
+          class="flex min-w-0 flex-1 items-center rounded px-1.5 py-1 text-left"
+          :class="
+            isNavigable(entry)
+              ? 'cursor-pointer transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-inset active:bg-muted/60'
+              : ''
+          "
+        >
+          <div class="min-w-0 flex-1">
+            <div class="flex items-baseline gap-1.5">
+              <span
+                data-test="dead-pool-unit-name"
+                class="min-w-0 truncate text-[10px] font-medium text-foreground"
+              >
+                {{ entry.name }}
+              </span>
+              <span
+                data-test="dead-pool-unit-origin"
+                class="min-w-0 truncate text-[9px] text-muted-foreground"
+              >
+                {{ entry.origin }}
+              </span>
+            </div>
             <span
-              data-test="dead-pool-unit-name"
-              class="min-w-0 truncate text-[10px] font-medium text-foreground"
+              data-test="dead-pool-steps"
+              class="text-[9px] font-semibold tabular-nums text-red-400"
             >
-              {{ entry.name }}
-            </span>
-            <span
-              data-test="dead-pool-unit-origin"
-              class="min-w-0 truncate text-[9px] text-muted-foreground"
-            >
-              {{ entry.origin }}
+              {{ entry.steps }} steps
             </span>
           </div>
-          <span
-            data-test="dead-pool-steps"
-            class="text-[9px] font-semibold tabular-nums text-red-400"
-          >
-            {{ entry.steps }} steps
-          </span>
-        </div>
+        </component>
         <button
           type="button"
           data-test="dead-pool-restore"
@@ -66,7 +103,7 @@ const emit = defineEmits<{
           :disabled="entry.startingSteps <= 0"
           :aria-label="`Restore one step to ${entry.name}`"
           :title="`Restore one step to ${entry.name}`"
-          @click="emit('restore', entry)"
+          @click.stop="emit('restore', entry)"
         >
           <Plus class="h-3 w-3" />
           +1

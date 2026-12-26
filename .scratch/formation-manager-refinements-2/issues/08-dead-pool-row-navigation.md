@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 — Detail layout, artillery row, unit rows, and Support-list exclusion
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Ensure derived Dead Pool entries carry the assigned formation id for dead in-play assigned independent units (intrinsic entries already do); unassigned independents have no formation id.
 - [ ] Clicking/keyboard-activating a Dead Pool row with a formation id selects that formation and opens its detail view (same selection behavior as a formation tile); no scrolling/focusing of the dead unit and no auto-edit mode.

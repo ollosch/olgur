@@ -1024,7 +1024,7 @@ export function deriveDeadPoolForSide(
       source: 'independent',
       origin: 'Independent',
       steps: independent.steps,
-      formationId: null,
+      formationId: independent.assignedFormationId,
       startingSteps: rosterIndependent.steps,
     })
   }
