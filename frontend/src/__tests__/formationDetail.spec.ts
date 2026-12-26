@@ -172,7 +172,7 @@ describe('FormationDetail layout', () => {
     ])
   })
 
-  it('leaves step steppers, Support, markers, artillery, and independent unassign available regardless of edit mode and gates remove behind edit mode', async () => {
+  it('leaves step steppers, Support, markers, and independent unassign available regardless of edit mode and gates remove and the artillery stepper behind edit mode', async () => {
     const roster = makeFormationRoster()
     const rosterFormation = roster.sides[0]!.formations[0]!
     const rosterIndependents = roster.sides[0]!.independents
@@ -191,7 +191,6 @@ describe('FormationDetail layout', () => {
 
     const expectAlwaysAvailable = () => {
       expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
-      expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
       expect(
         wrapper.find(
@@ -214,6 +213,8 @@ describe('FormationDetail layout', () => {
     expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(false)
 
     await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
 
@@ -221,6 +222,8 @@ describe('FormationDetail layout', () => {
     expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
   })
 
   it('resets edit mode to off on close and when the formation changes', async () => {
@@ -278,7 +281,7 @@ describe('FormationDetail layout', () => {
     expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
   })
 
-  it('renders the compact artillery row with icon, ordered stepper, display-only intrinsic, and highlighted total', () => {
+  it('shows only icon and total on the marker line outside edit mode and the full artillery row in edit mode', async () => {
     const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
     const formation = formationFor(rosterFormation, { assignedArtilleryPoints: 2 })
     const wrapper = mountDetail({
@@ -287,6 +290,16 @@ describe('FormationDetail layout', () => {
       unassignedArtilleryPoints: 5,
     })
 
+    const markers = wrapper.find('[data-test="formation-markers"]')
+    const compact = markers.find('[data-test="formation-artillery-compact"]')
+    expect(compact.exists()).toBe(true)
+    expect(compact.find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
+    expect(compact.find('[data-test="formation-artillery-total"]').text()).toBe('4')
+    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+
+    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
     const control = wrapper.find('[data-test="formation-artillery-control"]')
     expect(control.exists()).toBe(true)
     expect(control.find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
@@ -334,6 +347,7 @@ describe('FormationDetail layout', () => {
       formation: formationFor(rosterFormation),
       unassignedArtilleryPoints: 0,
     })
+    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
 
     expect(
       wrapper.find('[data-test="formation-artillery-increase"]').attributes('disabled'),
@@ -382,9 +396,14 @@ describe('FormationDetail layout', () => {
       display: defaultDisplay({ artillery: false }),
     })
 
+    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(false)
     await wrapper.setProps({ display: defaultDisplay({ artillery: true }) })
     await nextTick()
+    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-artillery-total"]').text()).toBe('4')
+    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    expect(wrapper.find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
     const value = wrapper.find('[data-test="formation-artillery-value"]')
     expect(value.element.tagName).toBe('SPAN')

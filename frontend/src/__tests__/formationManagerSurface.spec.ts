@@ -1063,7 +1063,9 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(markers().find('[data-test="formation-prepared-defense"]').exists()).toBe(true)
     expect(markers().find('[data-test="formation-msr-cycle"]').exists()).toBe(true)
     expect(markers().find('[data-test="formation-done-toggle"]').exists()).toBe(true)
+    expect(markers().find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
     expect(markers().find('[data-test="formation-artillery-control"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(false)
     expect(markers().text()).not.toContain('Fatigue')
 
     await detail().find('[data-test="formation-fatigue-increase"]').trigger('click')
@@ -1136,6 +1138,9 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(detail().find('[data-test="formation-done-toggle"]').attributes('aria-pressed')).toBe(
       'true',
     )
+
+    await detail().find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    await nextTick()
 
     const store = useFormationManagerStore()
     expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
@@ -1314,6 +1319,8 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     }
     await wrapper.find('[data-test="formation-display-settings-trigger"]').trigger('click')
     await nextTick()
+    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    await nextTick()
     await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
     await wrapper.find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
@@ -1398,7 +1405,9 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(detail.find('[data-test="formation-prepared-defense"]').exists()).toBe(true)
     expect(detail.find('[data-test="formation-msr-cycle"]').exists()).toBe(true)
     expect(detail.find('[data-test="formation-done-toggle"]').exists()).toBe(true)
-    expect(detail.find('[data-test="formation-artillery-value"]').exists()).toBe(true)
+    expect(detail.find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
+    expect(detail.find('[data-test="formation-artillery-total"]').text()).toBe('2')
+    expect(detail.find('[data-test="formation-artillery-value"]').exists()).toBe(false)
     expect(detail.findAll('input, select, textarea')).toHaveLength(0)
   })
 })
@@ -2287,7 +2296,7 @@ describe('FormationManagerSurface — detail edit mode', () => {
     return mounted
   }
 
-  it('gates only move-to-waiting and Waiting / Arrivals behind edit mode while other actions stay available', async () => {
+  it('gates move-to-waiting, Waiting / Arrivals, remove, and the artillery stepper behind edit mode while other actions stay available', async () => {
     const { wrapper } = await mountEditFixture()
     const detail = () => wrapper.find('[data-test="formation-detail"]')
     const edit = () => detail().find('[data-test="formation-detail-edit-toggle"]')
@@ -2297,7 +2306,6 @@ describe('FormationManagerSurface — detail edit mode', () => {
       )
     const expectAlwaysAvailable = () => {
       expect(detail().find('[data-test="formation-markers"]').exists()).toBe(true)
-      expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(true)
       expect(detail().find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
       expect(
         detail().find(
@@ -2317,6 +2325,8 @@ describe('FormationManagerSurface — detail edit mode', () => {
     expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(false)
     expect(moveToWaiting('10-arm-inf-bn').exists()).toBe(false)
     expect(detail().find('[data-test="remove-formation"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(false)
     expectAlwaysAvailable()
 
     await edit().trigger('click')
@@ -2325,6 +2335,8 @@ describe('FormationManagerSurface — detail edit mode', () => {
     expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(true)
     expect(moveToWaiting('10-arm-inf-bn').exists()).toBe(true)
     expect(detail().find('[data-test="remove-formation"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-artillery-compact"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(true)
     expectAlwaysAvailable()
 
     await moveToWaiting('37-arm-bn').trigger('click')
@@ -2345,6 +2357,8 @@ describe('FormationManagerSurface — detail edit mode', () => {
     expect(detail().find('[data-test="formation-unit-move-into-play"]').exists()).toBe(false)
     expect(moveToWaiting('10-arm-inf-bn').exists()).toBe(false)
     expect(detail().find('[data-test="remove-formation"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(false)
     expectAlwaysAvailable()
   })
 
@@ -3105,6 +3119,11 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     return wrapper.find('[data-test="formation-detail"]')
   }
 
+  async function enterDetailEdit(wrapper: ReturnType<typeof mountSurface>['wrapper']) {
+    await detail(wrapper).find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    await nextTick()
+  }
+
   async function setSettingsOpen(
     wrapper: ReturnType<typeof mountSurface>['wrapper'],
     open: boolean,
@@ -3202,6 +3221,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     const tile = () =>
       wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
     const detailArtillery = () => detail(wrapper).find('[data-test="formation-artillery-control"]')
+    await enterDetailEdit(wrapper)
 
     expect(detailArtillery().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
     expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toBe('2')
@@ -3292,6 +3312,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
     expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(2)
     expect(formationOf('35-inf-div')?.assignedArtilleryPoints).toBe(1)
+    await enterDetailEdit(wrapper)
 
     const value = detail(wrapper).find('[data-test="formation-artillery-value"]')
     expect(value.element.tagName).toBe('SPAN')
@@ -3321,6 +3342,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
       .trigger('click')
     await nextTick()
+    await enterDetailEdit(wrapper)
 
     await detail(wrapper).find('[data-test="formation-artillery-decrease"]').trigger('click')
     await nextTick()
@@ -3331,6 +3353,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
       .trigger('click')
     await nextTick()
+    await enterDetailEdit(wrapper)
     await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
     expect(formationOf('35-inf-div')?.assignedArtilleryPoints).toBe(1)
@@ -3339,8 +3362,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       sideOf()?.formations.reduce((sum, formation) => sum + formation.assignedArtilleryPoints, 0),
     ).toBe(2)
 
-    await detail(wrapper).find('[data-test="formation-detail-edit-toggle"]').trigger('click')
-    await nextTick()
     await detail(wrapper).find('[data-test="remove-formation"]').trigger('click')
     await nextTick()
 
@@ -3381,12 +3402,14 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
       .trigger('click')
     await nextTick()
+    await enterDetailEdit(wrapper)
     await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
     await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
     await wrapper
       .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
       .trigger('click')
     await nextTick()
+    await enterDetailEdit(wrapper)
     await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
 
@@ -3485,6 +3508,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
       .trigger('click')
     await nextTick()
+    await enterDetailEdit(wrapper)
     const value = detail(wrapper).find('[data-test="formation-artillery-value"]')
     expect(value.element.tagName).toBe('SPAN')
     expect(value.text()).toBe('1')
@@ -5263,7 +5287,8 @@ describe('FormationManagerSurface — display visibility preferences', () => {
     expect(detail().find('[data-test="formation-prepared-defense"]').exists()).toBe(true)
     expect(detail().find('[data-test="formation-msr-cycle"]').exists()).toBe(true)
     expect(detail().find('[data-test="formation-done-toggle"]').exists()).toBe(true)
-    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(false)
 
     const categories: { key: string; tileSelectors: string[]; detailSelectors: string[] }[] = [
       {
@@ -5278,7 +5303,7 @@ describe('FormationManagerSurface — display visibility preferences', () => {
       {
         key: 'artillery',
         tileSelectors: ['formation-tile-artillery'],
-        detailSelectors: ['formation-artillery-control'],
+        detailSelectors: ['formation-artillery-compact'],
       },
       {
         key: 'msr',
@@ -5341,6 +5366,8 @@ describe('FormationManagerSurface — display visibility preferences', () => {
     expect(detail().find('[data-test="formation-done-toggle"]').attributes('aria-pressed')).toBe(
       'true',
     )
+    await detail().find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    await nextTick()
     expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
     expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('3')
     expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 3')

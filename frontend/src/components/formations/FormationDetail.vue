@@ -89,7 +89,8 @@ const hasVisibleMarkers = computed(
     props.display.fatigue ||
     props.display.preparedDefense ||
     props.display.msr ||
-    props.display.done,
+    props.display.done ||
+    (props.display.artillery && !editMode.value),
 )
 
 watch(
@@ -381,10 +382,21 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
           <Check class="h-3 w-3 shrink-0" />
           Done
         </button>
+
+        <span
+          v-if="display.artillery && !editMode"
+          data-test="formation-artillery-compact"
+          class="flex h-7 min-w-0 shrink-0 items-center gap-0.5 rounded border border-border bg-secondary px-1.5 text-[11px] font-bold tabular-nums text-sky-400"
+          :aria-label="artilleryStepperLabel"
+          :title="artilleryStepperLabel"
+        >
+          <Crosshair data-test="formation-artillery-icon" class="h-3 w-3 shrink-0 text-sky-400" />
+          <span data-test="formation-artillery-total">{{ usableArtillery }}</span>
+        </span>
       </div>
 
       <div
-        v-if="display.artillery"
+        v-if="display.artillery && editMode"
         data-test="formation-artillery-control"
         class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border/70 bg-card/50 px-2 py-1"
       >
