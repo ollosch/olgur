@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { Check, Crosshair, Link2, ShieldCheck } from '@lucide/vue'
 import StepBar from '@/components/formations/StepBar.vue'
-import { formationStepTotals } from '@/lib/formationState'
+import { formationStepTotals, formationUsableArtilleryPoints } from '@/lib/formationState'
 import type {
   FormationIndependentState,
   FormationRosterFormation,
@@ -62,6 +62,10 @@ const segments = computed(() => [
         : []
     }),
 ])
+
+const usableArtillery = computed(() =>
+  formationUsableArtilleryPoints(props.formation, props.rosterFormation),
+)
 
 const fatigueLabel = computed(() =>
   props.formation.fatigue === 'fresh' ? 'Fresh' : `Fat-${props.formation.fatigue}`,
@@ -162,12 +166,15 @@ const supportTitle = computed(() =>
           PD
         </span>
         <span
-          v-if="formation.artilleryPoints > 0"
+          v-if="usableArtillery > 0"
           data-test="formation-tile-artillery"
           class="inline-flex items-center gap-0.5 rounded bg-sky-500/15 px-1 py-0.5 text-[9px] font-semibold text-sky-400"
+          :title="`Intrinsic ${rosterFormation.intrinsicArtillery} + assigned ${formation.assignedArtilleryPoints} = ${usableArtillery} usable`"
+          :aria-label="`Artillery ${usableArtillery}: intrinsic ${rosterFormation.intrinsicArtillery} plus assigned ${formation.assignedArtilleryPoints}`"
         >
           <Crosshair class="h-2.5 w-2.5" />
-          {{ formation.artilleryPoints }}
+          <span data-test="formation-tile-artillery-total">{{ usableArtillery }}</span>
+          <span data-test="formation-tile-artillery-split" class="font-normal opacity-80">{{ rosterFormation.intrinsicArtillery }}+{{ formation.assignedArtilleryPoints }}</span>
         </span>
         <span
           data-test="formation-tile-msr"

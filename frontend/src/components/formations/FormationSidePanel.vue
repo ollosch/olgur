@@ -89,7 +89,7 @@ const unitCount = computed(() =>
 const artilleryTotal = computed(
   () =>
     props.unassignedArtilleryPoints +
-    props.formations.reduce((sum, formation) => sum + formation.artilleryPoints, 0),
+    props.formations.reduce((sum, formation) => sum + formation.assignedArtilleryPoints, 0),
 )
 
 const deadPool = computed(() =>

@@ -7,10 +7,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
-import {
-  FORMATION_ARTILLERY_MAX,
-  type FormationArtilleryDestination,
-} from '@/types/formation'
+import type { FormationArtilleryDestination } from '@/types/formation'
 
 const props = defineProps<{
   open: boolean
@@ -26,7 +23,6 @@ const emit = defineEmits<{
 useModalShortcutGuard(() => props.open)
 
 function choose(destination: FormationArtilleryDestination): void {
-  if (destination.artilleryPoints >= FORMATION_ARTILLERY_MAX) return
   emit('select', destination.formationId)
   emit('update:open', false)
 }
@@ -42,11 +38,11 @@ function choose(destination: FormationArtilleryDestination): void {
       <div class="flex shrink-0 items-start gap-2 border-b border-border/70 px-3 py-2">
         <div class="min-w-0 flex-1">
           <DialogTitle class="text-xs font-bold uppercase tracking-wide text-foreground">
-            Move artillery point
+            Move assigned artillery point
           </DialogTitle>
           <DialogDescription class="text-[10px] text-muted-foreground">
-            Move one artillery point from {{ props.sourceName }} to another in-play formation on
-            this side.
+            Move one assigned artillery point from {{ props.sourceName }} to another in-play
+            formation on this side.
           </DialogDescription>
         </div>
         <button
@@ -68,24 +64,19 @@ function choose(destination: FormationArtilleryDestination): void {
             type="button"
             data-test="artillery-move-option"
             :data-formation-id="destination.formationId"
-            class="flex min-h-9 items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-            :class="
-              destination.artilleryPoints >= FORMATION_ARTILLERY_MAX
-                ? 'border-border bg-secondary text-muted-foreground'
-                : 'border-border bg-secondary text-foreground active:bg-muted'
-            "
-            :disabled="destination.artilleryPoints >= FORMATION_ARTILLERY_MAX"
-            :aria-label="`Move one artillery point to ${destination.name}`"
-            :title="
-              destination.artilleryPoints >= FORMATION_ARTILLERY_MAX
-                ? `${destination.name} is at the artillery cap`
-                : `Move one artillery point to ${destination.name}`
-            "
+            class="flex min-h-9 items-center justify-between gap-2 rounded border border-border bg-secondary px-2 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors active:bg-muted"
+            :aria-label="`Move one assigned artillery point to ${destination.name}`"
+            :title="`Move one assigned artillery point to ${destination.name}`"
             @click="choose(destination)"
           >
             <span class="min-w-0 truncate">{{ destination.name }}</span>
-            <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground">
-              {{ destination.artilleryPoints }} / {{ FORMATION_ARTILLERY_MAX }}
+            <span class="flex shrink-0 flex-col items-end text-[10px] tabular-nums text-muted-foreground">
+              <span data-test="artillery-move-destination-assigned">
+                Assigned {{ destination.assignedArtilleryPoints }}
+              </span>
+              <span data-test="artillery-move-destination-intrinsic">
+                Intrinsic {{ destination.intrinsicArtillery }}
+              </span>
             </span>
           </button>
         </div>

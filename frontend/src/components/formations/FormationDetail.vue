@@ -6,9 +6,8 @@ import StepBar from '@/components/formations/StepBar.vue'
 import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
 import ValuePickerDialog from '@/components/formations/ValuePickerDialog.vue'
-import { formationStepTotals } from '@/lib/formationState'
+import { formationStepTotals, formationUsableArtilleryPoints } from '@/lib/formationState'
 import {
-  FORMATION_ARTILLERY_MAX,
   FORMATION_FATIGUE_LEVELS,
   type FormationArtilleryDestination,
   type FormationFatigue,
@@ -169,14 +168,13 @@ function chooseFatigue(value: string): void {
   emit('update-fatigue', value === 'fresh' ? 'fresh' : (Number(value) as FormationFatigue))
 }
 
-const canUnassignArtillery = computed(() => props.formation.artilleryPoints > 0)
-const canAssignArtillery = computed(
-  () =>
-    props.formation.artilleryPoints < FORMATION_ARTILLERY_MAX &&
-    props.unassignedArtilleryPoints > 0,
+const usableArtillery = computed(() =>
+  formationUsableArtilleryPoints(props.formation, props.rosterFormation),
 )
+const canUnassignArtillery = computed(() => props.formation.assignedArtilleryPoints > 0)
+const canAssignArtillery = computed(() => props.unassignedArtilleryPoints > 0)
 const canMoveArtillery = computed(
-  () => props.formation.artilleryPoints > 0 && props.artilleryDestinations.length > 0,
+  () => props.formation.assignedArtilleryPoints > 0 && props.artilleryDestinations.length > 0,
 )
 
 function openArtilleryMove(): void {
@@ -320,7 +318,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
 
         <div
           data-test="formation-artillery-control"
-          class="flex items-center gap-2 rounded border border-border/70 bg-card/50 px-2 py-1"
+          class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border/70 bg-card/50 px-2 py-1"
         >
           <span
             class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
@@ -328,53 +326,69 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
             <Crosshair class="h-3 w-3 text-sky-400" />
             Artillery
           </span>
-          <span class="text-[9px] text-muted-foreground">/ {{ FORMATION_ARTILLERY_MAX }}</span>
+          <span
+            data-test="formation-artillery-intrinsic"
+            class="text-[9px] tabular-nums text-muted-foreground"
+          >
+            Intrinsic {{ rosterFormation.intrinsicArtillery }}
+          </span>
+          <span
+            data-test="formation-artillery-total"
+            class="text-[9px] tabular-nums text-muted-foreground"
+          >
+            Total {{ usableArtillery }}
+          </span>
           <span
             data-test="formation-artillery-pool"
             class="text-[9px] tabular-nums text-muted-foreground"
           >
             Pool {{ unassignedArtilleryPoints }}
           </span>
-          <div class="ml-auto flex h-7 items-stretch rounded border border-border bg-secondary">
-            <button
-              type="button"
-              data-test="formation-artillery-decrease"
-              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-              :disabled="!canUnassignArtillery"
-              aria-label="Return one artillery point to the pool"
-              title="Return one artillery point to the side pool"
-              @click="emit('unassign-artillery')"
-            >
-              <Minus class="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              data-test="formation-artillery-value"
-              class="min-w-9 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted disabled:opacity-40"
-              :disabled="!canMoveArtillery"
-              :aria-label="
-                canMoveArtillery ? 'Move artillery point' : 'No artillery point to move'
-              "
-              :title="
-                canMoveArtillery
-                  ? 'Move one artillery point to another formation'
-                  : 'No artillery point to move'
-              "
-              @click="openArtilleryMove"
-            >
-              {{ formation.artilleryPoints }}
-            </button>
-            <button
-              type="button"
-              data-test="formation-artillery-increase"
-              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-              :disabled="!canAssignArtillery"
-              aria-label="Assign one artillery point from the pool"
-              title="Assign one artillery point from the side pool"
-              @click="emit('assign-artillery')"
-            >
-              <Plus class="h-3 w-3" />
-            </button>
+          <div class="ml-auto flex items-center gap-1.5">
+            <span class="text-[9px] text-muted-foreground">Assigned</span>
+            <div class="flex h-7 items-stretch rounded border border-border bg-secondary">
+              <button
+                type="button"
+                data-test="formation-artillery-decrease"
+                class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+                :disabled="!canUnassignArtillery"
+                aria-label="Return one assigned artillery point to the pool"
+                title="Return one assigned artillery point to the side pool"
+                @click="emit('unassign-artillery')"
+              >
+                <Minus class="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                data-test="formation-artillery-value"
+                class="min-w-9 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted disabled:opacity-40"
+                :disabled="!canMoveArtillery"
+                :aria-label="
+                  canMoveArtillery
+                    ? 'Move assigned artillery point'
+                    : 'No assigned artillery point to move'
+                "
+                :title="
+                  canMoveArtillery
+                    ? 'Move one assigned artillery point to another formation'
+                    : 'No assigned artillery point to move'
+                "
+                @click="openArtilleryMove"
+              >
+                {{ formation.assignedArtilleryPoints }}
+              </button>
+              <button
+                type="button"
+                data-test="formation-artillery-increase"
+                class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+                :disabled="!canAssignArtillery"
+                aria-label="Assign one artillery point from the pool"
+                title="Assign one generic artillery point from the side pool"
+                @click="emit('assign-artillery')"
+              >
+                <Plus class="h-3 w-3" />
+              </button>
+            </div>
           </div>
         </div>
 

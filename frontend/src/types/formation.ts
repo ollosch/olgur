@@ -50,8 +50,6 @@ export const FORMATION_STATE_VERSION = 1 as const
 
 export const FORMATION_FATIGUE_LEVELS: readonly FormationFatigue[] = ['fresh', 0, 1, 2, 3, 4]
 
-export const FORMATION_ARTILLERY_MAX = 5
-
 export interface FormationUnitState {
   unitId: string
   status: FormationUnitStatus
@@ -64,7 +62,7 @@ export interface FormationState {
   preparedDefense: boolean
   msrBlockedLevel: FormationMsrBlockedLevel
   done: boolean
-  artilleryPoints: number
+  assignedArtilleryPoints: number
   supportUnitIds: string[]
   units: FormationUnitState[]
 }
@@ -112,7 +110,8 @@ export interface FormationSupportCandidate {
 export interface FormationArtilleryDestination {
   formationId: string
   name: string
-  artilleryPoints: number
+  assignedArtilleryPoints: number
+  intrinsicArtillery: number
 }
 
 export type FormationDeadPoolUnitSource = 'intrinsic' | 'independent'

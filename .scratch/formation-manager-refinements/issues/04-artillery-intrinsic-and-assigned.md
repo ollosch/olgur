@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — Roster schema and augmented Arracourt data
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] State tracks assigned generic artillery separately (`assignedArtilleryPoints` or equivalent) and no longer stores intrinsic artillery as editable state. Intrinsic comes from the roster snapshot; usable total = intrinsic + assigned.
 - [ ] Side pool remains the unassigned generic pool with +/- controls.

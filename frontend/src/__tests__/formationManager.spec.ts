@@ -458,7 +458,7 @@ describe('formation manager marker persistence', () => {
       preparedDefense: true,
       msrBlockedLevel: 2,
       done: true,
-      artilleryPoints: 5,
+      assignedArtilleryPoints: 5,
     })
     expect(store.documentFor('mod1')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
 
@@ -478,7 +478,7 @@ describe('formation manager marker persistence', () => {
       preparedDefense: true,
       msrBlockedLevel: 2,
       done: true,
-      artilleryPoints: 5,
+      assignedArtilleryPoints: 5,
     })
     expect(store.getModuleState('mod1')?.dirty).toBe(false)
     expect(store.statusFor('mod1')).toBe('saved')
@@ -545,7 +545,7 @@ describe('formation manager marker persistence', () => {
       preparedDefense: true,
       msrBlockedLevel: 1,
       done: true,
-      artilleryPoints: 2,
+      assignedArtilleryPoints: 2,
     })
     expect(reloadedStore.documentFor('mod1')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
     expect(reloadedStore.statusFor('mod1')).toBe('saved')
@@ -580,7 +580,7 @@ describe('formation manager marker persistence', () => {
       preparedDefense: false,
       msrBlockedLevel: 0,
       done: false,
-      artilleryPoints: 0,
+      assignedArtilleryPoints: 0,
       supportUnitIds: [],
     })
     expect(store.statusFor('mod1')).toBe('saved')
@@ -634,12 +634,12 @@ describe('formation manager artillery pool persistence', () => {
     store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
     store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
     expect(sideOf(store)?.unassignedArtilleryPoints).toBe(1)
-    expect(formationOf(store)?.artilleryPoints).toBe(2)
+    expect(formationOf(store)?.assignedArtilleryPoints).toBe(2)
     store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', '35-inf-div')
-    expect(formationOf(store, 'cca-4-arm-bde')?.artilleryPoints).toBe(1)
-    expect(formationOf(store, '35-inf-div')?.artilleryPoints).toBe(1)
+    expect(formationOf(store, 'cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
+    expect(formationOf(store, '35-inf-div')?.assignedArtilleryPoints).toBe(1)
     store.unassignArtilleryPoint('mod1', '35-inf-div')
-    expect(formationOf(store, '35-inf-div')?.artilleryPoints).toBe(0)
+    expect(formationOf(store, '35-inf-div')?.assignedArtilleryPoints).toBe(0)
     expect(sideOf(store)?.unassignedArtilleryPoints).toBe(2)
     store.assignArtilleryPoint('mod1', '35-inf-div')
 
@@ -653,8 +653,8 @@ describe('formation manager artillery pool persistence', () => {
       .content
     expect(savedDocument.sides[0]?.unassignedArtilleryPoints).toBe(1)
     expect(savedDocument.sides[0]?.formations).toMatchObject([
-      { formationId: 'cca-4-arm-bde', artilleryPoints: 1 },
-      { formationId: '35-inf-div', artilleryPoints: 1 },
+      { formationId: 'cca-4-arm-bde', assignedArtilleryPoints: 1 },
+      { formationId: '35-inf-div', assignedArtilleryPoints: 1 },
     ])
     expect(store.getModuleState('mod1')?.dirty).toBe(false)
     expect(store.statusFor('mod1')).toBe('saved')
@@ -724,13 +724,13 @@ describe('formation manager artillery pool persistence', () => {
     await reloadedStore.openModule('mod1', roster, 'sys1')
 
     expect(sideOf(reloadedStore)?.unassignedArtilleryPoints).toBe(2)
-    expect(formationOf(reloadedStore, 'cca-4-arm-bde')?.artilleryPoints).toBe(2)
-    expect(formationOf(reloadedStore, '35-inf-div')?.artilleryPoints).toBe(1)
+    expect(formationOf(reloadedStore, 'cca-4-arm-bde')?.assignedArtilleryPoints).toBe(2)
+    expect(formationOf(reloadedStore, '35-inf-div')?.assignedArtilleryPoints).toBe(1)
     expect(reloadedStore.getModuleState('mod1')?.warning).toBeNull()
     expect(reloadedStore.statusFor('mod1')).toBe('saved')
   })
 
-  it('defaults a missing side pool to zero and preserves saved formation artillery without enforcing conservation', async () => {
+  it('defaults a missing side pool to zero and preserves saved assigned formation artillery without enforcing conservation', async () => {
     login()
     const store = useFormationManagerStore()
     const roster = makeFormationRoster()
@@ -742,7 +742,7 @@ describe('formation manager artillery pool persistence', () => {
           sides: [
             {
               id: 'allies',
-              formations: [{ formationId: 'cca-4-arm-bde', artilleryPoints: 4 }],
+              formations: [{ formationId: 'cca-4-arm-bde', assignedArtilleryPoints: 4 }],
             },
           ],
         } as unknown as FormationStateDocument),
@@ -752,12 +752,35 @@ describe('formation manager artillery pool persistence', () => {
     await store.openModule('mod1', roster, 'sys1')
 
     expect(sideOf(store)?.unassignedArtilleryPoints).toBe(0)
-    expect(formationOf(store)?.artilleryPoints).toBe(4)
+    expect(formationOf(store)?.assignedArtilleryPoints).toBe(4)
     expect(store.getModuleState('mod1')?.warning).toBeNull()
     expect(store.statusFor('mod1')).toBe('saved')
   })
 
-  it('returns removed formation artillery to the side pool and marks the state unsaved', async () => {
+  it('assigns and moves artillery beyond the old five-point cap through the store', async () => {
+    login()
+    const store = useFormationManagerStore()
+    const roster = makeFormationRoster()
+    contentSource.respondTo('get', stateUrl(), { ok: true, data: { data: null } })
+    await store.openModule('mod1', roster, 'sys1')
+    store.addFormation('mod1', roster, 'cca-4-arm-bde')
+    store.addFormation('mod1', roster, '35-inf-div')
+    store.setSideUnassignedArtilleryPoints('mod1', 'allies', 7)
+    for (let index = 0; index < 7; index++) {
+      store.assignArtilleryPoint('mod1', 'cca-4-arm-bde')
+    }
+
+    expect(formationOf(store, 'cca-4-arm-bde')?.assignedArtilleryPoints).toBe(7)
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(0)
+
+    store.moveArtilleryPoint('mod1', 'cca-4-arm-bde', '35-inf-div')
+
+    expect(formationOf(store, 'cca-4-arm-bde')?.assignedArtilleryPoints).toBe(6)
+    expect(formationOf(store, '35-inf-div')?.assignedArtilleryPoints).toBe(1)
+    expect(sideOf(store)?.unassignedArtilleryPoints).toBe(0)
+  })
+
+  it('returns only removed formation assigned artillery to the side pool and marks the state unsaved', async () => {
     login()
     const store = useFormationManagerStore()
     const roster = makeFormationRoster()
@@ -779,7 +802,7 @@ describe('formation manager artillery pool persistence', () => {
 
     expect(sideOf(store)?.unassignedArtilleryPoints).toBe(2)
     expect(formationOf(store, 'cca-4-arm-bde')).toBeNull()
-    expect(formationOf(store, '35-inf-div')?.artilleryPoints).toBe(1)
+    expect(formationOf(store, '35-inf-div')?.assignedArtilleryPoints).toBe(1)
     expect(store.getModuleState('mod1')?.dirty).toBe(true)
     expect(store.statusFor('mod1')).toBe('unsaved')
   })

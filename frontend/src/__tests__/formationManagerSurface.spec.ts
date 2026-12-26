@@ -690,7 +690,16 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     const alliesTile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
     expect(alliesTile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fat-0')
     expect(alliesTile.find('[data-test="formation-tile-prepared-defense"]').exists()).toBe(false)
-    expect(alliesTile.find('[data-test="formation-tile-artillery"]').exists()).toBe(false)
+    expect(
+      alliesTile
+        .find('[data-test="formation-tile-artillery-total"]')
+        .text(),
+    ).toBe('2')
+    expect(
+      alliesTile
+        .find('[data-test="formation-tile-artillery-split"]')
+        .text(),
+    ).toBe('2+0')
     expect(alliesTile.find('[data-test="formation-tile-msr"]').text()).toContain('Complete')
     expect(alliesTile.find('[data-test="formation-tile-msr"]').attributes('data-msr-level')).toBe('0')
     expect(alliesTile.find('[data-test="formation-tile-done"]').exists()).toBe(false)
@@ -701,7 +710,16 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(germanTile.attributes('data-done')).toBe('true')
     expect(germanTile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fat-4')
     expect(germanTile.find('[data-test="formation-tile-prepared-defense"]').text()).toContain('PD')
-    expect(germanTile.find('[data-test="formation-tile-artillery"]').text()).toContain('3')
+    expect(
+      germanTile
+        .find('[data-test="formation-tile-artillery-total"]')
+        .text(),
+    ).toBe('5')
+    expect(
+      germanTile
+        .find('[data-test="formation-tile-artillery-split"]')
+        .text(),
+    ).toBe('2+3')
     const msr = germanTile.find('[data-test="formation-tile-msr"]')
     expect(msr.text()).toContain('Blocked')
     expect(msr.text()).toContain('1')
@@ -805,6 +823,11 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
 
     const store = useFormationManagerStore()
     expect(
+      detail().find('[data-test="formation-artillery-intrinsic"]').text(),
+    ).toContain('Intrinsic 2')
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 2')
+    expect(detail().find('[data-test="formation-artillery-value"]').text()).toBe('0')
+    expect(
       detail().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
     ).toBeDefined()
     expect(
@@ -819,21 +842,27 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(alliesPanel().find('[data-test="artillery-pool-value"]').text()).toBe('5')
     await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
     expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(4)
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 3')
     for (let index = 0; index < 4; index++) {
       await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
     }
     await nextTick()
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(5)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(5)
     expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(0)
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 7')
+    expect(
+      detail().find('[data-test="formation-artillery-intrinsic"]').text(),
+    ).toContain('Intrinsic 2')
     expect(
       detail().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeDefined()
     await detail().find('[data-test="formation-artillery-decrease"]').trigger('click')
     await nextTick()
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(4)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(4)
     expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 6')
 
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
 
@@ -973,7 +1002,8 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     const tile = reloaded.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
     expect(tile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fresh')
     expect(tile.find('[data-test="formation-tile-prepared-defense"]').text()).toContain('PD')
-    expect(tile.find('[data-test="formation-tile-artillery"]').text()).toContain('2')
+    expect(tile.find('[data-test="formation-tile-artillery-total"]').text()).toBe('4')
+    expect(tile.find('[data-test="formation-tile-artillery-split"]').text()).toBe('2+2')
     expect(tile.find('[data-test="formation-tile-msr"]').attributes('data-msr-level')).toBe('2')
     expect(tile.find('[data-test="formation-tile-done"]').text()).toContain('Done')
     expect(tile.classes()).toContain('brightness-75')
@@ -2299,7 +2329,8 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
 
     expect(sideOf()?.unassignedArtilleryPoints).toBe(2)
     expect(allies().find('[data-test="artillery-pool-value"]').text()).toBe('2')
-    expect(allies().find('[data-test="artillery-pool-total"]').text()).toContain('2')
+    // The side total tracks generic artillery (pool + assigned); intrinsic stays with formations.
+    expect(allies().find('[data-test="artillery-pool-total"]').text()).toContain('Total 2')
     expect(germans().find('[data-test="artillery-pool-value"]').text()).toBe('0')
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
 
@@ -2318,7 +2349,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
   })
 
-  it('assigns and unassigns detail artillery from the side pool with pool and cap bounds, updating tile indicators', async () => {
+  it('assigns and unassigns assigned artillery from the side pool without a cap, keeping intrinsic fixed and updating totals', async () => {
     const saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 6)
     const { wrapper } = await mountWith(saved)
     await wrapper
@@ -2330,6 +2361,13 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
     const detailArtillery = () => detail(wrapper).find('[data-test="formation-artillery-control"]')
 
+    expect(detailArtillery().find('[data-test="formation-artillery-intrinsic"]').text()).toContain(
+      'Intrinsic 2',
+    )
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
+      'Total 2',
+    )
+    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').text()).toContain('6')
     expect(detailArtillery().find('[data-test="formation-artillery-value"]').text()).toBe('0')
     expect(
       detailArtillery().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
@@ -2337,38 +2375,56 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     expect(
       detailArtillery().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeUndefined()
+    expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('2')
+    expect(tile().find('[data-test="formation-tile-artillery-split"]').text()).toBe('2+0')
 
     await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
-    expect(formationOf()?.artilleryPoints).toBe(1)
+    expect(formationOf()?.assignedArtilleryPoints).toBe(1)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(5)
-    expect(tile().find('[data-test="formation-tile-artillery"]').text()).toContain('1')
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
+      'Total 3',
+    )
+    expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('3')
+    expect(tile().find('[data-test="formation-tile-artillery-split"]').text()).toBe('2+1')
 
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < 5; index++) {
       await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
     }
     await nextTick()
-    expect(formationOf()?.artilleryPoints).toBe(5)
-    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
-    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').text()).toContain('1')
+    expect(formationOf()?.assignedArtilleryPoints).toBe(6)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(0)
+    expect(detailArtillery().find('[data-test="formation-artillery-intrinsic"]').text()).toContain(
+      'Intrinsic 2',
+    )
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
+      'Total 8',
+    )
+    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').text()).toContain('0')
     expect(
       detailArtillery().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeDefined()
+    expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('8')
+    expect(tile().find('[data-test="formation-tile-artillery-split"]').text()).toBe('2+6')
     await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
-    expect(formationOf()?.artilleryPoints).toBe(5)
-    expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    expect(formationOf()?.assignedArtilleryPoints).toBe(6)
+    expect(sideOf()?.unassignedArtilleryPoints).toBe(0)
 
-    for (let index = 0; index < 5; index++) {
+    for (let index = 0; index < 6; index++) {
       await detailArtillery().find('[data-test="formation-artillery-decrease"]').trigger('click')
     }
     await nextTick()
-    expect(formationOf()?.artilleryPoints).toBe(0)
+    expect(formationOf()?.assignedArtilleryPoints).toBe(0)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(6)
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
+      'Total 2',
+    )
     expect(
       detailArtillery().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
     ).toBeDefined()
-    expect(tile().find('[data-test="formation-tile-artillery"]').exists()).toBe(false)
+    expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('2')
+    expect(tile().find('[data-test="formation-tile-artillery-split"]').text()).toBe('2+0')
   })
 
   it('moves one artillery point directly between same-side formations via the move picker while preserving the side total', async () => {
@@ -2383,8 +2439,8 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     await nextTick()
 
     expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(2)
-    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(1)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(2)
+    expect(formationOf('35-inf-div')?.assignedArtilleryPoints).toBe(1)
 
     await detail(wrapper).find('[data-test="formation-artillery-value"]').trigger('click')
     await nextTick()
@@ -2396,33 +2452,53 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
         .map((option) => option.attributes('data-formation-id')),
     ).toEqual(['35-inf-div'])
     expect(dialog().text()).toContain('35 Inf Div')
+    const destinationOption = dialog().find(
+      '[data-test="artillery-move-option"][data-formation-id="35-inf-div"]',
+    )
+    expect(
+      destinationOption.find('[data-test="artillery-move-destination-assigned"]').text(),
+    ).toContain('1')
+    expect(
+      destinationOption.find('[data-test="artillery-move-destination-intrinsic"]').text(),
+    ).toContain('2')
     expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
 
-    await dialog()
-      .find('[data-test="artillery-move-option"][data-formation-id="35-inf-div"]')
-      .trigger('click')
+    await destinationOption.trigger('click')
     await nextTick()
 
     expect(wrapper.find('[data-test="artillery-move-dialog"]').exists()).toBe(false)
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
-    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(2)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
+    expect(formationOf('35-inf-div')?.assignedArtilleryPoints).toBe(2)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    expect(sidePanel(wrapper, 'allies').find('[data-test="artillery-pool-total"]').text()).toContain(
+      'Total 4',
+    )
     expect(
       wrapper
-        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery"]')
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-total"]')
         .text(),
-    ).toContain('1')
+    ).toBe('3')
     expect(
       wrapper
-        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery"]')
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-split"]')
         .text(),
-    ).toContain('2')
+    ).toBe('2+1')
+    expect(
+      wrapper
+        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery-total"]')
+        .text(),
+    ).toBe('4')
+    expect(
+      wrapper
+        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery-split"]')
+        .text(),
+    ).toBe('2+2')
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
   })
 
-  it('disables direct move destinations that are already at the five-point cap', async () => {
-    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 7)
-    for (let index = 0; index < 5; index++) {
+  it('moves to a destination regardless of its assigned artillery count and disables moving from a source at zero', async () => {
+    let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 8)
+    for (let index = 0; index < 6; index++) {
       saved = assignArtilleryPointToFormation(saved, '35-inf-div')
     }
     saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
@@ -2438,16 +2514,28 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       '[data-test="artillery-move-option"][data-formation-id="35-inf-div"]',
     )
     expect(option.exists()).toBe(true)
-    expect(option.attributes('disabled')).toBeDefined()
+    expect(option.attributes('disabled')).toBeUndefined()
+    expect(
+      option.find('[data-test="artillery-move-destination-assigned"]').text(),
+    ).toContain('6')
+    expect(
+      option.find('[data-test="artillery-move-destination-intrinsic"]').text(),
+    ).toContain('2')
     await option.trigger('click')
     await nextTick()
 
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
-    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(5)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(0)
+    expect(formationOf('35-inf-div')?.assignedArtilleryPoints).toBe(7)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
+    expect(sidePanel(wrapper, 'allies').find('[data-test="artillery-pool-total"]').text()).toContain(
+      'Total 8',
+    )
+    expect(
+      detail(wrapper).find('[data-test="formation-artillery-value"]').attributes('disabled'),
+    ).toBeDefined()
   })
 
-  it('moves a point indirectly through the pool and returns removed formation points to the pool', async () => {
+  it('moves a point indirectly through the pool and returns only removed formation assigned points to the pool', async () => {
     let saved = setSideUnassignedArtilleryPoints(savedWithFormations(), 'allies', 2)
     saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
     saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
@@ -2459,7 +2547,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
 
     await detail(wrapper).find('[data-test="formation-artillery-decrease"]').trigger('click')
     await nextTick()
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
 
     await wrapper
@@ -2468,24 +2556,33 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     await nextTick()
     await detail(wrapper).find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
-    expect(formationOf('35-inf-div')?.artilleryPoints).toBe(1)
+    expect(formationOf('35-inf-div')?.assignedArtilleryPoints).toBe(1)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(0)
     expect(
-      sideOf()?.formations.reduce((sum, formation) => sum + formation.artilleryPoints, 0),
+      sideOf()?.formations.reduce((sum, formation) => sum + formation.assignedArtilleryPoints, 0),
     ).toBe(2)
 
     await detail(wrapper).find('[data-test="remove-formation"]').trigger('click')
     await nextTick()
 
     expect(formationOf('35-inf-div')).toBeUndefined()
-    expect(formationOf('cca-4-arm-bde')?.artilleryPoints).toBe(1)
+    expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
+    // Only the removed formation's assigned point returns; its intrinsic artillery does not.
     expect(sideOf()?.unassignedArtilleryPoints).toBe(1)
     expect(sidePanel(wrapper, 'allies').find('[data-test="artillery-pool-value"]').text()).toBe('1')
+    expect(sidePanel(wrapper, 'allies').find('[data-test="artillery-pool-total"]').text()).toContain(
+      'Total 2',
+    )
     expect(
       wrapper
-        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery"]')
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-total"]')
         .text(),
-    ).toContain('1')
+    ).toBe('3')
+    expect(
+      wrapper
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-split"]')
+        .text(),
+    ).toBe('2+1')
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
   })
 
@@ -2520,14 +2617,15 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       sides: Array<{
         id: string
         unassignedArtilleryPoints: number
-        formations: Array<{ formationId: string; artilleryPoints: number }>
+        formations: Array<{ formationId: string; assignedArtilleryPoints: number }>
       }>
     }
     expect(savedContent.sides[0]?.unassignedArtilleryPoints).toBe(0)
     expect(savedContent.sides[0]?.formations).toMatchObject([
-      { formationId: 'cca-4-arm-bde', artilleryPoints: 2 },
-      { formationId: '35-inf-div', artilleryPoints: 1 },
+      { formationId: 'cca-4-arm-bde', assignedArtilleryPoints: 2 },
+      { formationId: '35-inf-div', assignedArtilleryPoints: 1 },
     ])
+    expect(JSON.stringify(savedContent)).not.toContain('intrinsicArtillery')
     expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
     wrapper.unmount()
 
@@ -2545,15 +2643,28 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       sidePanel(reloaded, 'allies').find('[data-test="artillery-pool-value"]').text(),
     ).toBe('0')
     expect(
-      reloaded
-        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery"]')
-        .text(),
-    ).toContain('2')
+      sidePanel(reloaded, 'allies').find('[data-test="artillery-pool-total"]').text(),
+    ).toContain('Total 3')
     expect(
       reloaded
-        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery"]')
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-total"]')
         .text(),
-    ).toContain('1')
+    ).toBe('4')
+    expect(
+      reloaded
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-split"]')
+        .text(),
+    ).toBe('2+2')
+    expect(
+      reloaded
+        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery-total"]')
+        .text(),
+    ).toBe('3')
+    expect(
+      reloaded
+        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery-split"]')
+        .text(),
+    ).toBe('2+1')
     expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
     reloaded.unmount()
   })

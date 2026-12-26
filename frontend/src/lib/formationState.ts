@@ -1,6 +1,5 @@
 import { findRosterFormation } from '@/lib/formationRoster'
 import {
-  FORMATION_ARTILLERY_MAX,
   FORMATION_STATE_VERSION,
   type FormationDeadPoolEntry,
   type FormationFatigue,
@@ -53,7 +52,7 @@ function createInitialFormationState(rosterFormation: FormationRosterFormation):
     preparedDefense: false,
     msrBlockedLevel: 0,
     done: false,
-    artilleryPoints: 0,
+    assignedArtilleryPoints: 0,
     supportUnitIds: rosterFormation.units
       .filter((unit) => unit.supportOnly && unit.hasAv)
       .map((unit) => unit.id),
@@ -114,7 +113,7 @@ export function removeFormationFromState(
     return {
       ...side,
       unassignedArtilleryPoints:
-        side.unassignedArtilleryPoints + found.formation.artilleryPoints,
+        side.unassignedArtilleryPoints + found.formation.assignedArtilleryPoints,
       formations: side.formations
         .filter((formation) => formation.formationId !== formationId)
         .map((formation) => ({
@@ -229,8 +228,9 @@ export function adjustSideUnassignedArtilleryPoints(
 }
 
 /**
- * Move one artillery point from the side pool to an in-play formation on that
- * side, respecting the per-formation cap. Preserves the side total.
+ * Move one assigned generic artillery point from the side pool to an in-play
+ * formation on that side. Preserves the generic side total. There is no
+ * per-formation cap.
  */
 export function assignArtilleryPointToFormation(
   state: FormationStateDocument,
@@ -239,39 +239,39 @@ export function assignArtilleryPointToFormation(
   const found = findFormationState(state, formationId)
   if (!found) return state
   if (found.side.unassignedArtilleryPoints <= 0) return state
-  if (found.formation.artilleryPoints >= FORMATION_ARTILLERY_MAX) return state
   return replaceSideState(state, found.side.id, {
     ...found.side,
     unassignedArtilleryPoints: found.side.unassignedArtilleryPoints - 1,
     formations: found.side.formations.map((formation) =>
       formation.formationId === formationId
-        ? { ...formation, artilleryPoints: formation.artilleryPoints + 1 }
+        ? { ...formation, assignedArtilleryPoints: formation.assignedArtilleryPoints + 1 }
         : formation,
     ),
   })
 }
 
-/** Move one artillery point from a formation back to its side pool. */
+/** Move one assigned generic artillery point from a formation back to its side pool. */
 export function unassignArtilleryPointFromFormation(
   state: FormationStateDocument,
   formationId: string,
 ): FormationStateDocument {
   const found = findFormationState(state, formationId)
-  if (!found || found.formation.artilleryPoints <= 0) return state
+  if (!found || found.formation.assignedArtilleryPoints <= 0) return state
   return replaceSideState(state, found.side.id, {
     ...found.side,
     unassignedArtilleryPoints: found.side.unassignedArtilleryPoints + 1,
     formations: found.side.formations.map((formation) =>
       formation.formationId === formationId
-        ? { ...formation, artilleryPoints: formation.artilleryPoints - 1 }
+        ? { ...formation, assignedArtilleryPoints: formation.assignedArtilleryPoints - 1 }
         : formation,
     ),
   })
 }
 
 /**
- * Move one artillery point directly between two in-play formations on the same
- * side, respecting the source and destination bounds. The side pool is unused.
+ * Move one assigned generic artillery point directly between two in-play
+ * formations on the same side. The source must have an assigned point; there is
+ * no destination cap. The side pool is unused.
  */
 export function moveArtilleryPointBetweenFormations(
   state: FormationStateDocument,
@@ -280,23 +280,39 @@ export function moveArtilleryPointBetweenFormations(
 ): FormationStateDocument {
   if (fromFormationId === toFormationId) return state
   const source = findFormationState(state, fromFormationId)
-  if (!source || source.formation.artilleryPoints <= 0) return state
+  if (!source || source.formation.assignedArtilleryPoints <= 0) return state
   const destination = findFormationState(state, toFormationId)
   if (!destination || destination.side.id !== source.side.id) return state
-  if (destination.formation.artilleryPoints >= FORMATION_ARTILLERY_MAX) return state
 
   return replaceSideState(state, source.side.id, {
     ...source.side,
     formations: source.side.formations.map((formation) => {
       if (formation.formationId === fromFormationId) {
-        return { ...formation, artilleryPoints: formation.artilleryPoints - 1 }
+        return {
+          ...formation,
+          assignedArtilleryPoints: formation.assignedArtilleryPoints - 1,
+        }
       }
       if (formation.formationId === toFormationId) {
-        return { ...formation, artilleryPoints: formation.artilleryPoints + 1 }
+        return {
+          ...formation,
+          assignedArtilleryPoints: formation.assignedArtilleryPoints + 1,
+        }
       }
       return formation
     }),
   })
+}
+
+/**
+ * A formation's usable artillery is its fixed roster intrinsic artillery plus
+ * its editable assigned generic points.
+ */
+export function formationUsableArtilleryPoints(
+  formation: FormationState,
+  rosterFormation: FormationRosterFormation,
+): number {
+  return rosterFormation.intrinsicArtillery + formation.assignedArtilleryPoints
 }
 
 export function clearDone(state: FormationStateDocument): FormationStateDocument {
@@ -904,7 +920,7 @@ export function serializeFormationState(state: FormationStateDocument): Formatio
         preparedDefense: formation.preparedDefense,
         msrBlockedLevel: formation.msrBlockedLevel,
         done: formation.done,
-        artilleryPoints: formation.artilleryPoints,
+        assignedArtilleryPoints: formation.assignedArtilleryPoints,
         supportUnitIds: [...formation.supportUnitIds],
         units: formation.units.map((unit) => ({
           unitId: unit.unitId,
@@ -1273,7 +1289,10 @@ function loadFormation(
     supportUnitIds.push(lockedId)
   }
 
-  const rawArtilleryPoints = parseNonNegativeInteger(rawFormation['artilleryPoints'], 0)
+  const assignedArtilleryPoints = parseNonNegativeInteger(
+    rawFormation['assignedArtilleryPoints'],
+    0,
+  )
 
   return {
     formationId: rosterFormation.id,
@@ -1281,7 +1300,7 @@ function loadFormation(
     preparedDefense: parseBoolean(rawFormation['preparedDefense']),
     msrBlockedLevel: parseMsr(rawFormation['msrBlockedLevel']),
     done: parseBoolean(rawFormation['done']),
-    artilleryPoints: Math.min(rawArtilleryPoints, FORMATION_ARTILLERY_MAX),
+    assignedArtilleryPoints,
     supportUnitIds,
     units,
   }

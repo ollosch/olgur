@@ -194,7 +194,8 @@ const selectedArtilleryContext = computed((): {
           {
             formationId: formation.formationId,
             name: rosterFormation.name,
-            artilleryPoints: formation.artilleryPoints,
+            assignedArtilleryPoints: formation.assignedArtilleryPoints,
+            intrinsicArtillery: rosterFormation.intrinsicArtillery,
           },
         ]
       : []
