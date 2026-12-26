@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Extend frontend roster types/parser: formation `color` and `intrinsicArtillery` (non-negative integer), and unit/independent booleans `hasAv`, `supportOnly`, `static` (missing booleans default to false; invalid colour/intrinsic values rejected). Keep existing id/name/steps validation.
 - [ ] Extract from `backend/data/bcs/Counters/arracourt_front.jpg` and `arracourt_back.jpg` and write into `arracourt_formations.json`:

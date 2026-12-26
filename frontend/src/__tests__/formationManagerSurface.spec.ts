@@ -1235,6 +1235,9 @@ describe('FormationManagerSurface — unit steps and Support', () => {
       id: '10-arm-inf-bn',
       name: 'Shared Arm Bn',
       steps: 4,
+      hasAv: false,
+      supportOnly: false,
+      static: false,
     })
     let saved = createEmptyFormationState(roster)
     saved = addFormationToState(saved, roster, 'cca-4-arm-bde')

@@ -18,13 +18,43 @@ function isStepCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
 
+function isHexColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
+}
+
+function parseBooleanFlag(
+  record: Record<string, unknown>,
+  field: 'hasAv' | 'supportOnly' | 'static',
+): boolean | null {
+  const value = record[field]
+  if (value === undefined) return false
+  return typeof value === 'boolean' ? value : null
+}
+
+interface ParsedUnitFlags {
+  hasAv: boolean
+  supportOnly: boolean
+  static: boolean
+}
+
+function parseUnitFlags(record: Record<string, unknown>): ParsedUnitFlags | null {
+  const hasAv = parseBooleanFlag(record, 'hasAv')
+  const supportOnly = parseBooleanFlag(record, 'supportOnly')
+  const staticFlag = parseBooleanFlag(record, 'static')
+  if (hasAv === null || supportOnly === null || staticFlag === null) return null
+
+  return { hasAv, supportOnly, static: staticFlag }
+}
+
 function parseUnit(value: unknown): FormationRosterUnit | null {
   if (!isRecord(value) || !isNonEmptyString(value['id']) || !isNonEmptyString(value['name'])) {
     return null
   }
   if (!isStepCount(value['steps'])) return null
+  const flags = parseUnitFlags(value)
+  if (!flags) return null
 
-  return { id: value['id'], name: value['name'], steps: value['steps'] }
+  return { id: value['id'], name: value['name'], steps: value['steps'], ...flags }
 }
 
 function parseIndependent(value: unknown): FormationRosterIndependent | null {
@@ -32,8 +62,10 @@ function parseIndependent(value: unknown): FormationRosterIndependent | null {
     return null
   }
   if (!isStepCount(value['steps'])) return null
+  const flags = parseUnitFlags(value)
+  if (!flags) return null
 
-  return { id: value['id'], name: value['name'], steps: value['steps'] }
+  return { id: value['id'], name: value['name'], steps: value['steps'], ...flags }
 }
 
 /**
@@ -75,6 +107,8 @@ export function parseFormationRoster(content: unknown): FormationRoster | null {
         !isNonEmptyString(rawFormation['id']) ||
         !isNonEmptyString(rawFormation['name']) ||
         seenFormationIds.has(rawFormation['id']) ||
+        !isHexColor(rawFormation['color']) ||
+        !isStepCount(rawFormation['intrinsicArtillery']) ||
         !Array.isArray(rawFormation['units'])
       ) {
         return null
@@ -90,7 +124,13 @@ export function parseFormationRoster(content: unknown): FormationRoster | null {
         units.push(unit)
       }
 
-      formations.push({ id: formationId, name: rawFormation['name'], units })
+      formations.push({
+        id: formationId,
+        name: rawFormation['name'],
+        color: rawFormation['color'],
+        intrinsicArtillery: rawFormation['intrinsicArtillery'],
+        units,
+      })
     }
 
     const independents: FormationRosterIndependent[] = []

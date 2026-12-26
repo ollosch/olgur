@@ -4,11 +4,17 @@ export interface FormationRosterUnit {
   id: string
   name: string
   steps: number
+  hasAv: boolean
+  supportOnly: boolean
+  static: boolean
 }
 
 export interface FormationRosterFormation {
   id: string
   name: string
+  /** Formation counter-bar colour as a `#rrggbb` hex string. */
+  color: string
+  intrinsicArtillery: number
   units: FormationRosterUnit[]
 }
 
@@ -16,6 +22,9 @@ export interface FormationRosterIndependent {
   id: string
   name: string
   steps: number
+  hasAv: boolean
+  supportOnly: boolean
+  static: boolean
 }
 
 export interface FormationRosterSide {

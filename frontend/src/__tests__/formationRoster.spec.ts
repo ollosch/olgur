@@ -2,6 +2,34 @@ import { describe, expect, it } from 'vitest'
 import { findRosterFormation, parseFormationRoster } from '@/lib/formationRoster'
 import { makeFormationRoster } from './helpers/formationFixtures'
 
+function singleFormationRoster(
+  formationOverrides: Record<string, unknown>,
+  unitOverrides: Record<string, unknown> = {},
+  independentOverrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id: 'arracourt',
+    name: 'Arracourt',
+    sides: [
+      {
+        id: 'allies',
+        name: 'Allies',
+        formations: [
+          {
+            id: 'f1',
+            name: 'Formation 1',
+            color: '#234dab',
+            intrinsicArtillery: 2,
+            units: [{ id: 'u1', name: 'Unit 1', steps: 4, ...unitOverrides }],
+            ...formationOverrides,
+          },
+        ],
+        independents: [{ id: 'i1', name: 'Independent 1', steps: 3, ...independentOverrides }],
+      },
+    ],
+  }
+}
+
 describe('formation roster parsing', () => {
   it('parses a normalized roster record preserving sides, formations, independents, and units', () => {
     const roster = makeFormationRoster()
@@ -10,8 +38,72 @@ describe('formation roster parsing', () => {
 
     expect(parsed).toEqual(roster)
     expect(parsed?.sides[0]?.independents).toEqual([
-      { id: '602-td-bn', name: '602 TD Bn', steps: 3 },
+      {
+        id: '602-td-bn',
+        name: '602 TD Bn',
+        steps: 3,
+        hasAv: true,
+        supportOnly: false,
+        static: false,
+      },
     ])
+  })
+
+  it('parses formation colour, intrinsic artillery, and unit flags', () => {
+    const content = {
+      id: 'arracourt',
+      name: 'Arracourt',
+      sides: [
+        {
+          id: 'allies',
+          name: 'Allies',
+          formations: [
+            {
+              id: 'f1',
+              name: 'Formation 1',
+              color: '#234dab',
+              intrinsicArtillery: 2,
+              units: [
+                { id: 'u1', name: 'Unit 1', steps: 4, hasAv: true, supportOnly: true, static: true },
+              ],
+            },
+          ],
+          independents: [
+            {
+              id: 'i1',
+              name: 'Independent 1',
+              steps: 3,
+              hasAv: false,
+              supportOnly: true,
+              static: false,
+            },
+          ],
+        },
+      ],
+    }
+
+    expect(parseFormationRoster(content)).toEqual(content)
+  })
+
+  it('defaults missing unit and independent flags to false', () => {
+    const parsed = parseFormationRoster(singleFormationRoster({}))
+
+    expect(parsed?.sides[0]?.formations[0]?.units[0]).toEqual({
+      id: 'u1',
+      name: 'Unit 1',
+      steps: 4,
+      hasAv: false,
+      supportOnly: false,
+      static: false,
+    })
+    expect(parsed?.sides[0]?.independents[0]).toEqual({
+      id: 'i1',
+      name: 'Independent 1',
+      steps: 3,
+      hasAv: false,
+      supportOnly: false,
+      static: false,
+    })
   })
 
   it('finds a roster formation and its side by roster-wide formation id', () => {
@@ -41,6 +133,8 @@ describe('formation roster parsing', () => {
               {
                 id: 'f1',
                 name: 'Formation 1',
+                color: '#234dab',
+                intrinsicArtillery: 0,
                 units: [{ id: 'u1', name: 'Unit 1', steps: -1 }],
               },
             ],
@@ -58,13 +152,17 @@ describe('formation roster parsing', () => {
           {
             id: 'allies',
             name: 'Allies',
-            formations: [{ id: 'f1', name: 'Formation 1', units: [] }],
+            formations: [
+              { id: 'f1', name: 'Formation 1', color: '#234dab', intrinsicArtillery: 0, units: [] },
+            ],
             independents: [],
           },
           {
             id: 'germans',
             name: 'Germans',
-            formations: [{ id: 'f1', name: 'Formation 2', units: [] }],
+            formations: [
+              { id: 'f1', name: 'Formation 2', color: '#234dab', intrinsicArtillery: 0, units: [] },
+            ],
             independents: [],
           },
         ],
@@ -83,6 +181,8 @@ describe('formation roster parsing', () => {
               {
                 id: 'f1',
                 name: 'Formation 1',
+                color: '#234dab',
+                intrinsicArtillery: 0,
                 units: [{ id: 'shared', name: 'Unit 1', steps: 2 }],
               },
             ],
@@ -94,4 +194,39 @@ describe('formation roster parsing', () => {
   ])('rejects %s', (_label, content) => {
     expect(parseFormationRoster(content)).toBeNull()
   })
+
+  it.each([
+    ['named colour', { color: 'blue' }],
+    ['short hex colour', { color: '#234' }],
+    ['hex colour with invalid digits', { color: '#234daz' }],
+    ['empty colour', { color: '' }],
+    ['non-string colour', { color: 123 }],
+    ['missing colour', { color: undefined }],
+  ])('rejects invalid formation colour: %s', (_label, overrides) => {
+    expect(parseFormationRoster(singleFormationRoster(overrides))).toBeNull()
+  })
+
+  it.each([
+    ['negative intrinsic artillery', { intrinsicArtillery: -1 }],
+    ['fractional intrinsic artillery', { intrinsicArtillery: 1.5 }],
+    ['string intrinsic artillery', { intrinsicArtillery: '2' }],
+    ['null intrinsic artillery', { intrinsicArtillery: null }],
+    ['missing intrinsic artillery', { intrinsicArtillery: undefined }],
+  ])('rejects invalid intrinsic artillery: %s', (_label, overrides) => {
+    expect(parseFormationRoster(singleFormationRoster(overrides))).toBeNull()
+  })
+
+  it.each(['hasAv', 'supportOnly', 'static'])(
+    'rejects non-boolean unit flag %s',
+    (flag) => {
+      expect(parseFormationRoster(singleFormationRoster({}, { [flag]: 'true' }))).toBeNull()
+    },
+  )
+
+  it.each(['hasAv', 'supportOnly', 'static'])(
+    'rejects non-boolean independent flag %s',
+    (flag) => {
+      expect(parseFormationRoster(singleFormationRoster({}, {}, { [flag]: 1 }))).toBeNull()
+    },
+  )
 })
