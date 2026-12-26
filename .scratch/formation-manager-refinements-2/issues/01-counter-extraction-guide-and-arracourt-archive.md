@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Create `docs/reference/bcs-counter-extraction.md` documenting HOW to extract counters for any BCS game: use subagents/crops to avoid context flooding; front/back mirrored layout; ignore top-row informational counters; exclude all markers (including Support markers); classify counters as `unit`, `hq`, or `combat-trains`; count and reconcile all pieces on each sheet pair; blank reverse = `null`.
 - [ ] Document all field conventions: printed designations/names/ids mapping; front/back side fields; steps; AV value and AV colour/type (Red = red AV, Limited = outline, Light = white, Stand-Off = black); Support-label side detection and Support-only determination; range omitted = 1; AR; MA value and mode colours (red Tac, white Leg, black Truck); Hard yellow symbol flag; Breakthrough Armor symbol flag; assault arrow; HQ Command Radius/intrinsic artillery/Used-side activation roll/truck MA; Combat Trains regular/ghost sides; `static`; `sheetId` and multi-pair `sources`.
