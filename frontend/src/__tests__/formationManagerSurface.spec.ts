@@ -2507,6 +2507,27 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     return wrapper.find('[data-test="independent-assignment-dialog"]')
   }
 
+  it('collapses and expands the Independent units section', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    const section = () => independentSection(wrapper)
+    const toggle = () => section().find('[data-test="independent-collapse-toggle"]')
+
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    expect(toggle().attributes('aria-label')).toBe('Collapse Independent units')
+    expect(section().find('[data-test="independent-section-body"]').exists()).toBe(true)
+
+    await toggle().trigger('click')
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    expect(toggle().attributes('aria-label')).toBe('Expand Independent units')
+    expect(section().find('[data-test="independent-section-body"]').exists()).toBe(false)
+    expect(section().findAll('[data-test="independent-group"]')).toHaveLength(0)
+
+    await toggle().trigger('click')
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    expect(section().find('[data-test="independent-section-body"]').exists()).toBe(true)
+    expect(section().findAll('[data-test="independent-group"]').length).toBeGreaterThan(0)
+  })
+
   it('disables assigning a Static independent unit to a formation', async () => {
     const { wrapper } = await mountWith(savedWithFormations())
     const row = () =>

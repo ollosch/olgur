@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Clock, Play, UserPlus } from '@lucide/vue'
+import { ChevronDown, ChevronRight, Clock, Play, UserPlus } from '@lucide/vue'
 import IndependentAssignmentDialog from '@/components/formations/IndependentAssignmentDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
 import type {
@@ -31,6 +31,7 @@ interface IndependentRow {
 
 const assignmentOpen = ref(false)
 const assignmentTargetId = ref<string | null>(null)
+const collapsed = ref(false)
 
 const formationNames = computed((): Map<string, string> => {
   const names = new Map<string, string>()
@@ -128,16 +129,32 @@ function assignmentActionTitle(row: IndependentRow): string {
     :data-side-id="side.id"
     class="mt-2 rounded border border-border/70 bg-card/40 px-2 py-1.5"
   >
-    <div class="flex items-center gap-2">
+    <button
+      type="button"
+      data-test="independent-collapse-toggle"
+      class="flex min-h-6 w-full min-w-0 items-center gap-1 text-left"
+      :aria-expanded="!collapsed"
+      :aria-controls="`independent-section-body-${side.id}`"
+      :aria-label="`${collapsed ? 'Expand' : 'Collapse'} Independent units`"
+      :title="`${collapsed ? 'Expand' : 'Collapse'} Independent units`"
+      @click="collapsed = !collapsed"
+    >
+      <ChevronRight v-if="collapsed" class="h-3 w-3 shrink-0 text-muted-foreground" />
+      <ChevronDown v-else class="h-3 w-3 shrink-0 text-muted-foreground" />
       <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
         Independent units
       </span>
       <span class="ml-auto text-[9px] tabular-nums text-muted-foreground">
         {{ rows.length }}
       </span>
-    </div>
+    </button>
 
-    <div class="mt-1.5 space-y-1.5">
+    <div
+      v-if="!collapsed"
+      :id="`independent-section-body-${side.id}`"
+      data-test="independent-section-body"
+      class="mt-1.5 space-y-1.5"
+    >
       <div
         v-for="group in groups"
         :key="group.key"
