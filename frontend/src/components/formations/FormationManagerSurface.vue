@@ -23,8 +23,10 @@ import { useFormationManagerStore } from '@/stores/formationManager'
 import type {
   FormationArtilleryDestination,
   FormationDeadPoolEntry,
+  FormationIndependentState,
   FormationRoster,
   FormationRosterFormation,
+  FormationRosterIndependent,
   FormationSupportCandidate,
   FormationUnitStatus,
 } from '@/types/formation'
@@ -106,6 +108,19 @@ const selectedFormation = computed(() => {
   }
 })
 
+const selectedIndependentContext = computed((): {
+  independents: FormationIndependentState[]
+  rosterIndependents: FormationRosterIndependent[]
+} => {
+  const selected = selectedFormation.value
+  if (!selected || !document.value) return { independents: [], rosterIndependents: [] }
+  const sideState = document.value.sides.find((side) => side.id === selected.side.id)
+  return {
+    independents: sideState?.independents ?? [],
+    rosterIndependents: selected.side.independents,
+  }
+})
+
 const selectedSupportContext = computed((): {
   candidates: FormationSupportCandidate[]
   usedElsewhere: string[]
@@ -114,37 +129,41 @@ const selectedSupportContext = computed((): {
   if (!selected || !document.value) return { candidates: [], usedElsewhere: [] }
   const sideState = document.value.sides.find((side) => side.id === selected.side.id)
   if (!sideState) return { candidates: [], usedElsewhere: [] }
-  const candidates = supportCandidateUnitIds(sideState, selected.formation).flatMap(
-    (unitId): FormationSupportCandidate[] => {
-      const intrinsicRoster = selected.rosterFormation.units.find((unit) => unit.id === unitId)
-      const intrinsicState = selected.formation.units.find((unit) => unit.unitId === unitId)
-      if (intrinsicRoster && intrinsicState) {
-        return [
-          {
-            unitId,
-            name: intrinsicRoster.name,
-            source: 'intrinsic',
-            steps: intrinsicState.steps,
-            startingSteps: intrinsicRoster.steps,
-          },
-        ]
-      }
-      const independentRoster = selected.side.independents.find((unit) => unit.id === unitId)
-      const independentState = sideState.independents.find((unit) => unit.unitId === unitId)
-      if (independentRoster && independentState) {
-        return [
-          {
-            unitId,
-            name: independentRoster.name,
-            source: 'independent',
-            steps: independentState.steps,
-            startingSteps: independentRoster.steps,
-          },
-        ]
-      }
-      return []
-    },
-  )
+  const candidates = supportCandidateUnitIds(
+    sideState,
+    selected.formation,
+    selected.side,
+  ).flatMap((unitId): FormationSupportCandidate[] => {
+    const intrinsicRoster = selected.rosterFormation.units.find((unit) => unit.id === unitId)
+    const intrinsicState = selected.formation.units.find((unit) => unit.unitId === unitId)
+    if (intrinsicRoster && intrinsicState) {
+      return [
+        {
+          unitId,
+          name: intrinsicRoster.name,
+          source: 'intrinsic',
+          steps: intrinsicState.steps,
+          startingSteps: intrinsicRoster.steps,
+          supportOnly: intrinsicRoster.supportOnly,
+        },
+      ]
+    }
+    const independentRoster = selected.side.independents.find((unit) => unit.id === unitId)
+    const independentState = sideState.independents.find((unit) => unit.unitId === unitId)
+    if (independentRoster && independentState) {
+      return [
+        {
+          unitId,
+          name: independentRoster.name,
+          source: 'independent',
+          steps: independentState.steps,
+          startingSteps: independentRoster.steps,
+          supportOnly: independentRoster.supportOnly,
+        },
+      ]
+    }
+    return []
+  })
   return {
     candidates,
     usedElsewhere: supportUnitIdsInUse(
@@ -441,6 +460,8 @@ function confirmClearDone(): void {
             :key="selectedFormation.formation.formationId"
             :formation="selectedFormation.formation"
             :roster-formation="selectedFormation.rosterFormation"
+            :independents="selectedIndependentContext.independents"
+            :roster-independents="selectedIndependentContext.rosterIndependents"
             :unassigned-artillery-points="selectedArtilleryContext.unassignedArtilleryPoints"
             :artillery-destinations="selectedArtilleryContext.destinations"
             :support-candidates="selectedSupportContext.candidates"

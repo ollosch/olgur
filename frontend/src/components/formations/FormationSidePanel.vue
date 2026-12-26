@@ -66,7 +66,12 @@ const totals = computed(() => {
   let steps = 0
   let startingSteps = 0
   for (const tile of tiles.value) {
-    const tileTotals = formationStepTotals(tile.formation, tile.rosterFormation)
+    const tileTotals = formationStepTotals(
+      tile.formation,
+      tile.rosterFormation,
+      props.independents,
+      props.side.independents,
+    )
     steps += tileTotals.steps
     startingSteps += tileTotals.startingSteps
   }
@@ -216,6 +221,8 @@ function assignIndependent(unitId: string, formationId: string | null): void {
           :roster-formation="tile.rosterFormation"
           :selected="selectedId === tile.formation.formationId"
           :support-names="tile.supportNames"
+          :independents="independents"
+          :roster-independents="side.independents"
           @select="emit('select', tile.formation.formationId)"
         />
       </div>

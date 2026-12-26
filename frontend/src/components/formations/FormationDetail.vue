@@ -12,8 +12,10 @@ import {
   FORMATION_FATIGUE_LEVELS,
   type FormationArtilleryDestination,
   type FormationFatigue,
+  type FormationIndependentState,
   type FormationMsrBlockedLevel,
   type FormationRosterFormation,
+  type FormationRosterIndependent,
   type FormationState,
   type FormationSupportCandidate,
   type FormationUnitStatus,
@@ -23,12 +25,16 @@ const props = withDefaults(
   defineProps<{
     formation: FormationState
     rosterFormation: FormationRosterFormation
+    independents?: FormationIndependentState[]
+    rosterIndependents?: FormationRosterIndependent[]
     unassignedArtilleryPoints?: number
     artilleryDestinations?: FormationArtilleryDestination[]
     supportCandidates?: FormationSupportCandidate[]
     supportUsedElsewhere?: string[]
   }>(),
   {
+    independents: () => [],
+    rosterIndependents: () => [],
     unassignedArtilleryPoints: 0,
     artilleryDestinations: () => [],
     supportCandidates: () => [],
@@ -57,7 +63,14 @@ const fatiguePickerOpen = ref(false)
 const artilleryMoveOpen = ref(false)
 const supportPickerOpen = ref(false)
 
-const totals = computed(() => formationStepTotals(props.formation, props.rosterFormation))
+const totals = computed(() =>
+  formationStepTotals(
+    props.formation,
+    props.rosterFormation,
+    props.independents,
+    props.rosterIndependents,
+  ),
+)
 
 const units = computed(() =>
   props.formation.units
@@ -68,12 +81,26 @@ const units = computed(() =>
     }),
 )
 
-const unitSegments = computed(() =>
-  units.value.map((unit) => ({
+const unitSegments = computed(() => [
+  ...units.value.map((unit) => ({
     steps: unit.state.steps,
     startingSteps: unit.roster.steps,
   })),
-)
+  ...props.independents
+    .filter(
+      (independent) =>
+        independent.status === 'in_play' &&
+        independent.assignedFormationId === props.formation.formationId,
+    )
+    .flatMap((independent) => {
+      const rosterIndependent = props.rosterIndependents.find(
+        (entry) => entry.id === independent.unitId,
+      )
+      return rosterIndependent
+        ? [{ steps: independent.steps, startingSteps: rosterIndependent.steps }]
+        : []
+    }),
+])
 
 const waitingUnits = computed(() =>
   props.formation.units
@@ -89,6 +116,12 @@ const supportUnits = computed(() =>
     const candidate = props.supportCandidates.find((entry) => entry.unitId === unitId)
     return candidate ? [candidate] : []
   }),
+)
+
+const lockedSupportUnitIds = computed(() =>
+  props.supportCandidates
+    .filter((candidate) => candidate.supportOnly)
+    .map((candidate) => candidate.unitId),
 )
 
 const supportGroups = computed(() => {
@@ -421,9 +454,14 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
             <button
               type="button"
               data-test="formation-support-remove"
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="lockedSupportUnitIds.includes(unit.unitId)"
               :aria-label="`Remove ${unit.name} from support`"
-              :title="`Remove ${unit.name} from support`"
+              :title="
+                lockedSupportUnitIds.includes(unit.unitId)
+                  ? 'Support-only units must stay in Support while in play'
+                  : `Remove ${unit.name} from support`
+              "
               @click="emit('toggle-support', unit.unitId)"
             >
               <X class="h-3.5 w-3.5" />
@@ -547,6 +585,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
       :groups="supportGroups"
       :selected="formation.supportUnitIds"
       :disabled="supportUsedElsewhere"
+      :locked="lockedSupportUnitIds"
       @toggle="emit('toggle-support', $event)"
       @clear="emit('clear-support')"
     />

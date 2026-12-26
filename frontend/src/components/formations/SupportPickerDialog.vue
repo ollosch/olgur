@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { X } from '@lucide/vue'
 import {
   Dialog,
@@ -24,8 +25,9 @@ const props = withDefaults(
     groups: SupportPickerGroup[]
     selected: string[]
     disabled?: string[]
+    locked?: string[]
   }>(),
-  { disabled: () => [] },
+  { disabled: () => [], locked: () => [] },
 )
 
 const emit = defineEmits<{
@@ -43,6 +45,15 @@ function isSelected(unitId: string): boolean {
 function isDisabled(unitId: string): boolean {
   return props.disabled.includes(unitId)
 }
+
+function isLocked(unitId: string): boolean {
+  return props.locked.includes(unitId)
+}
+
+const canClear = computed(
+  () =>
+    props.selected.length > 0 && props.selected.some((unitId) => !isLocked(unitId)),
+)
 
 function clear(): void {
   emit('clear')
@@ -103,13 +114,15 @@ function clear(): void {
                     ? 'border-primary/70 bg-primary/20 text-primary'
                     : 'border-border bg-secondary text-foreground active:bg-muted'
                 "
-                :disabled="isDisabled(unit.id)"
+                :disabled="isDisabled(unit.id) || isLocked(unit.id)"
                 :aria-pressed="isSelected(unit.id)"
                 :aria-label="`Toggle support ${unit.name}`"
                 :title="
-                  isDisabled(unit.id)
-                    ? `${unit.name} is already Support for another formation`
-                    : unit.name
+                  isLocked(unit.id)
+                    ? 'Support-only units must stay in Support while in play'
+                    : isDisabled(unit.id)
+                      ? `${unit.name} is already Support for another formation`
+                      : unit.name
                 "
                 @click="emit('toggle', unit.id)"
               >
@@ -119,6 +132,12 @@ function clear(): void {
                   class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
                 >
                   Used elsewhere
+                </span>
+                <span
+                  v-else-if="isLocked(unit.id)"
+                  class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  Support-only
                 </span>
               </button>
             </div>
@@ -131,7 +150,7 @@ function clear(): void {
           type="button"
           data-test="support-picker-clear"
           class="inline-flex h-8 flex-1 items-center justify-center rounded border border-border bg-secondary text-[10px] font-semibold text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-          :disabled="props.selected.length === 0"
+          :disabled="!canClear"
           aria-label="Clear support"
           @click="clear"
         >

@@ -57,7 +57,11 @@ import {
   makeMembership,
   makeRule,
 } from './helpers/fakeContentSource'
-import { makeFormationDatum, makeFormationRoster } from './helpers/formationFixtures'
+import {
+  makeFormationDatum,
+  makeFormationRoster,
+  makeFormationRosterWithSupportRules,
+} from './helpers/formationFixtures'
 import type { FormationRoster } from '@/types/formation'
 import type { GameDatum } from '@/types/domain'
 
@@ -674,7 +678,7 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     for (let index = 0; index < 3; index++) {
       saved = assignArtilleryPointToFormation(saved, '11-pz-div')
     }
-    saved.sides[1]!.formations[0]!.supportUnitIds = ['i-15-pz-bn', 'ii-110-inf-bn']
+    saved.sides[1]!.formations[0]!.supportUnitIds = ['i-15-pz-bn']
     contentSource.respondTo('get', stateUrl(), {
       ok: true,
       data: { data: stateResource(saved) },
@@ -705,7 +709,7 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(germanTile.find('[data-test="formation-tile-done"]').text()).toContain('Done')
     const support = germanTile.find('[data-test="formation-tile-support"]')
     expect(support.text()).toContain('Support')
-    expect(support.text()).toContain('2')
+    expect(support.text()).toContain('1')
     expect(support.attributes('title')).toContain('I/15 Pz Bn')
     expect(germanTile.classes()).toContain('brightness-75')
     expect(germanTile.classes()).toContain('border-transparent')
@@ -1018,6 +1022,12 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
   })
 })
 
+function makeSupportCapableRoster(): FormationRoster {
+  const roster = makeFormationRoster()
+  roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+  return roster
+}
+
 describe('FormationManagerSurface — unit steps and Support', () => {
   function login(): void {
     useAuthStore().user = {
@@ -1062,7 +1072,7 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     vi.unstubAllGlobals()
   })
 
-  async function mountWithFormation(roster = makeFormationRoster()) {
+  async function mountWithFormation(roster = makeSupportCapableRoster()) {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -1145,6 +1155,92 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
       '0 of 7 steps remaining',
     )
+  })
+
+  it('offers only in-play AV units as Support and includes assigned in-play independent steps in formation totals', async () => {
+    const roster = makeFormationRoster()
+    const { wrapper } = await mountWithFormation(roster)
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    const tile = () => wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+
+    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
+      '7 of 7 steps remaining',
+    )
+
+    await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    expect(
+      wrapper
+        .findAll('[data-test="support-picker-option"]')
+        .map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['37-arm-bn'])
+    await wrapper.find('[data-test="support-picker-done"]').trigger('click')
+    await nextTick()
+
+    const independentSection = wrapper.find(
+      '[data-test="independent-section"][data-side-id="allies"]',
+    )
+    const independentRow = () =>
+      independentSection.find(
+        '[data-test="independent-unit-row"][data-unit-id="602-td-bn"]',
+      )
+    await independentRow()
+      .find('[data-test="independent-unit-move-into-play"]')
+      .trigger('click')
+    await nextTick()
+    await independentRow().find('[data-test="independent-unit-assign"]').trigger('click')
+    await nextTick()
+    await wrapper
+      .find(
+        '[data-test="independent-assignment-dialog"] [data-test="independent-assignment-option"][data-formation-id="cca-4-arm-bde"]',
+      )
+      .trigger('click')
+    await nextTick()
+
+    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
+      '10 of 10 steps remaining',
+    )
+    expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '10 of 10 steps remaining',
+    )
+
+    await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    expect(
+      wrapper
+        .findAll('[data-test="support-picker-option"]')
+        .map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['37-arm-bn', '602-td-bn'])
+  })
+
+  it('locks Support-only units in Support and disables their removal controls', async () => {
+    const roster = makeFormationRosterWithSupportRules()
+    const { wrapper } = await mountWithFormation(roster)
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    const supportRow = detail().find(
+      '[data-test="formation-support-row"][data-unit-id="cca-support-only"]',
+    )
+
+    expect(supportRow.exists()).toBe(true)
+    expect(
+      supportRow.find('[data-test="formation-support-remove"]').attributes('disabled'),
+    ).toBeDefined()
+
+    await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
+    await nextTick()
+    const lockedOption = wrapper.find(
+      '[data-test="support-picker-option"][data-unit-id="cca-support-only"]',
+    )
+    expect(lockedOption.attributes('disabled')).toBeDefined()
+    expect(lockedOption.attributes('title')).toContain('Support-only')
+    expect(
+      wrapper.find('[data-test="support-picker-clear"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(
+      wrapper
+        .find('[data-test="support-picker-option"][data-unit-id="37-arm-bn"]')
+        .attributes('disabled'),
+    ).toBeUndefined()
   })
 
   it('assigns, toggles, clears, and removes Support from the keyboard-free picker and updates shared unit steps', async () => {
@@ -1231,11 +1327,13 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     setActivePinia(pinia)
     login()
     const roster = makeFormationRoster()
+    roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
+    roster.sides[0]!.formations[1]!.units[0]!.hasAv = true
     roster.sides[0]!.formations[1]!.units.push({
       id: '10-arm-inf-bn',
       name: 'Shared Arm Bn',
       steps: 4,
-      hasAv: false,
+      hasAv: true,
       supportOnly: false,
       static: false,
     })
@@ -1288,7 +1386,8 @@ describe('FormationManagerSurface — unit steps and Support', () => {
   })
 
   it('saves unit steps and Support and renders them again after reload', async () => {
-    const { wrapper } = await mountWithFormation()
+    const roster = makeSupportCapableRoster()
+    const { wrapper } = await mountWithFormation(roster)
 
     const detail = () => wrapper.find('[data-test="formation-detail"]')
     await detail()
@@ -1324,7 +1423,7 @@ describe('FormationManagerSurface — unit steps and Support', () => {
       ok: true,
       data: { data: stateResource(savedContent) },
     })
-    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia })
+    const { wrapper: reloaded } = mountSurface({ pinia: reloadPinia, roster })
     await flushPromises()
 
     const tile = reloaded.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
@@ -1419,7 +1518,7 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     vi.unstubAllGlobals()
   })
 
-  async function mountWithFormation(roster = makeFormationRoster()) {
+  async function mountWithFormation(roster = makeSupportCapableRoster()) {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -1716,6 +1815,22 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     return wrapper.find('[data-test="independent-assignment-dialog"]')
   }
 
+  it('disables assigning a Static independent unit to a formation', async () => {
+    const { wrapper } = await mountWith(savedWithFormations())
+    const row = () =>
+      independentSection(wrapper, 'germans').find(
+        '[data-test="independent-unit-row"][data-unit-id="959-sec-static-bn"]',
+      )
+
+    await row().find('[data-test="independent-unit-move-into-play"]').trigger('click')
+    await nextTick()
+
+    expect(row().attributes('data-status')).toBe('in_play')
+    const assignButton = row().find('[data-test="independent-unit-assign"]')
+    expect(assignButton.attributes('disabled')).toBeDefined()
+    expect(assignButton.attributes('title')).toContain('Static')
+  })
+
   it('renders unassigned and assigned groups with waiting/in-play controls, bounded steps, and no typed inputs', async () => {
     const { wrapper } = await mountWith(savedWithFormations())
 
@@ -1851,7 +1966,7 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       wrapper
         .findAll('[data-test="support-picker-option"]')
         .map((option) => option.attributes('data-unit-id')),
-    ).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    ).toEqual(['37-arm-bn'])
     await wrapper.find('[data-test="support-picker-done"]').trigger('click')
     await nextTick()
 
@@ -1867,7 +1982,7 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     const picker = wrapper.find('[data-test="support-picker-dialog"]')
     expect(
       picker.findAll('[data-test="support-picker-option"]').map((option) => option.attributes('data-unit-id')),
-    ).toEqual(['10-arm-inf-bn', '37-arm-bn', '602-td-bn'])
+    ).toEqual(['37-arm-bn', '602-td-bn'])
     expect(picker.text()).toContain('Formation units')
     expect(picker.text()).toContain('Independent units')
     await picker.find('[data-test="support-picker-option"][data-unit-id="602-td-bn"]').trigger('click')
@@ -1910,7 +2025,7 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       wrapper
         .findAll('[data-test="support-picker-option"]')
         .map((option) => option.attributes('data-unit-id')),
-    ).toEqual(['10-arm-inf-bn', '37-arm-bn'])
+    ).toEqual(['37-arm-bn'])
     await wrapper.find('[data-test="support-picker-done"]').trigger('click')
     await nextTick()
 
@@ -1925,7 +2040,7 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       wrapper
         .findAll('[data-test="support-picker-option"]')
         .map((option) => option.attributes('data-unit-id')),
-    ).toEqual(['1-137-inf-bn', '602-td-bn'])
+    ).toEqual(['602-td-bn'])
     await wrapper.find('[data-test="support-picker-option"][data-unit-id="602-td-bn"]').trigger('click')
     await nextTick()
     await wrapper.find('[data-test="support-picker-done"]').trigger('click')
@@ -2693,7 +2808,13 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
       0,
       roster.sides[0]!.formations[0]!,
     )
-    saved = setFormationUnitStatus(saved, 'cca-4-arm-bde', '10-arm-inf-bn', 'waiting')
+    saved = setFormationUnitStatus(
+      saved,
+      'cca-4-arm-bde',
+      '10-arm-inf-bn',
+      'waiting',
+      roster.sides[0]!.formations[0]!,
+    )
     saved = setIndependentUnitSteps(
       saved,
       'allies',
@@ -2752,7 +2873,13 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
       roster.sides[0]!.independents[0]!,
     )
     saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
-    saved = assignIndependentUnitToFormation(saved, 'allies', '602-td-bn', 'cca-4-arm-bde')
+    saved = assignIndependentUnitToFormation(
+      saved,
+      'allies',
+      '602-td-bn',
+      'cca-4-arm-bde',
+      roster.sides[0]!.independents[0]!,
+    )
     const { wrapper } = await mountWith(saved)
 
     expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(true)

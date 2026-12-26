@@ -3,7 +3,12 @@ import { computed } from 'vue'
 import { Check, Crosshair, Link2, ShieldCheck } from '@lucide/vue'
 import StepBar from '@/components/formations/StepBar.vue'
 import { formationStepTotals } from '@/lib/formationState'
-import type { FormationRosterFormation, FormationState } from '@/types/formation'
+import type {
+  FormationIndependentState,
+  FormationRosterFormation,
+  FormationRosterIndependent,
+  FormationState,
+} from '@/types/formation'
 
 const props = withDefaults(
   defineProps<{
@@ -11,25 +16,52 @@ const props = withDefaults(
     rosterFormation: FormationRosterFormation
     selected: boolean
     supportNames?: string[]
+    independents?: FormationIndependentState[]
+    rosterIndependents?: FormationRosterIndependent[]
   }>(),
-  { supportNames: () => [] },
+  {
+    supportNames: () => [],
+    independents: () => [],
+    rosterIndependents: () => [],
+  },
 )
 
 const emit = defineEmits<{
   select: []
 }>()
 
-const totals = computed(() => formationStepTotals(props.formation, props.rosterFormation))
+const totals = computed(() =>
+  formationStepTotals(
+    props.formation,
+    props.rosterFormation,
+    props.independents,
+    props.rosterIndependents,
+  ),
+)
 const isSpent = computed(() => totals.value.steps === 0)
-const segments = computed(() =>
-  props.formation.units
+const segments = computed(() => [
+  ...props.formation.units
     .filter((unit) => unit.status === 'in_play')
     .map((unit) => ({
       steps: unit.steps,
       startingSteps:
         props.rosterFormation.units.find((entry) => entry.id === unit.unitId)?.steps ?? unit.steps,
     })),
-)
+  ...props.independents
+    .filter(
+      (independent) =>
+        independent.status === 'in_play' &&
+        independent.assignedFormationId === props.formation.formationId,
+    )
+    .flatMap((independent) => {
+      const rosterIndependent = props.rosterIndependents.find(
+        (entry) => entry.id === independent.unitId,
+      )
+      return rosterIndependent
+        ? [{ steps: independent.steps, startingSteps: rosterIndependent.steps }]
+        : []
+    }),
+])
 
 const fatigueLabel = computed(() =>
   props.formation.fatigue === 'fresh' ? 'Fresh' : `Fat-${props.formation.fatigue}`,

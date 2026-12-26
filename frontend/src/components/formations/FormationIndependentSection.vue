@@ -82,8 +82,12 @@ const assignmentTarget = computed(
   () => rows.value.find((row) => row.state.unitId === assignmentTargetId.value) ?? null,
 )
 
+function isAssignable(row: IndependentRow): boolean {
+  return row.state.status === 'in_play' && !row.roster.static
+}
+
 function openAssignment(row: IndependentRow): void {
-  if (row.state.status !== 'in_play') return
+  if (!isAssignable(row)) return
   assignmentTargetId.value = row.state.unitId
   assignmentOpen.value = true
 }
@@ -105,6 +109,7 @@ function assignmentActionAriaLabel(row: IndependentRow): string {
 
 function assignmentActionTitle(row: IndependentRow): string {
   if (row.state.status !== 'in_play') return 'Move into play to assign'
+  if (row.roster.static) return 'Static units cannot be assigned to a formation'
   return assignmentActionAriaLabel(row)
 }
 </script>
@@ -208,7 +213,7 @@ function assignmentActionTitle(row: IndependentRow): string {
                 type="button"
                 data-test="independent-unit-assign"
                 class="inline-flex h-7 items-center gap-1 rounded border border-border bg-secondary px-1.5 text-[9px] font-semibold text-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-                :disabled="row.state.status !== 'in_play'"
+                :disabled="!isAssignable(row)"
                 :aria-label="assignmentActionAriaLabel(row)"
                 :title="assignmentActionTitle(row)"
                 @click="openAssignment(row)"

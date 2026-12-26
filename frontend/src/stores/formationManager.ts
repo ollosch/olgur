@@ -31,6 +31,7 @@ import {
   unassignArtilleryPointFromFormation,
   unassignIndependentUnit as unassignIndependentUnitInState,
 } from '@/lib/formationState'
+import { findRosterFormation } from '@/lib/formationRoster'
 import { useAuthStore } from '@/stores/auth'
 import type { ApiResource } from '@/types/domain'
 import type {
@@ -39,6 +40,7 @@ import type {
   FormationRoster,
   FormationRosterFormation,
   FormationRosterIndependent,
+  FormationRosterSide,
   FormationStateDocument,
   FormationUnitStatus,
 } from '@/types/formation'
@@ -101,6 +103,22 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
   const authStore = useAuthStore()
 
   const moduleStates = ref<Record<string, FormationManagerModuleState>>({})
+  const rosters = ref<Record<string, FormationRoster>>({})
+
+  function rosterFor(moduleId: string): FormationRoster | null {
+    return rosters.value[moduleId] ?? null
+  }
+
+  function rosterContextForFormation(
+    moduleId: string,
+    formationId: string,
+  ): { rosterSide: FormationRosterSide; rosterFormation: FormationRosterFormation } | null {
+    const roster = rosterFor(moduleId)
+    if (!roster) return null
+    const found = findRosterFormation(roster, formationId)
+    if (!found) return null
+    return { rosterSide: found.side, rosterFormation: found.formation }
+  }
 
   function getModuleState(moduleId: string): FormationManagerModuleState | null {
     return moduleStates.value[moduleId] ?? null
@@ -115,6 +133,7 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
   }
 
   function ensureModuleState(moduleId: string, roster: FormationRoster, systemId = ''): void {
+    rosters.value[moduleId] = roster
     if (moduleStates.value[moduleId]) {
       if (systemId && !moduleStates.value[moduleId].systemId) {
         moduleStates.value[moduleId].systemId = systemId
@@ -326,8 +345,10 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     unitId: string,
     status: FormationUnitStatus,
   ): void {
+    const context = rosterContextForFormation(moduleId, formationId)
+    if (!context) return
     updateDocument(moduleId, (document) =>
-      setFormationUnitStatusInState(document, formationId, unitId, status),
+      setFormationUnitStatusInState(document, formationId, unitId, status, context.rosterFormation),
     )
   }
 
@@ -372,8 +393,11 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     unitId: string,
     formationId: string,
   ): void {
+    const rosterSide = rosterFor(moduleId)?.sides.find((side) => side.id === sideId)
+    const rosterIndependent = rosterSide?.independents.find((unit) => unit.id === unitId)
+    if (!rosterIndependent) return
     updateDocument(moduleId, (document) =>
-      assignIndependentUnitToFormation(document, sideId, unitId, formationId),
+      assignIndependentUnitToFormation(document, sideId, unitId, formationId, rosterIndependent),
     )
   }
 
@@ -388,8 +412,10 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     formationId: string,
     unitIds: string[],
   ): void {
+    const context = rosterContextForFormation(moduleId, formationId)
+    if (!context) return
     updateDocument(moduleId, (document) =>
-      setFormationSupportUnitIdsInState(document, formationId, unitIds),
+      setFormationSupportUnitIdsInState(document, formationId, unitIds, context.rosterSide),
     )
   }
 
@@ -398,14 +424,18 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     formationId: string,
     unitId: string,
   ): void {
+    const context = rosterContextForFormation(moduleId, formationId)
+    if (!context) return
     updateDocument(moduleId, (document) =>
-      toggleFormationSupportUnitInState(document, formationId, unitId),
+      toggleFormationSupportUnitInState(document, formationId, unitId, context.rosterSide),
     )
   }
 
   function clearFormationSupport(moduleId: string, formationId: string): void {
+    const context = rosterContextForFormation(moduleId, formationId)
+    if (!context) return
     updateDocument(moduleId, (document) =>
-      clearFormationSupportInState(document, formationId),
+      clearFormationSupportInState(document, formationId, context.rosterSide),
     )
   }
 
@@ -488,10 +518,12 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
 
   function clearModule(moduleId: string): void {
     delete moduleStates.value[moduleId]
+    delete rosters.value[moduleId]
   }
 
   function clearAll(): void {
     moduleStates.value = {}
+    rosters.value = {}
   }
 
   return {

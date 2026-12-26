@@ -54,7 +54,9 @@ function createInitialFormationState(rosterFormation: FormationRosterFormation):
     msrBlockedLevel: 0,
     done: false,
     artilleryPoints: 0,
-    supportUnitIds: [],
+    supportUnitIds: rosterFormation.units
+      .filter((unit) => unit.supportOnly && unit.hasAv)
+      .map((unit) => unit.id),
     units: rosterFormation.units.map((unit) => ({
       unitId: unit.id,
       status: 'in_play',
@@ -380,6 +382,35 @@ function replaceSideState(
   }
 }
 
+function rosterUnitById(
+  rosterFormation: FormationRosterFormation | undefined,
+  unitId: string,
+): FormationRosterFormation['units'][number] | undefined {
+  return rosterFormation?.units.find((unit) => unit.id === unitId)
+}
+
+function rosterIndependentById(
+  rosterSide: FormationRosterSide,
+  unitId: string,
+): FormationRosterIndependent | undefined {
+  return rosterSide.independents.find((unit) => unit.id === unitId)
+}
+
+function lockedSupportUnitIds(
+  side: FormationSideState,
+  formation: FormationState,
+  rosterSide: FormationRosterSide,
+): string[] {
+  const rosterFormation = rosterSide.formations.find(
+    (entry) => entry.id === formation.formationId,
+  )
+  return supportCandidateUnitIds(side, formation, rosterSide).filter((unitId) => {
+    const intrinsic = rosterUnitById(rosterFormation, unitId)
+    if (intrinsic) return intrinsic.supportOnly
+    return rosterIndependentById(rosterSide, unitId)?.supportOnly === true
+  })
+}
+
 function clearSideSupportForUnit(side: FormationSideState, unitId: string): FormationSideState {
   let changed = false
   const formations = side.formations.map((formation) => {
@@ -489,17 +520,37 @@ export function assignIndependentUnitToFormation(
   sideId: string,
   unitId: string,
   formationId: string,
+  rosterIndependent: FormationRosterIndependent,
 ): FormationStateDocument {
   const found = findIndependentState(state, sideId, unitId)
   if (!found || found.independent.status !== 'in_play') return state
-  if (found.independent.assignedFormationId === formationId) return state
+  if (rosterIndependent.id !== unitId || rosterIndependent.static) return state
   if (!found.side.formations.some((formation) => formation.formationId === formationId)) {
     return state
   }
+  const autoSupport = rosterIndependent.supportOnly && rosterIndependent.hasAv
+  if (found.independent.assignedFormationId === formationId) {
+    if (!autoSupport) return state
+    const target = found.side.formations.find(
+      (formation) => formation.formationId === formationId,
+    )
+    const elsewhere = found.side.formations.some(
+      (formation) =>
+        formation.formationId !== formationId && formation.supportUnitIds.includes(unitId),
+    )
+    if (target?.supportUnitIds.includes(unitId) && !elsewhere) return state
+  }
   const sideWithoutSupport = clearSideSupportForUnit(found.side, unitId)
+  const formations = sideWithoutSupport.formations.map((formation) => {
+    if (autoSupport && formation.formationId === formationId) {
+      return { ...formation, supportUnitIds: [...formation.supportUnitIds, unitId] }
+    }
+    return formation
+  })
   return replaceSideState(state, sideId, {
     ...sideWithoutSupport,
-    independents: found.side.independents.map((entry) =>
+    formations,
+    independents: sideWithoutSupport.independents.map((entry) =>
       entry.unitId === unitId ? { ...entry, assignedFormationId: formationId } : entry,
     ),
   })
@@ -528,18 +579,23 @@ export function unassignIndependentUnit(
 /**
  * Move one intrinsic unit between waiting and in play without resetting its
  * steps. Sending a unit to waiting clears any Support reference to it on the
- * same side; moving it into play leaves Support selection to the caller.
+ * same side. Moving an in-play AV Support-only unit into play automatically
+ * adds it to its formation's Support.
  */
 export function setFormationUnitStatus(
   state: FormationStateDocument,
   formationId: string,
   unitId: string,
   status: FormationUnitStatus,
+  rosterFormation: FormationRosterFormation,
 ): FormationStateDocument {
   const found = findFormationState(state, formationId)
   const unit = found?.formation.units.find((entry) => entry.unitId === unitId)
   if (!found || !unit || unit.status === status) return state
 
+  const rosterUnit = rosterUnitById(rosterFormation, unitId)
+  const autoSupport =
+    status === 'in_play' && rosterUnit?.supportOnly === true && rosterUnit.hasAv === true
   const sides = state.sides.map((side) => {
     if (side.id !== found.side.id) return side
     const formations = side.formations.map((formation) => {
@@ -552,10 +608,22 @@ export function setFormationUnitStatus(
           ),
         }
       }
-      if (status === 'waiting' && nextFormation.supportUnitIds.includes(unitId)) {
+      if (status === 'waiting' || (autoSupport && formation.formationId !== formationId)) {
+        if (nextFormation.supportUnitIds.includes(unitId)) {
+          nextFormation = {
+            ...nextFormation,
+            supportUnitIds: nextFormation.supportUnitIds.filter((entry) => entry !== unitId),
+          }
+        }
+      }
+      if (
+        autoSupport &&
+        formation.formationId === formationId &&
+        !nextFormation.supportUnitIds.includes(unitId)
+      ) {
         nextFormation = {
           ...nextFormation,
-          supportUnitIds: nextFormation.supportUnitIds.filter((entry) => entry !== unitId),
+          supportUnitIds: [...nextFormation.supportUnitIds, unitId],
         }
       }
       return nextFormation
@@ -566,25 +634,37 @@ export function setFormationUnitStatus(
 }
 
 /**
- * Unit ids eligible to be Support for a formation: its in-play intrinsic units
- * plus same-side independent units currently in play and assigned to it.
+ * Unit ids eligible to be Support for a formation: its in-play AV intrinsic
+ * units plus same-side in-play AV independent units assigned to it. Static
+ * independent units are never eligible.
  */
 export function supportCandidateUnitIds(
   side: FormationSideState,
   formation: FormationState,
+  rosterSide: FormationRosterSide,
 ): string[] {
   if (!side.formations.some((entry) => entry.formationId === formation.formationId)) return []
-  const candidates = formation.units
-    .filter((unit) => unit.status === 'in_play')
-    .map((unit) => unit.unitId)
+  const rosterFormation = rosterSide.formations.find(
+    (entry) => entry.id === formation.formationId,
+  )
+  if (!rosterFormation) return []
+  const candidates: string[] = []
+  for (const unit of formation.units) {
+    if (unit.status !== 'in_play') continue
+    if (rosterUnitById(rosterFormation, unit.unitId)?.hasAv !== true) continue
+    if (!candidates.includes(unit.unitId)) candidates.push(unit.unitId)
+  }
   for (const independent of side.independents) {
     if (
-      independent.status === 'in_play' &&
-      independent.assignedFormationId === formation.formationId &&
-      !candidates.includes(independent.unitId)
+      independent.status !== 'in_play' ||
+      independent.assignedFormationId !== formation.formationId ||
+      candidates.includes(independent.unitId)
     ) {
-      candidates.push(independent.unitId)
+      continue
     }
+    const rosterIndependent = rosterIndependentById(rosterSide, independent.unitId)
+    if (!rosterIndependent?.hasAv || rosterIndependent.static) continue
+    candidates.push(independent.unitId)
   }
   return candidates
 }
@@ -610,31 +690,58 @@ export function supportUnitIdsInUse(
 /**
  * Replace a formation's Support list. Entries must be eligible for that
  * formation and not already Support for another formation on the same side;
- * duplicates and invalid entries are dropped.
+ * duplicates and invalid entries are dropped. In-play Support-only units are
+ * always retained in Support.
  */
 export function setFormationSupportUnitIds(
   state: FormationStateDocument,
   formationId: string,
   unitIds: string[],
+  rosterSide: FormationRosterSide,
 ): FormationStateDocument {
-  return updateFormationState(state, formationId, (formation) => {
-    const found = findFormationState(state, formationId)
-    if (!found) return formation
-    const allowed = new Set(supportCandidateUnitIds(found.side, formation))
-    const usedElsewhere = new Set(supportUnitIdsInUse(state, found.side.id, formationId))
-    const next: string[] = []
-    for (const unitId of unitIds) {
-      if (!allowed.has(unitId) || usedElsewhere.has(unitId) || next.includes(unitId)) continue
-      next.push(unitId)
+  const found = findFormationState(state, formationId)
+  if (!found) return state
+  const { side, formation } = found
+  const allowed = new Set(supportCandidateUnitIds(side, formation, rosterSide))
+  const locked = lockedSupportUnitIds(side, formation, rosterSide)
+  const lockedSet = new Set(locked)
+  const usedElsewhere = new Set(
+    supportUnitIdsInUse(state, side.id, formationId).filter((unitId) => !lockedSet.has(unitId)),
+  )
+  const next: string[] = []
+  for (const unitId of unitIds) {
+    if (!allowed.has(unitId) || usedElsewhere.has(unitId) || next.includes(unitId)) continue
+    next.push(unitId)
+  }
+  for (const unitId of locked) {
+    if (!next.includes(unitId)) next.push(unitId)
+  }
+  const sameFormationSupport =
+    next.length === formation.supportUnitIds.length &&
+    next.every((unitId, index) => unitId === formation.supportUnitIds[index])
+  const otherFormationsContainLocked = locked.some((lockedId) =>
+    side.formations.some(
+      (entry) =>
+        entry.formationId !== formationId && entry.supportUnitIds.includes(lockedId),
+    ),
+  )
+  if (sameFormationSupport && !otherFormationsContainLocked) return state
+  const formations = side.formations.map((entry) => {
+    if (entry.formationId === formationId) {
+      return sameFormationSupport ? entry : { ...entry, supportUnitIds: next }
     }
     if (
-      next.length === formation.supportUnitIds.length &&
-      next.every((unitId, index) => unitId === formation.supportUnitIds[index])
+      otherFormationsContainLocked &&
+      entry.supportUnitIds.some((unitId) => lockedSet.has(unitId))
     ) {
-      return formation
+      return {
+        ...entry,
+        supportUnitIds: entry.supportUnitIds.filter((unitId) => !lockedSet.has(unitId)),
+      }
     }
-    return { ...formation, supportUnitIds: next }
+    return entry
   })
+  return replaceSideState(state, side.id, { ...side, formations })
 }
 
 /** Toggle one eligible, unowned unit in a formation's Support list. */
@@ -642,45 +749,90 @@ export function toggleFormationSupportUnit(
   state: FormationStateDocument,
   formationId: string,
   unitId: string,
+  rosterSide: FormationRosterSide,
 ): FormationStateDocument {
   const found = findFormationState(state, formationId)
   if (!found) return state
+  const locked = lockedSupportUnitIds(found.side, found.formation, rosterSide)
   if (found.formation.supportUnitIds.includes(unitId)) {
+    if (locked.includes(unitId)) return state
     return setFormationSupportUnitIds(
       state,
       formationId,
       found.formation.supportUnitIds.filter((entry) => entry !== unitId),
+      rosterSide,
     )
   }
-  if (!supportCandidateUnitIds(found.side, found.formation).includes(unitId)) return state
-  if (supportUnitIdsInUse(state, found.side.id, formationId).includes(unitId)) return state
-  return setFormationSupportUnitIds(state, formationId, [...found.formation.supportUnitIds, unitId])
+  if (!supportCandidateUnitIds(found.side, found.formation, rosterSide).includes(unitId)) {
+    return state
+  }
+  if (
+    !locked.includes(unitId) &&
+    supportUnitIdsInUse(state, found.side.id, formationId).includes(unitId)
+  ) {
+    return state
+  }
+  return setFormationSupportUnitIds(
+    state,
+    formationId,
+    [...found.formation.supportUnitIds, unitId],
+    rosterSide,
+  )
 }
 
-/** Clear all Support units for one formation. */
+/** Clear non-locked Support units for one formation. */
 export function clearFormationSupport(
   state: FormationStateDocument,
   formationId: string,
+  rosterSide: FormationRosterSide,
 ): FormationStateDocument {
-  return setFormationSupportUnitIds(state, formationId, [])
+  return setFormationSupportUnitIds(state, formationId, [], rosterSide)
 }
 
-/** Active (in-play) unit step totals for one formation, ordered by roster data. */
+/**
+ * Active (in-play) step totals for one formation, split into AV and non-AV
+ * lines. Includes in-play intrinsic units and in-play independents assigned to
+ * the formation; waiting units are excluded.
+ */
 export function formationStepTotals(
   formation: FormationState,
   rosterFormation: FormationRosterFormation,
+  independents: FormationIndependentState[] = [],
+  rosterIndependents: readonly FormationRosterIndependent[] = [],
 ): FormationStepTotals {
-  let steps = 0
-  let startingSteps = 0
+  const av = { steps: 0, startingSteps: 0 }
+  const nonAv = { steps: 0, startingSteps: 0 }
+  function add(hasAv: boolean, steps: number, startingSteps: number): void {
+    const line = hasAv ? av : nonAv
+    line.steps += steps
+    line.startingSteps += startingSteps
+  }
 
   for (const unit of formation.units) {
     if (unit.status !== 'in_play') continue
-    const rosterUnit = rosterFormation.units.find((entry) => entry.id === unit.unitId)
-    steps += unit.steps
-    startingSteps += rosterUnit?.steps ?? unit.steps
+    const rosterUnit = rosterUnitById(rosterFormation, unit.unitId)
+    add(rosterUnit?.hasAv === true, unit.steps, rosterUnit?.steps ?? unit.steps)
   }
 
-  return { steps, startingSteps }
+  for (const independent of independents) {
+    if (
+      independent.status !== 'in_play' ||
+      independent.assignedFormationId !== formation.formationId
+    ) {
+      continue
+    }
+    const rosterIndependent = rosterIndependents.find(
+      (entry) => entry.id === independent.unitId,
+    )
+    add(rosterIndependent?.hasAv === true, independent.steps, rosterIndependent?.steps ?? independent.steps)
+  }
+
+  return {
+    steps: av.steps + nonAv.steps,
+    startingSteps: av.startingSteps + nonAv.startingSteps,
+    av,
+    nonAv,
+  }
 }
 
 /**
@@ -1005,6 +1157,8 @@ function loadSide(
         skipped.push(`assignment target "${rawAssignment}"`)
       } else if (status === 'waiting') {
         skipped.push(`assignment for waiting unit "${rosterIndependent.id}"`)
+      } else if (rosterIndependent.static) {
+        skipped.push(`assignment for static unit "${rosterIndependent.id}"`)
       } else {
         assignedFormationId = rawAssignment
       }
@@ -1020,7 +1174,7 @@ function loadSide(
 
   const usedSupportIds = new Set<string>()
   const formations = validFormations.map(({ rosterFormation, rawFormation }) =>
-    loadFormation(rosterFormation, rawFormation, independents, usedSupportIds, skipped),
+    loadFormation(rosterFormation, rawFormation, independents, rosterSide, usedSupportIds, skipped),
   )
 
   return {
@@ -1035,6 +1189,7 @@ function loadFormation(
   rosterFormation: FormationRosterFormation,
   rawFormation: Record<string, unknown>,
   independents: FormationIndependentState[],
+  rosterSide: FormationRosterSide,
   usedSupportIds: Set<string>,
   skipped: string[],
 ): FormationState {
@@ -1073,19 +1228,28 @@ function loadFormation(
     }
   })
 
-  const inPlayIntrinsicIds = units
-    .filter((unit) => unit.status === 'in_play')
-    .map((unit) => unit.unitId)
-  const assignedIndependentIds = new Set(
-    independents
-      .filter(
-        (independent) =>
-          independent.assignedFormationId === rosterFormation.id &&
-          independent.status === 'in_play',
-      )
-      .map((independent) => independent.unitId),
-  )
-  const allowedSupportIds = new Set([...inPlayIntrinsicIds, ...assignedIndependentIds])
+  const allowedSupportIds = new Set<string>()
+  for (const unit of units) {
+    if (unit.status !== 'in_play') continue
+    if (rosterUnitById(rosterFormation, unit.unitId)?.hasAv !== true) continue
+    allowedSupportIds.add(unit.unitId)
+  }
+  for (const independent of independents) {
+    if (
+      independent.status !== 'in_play' ||
+      independent.assignedFormationId !== rosterFormation.id
+    ) {
+      continue
+    }
+    const rosterIndependent = rosterIndependentById(rosterSide, independent.unitId)
+    if (!rosterIndependent?.hasAv || rosterIndependent.static) continue
+    allowedSupportIds.add(independent.unitId)
+  }
+  const lockedSupportIds = [...allowedSupportIds].filter((unitId) => {
+    const intrinsic = rosterUnitById(rosterFormation, unitId)
+    if (intrinsic) return intrinsic.supportOnly
+    return rosterIndependentById(rosterSide, unitId)?.supportOnly === true
+  })
   const supportUnitIds: string[] = []
   const rawSupportIds = Array.isArray(rawFormation['supportUnitIds'])
     ? rawFormation['supportUnitIds']
@@ -1102,6 +1266,11 @@ function loadFormation(
     }
     usedSupportIds.add(rawSupportId)
     supportUnitIds.push(rawSupportId)
+  }
+  for (const lockedId of lockedSupportIds) {
+    if (supportUnitIds.includes(lockedId) || usedSupportIds.has(lockedId)) continue
+    usedSupportIds.add(lockedId)
+    supportUnitIds.push(lockedId)
   }
 
   const rawArtilleryPoints = parseNonNegativeInteger(rawFormation['artilleryPoints'], 0)

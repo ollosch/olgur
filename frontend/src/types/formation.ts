@@ -88,9 +88,14 @@ export interface FormationStateDocument {
   sides: FormationSideState[]
 }
 
-export interface FormationStepTotals {
+export interface FormationStepLineTotals {
   steps: number
   startingSteps: number
+}
+
+export interface FormationStepTotals extends FormationStepLineTotals {
+  av: FormationStepLineTotals
+  nonAv: FormationStepLineTotals
 }
 
 export type FormationSupportUnitSource = 'intrinsic' | 'independent'
@@ -101,6 +106,7 @@ export interface FormationSupportCandidate {
   source: FormationSupportUnitSource
   steps: number
   startingSteps: number
+  supportOnly: boolean
 }
 
 export interface FormationArtilleryDestination {

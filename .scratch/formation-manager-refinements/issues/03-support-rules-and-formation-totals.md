@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — Roster schema and augmented Arracourt data
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Support candidates are only in-play AV (`hasAv`) intrinsic units and in-play AV independent units already assigned to that formation. Unassigned, waiting, non-AV, and static-independent units are excluded.
 - [ ] Independent Static units cannot be assigned to a formation.

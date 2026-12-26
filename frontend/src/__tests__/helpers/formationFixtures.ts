@@ -107,6 +107,38 @@ export function makeFormationRoster(): FormationRoster {
   }
 }
 
+export function makeFormationRosterWithSupportRules(): FormationRoster {
+  const roster = makeFormationRoster()
+  roster.sides[0]!.formations[0]!.units.push({
+    id: 'cca-support-only',
+    name: 'CCA Support Only',
+    steps: 2,
+    hasAv: true,
+    supportOnly: true,
+    static: false,
+  })
+  roster.sides[0]!.independents.push(
+    {
+      id: 'support-only-ind',
+      name: 'Support Only Independent',
+      steps: 2,
+      hasAv: true,
+      supportOnly: true,
+      static: false,
+    },
+    {
+      id: 'non-av-ind',
+      name: 'Non-AV Independent',
+      steps: 1,
+      hasAv: false,
+      supportOnly: false,
+      static: false,
+    },
+  )
+  roster.sides[1]!.independents[0]!.hasAv = true
+  return roster
+}
+
 export function makeFormationDatum(
   id = 'formation-arracourt',
   overrides: Partial<GameDatum> = {},
