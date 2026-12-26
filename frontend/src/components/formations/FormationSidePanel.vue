@@ -34,6 +34,10 @@ import {
   saveCollapsedFormationFolders,
   type CollapsedFormationFolders,
 } from '@/lib/formationFolderCollapse'
+import {
+  defaultFormationDisplayPreferences,
+  type FormationDisplayPreferences,
+} from '@/lib/formationDisplayPreferences'
 import { sortByFormationName } from '@/lib/formationRoster'
 import type {
   FormationDeadPoolEntry,
@@ -68,8 +72,14 @@ const props = withDefaults(
     independents?: FormationIndependentState[]
     selectedId: string | null
     availableCount: number
+    display?: FormationDisplayPreferences
   }>(),
-  { folders: () => [], unassignedArtilleryPoints: 0, independents: () => [] },
+  {
+    folders: () => [],
+    unassignedArtilleryPoints: 0,
+    independents: () => [],
+    display: () => defaultFormationDisplayPreferences(),
+  },
 )
 
 const emit = defineEmits<{
@@ -406,6 +416,7 @@ function assignIndependent(unitId: string, formationId: string | null): void {
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
       <div
+        v-if="display.artillery"
         data-test="artillery-pool"
         :data-side-id="side.id"
         class="mb-2 flex items-center gap-2 rounded border border-border/70 bg-card/50 px-2 py-1"
@@ -552,6 +563,7 @@ function assignIndependent(unitId: string, formationId: string | null): void {
                 :support-names="tile.supportNames"
                 :independents="independents"
                 :roster-independents="side.independents"
+                :display="display"
                 @select="emit('select', tile.formation.formationId)"
                 @assign-folder="openFolderAssignment(tile.formation.formationId)"
               />

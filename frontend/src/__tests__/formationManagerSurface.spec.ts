@@ -27,6 +27,7 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
 import SystemView from '@/views/SystemView.vue'
+import { FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY } from '@/lib/formationDisplayPreferences'
 import {
   addFormationToState,
   assignArtilleryPointToFormation,
@@ -3864,5 +3865,433 @@ describe('FormationManagerSurface — folders and summary headers', () => {
     expect(
       folderGroup(remounted, 'Spearhead').findAll('[data-test="formation-tile"]'),
     ).toHaveLength(2)
+  })
+})
+
+describe('FormationManagerSurface — display visibility preferences', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function formationOf(formationId = 'cca-4-arm-bde') {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.flatMap((side) => side.formations)
+      .find((formation) => formation.formationId === formationId)
+  }
+
+  function savedMarkedState() {
+    const roster = makeFormationRoster()
+    let saved = createEmptyFormationState(roster)
+    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    saved = addFormationToState(saved, roster, '11-pz-div')
+    saved = setFormationFatigue(saved, 'cca-4-arm-bde', 3)
+    saved = setFormationPreparedDefense(saved, 'cca-4-arm-bde', true)
+    saved = setFormationMsrBlockedLevel(saved, 'cca-4-arm-bde', 1)
+    saved = setFormationDone(saved, 'cca-4-arm-bde', true)
+    saved = setFormationDone(saved, '11-pz-div', true)
+    saved = setSideUnassignedArtilleryPoints(saved, 'allies', 3)
+    saved = assignArtilleryPointToFormation(saved, 'cca-4-arm-bde')
+    return { roster, saved }
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountWith(
+    saved: ReturnType<typeof createEmptyFormationState>,
+    roster = makeFormationRoster(),
+    options: { moduleId?: string; width?: number } = {},
+  ) {
+    installViewportMatchMedia(options.width ?? 1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const moduleId = options.moduleId ?? 'core'
+    contentSource.respondTo('get', stateUrl(moduleId), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const mounted = mountSurface({ pinia, roster, moduleId })
+    await flushPromises()
+    return mounted
+  }
+
+  function openDisplaySettings(wrapper: ReturnType<typeof mountSurface>['wrapper']) {
+    const trigger = wrapper.find('[data-test="formation-display-settings-trigger"]')
+    if (trigger.attributes('aria-expanded') !== 'true') {
+      return trigger.trigger('click')
+    }
+    return Promise.resolve()
+  }
+
+  async function toggleDisplay(
+    wrapper: ReturnType<typeof mountSurface>['wrapper'],
+    key: string,
+  ) {
+    await openDisplaySettings(wrapper)
+    await wrapper.find(`[data-test="formation-display-toggle-${key}"]`).trigger('click')
+    await nextTick()
+  }
+
+  function tile(wrapper: ReturnType<typeof mountSurface>['wrapper'], formationId: string) {
+    return wrapper.find(`[data-test="formation-tile"][data-formation-id="${formationId}"]`)
+  }
+
+  function storedMarkerSnapshot() {
+    return {
+      fatigue: formationOf()?.fatigue,
+      preparedDefense: formationOf()?.preparedDefense,
+      msrBlockedLevel: formationOf()?.msrBlockedLevel,
+      done: formationOf()?.done,
+      assignedArtilleryPoints: formationOf()?.assignedArtilleryPoints,
+      sidePool: useFormationManagerStore().documentFor('core')?.sides[0]
+        ?.unassignedArtilleryPoints,
+      germanDone: formationOf('11-pz-div')?.done,
+    }
+  }
+
+  it('offers default-visible display toggles in the header, persists them device-locally, and excludes them from saved state', async () => {
+    const { roster, saved } = savedMarkedState()
+    const { wrapper } = await mountWith(saved, roster)
+    const store = useFormationManagerStore()
+    const trigger = wrapper.find('[data-test="formation-display-settings-trigger"]')
+    expect(trigger.exists()).toBe(true)
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-test="formation-display-settings-popover"]').exists()).toBe(false)
+
+    await trigger.trigger('click')
+    const popover = () => wrapper.find('[data-test="formation-display-settings-popover"]')
+    expect(popover().exists()).toBe(true)
+    expect(popover().attributes('role')).toBe('dialog')
+    expect(popover().findAll('input, select, textarea')).toHaveLength(0)
+
+    const options = [
+      ['fatigue', 'Fatigue'],
+      ['artillery', 'Artillery'],
+      ['msr', 'MSR'],
+      ['preparedDefense', 'Prepared Defense'],
+      ['done', 'Done'],
+    ] as const
+    for (const [key, label] of options) {
+      const toggle = popover().find(`[data-test="formation-display-toggle-${key}"]`)
+      expect(toggle.exists()).toBe(true)
+      expect(toggle.attributes('aria-pressed')).toBe('true')
+      expect(toggle.attributes('aria-label')).toContain(label)
+      expect(toggle.attributes('title')).toBeTruthy()
+      expect(toggle.text()).toContain(label)
+    }
+
+    await popover().find('[data-test="formation-display-toggle-done"]').trigger('click')
+    expect(
+      popover().find('[data-test="formation-display-toggle-done"]').attributes('aria-pressed'),
+    ).toBe('false')
+    expect(store.getModuleState('core')?.dirty).toBe(false)
+    expect(store.statusFor('core')).toBe('saved')
+    expect(
+      JSON.parse(localStorage.getItem(FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY) ?? 'null'),
+    ).toEqual({
+      fatigue: true,
+      artillery: true,
+      msr: true,
+      preparedDefense: true,
+      done: false,
+    })
+    expect(store.documentFor('core')).toEqual(saved)
+    expect(JSON.stringify(store.documentFor('core'))).not.toContain('displayPreferences')
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(store.documentFor('core')!) },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+    const writes = contentSource.writes('put')
+    const savedContent = (writes[writes.length - 1]!.body as { content: unknown }).content
+    expect(savedContent).toEqual(store.documentFor('core'))
+    expect(JSON.stringify(savedContent)).not.toContain('displayPreferences')
+    wrapper.unmount()
+
+    const { wrapper: remounted } = await mountWith(saved, roster, { moduleId: 'mod2' })
+    await openDisplaySettings(remounted)
+    expect(
+      remounted.find('[data-test="formation-display-toggle-done"]').attributes('aria-pressed'),
+    ).toBe('false')
+    expect(
+      remounted.find('[data-test="formation-display-toggle-fatigue"]').attributes('aria-pressed'),
+    ).toBe('true')
+    remounted.unmount()
+  })
+
+  it('falls back to default all-visible preferences when device-local storage is malformed', async () => {
+    localStorage.setItem(FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY, '{not valid json')
+    const { roster, saved } = savedMarkedState()
+    const { wrapper } = await mountWith(saved, roster)
+
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-fatigue"]').text()).toBe(
+      'Fat-3',
+    )
+    expect(
+      tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-prepared-defense"]').exists(),
+    ).toBe(true)
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-artillery"]').exists()).toBe(
+      true,
+    )
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-msr"]').exists()).toBe(true)
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-done"]').exists()).toBe(true)
+    expect(tile(wrapper, 'cca-4-arm-bde').classes()).toContain('brightness-75')
+    expect(wrapper.find('[data-test="formation-manager-clear-done"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-test="artillery-pool"]')).toHaveLength(2)
+
+    await openDisplaySettings(wrapper)
+    for (const key of ['fatigue', 'artillery', 'msr', 'preparedDefense', 'done']) {
+      expect(
+        wrapper
+          .find(`[data-test="formation-display-toggle-${key}"]`)
+          .attributes('aria-pressed'),
+      ).toBe('true')
+    }
+  })
+
+  it('hides and restores each marker category badge and detail control while preserving stored values', async () => {
+    const { roster, saved } = savedMarkedState()
+    const { wrapper } = await mountWith(saved, roster)
+    const store = useFormationManagerStore()
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+
+    await tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-select"]').trigger('click')
+    await nextTick()
+
+    const initialSnapshot = storedMarkerSnapshot()
+    expect(initialSnapshot).toEqual({
+      fatigue: 3,
+      preparedDefense: true,
+      msrBlockedLevel: 1,
+      done: true,
+      assignedArtilleryPoints: 1,
+      sidePool: 2,
+      germanDone: true,
+    })
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-fatigue"]').text()).toBe(
+      'Fat-3',
+    )
+    expect(
+      tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-prepared-defense"]').exists(),
+    ).toBe(true)
+    expect(
+      tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-artillery-total"]').text(),
+    ).toBe('3')
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-msr"]').text()).toBe(
+      'MSR1',
+    )
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-done"]').exists()).toBe(
+      true,
+    )
+    expect(tile(wrapper, 'cca-4-arm-bde').classes()).toContain('brightness-75')
+    expect(detail().find('[data-test="formation-fatigue-value"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-prepared-defense"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-msr-cycle"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-done-toggle"]').exists()).toBe(true)
+    expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(true)
+
+    const categories: { key: string; tileSelectors: string[]; detailSelectors: string[] }[] = [
+      {
+        key: 'fatigue',
+        tileSelectors: ['formation-tile-fatigue'],
+        detailSelectors: [
+          'formation-fatigue-decrease',
+          'formation-fatigue-value',
+          'formation-fatigue-increase',
+        ],
+      },
+      {
+        key: 'artillery',
+        tileSelectors: ['formation-tile-artillery'],
+        detailSelectors: ['formation-artillery-control'],
+      },
+      {
+        key: 'msr',
+        tileSelectors: ['formation-tile-msr'],
+        detailSelectors: ['formation-msr-cycle'],
+      },
+      {
+        key: 'preparedDefense',
+        tileSelectors: ['formation-tile-prepared-defense'],
+        detailSelectors: ['formation-prepared-defense'],
+      },
+      {
+        key: 'done',
+        tileSelectors: ['formation-tile-done'],
+        detailSelectors: ['formation-done-toggle'],
+      },
+    ]
+
+    for (const category of categories) {
+      await toggleDisplay(wrapper, category.key)
+
+      for (const selector of category.tileSelectors) {
+        expect(tile(wrapper, 'cca-4-arm-bde').find(`[data-test="${selector}"]`).exists()).toBe(
+          false,
+        )
+      }
+      for (const selector of category.detailSelectors) {
+        expect(detail().find(`[data-test="${selector}"]`).exists()).toBe(false)
+      }
+      expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-step-bar"]').exists()).toBe(
+        true,
+      )
+      expect(detail().find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
+      expect(detail().find('[data-test="formation-unit-row"]').exists()).toBe(true)
+      expect(storedMarkerSnapshot()).toEqual(initialSnapshot)
+      expect(store.getModuleState('core')?.dirty).toBe(false)
+      expect(store.statusFor('core')).toBe('saved')
+
+      await toggleDisplay(wrapper, category.key)
+
+      for (const selector of category.tileSelectors) {
+        expect(tile(wrapper, 'cca-4-arm-bde').find(`[data-test="${selector}"]`).exists()).toBe(
+          true,
+        )
+      }
+      for (const selector of category.detailSelectors) {
+        expect(detail().find(`[data-test="${selector}"]`).exists()).toBe(true)
+      }
+      expect(storedMarkerSnapshot()).toEqual(initialSnapshot)
+    }
+
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-fatigue"]').text()).toBe(
+      'Fat-3',
+    )
+    expect(detail().find('[data-test="formation-fatigue-value"]').text()).toContain('Fat-3')
+    expect(detail().find('[data-test="formation-prepared-defense"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(detail().find('[data-test="formation-msr-cycle"]').attributes('data-msr-level')).toBe('1')
+    expect(detail().find('[data-test="formation-done-toggle"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(
+      detail().find('[data-test="formation-artillery-intrinsic"]').text(),
+    ).toContain('Intrinsic 2')
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 3')
+    expect(detail().find('[data-test="formation-artillery-value"]').text()).toBe('1')
+
+    for (const category of categories) {
+      await toggleDisplay(wrapper, category.key)
+    }
+    expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-manager-clear-done"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-unit-row"]').exists()).toBe(true)
+    expect(tile(wrapper, 'cca-4-arm-bde').find('[data-test="formation-tile-step-bar"]').exists()).toBe(
+      true,
+    )
+    expect(storedMarkerSnapshot()).toEqual(initialSnapshot)
+
+    for (const category of categories) {
+      await toggleDisplay(wrapper, category.key)
+    }
+    expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-manager-clear-done"]').exists()).toBe(true)
+    expect(storedMarkerSnapshot()).toEqual(initialSnapshot)
+  })
+
+  it('hides both side artillery pools, both Done badges and Clear Done plus dimming while preserving values', async () => {
+    const { roster, saved } = savedMarkedState()
+    const { wrapper } = await mountWith(saved, roster)
+    const store = useFormationManagerStore()
+    const pools = () => wrapper.findAll('[data-test="artillery-pool"]')
+    const alliesTile = () => tile(wrapper, 'cca-4-arm-bde')
+    const germanTile = () => tile(wrapper, '11-pz-div')
+
+    expect(pools()).toHaveLength(2)
+    expect(alliesTile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('3')
+    expect(germanTile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('2')
+    expect(alliesTile().find('[data-test="formation-tile-done"]').exists()).toBe(true)
+    expect(germanTile().find('[data-test="formation-tile-done"]').exists()).toBe(true)
+    expect(alliesTile().classes()).toContain('brightness-75')
+    expect(germanTile().classes()).toContain('brightness-75')
+    expect(wrapper.find('[data-test="formation-manager-clear-done"]').exists()).toBe(true)
+
+    await toggleDisplay(wrapper, 'artillery')
+    expect(pools()).toHaveLength(0)
+    expect(alliesTile().find('[data-test="formation-tile-artillery"]').exists()).toBe(false)
+    expect(germanTile().find('[data-test="formation-tile-artillery"]').exists()).toBe(false)
+    expect(storedMarkerSnapshot().assignedArtilleryPoints).toBe(1)
+    expect(storedMarkerSnapshot().sidePool).toBe(2)
+    expect(store.documentFor('core')?.sides[1]?.unassignedArtilleryPoints).toBe(0)
+    expect(store.getModuleState('core')?.dirty).toBe(false)
+
+    await toggleDisplay(wrapper, 'done')
+    expect(alliesTile().find('[data-test="formation-tile-done"]').exists()).toBe(false)
+    expect(germanTile().find('[data-test="formation-tile-done"]').exists()).toBe(false)
+    expect(alliesTile().classes()).not.toContain('brightness-75')
+    expect(germanTile().classes()).not.toContain('brightness-75')
+    expect(wrapper.find('[data-test="formation-manager-clear-done"]').exists()).toBe(false)
+    expect(storedMarkerSnapshot().done).toBe(true)
+    expect(storedMarkerSnapshot().germanDone).toBe(true)
+    expect(store.getModuleState('core')?.dirty).toBe(false)
+
+    await toggleDisplay(wrapper, 'done')
+    await toggleDisplay(wrapper, 'artillery')
+
+    expect(pools()).toHaveLength(2)
+    expect(
+      wrapper
+        .find('[data-test="artillery-pool"][data-side-id="allies"] [data-test="artillery-pool-value"]')
+        .text(),
+    ).toBe('2')
+    expect(
+      wrapper
+        .find('[data-test="artillery-pool"][data-side-id="germans"] [data-test="artillery-pool-value"]')
+        .text(),
+    ).toBe('0')
+    expect(alliesTile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('3')
+    expect(germanTile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('2')
+    expect(alliesTile().find('[data-test="formation-tile-done"]').exists()).toBe(true)
+    expect(germanTile().find('[data-test="formation-tile-done"]').exists()).toBe(true)
+    expect(alliesTile().classes()).toContain('brightness-75')
+    expect(germanTile().classes()).toContain('brightness-75')
+    expect(wrapper.find('[data-test="formation-manager-clear-done"]').exists()).toBe(true)
+    expect(storedMarkerSnapshot()).toEqual({
+      fatigue: 3,
+      preparedDefense: true,
+      msrBlockedLevel: 1,
+      done: true,
+      assignedArtilleryPoints: 1,
+      sidePool: 2,
+      germanDone: true,
+    })
   })
 })

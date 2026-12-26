@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Check, Clock, Crosshair, Link2, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
 import ArtilleryMoveDialog from '@/components/formations/ArtilleryMoveDialog.vue'
 import FormationStepLines from '@/components/formations/FormationStepLines.vue'
 import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
 import ValuePickerDialog from '@/components/formations/ValuePickerDialog.vue'
+import {
+  defaultFormationDisplayPreferences,
+  type FormationDisplayPreferences,
+} from '@/lib/formationDisplayPreferences'
 import {
   formationMsrFullLabel,
   formationMsrShortLabel,
@@ -39,6 +43,7 @@ const props = withDefaults(
     artilleryDestinations?: FormationArtilleryDestination[]
     supportCandidates?: FormationSupportCandidate[]
     supportUsedElsewhere?: string[]
+    display?: FormationDisplayPreferences
   }>(),
   {
     independents: () => [],
@@ -47,6 +52,7 @@ const props = withDefaults(
     artilleryDestinations: () => [],
     supportCandidates: () => [],
     supportUsedElsewhere: () => [],
+    display: () => defaultFormationDisplayPreferences(),
   },
 )
 
@@ -71,6 +77,28 @@ const emit = defineEmits<{
 const fatiguePickerOpen = ref(false)
 const artilleryMoveOpen = ref(false)
 const supportPickerOpen = ref(false)
+
+const hasVisibleMarkers = computed(
+  () =>
+    props.display.fatigue ||
+    props.display.preparedDefense ||
+    props.display.msr ||
+    props.display.done,
+)
+
+watch(
+  () => props.display.fatigue,
+  (visible) => {
+    if (!visible) fatiguePickerOpen.value = false
+  },
+)
+
+watch(
+  () => props.display.artillery,
+  (visible) => {
+    if (!visible) artilleryMoveOpen.value = false
+  },
+)
 
 const totals = computed(() =>
   formationStepTotals(
@@ -268,10 +296,11 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
       <div
+        v-if="hasVisibleMarkers"
         data-test="formation-markers"
         class="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-border/70 bg-card/50 px-1.5 py-1"
       >
-        <div class="flex h-7 items-stretch rounded border border-border bg-secondary">
+        <div v-if="display.fatigue" class="flex h-7 items-stretch rounded border border-border bg-secondary">
           <button
             type="button"
             data-test="formation-fatigue-decrease"
@@ -305,6 +334,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
         </div>
 
         <button
+          v-if="display.preparedDefense"
           type="button"
           data-test="formation-prepared-defense"
           class="flex h-7 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
@@ -323,6 +353,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
         </button>
 
         <button
+          v-if="display.msr"
           type="button"
           data-test="formation-msr-cycle"
           :data-msr-level="formation.msrBlockedLevel"
@@ -336,6 +367,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
         </button>
 
         <button
+          v-if="display.done"
           type="button"
           data-test="formation-done-toggle"
           class="flex h-7 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
@@ -355,6 +387,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
       </div>
 
       <div
+        v-if="display.artillery"
         data-test="formation-artillery-control"
         class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border/70 bg-card/50 px-2 py-1"
       >
@@ -636,6 +669,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
       @clear="emit('clear-support')"
     />
     <ValuePickerDialog
+      v-if="display.fatigue"
       v-model:open="fatiguePickerOpen"
       title="Fatigue"
       description="Fresh, then Fat-0 through Fat-4."
@@ -644,6 +678,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
       @select="chooseFatigue"
     />
     <ArtilleryMoveDialog
+      v-if="display.artillery"
       v-model:open="artilleryMoveOpen"
       :source-name="rosterFormation.name"
       :destinations="artilleryDestinations"

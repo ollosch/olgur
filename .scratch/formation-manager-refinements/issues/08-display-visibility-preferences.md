@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 — Formation card and detail layout refinements
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add a tool-local settings popover in the Formation Manager surface header with toggles for Fatigue, Artillery, MSR, Prepared Defense, and Done; default all visible.
 - [ ] Persist preferences device-locally through existing localStorage helpers (Olgur preferences), device-wide for the tool, excluded from Formation state and saved state documents.

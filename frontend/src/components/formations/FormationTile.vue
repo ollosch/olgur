@@ -3,6 +3,10 @@ import { computed } from 'vue'
 import { Check, Crosshair, Folder, FolderInput, Link2, ShieldCheck } from '@lucide/vue'
 import FormationStepLines from '@/components/formations/FormationStepLines.vue'
 import {
+  defaultFormationDisplayPreferences,
+  type FormationDisplayPreferences,
+} from '@/lib/formationDisplayPreferences'
+import {
   formationMsrFullLabel,
   formationMsrShortLabel,
 } from '@/lib/formationMarkers'
@@ -23,12 +27,14 @@ const props = withDefaults(
     supportNames?: string[]
     independents?: FormationIndependentState[]
     rosterIndependents?: FormationRosterIndependent[]
+    display?: FormationDisplayPreferences
   }>(),
   {
     folder: null,
     supportNames: () => [],
     independents: () => [],
     rosterIndependents: () => [],
+    display: () => defaultFormationDisplayPreferences(),
   },
 )
 
@@ -59,6 +65,8 @@ const usableArtillery = computed(() =>
   formationUsableArtilleryPoints(props.formation, props.rosterFormation),
 )
 
+const doneVisible = computed(() => props.display.done && props.formation.done)
+
 const fatigueLabel = computed(() =>
   props.formation.fatigue === 'fresh' ? 'Fresh' : `Fat-${props.formation.fatigue}`,
 )
@@ -88,12 +96,12 @@ const supportTitle = computed(() =>
     :class="[
       selected
         ? 'border-primary/70 bg-primary/10 ring-1 ring-primary/30'
-        : formation.done
+        : doneVisible
           ? 'border-transparent bg-card/60'
           : isSpent
             ? 'border-red-500/40 bg-card/60'
             : 'border-muted-foreground/70 bg-card/60',
-      formation.done ? 'brightness-75' : '',
+      doneVisible ? 'brightness-75' : '',
     ]"
   >
     <span
@@ -138,6 +146,7 @@ const supportTitle = computed(() =>
 
       <span class="flex min-h-3.5 flex-wrap items-center gap-1 overflow-hidden">
         <span
+          v-if="display.fatigue"
           data-test="formation-tile-fatigue"
           class="inline-flex items-center rounded px-1 py-0.5 text-[9px] font-semibold"
           :class="
@@ -149,7 +158,7 @@ const supportTitle = computed(() =>
           {{ fatigueLabel }}
         </span>
         <span
-          v-if="formation.preparedDefense"
+          v-if="display.preparedDefense && formation.preparedDefense"
           data-test="formation-tile-prepared-defense"
           class="inline-flex items-center gap-0.5 rounded bg-primary/15 px-1 py-0.5 text-[9px] font-semibold text-primary"
         >
@@ -157,7 +166,7 @@ const supportTitle = computed(() =>
           PD
         </span>
         <span
-          v-if="usableArtillery > 0"
+          v-if="display.artillery && usableArtillery > 0"
           data-test="formation-tile-artillery"
           class="inline-flex items-center gap-0.5 rounded bg-sky-500/15 px-1 py-0.5 text-[9px] font-semibold text-sky-400"
           :title="`Intrinsic ${rosterFormation.intrinsicArtillery} + assigned ${formation.assignedArtilleryPoints} = ${usableArtillery} usable`"
@@ -168,6 +177,7 @@ const supportTitle = computed(() =>
           <span data-test="formation-tile-artillery-split" class="font-normal opacity-80">{{ rosterFormation.intrinsicArtillery }}+{{ formation.assignedArtilleryPoints }}</span>
         </span>
         <span
+          v-if="display.msr"
           data-test="formation-tile-msr"
           :data-msr-level="formation.msrBlockedLevel"
           class="inline-flex items-center rounded px-1 py-0.5 text-[9px] font-semibold"
@@ -185,7 +195,7 @@ const supportTitle = computed(() =>
           {{ msrLabel }}
         </span>
         <span
-          v-if="formation.done"
+          v-if="doneVisible"
           data-test="formation-tile-done"
           class="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-400"
         >

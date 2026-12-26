@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Undo2 } from '@lucide/vue'
+import { onClickOutside } from '@vueuse/core'
+import { Settings, Undo2 } from '@lucide/vue'
 import {
   Dialog,
   DialogContent,
@@ -11,8 +12,16 @@ import {
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
 import AddFormationDialog from '@/components/formations/AddFormationDialog.vue'
 import FormationDetail from '@/components/formations/FormationDetail.vue'
+import FormationDisplaySettingsPopover from '@/components/formations/FormationDisplaySettingsPopover.vue'
 import FormationSidePanel from '@/components/formations/FormationSidePanel.vue'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
+import {
+  loadFormationDisplayPreferences,
+  saveFormationDisplayPreferences,
+  toggleFormationDisplayPreference,
+  type FormationDisplayPreferenceKey,
+  type FormationDisplayPreferences,
+} from '@/lib/formationDisplayPreferences'
 import {
   findFormationState,
   supportCandidateUnitIds,
@@ -46,6 +55,20 @@ const store = useFormationManagerStore()
 const addOpen = ref(false)
 const addSideId = ref<string | null>(null)
 const clearDoneOpen = ref(false)
+const displayPreferences = ref<FormationDisplayPreferences>(loadFormationDisplayPreferences())
+const displaySettingsOpen = ref(false)
+const displaySettingsRoot = ref<HTMLElement | null>(null)
+
+onClickOutside(displaySettingsRoot, () => {
+  displaySettingsOpen.value = false
+})
+
+function toggleDisplayPreference(key: FormationDisplayPreferenceKey): void {
+  const next = toggleFormationDisplayPreference(displayPreferences.value, key)
+  displayPreferences.value = next
+  saveFormationDisplayPreferences(next)
+  if (key === 'done' && !next.done) clearDoneOpen.value = false
+}
 
 useModalShortcutGuard(() => clearDoneOpen.value)
 
@@ -414,10 +437,31 @@ function confirmClearDone(): void {
         >
           {{ saveDisabledReason }}
         </span>
+        <div ref="displaySettingsRoot" class="relative ml-auto flex shrink-0 items-center">
+          <button
+            type="button"
+            data-test="formation-display-settings-trigger"
+            class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-muted-foreground transition-colors active:bg-muted"
+            :class="displaySettingsOpen ? 'bg-muted text-foreground' : ''"
+            aria-label="Formation Manager display settings"
+            aria-haspopup="dialog"
+            :aria-expanded="displaySettingsOpen"
+            title="Formation Manager display settings"
+            @click="displaySettingsOpen = !displaySettingsOpen"
+          >
+            <Settings class="h-3.5 w-3.5" />
+          </button>
+          <FormationDisplaySettingsPopover
+            v-if="displaySettingsOpen"
+            :preferences="displayPreferences"
+            @toggle="toggleDisplayPreference"
+          />
+        </div>
         <button
+          v-if="displayPreferences.done"
           type="button"
           data-test="formation-manager-clear-done"
-          class="ml-auto inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+          class="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="!hasDoneFormations"
           aria-label="Clear Done"
           title="Clear all Done markers"
@@ -488,6 +532,7 @@ function confirmClearDone(): void {
             :artillery-destinations="selectedArtilleryContext.destinations"
             :support-candidates="selectedSupportContext.candidates"
             :support-used-elsewhere="selectedSupportContext.usedElsewhere"
+            :display="displayPreferences"
             @close="clearSelection"
             @remove="removeFormation(selectedFormation.formation.formationId)"
             @update-fatigue="
@@ -561,6 +606,7 @@ function confirmClearDone(): void {
             :independents="pane.independents"
             :selected-id="selectedFormationId"
             :available-count="availableCount(pane.side.id)"
+            :display="displayPreferences"
             @select="selectFormation"
             @add="openAdd(pane.side.id)"
             @create-folder="(name) => createFolder(pane.side.id, name)"
@@ -599,7 +645,7 @@ function confirmClearDone(): void {
     />
 
     <Dialog
-      v-if="clearDoneOpen"
+      v-if="displayPreferences.done && clearDoneOpen"
       :open="true"
       @update:open="clearDoneOpen = $event"
     >

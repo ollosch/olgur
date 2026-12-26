@@ -22,6 +22,12 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import {
+  FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY,
+  loadFormationDisplayPreferences,
+  saveFormationDisplayPreferences,
+  toggleFormationDisplayPreference,
+} from '@/lib/formationDisplayPreferences'
+import {
   addFormationToState,
   createEmptyFormationState,
   deriveDeadPoolForSide,
@@ -1795,5 +1801,86 @@ describe('formation manager state v2 snapshot and folders', () => {
     store.setFormationFolder('mod1', 'missing', null)
     expect(store.documentFor('mod1')).toBe(stable)
     expect(store.getModuleState('mod1')?.dirty).toBe(false)
+  })
+})
+
+describe('formation manager display preferences storage', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('defaults all display categories visible when storage is missing or malformed', () => {
+    const allVisible = {
+      fatigue: true,
+      artillery: true,
+      msr: true,
+      preparedDefense: true,
+      done: true,
+    }
+
+    expect(loadFormationDisplayPreferences()).toEqual(allVisible)
+
+    localStorage.setItem(FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY, '{not json')
+    expect(loadFormationDisplayPreferences()).toEqual(allVisible)
+
+    localStorage.setItem(FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY, JSON.stringify(['fatigue']))
+    expect(loadFormationDisplayPreferences()).toEqual(allVisible)
+
+    localStorage.setItem(
+      FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({
+        fatigue: false,
+        artillery: 'no',
+        msr: null,
+        preparedDefense: 0,
+        done: true,
+        extra: false,
+      }),
+    )
+    expect(loadFormationDisplayPreferences()).toEqual({
+      fatigue: false,
+      artillery: true,
+      msr: true,
+      preparedDefense: true,
+      done: true,
+    })
+  })
+
+  it('persists toggled display preferences device-locally under a settings key', () => {
+    expect(FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY).toMatch(/^settings\./)
+
+    saveFormationDisplayPreferences({
+      fatigue: false,
+      artillery: true,
+      msr: false,
+      preparedDefense: true,
+      done: false,
+    })
+
+    expect(
+      JSON.parse(localStorage.getItem(FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY) ?? 'null'),
+    ).toEqual({
+      fatigue: false,
+      artillery: true,
+      msr: false,
+      preparedDefense: true,
+      done: false,
+    })
+    expect(loadFormationDisplayPreferences()).toEqual({
+      fatigue: false,
+      artillery: true,
+      msr: false,
+      preparedDefense: true,
+      done: false,
+    })
+
+    const toggled = toggleFormationDisplayPreference(loadFormationDisplayPreferences(), 'done')
+    expect(toggled).toEqual({
+      fatigue: false,
+      artillery: true,
+      msr: false,
+      preparedDefense: true,
+      done: true,
+    })
   })
 })

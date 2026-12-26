@@ -1,6 +1,6 @@
 # BCS Formation Manager — refinements and rules alignment
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-26
 Source: follow-up grilling session on Formation Manager layout, Support/Artillery rules, roster augmentation, folders, and display preferences
