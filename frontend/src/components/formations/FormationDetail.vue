@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { Check, Clock, Crosshair, Link2, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
 import ArtilleryMoveDialog from '@/components/formations/ArtilleryMoveDialog.vue'
-import FormationStepLines from '@/components/formations/FormationStepLines.vue'
 import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
 import ValuePickerDialog from '@/components/formations/ValuePickerDialog.vue'
@@ -17,7 +16,6 @@ import {
   nextFormationMsrBlockedLevel,
 } from '@/lib/formationMarkers'
 import {
-  formationStepSegments,
   formationStepTotals,
   formationUsableArtilleryPoints,
 } from '@/lib/formationState'
@@ -110,9 +108,15 @@ const totals = computed(() =>
   ),
 )
 
+const headerCountsLabel = computed(
+  () =>
+    `In play · AV ${totals.value.av.steps}/${totals.value.av.startingSteps} · Non-AV ${totals.value.nonAv.steps}/${totals.value.nonAv.startingSteps}`,
+)
+
 const unitRows = computed(() => {
+  const supportIds = new Set(props.formation.supportUnitIds)
   const intrinsic = props.formation.units
-    .filter((unit) => unit.status === 'in_play')
+    .filter((unit) => unit.status === 'in_play' && !supportIds.has(unit.unitId))
     .flatMap((unit) => {
       const rosterUnit = props.rosterFormation.units.find((entry) => entry.id === unit.unitId)
       return rosterUnit
@@ -123,7 +127,8 @@ const unitRows = computed(() => {
     .filter(
       (unit) =>
         unit.status === 'in_play' &&
-        unit.assignedFormationId === props.formation.formationId,
+        unit.assignedFormationId === props.formation.formationId &&
+        !supportIds.has(unit.unitId),
     )
     .flatMap((unit) => {
       const rosterUnit = props.rosterIndependents.find((entry) => entry.id === unit.unitId)
@@ -133,15 +138,6 @@ const unitRows = computed(() => {
     })
   return [...intrinsic, ...independent]
 })
-
-const stepSegments = computed(() =>
-  formationStepSegments(
-    props.formation,
-    props.rosterFormation,
-    props.independents,
-    props.rosterIndependents,
-  ),
-)
 
 const waitingUnits = computed(() =>
   props.formation.units
@@ -212,6 +208,10 @@ function chooseFatigue(value: string): void {
 const usableArtillery = computed(() =>
   formationUsableArtilleryPoints(props.formation, props.rosterFormation),
 )
+const artilleryStepperLabel = computed(
+  () =>
+    `Artillery: Intrinsic ${props.rosterFormation.intrinsicArtillery}, Assigned ${props.formation.assignedArtilleryPoints}, Total ${usableArtillery.value}, Pool ${props.unassignedArtilleryPoints}`,
+)
 const canUnassignArtillery = computed(() => props.formation.assignedArtilleryPoints > 0)
 const canAssignArtillery = computed(() => props.unassignedArtilleryPoints > 0)
 const canMoveArtillery = computed(
@@ -263,18 +263,10 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
           </div>
           <p
             data-test="formation-detail-steps"
-            class="text-[9px] uppercase tracking-wide text-muted-foreground"
+            class="text-[9px] uppercase tracking-wide text-muted-foreground tabular-nums"
           >
-            In play ·
-            <span class="tabular-nums">{{ totals.steps }} / {{ totals.startingSteps }}</span>
-            steps
+            {{ headerCountsLabel }}
           </p>
-          <FormationStepLines
-            data-test="formation-detail-step-bar"
-            :totals="totals"
-            :segments="stepSegments"
-            class="mt-1"
-          />
         </div>
         <button
           type="button"
@@ -385,77 +377,73 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
         data-test="formation-artillery-control"
         class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border/70 bg-card/50 px-2 py-1"
       >
-          <span
-            class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
+        <span class="flex shrink-0 items-center" aria-hidden="true">
+          <Crosshair data-test="formation-artillery-icon" class="h-3 w-3 text-sky-400" />
+        </span>
+        <div
+          data-test="formation-artillery-stepper"
+          role="group"
+          :aria-label="artilleryStepperLabel"
+          :title="artilleryStepperLabel"
+          class="flex h-7 shrink-0 items-stretch rounded border border-border bg-secondary"
+        >
+          <button
+            type="button"
+            data-test="formation-artillery-increase"
+            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+            :disabled="!canAssignArtillery"
+            aria-label="Assign one artillery point from the pool"
+            title="Assign one generic artillery point from the side pool"
+            @click="emit('assign-artillery')"
           >
-            <Crosshair class="h-3 w-3 text-sky-400" />
-            Artillery
-          </span>
-          <span
-            data-test="formation-artillery-intrinsic"
-            class="text-[9px] tabular-nums text-muted-foreground"
+            <Plus class="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            data-test="formation-artillery-value"
+            class="min-w-9 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted disabled:opacity-40"
+            :disabled="!canMoveArtillery"
+            :aria-label="
+              canMoveArtillery
+                ? 'Move assigned artillery point'
+                : 'No assigned artillery point to move'
+            "
+            :title="
+              canMoveArtillery
+                ? 'Move one assigned artillery point to another formation'
+                : 'No assigned artillery point to move'
+            "
+            @click="openArtilleryMove"
           >
-            Intrinsic {{ rosterFormation.intrinsicArtillery }}
-          </span>
-          <span
-            data-test="formation-artillery-total"
-            class="text-[9px] tabular-nums text-muted-foreground"
+            {{ formation.assignedArtilleryPoints }}
+          </button>
+          <button
+            type="button"
+            data-test="formation-artillery-decrease"
+            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+            :disabled="!canUnassignArtillery"
+            aria-label="Return one assigned artillery point to the pool"
+            title="Return one assigned artillery point to the side pool"
+            @click="emit('unassign-artillery')"
           >
-            Total {{ usableArtillery }}
-          </span>
-          <span
-            data-test="formation-artillery-pool"
-            class="text-[9px] tabular-nums text-muted-foreground"
-          >
-            Pool {{ unassignedArtilleryPoints }}
-          </span>
-          <div class="ml-auto flex items-center gap-1.5">
-            <span class="text-[9px] text-muted-foreground">Assigned</span>
-            <div class="flex h-7 items-stretch rounded border border-border bg-secondary">
-              <button
-                type="button"
-                data-test="formation-artillery-decrease"
-                class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-                :disabled="!canUnassignArtillery"
-                aria-label="Return one assigned artillery point to the pool"
-                title="Return one assigned artillery point to the side pool"
-                @click="emit('unassign-artillery')"
-              >
-                <Minus class="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                data-test="formation-artillery-value"
-                class="min-w-9 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted disabled:opacity-40"
-                :disabled="!canMoveArtillery"
-                :aria-label="
-                  canMoveArtillery
-                    ? 'Move assigned artillery point'
-                    : 'No assigned artillery point to move'
-                "
-                :title="
-                  canMoveArtillery
-                    ? 'Move one assigned artillery point to another formation'
-                    : 'No assigned artillery point to move'
-                "
-                @click="openArtilleryMove"
-              >
-                {{ formation.assignedArtilleryPoints }}
-              </button>
-              <button
-                type="button"
-                data-test="formation-artillery-increase"
-                class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-                :disabled="!canAssignArtillery"
-                aria-label="Assign one artillery point from the pool"
-                title="Assign one generic artillery point from the side pool"
-                @click="emit('assign-artillery')"
-              >
-                <Plus class="h-3 w-3" />
-              </button>
-            </div>
-          </div>
+            <Minus class="h-3 w-3" />
+          </button>
         </div>
+        <span
+          data-test="formation-artillery-summary"
+          class="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+        >
+          <span aria-hidden="true" class="font-semibold text-sky-400">+</span
+          >{{ ' ' }}<span data-test="formation-artillery-intrinsic" class="font-medium text-foreground">{{
+            rosterFormation.intrinsicArtillery
+          }}</span
+          >{{ ' : ' }}<span
+            data-test="formation-artillery-total"
+            class="text-[11px] font-bold tabular-nums text-foreground"
+            >{{ usableArtillery }}</span
+          >
+        </span>
+      </div>
 
       <div
         data-test="formation-support-section"
@@ -525,7 +513,9 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
           <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
             Units
           </span>
-          <span class="text-[9px] text-muted-foreground">{{ unitRows.length }} units</span>
+          <span data-test="formation-unit-count" class="text-[9px] text-muted-foreground">
+            {{ unitRows.length }} units
+          </span>
         </div>
         <div class="divide-y divide-border/50">
           <div
@@ -544,20 +534,13 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
                 :name="unit.roster.name"
                 :steps="unit.state.steps"
                 :starting-steps="unit.roster.steps"
+                :assigned="unit.source === 'independent'"
                 @update-steps="
                   unit.source === 'independent'
                     ? emit('update-independent-steps', unit.state.unitId, $event)
                     : updateUnitSteps(unit.state.unitId, $event)
                 "
               />
-              <span
-                v-if="unit.source === 'independent'"
-                data-test="formation-unit-assigned-badge"
-                class="shrink-0 rounded bg-primary/15 px-1 py-0.5 text-[9px] font-semibold text-primary"
-                title="Assigned independent unit"
-              >
-                Assigned
-              </span>
               <button
                 v-if="unit.source === 'intrinsic'"
                 type="button"

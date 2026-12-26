@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Roster Support type schema and Formation state v3
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Header line 1 becomes `In play · AV steps/starting · Non-AV steps/starting` (no overall total); remove the two Formation step-line rows from detail; keep colour/name/markers and display visibility behavior.
 - [ ] Artillery row: remove visible `Artillery`/`Intrinsic`/`Total`/`Pool`/`Assigned` labels; show crosshair icon → `+` button, assigned value button (opens move dialog), `−` button → `+` symbol/icon followed by `intrinsic : total` with total highlighted like unit step counts; intrinsic display-only; unassigned pool remains visible only in side panel and in stepper tooltip/aria-label.

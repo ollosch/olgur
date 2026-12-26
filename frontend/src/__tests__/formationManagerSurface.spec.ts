@@ -930,10 +930,10 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     )
 
     const store = useFormationManagerStore()
-    expect(
-      detail().find('[data-test="formation-artillery-intrinsic"]').text(),
-    ).toContain('Intrinsic 2')
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 2')
+    expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('2')
+    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 2')
+    expect(detail().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-artillery-value"]').text()).toBe('0')
     expect(
       detail().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
@@ -948,21 +948,24 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     }
     await nextTick()
     expect(alliesPanel().find('[data-test="artillery-pool-value"]').text()).toBe('5')
+    expect(detail().find('[data-test="formation-artillery-stepper"]').attributes('aria-label')).toBe(
+      'Artillery: Intrinsic 2, Assigned 0, Total 2, Pool 5',
+    )
     await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
     expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(1)
     expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(4)
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 3')
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('3')
+    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 3')
     for (let index = 0; index < 4; index++) {
       await detail().find('[data-test="formation-artillery-increase"]').trigger('click')
     }
     await nextTick()
     expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(5)
     expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(0)
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 7')
-    expect(
-      detail().find('[data-test="formation-artillery-intrinsic"]').text(),
-    ).toContain('Intrinsic 2')
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('7')
+    expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
+    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 7')
     expect(
       detail().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeDefined()
@@ -970,7 +973,8 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     await nextTick()
     expect(formationOf('cca-4-arm-bde')?.assignedArtilleryPoints).toBe(4)
     expect(store.documentFor('core')?.sides[0]?.unassignedArtilleryPoints).toBe(1)
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 6')
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('6')
+    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 6')
 
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
 
@@ -1242,8 +1246,9 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     const unitRow = (unitId: string) =>
       detail().find(`[data-test="formation-unit-row"][data-unit-id="${unitId}"]`)
 
-    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
-      '7 of 7 steps remaining',
+    expect(detail().find('[data-test="formation-detail-step-bar"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 7/7 · Non-AV 0/0',
     )
     expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '7 of 7 steps remaining',
@@ -1261,8 +1266,8 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '6 of 7 steps remaining',
     )
-    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
-      '6 of 7 steps remaining',
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 6/7 · Non-AV 0/0',
     )
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
 
@@ -1296,49 +1301,39 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '0 of 7 steps remaining',
     )
-    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
-      '0 of 7 steps remaining',
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 0/7 · Non-AV 0/0',
     )
   })
 
-  it('renders AV and non-AV step lines with per-line counts and fixed-width wrapping pips', async () => {
+  it('renders AV and non-AV step lines on the card with fixed-width wrapping pips and reflects them in the detail header', async () => {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[0]!.steps = 25
     const { wrapper } = await mountWithFormation(roster)
-    const detailBar = () =>
-      wrapper.find('[data-test="formation-detail-step-bar"]')
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
     const tileBar = () =>
       wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-step-bar"]')
 
-    for (const bar of [tileBar(), detailBar()]) {
-      const avLine = bar.find('[data-test="formation-step-line"][data-step-line="av"]')
-      const nonAvLine = bar.find('[data-test="formation-step-line"][data-step-line="non-av"]')
-      const avPips = avLine.findAll('[data-step-pip]')
-      expect(avPips).toHaveLength(3)
-      for (const pip of avPips) {
-        expect(pip.classes()).toContain('w-1')
-        expect(pip.classes()).toContain('shrink-0')
-        expect(pip.classes()).not.toContain('flex-1')
-      }
-      const nonAvRows = nonAvLine.findAll('[data-step-row]')
-      expect(nonAvRows.map((row) => row.findAll('[data-step-pip]').length)).toEqual([20, 5])
-      for (const pip of nonAvLine.findAll('[data-step-pip]')) {
-        expect(pip.classes()).toContain('w-1')
-        expect(pip.classes()).toContain('shrink-0')
-      }
+    const avLine = tileBar().find('[data-test="formation-step-line"][data-step-line="av"]')
+    const nonAvLine = tileBar().find('[data-test="formation-step-line"][data-step-line="non-av"]')
+    const avPips = avLine.findAll('[data-step-pip]')
+    expect(avPips).toHaveLength(3)
+    for (const pip of avPips) {
+      expect(pip.classes()).toContain('w-1')
+      expect(pip.classes()).toContain('shrink-0')
+      expect(pip.classes()).not.toContain('flex-1')
+    }
+    const nonAvRows = nonAvLine.findAll('[data-step-row]')
+    expect(nonAvRows.map((row) => row.findAll('[data-step-pip]').length)).toEqual([20, 5])
+    for (const pip of nonAvLine.findAll('[data-step-pip]')) {
+      expect(pip.classes()).toContain('w-1')
+      expect(pip.classes()).toContain('shrink-0')
     }
 
-    const detailAvLine = detailBar().find(
-      '[data-test="formation-step-line"][data-step-line="av"]',
-    )
-    const detailNonAvLine = detailBar().find(
-      '[data-test="formation-step-line"][data-step-line="non-av"]',
-    )
-    expect(detailAvLine.find('[data-test="formation-step-line-label"]').text()).toBe('AV')
-    expect(detailAvLine.find('[data-test="formation-step-line-count"]').text()).toBe('3/3')
-    expect(detailNonAvLine.find('[data-test="formation-step-line-label"]').text()).toBe('Non-AV')
-    expect(detailNonAvLine.find('[data-test="formation-step-line-count"]').text()).toBe(
-      '25/25',
+    expect(detail().find('[data-test="formation-detail-step-bar"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-step-line"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 3/3 · Non-AV 25/25',
     )
 
     const tileAvLine = tileBar().find('[data-test="formation-step-line"][data-step-line="av"]')
@@ -1374,8 +1369,8 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     const detail = () => wrapper.find('[data-test="formation-detail"]')
     const tile = () => wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
 
-    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
-      '7 of 7 steps remaining',
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 3/3 · Non-AV 4/4',
     )
 
     await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
@@ -1408,8 +1403,8 @@ describe('FormationManagerSurface — unit steps and Support', () => {
       .trigger('click')
     await nextTick()
 
-    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
-      '10 of 10 steps remaining',
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 6/6 · Non-AV 4/4',
     )
     expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '10 of 10 steps remaining',
@@ -1498,19 +1493,29 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(
       tile().find('[data-test="formation-tile-support-types"]').attributes('aria-label'),
     ).toContain('10 Arm Inf Bn')
-    expect(unitRow('10-arm-inf-bn').text()).toContain('4')
+    expect(unitRow('10-arm-inf-bn').exists()).toBe(false)
     expect(supportRow('10-arm-inf-bn').text()).toContain('4')
+    expect(detail().find('[data-test="formation-unit-count"]').text()).toBe('1 units')
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 7/7 · Non-AV 0/0',
+    )
+    expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '7 of 7 steps remaining',
+    )
 
     await supportRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').trigger('click')
     await nextTick()
     expect(formationOf()?.units[0]?.steps).toBe(3)
     expect(supportRow('10-arm-inf-bn').text()).toContain('3')
-    expect(unitRow('10-arm-inf-bn').text()).toContain('3')
+    expect(unitRow('10-arm-inf-bn').exists()).toBe(false)
     expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '6 of 7 steps remaining',
     )
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 6/7 · Non-AV 0/0',
+    )
 
-    await unitRow('10-arm-inf-bn').find('[data-test="unit-step-increase"]').trigger('click')
+    await supportRow('10-arm-inf-bn').find('[data-test="unit-step-increase"]').trigger('click')
     await nextTick()
     expect(formationOf()?.units[0]?.steps).toBe(4)
     expect(supportRow('10-arm-inf-bn').text()).toContain('4')
@@ -1520,6 +1525,9 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     await nextTick()
     expect(formationOf()?.supportUnitIds).toEqual([])
     expect(supportRow('10-arm-inf-bn').exists()).toBe(false)
+    expect(unitRow('10-arm-inf-bn').exists()).toBe(true)
+    expect(unitRow('10-arm-inf-bn').text()).toContain('4')
+    expect(detail().find('[data-test="formation-unit-count"]').text()).toBe('2 units')
     expect(tile().find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-support-empty"]').exists()).toBe(true)
 
@@ -1644,11 +1652,15 @@ describe('FormationManagerSurface — unit steps and Support', () => {
 
     const reloadedDetail = reloaded.find('[data-test="formation-detail"]')
     expect(
-      reloadedDetail.find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"]').text(),
-    ).toContain('2')
+      reloadedDetail.find('[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"]').exists(),
+    ).toBe(false)
     expect(
       reloadedDetail.find('[data-test="formation-support-row"][data-unit-id="10-arm-inf-bn"]').text(),
     ).toContain('2')
+    expect(reloadedDetail.find('[data-test="formation-unit-count"]').text()).toBe('1 units')
+    expect(reloadedDetail.find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 5/7 · Non-AV 0/0',
+    )
     expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
     reloaded.unmount()
   })
@@ -1745,7 +1757,7 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     return mounted
   }
 
-  it('moves units to waiting and back into play while preserving steps, clearing Support, and hiding them from active views', async () => {
+  it('moves units to waiting and back into play while preserving steps and hiding them from active views', async () => {
     const { wrapper } = await mountWithFormation()
     const detail = () => wrapper.find('[data-test="formation-detail"]')
     const tile = () => wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
@@ -1765,12 +1777,19 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     await wrapper.find('[data-test="support-picker-done"]').trigger('click')
     await nextTick()
     expect(formationOf()?.supportUnitIds).toEqual(['10-arm-inf-bn'])
+    expect(activeRow('10-arm-inf-bn').exists()).toBe(false)
+    const supportRow = () =>
+      detail().find('[data-test="formation-support-row"][data-unit-id="10-arm-inf-bn"]')
 
     for (let index = 0; index < 2; index++) {
-      await activeRow('10-arm-inf-bn').find('[data-test="unit-step-decrease"]').trigger('click')
+      await supportRow().find('[data-test="unit-step-decrease"]').trigger('click')
       await nextTick()
     }
     expect(formationOf()?.units[0]?.steps).toBe(2)
+
+    await supportRow().find('[data-test="formation-support-remove"]').trigger('click')
+    await nextTick()
+    expect(activeRow('10-arm-inf-bn').exists()).toBe(true)
 
     const moveToWaiting = activeRow('10-arm-inf-bn').find(
       '[data-test="formation-unit-move-to-waiting"]',
@@ -1794,17 +1813,14 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     expect(detail().find('[data-test="formation-waiting-empty"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-support-row"]').exists()).toBe(false)
     expect(tile().find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
-    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
-      '3 of 3 steps remaining',
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 3/3 · Non-AV 0/0',
     )
     expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '3 of 3 steps remaining',
     )
     expect(
       tile().find('[data-test="formation-tile-step-bar"]').findAll('[data-step-row] span'),
-    ).toHaveLength(3)
-    expect(
-      detail().find('[data-test="formation-detail-step-bar"]').findAll('[data-step-row] span'),
     ).toHaveLength(3)
 
     await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
@@ -1834,8 +1850,8 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     expect(detail().find('[data-test="formation-waiting-empty"]').exists()).toBe(true)
     expect(activeRow('10-arm-inf-bn').exists()).toBe(true)
     expect(activeRow('10-arm-inf-bn').find('[data-test="unit-loss-state"]').text()).toBe('-2')
-    expect(detail().find('[data-test="formation-detail-step-bar"]').attributes('aria-label')).toBe(
-      '5 of 7 steps remaining',
+    expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
+      'In play · AV 5/7 · Non-AV 0/0',
     )
     expect(tile().find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '5 of 7 steps remaining',
@@ -2300,7 +2316,6 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       steps: 3,
       assignedFormationId: 'cca-4-arm-bde',
     }
-    saved.sides[0]!.formations[0]!.supportUnitIds = ['602-td-bn']
     const { wrapper } = await mountWith(saved)
     await wrapper
       .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
@@ -2313,23 +2328,23 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       detail().find(
         '[data-test="formation-unit-row"][data-unit-id="602-td-bn"][data-assigned="true"]',
       )
-    const detailAvCount = () =>
-      detail()
-        .find(
-          '[data-test="formation-step-line"][data-step-line="av"] [data-test="formation-step-line-count"]',
-        )
-        .text()
+    const detailHeader = () => detail().find('[data-test="formation-detail-steps"]').text()
     const tileCounts = () => tile().find('[data-test="formation-tile-counts"]').text()
 
     expect(assignedRow().exists()).toBe(true)
     expect(assignedRow().text()).toContain('602 TD Bn')
-    expect(assignedRow().text()).toContain('Assigned')
+    expect(
+      assignedRow()
+        .find('[data-test="unit-badge-slot"] [data-test="formation-unit-assigned-badge"]')
+        .text(),
+    ).toBe('Assigned')
     expect(assignedRow().text()).toContain('3')
+    expect(detail().find('[data-test="formation-unit-count"]').text()).toBe('3 units')
     expect(
       detail().find('[data-test="formation-support-row"][data-unit-id="602-td-bn"]').exists(),
-    ).toBe(true)
+    ).toBe(false)
     expect(tileCounts()).toContain('AV 6/6')
-    expect(detailAvCount()).toBe('6/6')
+    expect(detailHeader()).toBe('In play · AV 6/6 · Non-AV 4/4')
 
     await assignedRow().find('[data-test="unit-step-decrease"]').trigger('click')
     await nextTick()
@@ -2337,7 +2352,7 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     expect(assignedRow().text()).toContain('2')
     expect(independentRow(wrapper).text()).toContain('2')
     expect(tileCounts()).toContain('AV 5/6')
-    expect(detailAvCount()).toBe('5/6')
+    expect(detailHeader()).toBe('In play · AV 5/6 · Non-AV 4/4')
 
     await assignedRow().find('[data-test="formation-unit-unassign"]').trigger('click')
     await nextTick()
@@ -2353,6 +2368,7 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     ).toBe(false)
     expect(formationOf('cca-4-arm-bde')?.supportUnitIds).toEqual([])
     expect(tileCounts()).toContain('AV 3/3')
+    expect(detailHeader()).toBe('In play · AV 3/3 · Non-AV 4/4')
   })
 
   it('blocks unassigning an in-play Support-only independent while allowing reassignment and waiting', async () => {
@@ -2376,15 +2392,18 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       .trigger('click')
     await nextTick()
 
-    const assignedRow = wrapper.find(
-      '[data-test="formation-detail"] [data-test="formation-unit-row"][data-unit-id="support-only-ind"][data-assigned="true"]',
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    expect(
+      detail().find('[data-test="formation-unit-row"][data-unit-id="support-only-ind"]').exists(),
+    ).toBe(false)
+    const supportRow = detail().find(
+      '[data-test="formation-support-row"][data-unit-id="support-only-ind"]',
     )
-    expect(assignedRow.exists()).toBe(true)
-    const unassign = assignedRow.find('[data-test="formation-unit-unassign"]')
-    expect(unassign.attributes('disabled')).toBeDefined()
-    expect(unassign.attributes('aria-label')).toContain('Support-only')
-    expect(unassign.attributes('title')).toContain('Support-only')
-    await unassign.trigger('click')
+    expect(supportRow.exists()).toBe(true)
+    const removeSupport = supportRow.find('[data-test="formation-support-remove"]')
+    expect(removeSupport.attributes('disabled')).toBeDefined()
+    expect(removeSupport.attributes('title')).toContain('Support-only')
+    await removeSupport.trigger('click')
     await nextTick()
     expect(independentOf('allies', 'support-only-ind')).toMatchObject({
       status: 'in_play',
@@ -2676,13 +2695,15 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
     const detailArtillery = () => detail(wrapper).find('[data-test="formation-artillery-control"]')
 
-    expect(detailArtillery().find('[data-test="formation-artillery-intrinsic"]').text()).toContain(
-      'Intrinsic 2',
+    expect(detailArtillery().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toBe('2')
+    expect(detailArtillery().find('[data-test="formation-artillery-summary"]').text()).toBe(
+      '+ 2 : 2',
     )
-    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
-      'Total 2',
-    )
-    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').text()).toContain('6')
+    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
+    expect(
+      detailArtillery().find('[data-test="formation-artillery-stepper"]').attributes('aria-label'),
+    ).toBe('Artillery: Intrinsic 2, Assigned 0, Total 2, Pool 6')
     expect(detailArtillery().find('[data-test="formation-artillery-value"]').text()).toBe('0')
     expect(
       detailArtillery().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
@@ -2697,9 +2718,13 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     await nextTick()
     expect(formationOf()?.assignedArtilleryPoints).toBe(1)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(5)
-    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
-      'Total 3',
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toBe('3')
+    expect(detailArtillery().find('[data-test="formation-artillery-summary"]').text()).toBe(
+      '+ 2 : 3',
     )
+    expect(
+      detailArtillery().find('[data-test="formation-artillery-stepper"]').attributes('aria-label'),
+    ).toBe('Artillery: Intrinsic 2, Assigned 1, Total 3, Pool 5')
     expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('3')
     expect(tile().find('[data-test="formation-tile-artillery-split"]').exists()).toBe(false)
 
@@ -2709,13 +2734,15 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     await nextTick()
     expect(formationOf()?.assignedArtilleryPoints).toBe(6)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(0)
-    expect(detailArtillery().find('[data-test="formation-artillery-intrinsic"]').text()).toContain(
-      'Intrinsic 2',
+    expect(detailArtillery().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toBe('8')
+    expect(detailArtillery().find('[data-test="formation-artillery-summary"]').text()).toBe(
+      '+ 2 : 8',
     )
-    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
-      'Total 8',
-    )
-    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').text()).toContain('0')
+    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
+    expect(
+      detailArtillery().find('[data-test="formation-artillery-stepper"]').attributes('aria-label'),
+    ).toBe('Artillery: Intrinsic 2, Assigned 6, Total 8, Pool 0')
     expect(
       detailArtillery().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeDefined()
@@ -2732,8 +2759,9 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     await nextTick()
     expect(formationOf()?.assignedArtilleryPoints).toBe(0)
     expect(sideOf()?.unassignedArtilleryPoints).toBe(6)
-    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toContain(
-      'Total 2',
+    expect(detailArtillery().find('[data-test="formation-artillery-total"]').text()).toBe('2')
+    expect(detailArtillery().find('[data-test="formation-artillery-summary"]').text()).toBe(
+      '+ 2 : 2',
     )
     expect(
       detailArtillery().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
@@ -4538,11 +4566,11 @@ describe('FormationManagerSurface — display visibility preferences', () => {
     expect(detail().find('[data-test="formation-done-toggle"]').attributes('aria-pressed')).toBe(
       'true',
     )
-    expect(
-      detail().find('[data-test="formation-artillery-intrinsic"]').text(),
-    ).toContain('Intrinsic 2')
-    expect(detail().find('[data-test="formation-artillery-total"]').text()).toContain('Total 3')
+    expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
+    expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('3')
+    expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 3')
     expect(detail().find('[data-test="formation-artillery-value"]').text()).toBe('1')
+    expect(detail().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
 
     for (const category of categories) {
       await toggleDisplay(wrapper, category.key)
