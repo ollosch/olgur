@@ -290,8 +290,6 @@ function clearSelection(): void {
 
 function addFormation(formationId: string): void {
   store.addFormation(props.moduleId, roster.value, formationId)
-  addOpen.value = false
-  addSideId.value = null
 }
 
 function removeFormation(formationId: string): void {

@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Clicking an available formation adds it without closing the dialog; the added formation disappears from the available list immediately and the side's `+ N` availability count updates live.
 - [ ] Newly added formations are not auto-selected.

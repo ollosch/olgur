@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent, h, inject, nextTick, provide, ref, type Component } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Pinia } from 'pinia'
@@ -25,6 +25,7 @@ vi.mock('@/stores/cacheStore', async () => {
   return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
 })
 
+import AddFormationDialog from '@/components/formations/AddFormationDialog.vue'
 import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
 import SystemView from '@/views/SystemView.vue'
 import { FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY } from '@/lib/formationDisplayPreferences'
@@ -76,6 +77,7 @@ function mountSurface(options: {
   roster?: FormationRoster
   moduleId?: string
   systemId?: string
+  stubs?: Record<string, Component>
 } = {}) {
   const pinia = options.pinia ?? createPinia()
   setActivePinia(pinia)
@@ -94,12 +96,41 @@ function mountSurface(options: {
     {
       global: {
         plugins: [pinia],
-        stubs: { ...dialogStubs() },
+        stubs: { ...dialogStubs(), ...options.stubs },
       },
     },
   )
   return { wrapper, open, roster, moduleId, systemId, pinia }
 }
+
+const DialogWithCloseStub = defineComponent({
+  // Match the shared Dialog component name so surface stubs replace it.
+  // eslint-disable-next-line vue/multi-word-component-names
+  name: 'Dialog',
+  props: { open: { type: Boolean, default: false } },
+  emits: ['update:open'],
+  setup(_, { emit, slots }) {
+    provide('test-dialog-close', () => emit('update:open', false))
+    return () => h('div', slots.default?.())
+  },
+})
+
+const DialogContentWithCloseStub = defineComponent({
+  name: 'DialogContent',
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    const close = inject<() => void>('test-dialog-close', () => {})
+    return () =>
+      h('div', attrs, [
+        slots.default?.(),
+        h(
+          'button',
+          { type: 'button', 'data-test': 'dialog-close-button', onClick: close },
+          'Close',
+        ),
+      ])
+  },
+})
 
 describe('FormationManagerSurface — split panels and in-memory roster', () => {
   beforeEach(() => {
@@ -275,6 +306,170 @@ describe('FormationManagerSurface — split panels and in-memory roster', () => 
         .findAll('[data-test="add-formation-option"]')
         .map((option) => option.attributes('data-formation-id')),
     ).toEqual(['35-inf-div'])
+  })
+
+  it('adds multiple formations in one dialog opening with live count, list, empty state, and no auto-selection', async () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+    const store = useFormationManagerStore()
+    const alliesPanel = () =>
+      wrapper.find('[data-test="formation-side-panel"][data-side-id="allies"]')
+    const addButton = () => alliesPanel().find('[data-test="add-formation-button"]')
+    const optionIds = () =>
+      wrapper
+        .findAll('[data-test="add-formation-option"]')
+        .map((option) => option.attributes('data-formation-id'))
+
+    expect(addButton().text()).toContain('2')
+    await addButton().trigger('click')
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(true)
+    expect(optionIds()).toEqual(['35-inf-div', 'cca-4-arm-bde'])
+
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(true)
+    expect(optionIds()).toEqual(['35-inf-div'])
+    expect(
+      wrapper
+        .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+        .exists(),
+    ).toBe(false)
+    expect(addButton().text()).toContain('1')
+    expect(
+      alliesPanel()
+        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+        .exists(),
+    ).toBe(true)
+    expect(store.selectedFormationIdFor('core')).toBeNull()
+    expect(wrapper.find('[data-test="formation-detail"]').exists()).toBe(false)
+
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="35-inf-div"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="add-formation-list"]').exists()).toBe(false)
+    expect(optionIds()).toEqual([])
+    const empty = wrapper.find('[data-test="add-formation-empty"]')
+    expect(empty.exists()).toBe(true)
+    expect(empty.text()).toBe('All Allies formations are already in play.')
+    expect(addButton().text()).toContain('0')
+    expect(addButton().attributes('disabled')).toBeDefined()
+    expect(
+      alliesPanel()
+        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"]')
+        .exists(),
+    ).toBe(true)
+    expect(store.selectedFormationIdFor('core')).toBeNull()
+    expect(wrapper.find('[data-test="formation-detail"]').exists()).toBe(false)
+  })
+
+  it('does not change the current selection when adding another formation', async () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+    const store = useFormationManagerStore()
+
+    await wrapper
+      .find('[data-test="add-formation-button"][data-side-id="allies"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await nextTick()
+    wrapper.findComponent(AddFormationDialog).findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
+    await nextTick()
+
+    await wrapper
+      .find(
+        '[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]',
+      )
+      .trigger('click')
+    await nextTick()
+    expect(store.selectedFormationIdFor('core')).toBe('cca-4-arm-bde')
+
+    await wrapper
+      .find('[data-test="add-formation-button"][data-side-id="allies"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="35-inf-div"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(true)
+    expect(store.selectedFormationIdFor('core')).toBe('cca-4-arm-bde')
+    const detail = wrapper.find('[data-test="formation-detail"]')
+    expect(detail.exists()).toBe(true)
+    expect(detail.text()).toContain('CCA/4 Arm Bde')
+    expect(detail.text()).not.toContain('35 Inf Div')
+  })
+
+  async function mountDialogThenAddAlly(
+    stubs?: Record<string, Component>,
+  ): Promise<{ wrapper: ReturnType<typeof mountSurface>['wrapper']; store: ReturnType<typeof useFormationManagerStore> }> {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface({ stubs })
+    const store = useFormationManagerStore()
+
+    await wrapper
+      .find('[data-test="add-formation-button"][data-side-id="allies"]')
+      .trigger('click')
+    await wrapper
+      .find('[data-test="add-formation-option"][data-formation-id="cca-4-arm-bde"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(true)
+    expect(
+      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
+    ).toBe(true)
+    expect(store.selectedFormationIdFor('core')).toBeNull()
+    return { wrapper, store }
+  }
+
+  it('dismisses the add dialog with its close button while keeping added formations', async () => {
+    const { wrapper } = await mountDialogThenAddAlly({
+      Dialog: DialogWithCloseStub,
+      DialogContent: DialogContentWithCloseStub,
+    })
+
+    await wrapper.find('[data-test="dialog-close-button"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(false)
+    expect(
+      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
+    ).toBe(true)
+    expect(
+      wrapper.find('[data-test="add-formation-button"][data-side-id="allies"]').text(),
+    ).toContain('1')
+  })
+
+  it('dismisses the add dialog on Escape while keeping added formations', async () => {
+    const { wrapper } = await mountDialogThenAddAlly()
+
+    wrapper.findComponent(AddFormationDialog).findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
+    await nextTick()
+
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(false)
+    expect(
+      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
+    ).toBe(true)
+  })
+
+  it('dismisses the add dialog on backdrop click while keeping added formations', async () => {
+    const { wrapper } = await mountDialogThenAddAlly()
+
+    wrapper.findComponent(AddFormationDialog).findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
+    await nextTick()
+
+    expect(wrapper.find('[data-test="add-formation-dialog"]').exists()).toBe(false)
+    expect(
+      wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]').exists(),
+    ).toBe(true)
   })
 })
 

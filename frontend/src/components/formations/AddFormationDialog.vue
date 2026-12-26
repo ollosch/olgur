@@ -27,7 +27,6 @@ const sideName = computed(() => props.sideName)
 
 function selectFormation(formationId: string): void {
   emit('select', formationId)
-  emit('update:open', false)
 }
 </script>
 
