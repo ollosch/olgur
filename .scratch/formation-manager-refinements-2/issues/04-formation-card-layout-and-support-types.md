@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Roster Support type schema and Formation state v3
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Line 2 shows separate labeled counts `AV steps/starting · Non-AV steps/starting` instead of an overall step total.
 - [ ] Step-bar lines keep only the two pip rows (`AV` first, `Non-AV` second); remove visible `AV`/`Non-AV` labels and counts while retaining descriptive aria labels.

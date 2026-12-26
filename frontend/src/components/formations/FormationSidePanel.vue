@@ -543,7 +543,6 @@ function assignIndependent(unitId: string, formationId: string | null): void {
                 :formation="tile.formation"
                 :roster-formation="tile.rosterFormation"
                 :selected="selectedId === tile.formation.formationId"
-                :folder="folderView.folder"
                 :support-names="tile.supportNames"
                 :independents="independents"
                 :roster-independents="side.independents"
