@@ -1766,6 +1766,13 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     const waitingRow = (unitId: string) =>
       detail().find(`[data-test="formation-waiting-row"][data-unit-id="${unitId}"]`)
 
+    const editToggle = () => detail().find('[data-test="formation-detail-edit-toggle"]')
+    expect(editToggle().attributes('aria-pressed')).toBe('false')
+    expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(false)
+    await editToggle().trigger('click')
+    await nextTick()
+    expect(editToggle().attributes('aria-pressed')).toBe('true')
     expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(true)
     expect(detail().find('[data-test="formation-waiting-empty"]').exists()).toBe(true)
 
@@ -1881,6 +1888,7 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     await detail()
       .find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"] [data-test="unit-step-decrease"]')
       .trigger('click')
+    await detail().find('[data-test="formation-detail-edit-toggle"]').trigger('click')
     await nextTick()
     await detail()
       .find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"] [data-test="formation-unit-move-to-waiting"]')
@@ -1926,6 +1934,14 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     expect(
       reloadedDetail.find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"]').exists(),
     ).toBe(false)
+    expect(
+      reloadedDetail
+        .find('[data-test="formation-detail-edit-toggle"]')
+        .attributes('aria-pressed'),
+    ).toBe('false')
+    expect(reloadedDetail.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    await reloadedDetail.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    await nextTick()
     const waitingRow = reloadedDetail.find(
       '[data-test="formation-waiting-row"][data-unit-id="37-arm-bn"]',
     )
@@ -1933,6 +1949,191 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     expect(waitingRow.find('[data-test="formation-waiting-steps"]').text()).toContain('1')
     expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
     reloaded.unmount()
+  })
+})
+
+describe('FormationManagerSurface — detail edit mode', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  function stateResource(content: unknown) {
+    return {
+      id: 'state1',
+      name: 'Arracourt',
+      content,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function formationOf(formationId: string) {
+    return useFormationManagerStore()
+      .documentFor('core')
+      ?.sides.flatMap((side) => side.formations)
+      .find((formation) => formation.formationId === formationId)
+  }
+
+  function storageSnapshot(): Record<string, string | null> {
+    const snapshot: Record<string, string | null> = {}
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index)
+      if (key !== null) snapshot[key] = localStorage.getItem(key)
+    }
+    return snapshot
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountEditFixture() {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    const roster = makeSupportCapableRoster()
+    const independent = roster.sides[0]!.independents.find((unit) => unit.id === '602-td-bn')!
+    let saved = createEmptyFormationState(roster)
+    saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
+    saved = addFormationToState(saved, roster, '35-inf-div')
+    saved = setIndependentUnitStatus(saved, 'allies', '602-td-bn', 'in_play')
+    saved = assignIndependentUnitToFormation(
+      saved,
+      'allies',
+      '602-td-bn',
+      'cca-4-arm-bde',
+      independent,
+    )
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: { data: stateResource(saved) },
+    })
+    const mounted = mountSurface({ pinia, roster })
+    await flushPromises()
+    await mounted.wrapper
+      .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    return mounted
+  }
+
+  it('gates only move-to-waiting and Waiting / Arrivals behind edit mode while other actions stay available', async () => {
+    const { wrapper } = await mountEditFixture()
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    const edit = () => detail().find('[data-test="formation-detail-edit-toggle"]')
+    const moveToWaiting = (unitId: string) =>
+      detail().find(
+        `[data-test="formation-unit-row"][data-unit-id="${unitId}"] [data-test="formation-unit-move-to-waiting"]`,
+      )
+    const expectAlwaysAvailable = () => {
+      expect(detail().find('[data-test="formation-markers"]').exists()).toBe(true)
+      expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(true)
+      expect(detail().find('[data-test="remove-formation"]').exists()).toBe(true)
+      expect(detail().find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
+      expect(
+        detail().find(
+          '[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="unit-step-decrease"]',
+        ).exists(),
+      ).toBe(true)
+      expect(
+        detail().find(
+          '[data-test="formation-unit-row"][data-unit-id="602-td-bn"] [data-test="formation-unit-unassign"]',
+        ).exists(),
+      ).toBe(true)
+    }
+
+    expect(edit().attributes('aria-label')).toBe('Edit formation controls')
+    expect(edit().attributes('title')).toBe('Edit formation controls')
+    expect(edit().attributes('aria-pressed')).toBe('false')
+    expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(moveToWaiting('10-arm-inf-bn').exists()).toBe(false)
+    expectAlwaysAvailable()
+
+    await edit().trigger('click')
+    await nextTick()
+    expect(edit().attributes('aria-pressed')).toBe('true')
+    expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(true)
+    expect(moveToWaiting('10-arm-inf-bn').exists()).toBe(true)
+    expectAlwaysAvailable()
+
+    await moveToWaiting('37-arm-bn').trigger('click')
+    await nextTick()
+    expect(
+      formationOf('cca-4-arm-bde')?.units.find((unit) => unit.unitId === '37-arm-bn')?.status,
+    ).toBe('waiting')
+    const waitingRow = detail().find(
+      '[data-test="formation-waiting-row"][data-unit-id="37-arm-bn"]',
+    )
+    expect(waitingRow.exists()).toBe(true)
+    expect(waitingRow.find('[data-test="formation-unit-move-into-play"]').exists()).toBe(true)
+
+    await edit().trigger('click')
+    await nextTick()
+    expect(edit().attributes('aria-pressed')).toBe('false')
+    expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(detail().find('[data-test="formation-unit-move-into-play"]').exists()).toBe(false)
+    expect(moveToWaiting('10-arm-inf-bn').exists()).toBe(false)
+    expectAlwaysAvailable()
+  })
+
+  it('resets edit mode when switching formations and closing/reopening without persisting it', async () => {
+    const { wrapper } = await mountEditFixture()
+    const detail = () => wrapper.find('[data-test="formation-detail"]')
+    const edit = () => detail().find('[data-test="formation-detail-edit-toggle"]')
+    const store = useFormationManagerStore()
+    const documentBefore = JSON.stringify(store.documentFor('core'))
+    const storageBefore = storageSnapshot()
+    expect(store.statusFor('core')).toBe('saved')
+
+    await edit().trigger('click')
+    await nextTick()
+    expect(edit().attributes('aria-pressed')).toBe('true')
+    expect(JSON.stringify(store.documentFor('core'))).toBe(documentBefore)
+    expect(store.statusFor('core')).toBe('saved')
+    expect(storageSnapshot()).toEqual(storageBefore)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    expect(detail().attributes('data-formation-id')).toBe('35-inf-div')
+    expect(edit().attributes('aria-pressed')).toBe('false')
+    expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+
+    await edit().trigger('click')
+    await nextTick()
+    expect(edit().attributes('aria-pressed')).toBe('true')
+    await detail().find('[data-test="close-formation-detail"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="formation-detail"]').exists()).toBe(false)
+
+    await wrapper
+      .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-select"]')
+      .trigger('click')
+    await nextTick()
+    expect(detail().exists()).toBe(true)
+    expect(edit().attributes('aria-pressed')).toBe('false')
+    expect(detail().find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(storageSnapshot()).toEqual(storageBefore)
   })
 })
 
@@ -3302,6 +3503,8 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
       .trigger('click')
     await nextTick()
     const detail = wrapper.find('[data-test="formation-detail"]')
+    await detail.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+    await nextTick()
     const waitingRow = detail.find(
       '[data-test="formation-waiting-row"][data-unit-id="10-arm-inf-bn"]',
     )

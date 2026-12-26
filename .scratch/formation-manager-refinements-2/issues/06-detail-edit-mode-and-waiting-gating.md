@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 — Detail layout, artillery row, unit rows, and Support-list exclusion
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add a pencil edit button in the detail header top row next to the close `X`, always visible, with `aria-pressed` and accessible label/title.
 - [ ] Edit mode is transient component state: default off, resets on close/formation change, not saved or stored in preferences/state.

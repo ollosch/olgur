@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Clock, Crosshair, Link2, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
+import { Check, Clock, Crosshair, Link2, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
 import ArtilleryMoveDialog from '@/components/formations/ArtilleryMoveDialog.vue'
 import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
@@ -73,9 +73,22 @@ const emit = defineEmits<{
   'clear-support': []
 }>()
 
+const editMode = ref(false)
 const fatiguePickerOpen = ref(false)
 const artilleryMoveOpen = ref(false)
 const supportPickerOpen = ref(false)
+
+watch(
+  () => props.formation.formationId,
+  () => {
+    editMode.value = false
+  },
+)
+
+function closeDetail(): void {
+  editMode.value = false
+  emit('close')
+}
 
 const hasVisibleMarkers = computed(
   () =>
@@ -268,15 +281,33 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
             {{ headerCountsLabel }}
           </p>
         </div>
-        <button
-          type="button"
-          data-test="close-formation-detail"
-          class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
-          aria-label="Close details"
-          @click="emit('close')"
-        >
-          <X class="h-3.5 w-3.5" />
-        </button>
+        <div class="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            data-test="formation-detail-edit-toggle"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors active:bg-muted"
+            :class="
+              editMode
+                ? 'border-primary/60 bg-primary/20 text-primary'
+                : 'border-border bg-secondary text-muted-foreground'
+            "
+            :aria-pressed="editMode"
+            aria-label="Edit formation controls"
+            title="Edit formation controls"
+            @click="editMode = !editMode"
+          >
+            <Pencil class="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            data-test="close-formation-detail"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
+            aria-label="Close details"
+            @click="closeDetail"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </header>
 
@@ -542,7 +573,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
                 "
               />
               <button
-                v-if="unit.source === 'intrinsic'"
+                v-if="unit.source === 'intrinsic' && editMode"
                 type="button"
                 data-test="formation-unit-move-to-waiting"
                 class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
@@ -553,7 +584,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
                 <Clock class="h-3.5 w-3.5" />
               </button>
               <button
-                v-else
+                v-else-if="unit.source === 'independent'"
                 type="button"
                 data-test="formation-unit-unassign"
                 class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
@@ -578,6 +609,7 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
       </div>
 
       <div
+        v-if="editMode"
         data-test="formation-waiting-section"
         class="mt-2 rounded border border-dashed border-amber-500/40 bg-amber-500/5 px-2 py-1.5"
       >

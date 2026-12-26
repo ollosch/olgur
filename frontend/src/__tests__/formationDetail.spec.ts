@@ -11,7 +11,9 @@ import {
 } from './helpers/formationFixtures'
 import type {
   FormationArtilleryDestination,
+  FormationIndependentState,
   FormationRosterFormation,
+  FormationRosterIndependent,
   FormationState,
   FormationSupportCandidate,
 } from '@/types/formation'
@@ -70,6 +72,8 @@ function mountDetail(
   options: {
     rosterFormation?: FormationRosterFormation
     formation?: FormationState
+    independents?: FormationIndependentState[]
+    rosterIndependents?: FormationRosterIndependent[]
     unassignedArtilleryPoints?: number
     artilleryDestinations?: FormationArtilleryDestination[]
     supportCandidates?: FormationSupportCandidate[]
@@ -85,6 +89,8 @@ function mountDetail(
     props: {
       formation,
       rosterFormation,
+      independents: options.independents ?? [],
+      rosterIndependents: options.rosterIndependents ?? [],
       unassignedArtilleryPoints: options.unassignedArtilleryPoints ?? 0,
       artilleryDestinations: options.artilleryDestinations ?? [],
       supportCandidates:
@@ -96,6 +102,163 @@ function mountDetail(
 }
 
 describe('FormationDetail layout', () => {
+  it('places an edit toggle next to the close button with pressed state and accessible label', async () => {
+    const wrapper = mountDetail()
+    const edit = wrapper.find('[data-test="formation-detail-edit-toggle"]')
+    const close = wrapper.find('[data-test="close-formation-detail"]')
+
+    expect(edit.exists()).toBe(true)
+    expect(close.exists()).toBe(true)
+    expect(edit.element.parentElement).toBe(close.element.parentElement)
+    expect(
+      edit.element.compareDocumentPosition(close.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(wrapper.find('header').findAll('button').map((button) => button.attributes('data-test'))).toEqual([
+      'formation-detail-edit-toggle',
+      'close-formation-detail',
+    ])
+    expect(edit.attributes('type')).toBe('button')
+    expect(edit.attributes('aria-pressed')).toBe('false')
+    expect(edit.attributes('aria-label')).toBe('Edit formation controls')
+    expect(edit.attributes('title')).toBe('Edit formation controls')
+    expect(edit.find('svg').exists()).toBe(true)
+
+    await edit.trigger('click')
+    expect(edit.attributes('aria-pressed')).toBe('true')
+
+    await edit.trigger('click')
+    expect(edit.attributes('aria-pressed')).toBe('false')
+  })
+
+  it('hides move-to-waiting and Waiting / Arrivals while edit mode is off and reveals them when toggled on', async () => {
+    const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
+    const formation = formationFor(rosterFormation, {
+      units: [
+        { unitId: '10-arm-inf-bn', status: 'in_play', steps: 4 },
+        { unitId: '37-arm-bn', status: 'waiting', steps: 2 },
+      ],
+    })
+    const wrapper = mountDetail({ rosterFormation, formation })
+    const moveToWaiting = () =>
+      wrapper.find(
+        '[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="formation-unit-move-to-waiting"]',
+      )
+
+    expect(moveToWaiting().exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-unit-move-into-play"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-unit-row"][data-unit-id="37-arm-bn"]').exists()).toBe(
+      false,
+    )
+
+    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+
+    expect(moveToWaiting().exists()).toBe(true)
+    expect(moveToWaiting().attributes('aria-label')).toBe('Move 10 Arm Inf Bn to waiting')
+    const waitingSection = wrapper.find('[data-test="formation-waiting-section"]')
+    expect(waitingSection.exists()).toBe(true)
+    expect(waitingSection.text()).toContain('Waiting / Arrivals')
+    const waitingRow = waitingSection.find(
+      '[data-test="formation-waiting-row"][data-unit-id="37-arm-bn"]',
+    )
+    expect(waitingRow.exists()).toBe(true)
+    expect(waitingRow.text()).toContain('37 Arm Bn')
+    const intoPlay = waitingRow.find('[data-test="formation-unit-move-into-play"]')
+    expect(intoPlay.exists()).toBe(true)
+    expect(intoPlay.attributes('aria-label')).toBe('Move 37 Arm Bn into play')
+
+    await moveToWaiting().trigger('click')
+    await intoPlay.trigger('click')
+    expect(wrapper.emitted('update-unit-status')).toEqual([
+      ['10-arm-inf-bn', 'waiting'],
+      ['37-arm-bn', 'in_play'],
+    ])
+  })
+
+  it('leaves step steppers, Support, markers, artillery, remove, and independent unassign available regardless of edit mode', async () => {
+    const roster = makeFormationRoster()
+    const rosterFormation = roster.sides[0]!.formations[0]!
+    const rosterIndependents = roster.sides[0]!.independents
+    const formation = formationFor(rosterFormation, {
+      supportUnitIds: ['37-arm-bn'],
+    })
+    const independents: FormationIndependentState[] = [
+      {
+        unitId: '602-td-bn',
+        status: 'in_play',
+        steps: 3,
+        assignedFormationId: 'cca-4-arm-bde',
+      },
+    ]
+    const wrapper = mountDetail({ rosterFormation, formation, independents, rosterIndependents })
+
+    const expectAlwaysAvailable = () => {
+      expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="formation-artillery-control"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="remove-formation"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="formation-support-open-picker"]').exists()).toBe(true)
+      expect(
+        wrapper.find(
+          '[data-test="formation-support-row"][data-unit-id="37-arm-bn"] [data-test="unit-step-increase"]',
+        ).exists(),
+      ).toBe(true)
+      expect(
+        wrapper.find(
+          '[data-test="formation-unit-row"][data-unit-id="10-arm-inf-bn"] [data-test="unit-step-decrease"]',
+        ).exists(),
+      ).toBe(true)
+      expect(
+        wrapper.find(
+          '[data-test="formation-unit-row"][data-unit-id="602-td-bn"] [data-test="formation-unit-unassign"]',
+        ).exists(),
+      ).toBe(true)
+    }
+
+    expectAlwaysAvailable()
+    expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="formation-detail-edit-toggle"]').trigger('click')
+
+    expectAlwaysAvailable()
+    expect(wrapper.find('[data-test="formation-unit-move-to-waiting"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="formation-waiting-section"]').exists()).toBe(true)
+  })
+
+  it('resets edit mode to off on close and when the formation changes', async () => {
+    const roster = makeFormationRoster()
+    const rosterFormation = roster.sides[0]!.formations[0]!
+    const formation = formationFor(rosterFormation)
+    const wrapper = mountDetail({ rosterFormation, formation })
+    const edit = () => wrapper.find('[data-test="formation-detail-edit-toggle"]')
+    const waitingSection = () => wrapper.find('[data-test="formation-waiting-section"]')
+
+    await edit().trigger('click')
+    expect(edit().attributes('aria-pressed')).toBe('true')
+    expect(waitingSection().exists()).toBe(true)
+
+    await wrapper.find('[data-test="close-formation-detail"]').trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(edit().attributes('aria-pressed')).toBe('false')
+    expect(waitingSection().exists()).toBe(false)
+
+    await edit().trigger('click')
+    expect(edit().attributes('aria-pressed')).toBe('true')
+    expect(waitingSection().exists()).toBe(true)
+
+    const nextRosterFormation = roster.sides[0]!.formations[1]!
+    const nextFormation = formationFor(nextRosterFormation)
+    await wrapper.setProps({
+      rosterFormation: nextRosterFormation,
+      formation: nextFormation,
+      supportCandidates: supportCandidatesFor(nextRosterFormation, nextFormation),
+    })
+    await nextTick()
+
+    expect(edit().attributes('aria-pressed')).toBe('false')
+    expect(waitingSection().exists()).toBe(false)
+  })
+
   it('renders header AV and Non-AV counts without an overall total or step-line bars', () => {
     const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
     const formation = formationFor(rosterFormation, {
