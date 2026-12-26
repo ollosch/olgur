@@ -525,6 +525,10 @@ final readonly class FormationRosterCompiler
             throw new DomainException(sprintf('%s: supportLabeled must be a boolean.', $context));
         }
 
+        if ($supportLabeled && $av === null) {
+            throw new DomainException(sprintf('%s is Support-labelled but has no AV.', $context));
+        }
+
         $static = $side['static'] ?? null;
 
         if (! is_bool($static)) {

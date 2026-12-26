@@ -725,6 +725,22 @@ test('rejects malformed unit side data, invalid AV data, and step mismatches', f
     $case['counters'][$unitIndex]['back']['static'] = 1;
     $cases['non-boolean back static'] = [$case, 'back: static must be a boolean'];
 
+    $supportOnlyIndex = formationCounterIndex($base, 'alpha-support-only');
+    $case = $base;
+    $case['counters'][$supportOnlyIndex]['front']['av'] = null;
+    $cases['support-labelled front without av'] = [
+        $case,
+        'Invalid counter "alpha-support-only" front is Support-labelled but has no AV.',
+    ];
+
+    $bothSupportIndex = formationCounterIndex($base, 'alpha-both-support');
+    $case = $base;
+    $case['counters'][$bothSupportIndex]['back']['av'] = null;
+    $cases['support-labelled back without av'] = [
+        $case,
+        'Invalid counter "alpha-both-support" back is Support-labelled but has no AV.',
+    ];
+
     $case = $base;
     $case['counters'][$unitIndex]['front']['av']['type'] = 'yellow';
     $cases['unknown av type'] = [$case, 'has AV but no valid Support type (got "yellow")'];

@@ -970,11 +970,14 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     const alliesTile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
     expect(alliesTile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fat-0')
     expect(alliesTile.find('[data-test="formation-tile-prepared-defense"]').exists()).toBe(false)
+    const alliesArtillery = alliesTile.find('[data-test="formation-tile-artillery"]')
     expect(
-      alliesTile
+      alliesArtillery
         .find('[data-test="formation-tile-artillery-total"]')
         .text(),
     ).toBe('2')
+    expect(alliesArtillery.attributes('title')).toBe('Artillery 2 usable')
+    expect(alliesArtillery.attributes('aria-label')).toBe('Artillery 2 usable')
     expect(
       alliesTile.find('[data-test="formation-tile-artillery-split"]').exists(),
     ).toBe(false)
@@ -992,11 +995,16 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(germanTile.attributes('data-done')).toBe('true')
     expect(germanTile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fat-4')
     expect(germanTile.find('[data-test="formation-tile-prepared-defense"]').text()).toContain('PD')
+    const germanArtillery = germanTile.find('[data-test="formation-tile-artillery"]')
     expect(
-      germanTile
+      germanArtillery
         .find('[data-test="formation-tile-artillery-total"]')
         .text(),
     ).toBe('5')
+    expect(germanArtillery.attributes('title')).toBe('Artillery 5 usable')
+    expect(germanArtillery.attributes('aria-label')).toBe('Artillery 5 usable')
+    expect(germanArtillery.attributes('title')).not.toContain('Intrinsic')
+    expect(germanArtillery.attributes('aria-label')).not.toContain('assigned')
     expect(
       germanTile.find('[data-test="formation-tile-artillery-split"]').exists(),
     ).toBe(false)
@@ -3661,6 +3669,11 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
     )
     const { wrapper } = await mountWith(saved)
 
+    const main = deadPoolRow(wrapper, '602-td-bn').find('[data-test="dead-pool-row-main"]')
+    expect(main.attributes('aria-label')).toBe('Open 602 TD Bn in CCA/4 Arm Bde')
+    expect(main.attributes('title')).toBe('Open 602 TD Bn in CCA/4 Arm Bde')
+    expect(main.attributes('aria-label')).not.toContain('Independent')
+
     await deadPoolRow(wrapper, '602-td-bn').trigger('click')
     await nextTick()
 
@@ -3751,6 +3764,8 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
     expect(main.element.tagName).toBe('BUTTON')
     expect(main.attributes('type')).toBe('button')
     expect(main.attributes('aria-label')).toContain('10 Arm Inf Bn')
+    expect(main.attributes('aria-label')).toContain('CCA/4 Arm Bde')
+    expect(main.attributes('title')).toBe('Open 10 Arm Inf Bn in CCA/4 Arm Bde')
 
     await main.trigger('keydown', { key: 'Enter' })
     await nextTick()

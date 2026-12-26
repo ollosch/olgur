@@ -21,6 +21,12 @@ function activateEntry(entry: FormationDeadPoolEntry): void {
   emit('select', entry.formationId)
 }
 
+function destinationLabel(entry: FormationDeadPoolEntry): string {
+  const formation = props.side.formations.find((candidate) => candidate.id === entry.formationId)
+  const destination = formation?.name ?? entry.origin
+  return `Open ${entry.name} in ${destination}`
+}
+
 function handleRowKeydown(event: KeyboardEvent, entry: FormationDeadPoolEntry): void {
   const target = event.target
   if (target instanceof Element && target.closest('[data-test="dead-pool-restore"]')) return
@@ -64,8 +70,8 @@ function handleRowKeydown(event: KeyboardEvent, entry: FormationDeadPoolEntry): 
           :is="isNavigable(entry) ? 'button' : 'div'"
           data-test="dead-pool-row-main"
           :type="isNavigable(entry) ? 'button' : undefined"
-          :aria-label="isNavigable(entry) ? `Open ${entry.name} in ${entry.origin}` : undefined"
-          :title="isNavigable(entry) ? `Open ${entry.name} in ${entry.origin}` : undefined"
+          :aria-label="isNavigable(entry) ? destinationLabel(entry) : undefined"
+          :title="isNavigable(entry) ? destinationLabel(entry) : undefined"
           class="flex min-w-0 flex-1 items-center rounded px-1.5 py-1 text-left"
           :class="
             isNavigable(entry)

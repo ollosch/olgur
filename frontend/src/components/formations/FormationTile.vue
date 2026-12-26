@@ -176,7 +176,6 @@ const supportLine = computed((): { text: string; label: string } | null => {
           data-test="formation-tile-step-bar"
           :totals="totals"
           :segments="stepSegments"
-          :show-labels="false"
         />
 
         <span
@@ -207,8 +206,8 @@ const supportLine = computed((): { text: string; label: string } | null => {
             v-if="display.artillery && usableArtillery > 0"
             data-test="formation-tile-artillery"
             class="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-500/15 px-1 py-0.5 text-[9px] font-semibold text-sky-400"
-            :title="`Intrinsic ${rosterFormation.intrinsicArtillery} + assigned ${formation.assignedArtilleryPoints} = ${usableArtillery} usable`"
-            :aria-label="`Artillery ${usableArtillery}: intrinsic ${rosterFormation.intrinsicArtillery} plus assigned ${formation.assignedArtilleryPoints}`"
+            :title="`Artillery ${usableArtillery} usable`"
+            :aria-label="`Artillery ${usableArtillery} usable`"
           >
             <Crosshair class="h-2.5 w-2.5" />
             <span data-test="formation-tile-artillery-total">{{ usableArtillery }}</span>

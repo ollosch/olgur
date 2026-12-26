@@ -3,16 +3,10 @@ import { computed } from 'vue'
 import StepBar from '@/components/formations/StepBar.vue'
 import type { FormationStepSegments, FormationStepTotals } from '@/types/formation'
 
-const props = withDefaults(
-  defineProps<{
-    totals: FormationStepTotals
-    segments: FormationStepSegments
-    showLabels?: boolean
-  }>(),
-  {
-    showLabels: true,
-  },
-)
+const props = defineProps<{
+  totals: FormationStepTotals
+  segments: FormationStepSegments
+}>()
 
 const lines = computed(() => [
   {
@@ -43,20 +37,6 @@ const lines = computed(() => [
       :data-step-line="line.key"
       class="flex items-center gap-1.5"
     >
-      <span
-        v-if="showLabels"
-        data-test="formation-step-line-label"
-        class="w-10 shrink-0 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
-      >
-        {{ line.label }}
-      </span>
-      <span
-        v-if="showLabels"
-        data-test="formation-step-line-count"
-        class="w-10 shrink-0 text-right text-[10px] font-bold tabular-nums text-foreground"
-      >
-        {{ line.steps }}/{{ line.startingSteps }}
-      </span>
       <StepBar
         class="min-w-0 flex-1"
         :steps="line.steps"
