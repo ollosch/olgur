@@ -18,7 +18,7 @@ import {
   supportCandidateUnitIds,
   supportUnitIdsInUse,
 } from '@/lib/formationState'
-import { findRosterFormation } from '@/lib/formationRoster'
+import { findRosterFormation, sortByFormationName } from '@/lib/formationRoster'
 import { useFormationManagerStore } from '@/stores/formationManager'
 import type {
   FormationArtilleryDestination,
@@ -234,7 +234,10 @@ const addableFormations = computed((): FormationRosterFormation[] => {
       .find((side) => side.id === addSide.value?.id)
       ?.formations.map((formation) => formation.formationId) ?? [],
   )
-  return addSide.value.formations.filter((formation) => !inPlayIds.has(formation.id))
+  return sortByFormationName(
+    addSide.value.formations.filter((formation) => !inPlayIds.has(formation.id)),
+    (formation) => formation.name,
+  )
 })
 
 function availableCount(sideId: string): number {
@@ -513,6 +516,13 @@ function confirmClearDone(): void {
             "
             @update-unit-steps="updateUnitSteps"
             @update-independent-steps="updateSelectedIndependentSteps"
+            @unassign-independent="
+              store.unassignIndependentUnit(
+                props.moduleId,
+                selectedFormation.side.id,
+                $event,
+              )
+            "
             @update-unit-status="updateUnitStatus"
             @toggle-support="
               store.toggleFormationSupport(

@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Check, Crosshair, Link2, ShieldCheck } from '@lucide/vue'
-import StepBar from '@/components/formations/StepBar.vue'
-import { formationStepTotals, formationUsableArtilleryPoints } from '@/lib/formationState'
+import FormationStepLines from '@/components/formations/FormationStepLines.vue'
+import {
+  formationMsrFullLabel,
+  formationMsrShortLabel,
+} from '@/lib/formationMarkers'
+import { formationStepSegments, formationStepTotals, formationUsableArtilleryPoints } from '@/lib/formationState'
 import type {
   FormationIndependentState,
   FormationRosterFormation,
@@ -39,29 +43,14 @@ const totals = computed(() =>
   ),
 )
 const isSpent = computed(() => totals.value.steps === 0)
-const segments = computed(() => [
-  ...props.formation.units
-    .filter((unit) => unit.status === 'in_play')
-    .map((unit) => ({
-      steps: unit.steps,
-      startingSteps:
-        props.rosterFormation.units.find((entry) => entry.id === unit.unitId)?.steps ?? unit.steps,
-    })),
-  ...props.independents
-    .filter(
-      (independent) =>
-        independent.status === 'in_play' &&
-        independent.assignedFormationId === props.formation.formationId,
-    )
-    .flatMap((independent) => {
-      const rosterIndependent = props.rosterIndependents.find(
-        (entry) => entry.id === independent.unitId,
-      )
-      return rosterIndependent
-        ? [{ steps: independent.steps, startingSteps: rosterIndependent.steps }]
-        : []
-    }),
-])
+const stepSegments = computed(() =>
+  formationStepSegments(
+    props.formation,
+    props.rosterFormation,
+    props.independents,
+    props.rosterIndependents,
+  ),
+)
 
 const usableArtillery = computed(() =>
   formationUsableArtilleryPoints(props.formation, props.rosterFormation),
@@ -71,16 +60,8 @@ const fatigueLabel = computed(() =>
   props.formation.fatigue === 'fresh' ? 'Fresh' : `Fat-${props.formation.fatigue}`,
 )
 
-const msrLabel = computed(() => {
-  switch (props.formation.msrBlockedLevel) {
-    case 1:
-      return 'MSR Blocked 1'
-    case 2:
-      return 'MSR Blocked 2'
-    default:
-      return 'MSR Complete'
-  }
-})
+const msrLabel = computed(() => formationMsrShortLabel(props.formation.msrBlockedLevel))
+const msrFullLabel = computed(() => formationMsrFullLabel(props.formation.msrBlockedLevel))
 
 const supportCount = computed(() =>
   props.supportNames.length > 0
@@ -100,7 +81,7 @@ const supportTitle = computed(() =>
     data-test="formation-tile"
     :data-formation-id="formation.formationId"
     :data-done="formation.done ? 'true' : 'false'"
-    class="rounded border shadow-sm transition-colors"
+    class="overflow-hidden rounded border shadow-sm transition-colors"
     :class="[
       selected
         ? 'border-primary/70 bg-primary/10 ring-1 ring-primary/30'
@@ -112,6 +93,15 @@ const supportTitle = computed(() =>
       formation.done ? 'brightness-75' : '',
     ]"
   >
+    <span
+      data-test="formation-tile-colour"
+      :data-colour="rosterFormation.color"
+      class="block h-1 w-full shrink-0"
+      :style="{ backgroundColor: rosterFormation.color }"
+      role="img"
+      :aria-label="`Formation colour ${rosterFormation.color}`"
+      :title="`Formation colour ${rosterFormation.color}`"
+    />
     <button
       type="button"
       data-test="formation-tile-select"
@@ -137,12 +127,10 @@ const supportTitle = computed(() =>
         </span>
       </span>
 
-      <StepBar
+      <FormationStepLines
         data-test="formation-tile-step-bar"
-        :steps="totals.steps"
-        :starting-steps="totals.startingSteps"
-        :segments="segments"
-        compact
+        :totals="totals"
+        :segments="stepSegments"
       />
 
       <span class="flex min-h-3.5 flex-wrap items-center gap-1 overflow-hidden">
@@ -182,9 +170,14 @@ const supportTitle = computed(() =>
           class="inline-flex items-center rounded px-1 py-0.5 text-[9px] font-semibold"
           :class="
             formation.msrBlockedLevel === 0
-              ? 'bg-muted text-muted-foreground'
-              : 'bg-red-500/15 text-red-400'
+              ? 'bg-emerald-500/15 text-emerald-400'
+              : formation.msrBlockedLevel === 1
+                ? 'bg-amber-500/15 text-amber-400'
+                : 'bg-red-500/15 text-red-400'
           "
+          role="img"
+          :aria-label="msrFullLabel"
+          :title="msrFullLabel"
         >
           {{ msrLabel }}
         </span>

@@ -185,3 +185,21 @@ export function findRosterFormation(
   }
   return null
 }
+
+const formationNameCollator = new Intl.Collator('en', {
+  numeric: true,
+  sensitivity: 'base',
+})
+
+/** Compare formation names naturally and case-insensitively. */
+export function compareFormationNames(a: string, b: string): number {
+  return formationNameCollator.compare(a, b)
+}
+
+/** Return a naturally sorted copy of items by display name. */
+export function sortByFormationName<T>(
+  items: readonly T[],
+  getName: (item: T) => string,
+): T[] {
+  return [...items].sort((a, b) => compareFormationNames(getName(a), getName(b)))
+}

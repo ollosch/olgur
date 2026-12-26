@@ -94,6 +94,16 @@ export interface FormationStepLineTotals {
   startingSteps: number
 }
 
+export interface FormationStepSegment {
+  steps: number
+  startingSteps: number
+}
+
+export interface FormationStepSegments {
+  av: FormationStepSegment[]
+  nonAv: FormationStepSegment[]
+}
+
 export interface FormationStepTotals extends FormationStepLineTotals {
   av: FormationStepLineTotals
   nonAv: FormationStepLineTotals

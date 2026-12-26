@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — Roster schema and augmented Arracourt data; 03 — Support rules and formation step totals; 04 — Intrinsic and assigned artillery
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Sort in-play formation tiles and the Add Formation picker naturally, case-insensitively by name within each side; keep roster JSON order unchanged.
 - [ ] Formation step bars use shared fixed-width step pips globally (short bars shorter, fixed row wrap) and render two lines (`AV` and `Non-AV`) with per-line counts, including assigned in-play independents; update tiles and detail header.

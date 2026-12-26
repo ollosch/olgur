@@ -17,6 +17,7 @@ import {
   type FormationSideState,
   type FormationState,
   type FormationStateDocument,
+  type FormationStepSegments,
   type FormationStepTotals,
   type FormationUnitState,
   type FormationUnitStatus,
@@ -857,6 +858,49 @@ export function formationStepTotals(
     av,
     nonAv,
   }
+}
+
+/**
+ * Per-unit step segments for a formation split into AV and non-AV lines.
+ * Mirrors `formationStepTotals`: in-play intrinsic units and assigned in-play
+ * independents only, classified by the roster `hasAv` flag.
+ */
+export function formationStepSegments(
+  formation: FormationState,
+  rosterFormation: FormationRosterFormation,
+  independents: FormationIndependentState[] = [],
+  rosterIndependents: readonly FormationRosterIndependent[] = [],
+): FormationStepSegments {
+  const segments: FormationStepSegments = { av: [], nonAv: [] }
+  function add(hasAv: boolean, steps: number, startingSteps: number): void {
+    const line = hasAv ? segments.av : segments.nonAv
+    line.push({ steps, startingSteps })
+  }
+
+  for (const unit of formation.units) {
+    if (unit.status !== 'in_play') continue
+    const rosterUnit = rosterUnitById(rosterFormation, unit.unitId)
+    add(rosterUnit?.hasAv === true, unit.steps, rosterUnit?.steps ?? unit.steps)
+  }
+
+  for (const independent of independents) {
+    if (
+      independent.status !== 'in_play' ||
+      independent.assignedFormationId !== formation.formationId
+    ) {
+      continue
+    }
+    const rosterIndependent = rosterIndependents.find(
+      (entry) => entry.id === independent.unitId,
+    )
+    add(
+      rosterIndependent?.hasAv === true,
+      independent.steps,
+      rosterIndependent?.steps ?? independent.steps,
+    )
+  }
+
+  return segments
 }
 
 /**

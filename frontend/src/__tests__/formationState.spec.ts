@@ -11,6 +11,7 @@ import {
   createEmptyFormationState,
   deriveDeadPoolForSide,
   findFormationState,
+  formationStepSegments,
   formationStepTotals,
   formationUsableArtilleryPoints,
   loadFormationState,
@@ -2494,6 +2495,72 @@ describe('formation step totals splits', () => {
       startingSteps: 7,
       av: { steps: 2, startingSteps: 2 },
       nonAv: { steps: 5, startingSteps: 5 },
+    })
+  })
+
+  it('builds AV and non-AV segments from roster flags, assigned in-play independents, and excludes waiting units', () => {
+    const roster = makeFormationRosterWithSupportRules()
+    const rosterSide = roster.sides[0]!
+    const rosterFormation = rosterSide.formations[0]!
+    const independent = (id: string) => rosterSide.independents.find((unit) => unit.id === id)!
+    let state = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
+    const cca = () => findFormationState(state, 'cca-4-arm-bde')!.formation
+
+    state = toggleFormationSupportUnit(state, 'cca-4-arm-bde', '37-arm-bn', rosterSide)
+    state = setIndependentUnitStatus(state, 'allies', '602-td-bn', 'in_play')
+    state = assignIndependentUnitToFormation(
+      state,
+      'allies',
+      '602-td-bn',
+      'cca-4-arm-bde',
+      independent('602-td-bn'),
+    )
+    state = setIndependentUnitStatus(state, 'allies', 'non-av-ind', 'in_play')
+    state = assignIndependentUnitToFormation(
+      state,
+      'allies',
+      'non-av-ind',
+      'cca-4-arm-bde',
+      independent('non-av-ind'),
+    )
+    state = setIndependentUnitSteps(state, 'allies', '602-td-bn', 2, independent('602-td-bn'))
+
+    expect(
+      formationStepSegments(
+        cca(),
+        rosterFormation,
+        state.sides[0]!.independents,
+        rosterSide.independents,
+      ),
+    ).toEqual({
+      av: [
+        { steps: 3, startingSteps: 3 },
+        { steps: 2, startingSteps: 2 },
+        { steps: 2, startingSteps: 3 },
+      ],
+      nonAv: [
+        { steps: 4, startingSteps: 4 },
+        { steps: 1, startingSteps: 1 },
+      ],
+    })
+
+    state = setFormationUnitStatus(state, 'cca-4-arm-bde', '37-arm-bn', 'waiting', rosterFormation)
+    expect(
+      formationStepSegments(
+        cca(),
+        rosterFormation,
+        state.sides[0]!.independents,
+        rosterSide.independents,
+      ),
+    ).toEqual({
+      av: [
+        { steps: 2, startingSteps: 2 },
+        { steps: 2, startingSteps: 3 },
+      ],
+      nonAv: [
+        { steps: 4, startingSteps: 4 },
+        { steps: 1, startingSteps: 1 },
+      ],
     })
   })
 })

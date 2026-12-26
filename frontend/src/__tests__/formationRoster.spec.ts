@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { findRosterFormation, parseFormationRoster } from '@/lib/formationRoster'
+import {
+  findRosterFormation,
+  parseFormationRoster,
+  sortByFormationName,
+} from '@/lib/formationRoster'
 import { makeFormationRoster } from './helpers/formationFixtures'
 
 function singleFormationRoster(
@@ -229,4 +233,30 @@ describe('formation roster parsing', () => {
       expect(parseFormationRoster(singleFormationRoster({}, {}, { [flag]: 1 }))).toBeNull()
     },
   )
+})
+
+describe('formation name sorting', () => {
+  it('sorts naturally and case-insensitively without mutating the input order', () => {
+    const items = [
+      { name: '10 Pz Div' },
+      { name: 'alpha' },
+      { name: '2 Pz Div' },
+      { name: 'Beta' },
+    ]
+
+    const sorted = sortByFormationName(items, (item) => item.name)
+
+    expect(sorted.map((item) => item.name)).toEqual([
+      '2 Pz Div',
+      '10 Pz Div',
+      'alpha',
+      'Beta',
+    ])
+    expect(items.map((item) => item.name)).toEqual([
+      '10 Pz Div',
+      'alpha',
+      '2 Pz Div',
+      'Beta',
+    ])
+  })
 })

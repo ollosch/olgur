@@ -12,18 +12,20 @@ const props = withDefaults(
     startingSteps: number
     compact?: boolean
     segments?: StepSegment[]
+    ariaLabel?: string
   }>(),
   {
     compact: false,
     segments: undefined,
+    ariaLabel: undefined,
   },
 )
 
-const PIP_ROW_LIMIT = 30
+const PIP_ROW_CAPACITY = 20
 
 const allPips = computed(() => {
   const segments =
-    props.segments && props.segments.length > 0
+    props.segments !== undefined
       ? props.segments
       : [{ steps: props.steps, startingSteps: props.startingSteps }]
 
@@ -35,17 +37,9 @@ const allPips = computed(() => {
 })
 
 const rows = computed(() => {
-  const count = allPips.value.length
-  const rowCount = Math.max(1, Math.ceil(count / PIP_ROW_LIMIT))
-  const base = Math.floor(count / rowCount)
-  const remainder = count % rowCount
-
   const result: string[][] = []
-  let index = 0
-  for (let row = 0; row < rowCount; row++) {
-    const length = base + (row < remainder ? 1 : 0)
-    result.push(allPips.value.slice(index, index + length))
-    index += length
+  for (let index = 0; index < allPips.value.length; index += PIP_ROW_CAPACITY) {
+    result.push(allPips.value.slice(index, index + PIP_ROW_CAPACITY))
   }
   return result
 })
@@ -64,7 +58,7 @@ function pipClass(segment: StepSegment, index: number): string {
   <div
     class="flex w-full flex-col gap-[2px]"
     role="img"
-    :aria-label="`${steps} of ${startingSteps} steps remaining`"
+    :aria-label="ariaLabel ?? `${steps} of ${startingSteps} steps remaining`"
   >
     <div
       v-for="(row, rowIndex) in rows"
@@ -76,8 +70,9 @@ function pipClass(segment: StepSegment, index: number): string {
       <span
         v-for="(pip, pipIndex) in row"
         :key="pipIndex"
-        class="min-w-[2px] flex-1 rounded-[1px] transition-colors"
+        class="w-1 shrink-0 rounded-[1px] transition-colors"
         :class="pip"
+        data-step-pip
       />
     </div>
   </div>

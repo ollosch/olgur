@@ -5,6 +5,7 @@ import FormationDeadPoolSection from '@/components/formations/FormationDeadPoolS
 import FormationIndependentSection from '@/components/formations/FormationIndependentSection.vue'
 import FormationTile from '@/components/formations/FormationTile.vue'
 import { deriveDeadPoolForSide, formationStepTotals } from '@/lib/formationState'
+import { sortByFormationName } from '@/lib/formationRoster'
 import type {
   FormationDeadPoolEntry,
   FormationIndependentState,
@@ -52,19 +53,26 @@ const rosterUnitNames = computed((): Map<string, string> => {
 })
 
 const tiles = computed(() =>
-  props.formations.flatMap((formation) => {
-    const rosterFormation = rosterById.value.get(formation.formationId)
-    if (!rosterFormation) return []
-    const supportNames = formation.supportUnitIds.map(
-      (unitId) => rosterUnitNames.value.get(unitId) ?? unitId,
-    )
-    return [{ formation, rosterFormation, supportNames }]
-  }),
+  sortByFormationName(
+    props.formations.flatMap((formation) => {
+      const rosterFormation = rosterById.value.get(formation.formationId)
+      if (!rosterFormation) return []
+      const supportNames = formation.supportUnitIds.map(
+        (unitId) => rosterUnitNames.value.get(unitId) ?? unitId,
+      )
+      return [{ formation, rosterFormation, supportNames }]
+    }),
+    (tile) => tile.rosterFormation.name,
+  ),
 )
 
 const totals = computed(() => {
-  let steps = 0
-  let startingSteps = 0
+  const totals = {
+    steps: 0,
+    startingSteps: 0,
+    av: { steps: 0, startingSteps: 0 },
+    nonAv: { steps: 0, startingSteps: 0 },
+  }
   for (const tile of tiles.value) {
     const tileTotals = formationStepTotals(
       tile.formation,
@@ -72,10 +80,14 @@ const totals = computed(() => {
       props.independents,
       props.side.independents,
     )
-    steps += tileTotals.steps
-    startingSteps += tileTotals.startingSteps
+    totals.steps += tileTotals.steps
+    totals.startingSteps += tileTotals.startingSteps
+    totals.av.steps += tileTotals.av.steps
+    totals.av.startingSteps += tileTotals.av.startingSteps
+    totals.nonAv.steps += tileTotals.nonAv.steps
+    totals.nonAv.startingSteps += tileTotals.nonAv.startingSteps
   }
-  return { steps, startingSteps }
+  return totals
 })
 
 const unitCount = computed(() =>
@@ -130,10 +142,14 @@ function assignIndependent(unitId: string, formationId: string | null): void {
         <span class="text-[11px] font-bold uppercase tracking-[0.14em]" :class="accentClass">
           {{ side.name }}
         </span>
-        <span class="text-[10px] font-semibold tabular-nums text-muted-foreground">
-          {{ tiles.length }} fm · {{ unitCount }} units · {{ totals.steps }}/{{
-            totals.startingSteps
+        <span
+          data-test="formation-side-totals"
+          class="text-[10px] font-semibold tabular-nums text-muted-foreground"
+        >
+          {{ tiles.length }} fm · {{ unitCount }} units · AV {{ totals.av.steps }}/{{
+            totals.av.startingSteps
           }}
+          · Non-AV {{ totals.nonAv.steps }}/{{ totals.nonAv.startingSteps }}
         </span>
         <button
           type="button"

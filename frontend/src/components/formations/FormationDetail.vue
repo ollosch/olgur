@@ -2,11 +2,20 @@
 import { computed, ref } from 'vue'
 import { Check, Clock, Crosshair, Link2, Minus, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
 import ArtilleryMoveDialog from '@/components/formations/ArtilleryMoveDialog.vue'
-import StepBar from '@/components/formations/StepBar.vue'
+import FormationStepLines from '@/components/formations/FormationStepLines.vue'
 import SupportPickerDialog from '@/components/formations/SupportPickerDialog.vue'
 import UnitStepRow from '@/components/formations/UnitStepRow.vue'
 import ValuePickerDialog from '@/components/formations/ValuePickerDialog.vue'
-import { formationStepTotals, formationUsableArtilleryPoints } from '@/lib/formationState'
+import {
+  formationMsrFullLabel,
+  formationMsrShortLabel,
+  nextFormationMsrBlockedLevel,
+} from '@/lib/formationMarkers'
+import {
+  formationStepSegments,
+  formationStepTotals,
+  formationUsableArtilleryPoints,
+} from '@/lib/formationState'
 import {
   FORMATION_FATIGUE_LEVELS,
   type FormationArtilleryDestination,
@@ -53,6 +62,7 @@ const emit = defineEmits<{
   'move-artillery': [destinationFormationId: string]
   'update-unit-steps': [unitId: string, steps: number]
   'update-independent-steps': [unitId: string, steps: number]
+  'unassign-independent': [unitId: string]
   'update-unit-status': [unitId: string, status: FormationUnitStatus]
   'toggle-support': [unitId: string]
   'clear-support': []
@@ -71,35 +81,38 @@ const totals = computed(() =>
   ),
 )
 
-const units = computed(() =>
-  props.formation.units
+const unitRows = computed(() => {
+  const intrinsic = props.formation.units
     .filter((unit) => unit.status === 'in_play')
     .flatMap((unit) => {
       const rosterUnit = props.rosterFormation.units.find((entry) => entry.id === unit.unitId)
-      return rosterUnit ? [{ state: unit, roster: rosterUnit }] : []
-    }),
-)
-
-const unitSegments = computed(() => [
-  ...units.value.map((unit) => ({
-    steps: unit.state.steps,
-    startingSteps: unit.roster.steps,
-  })),
-  ...props.independents
-    .filter(
-      (independent) =>
-        independent.status === 'in_play' &&
-        independent.assignedFormationId === props.formation.formationId,
-    )
-    .flatMap((independent) => {
-      const rosterIndependent = props.rosterIndependents.find(
-        (entry) => entry.id === independent.unitId,
-      )
-      return rosterIndependent
-        ? [{ steps: independent.steps, startingSteps: rosterIndependent.steps }]
+      return rosterUnit
+        ? [{ source: 'intrinsic' as const, state: unit, roster: rosterUnit }]
         : []
-    }),
-])
+    })
+  const independent = props.independents
+    .filter(
+      (unit) =>
+        unit.status === 'in_play' &&
+        unit.assignedFormationId === props.formation.formationId,
+    )
+    .flatMap((unit) => {
+      const rosterUnit = props.rosterIndependents.find((entry) => entry.id === unit.unitId)
+      return rosterUnit
+        ? [{ source: 'independent' as const, state: unit, roster: rosterUnit }]
+        : []
+    })
+  return [...intrinsic, ...independent]
+})
+
+const stepSegments = computed(() =>
+  formationStepSegments(
+    props.formation,
+    props.rosterFormation,
+    props.independents,
+    props.rosterIndependents,
+  ),
+)
 
 const waitingUnits = computed(() =>
   props.formation.units
@@ -145,15 +158,21 @@ const fatigueOptions = FORMATION_FATIGUE_LEVELS.map((level) => ({
   label: fatigueLabel(level),
 }))
 
-const msrOptions: Array<{
-  level: FormationMsrBlockedLevel
-  label: string
-  ariaLabel: string
-}> = [
-  { level: 0, label: 'Complete', ariaLabel: 'MSR Complete' },
-  { level: 1, label: 'Blocked Level 1', ariaLabel: 'MSR Blocked Level 1' },
-  { level: 2, label: 'Blocked Level 2', ariaLabel: 'MSR Blocked Level 2' },
-]
+const msrShortLabel = computed(() => formationMsrShortLabel(props.formation.msrBlockedLevel))
+const msrFullLabel = computed(() => formationMsrFullLabel(props.formation.msrBlockedLevel))
+const nextMsrLevel = computed(() =>
+  nextFormationMsrBlockedLevel(props.formation.msrBlockedLevel),
+)
+const msrClass = computed(() => {
+  switch (props.formation.msrBlockedLevel) {
+    case 1:
+      return 'border-amber-500/60 bg-amber-500/15 text-amber-400'
+    case 2:
+      return 'border-red-500/60 bg-red-500/15 text-red-400'
+    default:
+      return 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
+  }
+})
 
 const fatigueIndex = computed(() => FORMATION_FATIGUE_LEVELS.indexOf(props.formation.fatigue))
 const canDecreaseFatigue = computed(() => fatigueIndex.value > 0)
@@ -206,9 +225,20 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
     >
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
-          <h3 class="truncate text-[13px] font-bold leading-tight text-foreground">
-            {{ rosterFormation.name }}
-          </h3>
+          <div class="flex items-center gap-1.5">
+            <span
+              data-test="formation-detail-colour"
+              :data-colour="rosterFormation.color"
+              class="h-3.5 w-1.5 shrink-0 rounded-sm"
+              :style="{ backgroundColor: rosterFormation.color }"
+              role="img"
+              :aria-label="`Formation colour ${rosterFormation.color}`"
+              :title="`Formation colour ${rosterFormation.color}`"
+            />
+            <h3 class="min-w-0 truncate text-[13px] font-bold leading-tight text-foreground">
+              {{ rosterFormation.name }}
+            </h3>
+          </div>
           <p
             data-test="formation-detail-steps"
             class="text-[9px] uppercase tracking-wide text-muted-foreground"
@@ -217,12 +247,10 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
             <span class="tabular-nums">{{ totals.steps }} / {{ totals.startingSteps }}</span>
             steps
           </p>
-          <StepBar
+          <FormationStepLines
             data-test="formation-detail-step-bar"
-            :steps="totals.steps"
-            :starting-steps="totals.startingSteps"
-            :segments="unitSegments"
-            compact
+            :totals="totals"
+            :segments="stepSegments"
             class="mt-1"
           />
         </div>
@@ -239,87 +267,97 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-      <div data-test="formation-markers" class="mt-2 space-y-1.5">
-        <div class="flex items-center gap-2 rounded border border-border/70 bg-card/50 px-2 py-1">
-          <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Fatigue
-          </span>
-          <div class="ml-auto flex h-7 items-stretch rounded border border-border bg-secondary">
-            <button
-              type="button"
-              data-test="formation-fatigue-decrease"
-              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-              :disabled="!canDecreaseFatigue"
-              aria-label="Reduce fatigue"
-              @click="stepFatigue(-1)"
-            >
-              <Minus class="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              data-test="formation-fatigue-value"
-              class="min-w-12 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted"
-              aria-label="Choose fatigue"
-              :title="fatigueLabel(formation.fatigue)"
-              @click="fatiguePickerOpen = true"
-            >
-              {{ fatigueLabel(formation.fatigue) }}
-            </button>
-            <button
-              type="button"
-              data-test="formation-fatigue-increase"
-              class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
-              :disabled="!canIncreaseFatigue"
-              aria-label="Increase fatigue"
-              @click="stepFatigue(1)"
-            >
-              <Plus class="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-1.5">
+      <div
+        data-test="formation-markers"
+        class="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-border/70 bg-card/50 px-1.5 py-1"
+      >
+        <div class="flex h-7 items-stretch rounded border border-border bg-secondary">
           <button
             type="button"
-            data-test="formation-prepared-defense"
-            class="flex h-8 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
-            :class="
-              formation.preparedDefense
-                ? 'border-primary/60 bg-primary/20 text-primary'
-                : 'border-border bg-secondary text-muted-foreground'
-            "
-            :aria-pressed="formation.preparedDefense"
-            aria-label="Prepared Defense"
-            title="Prepared Defense"
-            @click="emit('update-prepared-defense', !formation.preparedDefense)"
+            data-test="formation-fatigue-decrease"
+            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+            :disabled="!canDecreaseFatigue"
+            aria-label="Reduce fatigue"
+            @click="stepFatigue(-1)"
           >
-            <ShieldCheck class="h-3 w-3 shrink-0" />
-            <span class="truncate">Prepared Defense</span>
+            <Minus class="h-3 w-3" />
           </button>
-
           <button
             type="button"
-            data-test="formation-done-toggle"
-            class="flex h-8 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
-            :class="
-              formation.done
-                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
-                : 'border-border bg-secondary text-muted-foreground'
-            "
-            :aria-pressed="formation.done"
-            aria-label="Done"
-            title="Done"
-            @click="emit('update-done', !formation.done)"
+            data-test="formation-fatigue-value"
+            class="min-w-12 border-x border-border/70 px-1.5 text-center text-[11px] font-bold tabular-nums text-foreground transition-colors active:bg-muted"
+            :aria-label="`Fatigue: ${fatigueLabel(formation.fatigue)}`"
+            :title="fatigueLabel(formation.fatigue)"
+            @click="fatiguePickerOpen = true"
           >
-            <Check class="h-3 w-3 shrink-0" />
-            Done
+            {{ fatigueLabel(formation.fatigue) }}
+          </button>
+          <button
+            type="button"
+            data-test="formation-fatigue-increase"
+            class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors active:bg-muted disabled:opacity-30"
+            :disabled="!canIncreaseFatigue"
+            aria-label="Increase fatigue"
+            @click="stepFatigue(1)"
+          >
+            <Plus class="h-3 w-3" />
           </button>
         </div>
 
-        <div
-          data-test="formation-artillery-control"
-          class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border/70 bg-card/50 px-2 py-1"
+        <button
+          type="button"
+          data-test="formation-prepared-defense"
+          class="flex h-7 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
+          :class="
+            formation.preparedDefense
+              ? 'border-primary/60 bg-primary/20 text-primary'
+              : 'border-border bg-secondary text-muted-foreground'
+          "
+          :aria-pressed="formation.preparedDefense"
+          aria-label="Prepared Defense"
+          title="Prepared Defense"
+          @click="emit('update-prepared-defense', !formation.preparedDefense)"
         >
+          <ShieldCheck class="h-3 w-3 shrink-0" />
+          <span>PD</span>
+        </button>
+
+        <button
+          type="button"
+          data-test="formation-msr-cycle"
+          :data-msr-level="formation.msrBlockedLevel"
+          class="flex h-7 min-w-0 items-center justify-center rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
+          :class="msrClass"
+          :aria-label="msrFullLabel"
+          :title="msrFullLabel"
+          @click="emit('update-msr', nextMsrLevel)"
+        >
+          {{ msrShortLabel }}
+        </button>
+
+        <button
+          type="button"
+          data-test="formation-done-toggle"
+          class="flex h-7 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors"
+          :class="
+            formation.done
+              ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
+              : 'border-border bg-secondary text-muted-foreground'
+          "
+          :aria-pressed="formation.done"
+          aria-label="Done"
+          title="Done"
+          @click="emit('update-done', !formation.done)"
+        >
+          <Check class="h-3 w-3 shrink-0" />
+          Done
+        </button>
+      </div>
+
+      <div
+        data-test="formation-artillery-control"
+        class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border/70 bg-card/50 px-2 py-1"
+      >
           <span
             class="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
           >
@@ -392,38 +430,6 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
           </div>
         </div>
 
-        <div
-          data-test="formation-msr-control"
-          class="rounded border border-border/70 bg-card/50 px-2 py-1"
-        >
-          <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-            MSR
-          </span>
-          <div role="group" aria-label="MSR status" class="mt-1 grid grid-cols-3 gap-1">
-            <button
-              v-for="option in msrOptions"
-              :key="option.level"
-              type="button"
-              data-test="formation-msr-option"
-              :data-msr-level="option.level"
-              class="min-h-8 rounded border px-1 py-1 text-[9px] font-semibold leading-tight transition-colors"
-              :class="
-                formation.msrBlockedLevel === option.level
-                  ? option.level === 0
-                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
-                    : 'border-red-500/60 bg-red-500/15 text-red-400'
-                  : 'border-border bg-secondary text-muted-foreground'
-              "
-              :aria-pressed="formation.msrBlockedLevel === option.level"
-              :aria-label="option.ariaLabel"
-              @click="emit('update-msr', option.level)"
-            >
-              {{ option.label }}
-            </button>
-          </div>
-        </div>
-      </div>
-
       <div
         data-test="formation-support-section"
         class="mt-2 rounded border border-border/70 bg-card/50 px-2 py-1.5"
@@ -492,14 +498,16 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
           <span class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
             Units
           </span>
-          <span class="text-[9px] text-muted-foreground">{{ units.length }} units</span>
+          <span class="text-[9px] text-muted-foreground">{{ unitRows.length }} units</span>
         </div>
         <div class="divide-y divide-border/50">
           <div
-            v-for="unit in units"
+            v-for="unit in unitRows"
             :key="unit.state.unitId"
             data-test="formation-unit-row"
             :data-unit-id="unit.state.unitId"
+            :data-assigned="unit.source === 'independent' ? 'true' : 'false'"
+            :data-source="unit.source"
             class="py-1.5"
           >
             <div class="flex items-center gap-2">
@@ -509,9 +517,22 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
                 :name="unit.roster.name"
                 :steps="unit.state.steps"
                 :starting-steps="unit.roster.steps"
-                @update-steps="updateUnitSteps(unit.state.unitId, $event)"
+                @update-steps="
+                  unit.source === 'independent'
+                    ? emit('update-independent-steps', unit.state.unitId, $event)
+                    : updateUnitSteps(unit.state.unitId, $event)
+                "
               />
+              <span
+                v-if="unit.source === 'independent'"
+                data-test="formation-unit-assigned-badge"
+                class="shrink-0 rounded bg-primary/15 px-1 py-0.5 text-[9px] font-semibold text-primary"
+                title="Assigned independent unit"
+              >
+                Assigned
+              </span>
               <button
+                v-if="unit.source === 'intrinsic'"
                 type="button"
                 data-test="formation-unit-move-to-waiting"
                 class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
@@ -520,6 +541,17 @@ function updateSupportUnitSteps(unit: FormationSupportCandidate, steps: number):
                 @click="emit('update-unit-status', unit.state.unitId, 'waiting')"
               >
                 <Clock class="h-3.5 w-3.5" />
+              </button>
+              <button
+                v-else
+                type="button"
+                data-test="formation-unit-unassign"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
+                :aria-label="`Unassign ${unit.roster.name}`"
+                :title="`Unassign ${unit.roster.name}`"
+                @click="emit('unassign-independent', unit.state.unitId)"
+              >
+                <X class="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
