@@ -1908,7 +1908,9 @@ test('formations on a module are imported as normalized formation game data', fu
                     'type' => 'module',
                     'name' => 'Arracourt',
                     'slug' => 'arracourt',
-                    'formations' => 'arracourt_formations.json',
+                    'data' => [
+                        'formations' => 'arracourt_formations.json',
+                    ],
                 ],
             ],
         ],

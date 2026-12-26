@@ -76,12 +76,17 @@ final readonly class GameImportManifestLoader
                 $isCore = true;
             }
 
+            /** @var array<string, mixed> $nestedData */
+            $nestedData = is_array($moduleDef['data'] ?? null) ? $moduleDef['data'] : [];
+
             /** @var array<string, string> $gameDataFiles */
             $gameDataFiles = [];
 
             foreach (array_keys(GameImportModule::GAME_DATA_TYPES) as $manifestKey) {
-                if (is_string($moduleDef[$manifestKey] ?? null) && $moduleDef[$manifestKey] !== '') {
-                    $gameDataFiles[$manifestKey] = $moduleDef[$manifestKey];
+                $file = $moduleDef[$manifestKey] ?? $nestedData[$manifestKey] ?? null;
+
+                if (is_string($file) && $file !== '') {
+                    $gameDataFiles[$manifestKey] = $file;
                 }
             }
 
