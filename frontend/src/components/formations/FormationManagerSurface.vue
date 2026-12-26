@@ -60,6 +60,7 @@ watch(
 
 const moduleState = computed(() => store.getModuleState(props.moduleId))
 const document = computed(() => moduleState.value?.document ?? null)
+const roster = computed(() => store.rosterFor(props.moduleId) ?? props.roster)
 const selectedFormationId = computed(() => moduleState.value?.selectedFormationId ?? null)
 const hasDoneFormations = computed(
   () =>
@@ -89,7 +90,7 @@ const statusLabel = computed((): string => {
 })
 
 async function save(): Promise<void> {
-  await store.saveModule(props.moduleId, props.roster)
+  await store.saveModule(props.moduleId, roster.value)
 }
 
 function dismissWarning(): void {
@@ -98,7 +99,7 @@ function dismissWarning(): void {
 
 const selectedFormation = computed(() => {
   if (!selectedFormationId.value || !document.value) return null
-  const rosterFound = findRosterFormation(props.roster, selectedFormationId.value)
+  const rosterFound = findRosterFormation(roster.value, selectedFormationId.value)
   const stateFound = findFormationState(document.value, selectedFormationId.value)
   if (!rosterFound || !stateFound) return null
   return {
@@ -207,7 +208,7 @@ const selectedArtilleryContext = computed((): {
 })
 
 const panes = computed(() =>
-  props.roster.sides.map((side) => {
+  roster.value.sides.map((side) => {
     const sideState = document.value?.sides.find((entry) => entry.id === side.id)
     return {
       side,
@@ -221,10 +222,10 @@ const panes = computed(() =>
 )
 
 const boardStyle = computed(() => ({
-  gridTemplateColumns: `repeat(${Math.max(props.roster.sides.length, 1)}, minmax(0, 1fr))`,
+  gridTemplateColumns: `repeat(${Math.max(roster.value.sides.length, 1)}, minmax(0, 1fr))`,
 }))
 
-const addSide = computed(() => props.roster.sides.find((side) => side.id === addSideId.value) ?? null)
+const addSide = computed(() => roster.value.sides.find((side) => side.id === addSideId.value) ?? null)
 
 const addableFormations = computed((): FormationRosterFormation[] => {
   if (!addSide.value) return []
@@ -237,7 +238,7 @@ const addableFormations = computed((): FormationRosterFormation[] => {
 })
 
 function availableCount(sideId: string): number {
-  const side = props.roster.sides.find((entry) => entry.id === sideId)
+  const side = roster.value.sides.find((entry) => entry.id === sideId)
   if (!side) return 0
   const inPlayIds = new Set(
     document.value?.sides
@@ -261,7 +262,7 @@ function clearSelection(): void {
 }
 
 function addFormation(formationId: string): void {
-  store.addFormation(props.moduleId, props.roster, formationId)
+  store.addFormation(props.moduleId, roster.value, formationId)
   addOpen.value = false
   addSideId.value = null
 }
@@ -311,7 +312,7 @@ function updateIndependentStatus(
 }
 
 function updateIndependentSteps(sideId: string, unitId: string, steps: number): void {
-  const rosterSide = props.roster.sides.find((side) => side.id === sideId)
+  const rosterSide = roster.value.sides.find((side) => side.id === sideId)
   const rosterIndependent = rosterSide?.independents.find((unit) => unit.id === unitId)
   if (!rosterIndependent) return
   store.setIndependentUnitSteps(
@@ -332,7 +333,7 @@ function assignIndependent(sideId: string, unitId: string, formationId: string |
 }
 
 function restoreDeadPoolUnit(sideId: string, entry: FormationDeadPoolEntry): void {
-  const rosterSide = props.roster.sides.find((side) => side.id === sideId)
+  const rosterSide = roster.value.sides.find((side) => side.id === sideId)
   if (!rosterSide) return
   if (entry.source === 'intrinsic') {
     if (entry.formationId === null) return
@@ -370,7 +371,7 @@ function confirmClearDone(): void {
   <ToolSurface
     tool="formation-manager"
     :open="props.open"
-    :title="props.roster.name"
+    :title="roster.name"
     @close="emit('close')"
   >
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">

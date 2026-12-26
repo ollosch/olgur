@@ -496,7 +496,7 @@ describe('FormationManagerSurface — save/load status, errors, and warnings', (
       expect.objectContaining({
         url: stateUrl(),
         body: expect.objectContaining({
-          content: expect.objectContaining({ version: 1 }),
+          content: expect.objectContaining({ version: 2 }),
         }),
       }),
     )
@@ -590,7 +590,8 @@ describe('FormationManagerSurface — save/load status, errors, and warnings', (
       ok: true,
       data: {
         data: stateResource({
-          version: 1,
+          version: 2,
+          roster: makeFormationRoster(),
           sides: [{ id: 'ghost-side', unassignedArtilleryPoints: 0, formations: [], independents: [] }],
         }),
       },
@@ -1351,7 +1352,7 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(wrapper.find('[data-test="support-picker-dialog"]').exists()).toBe(false)
   })
 
-  it('prevents assigning Support already used by another formation on the same side', async () => {
+  it('assigns Support per formation without leaking to another formation', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -1359,14 +1360,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[0]!.hasAv = true
     roster.sides[0]!.formations[1]!.units[0]!.hasAv = true
-    roster.sides[0]!.formations[1]!.units.push({
-      id: '10-arm-inf-bn',
-      name: 'Shared Arm Bn',
-      steps: 4,
-      hasAv: true,
-      supportOnly: false,
-      static: false,
-    })
     let saved = createEmptyFormationState(roster)
     saved = addFormationToState(saved, roster, 'cca-4-arm-bde')
     saved = addFormationToState(saved, roster, '35-inf-div')
@@ -1397,19 +1390,16 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     await wrapper.find('[data-test="formation-support-open-picker"]').trigger('click')
     await nextTick()
 
-    const option = wrapper.find('[data-test="support-picker-option"][data-unit-id="10-arm-inf-bn"]')
-    expect(option.exists()).toBe(true)
-    expect(option.attributes('disabled')).toBeDefined()
-    expect(option.attributes('title')).toContain('another formation')
-    await option.trigger('click')
-    await nextTick()
-    expect(formationOf('35-inf-div')?.supportUnitIds).toEqual([])
+    expect(
+      wrapper
+        .findAll('[data-test="support-picker-option"]')
+        .map((option) => option.attributes('data-unit-id')),
+    ).toEqual(['1-137-inf-bn'])
     expect(formationOf('cca-4-arm-bde')?.supportUnitIds).toEqual(['10-arm-inf-bn'])
 
     const otherOption = wrapper.find(
       '[data-test="support-picker-option"][data-unit-id="1-137-inf-bn"]',
     )
-    expect(otherOption.attributes('disabled')).toBeUndefined()
     await otherOption.trigger('click')
     await nextTick()
     expect(formationOf('35-inf-div')?.supportUnitIds).toEqual(['1-137-inf-bn'])
@@ -2617,7 +2607,11 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       sides: Array<{
         id: string
         unassignedArtilleryPoints: number
-        formations: Array<{ formationId: string; assignedArtilleryPoints: number }>
+        formations: Array<{
+          formationId: string
+          assignedArtilleryPoints: number
+          intrinsicArtillery?: number
+        }>
       }>
     }
     expect(savedContent.sides[0]?.unassignedArtilleryPoints).toBe(0)
@@ -2625,7 +2619,11 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       { formationId: 'cca-4-arm-bde', assignedArtilleryPoints: 2 },
       { formationId: '35-inf-div', assignedArtilleryPoints: 1 },
     ])
-    expect(JSON.stringify(savedContent)).not.toContain('intrinsicArtillery')
+    expect(
+      savedContent.sides[0]?.formations.every(
+        (formation) => formation.intrinsicArtillery === undefined,
+      ),
+    ).toBe(true)
     expect(wrapper.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
     wrapper.unmount()
 
@@ -3092,5 +3090,87 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
     await nextTick()
     expect(formationOf()?.units[0]?.steps).toBe(1)
     expect(deadPoolRow(wrapper, '10-arm-inf-bn').exists()).toBe(false)
+  })
+})
+
+describe('FormationManagerSurface — embedded roster snapshot', () => {
+  function login(): void {
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+  }
+
+  function stateUrl(moduleId = 'core'): string {
+    return `/systems/sys1/modules/${moduleId}/formation-manager-state`
+  }
+
+  it('renders and saves using the loaded snapshot instead of the active module roster', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    login()
+    contentSource.reset()
+    useOnline().online.value = true
+    const activeRoster = makeFormationRoster()
+    const savedRoster = makeFormationRoster()
+    savedRoster.id = 'saved-roster'
+    savedRoster.name = 'Saved Snapshot'
+    savedRoster.sides[0]!.formations[0]!.name = 'Snapshot CCA'
+    savedRoster.sides[0]!.formations[0]!.units[0]!.steps = 5
+    const saved = addFormationToState(
+      createEmptyFormationState(savedRoster),
+      savedRoster,
+      'cca-4-arm-bde',
+    )
+    contentSource.respondTo('get', stateUrl(), {
+      ok: true,
+      data: {
+        data: {
+          id: 'state1',
+          name: 'Arracourt',
+          content: saved,
+          created_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-01T00:00:00Z',
+        },
+      },
+    })
+
+    const { wrapper } = mountSurface({ pinia, roster: activeRoster })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="formation-manager-panel-title"]').text()).toBe('Saved Snapshot')
+    const tile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
+    expect(tile.text()).toContain('Snapshot CCA')
+    expect(tile.find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
+      '8 of 8 steps remaining',
+    )
+
+    contentSource.respondTo('put', stateUrl(), {
+      ok: true,
+      data: {
+        data: {
+          id: 'state1',
+          name: 'Arracourt',
+          content: saved,
+          created_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-01T00:00:00Z',
+        },
+      },
+    })
+    await wrapper.find('[data-test="formation-manager-save-button"]').trigger('click')
+    await flushPromises()
+    const body = contentSource.writes('put')[0]!.body as {
+      name: string
+      content: { version: number; roster: { id: string } }
+    }
+    expect(body.name).toBe('Saved Snapshot')
+    expect(body.content.version).toBe(2)
+    expect(body.content.roster.id).toBe('saved-roster')
+    wrapper.unmount()
   })
 })

@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Support rules and formation step totals; 04 — Intrinsic and assigned artillery
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Version 2 document embeds a full roster snapshot (id/name, sides, formations with colour/intrinsicArtillery, units/independents with steps and hasAv/supportOnly/static). Loading a saved state uses the embedded snapshot as authoritative; current single-slot UI still opens from an active module and saves the snapshot. No standalone loader.
 - [ ] State includes per-side folders: flat list with unique non-empty names and ordering, plus folder assignment on each selected formation state. Support create/rename/delete (delete moves formations to Unfiled), assign/unassign, empty folders persist, removing a formation drops membership.

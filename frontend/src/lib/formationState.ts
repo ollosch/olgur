@@ -1,8 +1,13 @@
-import { findRosterFormation } from '@/lib/formationRoster'
+import {
+  findRosterFormation,
+  parseFormationRoster,
+  snapshotFormationRoster,
+} from '@/lib/formationRoster'
 import {
   FORMATION_STATE_VERSION,
   type FormationDeadPoolEntry,
   type FormationFatigue,
+  type FormationFolderSummary,
   type FormationIndependentState,
   type FormationMsrBlockedLevel,
   type FormationRoster,
@@ -24,9 +29,11 @@ import {
 export function createEmptyFormationState(roster: FormationRoster): FormationStateDocument {
   return {
     version: FORMATION_STATE_VERSION,
+    roster: snapshotFormationRoster(roster),
     sides: roster.sides.map((side) => ({
       id: side.id,
       unassignedArtilleryPoints: 0,
+      folders: [],
       formations: [],
       independents: side.independents.map((unit) => defaultIndependentState(unit)),
     })),
@@ -48,6 +55,7 @@ function defaultIndependentState(
 function createInitialFormationState(rosterFormation: FormationRosterFormation): FormationState {
   return {
     formationId: rosterFormation.id,
+    folder: null,
     fatigue: 0,
     preparedDefense: false,
     msrBlockedLevel: 0,
@@ -92,7 +100,7 @@ export function addFormationToState(
       ? { ...side, formations: [...side.formations, createInitialFormationState(rosterFormation.formation)] }
       : side,
   )
-  return { version: state.version, sides }
+  return { ...state, sides }
 }
 
 export function removeFormationFromState(
@@ -127,7 +135,7 @@ export function removeFormationFromState(
       ),
     }
   })
-  return { version: state.version, sides }
+  return { ...state, sides }
 }
 
 function updateFormationState(
@@ -150,7 +158,7 @@ function updateFormationState(
     formations[formationIndex] = nextFormation
     const sides = [...state.sides]
     sides[sideIndex] = { ...side, formations }
-    return { version: state.version, sides }
+    return { ...state, sides }
   }
   return state
 }
@@ -327,7 +335,7 @@ export function clearDone(state: FormationStateDocument): FormationStateDocument
     })
     return sideChanged ? { ...side, formations } : side
   })
-  return changed ? { version: state.version, sides } : state
+  return changed ? { ...state, sides } : state
 }
 
 function clampUnitSteps(value: number, maxSteps: number): number {
@@ -393,7 +401,7 @@ function replaceSideState(
   nextSide: FormationSideState,
 ): FormationStateDocument {
   return {
-    version: state.version,
+    ...state,
     sides: state.sides.map((side) => (side.id === sideId ? nextSide : side)),
   }
 }
@@ -646,7 +654,7 @@ export function setFormationUnitStatus(
     })
     return { ...side, formations }
   })
-  return { version: state.version, sides }
+  return { ...state, sides }
 }
 
 /**
@@ -907,15 +915,159 @@ export function deriveDeadPoolForSide(
   return entries
 }
 
-/** Deep-copy the current document into the canonical version 1 wire shape. */
+function normalizeFolderName(name: string): string | null {
+  const trimmed = name.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+/** Create a folder on one side with a unique non-empty trimmed name. */
+export function createFormationFolder(
+  state: FormationStateDocument,
+  sideId: string,
+  name: string,
+): FormationStateDocument {
+  const normalized = normalizeFolderName(name)
+  if (!normalized) return state
+  const side = state.sides.find((entry) => entry.id === sideId)
+  if (!side || side.folders.includes(normalized)) return state
+  return replaceSideState(state, sideId, { ...side, folders: [...side.folders, normalized] })
+}
+
+/**
+ * Rename a folder on one side without changing its position in the folder list.
+ * Empty, duplicate, and unknown folder names are no-ops.
+ */
+export function renameFormationFolder(
+  state: FormationStateDocument,
+  sideId: string,
+  folderName: string,
+  newName: string,
+): FormationStateDocument {
+  const normalized = normalizeFolderName(newName)
+  if (!normalized) return state
+  const side = state.sides.find((entry) => entry.id === sideId)
+  if (!side || !side.folders.includes(folderName)) return state
+  if (folderName === normalized || side.folders.includes(normalized)) return state
+  return replaceSideState(state, sideId, {
+    ...side,
+    folders: side.folders.map((name) => (name === folderName ? normalized : name)),
+    formations: side.formations.map((formation) =>
+      formation.folder === folderName ? { ...formation, folder: normalized } : formation,
+    ),
+  })
+}
+
+/** Delete a folder on one side, moving its formations to Unfiled. Empty folders persist until deleted. */
+export function deleteFormationFolder(
+  state: FormationStateDocument,
+  sideId: string,
+  folderName: string,
+): FormationStateDocument {
+  const side = state.sides.find((entry) => entry.id === sideId)
+  if (!side || !side.folders.includes(folderName)) return state
+  const hasMembers = side.formations.some((formation) => formation.folder === folderName)
+  return replaceSideState(state, sideId, {
+    ...side,
+    folders: side.folders.filter((name) => name !== folderName),
+    formations: hasMembers
+      ? side.formations.map((formation) =>
+          formation.folder === folderName ? { ...formation, folder: null } : formation,
+        )
+      : side.formations,
+  })
+}
+
+/** Assign an in-play formation to a folder on its side, or `null` for Unfiled. */
+export function setFormationFolder(
+  state: FormationStateDocument,
+  formationId: string,
+  folder: string | null,
+): FormationStateDocument {
+  const found = findFormationState(state, formationId)
+  if (!found) return state
+  let nextFolder: string | null = null
+  if (folder !== null) {
+    const normalized = normalizeFolderName(folder)
+    if (!normalized || !found.side.folders.includes(normalized)) return state
+    nextFolder = normalized
+  }
+  if (found.formation.folder === nextFolder) return state
+  return updateFormationState(state, formationId, (formation) => ({
+    ...formation,
+    folder: nextFolder,
+  }))
+}
+
+/** In-play formations on one side assigned to a folder, or Unfiled when `folder` is null. */
+export function formationsInFolder(
+  side: FormationSideState,
+  folder: string | null,
+): FormationState[] {
+  return side.formations.filter((formation) => formation.folder === folder)
+}
+
+/** Summary counts for one folder, or Unfiled when `folder` is null. */
+export function formationFolderSummary(
+  rosterSide: FormationRosterSide,
+  side: FormationSideState,
+  folder: string | null,
+): FormationFolderSummary {
+  const rosterFormationById = new Map(
+    rosterSide.formations.map((formation) => [formation.id, formation]),
+  )
+  const summary: FormationFolderSummary = {
+    folder,
+    formationCount: 0,
+    unitCount: 0,
+    steps: 0,
+    startingSteps: 0,
+    av: { steps: 0, startingSteps: 0 },
+    nonAv: { steps: 0, startingSteps: 0 },
+  }
+  for (const formation of formationsInFolder(side, folder)) {
+    const rosterFormation = rosterFormationById.get(formation.formationId)
+    if (!rosterFormation) continue
+    summary.formationCount += 1
+    summary.unitCount += formation.units.filter((unit) => unit.status === 'in_play').length
+    const totals = formationStepTotals(
+      formation,
+      rosterFormation,
+      side.independents,
+      rosterSide.independents,
+    )
+    summary.steps += totals.steps
+    summary.startingSteps += totals.startingSteps
+    summary.av.steps += totals.av.steps
+    summary.av.startingSteps += totals.av.startingSteps
+    summary.nonAv.steps += totals.nonAv.steps
+    summary.nonAv.startingSteps += totals.nonAv.startingSteps
+  }
+  return summary
+}
+
+/** Summary counts for every folder on one side in order, followed by Unfiled. */
+export function formationFolderSummaries(
+  rosterSide: FormationRosterSide,
+  side: FormationSideState,
+): FormationFolderSummary[] {
+  return [
+    ...side.folders.map((folder) => formationFolderSummary(rosterSide, side, folder)),
+    formationFolderSummary(rosterSide, side, null),
+  ]
+}
+
+/** Deep-copy the current document into the canonical version 2 wire shape. */
 export function serializeFormationState(state: FormationStateDocument): FormationStateDocument {
   return {
     version: FORMATION_STATE_VERSION,
+    roster: snapshotFormationRoster(state.roster),
     sides: state.sides.map((side) => ({
       id: side.id,
       unassignedArtilleryPoints: side.unassignedArtilleryPoints,
+      folders: [...side.folders],
       formations: side.formations.map((formation) => ({
         formationId: formation.formationId,
+        folder: formation.folder,
         fatigue: formation.fatigue,
         preparedDefense: formation.preparedDefense,
         msrBlockedLevel: formation.msrBlockedLevel,
@@ -948,6 +1100,7 @@ function isNonEmptyString(value: unknown): value is string {
 
 export interface ParsedFormationStateDocument {
   version: typeof FORMATION_STATE_VERSION
+  roster: FormationRoster
   sides: unknown[]
 }
 
@@ -956,8 +1109,9 @@ export type FormationStateParseResult =
   | { ok: false; reason: 'missing-version' | 'unsupported-version' | 'malformed'; message: string }
 
 /**
- * Validate the version-1 document envelope. Entry-level matching against the
- * roster is tolerant and happens in `loadFormationState`.
+ * Validate the version-2 document envelope and embedded roster snapshot.
+ * Entry-level matching against the embedded snapshot is tolerant and happens in
+ * `loadFormationState`.
  */
 export function parseFormationStateDocument(content: unknown): FormationStateParseResult {
   if (!isRecord(content)) {
@@ -985,6 +1139,15 @@ export function parseFormationStateDocument(content: unknown): FormationStatePar
     }
   }
 
+  const roster = parseFormationRoster(content['roster'])
+  if (!roster) {
+    return {
+      ok: false,
+      reason: 'malformed',
+      message: 'Saved formation state roster snapshot is malformed and could not be loaded.',
+    }
+  }
+
   const sides = content['sides']
   if (!Array.isArray(sides)) {
     return {
@@ -996,7 +1159,7 @@ export function parseFormationStateDocument(content: unknown): FormationStatePar
 
   return {
     ok: true,
-    document: { version: FORMATION_STATE_VERSION, sides },
+    document: { version: FORMATION_STATE_VERSION, roster, sides },
   }
 }
 
@@ -1036,13 +1199,15 @@ function parseBoolean(value: unknown): boolean {
 
 function skippedEntriesWarning(skipped: string[]): string {
   const unique = [...new Set(skipped)]
-  return `Some saved formation state entries could not be matched to the current roster and were skipped: ${unique.join(', ')}.`
+  return `Some saved formation state entries could not be matched to the roster snapshot and were skipped: ${unique.join(', ')}.`
 }
 
 /**
- * Tolerantly load a saved version-1 document against the active roster.
- * Unsupported/missing versions or malformed content start empty with a warning;
- * unknown references are skipped while valid entries load.
+ * Tolerantly load a saved version-2 document. The embedded roster snapshot is
+ * authoritative; `roster` is only used to build an empty document when the
+ * saved content is rejected. Unsupported/missing versions or malformed content
+ * start empty with a warning; unknown references inside a valid snapshot are
+ * skipped while valid entries load.
  */
 export function loadFormationState(roster: FormationRoster, content: unknown): FormationStateLoadResult {
   const parsed = parseFormationStateDocument(content)
@@ -1055,8 +1220,9 @@ export function loadFormationState(roster: FormationRoster, content: unknown): F
     }
   }
 
+  const snapshot = parsed.document.roster
   const skipped: string[] = []
-  const rosterSideById = new Map(roster.sides.map((side) => [side.id, side]))
+  const rosterSideById = new Map(snapshot.sides.map((side) => [side.id, side]))
   const savedSideById = new Map<string, Record<string, unknown>>()
 
   for (const rawSide of parsed.document.sides) {
@@ -1076,12 +1242,13 @@ export function loadFormationState(roster: FormationRoster, content: unknown): F
     savedSideById.set(sideId, rawSide)
   }
 
-  const sides: FormationSideState[] = roster.sides.map((rosterSide) => {
+  const sides: FormationSideState[] = snapshot.sides.map((rosterSide) => {
     const rawSide = savedSideById.get(rosterSide.id)
     if (!rawSide) {
       return {
         id: rosterSide.id,
         unassignedArtilleryPoints: 0,
+        folders: [],
         formations: [],
         independents: rosterSide.independents.map((unit) => defaultIndependentState(unit)),
       }
@@ -1092,7 +1259,11 @@ export function loadFormationState(roster: FormationRoster, content: unknown): F
 
   const uniqueSkipped = [...new Set(skipped)]
   return {
-    document: { version: FORMATION_STATE_VERSION, sides },
+    document: {
+      version: FORMATION_STATE_VERSION,
+      roster: snapshotFormationRoster(snapshot),
+      sides,
+    },
     loadable: true,
     warning: uniqueSkipped.length > 0 ? skippedEntriesWarning(uniqueSkipped) : null,
     skipped: uniqueSkipped,
@@ -1108,6 +1279,25 @@ function loadSide(
     rawSide['unassignedArtilleryPoints'],
     0,
   )
+  const folders: string[] = []
+  const rawFolders = rawSide['folders']
+  if (rawFolders !== undefined && !Array.isArray(rawFolders)) {
+    skipped.push('invalid folder list')
+  }
+  if (Array.isArray(rawFolders)) {
+    for (const rawFolder of rawFolders) {
+      if (typeof rawFolder !== 'string' || rawFolder.trim().length === 0) {
+        skipped.push('invalid folder entry')
+        continue
+      }
+      const name = rawFolder.trim()
+      if (folders.includes(name)) {
+        skipped.push(`duplicate folder "${name}"`)
+        continue
+      }
+      folders.push(name)
+    }
+  }
 
   const rawFormations = Array.isArray(rawSide['formations']) ? rawSide['formations'] : []
   const rosterFormationById = new Map(
@@ -1190,12 +1380,21 @@ function loadSide(
 
   const usedSupportIds = new Set<string>()
   const formations = validFormations.map(({ rosterFormation, rawFormation }) =>
-    loadFormation(rosterFormation, rawFormation, independents, rosterSide, usedSupportIds, skipped),
+    loadFormation(
+      rosterFormation,
+      rawFormation,
+      folders,
+      independents,
+      rosterSide,
+      usedSupportIds,
+      skipped,
+    ),
   )
 
   return {
     id: rosterSide.id,
     unassignedArtilleryPoints,
+    folders,
     formations,
     independents,
   }
@@ -1204,6 +1403,7 @@ function loadSide(
 function loadFormation(
   rosterFormation: FormationRosterFormation,
   rawFormation: Record<string, unknown>,
+  folders: readonly string[],
   independents: FormationIndependentState[],
   rosterSide: FormationRosterSide,
   usedSupportIds: Set<string>,
@@ -1294,8 +1494,26 @@ function loadFormation(
     0,
   )
 
+  let folder: string | null = null
+  const rawFolder = rawFormation['folder']
+  if (Array.isArray(rawFolder)) {
+    skipped.push(`duplicate folder assignment for formation "${rosterFormation.id}"`)
+  } else if (rawFolder !== undefined && rawFolder !== null) {
+    if (!isNonEmptyString(rawFolder)) {
+      skipped.push(`invalid folder assignment for formation "${rosterFormation.id}"`)
+    } else {
+      const folderName = rawFolder.trim()
+      if (!folders.includes(folderName)) {
+        skipped.push(`folder "${rawFolder}"`)
+      } else {
+        folder = folderName
+      }
+    }
+  }
+
   return {
     formationId: rosterFormation.id,
+    folder,
     fatigue: parseFatigue(rawFormation['fatigue']),
     preparedDefense: parseBoolean(rawFormation['preparedDefense']),
     msrBlockedLevel: parseMsr(rawFormation['msrBlockedLevel']),

@@ -46,7 +46,7 @@ export type FormationFatigue = 'fresh' | 0 | 1 | 2 | 3 | 4
 
 export type FormationMsrBlockedLevel = 0 | 1 | 2
 
-export const FORMATION_STATE_VERSION = 1 as const
+export const FORMATION_STATE_VERSION = 2 as const
 
 export const FORMATION_FATIGUE_LEVELS: readonly FormationFatigue[] = ['fresh', 0, 1, 2, 3, 4]
 
@@ -58,6 +58,7 @@ export interface FormationUnitState {
 
 export interface FormationState {
   formationId: string
+  folder: string | null
   fatigue: FormationFatigue
   preparedDefense: boolean
   msrBlockedLevel: FormationMsrBlockedLevel
@@ -77,12 +78,14 @@ export interface FormationIndependentState {
 export interface FormationSideState {
   id: string
   unassignedArtilleryPoints: number
+  folders: string[]
   formations: FormationState[]
   independents: FormationIndependentState[]
 }
 
 export interface FormationStateDocument {
   version: typeof FORMATION_STATE_VERSION
+  roster: FormationRoster
   sides: FormationSideState[]
 }
 
@@ -94,6 +97,13 @@ export interface FormationStepLineTotals {
 export interface FormationStepTotals extends FormationStepLineTotals {
   av: FormationStepLineTotals
   nonAv: FormationStepLineTotals
+}
+
+export interface FormationFolderSummary extends FormationStepTotals {
+  /** Folder name, or `null` for Unfiled formations. */
+  folder: string | null
+  formationCount: number
+  unitCount: number
 }
 
 export type FormationSupportUnitSource = 'intrinsic' | 'independent'

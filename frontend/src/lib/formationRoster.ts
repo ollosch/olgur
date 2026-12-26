@@ -147,6 +147,34 @@ export function parseFormationRoster(content: unknown): FormationRoster | null {
   return { id: content['id'], name: content['name'], sides }
 }
 
+/** Deep-copy a roster into a standalone snapshot suitable for embedding in state. */
+export function snapshotFormationRoster(roster: FormationRoster): FormationRoster {
+  const snapshotUnit = (unit: FormationRosterUnit): FormationRosterUnit => ({
+    id: unit.id,
+    name: unit.name,
+    steps: unit.steps,
+    hasAv: unit.hasAv,
+    supportOnly: unit.supportOnly,
+    static: unit.static,
+  })
+  return {
+    id: roster.id,
+    name: roster.name,
+    sides: roster.sides.map((side) => ({
+      id: side.id,
+      name: side.name,
+      formations: side.formations.map((formation) => ({
+        id: formation.id,
+        name: formation.name,
+        color: formation.color,
+        intrinsicArtillery: formation.intrinsicArtillery,
+        units: formation.units.map(snapshotUnit),
+      })),
+      independents: side.independents.map(snapshotUnit),
+    })),
+  }
+}
+
 export function findRosterFormation(
   roster: FormationRoster,
   formationId: string,

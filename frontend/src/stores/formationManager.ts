@@ -12,12 +12,16 @@ import {
   clearDone as clearDoneInState,
   clearFormationSupport as clearFormationSupportInState,
   createEmptyFormationState,
+  createFormationFolder,
+  deleteFormationFolder,
   findFormationState,
   loadFormationState,
   moveArtilleryPointBetweenFormations,
   removeFormationFromState,
+  renameFormationFolder,
   serializeFormationState,
   setFormationDone as setFormationDoneInState,
+  setFormationFolder as setFormationFolderInState,
   setFormationFatigue as setFormationFatigueInState,
   setFormationMsrBlockedLevel as setFormationMsrBlockedLevelInState,
   setFormationPreparedDefense as setFormationPreparedDefenseInState,
@@ -105,8 +109,12 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
   const moduleStates = ref<Record<string, FormationManagerModuleState>>({})
   const rosters = ref<Record<string, FormationRoster>>({})
 
+  /**
+   * Effective roster for a module. Once state exists, its embedded roster
+   * snapshot is authoritative; the active module roster is only a fallback.
+   */
   function rosterFor(moduleId: string): FormationRoster | null {
-    return rosters.value[moduleId] ?? null
+    return moduleStates.value[moduleId]?.document.roster ?? rosters.value[moduleId] ?? null
   }
 
   function rosterContextForFormation(
@@ -225,7 +233,10 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
 
   function addFormation(moduleId: string, roster: FormationRoster, formationId: string): void {
     ensureModuleState(moduleId, roster)
-    updateDocument(moduleId, (document) => addFormationToState(document, roster, formationId))
+    const effectiveRoster = rosterFor(moduleId) ?? roster
+    updateDocument(moduleId, (document) =>
+      addFormationToState(document, effectiveRoster, formationId),
+    )
   }
 
   function removeFormation(moduleId: string, formationId: string): void {
@@ -439,6 +450,37 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     )
   }
 
+  function createFolder(moduleId: string, sideId: string, name: string): void {
+    updateDocument(moduleId, (document) => createFormationFolder(document, sideId, name))
+  }
+
+  function renameFolder(
+    moduleId: string,
+    sideId: string,
+    folderName: string,
+    newName: string,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      renameFormationFolder(document, sideId, folderName, newName),
+    )
+  }
+
+  function deleteFolder(moduleId: string, sideId: string, folderName: string): void {
+    updateDocument(moduleId, (document) =>
+      deleteFormationFolder(document, sideId, folderName),
+    )
+  }
+
+  function setFormationFolder(
+    moduleId: string,
+    formationId: string,
+    folder: string | null,
+  ): void {
+    updateDocument(moduleId, (document) =>
+      setFormationFolderInState(document, formationId, folder),
+    )
+  }
+
   function selectFormation(moduleId: string, formationId: string): void {
     const entry = moduleStates.value[moduleId]
     if (!entry) return
@@ -463,7 +505,8 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     entry.saving = true
     entry.error = null
     const savedContent = serializeFormationState(entry.document)
-    const body = roster ? { name: roster.name, content: savedContent } : { content: savedContent }
+    const savedName = entry.document.roster.name || roster?.name || ''
+    const body = roster ? { name: savedName, content: savedContent } : { content: savedContent }
 
     try {
       const result = await put<ApiResource<FormationManagerStateResource>, typeof body>(
@@ -528,6 +571,7 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
 
   return {
     moduleStates,
+    rosterFor,
     getModuleState,
     documentFor,
     selectedFormationIdFor,
@@ -558,6 +602,10 @@ export const useFormationManagerStore = defineStore('formationManager', () => {
     setFormationSupport,
     toggleFormationSupport,
     clearFormationSupport,
+    createFolder,
+    renameFolder,
+    deleteFolder,
+    setFormationFolder,
     selectFormation,
     clearSelectedFormation,
     statusFor,
