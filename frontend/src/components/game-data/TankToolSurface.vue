@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
 import TankReferenceTab from '@/components/tank/TankReferenceTab.vue'
+import TankToHitTab from '@/components/tank/TankToHitTab.vue'
 import { useTankToolStore, type TankToolTab } from '@/stores/tankTool'
 
 const props = defineProps<{
@@ -62,6 +63,7 @@ const activeTabLabel = computed(
         class="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <TankReferenceTab v-if="store.activeTab === 'reference'" />
+        <TankToHitTab v-else-if="store.activeTab === 'to-hit'" />
         <div
           v-else
           data-test="tank-tab-placeholder"

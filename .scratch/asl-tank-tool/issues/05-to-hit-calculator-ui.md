@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Build the To Hit tab with an attacker picker that supports selecting a vehicle/ordnance (auto-filling the weapon profile) or a Manual profile section exposing barrel size (caliber mm), barrel type (`none`/`*/L/LL`), gun/turret type (`T`/`ST`/`NT` only), stabilized, weapon kind (`Gun`/`MG`/`LATW`), and ammo. Overrides after selecting a unit are clear and non-destructive.
 - [ ] Add target selection: vehicle picker (auto target size, flag nonstandard size), or manual Target type (`Vehicle`, `Infantry (Other)`, `Area`) with target size control; exact range stepper/number input; black/red TH colour toggle. Selecting a vehicle/ordnance pre-fills TH colour from the unit-derived colour helper; a manual profile starts with no colour selected and must require an explicit Black/Red choice before showing a complete result; always allow override. Ammo options disabled/marked when the selected profile does not carry them (simple availability parse only) with manual override allowed.

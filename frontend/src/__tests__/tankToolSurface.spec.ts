@@ -85,10 +85,13 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
       'kill-matrix',
     )
     expect(wrapper.find('[data-test="tank-tab-panel"]').text()).toContain('Kill Matrix')
+    expect(wrapper.find('[data-test="tank-tab-placeholder"]').exists()).toBe(true)
 
     await wrapper.find('[data-test="tank-tab-to-hit"]').trigger('click')
     expect(store.activeTab).toBe('to-hit')
     expect(wrapper.find('[data-test="tank-tab-panel"]').text()).toContain('To Hit')
+    expect(wrapper.find('[data-test="tank-to-hit"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-tab-placeholder"]').exists()).toBe(false)
   })
 
   it('keeps its active tab across closing and reopening the surface', async () => {
