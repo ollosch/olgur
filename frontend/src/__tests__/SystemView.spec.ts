@@ -49,6 +49,7 @@ import { useReaderSessionStore } from '@/stores/readerSession'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useProofreadStore } from '@/stores/proofread'
 import { useSystemStore } from '@/stores/system'
+import { useTankToolStore } from '@/stores/tankTool'
 import { useTerrainChartStore } from '@/stores/terrainChart'
 import { useOnline } from '@/composables/useOnline'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
@@ -2151,6 +2152,198 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     expect(store.targetRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
     expect(store.revealRowOverrides).toEqual([])
+  })
+})
+
+describe('SystemView — Tank Tool', () => {
+  beforeEach(() => {
+    resetSystemMocks()
+  })
+
+  afterEach(() => {
+    for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  function seedVehicleGameData(): void {
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      gameData: [
+        makeGameDatum('vehicle-panther', {
+          module_id: 'core',
+          type: 'vehicle',
+          slug: 'panther',
+          name: 'PzKpfw V Panther',
+        }),
+      ],
+    })
+  }
+
+  it('shows the Tank Tool toolbar button and opens and closes the surface', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedVehicleGameData()
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+    const panelStore = useGameDataPanelStore()
+    const button = () => wrapper.find('[data-test="tank-tool-toolbar-button"]')
+
+    expect(button().exists()).toBe(true)
+    await button().trigger('click')
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="tank-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
+    expect(panel.find('[data-test="tank-tabs"]').exists()).toBe(true)
+    expect(panelStore.tankToolOpen).toBe(true)
+    expect(button().attributes('aria-pressed')).toBe('true')
+
+    await panel.find('[data-test="tank-panel-close"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
+    expect(panelStore.tankToolOpen).toBe(false)
+  })
+
+  it('does not show the Tank Tool button or mount the surface without vehicles or ordnance', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+
+    expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
+    useGameDataPanelStore().openTankTool()
+    await nextTick()
+    expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
+  })
+
+  it('closes the Tank Tool and resets its session state on System switch', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedVehicleGameData()
+    contentSource.seedServerSystem({
+      id: 'sys2',
+      slug: 'other',
+      config: { global_rule_numbers: false },
+      modules: [{ id: 'core', permissions: draftPermissions, isCore: true, sortOrder: 0 }],
+    })
+    contentSource.seedDraftContent({
+      systemId: 'sys2',
+      moduleId: 'core',
+      rules: [makeRule('core-2', 'core', '2.1')],
+    })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+    await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
+    await nextTick()
+    const store = useTankToolStore()
+    store.setActiveTab('to-hit')
+    store.reference.searchQuery = 'panther'
+    store.killMatrix.attackerId = 'vehicle-panther'
+    store.toHit.profile.caliberMm = 75
+    await nextTick()
+    expect(store.activeTab).toBe('to-hit')
+
+    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
+    await router.push('/systems/sys2')
+    await flushPromises()
+    await nextTick()
+
+    expect(useSystemStore().currentSystem?.slug).toBe('other')
+    expect(useGameDataPanelStore().tankToolOpen).toBe(false)
+    expect(store.activeTab).toBe('reference')
+    expect(store.reference.searchQuery).toBe('')
+    expect(store.killMatrix.attackerId).toBeNull()
+    expect(store.toHit.profile.caliberMm).toBe(0)
+    expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
+  })
+
+  it('closes the Tank Tool and resets its session state on unmount', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedVehicleGameData()
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+    await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
+    await nextTick()
+    const store = useTankToolStore()
+    store.setActiveTab('to-hit')
+    store.reference.searchQuery = 'panther'
+    store.toHit.profile.caliberMm = 75
+    await nextTick()
+    expect(store.activeTab).toBe('to-hit')
+
+    wrapper.unmount()
+    mountedWrappers.splice(0)
+
+    expect(useGameDataPanelStore().tankToolOpen).toBe(false)
+    expect(store.activeTab).toBe('reference')
+    expect(store.reference.searchQuery).toBe('')
+    expect(store.toHit.profile.caliberMm).toBe(0)
+  })
+
+  it('closes the Tank Tool and resets its session state when vehicles and ordnance disappear', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    seedVehicleGameData()
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+    await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
+    await nextTick()
+    const contentStore = useContentStore()
+    const store = useTankToolStore()
+    store.setActiveTab('to-hit')
+    store.reference.searchQuery = 'panther'
+    await nextTick()
+
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'game-data',
+      moduleId: 'core',
+      items: [],
+    })
+    contentSource.seedSavedCopy({
+      source: 'draft',
+      kind: 'game-data',
+      moduleId: 'exp',
+      items: [],
+    })
+    await contentStore.fetchGameData('sys1', 'core')
+    await contentStore.fetchGameData('sys1', 'exp')
+    await nextTick()
+
+    expect(contentStore.activeVehicles).toHaveLength(0)
+    expect(contentStore.activeOrdnance).toHaveLength(0)
+    expect(useGameDataPanelStore().tankToolOpen).toBe(false)
+    expect(store.activeTab).toBe('reference')
+    expect(store.reference.searchQuery).toBe('')
+    expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
   })
 })
 

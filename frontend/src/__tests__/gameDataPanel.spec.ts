@@ -137,6 +137,66 @@ describe('game data panel store', () => {
     expect(panel.openTableId).toBeNull()
   })
 
+  it('opens, toggles, and closes the Tank Tool', () => {
+    const panel = useGameDataPanelStore()
+
+    expect(panel.tankToolOpen).toBe(false)
+
+    panel.toggleTankTool()
+    expect(panel.tankToolOpen).toBe(true)
+
+    panel.toggleTankTool()
+    expect(panel.tankToolOpen).toBe(false)
+
+    panel.openTankTool()
+    expect(panel.tankToolOpen).toBe(true)
+
+    panel.closeTankTool()
+    expect(panel.tankToolOpen).toBe(false)
+  })
+
+  it('keeps one active tool across SOP, tables, formation manager, terrain chart, and tank tool', () => {
+    const panel = useGameDataPanelStore()
+
+    panel.openTankTool()
+    expect(panel.tankToolOpen).toBe(true)
+
+    panel.openSop()
+    expect(panel.sopOpen).toBe(true)
+    expect(panel.tankToolOpen).toBe(false)
+
+    panel.openTankTool()
+    expect(panel.tankToolOpen).toBe(true)
+    expect(panel.sopOpen).toBe(false)
+
+    panel.openTable('table-ambush')
+    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.tankToolOpen).toBe(false)
+
+    panel.openTankTool()
+    expect(panel.tankToolOpen).toBe(true)
+    expect(panel.openTableId).toBeNull()
+
+    panel.openFormationManager()
+    expect(panel.formationManagerOpen).toBe(true)
+    expect(panel.tankToolOpen).toBe(false)
+
+    panel.openTankTool()
+    expect(panel.tankToolOpen).toBe(true)
+    expect(panel.formationManagerOpen).toBe(false)
+
+    panel.openTerrainChart()
+    expect(panel.terrainChartOpen).toBe(true)
+    expect(panel.tankToolOpen).toBe(false)
+
+    panel.toggleTankTool()
+    expect(panel.tankToolOpen).toBe(true)
+    expect(panel.terrainChartOpen).toBe(false)
+    expect(panel.sopOpen).toBe(false)
+    expect(panel.openTableId).toBeNull()
+    expect(panel.formationManagerOpen).toBe(false)
+  })
+
   it('shares the Tables picker open state with the toolbar and overlay', () => {
     const panel = useGameDataPanelStore()
 

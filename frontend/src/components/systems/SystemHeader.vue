@@ -20,7 +20,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Menu, Search, ListOrdered, Swords, Table2, TriangleAlert, Settings, Map } from '@lucide/vue'
+import {
+  Menu,
+  Search,
+  ListOrdered,
+  Swords,
+  Table2,
+  TriangleAlert,
+  Settings,
+  Map,
+  Crosshair,
+} from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
@@ -99,6 +109,16 @@ const isAslSystem = computed(() =>
 
 function toggleTerrainChart(): void {
   gameDataPanel.toggleTerrainChart()
+}
+
+const hasTankData = computed(
+  (): boolean =>
+    contentStore.activeVehicles.length + contentStore.activeOrdnance.length > 0,
+)
+
+function toggleTankTool(): void {
+  if (!hasTankData.value) return
+  gameDataPanel.toggleTankTool()
 }
 
 const canManageMembers = computed(
@@ -289,6 +309,26 @@ async function logout(): Promise<void> {
         @click="toggleTerrainChart"
       >
         <Map class="w-4 h-4" />
+      </Button>
+
+      <!-- Tank Tool -->
+      <Button
+        v-if="hasTankData"
+        variant="ghost"
+        size="icon"
+        class="w-8 h-8 shrink-0"
+        :class="
+          gameDataPanel.tankToolOpen
+            ? 'bg-muted text-primary hover:bg-muted hover:text-primary'
+            : ''
+        "
+        :aria-pressed="gameDataPanel.tankToolOpen"
+        title="Tank Tool"
+        aria-label="Tank Tool"
+        data-test="tank-tool-toolbar-button"
+        @click="toggleTankTool"
+      >
+        <Crosshair class="w-4 h-4" />
       </Button>
 
       <!-- System ▾ -->

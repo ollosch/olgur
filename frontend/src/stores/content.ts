@@ -1176,6 +1176,34 @@ export const useContentStore = defineStore('content', () => {
     return [...bySlug.values()]
   })
 
+  /**
+   * Active Vehicles across the browsing scope, resolved by slug (a selected
+   * Module's vehicle overrides Core's vehicle under the same slug).
+   */
+  const activeVehicles = computed((): GameDatum[] => {
+    const bySlug = new Map<string, GameDatum>()
+    for (const module of activeModules.value) {
+      for (const datum of gameDataByModule.value[module.id] ?? []) {
+        if (datum.type === 'vehicle') bySlug.set(datum.slug, datum)
+      }
+    }
+    return [...bySlug.values()]
+  })
+
+  /**
+   * Active Ordnance across the browsing scope, resolved by slug (a selected
+   * Module's ordnance overrides Core's ordnance under the same slug).
+   */
+  const activeOrdnance = computed((): GameDatum[] => {
+    const bySlug = new Map<string, GameDatum>()
+    for (const module of activeModules.value) {
+      for (const datum of gameDataByModule.value[module.id] ?? []) {
+        if (datum.type === 'ordnance') bySlug.set(datum.slug, datum)
+      }
+    }
+    return [...bySlug.values()]
+  })
+
   /** O(1) lookup by indexEntry.term — includes every entry in the active Index. */
   const indexEntriesByTerm = computed((): Map<string, IndexEntry[]> => {
     const m = new Map<string, IndexEntry[]>()
@@ -2291,6 +2319,8 @@ export const useContentStore = defineStore('content', () => {
     activeSop,
     activeFormationRoster,
     activeTables,
+    activeVehicles,
+    activeOrdnance,
     fetchManifest,
     loadCachedManifest,
     loadDeviceCopy,

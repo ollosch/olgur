@@ -13,6 +13,7 @@ import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
+import { useTankToolStore } from '@/stores/tankTool'
 import { useTerrainChartStore } from '@/stores/terrainChart'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useRuleSelection } from '@/composables/useRuleSelection'
@@ -29,6 +30,7 @@ import SopSurface from '@/components/game-data/SopSurface.vue'
 import TableSurface from '@/components/game-data/TableSurface.vue'
 import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
 import TerrainChartSurface from '@/components/game-data/TerrainChartSurface.vue'
+import TankToolSurface from '@/components/game-data/TankToolSurface.vue'
 import RuleTocRow from '@/components/systems/RuleTocRow.vue'
 
 const route = useRoute()
@@ -45,6 +47,7 @@ const readerContextStore = useReaderContextStore()
 const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
 const membershipStore = useMembershipStore()
+const tankToolStore = useTankToolStore()
 const terrainChartStore = useTerrainChartStore()
 const { online } = useOnline()
 // A pinned SOP panel starts open on mount/reload; closing it stays session-local
@@ -96,7 +99,9 @@ onBeforeUnmount(() => {
   contentStore.setLocalReader(false)
   gameDataPanel.closeFormationManager()
   gameDataPanel.closeTerrainChart()
+  gameDataPanel.closeTankTool()
   formationManagerStore.clearAll()
+  tankToolStore.reset()
   terrainChartStore.reset()
 })
 
@@ -105,7 +110,9 @@ watch(systemId, async (newId) => {
   gameDataPanel.closeTablePicker()
   gameDataPanel.closeFormationManager()
   gameDataPanel.closeTerrainChart()
+  gameDataPanel.closeTankTool()
   formationManagerStore.clearAll()
+  tankToolStore.reset()
   terrainChartStore.reset()
   await openSystem(newId)
 })
@@ -234,6 +241,10 @@ useRuleDelegation({
 const activeSop = computed((): GameDatum | null => contentStore.activeSop)
 const activeFormationRoster = computed(() => contentStore.activeFormationRoster)
 const activeTables = computed((): GameDatum[] => contentStore.activeTables)
+const hasTankData = computed(
+  (): boolean =>
+    contentStore.activeVehicles.length + contentStore.activeOrdnance.length > 0,
+)
 const isAslSystem = computed(() =>
   isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
 )
@@ -257,6 +268,13 @@ watch(activeTable, (table) => {
 
 watch(activeFormationRoster, (roster) => {
   if (!roster) gameDataPanel.closeFormationManager()
+})
+
+watch(hasTankData, (hasData) => {
+  if (!hasData) {
+    gameDataPanel.closeTankTool()
+    tankToolStore.reset()
+  }
 })
 
 // SOP preferences are membership-scoped. The viewer only sees serializable
@@ -446,6 +464,12 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
           v-if="isAslSystem"
           :open="gameDataPanel.terrainChartOpen"
           @close="closeTerrainChart"
+        />
+
+        <TankToolSurface
+          v-if="hasTankData"
+          :open="gameDataPanel.tankToolOpen"
+          @close="gameDataPanel.closeTankTool()"
         />
       </div>
     </div>

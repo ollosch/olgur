@@ -719,6 +719,87 @@ describe('SystemHeader — draft/release switch', () => {
     })
   })
 
+  describe('Tank Tool toolbar button', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      contentSource.reset()
+      useOnline().online.value = true
+    })
+
+    it('is hidden when the active Modules provide no vehicles or ordnance', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([makeGameDatum('table-ambush', { name: 'Ambush', slug: 'ambush' })])
+      const wrapper = mountHeader()
+
+      expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
+    })
+
+    it('shows when active vehicles exist and toggles the Tank Tool surface with pressed state', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([
+        makeGameDatum('vehicle-panther', {
+          module_id: 'mod1',
+          type: 'vehicle',
+          slug: 'panther',
+          name: 'PzKpfw V Panther',
+        }),
+      ])
+      const wrapper = mountHeader()
+      const panel = useGameDataPanelStore()
+      const button = wrapper.find('[data-test="tank-tool-toolbar-button"]')
+
+      expect(button.exists()).toBe(true)
+      expect(button.attributes('title')).toBe('Tank Tool')
+      expect(button.attributes('aria-label')).toBe('Tank Tool')
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.classes()).not.toContain('bg-muted')
+
+      await button.trigger('click')
+      expect(panel.tankToolOpen).toBe(true)
+      expect(button.attributes('aria-pressed')).toBe('true')
+      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
+
+      await button.trigger('click')
+      expect(panel.tankToolOpen).toBe(false)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.classes()).not.toContain('bg-muted')
+    })
+
+    it('shows when only active ordnance exist', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([
+        makeGameDatum('ordnance-88', {
+          module_id: 'mod1',
+          type: 'ordnance',
+          slug: '88l',
+          name: '88mm Gun',
+        }),
+      ])
+      const wrapper = mountHeader()
+
+      expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(true)
+    })
+
+    it('replaces another open tool when clicked', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      await seedLoadedGameData([
+        makeGameDatum('vehicle-panther', {
+          module_id: 'mod1',
+          type: 'vehicle',
+          slug: 'panther',
+        }),
+      ])
+      const wrapper = mountHeader()
+      const panel = useGameDataPanelStore()
+      panel.openSop()
+
+      await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
+
+      expect(panel.tankToolOpen).toBe(true)
+      expect(panel.sopOpen).toBe(false)
+    })
+  })
+
   describe('Formation Manager toolbar button', () => {
     beforeEach(() => {
       setActivePinia(createPinia())

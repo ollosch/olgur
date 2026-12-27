@@ -590,6 +590,124 @@ describe('useContentStore', () => {
     })
   })
 
+  describe('activeVehicles and activeOrdnance', () => {
+    async function seedVehicleModules(): Promise<void> {
+      await seedModules([
+        { id: 'core', isCore: true, sortOrder: 0, permissions: { 'content.view_draft': true } },
+        { id: 'm1', isCore: false, sortOrder: 1, permissions: { 'content.view_draft': true } },
+        { id: 'm2', isCore: false, sortOrder: 2, permissions: { 'content.view_draft': true } },
+      ])
+    }
+
+    it('projects only vehicles and ordnance from the active modules', async () => {
+      await seedVehicleModules()
+      select('m1')
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('core-vehicle', {
+          module_id: 'core',
+          type: 'vehicle',
+          slug: 'panther',
+          name: 'Panther',
+        }),
+        makeGameDatum('core-ordnance', {
+          module_id: 'core',
+          type: 'ordnance',
+          slug: '88l',
+          name: '88mm Gun',
+        }),
+        makeGameDatum('core-table', { module_id: 'core', type: 'table', slug: 'ift' }),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        makeGameDatum('m1-vehicle', {
+          module_id: 'm1',
+          type: 'vehicle',
+          slug: 't34',
+          name: 'T-34',
+        }),
+        makeGameDatum('m1-sop', { module_id: 'm1', type: 'sop', slug: 'asop' }),
+      ])
+      await loadGameData(contentStore, 'm2', [
+        makeGameDatum('m2-vehicle', {
+          module_id: 'm2',
+          type: 'vehicle',
+          slug: 'sherman',
+          name: 'Sherman',
+        }),
+        makeGameDatum('m2-ordnance', {
+          module_id: 'm2',
+          type: 'ordnance',
+          slug: 'atr',
+          name: 'ATR',
+        }),
+      ])
+
+      expect(contentStore.activeVehicles.map((datum) => datum.slug)).toEqual(['panther', 't34'])
+      expect(contentStore.activeOrdnance.map((datum) => datum.slug)).toEqual(['88l'])
+    })
+
+    it('dedupes by slug with the selected module overriding core', async () => {
+      await seedVehicleModules()
+      select('m1')
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('core-panther', {
+          module_id: 'core',
+          type: 'vehicle',
+          slug: 'panther',
+          name: 'Core Panther',
+        }),
+        makeGameDatum('core-88', {
+          module_id: 'core',
+          type: 'ordnance',
+          slug: '88l',
+          name: 'Core 88',
+        }),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        makeGameDatum('m1-panther', {
+          module_id: 'm1',
+          type: 'vehicle',
+          slug: 'panther',
+          name: 'Selected Panther',
+        }),
+        makeGameDatum('m1-88', {
+          module_id: 'm1',
+          type: 'ordnance',
+          slug: '88l',
+          name: 'Selected 88',
+        }),
+      ])
+
+      expect(contentStore.activeVehicles).toHaveLength(1)
+      expect(contentStore.activeVehicles[0]?.id).toBe('m1-panther')
+      expect(contentStore.activeOrdnance).toHaveLength(1)
+      expect(contentStore.activeOrdnance[0]?.id).toBe('m1-88')
+    })
+
+    it('uses core units when no module is selected', async () => {
+      await seedVehicleModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('core-vehicle', {
+          module_id: 'core',
+          type: 'vehicle',
+          slug: 'panther',
+        }),
+      ])
+      await loadGameData(contentStore, 'm1', [
+        makeGameDatum('m1-vehicle', {
+          module_id: 'm1',
+          type: 'vehicle',
+          slug: 't34',
+        }),
+      ])
+
+      expect(contentStore.activeVehicles.map((datum) => datum.slug)).toEqual(['panther'])
+      expect(contentStore.activeOrdnance).toEqual([])
+    })
+  })
+
   describe('flatRootRules', () => {
     it('merges roots across the active modules in module order, then rule sort_order', async () => {
       await seedModules([

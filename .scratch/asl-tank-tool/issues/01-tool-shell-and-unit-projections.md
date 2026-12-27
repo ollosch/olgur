@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `activeVehicles` and `activeOrdnance` computed projections to `frontend/src/stores/content.ts` (active Modules, filter `type === 'vehicle' | 'ordnance'`, dedupe by slug with selected Module overriding Core), export them, and add store tests.
 - [ ] Extend `frontend/src/components/game-data/ToolSurface.vue`: add `'tank'` to `ToolSurfaceKind` and a modal description; preserve shared panel/modal, pin, resize, and `data-test` hooks.

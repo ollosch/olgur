@@ -30,6 +30,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const formationManagerOpen = ref(false)
   /** Session-local open state of the Terrain Effects Chart tool surface. */
   const terrainChartOpen = ref(false)
+  /** Session-local open state of the Tank Tool surface. */
+  const tankToolOpen = ref(false)
 
   function getSopState(sopId: string): SopViewerState {
     if (!sopStates.value[sopId]) {
@@ -39,10 +41,17 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   }
 
   /**
-   * The shared tool surface shows one tool at a time: opening SOP replaces an
-   * open Table, Formation Manager, or Terrain Effects Chart, and opening any of
-   * the others replaces an open SOP and each other.
+   * The shared tool surface shows one tool at a time: opening any tool replaces
+   * the SOP, Table, Formation Manager, Terrain Effects Chart, or Tank Tool.
    */
+  function clearTools(): void {
+    sopOpen.value = false
+    openTableId.value = null
+    formationManagerOpen.value = false
+    terrainChartOpen.value = false
+    tankToolOpen.value = false
+  }
+
   function toggleSop(): void {
     if (sopOpen.value) {
       sopOpen.value = false
@@ -52,17 +61,13 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   }
 
   function openSop(): void {
+    clearTools()
     sopOpen.value = true
-    openTableId.value = null
-    formationManagerOpen.value = false
-    terrainChartOpen.value = false
   }
 
   function openTable(tableId: string): void {
+    clearTools()
     openTableId.value = tableId
-    sopOpen.value = false
-    formationManagerOpen.value = false
-    terrainChartOpen.value = false
   }
 
   function closeTable(): void {
@@ -78,10 +83,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   }
 
   function openFormationManager(): void {
+    clearTools()
     formationManagerOpen.value = true
-    sopOpen.value = false
-    openTableId.value = null
-    terrainChartOpen.value = false
   }
 
   function closeFormationManager(): void {
@@ -97,14 +100,29 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   }
 
   function openTerrainChart(): void {
+    clearTools()
     terrainChartOpen.value = true
-    sopOpen.value = false
-    openTableId.value = null
-    formationManagerOpen.value = false
   }
 
   function closeTerrainChart(): void {
     terrainChartOpen.value = false
+  }
+
+  function toggleTankTool(): void {
+    if (tankToolOpen.value) {
+      tankToolOpen.value = false
+      return
+    }
+    openTankTool()
+  }
+
+  function openTankTool(): void {
+    clearTools()
+    tankToolOpen.value = true
+  }
+
+  function closeTankTool(): void {
+    tankToolOpen.value = false
   }
 
   function openTablePicker(): void {
@@ -123,6 +141,7 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     tablePickerOpen,
     formationManagerOpen,
     terrainChartOpen,
+    tankToolOpen,
     getSopState,
     toggleSop,
     openSop,
@@ -134,6 +153,9 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     toggleTerrainChart,
     openTerrainChart,
     closeTerrainChart,
+    toggleTankTool,
+    openTankTool,
+    closeTankTool,
     openTablePicker,
     closeTablePicker,
   }

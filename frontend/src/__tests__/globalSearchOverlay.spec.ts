@@ -782,6 +782,104 @@ describe('GlobalSearchOverlay — results', () => {
   })
 })
 
+describe('GlobalSearchOverlay — Tank Tool search entry', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    localStorage.clear()
+  })
+
+  async function seedTankSearch(types: Array<'vehicle' | 'ordnance'>): Promise<void> {
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: types.map((type, index) =>
+          makeGameDatum(`${type}-${index}`, {
+            module_id: 'core',
+            type,
+            slug: `${type}-${index}`,
+            name: type === 'vehicle' ? 'PzKpfw V Panther' : '88mm Gun',
+          }),
+        ),
+      },
+    })
+  }
+
+  it('shows the Tank Tool entry for each alias and opens it via openTankTool', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedTankSearch(['vehicle'])
+    const wrapper = mountOverlay(pinia)
+    const panel = useGameDataPanelStore()
+
+    for (const query of [
+      'Tank Tool',
+      'Tank',
+      'Tanks',
+      'Vehicles',
+      'Ordnance',
+      'To Hit',
+      'Tank Kill',
+    ]) {
+      await wrapper.find('input').setValue(query)
+      const result = wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]')
+      expect(result.exists()).toBe(true)
+      expect(result.text()).toContain('Tank Tool')
+    }
+
+    panel.openSop()
+    await wrapper.find('input').setValue('Tank')
+    await wrapper
+      .find('[data-test="search-tool-result"][data-tool-id="tank"]')
+      .trigger('click')
+
+    expect(panel.tankToolOpen).toBe(true)
+    expect(panel.sopOpen).toBe(false)
+    expect(useShortcutStore().overlayOpen).toBe(false)
+
+    await wrapper.find('input').setValue('Tank')
+    await wrapper
+      .find('[data-test="search-tool-result"][data-tool-id="tank"]')
+      .trigger('click')
+    expect(panel.tankToolOpen).toBe(true)
+  })
+
+  it('shows the Tank Tool entry when only ordnance exists', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedTankSearch(['ordnance'])
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('Ordnance')
+    expect(
+      wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]').exists(),
+    ).toBe(true)
+  })
+
+  it('hides the Tank Tool entry when no vehicles or ordnance are active', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: [
+          makeGameDatum('table-1', { module_id: 'core', type: 'table', name: 'Fire Table' }),
+        ],
+      },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    for (const query of ['Tank Tool', 'Tank', 'Vehicles', 'Ordnance', 'To Hit']) {
+      await wrapper.find('input').setValue(query)
+      expect(
+        wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]').exists(),
+      ).toBe(false)
+    }
+  })
+})
+
 describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

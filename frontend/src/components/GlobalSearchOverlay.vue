@@ -41,6 +41,11 @@ const isAslSystem = computed((): boolean =>
   isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
 )
 
+const hasTankData = computed(
+  (): boolean =>
+    contentStore.activeVehicles.length + contentStore.activeOrdnance.length > 0,
+)
+
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
 const savedScrollTop = ref(0)
@@ -86,6 +91,14 @@ const toolEntries = computed((): SearchTool[] => {
       label: 'Terrain Effects Chart',
       names: ['Terrain', 'TEC', 'Terrain Chart'],
       target: { kind: 'tool', toolId: TERRAIN_CHART_TOOL_ID },
+    })
+  }
+  if (hasTankData.value) {
+    tools.push({
+      id: 'tank',
+      label: 'Tank Tool',
+      names: ['Tank', 'Tanks', 'Vehicles', 'Ordnance', 'To Hit', 'Tank Kill'],
+      target: { kind: 'tool', toolId: 'tank' },
     })
   }
   return tools
@@ -216,6 +229,10 @@ function performToolAction(toolId: string): void {
   if (toolId === TERRAIN_CHART_TOOL_ID) {
     terrainChartStore.clearHighlight()
     gameDataPanel.openTerrainChart()
+    return
+  }
+  if (toolId === 'tank' && hasTankData.value) {
+    gameDataPanel.openTankTool()
   }
 }
 
