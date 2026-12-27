@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { refDebounced } from '@vueuse/core'
 import { X } from '@lucide/vue'
+import TankListCounterThumbnail from '@/components/tank/TankListCounterThumbnail.vue'
 import TankUnitDetail from '@/components/tank/TankUnitDetail.vue'
 import {
   filterReferenceUnits,
@@ -240,17 +241,17 @@ onMounted(() => {
               "
               @click="selectUnit(unit)"
             >
-              <span
-                class="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-muted text-[9px] font-bold uppercase text-muted-foreground"
-                aria-hidden="true"
-              >
-                {{ unit.kind === 'vehicle' ? 'V' : 'O' }}
-              </span>
+              <TankListCounterThumbnail :unit="unit" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-xs font-medium">{{ unit.name }}</span>
-                <span class="block truncate text-[10px] text-muted-foreground">
-                  {{ formatNation(unit.nation) }}
-                  <template v-if="unit.type"> · {{ unit.type }}</template>
+                <span data-test="tank-reference-row-name" class="block truncate text-xs font-medium">
+                  {{ unit.name }}
+                </span>
+                <span
+                  v-if="unit.type"
+                  data-test="tank-reference-row-type"
+                  class="block truncate text-[10px] text-muted-foreground"
+                >
+                  {{ unit.type }}
                 </span>
               </span>
             </button>

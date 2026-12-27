@@ -22,6 +22,7 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import TankToolSurface from '@/components/game-data/TankToolSurface.vue'
+import TankListCounterThumbnail from '@/components/tank/TankListCounterThumbnail.vue'
 import TankUnitDetail from '@/components/tank/TankUnitDetail.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { parseAslUnit } from '@/lib/asl/units'
@@ -200,7 +201,7 @@ const fixtures: GameDatum[] = [
   ),
 ]
 
-async function setupSurface(options: { open?: boolean } = {}) {
+async function setupSurface(options: { open?: boolean; items?: GameDatum[] } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   contentSource.reset()
@@ -249,7 +250,7 @@ async function setupSurface(options: { open?: boolean } = {}) {
     source: 'draft',
     kind: 'game-data',
     moduleId: 'core',
-    items: fixtures,
+    items: options.items ?? fixtures,
   })
   const contentStore = useContentStore()
   await Promise.all([
@@ -291,6 +292,16 @@ function mountDetailDatum(datum: GameDatum) {
   const unit = parseAslUnit(datum)
   if (!unit) throw new Error('expected parsed unit')
   return mount(TankUnitDetail, {
+    props: { unit },
+    global: { plugins: [pinia] },
+  })
+}
+
+function mountThumbnail(datum: GameDatum, pinia = createPinia()) {
+  setActivePinia(pinia)
+  const unit = parseAslUnit(datum)
+  if (!unit) throw new Error('expected parsed unit')
+  return mount(TankListCounterThumbnail, {
     props: { unit },
     global: { plugins: [pinia] },
   })
@@ -338,6 +349,144 @@ describe('Tank Tool Reference tab', () => {
       'Select a unit',
     )
     expect(root.find('[data-test="tank-reference-detail"]').exists()).toBe(false)
+  })
+
+  it('renders lazy front counter thumbnails in list rows instead of V/O badges', async () => {
+    const { wrapper } = await setupSurface()
+    const root = reference(wrapper)
+
+    const panther = root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
+    expect(panther.text()).toContain('Panther')
+    expect(panther.text()).toContain('MT')
+    expect(panther.find('[aria-hidden="true"]').exists()).toBe(false)
+    const container = panther.find('[data-test="tank-reference-row-counter"]')
+    expect(container.classes()).toEqual(expect.arrayContaining(['flex', 'h-8', 'w-8', 'shrink-0']))
+    const thumbnail = container.find('[data-test="tank-reference-row-thumbnail"]')
+    expect(thumbnail.exists()).toBe(true)
+    expect(thumbnail.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/german_panther\.png$/,
+    )
+    expect(thumbnail.attributes('alt')).toBe('Panther counter')
+    expect(thumbnail.attributes('loading')).toBe('lazy')
+    expect(thumbnail.classes()).toEqual(
+      expect.arrayContaining(['h-8', 'w-8', 'object-contain']),
+    )
+    expect(panther.find('[data-test="tank-reference-row-fallback"]').exists()).toBe(false)
+
+    const bazooka = root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]')
+    expect(bazooka.find('[data-test="tank-reference-row-thumbnail"]').attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/us_bazooka\.png$/,
+    )
+    expect(bazooka.find('[data-test="tank-reference-row-thumbnail"]').attributes('alt')).toBe(
+      'Bazooka counter',
+    )
+  })
+
+  it('shows coloured nationality-code fallback badges when counter filename or media context is missing', async () => {
+    const { wrapper } = await setupSurface()
+    const root = reference(wrapper)
+
+    const m4 = root.find('[data-test="tank-reference-row"][data-unit-id="v-m4"]')
+    expect(m4.find('img').exists()).toBe(false)
+    const usFallback = m4.find('[data-test="tank-reference-row-fallback"]')
+    expect(usFallback.text()).toBe('US')
+    expect(usFallback.classes()).toContain('bg-emerald-700')
+    expect(usFallback.attributes('role')).toBe('img')
+    expect(usFallback.attributes('aria-label')).toBe('US counter unavailable')
+
+    const superStuart = root.find('[data-test="tank-reference-row"][data-unit-id="v-super-stuart"]')
+    expect(superStuart.find('img').exists()).toBe(false)
+    const britishFallback = superStuart.find('[data-test="tank-reference-row-fallback"]')
+    expect(britishFallback.text()).toBe('BR')
+    expect(britishFallback.classes()).toContain('bg-amber-600')
+
+    // Missing media context hides the image even when a filename is present.
+    const noContext = mountThumbnail(
+      vehicle(
+        'v-no-context',
+        { nation: 'german', slug: 'german_tank', counter_image: 'german_tank.png' },
+        'Context Tank',
+      ),
+    )
+    expect(noContext.find('img').exists()).toBe(false)
+    const germanFallback = noContext.find('[data-test="tank-reference-row-fallback"]')
+    expect(germanFallback.text()).toBe('GE')
+    expect(germanFallback.classes()).toContain('bg-blue-700')
+    expect(germanFallback.attributes('aria-label')).toBe('German counter unavailable')
+
+    const derivedCode = mountThumbnail(
+      vehicle('v-derived', { nation: 'new zealand', counter_image: null }, 'Kiwi Tank'),
+    )
+    expect(derivedCode.find('[data-test="tank-reference-row-fallback"]').text()).toBe('NZ')
+  })
+
+  it('hides failed list thumbnails with fallback and resets error state on unit or filename change', async () => {
+    const { wrapper, pinia } = await setupSurface()
+    const root = reference(wrapper)
+    const panther = () => root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
+
+    await panther().find('[data-test="tank-reference-row-thumbnail"]').trigger('error')
+    await nextTick()
+    expect(panther().find('img').exists()).toBe(false)
+    const fallback = panther().find('[data-test="tank-reference-row-fallback"]')
+    expect(fallback.text()).toBe('GE')
+    expect(fallback.classes()).toContain('bg-blue-700')
+    expect(
+      root
+        .find('[data-test="tank-reference-row"][data-unit-id="v-stuart"]')
+        .find('[data-test="tank-reference-row-thumbnail"]')
+        .exists(),
+    ).toBe(true)
+
+    const unit = parseAslUnit(fixtures[0]!)
+    if (!unit) throw new Error('expected parsed unit')
+    const direct = mount(TankListCounterThumbnail, {
+      props: { unit },
+      global: { plugins: [pinia] },
+    })
+    await direct.find('[data-test="tank-reference-row-thumbnail"]').trigger('error')
+    await nextTick()
+    expect(direct.find('img').exists()).toBe(false)
+    expect(direct.find('[data-test="tank-reference-row-fallback"]').text()).toBe('GE')
+
+    await direct.setProps({ unit: { ...unit, counterImage: 'german_panther_v2.png' } })
+    await nextTick()
+    const renamed = direct.find('[data-test="tank-reference-row-thumbnail"]')
+    expect(renamed.exists()).toBe(true)
+    expect(renamed.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/german_panther_v2\.png$/,
+    )
+
+    await renamed.trigger('error')
+    await nextTick()
+    expect(direct.find('img').exists()).toBe(false)
+    await direct.setProps({
+      unit: { ...unit, id: 'v-panther-other', counterImage: 'german_panther_v2.png' },
+    })
+    await nextTick()
+    expect(direct.find('[data-test="tank-reference-row-thumbnail"]').exists()).toBe(true)
+  })
+
+  it('shows compact rows with name and type without repeated nation labels while nation filter remains', async () => {
+    const { wrapper } = await setupSurface()
+    const root = reference(wrapper)
+
+    const panther = root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
+    expect(panther.find('[data-test="tank-reference-row-name"]').text()).toBe('Panther')
+    expect(panther.find('[data-test="tank-reference-row-type"]').text()).toBe('MT')
+    expect(panther.text()).not.toContain('German')
+    expect(panther.text()).not.toContain('German · MT')
+
+    const stuart = root.find('[data-test="tank-reference-row"][data-unit-id="v-stuart"]')
+    expect(stuart.find('[data-test="tank-reference-row-type"]').text()).toBe('MT')
+    expect(stuart.text()).not.toContain('British')
+
+    const bazooka = root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]')
+    expect(bazooka.find('[data-test="tank-reference-row-type"]').text()).toBe('AT')
+    expect(bazooka.text()).not.toContain('US')
+
+    await root.find('[data-test="tank-reference-nation"]').setValue('german')
+    expect(rowNames(wrapper)).toEqual(['Panther'])
   })
 
   it('filters by type and nation and updates the result count', async () => {
@@ -957,11 +1106,16 @@ describe('Tank Tool Reference tab', () => {
     expect(wrapper.find('[data-test="tank-reference-group-exceptions"]').exists()).toBe(false)
   })
 
-  it('renders front and back counter images side by side in the detail header without list thumbnails', async () => {
+  it('renders front and back counter images side by side in the detail header', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
 
-    expect(root.find('[data-test="tank-reference-row"] img').exists()).toBe(false)
+    expect(
+      root
+        .find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
+        .find('[data-test="tank-reference-row-thumbnail"]')
+        .exists(),
+    ).toBe(true)
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
     await nextTick()
@@ -1161,6 +1315,50 @@ describe('Tank Tool Reference tab', () => {
 
     expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' })
     scrollSpy.mockRestore()
+  })
+
+  it('keeps a dense list of hundreds of rows lightweight with fixed lazy thumbnails and fallbacks', async () => {
+    const denseItems: GameDatum[] = Array.from({ length: 240 }, (_, index) => {
+      const suffix = String(index).padStart(3, '0')
+      const nation = index % 3 === 0 ? 'german' : index % 3 === 1 ? 'us' : 'british'
+      return vehicle(
+        `v-dense-${suffix}`,
+        {
+          nation,
+          name: `Dense Tank ${suffix}`,
+          slug: `dense_${suffix}`,
+          counter_image: index % 2 === 0 ? `dense_${suffix}.png` : null,
+          type: 'MT',
+        },
+        `Dense Tank ${suffix}`,
+      )
+    })
+    const { wrapper } = await setupSurface({ items: denseItems })
+    const root = reference(wrapper)
+
+    expect(root.find('[data-test="tank-reference-count"]').text()).toBe('240 units')
+    expect(root.findAll('[data-test="tank-reference-row"]')).toHaveLength(240)
+    const images = root.findAll('[data-test="tank-reference-row-thumbnail"]')
+    const fallbacks = root.findAll('[data-test="tank-reference-row-fallback"]')
+    expect(images).toHaveLength(120)
+    expect(fallbacks).toHaveLength(120)
+    expect(images.every((image) => image.attributes('loading') === 'lazy')).toBe(true)
+    expect(
+      images.every(
+        (image) =>
+          image.classes().includes('h-8') &&
+          image.classes().includes('w-8') &&
+          image.classes().includes('object-contain'),
+      ),
+    ).toBe(true)
+    expect(
+      fallbacks.every(
+        (badge) => badge.classes().includes('h-8') && badge.classes().includes('w-8'),
+      ),
+    ).toBe(true)
+
+    await root.find('[data-test="tank-reference-nation"]').setValue('german')
+    expect(rowNames(wrapper)).toHaveLength(80)
   })
 
   it('persists filters and selection across closing and reopening the tool surface', async () => {

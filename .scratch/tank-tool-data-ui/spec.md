@@ -1,6 +1,6 @@
 # Tank Tool Data Cleanup And Reference Redesign
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-27
 Source: Grilling session 2 covering Tank Tool normalized vehicle/ordnance data, dagger exceptions, unit notes, and the Reference tab.
