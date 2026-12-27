@@ -178,8 +178,6 @@ export interface AslArmorGridCell {
   facing: AslArmorFacing
   aspect: AslArmorAspect
   af: number | null
-  unarmored: boolean
-  partialUnarmored: boolean
   state: AslArmorCellState
   display: string
   accessibleLabel: string
@@ -194,10 +192,6 @@ export interface AslArmorGridRow {
 export interface AslArmorDetail {
   status: AslArmor['status']
   statusLabel: string
-  supported: boolean
-  unarmored: boolean
-  partialUnarmored: boolean
-  partialKind: 'u' | 'uT' | null
   partialSummary: string | null
   columns: Array<{ facing: AslArmorFacing; label: string }>
   rows: AslArmorGridRow[]
@@ -205,7 +199,6 @@ export interface AslArmorDetail {
   issues: AslArmorIssue[]
   warnings: string[]
   raw: { af: string; ta: string } | null
-  unarmoredAspects: string[]
 }
 
 export type AslExceptionField =
@@ -236,8 +229,6 @@ export interface AslNoteRefChip {
   label: string
   /** Safe RuleContent token rendering the readable label, or null when there is no rule link. */
   link: string | null
-  rule: string | null
-  letter: string | null
   superscripts: string[]
   dagger: boolean
   struck: boolean
@@ -304,10 +295,13 @@ export interface AslAmmoEntry {
   unknownTokens: string[]
 }
 
-export interface AslAmmoDepletionDetail extends AslAmmoDepletionSchedule {
+export interface AslAmmoDepletionDetail {
+  number: number | null
   numberDisplay: string
   /** Frontend-derived availability text from the schedule dates. */
   availability: string
+  theater: AslTheater | null
+  unknownTokens: string[]
 }
 
 export interface AslAmmoDetailEntry {
@@ -366,14 +360,9 @@ export interface AslUsageNumber {
 
 export interface AslUsageDetail {
   code: string
-  label: string
-  usage: number | null
   usageDisplay: string
-  availabilityStart: AslDatePoint | null
-  onward: boolean
   availabilityLabel: string | null
   unknownTokens: string[]
-  display: string
 }
 
 export interface AslFeatureChip {

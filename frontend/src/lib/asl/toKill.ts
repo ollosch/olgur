@@ -1403,7 +1403,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
       nation: unit?.nation ?? '',
       name: unit?.name ?? '',
       special,
-      notes: unit === null || unit === undefined ? '' : unitToKillNotesText(unit),
+      notes: '',
       ammoAvailability: profile.ammoAvailability ?? null,
       usable: true,
       unusableReason: null,
@@ -1420,7 +1420,6 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
       nation: attacker.nation || unit.nation,
       name: attacker.name || unit.name,
       special: attacker.special || unitToKillSourceText(unit),
-      notes: attacker.notes || unitToKillNotesText(unit),
     }
   }
   return attacker

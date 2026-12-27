@@ -143,6 +143,7 @@ const fixtures: GameDatum[] = [
     {
       nation: 'us',
       name: 'M4 Sherman',
+      slug: 'us_m4_sherman',
       dates: unitDates(null, null, ''),
       counters: null,
       bpv: null,
@@ -930,6 +931,33 @@ describe('Tank Tool Reference tab', () => {
     expect(wrapper.find('[data-test="tank-reference-detail"]').text()).not.toContain('|')
   })
 
+  it('renders RF-targeted exceptions inline only beside the primary RF field', async () => {
+    const wrapper = mountDetailDatum(
+      vehicle(
+        'v-rf-exception',
+        {
+          name: 'RF Tank',
+          rf: '1.3',
+          rf_notes: 'See {{A:RF}}.',
+          exceptions: [makeException({ fields: ['rf'], text: 'RF exception.' })],
+        },
+        'RF Tank',
+      ),
+    )
+    const rfField = wrapper.find('[data-test="tank-reference-field"][data-field-key="rf"]')
+    const rfNotesField = wrapper.find(
+      '[data-test="tank-reference-field"][data-field-key="rf_notes"]',
+    )
+    expect(rfField.find('[data-test="tank-reference-field-exception"]').text()).toContain(
+      'RF exception.',
+    )
+    expect(rfNotesField.exists()).toBe(true)
+    expect(rfNotesField.find('[data-test="tank-reference-field-exception"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tank-reference-exception"]').text()).toContain(
+      'RF exception.',
+    )
+  })
+
   it('renders smoke dispensers and close defense as structured usage stats with corrected dates and unknown tokens', async () => {
     const wrapper = mountDetailDatum(
       vehicle(
@@ -1137,12 +1165,15 @@ describe('Tank Tool Reference tab', () => {
     expect(counters.element.firstElementChild).toBe(vehicleImage.element)
     expect(counters.element.lastElementChild).toBe(vehicleBack.element)
 
-    // No counter image present: both front and back hide, and absent metadata is hidden.
+    // No front image: front hides, the expected back still shows from slug, and absent metadata is hidden.
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-m4"]').trigger('click')
     await nextTick()
     expect(root.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
-    expect(root.find('[data-test="tank-reference-counter-image-back"]').exists()).toBe(false)
-    expect(root.find('[data-test="tank-reference-counters"]').exists()).toBe(false)
+    expect(root.find('[data-test="tank-reference-counter-image-back"]').exists()).toBe(true)
+    expect(
+      root.find('[data-test="tank-reference-counter-image-back"]').attributes('src'),
+    ).toMatch(/\/api\/images\/asl\/core\/units\/us_m4_sherman_back\.png$/)
+    expect(root.find('[data-test="tank-reference-counters"]').exists()).toBe(true)
     expect(root.find('details[data-test="tank-reference-group-metadata"]').exists()).toBe(false)
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]').trigger('click')
@@ -1211,6 +1242,62 @@ describe('Tank Tool Reference tab', () => {
     expect(renamed.attributes('src')).toMatch(
       /\/api\/images\/asl\/core\/units\/british_stuart_iiia_v2\.png$/,
     )
+  })
+
+  it('shows the expected back counter from slug even without a front filename and hides failed images cleanly', async () => {
+    const { pinia } = await setupSurface()
+    const slugOnlyDatum = vehicle(
+      'v-back-only',
+      {
+        name: 'Back Only',
+        nation: 'german',
+        slug: 'german_back_only',
+        counter_image: null,
+      },
+      'Back Only',
+    )
+    const unit = parseAslUnit(slugOnlyDatum)
+    if (!unit) throw new Error('expected parsed unit')
+    const direct = mount(TankUnitDetail, {
+      props: { unit },
+      global: { plugins: [pinia] },
+    })
+    await nextTick()
+    expect(direct.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
+    const back = direct.find('[data-test="tank-reference-counter-image-back"]')
+    expect(back.exists()).toBe(true)
+    expect(back.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/german_back_only_back\.png$/,
+    )
+    expect(back.attributes('alt')).toBe('Back Only back counter')
+
+    await back.trigger('error')
+    await nextTick()
+    expect(direct.find('[data-test="tank-reference-counter-image-back"]').exists()).toBe(false)
+    expect(direct.find('[data-test="tank-reference-counters"]').exists()).toBe(false)
+
+    await direct.setProps({ unit: { ...unit, slug: 'german_back_only_v2' } })
+    await nextTick()
+    const resetBack = direct.find('[data-test="tank-reference-counter-image-back"]')
+    expect(resetBack.exists()).toBe(true)
+    expect(resetBack.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/german_back_only_v2_back\.png$/,
+    )
+
+    await direct.setProps({
+      unit: { ...unit, slug: '', counterImage: 'custom_front.png' },
+    })
+    await nextTick()
+    expect(
+      direct.find('[data-test="tank-reference-counter-image"]').attributes('src'),
+    ).toMatch(/\/api\/images\/asl\/core\/units\/custom_front\.png$/)
+    expect(
+      direct.find('[data-test="tank-reference-counter-image-back"]').attributes('src'),
+    ).toMatch(/\/api\/images\/asl\/core\/units\/custom_front_back\.png$/)
+
+    await direct.setProps({ unit: { ...unit, slug: '', counterImage: null } })
+    await nextTick()
+    expect(direct.find('[data-test="tank-reference-counters"]').exists()).toBe(false)
   })
 
   it('renders ordnance groups with structured metadata, notes, refs, and field-labeled exceptions', async () => {

@@ -1,40 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { mediaImageContextFor, mediaImageUrl } from '@/lib/renderContent'
+import { computed } from 'vue'
+import { useUnitCounterImages } from '@/composables/useUnitCounterImages'
 import { counterBadgeForNation } from '@/lib/asl/nationBadge'
-import { useSystemStore } from '@/stores/system'
 import type { AslUnit } from '@/types/asl'
 
 const props = defineProps<{
   unit: AslUnit
 }>()
 
-const systemStore = useSystemStore()
-
-const imageContext = computed(() =>
-  mediaImageContextFor(
-    systemStore.currentSystem?.slug,
-    systemStore.modules,
-    props.unit.moduleId,
-  ),
-)
-
-const counterImageUrl = computed(() => {
-  const filename = props.unit.counterImage
-  if (!filename) return null
-  return mediaImageUrl(imageContext.value, 'units', filename)
-})
-
-const imageFailed = ref(false)
-
-watch(
-  () => [props.unit.id, props.unit.counterImage, counterImageUrl.value] as const,
-  () => {
-    imageFailed.value = false
-  },
-)
-
-const showImage = computed(() => counterImageUrl.value !== null && !imageFailed.value)
+const {
+  frontUrl: counterImageUrl,
+  frontVisible: showImage,
+  onFrontError,
+} = useUnitCounterImages(() => props.unit)
 const fallbackBadge = computed(() => counterBadgeForNation(props.unit.nation))
 </script>
 
@@ -51,7 +29,7 @@ const fallbackBadge = computed(() => counterBadgeForNation(props.unit.nation))
       loading="lazy"
       decoding="async"
       class="h-8 w-8 object-contain"
-      @error="imageFailed = true"
+      @error="onFrontError"
     />
     <span
       v-else

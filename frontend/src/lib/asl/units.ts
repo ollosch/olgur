@@ -642,8 +642,6 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
           facing,
           aspect,
           af: cell.af,
-          unarmored: cell.unarmored,
-          partialUnarmored: cell.partialUnarmored,
           state: 'unsupported' as const,
           display: '—',
           accessibleLabel: `${facingLabel} ${aspectLabel}: unsupported`,
@@ -655,8 +653,6 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
           facing,
           aspect,
           af: cell.af,
-          unarmored: true,
-          partialUnarmored: partial,
           state: partial ? ('partial-unarmored' as const) : ('unarmored' as const),
           display: 'u',
           accessibleLabel: `${facingLabel} ${aspectLabel}: ${partial ? 'partially unarmored' : 'unarmored'}`,
@@ -666,8 +662,6 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
         facing,
         aspect,
         af: cell.af,
-        unarmored: false,
-        partialUnarmored: cell.partialUnarmored,
         state: 'armored' as const,
         display: cell.af === null ? '—' : String(cell.af),
         accessibleLabel: `${facingLabel} ${aspectLabel}: ${cell.af === null ? 'armor factor not listed' : `armor factor ${cell.af}`}`,
@@ -698,10 +692,6 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
   return {
     status: armor.status,
     statusLabel,
-    supported: armor.supported,
-    unarmored: armor.unarmored,
-    partialUnarmored: armor.partialUnarmored,
-    partialKind: armor.partialKind,
     partialSummary,
     columns: ARMOR_FACINGS.map(({ facing, label }) => ({ facing, label })),
     rows,
@@ -713,7 +703,6 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
     issues: armor.issues.map((issue) => ({ ...issue })),
     warnings: [...armor.warnings],
     raw: armor.raw ? { ...armor.raw } : null,
-    unarmoredAspects: [...armor.unarmoredAspects],
   }
 }
 
@@ -736,15 +725,14 @@ export function formatArmor(armor: AslArmor): string {
   return `Armored — ${cells}`
 }
 
-function formatAmmoEntry(entry: AslAmmoEntry): string {
-  const schedules = entry.depletion
+function formatAmmoEntry(entry: AslAmmoDetailEntry): string {
+  const schedules = entry.schedules
     .map((schedule) => {
       const number = schedule.number === null ? '' : `${schedule.number} `
-      const range = formatDateRange(schedule.start, schedule.end)
       const theater = schedule.theater ? ` (${schedule.theater})` : ''
       const unknown =
         schedule.unknownTokens.length > 0 ? ` [unparsed: ${schedule.unknownTokens.join(', ')}]` : ''
-      return `${number}${range}${theater}${unknown}`.trim()
+      return `${number}${schedule.availability}${theater}${unknown}`.trim()
     })
     .join('; ')
   const extraUnknown =
@@ -757,21 +745,18 @@ function formatAmmoEntry(entry: AslAmmoEntry): string {
 }
 
 export function formatAmmo(ammo: readonly AslAmmoEntry[]): string {
-  return ammo.map(formatAmmoEntry).join('; ')
+  return buildAmmoDetail(ammo).map(formatAmmoEntry).join('; ')
 }
 
 /** Build one structured ammo presentation row per ammo type with separate schedules. */
 export function buildAmmoDetail(ammo: readonly AslAmmoEntry[]): AslAmmoDetailEntry[] {
   return ammo.map((entry) => {
-    const schedules = entry.depletion.map((schedule) => ({
+    const schedules: AslAmmoDetailEntry['schedules'] = entry.depletion.map((schedule) => ({
       number: schedule.number,
       numberDisplay: schedule.number === null ? '—' : String(schedule.number),
-      start: schedule.start ? { ...schedule.start } : null,
-      end: schedule.end ? { ...schedule.end } : null,
-      onward: schedule.onward,
+      availability: formatDateRange(schedule.start, schedule.end),
       theater: schedule.theater,
       unknownTokens: [...schedule.unknownTokens],
-      availability: formatDateRange(schedule.start, schedule.end),
     }))
     const labelParts: string[] = [entry.type]
     if (entry.theater) labelParts.push(entry.theater)
@@ -900,23 +885,14 @@ function usageDisplay(label: string, usage: AslUsageNumber): string {
 }
 
 /** Structured usage stat (smoke discharger/mortar/pots/close defense). */
-export function buildUsageDetail(
-  code: string,
-  label: string,
-  usage: AslUsageNumber,
-): AslUsageDetail {
+export function buildUsageDetail(code: string, usage: AslUsageNumber): AslUsageDetail {
   return {
     code,
-    label,
-    usage: usage.usage,
     usageDisplay: usage.usage === null ? usage.raw : String(usage.usage),
-    availabilityStart: usage.availabilityStart ? { ...usage.availabilityStart } : null,
-    onward: usage.onward,
     availabilityLabel: usage.availabilityStart
       ? `from ${formatDatePoint(usage.availabilityStart)}`
       : null,
     unknownTokens: [...usage.unknownTokens],
-    display: usageDisplay(code, usage),
   }
 }
 
@@ -1012,7 +988,6 @@ const DETAIL_FIELD_EXCEPTION_TARGETS: Record<string, readonly AslExceptionField[
   size: ['size'],
   tsize: ['size'],
   rf: ['rf'],
-  rf_notes: ['rf'],
   dates: ['dates'],
   mp: ['movement'],
   gp: ['movement'],
@@ -1071,8 +1046,6 @@ function noteRefChip(ref: AslNoteRef): AslNoteRefChip {
   return {
     label,
     link: noteRefLinkToken(ref, label),
-    rule: ref.rule,
-    letter: ref.letter,
     superscripts,
     dagger: ref.dagger,
     struck: ref.struck,
@@ -1140,7 +1113,7 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
           usageDisplay('sD', unit.smokeDispensers.discharger),
           {
             kind: 'usage',
-            usage: buildUsageDetail('sD', 'Smoke discharger', unit.smokeDispensers.discharger),
+            usage: buildUsageDetail('sD', unit.smokeDispensers.discharger),
           },
         )
       : null,
@@ -1151,7 +1124,7 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
           usageDisplay('sM', unit.smokeDispensers.mortar),
           {
             kind: 'usage',
-            usage: buildUsageDetail('sM', 'Smoke mortar', unit.smokeDispensers.mortar),
+            usage: buildUsageDetail('sM', unit.smokeDispensers.mortar),
           },
         )
       : null,
@@ -1162,7 +1135,7 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
           usageDisplay('sP', unit.smokeDispensers.pots),
           {
             kind: 'usage',
-            usage: buildUsageDetail('sP', 'Smoke pots', unit.smokeDispensers.pots),
+            usage: buildUsageDetail('sP', unit.smokeDispensers.pots),
           },
         )
       : null,
@@ -1173,7 +1146,7 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
           usageDisplay('sN', unit.smokeDispensers.closeDefense),
           {
             kind: 'usage',
-            usage: buildUsageDetail('sN', 'Close defense', unit.smokeDispensers.closeDefense),
+            usage: buildUsageDetail('sN', unit.smokeDispensers.closeDefense),
           },
         )
       : null,
@@ -1270,12 +1243,17 @@ export function unitToKillSourceText(unit: AslUnit): string {
   return parts.filter((part) => part.trim() !== '').join(' ')
 }
 
-/** Structured notes/exception text used by the To Kill listing matchers. */
+/**
+ * Raw note/dagger/notes-listing text used by the To Kill listing matchers.
+ * Mirrors the pre-schema-cleanup `[note, dagger, notes]` input without adding
+ * fields beyond those three source equivalents.
+ */
 export function unitToKillNotesText(unit: AslUnit): string {
-  const parts: string[] = [stripHtml(unit.note)]
-  for (const exception of unit.exceptions) parts.push(stripHtml(exception.text))
+  const parts: string[] = [unit.note]
+  for (const exception of unit.exceptions) parts.push(exception.text)
   for (const ref of unit.noteRefs) {
-    parts.push(ref.rule ?? '', ref.letter ?? '', ...ref.superscripts)
+    const target = ref.link ?? [ref.rule, ref.letter].filter((part): part is string => part !== null && part.trim() !== '').join(' ')
+    parts.push(target, ...ref.superscripts)
   }
   return parts.filter((part) => part.trim() !== '').join(' ')
 }

@@ -1152,6 +1152,105 @@ describe('calculateTankKillMatrix', () => {
     expect(frontHull.thresholds?.eliminated.probability).toBeCloseTo(10 / 36, 10)
   })
 
+  it('keeps matrix profile-branch notes empty while preserving structured special matching', () => {
+    const table = makeToHitTable()
+    const target = t34m43Unit()
+    const conditions = defaultConditions()
+    const baseContent = {
+      name: 'Field Gun (Improved)',
+      nation: 'japanese' as const,
+      weapon: makeWeapon({
+        display: '75*',
+        caliber_mm: 75,
+        barrel: 'short',
+        kind: 'gun',
+        gun_type: 'nt',
+      }),
+    }
+    const notesOnly = ordnanceUnit('year38-notes-only', {
+      ...baseContent,
+      features: makeFeatures(),
+      exceptions: [{ fields: ['to_kill'], text: 'Observes the "12" AP TK# special rule.' }],
+    })
+    const specialToken = ordnanceUnit('year38-special-token', {
+      ...baseContent,
+      features: makeFeatures({ rule_tokens: ['"12" AP TK#'] }),
+    })
+
+    expect(
+      lookupTankBasicTk(buildToKillAttackerFromUnit(notesOnly)).lookup?.exceptionId,
+    ).toBe('ap-75s-japanese-year38-special')
+    expect(
+      lookupTankBasicTk(buildToKillAttackerFromUnit(specialToken)).lookup?.exceptionId,
+    ).toBe('ap-75s-japanese-year38-special')
+
+    const notesInput = buildToHitInputFor(notesOnly, target, 13, conditions, 'AP')
+    const fromProfile = calculateTankKillMatrix({
+      table,
+      toHitInput: notesInput,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(fromProfile.available).toBe(true)
+    expect(matrixCell(fromProfile, 'front', 'hull').toKill?.lookup?.exceptionId).toBeNull()
+    expect(matrixCell(fromProfile, 'front', 'hull').toKill?.lookup?.basicTk).toBe(10)
+
+    const specialInput = buildToHitInputFor(specialToken, target, 13, conditions, 'AP')
+    const fromSpecialProfile = calculateTankKillMatrix({
+      table,
+      toHitInput: specialInput,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(
+      matrixCell(fromSpecialProfile, 'front', 'hull').toKill?.lookup?.basicTk,
+    ).toBe(10)
+
+    const explicitNotes = calculateTankKillMatrix({
+      table,
+      toHitInput: notesInput,
+      attacker: manualAttacker({ caliberMm: 75, barrel: 'short', ammo: 'AP' }),
+      attackerUnit: notesOnly,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(matrixCell(explicitNotes, 'front', 'hull').toKill?.lookup?.basicTk).toBe(10)
+
+    const explicitOwnNotes = calculateTankKillMatrix({
+      table,
+      toHitInput: notesInput,
+      attacker: manualAttacker({
+        caliberMm: 75,
+        barrel: 'short',
+        ammo: 'AP',
+        notes: 'Own notes cite "12" AP TK#.',
+      }),
+      attackerUnit: notesOnly,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(
+      matrixCell(explicitOwnNotes, 'front', 'hull').toKill?.lookup?.exceptionId,
+    ).toBe('ap-75s-japanese-year38-special')
+
+    const explicitSpecial = calculateTankKillMatrix({
+      table,
+      toHitInput: specialInput,
+      attacker: manualAttacker({ caliberMm: 75, barrel: 'short', ammo: 'AP' }),
+      attackerUnit: specialToken,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(
+      matrixCell(explicitSpecial, 'front', 'hull').toKill?.lookup?.exceptionId,
+    ).toBe('ap-75s-japanese-year38-special')
+  })
+
   it('weights any-aspect results by Original coloured/white dice pairs', () => {
     const table = makeToHitTable()
     const target = pz4hUnit()

@@ -17,6 +17,7 @@ import {
   prepareAslRuleContent,
   referenceNations,
   stripHtml,
+  unitToKillNotesText,
 } from '@/lib/asl/units'
 import {
   datePoint,
@@ -351,6 +352,9 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(formatAmmo(unit.ammo)).toContain('8 1944 – onward')
     expect(formatAmmo(unit.ammo)).toContain('(PTO)')
     expect(formatAmmo(unit.ammo)).toContain('unparsed: B')
+    expect(formatAmmo(unit.ammo)).toBe(
+      'HE: 7 Feb 1943 – Dec 1943; 8 1944 – onward; CANISTER (PTO): 7 1944 – onward (PTO); WP: 6 all dates [unparsed: B] [unparsed: B]',
+    )
   })
 
   it('builds structured ammo details with separate depletion schedules, dates, theater, and unknown tokens', () => {
@@ -600,15 +604,10 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(field?.display).toBe('sN 7 from 1944')
     expect(field?.display).not.toContain('†')
     expect(field?.kind).toBe('usage')
-    expect(field?.usage).toMatchObject({
+    expect(field?.usage).toEqual({
       code: 'sN',
-      label: 'Close defense',
-      usage: 7,
       usageDisplay: '7',
-      availabilityStart: datePoint(1944),
-      onward: true,
       availabilityLabel: 'from 1944',
-      display: 'sN 7 from 1944',
       unknownTokens: [],
     })
   })
@@ -1464,6 +1463,7 @@ describe('Reference helpers and detail groups', () => {
             { fields: ['armor'], text: 'Armor exception.' },
             { fields: ['ammo', 'features'], text: 'Ammo/feature exception.' },
             { fields: ['smoke_dispensers'], text: 'Smoke exception.' },
+            { fields: ['rf'], text: 'RF exception.' },
             { fields: ['general'], text: 'General exception.' },
           ],
         },
@@ -1499,7 +1499,42 @@ describe('Reference helpers and detail groups', () => {
       'Smoke exception.',
     ])
     expect(exceptionsForDetailField(unit, 'weapon')).toEqual([])
+    expect(exceptionsForDetailField(unit, 'rf').map((entry) => entry.text)).toEqual([
+      'RF exception.',
+    ])
+    expect(exceptionsForDetailField(unit, 'rf_notes')).toEqual([])
     expect(exceptionsForDetailField(unit, 'missing')).toEqual([])
+  })
+
+  it('builds To Kill notes text from raw note prose, exceptions, and note refs only', () => {
+    const unit = parseAslUnit(
+      vehicle(
+        {
+          name: 'Notes Unit',
+          note: 'Note prose with <b>markup</b>.',
+          exceptions: [{ fields: ['armor'], text: 'Exception prose.' }],
+          note_refs: [
+            {
+              rule: 'H.2.0.2',
+              letter: 'B',
+              link: '{{L:H.2.0.2#B}}',
+              superscripts: ['1'],
+              dagger: true,
+              struck: false,
+            },
+          ],
+          weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long' }),
+          features: makeFeatures({ rule_tokens: ['"12" AP TK#'] }),
+        },
+        'v-notes',
+      ),
+    )!
+    expect(unitToKillNotesText(unit)).toBe(
+      'Note prose with <b>markup</b>. Exception prose. {{L:H.2.0.2#B}} 1',
+    )
+    expect(unitToKillNotesText(unit)).not.toContain('75L')
+    expect(unitToKillNotesText(unit)).not.toContain('"12" AP TK#')
+    expect(unitToKillNotesText(unit)).not.toContain('armor')
   })
 
   it('prepares safe rule-content markup for superscripts, line breaks, bold/italic, and raw HTML', () => {
@@ -1725,8 +1760,6 @@ describe('converted normalized unit fixture (sample of locally converted authori
       {
         label: 'Note D',
         link: '{{L:H.10.0.4#Note D}}',
-        rule: 'H.10.0.4',
-        letter: 'D',
         superscripts: ['1'],
         dagger: true,
         struck: false,
