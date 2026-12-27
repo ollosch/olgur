@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
+import TankReferenceTab from '@/components/tank/TankReferenceTab.vue'
 import { useTankToolStore, type TankToolTab } from '@/stores/tankTool'
 
 const props = defineProps<{
@@ -58,10 +59,17 @@ const activeTabLabel = computed(
       <div
         data-test="tank-tab-panel"
         :data-tab="store.activeTab"
-        class="min-h-0 flex-1 overflow-y-auto p-4 text-sm text-muted-foreground"
+        class="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
-        <h2 class="mb-2 text-sm font-semibold text-foreground">{{ activeTabLabel }}</h2>
-        <p data-test="tank-tab-placeholder">{{ activeTabLabel }} content coming soon.</p>
+        <TankReferenceTab v-if="store.activeTab === 'reference'" />
+        <div
+          v-else
+          data-test="tank-tab-placeholder"
+          class="min-h-0 flex-1 overflow-y-auto p-4 text-sm text-muted-foreground"
+        >
+          <h2 class="mb-2 text-sm font-semibold text-foreground">{{ activeTabLabel }}</h2>
+          <p>{{ activeTabLabel }} content coming soon.</p>
+        </div>
       </div>
     </div>
   </ToolSurface>

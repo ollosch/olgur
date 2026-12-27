@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `frontend/src/types/asl.ts` and `frontend/src/lib/asl/units.ts` with defensive parsing/normalization helpers for raw vehicle/ordnance game-data records: field labels, HTML stripping for display, `csize`/`am`/`special` normalization helpers (detect overline/underline flags and superscripts without losing base text), and a weapon-profile derivation helper reusable by later tickets.
 - [ ] Implement the Reference tab inside the Tank Tool surface (`frontend/src/components/tank/`), using the retired Unit Browser interaction patterns from `048e5f6^:frontend/archive/standalone-tools/` as reference only (no old registry/flags/IndexedDB).

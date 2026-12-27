@@ -1,70 +1,63 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+import type {
+  AslAcquiredLevel,
+  AslAmmo,
+  AslAttackConditions,
+  AslBarrel,
+  AslBoundingMpSpent,
+  AslFiringStatus,
+  AslGunType,
+  AslReferenceTypeFilter,
+  AslTargetMpSpent,
+  AslTargetType,
+  AslThColor,
+  AslWeaponKind,
+} from '@/types/asl'
+
 /** The three Tank Tool tabs. */
 export type TankToolTab = 'reference' | 'kill-matrix' | 'to-hit'
 
 /** Reference browser list filter. */
-export type TankReferenceTypeFilter = 'all' | 'vehicle' | 'ordnance'
+export type TankReferenceTypeFilter = AslReferenceTypeFilter
 
 /** Ammunition choices shared by the To Hit and Kill Matrix calculators. */
-export type TankAmmo = 'AP' | 'APCR' | 'APDS' | 'HEAT' | 'HE' | 'SMOKE'
+export type TankAmmo = AslAmmo
 
 /** Barrel length class used by the To Hit calculator. */
-export type TankBarrel = 'none' | 'short' | 'long' | 'extraLong'
+export type TankBarrel = AslBarrel
 
 /** Normalized gun/turret type; never exposes data-only codes such as T-NT. */
-export type TankGunType = 't' | 'st' | 'nt'
+export type TankGunType = AslGunType
 
 /** Weapon kind used to derive To Hit rules. */
-export type TankWeaponKind = 'gun' | 'mg' | 'latw'
+export type TankWeaponKind = AslWeaponKind
 
 /** Target classification used by the To Hit calculator. */
-export type TankTargetType = 'vehicle' | 'infantry' | 'area'
+export type TankTargetType = AslTargetType
 
 /** Explicit TH colour; null means the user has not chosen one (manual profile). */
-export type TankThColor = 'black' | 'red'
+export type TankThColor = AslThColor
 
 /** Firing status group (mutually exclusive). */
-export type TankFiringStatus = 'normal' | 'afph-stationary' | 'bounding-fire' | 'motion-fire'
+export type TankFiringStatus = AslFiringStatus
 
 /** Continuous-LOS MP spent under Bounding First Fire. */
-export type TankBoundingMpSpent = 'lte2' | '2.5-3' | 'gt2'
+export type TankBoundingMpSpent = AslBoundingMpSpent
 
 /** Continuous-LOS MP spent by a moving vehicle under Defensive First Fire. */
-export type TankTargetMpSpent = 'lte1' | 'lte3' | 'other'
+export type TankTargetMpSpent = AslTargetMpSpent
 
 /** Acquisition level. */
-export type TankAcquiredLevel = 'none' | '-1' | '-2'
+export type TankAcquiredLevel = AslAcquiredLevel
 
 /**
  * Plain-language attack conditions shared by the To Hit controls and the Kill
  * Matrix's collapsible Attack conditions section. Defaults are CE/stationary
  * with no TEM, hindrance, or other modifiers.
  */
-export interface TankAttackConditions {
-  firingStatus: TankFiringStatus
-  boundingMpSpent: TankBoundingMpSpent
-  pinned: boolean
-  buttonedUp: boolean
-  intensiveFire: boolean
-  inFirerTerrain: boolean
-  caChanged: boolean
-  caHexspines: number
-  captured: boolean
-  nonQualified: boolean
-  sameHex: boolean
-  deliberateImmobilization: boolean
-  targetMoving: boolean
-  targetMpSpent: TankTargetMpSpent
-  concealed: boolean
-  hazardousMovement: boolean
-  hullDown: boolean
-  acquired: TankAcquiredLevel
-  boreSighted: boolean
-  tem: number
-  hindrance: number
-}
+export type TankAttackConditions = AslAttackConditions
 
 /** Reference tab filters and selected unit. */
 export interface TankReferenceState {
