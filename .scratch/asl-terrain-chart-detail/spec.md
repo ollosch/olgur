@@ -20,7 +20,7 @@ Replace the TEC table surface with a master/detail terrain browser in the shared
 - PTO/DTO toggles filtering the list and terrain bookmark stars instead of column/row visibility selectors,
 - B32 Railroad Movement Costs Chart rows added to the B chart data from the newly supplied PDF,
 - Rule# rendered as a real rule link with the existing rule-link popup/navigation behavior,
-- preferences `{ pto, dto, bookmarks }` saved in the membership config `terrain_chart` key (same object as SOP `ignored_tags`) plus a per-System device working copy in `reader.context`, with a SOP-style Save button.
+- preferences `{ pto, dto, bookmarks }` saved in the membership config `terrain_chart` key (alongside a nested `sop.hidden_topics` tool key replacing the misnamed top-level `ignored_tags`) plus a per-System device working copy in `reader.context`, with a SOP-style Save button.
 
 ## User Stories
 
@@ -50,8 +50,8 @@ Replace the TEC table surface with a master/detail terrain browser in the shared
 ### Preferences, bookmarks, and saved config
 
 - Replace the old preference shape with `{ pto: boolean, dto: boolean, bookmarks: string[] }` (row IDs). Defaults: `pto: false, dto: false, bookmarks: []`. Normalize unknown/duplicate bookmark IDs away against the dataset and preserve canonical row order or bookmark sort order deterministically.
-- Backend membership config: add a `terrain_chart` key to `MembershipConfig` (`pto`, `dto`, `bookmarks: string[]`) and validate it in `UpdateMembershipConfigRequest`; keep existing `bookmarks`, `ignored_tags`, and `selected_module_id` behavior and merge semantics intact.
-- Frontend `MembershipConfig` type gains `terrain_chart?: TerrainChartPreferenceState`. Add per-System device working state to `readerContext` (alongside `hiddenTopics`), restored for offline/signed-out readers.
+- Backend membership config shape: replace the top-level misnamed `ignored_tags` with a nested SOP tool key `sop: { hidden_topics: string[] }` (tool-key grouping), and add `terrain_chart: { pto, dto, bookmarks: string[] }` alongside it. Keep existing `bookmarks` and `selected_module_id` behavior and partial-config merge semantics intact; no migration of old `ignored_tags` data is needed pre-production. Validate both nested shapes in `UpdateMembershipConfigRequest` and preserve them in `MembershipConfig::fromArray`/`toArray` (including partial updates such as saving only `terrain_chart` or only `sop`).
+- Frontend `MembershipConfig` type gains `sop?: { hidden_topics?: string[] }` and `terrain_chart?: TerrainChartPreferenceState`; update SOP code/tests from `ignored_tags` to `config.sop.hidden_topics` (`content.ts` session seeding, `SystemView` adapters, docs/tests). Add per-System device working state to `readerContext` (alongside `hiddenTopics`), restored for offline/signed-out readers.
 - Mirror the SOP preference adapter flow in `SystemView`: effective preferences come from active session → membership `config.terrain_chart` → device `readerContext`; changing PTO/DTO/bookmarks updates the device working copy immediately (no server write); Save calls `membershipStore.updateMembership(systemId, { terrain_chart: state })` and updates the device copy on success. Save is disabled while offline/signed out/no membership, with the same disabled explanation as SOP. Provide a Reset to defaults action; show save success/failure feedback like SOP.
 - Remove use of the old `settings.terrainEffectsChart.preferences` localStorage key and its column/hidden-row helpers/tests/docs. No production data migration is required.
 
@@ -84,5 +84,5 @@ Replace the TEC table surface with a master/detail terrain browser in the shared
 - Terrain detail browser replaces the table; one terrain detail at a time.
 - Persistent searchable list left / detail right on wide; full-width list/detail with Back on narrow.
 - Bookmarks shown first alphabetically; star toggles bookmark; PTO/DTO filter list; no column selector and no hidden rows.
-- Preferences are `{ pto, dto, bookmarks }`, stored in membership `config.terrain_chart` alongside SOP settings, with device copy in `reader.context` and SOP-style Save button.
+- Preferences are `{ pto, dto, bookmarks }`, stored in membership `config.terrain_chart` alongside SOP settings nested under `config.sop.hidden_topics` (replacing `ignored_tags`), with device copy in `reader.context` and SOP-style Save button.
 - Rule# is a real rule link with popups/navigation; Railroads rows come from the B32 PDF.
