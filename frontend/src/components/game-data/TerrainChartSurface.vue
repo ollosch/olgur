@@ -7,6 +7,7 @@ import TerrainChartSettingsPopover from '@/components/game-data/TerrainChartSett
 import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
 import {
   getVisibleTerrainColumns,
+  isTerrainChartEnabled,
   searchTerrainChart,
   type TerrainChartTableRow,
 } from '@/lib/terrainChart'
@@ -100,11 +101,9 @@ const searchResult = computed(() =>
 )
 
 const activeCharts = computed(() =>
-  dataset.charts.filter((chart) => {
-    if (chart.kind === 'base') return true
-    if (chart.kind === 'dto') return effectivePreferences.value.dto
-    return effectivePreferences.value.pto
-  }),
+  dataset.charts.filter((chart) =>
+    isTerrainChartEnabled(chart, effectivePreferences.value),
+  ),
 )
 
 const matchCountLabel = computed(
@@ -156,14 +155,12 @@ function toggleDto(): void {
   updatePreferences(toggleTerrainChartDto(preferences.value))
 }
 
-function enableChart(chartKind: 'base' | 'dto' | 'pto'): void {
+function enableChart(chartKind: 'dto' | 'pto'): void {
   if (chartKind === 'dto') {
     updatePreferences(toggleTerrainChartDto(preferences.value))
     return
   }
-  if (chartKind === 'pto') {
-    updatePreferences(toggleTerrainChartPto(preferences.value))
-  }
+  updatePreferences(toggleTerrainChartPto(preferences.value))
 }
 
 function toggleColumn(columnId: TerrainColumnId): void {
@@ -448,7 +445,7 @@ watch(
         <div
           v-else
           data-test="terrain-chart-table-scroll"
-          class="min-h-0 overflow-x-auto"
+          class="h-full min-h-0 overflow-x-auto overflow-y-auto"
         >
           <table
             data-test="terrain-chart-table"

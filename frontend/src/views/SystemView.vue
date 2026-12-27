@@ -19,6 +19,7 @@ import { useRuleSelection } from '@/composables/useRuleSelection'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
 import { useOnline } from '@/composables/useOnline'
 import { isCancellation } from '@/lib/http'
+import { isTerrainChartAvailableSystem } from '@/lib/terrainChart'
 import type { GameDatum } from '@/types/domain'
 import type { SopPreferenceState } from '@/types/sop'
 
@@ -233,7 +234,9 @@ useRuleDelegation({
 const activeSop = computed((): GameDatum | null => contentStore.activeSop)
 const activeFormationRoster = computed(() => contentStore.activeFormationRoster)
 const activeTables = computed((): GameDatum[] => contentStore.activeTables)
-const isAslSystem = computed(() => systemStore.currentSystem?.slug === 'asl')
+const isAslSystem = computed(() =>
+  isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
+)
 
 function closeTerrainChart(): void {
   gameDataPanel.closeTerrainChart()

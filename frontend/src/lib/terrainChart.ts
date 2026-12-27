@@ -1,4 +1,8 @@
 import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
+import type {
+  SearchPublishedEntry,
+  SearchPublishedGroup,
+} from '@/lib/search'
 import {
   normalizeTerrainChartPreferences,
   type TerrainChartPreferences,
@@ -28,13 +32,43 @@ function compareLabelsCaseInsensitive(a: string, b: string): number {
   return a.toLowerCase().localeCompare(b.toLowerCase())
 }
 
-function isChartEnabled(
-  chart: TerrainChart,
-  preferences: TerrainChartPreferences,
+export function isTerrainChartAvailableSystem(
+  slug: string | null | undefined,
+): boolean {
+  return slug === 'asl'
+}
+
+export function isTerrainChartEnabled(
+  chart: Pick<TerrainChart, 'kind'>,
+  preferences: Pick<TerrainChartPreferences, 'dto' | 'pto'>,
 ): boolean {
   if (chart.kind === 'base') return true
   if (chart.kind === 'dto') return preferences.dto
   return preferences.pto
+}
+
+interface TerrainSortEntry {
+  label: string
+  chartId: TerrainChartId
+  rule?: string
+  sourceOrder: number
+}
+
+function compareTerrainEntries(
+  a: TerrainSortEntry,
+  b: TerrainSortEntry,
+  tieBreakByRule: boolean,
+): number {
+  const labelOrder = compareLabelsCaseInsensitive(a.label, b.label)
+  if (labelOrder !== 0) return labelOrder
+  const chartOrder =
+    TERRAIN_CHART_ORDER[a.chartId] - TERRAIN_CHART_ORDER[b.chartId]
+  if (chartOrder !== 0) return chartOrder
+  if (tieBreakByRule) {
+    const ruleOrder = (a.rule ?? '').localeCompare(b.rule ?? '')
+    if (ruleOrder !== 0) return ruleOrder
+  }
+  return a.sourceOrder - b.sourceOrder
 }
 
 function toTableRow(chart: TerrainChart, row: TerrainRow): TerrainChartTableRow {
@@ -63,25 +97,21 @@ export function getVisibleTerrainRows(
 ): TerrainChartTableRow[] {
   const normalized = normalizeTerrainChartPreferences(preferences, document)
   const hiddenRows = new Set<string>(normalized.hiddenRows)
-  const entries: { row: TerrainChartTableRow; sourceOrder: number }[] = []
+  const entries: { row: TerrainChartTableRow; sort: TerrainSortEntry }[] = []
 
   for (const chart of document.charts) {
-    if (!isChartEnabled(chart, normalized)) continue
+    if (!isTerrainChartEnabled(chart, normalized)) continue
     chart.rows.forEach((row, sourceOrder) => {
       if (!hiddenRows.has(row.id)) {
-        entries.push({ row: toTableRow(chart, row), sourceOrder })
+        entries.push({
+          row: toTableRow(chart, row),
+          sort: { label: row.label, chartId: chart.id, sourceOrder },
+        })
       }
     })
   }
 
-  entries.sort((a, b) => {
-    const labelOrder = compareLabelsCaseInsensitive(a.row.label, b.row.label)
-    if (labelOrder !== 0) return labelOrder
-    const chartOrder =
-      TERRAIN_CHART_ORDER[a.row.chartId] - TERRAIN_CHART_ORDER[b.row.chartId]
-    if (chartOrder !== 0) return chartOrder
-    return a.sourceOrder - b.sourceOrder
-  })
+  entries.sort((a, b) => compareTerrainEntries(a.sort, b.sort, false))
 
   return entries.map((entry) => entry.row)
 }
@@ -89,7 +119,7 @@ export function getVisibleTerrainRows(
 export interface TerrainChartHiddenChartHint {
   chartId: TerrainChartId
   chartTitle: string
-  chartKind: TerrainChartKind
+  chartKind: Exclude<TerrainChartKind, 'base'>
   count: number
   /** Matching rows that are hidden only because the chart toggle is off. */
   rowIds: string[]
@@ -154,7 +184,7 @@ export function searchTerrainChart(
   const hiddenRows = new Set(normalized.hiddenRows)
   const hiddenChartHints: TerrainChartHiddenChartHint[] = []
   for (const chart of document.charts) {
-    if (isChartEnabled(chart, normalized)) continue
+    if (chart.kind === 'base' || isTerrainChartEnabled(chart, normalized)) continue
     const rowIds = chart.rows
       .filter((row) => !hiddenRows.has(row.id) && rankTerrainRowMatch(row, q) >= 0)
       .map((row) => row.id)
@@ -180,22 +210,8 @@ export const TERRAIN_CHART_TOOL_ID = 'terrain-chart'
 export const TERRAIN_CHART_SEARCH_PROVIDER_ID = 'terrain'
 export const TERRAIN_CHART_SEARCH_PROVIDER_LABEL = 'Terrain'
 
-export interface TerrainChartPublishedEntry {
-  id: string
-  label: string
-  aliases: string[]
-  snippet: string
-  target: {
-    toolId: typeof TERRAIN_CHART_TOOL_ID
-    entryId: string
-  }
-}
-
-export interface TerrainChartPublishedGroup {
-  id: typeof TERRAIN_CHART_SEARCH_PROVIDER_ID
-  label: typeof TERRAIN_CHART_SEARCH_PROVIDER_LABEL
-  entries: TerrainChartPublishedEntry[]
-}
+export type TerrainChartPublishedEntry = SearchPublishedEntry
+export type TerrainChartPublishedGroup = SearchPublishedGroup
 
 /**
  * Maps every TEC row across B/F/G (independent of user preferences) into a
@@ -205,19 +221,19 @@ export function getTerrainChartPublishedEntries(
   document: TerrainEffectsChartDocument = terrainEffectsChart,
 ): TerrainChartPublishedEntry[] {
   const entries = document.charts.flatMap((chart) =>
-    chart.rows.map((row, sourceOrder) => ({ chart, row, sourceOrder })),
+    chart.rows.map((row, sourceOrder) => ({
+      chart,
+      row,
+      sort: {
+        label: row.label,
+        chartId: chart.id,
+        rule: row.rule,
+        sourceOrder,
+      },
+    })),
   )
 
-  entries.sort((a, b) => {
-    const labelOrder = compareLabelsCaseInsensitive(a.row.label, b.row.label)
-    if (labelOrder !== 0) return labelOrder
-    const chartOrder =
-      TERRAIN_CHART_ORDER[a.chart.id] - TERRAIN_CHART_ORDER[b.chart.id]
-    if (chartOrder !== 0) return chartOrder
-    const ruleOrder = a.row.rule.localeCompare(b.row.rule)
-    if (ruleOrder !== 0) return ruleOrder
-    return a.sourceOrder - b.sourceOrder
-  })
+  entries.sort((a, b) => compareTerrainEntries(a.sort, b.sort, true))
 
   return entries.map(({ chart, row }) => {
     const aliases: string[] = [row.rule]

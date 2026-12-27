@@ -12,6 +12,8 @@ import {
   getTerrainChartPublishedGroup,
   getVisibleTerrainColumns,
   getVisibleTerrainRows,
+  isTerrainChartAvailableSystem,
+  isTerrainChartEnabled,
   searchTerrainChart,
 } from '@/lib/terrainChart'
 import type {
@@ -72,6 +74,28 @@ function makeChart(id: TerrainChartId, rows: TerrainRow[]): TerrainChart {
 }
 
 describe('terrain chart visibility', () => {
+  it('gates base, DTO, and PTO charts from preferences through the shared helper', () => {
+    const charts = terrainEffectsChart.charts
+    const base = charts.find((chart) => chart.id === 'B')!
+    const dto = charts.find((chart) => chart.id === 'F')!
+    const pto = charts.find((chart) => chart.id === 'G')!
+
+    expect(isTerrainChartEnabled(base, { dto: false, pto: false })).toBe(true)
+    expect(isTerrainChartEnabled(base, { dto: true, pto: true })).toBe(true)
+    expect(isTerrainChartEnabled(dto, { dto: false, pto: true })).toBe(false)
+    expect(isTerrainChartEnabled(dto, { dto: true, pto: false })).toBe(true)
+    expect(isTerrainChartEnabled(pto, { dto: true, pto: false })).toBe(false)
+    expect(isTerrainChartEnabled(pto, { dto: false, pto: true })).toBe(true)
+  })
+
+  it('recognizes only the ASL system slug as TEC-available', () => {
+    expect(isTerrainChartAvailableSystem('asl')).toBe(true)
+    expect(isTerrainChartAvailableSystem('bcs')).toBe(false)
+    expect(isTerrainChartAvailableSystem('')).toBe(false)
+    expect(isTerrainChartAvailableSystem(null)).toBe(false)
+    expect(isTerrainChartAvailableSystem(undefined)).toBe(false)
+  })
+
   it('computes visible columns in canonical order with terrain always visible', () => {
     const defaults = defaultTerrainChartPreferences()
     const columnIds = getVisibleTerrainColumns(terrainEffectsChart, defaults).map(
@@ -608,7 +632,7 @@ describe('terrain chart published search entries', () => {
     const byLabel = new Map<string, string[]>()
     for (const entry of entries) {
       const snippets = byLabel.get(entry.label) ?? []
-      snippets.push(entry.snippet)
+      snippets.push(entry.snippet ?? '')
       byLabel.set(entry.label, snippets)
     }
 

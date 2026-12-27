@@ -82,7 +82,14 @@ describe('TerrainChartSurface — layout and table', () => {
     )
     expect(
       surfacePanel.find('[data-test="terrain-chart-table-scroll"]').classes(),
-    ).toContain('overflow-x-auto')
+    ).toEqual(
+      expect.arrayContaining([
+        'h-full',
+        'min-h-0',
+        'overflow-x-auto',
+        'overflow-y-auto',
+      ]),
+    )
   })
 
   it('renders inside the shared tool modal on narrow viewports and emits close', async () => {

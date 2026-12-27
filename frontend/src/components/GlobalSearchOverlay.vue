@@ -12,6 +12,7 @@ import { search } from '@/lib/search'
 import type { SearchGroup, SearchPublishedGroup, SearchResult, SearchTool } from '@/lib/search'
 import {
   getTerrainChartPublishedGroup,
+  isTerrainChartAvailableSystem,
   TERRAIN_CHART_TOOL_ID,
 } from '@/lib/terrainChart'
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
@@ -36,7 +37,9 @@ watch(query, () => {
   expandedGroupKeys.value = []
 })
 
-const isAslSystem = computed((): boolean => systemStore.currentSystem?.slug === 'asl')
+const isAslSystem = computed((): boolean =>
+  isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
+)
 
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -360,7 +363,9 @@ function onKeyDown(e: KeyboardEvent): void {
                 >
                   <span class="text-foreground text-xs truncate">{{ item.result.label }}</span>
                   <span
-                    v-if="item.result.snippet"
+                    v-if="
+                      item.result.kind === 'tool-entry' && item.result.snippet
+                    "
                     data-test="search-result-snippet"
                     class="text-muted-foreground text-[11px] truncate"
                   >

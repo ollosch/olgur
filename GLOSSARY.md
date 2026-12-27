@@ -85,7 +85,7 @@ _Avoid_: Game item, asset
 
 **Table**:
 A **Module**'s reference table stored as **Game data** and opened as a **System resource**. A **Table** is content; selections and calculations around it belong to a **Tool**.
-_Avoid_: Chart, sheet
+_Avoid_: Chart, sheet. Exception: the official ASL **Terrain Effects Chart** is a named **Tool**, not a **Table**; "Chart" is part of that proper name.
 
 **Modifier**:
 A selectable entry in a **Table** whose label and value contribute to a total shown by a **Tool**.

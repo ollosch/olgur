@@ -7,6 +7,7 @@ import { useShortcutStore } from '@/stores/shortcut'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
+import { isTerrainChartAvailableSystem } from '@/lib/terrainChart'
 import { useOnline } from '@/composables/useOnline'
 import { useRuleSelection } from '@/composables/useRuleSelection'
 import { Button } from '@/components/ui/button'
@@ -92,7 +93,9 @@ function openTable(table: GameDatum): void {
   gameDataPanel.openTable(table.id)
 }
 
-const isAslSystem = computed(() => systemStore.currentSystem?.slug === 'asl')
+const isAslSystem = computed(() =>
+  isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
+)
 
 function toggleTerrainChart(): void {
   gameDataPanel.toggleTerrainChart()
