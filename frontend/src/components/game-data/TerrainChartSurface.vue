@@ -18,9 +18,24 @@ import {
 import { useTerrainChartStore } from '@/stores/terrainChart'
 import type { TerrainChartId, TerrainColumnId } from '@/types/terrainChart'
 
-const props = defineProps<{
-  open: boolean
-}>()
+type SaveTerrainChartPreferences = (state: TerrainChartPreferences) => boolean | Promise<boolean>
+type UpdateTerrainChartPreferences = (state: TerrainChartPreferences) => void
+
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    preferences?: TerrainChartPreferences | null
+    savedPreferences?: TerrainChartPreferences | null
+    savePreferences?: SaveTerrainChartPreferences | null
+    updatePreferences?: UpdateTerrainChartPreferences | null
+  }>(),
+  {
+    preferences: null,
+    savedPreferences: null,
+    savePreferences: null,
+    updatePreferences: null,
+  },
+)
 
 const emit = defineEmits<{
   close: []
@@ -28,9 +43,21 @@ const emit = defineEmits<{
 
 const dataset = terrainEffectsChart
 const store = useTerrainChartStore()
-const preferences = ref<TerrainChartPreferences>(defaultTerrainChartPreferences())
+const preferences = ref<TerrainChartPreferences>(
+  props.preferences ? { ...props.preferences, bookmarks: [...props.preferences.bookmarks] } : defaultTerrainChartPreferences(),
+)
 const surfaceRoot = ref<HTMLElement | null>(null)
 const legendOpen = ref(false)
+
+watch(
+  () => props.preferences,
+  (value) => {
+    if (value) {
+      preferences.value = { ...value, bookmarks: [...value.bookmarks] }
+    }
+  },
+  { immediate: true, deep: true },
+)
 
 const COLUMN_WIDTH_CLASSES: Record<TerrainColumnId, string> = {
   rule: 'min-w-[3.5rem]',
@@ -97,9 +124,10 @@ function isHighlighted(row: TerrainChartTableRow): boolean {
   return store.targetRowId === row.id
 }
 
-function updatePreferences(next: TerrainChartPreferences): void {
+function applyPreferences(next: TerrainChartPreferences): void {
   store.clearHighlight()
   preferences.value = next
+  props.updatePreferences?.(next)
 }
 
 function onSearchInput(event: Event): void {
@@ -113,23 +141,23 @@ function clearSearch(): void {
 }
 
 function togglePto(): void {
-  updatePreferences(toggleTerrainChartPto(preferences.value))
+  applyPreferences(toggleTerrainChartPto(preferences.value))
 }
 
 function toggleDto(): void {
-  updatePreferences(toggleTerrainChartDto(preferences.value))
+  applyPreferences(toggleTerrainChartDto(preferences.value))
 }
 
 function enableChart(chartKind: 'dto' | 'pto'): void {
   if (chartKind === 'dto') {
-    updatePreferences(toggleTerrainChartDto(preferences.value))
+    applyPreferences(toggleTerrainChartDto(preferences.value))
     return
   }
-  updatePreferences(toggleTerrainChartPto(preferences.value))
+  applyPreferences(toggleTerrainChartPto(preferences.value))
 }
 
 function resetPreferences(): void {
-  updatePreferences(resetTerrainChartPreferences(dataset))
+  applyPreferences(resetTerrainChartPreferences(dataset))
 }
 
 function chartTitleFor(chartId: TerrainChartId): string {

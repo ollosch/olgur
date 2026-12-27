@@ -20,6 +20,7 @@ import type {
 } from '@/stores/cacheStore'
 import { createContentMutations } from '@/lib/contentMutations'
 import { parseFormationRoster } from '@/lib/formationRoster'
+import { normalizeTerrainChartPreferences } from '@/lib/terrainChartPreferences'
 import { buildRuleTree } from '@/lib/ruleTree'
 import type { FormationRoster } from '@/types/formation'
 import {
@@ -389,13 +390,15 @@ export const useContentStore = defineStore('content', () => {
       const context = {
         selectedModuleId: membership.config?.selected_module_id ?? null,
         bookmarks: membership.config?.bookmarks ?? [],
-        hiddenTopics: membership.config?.ignored_tags ?? [],
+        hiddenTopics: membership.config?.sop?.hidden_topics ?? [],
+        terrainChart: normalizeTerrainChartPreferences(membership.config?.terrain_chart),
       }
       readerContextStore.beginSession(systemId, context)
       if (!readerContextStore.hasSavedContext(systemId)) {
         readerContextStore.remember(systemId, context)
       } else {
         readerContextStore.setHiddenTopics(systemId, context.hiddenTopics)
+        readerContextStore.setTerrainChart(systemId, context.terrainChart)
       }
       return
     }

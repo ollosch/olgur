@@ -364,7 +364,11 @@ describe('device reader context', () => {
     firstSystemStore.modulesBySystem['sys1'] = modules
     useMembershipStore().setMembership('sys1', {
       ...makeMembership('exp'),
-      config: { selected_module_id: 'exp', bookmarks: [], ignored_tags: ['night'] },
+      config: {
+        selected_module_id: 'exp',
+        bookmarks: [],
+        sop: { hidden_topics: ['night'] },
+      },
     })
     useContentStore().beginReaderSession()
 
@@ -375,6 +379,72 @@ describe('device reader context', () => {
     systemStore.modulesBySystem['sys1'] = modules
 
     expect(useReaderContextStore().hiddenTopics('sys1')).toEqual(['night'])
+  })
+
+  it('persists terrain chart preferences across a reload without a membership', () => {
+    const firstPinia = createPinia()
+    setActivePinia(firstPinia)
+    const firstSystemStore = useSystemStore()
+    firstSystemStore.currentSystem = makeSystem('sys1')
+    firstSystemStore.modulesBySystem['sys1'] = modules
+    useMembershipStore().setMembership('sys1', {
+      ...makeMembership('exp'),
+      config: {
+        selected_module_id: 'exp',
+        bookmarks: [],
+        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods', 'unknown-row'] },
+      },
+    })
+    useContentStore().beginReaderSession()
+
+    expect(useReaderContextStore().terrainChart('sys1')).toEqual({
+      pto: true,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+
+    // A fresh store tree, as after a reload, has no membership loaded.
+    setActivePinia(createPinia())
+    const systemStore = useSystemStore()
+    systemStore.currentSystem = makeSystem('sys1')
+    systemStore.modulesBySystem['sys1'] = modules
+
+    expect(useReaderContextStore().terrainChart('sys1')).toEqual({
+      pto: true,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+  })
+
+  it('updates the saved SOP and terrain chart copies from membership on session start', () => {
+    const firstPinia = createPinia()
+    setActivePinia(firstPinia)
+    const firstSystemStore = useSystemStore()
+    firstSystemStore.currentSystem = makeSystem('sys1')
+    firstSystemStore.modulesBySystem['sys1'] = modules
+    useReaderContextStore().remember('sys1', {
+      selectedModuleId: 'exp',
+      bookmarks: [],
+      hiddenTopics: ['old'],
+      terrainChart: { pto: false, dto: false, bookmarks: [] },
+    })
+    useMembershipStore().setMembership('sys1', {
+      ...makeMembership('exp'),
+      config: {
+        selected_module_id: 'exp',
+        bookmarks: [],
+        sop: { hidden_topics: ['night'] },
+        terrain_chart: { pto: true, dto: true, bookmarks: ['g-cave'] },
+      },
+    })
+    useContentStore().beginReaderSession()
+
+    expect(useReaderContextStore().hiddenTopics('sys1')).toEqual(['night'])
+    expect(useReaderContextStore().terrainChart('sys1')).toEqual({
+      pto: true,
+      dto: true,
+      bookmarks: ['g-cave'],
+    })
   })
 
   it('restores SOP topic selection offline when the server is down', async () => {

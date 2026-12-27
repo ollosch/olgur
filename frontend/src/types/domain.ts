@@ -1,3 +1,5 @@
+import type { TerrainChartPreferenceState } from './terrainChart'
+
 export interface User {
   id: string
   name: string
@@ -152,7 +154,8 @@ export interface UserSubscription {
 
 export interface MembershipConfig {
   bookmarks?: BookmarkEntry[]
-  ignored_tags?: string[]
+  sop?: { hidden_topics?: string[] }
+  terrain_chart?: TerrainChartPreferenceState
   selected_module_id?: string | null
 }
 

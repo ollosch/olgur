@@ -299,7 +299,7 @@ it('rejects unknown bookmark types on update membership config', function (): vo
         ->assertJsonValidationErrors(['config.bookmarks.0.type']);
 });
 
-it('member can update ignored_tags in membership config', function (): void {
+it('member can update SOP hidden topics in membership config', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $membership = Membership::factory()->for($user)->for($system)->create();
@@ -307,17 +307,17 @@ it('member can update ignored_tags in membership config', function (): void {
 
     $response = patchJson('/api/me/memberships/'.$system->id, [
         'config' => [
-            'ignored_tags' => ['topic-alpha', 'topic-beta'],
+            'sop' => ['hidden_topics' => ['topic-alpha', 'topic-beta']],
         ],
     ])->assertSuccessful();
 
-    $response->assertJsonPath('data.config.ignored_tags', ['topic-alpha', 'topic-beta']);
+    $response->assertJsonPath('data.config.sop.hidden_topics', ['topic-alpha', 'topic-beta']);
 
     $fresh = $membership->fresh();
-    expect($fresh?->config?->ignoredTags)->toBe(['topic-alpha', 'topic-beta']);
+    expect($fresh?->config?->sop)->toBe(['hidden_topics' => ['topic-alpha', 'topic-beta']]);
 });
 
-it('ignored_tags defaults to empty array when not set', function (): void {
+it('sop hidden topics default to empty array when not set', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
@@ -327,27 +327,125 @@ it('ignored_tags defaults to empty array when not set', function (): void {
         'config' => ['bookmarks' => []],
     ])->assertSuccessful();
 
-    $response->assertJsonPath('data.config.ignored_tags', []);
+    $response->assertJsonPath('data.config.sop.hidden_topics', [])
+        ->assertJsonPath('data.config.terrain_chart', [
+            'pto' => false,
+            'dto' => false,
+            'bookmarks' => [],
+        ]);
+});
+
+it('member can update terrain chart preferences in membership config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $membership = Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    $response = patchJson('/api/me/memberships/'.$system->id, [
+        'config' => [
+            'terrain_chart' => [
+                'pto' => true,
+                'dto' => true,
+                'bookmarks' => ['b-woods', 'g-cave'],
+            ],
+        ],
+    ])->assertSuccessful();
+
+    $response->assertJsonPath('data.config.terrain_chart', [
+        'pto' => true,
+        'dto' => true,
+        'bookmarks' => ['b-woods', 'g-cave'],
+    ]);
+
+    $fresh = $membership->fresh();
+    expect($fresh?->config?->terrainChart)->toBe([
+        'pto' => true,
+        'dto' => true,
+        'bookmarks' => ['b-woods', 'g-cave'],
+    ]);
 });
 
 it('updating a partial config merges with existing config fields', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $membership = Membership::factory()->for($user)->for($system)->create([
-        'config' => ['bookmarks' => [['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz']], 'ignored_tags' => []],
+        'config' => [
+            'bookmarks' => [['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz']],
+            'sop' => ['hidden_topics' => []],
+        ],
     ]);
     actingAs($user);
 
     patchJson('/api/me/memberships/'.$system->id, [
-        'config' => ['ignored_tags' => ['topic-alpha']],
+        'config' => ['sop' => ['hidden_topics' => ['topic-alpha']]],
     ])->assertSuccessful();
 
     $fresh = $membership->fresh();
     expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz']])
-        ->and($fresh?->config?->ignoredTags)->toBe(['topic-alpha']);
+        ->and($fresh?->config?->sop)->toBe(['hidden_topics' => ['topic-alpha']]);
 });
 
-it('rejects non-string values in ignored_tags', function (): void {
+it('saving only terrain_chart preserves sop, bookmarks, and selected module', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $moduleId = 'abcdefghijklmnopqrstuvwxyz';
+    $membership = Membership::factory()->for($user)->for($system)->create([
+        'config' => [
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'sop' => ['hidden_topics' => ['night']],
+            'selected_module_id' => $moduleId,
+        ],
+    ]);
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => [
+            'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+        ],
+    ])->assertSuccessful();
+
+    $fresh = $membership->fresh();
+    expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abc123']])
+        ->and($fresh?->config?->sop)->toBe(['hidden_topics' => ['night']])
+        ->and($fresh?->config?->terrainChart)->toBe([
+            'pto' => true,
+            'dto' => false,
+            'bookmarks' => ['b-woods'],
+        ])
+        ->and($fresh?->config?->selectedModuleId)->toBe($moduleId);
+});
+
+it('saving only sop preserves terrain_chart, bookmarks, and selected module', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $moduleId = 'abcdefghijklmnopqrstuvwxyz';
+    $membership = Membership::factory()->for($user)->for($system)->create([
+        'config' => [
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'terrain_chart' => ['pto' => true, 'dto' => true, 'bookmarks' => ['b-woods']],
+            'selected_module_id' => $moduleId,
+        ],
+    ]);
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => [
+            'sop' => ['hidden_topics' => ['night']],
+        ],
+    ])->assertSuccessful();
+
+    $fresh = $membership->fresh();
+    expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abc123']])
+        ->and($fresh?->config?->sop)->toBe(['hidden_topics' => ['night']])
+        ->and($fresh?->config?->terrainChart)->toBe([
+            'pto' => true,
+            'dto' => true,
+            'bookmarks' => ['b-woods'],
+        ])
+        ->and($fresh?->config?->selectedModuleId)->toBe($moduleId);
+});
+
+it('rejects non-string values in sop hidden topics', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
@@ -355,11 +453,61 @@ it('rejects non-string values in ignored_tags', function (): void {
 
     patchJson('/api/me/memberships/'.$system->id, [
         'config' => [
-            'ignored_tags' => [123, 456],
+            'sop' => ['hidden_topics' => [123, 456]],
         ],
     ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['config.ignored_tags.0']);
+        ->assertJsonValidationErrors(['config.sop.hidden_topics.0']);
+});
+
+it('rejects invalid sop shapes on update membership config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['sop' => 'night'],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.sop']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['sop' => ['hidden_topics' => 'night']],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.sop.hidden_topics']);
+});
+
+it('rejects invalid terrain_chart shapes on update membership config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['terrain_chart' => 'invalid'],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.terrain_chart']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['terrain_chart' => ['pto' => 'yes', 'dto' => 'sometimes']],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.terrain_chart.pto', 'config.terrain_chart.dto']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['terrain_chart' => ['bookmarks' => 'b-woods']],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.terrain_chart.bookmarks']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['terrain_chart' => ['bookmarks' => ['b-woods', 7]]],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.terrain_chart.bookmarks.1']);
 });
 
 it('member can set selected_module_id in membership config', function (): void {

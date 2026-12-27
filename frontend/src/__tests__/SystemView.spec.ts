@@ -32,6 +32,7 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import SystemView from '@/views/SystemView.vue'
+import TerrainChartSurface from '@/components/game-data/TerrainChartSurface.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
@@ -46,6 +47,7 @@ import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useHistoryStore } from '@/stores/history'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useMembershipStore } from '@/stores/membership'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useProofreadStore } from '@/stores/proofread'
@@ -456,7 +458,7 @@ const mountedWrappers: MountedWrapper[] = []
 async function mountSystemView(
   pinia = createPinia(),
   path = '/systems/sys1',
-  membership = makeMembership(),
+  membership: Membership | null = makeMembership(),
   attachToBody = false,
   options: {
     realSopSurface?: boolean
@@ -470,7 +472,7 @@ async function mountSystemView(
   setActivePinia(pinia)
   useOnline().online.value = true
   useAuthStore().user = options.signedIn === false ? null : makeUser()
-  useMembershipStore().setMembership('sys1', membership)
+  if (membership) useMembershipStore().setMembership('sys1', membership)
 
   const router = buildRouter()
   await router.push(path)
@@ -1856,11 +1858,11 @@ describe('SystemView content loading', () => {
     })
     const membership: Membership = {
       ...makeMembership(),
-      config: { selected_module_id: null, ignored_tags: ['night'] },
+      config: { selected_module_id: null, sop: { hidden_topics: ['night'] } },
     }
     const updatedConfig = {
       selected_module_id: null,
-      ignored_tags: [],
+      sop: { hidden_topics: [] },
     }
     contentSource.respondTo('patch', '/me/memberships/sys1', {
       ok: true,
@@ -1893,7 +1895,7 @@ describe('SystemView content loading', () => {
     expect(patches).toHaveLength(1)
     expect(patches[0]!.url).toBe('/me/memberships/sys1')
     expect(patches[0]!.body).toEqual({
-      config: { ignored_tags: [] },
+      config: { sop: { hidden_topics: [] } },
     })
     expect(useMembershipStore().membership?.config).toMatchObject(updatedConfig)
     expect(mockToastSuccess).toHaveBeenCalledTimes(1)
@@ -1911,7 +1913,7 @@ describe('SystemView content loading', () => {
     })
     const membership: Membership = {
       ...makeMembership(),
-      config: { selected_module_id: null, ignored_tags: ['night'] },
+      config: { selected_module_id: null, sop: { hidden_topics: ['night'] } },
     }
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1', membership, false, {
       realSopSurface: true,
@@ -2153,6 +2155,275 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     expect(store.targetRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
     expect(store.revealRowOverrides).toEqual([])
+  })
+
+  it('loads TEC preferences from membership and updates the device copy without patching', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const membership: Membership = {
+      ...makeMembership(),
+      config: {
+        selected_module_id: null,
+        bookmarks: [],
+        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+      },
+    }
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membership,
+      false,
+      { realSystemHeader: true },
+    )
+    const readerContextStore = useReaderContextStore()
+
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    const surface = wrapper.findComponent(TerrainChartSurface)
+    expect(surface.props('preferences')).toEqual({
+      pto: true,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+    expect(surface.props('savedPreferences')).toEqual({
+      pto: true,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+    expect(surface.props('savePreferences')).toBeTypeOf('function')
+    expect(wrapper.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
+
+    await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+    await nextTick()
+
+    expect(surface.props('preferences')).toEqual({
+      pto: true,
+      dto: true,
+      bookmarks: ['b-woods'],
+    })
+    expect(readerContextStore.sessionTerrainChart('sys1')).toEqual({
+      pto: true,
+      dto: true,
+      bookmarks: ['b-woods'],
+    })
+    expect(readerContextStore.terrainChart('sys1')).toEqual({
+      pto: true,
+      dto: true,
+      bookmarks: ['b-woods'],
+    })
+    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
+  })
+
+  it('saves TEC preferences through membership update and updates the device copy on success', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const membership: Membership = {
+      ...makeMembership(),
+      config: {
+        selected_module_id: null,
+        bookmarks: [],
+        terrain_chart: { pto: false, dto: false, bookmarks: [] },
+      },
+    }
+    const savedPreferences = { pto: false, dto: true, bookmarks: ['f-sand'] }
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: true,
+      data: {
+        data: {
+          ...membership,
+          config: { ...membership.config, terrain_chart: savedPreferences },
+        },
+      },
+    })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membership,
+      false,
+      { realSystemHeader: true },
+    )
+    const readerContextStore = useReaderContextStore()
+
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    const surface = wrapper.findComponent(TerrainChartSurface)
+    const save = surface.props('savePreferences') as (
+      state: typeof savedPreferences,
+    ) => Promise<boolean>
+
+    const ok = await save(savedPreferences)
+    await flushPromises()
+
+    expect(ok).toBe(true)
+    const patches = contentSource.calls.apiWrite.filter((call) => call.method === 'patch')
+    expect(patches).toHaveLength(1)
+    expect(patches[0]!.url).toBe('/me/memberships/sys1')
+    expect(patches[0]!.body).toEqual({
+      config: { terrain_chart: savedPreferences },
+    })
+    expect(readerContextStore.terrainChart('sys1')).toEqual(savedPreferences)
+    expect(useMembershipStore().membership?.config?.terrain_chart).toEqual(savedPreferences)
+  })
+
+  it('does not update the device copy when saving TEC preferences fails', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const membership: Membership = {
+      ...makeMembership(),
+      config: {
+        selected_module_id: null,
+        bookmarks: [],
+        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+      },
+    }
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: false,
+      errors: { config: ['save failed'] },
+    })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membership,
+      false,
+      { realSystemHeader: true },
+    )
+    const readerContextStore = useReaderContextStore()
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    const surface = wrapper.findComponent(TerrainChartSurface)
+    const save = surface.props('savePreferences') as (state: {
+      pto: boolean
+      dto: boolean
+      bookmarks: string[]
+    }) => Promise<boolean>
+
+    const ok = await save({ pto: false, dto: true, bookmarks: ['f-sand'] })
+    await flushPromises()
+
+    expect(ok).toBe(false)
+    expect(readerContextStore.terrainChart('sys1')).toEqual({
+      pto: true,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+  })
+
+  it('uses the device copy and disables Save for a signed-out reader', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useReaderContextStore().remember('sys1', {
+      selectedModuleId: null,
+      bookmarks: [],
+      terrainChart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+    })
+    const wrapper = await mountSystemView(
+      pinia,
+      '/systems/sys1',
+      null,
+      false,
+      { realSystemHeader: true },
+    )
+    const readerContextStore = useReaderContextStore()
+    useAuthStore().user = null
+    await nextTick()
+
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    const surface = wrapper.findComponent(TerrainChartSurface)
+    expect(surface.props('preferences')).toEqual({
+      pto: true,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+    expect(surface.props('savedPreferences')).toBeNull()
+    expect(surface.props('savePreferences')).toBeNull()
+
+    await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+    await nextTick()
+
+    expect(readerContextStore.terrainChart('sys1')).toEqual({
+      pto: true,
+      dto: true,
+      bookmarks: ['b-woods'],
+    })
+    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
+  })
+
+  it('disables Save while offline but keeps the device working copy usable', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const membership: Membership = {
+      ...makeMembership(),
+      config: {
+        selected_module_id: null,
+        bookmarks: [],
+        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+      },
+    }
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membership,
+      false,
+      { realSystemHeader: true },
+    )
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+
+    const online = useOnline()
+    online.online.value = false
+    await nextTick()
+
+    const surface = wrapper.findComponent(TerrainChartSurface)
+    expect(surface.props('savedPreferences')).toBeNull()
+    expect(surface.props('savePreferences')).toBeNull()
+
+    await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+    await nextTick()
+
+    expect(useReaderContextStore().terrainChart('sys1')).toEqual({
+      pto: true,
+      dto: true,
+      bookmarks: ['b-woods'],
+    })
+    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
+    online.online.value = true
+  })
+
+  it('uses the device copy and disables Save without a membership', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useReaderContextStore().remember('sys1', {
+      selectedModuleId: null,
+      bookmarks: [],
+      terrainChart: { pto: false, dto: true, bookmarks: ['f-sand'] },
+    })
+    const wrapper = await mountSystemView(
+      pinia,
+      '/systems/sys1',
+      null,
+      false,
+      { realSystemHeader: true },
+    )
+
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    const surface = wrapper.findComponent(TerrainChartSurface)
+
+    expect(surface.props('preferences')).toEqual({
+      pto: false,
+      dto: true,
+      bookmarks: ['f-sand'],
+    })
+    expect(surface.props('savedPreferences')).toBeNull()
+    expect(surface.props('savePreferences')).toBeNull()
   })
 })
 

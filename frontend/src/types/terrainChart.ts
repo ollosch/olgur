@@ -35,6 +35,13 @@ export interface TerrainColumn {
   defaultVisible: boolean
 }
 
+/** Serializable Terrain Effects Chart preferences stored per membership or device. */
+export interface TerrainChartPreferenceState {
+  pto: boolean
+  dto: boolean
+  bookmarks: string[]
+}
+
 export type TerrainChartId = 'B' | 'F' | 'G'
 
 export type TerrainChartKind = 'base' | 'dto' | 'pto'

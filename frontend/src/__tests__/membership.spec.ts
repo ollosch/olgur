@@ -289,6 +289,59 @@ describe('useMembershipStore', () => {
       })
       expect(membershipStore.membershipsBySystem['sys1']).toEqual(updated)
     })
+
+    it('patches only terrain_chart and retains the other config keys returned by the server', async () => {
+      const terrainChart = { pto: true, dto: false, bookmarks: ['b-woods'] }
+      const updated = {
+        ...makeMembership('sys1'),
+        config: {
+          bookmarks: [{ type: 'rule', id: 'r1' }],
+          sop: { hidden_topics: ['night'] },
+          terrain_chart: terrainChart,
+        },
+      }
+      mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
+
+      const membershipStore = useMembershipStore()
+      const result = await membershipStore.updateMembership('sys1', {
+        terrain_chart: terrainChart,
+      })
+
+      expect(result.ok).toBe(true)
+      expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
+        config: { terrain_chart: terrainChart },
+      })
+      expect(membershipStore.membershipsBySystem['sys1']?.config).toEqual({
+        bookmarks: [{ type: 'rule', id: 'r1' }],
+        sop: { hidden_topics: ['night'] },
+        terrain_chart: terrainChart,
+      })
+    })
+
+    it('patches only sop hidden_topics without sending terrain_chart', async () => {
+      const terrainChart = { pto: true, dto: true, bookmarks: ['g-cave'] }
+      const updated = {
+        ...makeMembership('sys1'),
+        config: {
+          bookmarks: [],
+          sop: { hidden_topics: ['night'] },
+          terrain_chart: terrainChart,
+        },
+      }
+      mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
+
+      const membershipStore = useMembershipStore()
+      await membershipStore.updateMembership('sys1', {
+        sop: { hidden_topics: ['night'] },
+      })
+
+      expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
+        config: { sop: { hidden_topics: ['night'] } },
+      })
+      expect(membershipStore.membershipsBySystem['sys1']?.config?.terrain_chart).toEqual(
+        terrainChart,
+      )
+    })
   })
 
   describe('selectModule', () => {

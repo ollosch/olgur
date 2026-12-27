@@ -21,6 +21,11 @@ import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConf
 import { useOnline } from '@/composables/useOnline'
 import { isCancellation } from '@/lib/http'
 import { isTerrainChartAvailableSystem } from '@/lib/terrainChart'
+import {
+  defaultTerrainChartPreferences,
+  normalizeTerrainChartPreferences,
+  type TerrainChartPreferences,
+} from '@/lib/terrainChartPreferences'
 import type { GameDatum } from '@/types/domain'
 import type { SopPreferenceState } from '@/types/sop'
 
@@ -279,7 +284,7 @@ watch(() => contentStore.hasTankData, (hasData) => {
 const sopPreferences = computed((): SopPreferenceState => ({
   hiddenTopics:
     readerContextStore.sessionHiddenTopics(systemId.value) ??
-    membershipStore.membership?.config?.ignored_tags ??
+    membershipStore.membership?.config?.sop?.hidden_topics ??
     readerContextStore.hiddenTopics(systemId.value),
 }))
 
@@ -290,7 +295,7 @@ const canPersistSopPreferences = computed(
 const sopSavedPreferences = computed((): SopPreferenceState | null => {
   if (!canPersistSopPreferences.value) return null
   return {
-    hiddenTopics: membershipStore.membership?.config?.ignored_tags ?? [],
+    hiddenTopics: membershipStore.membership?.config?.sop?.hidden_topics ?? [],
   }
 })
 
@@ -300,10 +305,52 @@ function updateSopPreferences(state: SopPreferenceState): void {
 
 async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
   const result = await membershipStore.updateMembership(systemId.value, {
-    ignored_tags: state.hiddenTopics,
+    sop: { hidden_topics: state.hiddenTopics },
   })
   if (result.ok) {
     readerContextStore.setHiddenTopics(systemId.value, state.hiddenTopics)
+  }
+  return result.ok
+}
+
+// Terrain Effects Chart preferences follow the same membership-scoped
+// session -> account -> device adapter seam as SOP.
+const terrainChartPreferences = computed((): TerrainChartPreferences => {
+  const sessionPreferences = readerContextStore.sessionTerrainChart(systemId.value)
+  if (sessionPreferences !== undefined) return sessionPreferences
+
+  const membershipPreferences = signedOutReader.value
+    ? undefined
+    : membershipStore.membership?.config?.terrain_chart
+  if (membershipPreferences) {
+    return normalizeTerrainChartPreferences(membershipPreferences)
+  }
+
+  return readerContextStore.terrainChart(systemId.value)
+})
+
+const canPersistTerrainChartPreferences = computed(
+  (): boolean => online.value && !signedOutReader.value && membershipStore.membership !== null,
+)
+
+const terrainChartSavedPreferences = computed((): TerrainChartPreferences | null => {
+  if (!canPersistTerrainChartPreferences.value) return null
+  const membershipPreferences = membershipStore.membership?.config?.terrain_chart
+  return membershipPreferences
+    ? normalizeTerrainChartPreferences(membershipPreferences)
+    : defaultTerrainChartPreferences()
+})
+
+function updateTerrainChartPreferences(state: TerrainChartPreferences): void {
+  readerContextStore.setTerrainChart(systemId.value, state)
+}
+
+async function saveTerrainChartPreferences(state: TerrainChartPreferences): Promise<boolean> {
+  const result = await membershipStore.updateMembership(systemId.value, {
+    terrain_chart: state,
+  })
+  if (result.ok) {
+    readerContextStore.setTerrainChart(systemId.value, state)
   }
   return result.ok
 }
@@ -459,6 +506,10 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
         <TerrainChartSurface
           v-if="isAslSystem"
           :open="gameDataPanel.terrainChartOpen"
+          :preferences="terrainChartPreferences"
+          :saved-preferences="terrainChartSavedPreferences"
+          :save-preferences="canPersistTerrainChartPreferences ? saveTerrainChartPreferences : null"
+          :update-preferences="updateTerrainChartPreferences"
           @close="closeTerrainChart"
         />
 

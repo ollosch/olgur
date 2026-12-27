@@ -18,13 +18,16 @@ final readonly class MembershipConfig implements Castable
 {
     /**
      * @param  array<int, array{type: string, id: string, mode?: string, label?: string, sublabel?: string}>  $bookmarks
-     * @param  array<int, string>  $ignoredTags
+     * @param  array{hidden_topics: array<int, string>}  $sop
+     * @param  array{pto: bool, dto: bool, bookmarks: array<int, string>}  $terrainChart
      */
     public function __construct(
         /** Per-system rule bookmarks stored by the frontend. */
         public array $bookmarks,
-        /** Topic slugs hidden in the Sequence of Play for this user. */
-        public array $ignoredTags,
+        /** Sequence of Play preferences keyed by tool. */
+        public array $sop,
+        /** Terrain Effects Chart preferences keyed by tool. */
+        public array $terrainChart,
         /** The single module currently selected, or null when all subscribed modules are active. */
         public ?string $selectedModuleId = null,
     ) {}
@@ -70,8 +73,16 @@ final readonly class MembershipConfig implements Castable
             }
         }
 
-        $ignoredTags = is_array($data['ignored_tags'] ?? null)
-            ? array_values(array_filter($data['ignored_tags'], is_string(...)))
+        $sopData = is_array($data['sop'] ?? null) ? $data['sop'] : [];
+        $hiddenTopics = is_array($sopData['hidden_topics'] ?? null)
+            ? array_values(array_filter($sopData['hidden_topics'], is_string(...)))
+            : [];
+
+        $terrainChartData = is_array($data['terrain_chart'] ?? null) ? $data['terrain_chart'] : [];
+        $terrainChartPto = is_bool($terrainChartData['pto'] ?? null) && $terrainChartData['pto'];
+        $terrainChartDto = is_bool($terrainChartData['dto'] ?? null) && $terrainChartData['dto'];
+        $terrainChartBookmarks = is_array($terrainChartData['bookmarks'] ?? null)
+            ? array_values(array_filter($terrainChartData['bookmarks'], is_string(...)))
             : [];
 
         $selectedModuleId = is_string($data['selected_module_id'] ?? null)
@@ -80,7 +91,12 @@ final readonly class MembershipConfig implements Castable
 
         return new self(
             bookmarks: $bookmarks,
-            ignoredTags: $ignoredTags,
+            sop: ['hidden_topics' => $hiddenTopics],
+            terrainChart: [
+                'pto' => $terrainChartPto,
+                'dto' => $terrainChartDto,
+                'bookmarks' => $terrainChartBookmarks,
+            ],
             selectedModuleId: $selectedModuleId,
         );
     }
@@ -128,7 +144,8 @@ final readonly class MembershipConfig implements Castable
     {
         return [
             'bookmarks' => $this->bookmarks,
-            'ignored_tags' => $this->ignoredTags,
+            'sop' => $this->sop,
+            'terrain_chart' => $this->terrainChart,
             'selected_module_id' => $this->selectedModuleId,
         ];
     }

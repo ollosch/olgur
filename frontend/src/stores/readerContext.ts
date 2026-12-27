@@ -1,13 +1,19 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { loadString, saveItem } from '@/lib/storage'
+import {
+  defaultTerrainChartPreferences,
+  normalizeTerrainChartPreferences,
+  type TerrainChartPreferences,
+} from '@/lib/terrainChartPreferences'
 import type { BookmarkEntry, ContentMode } from '@/types/domain'
 
 /**
  * Device-local reading context for one System: the last selected Module, the
- * last selected content source, the last saved Rule bookmarks, and the last
- * saved SOP hidden topics. It keeps the signed-out and offline reader in the
- * same browsing context and lets it show earlier bookmarks read-only.
+ * last selected content source, the last saved Rule bookmarks, the last
+ * saved SOP hidden topics, and the last Terrain Effects Chart preferences. It
+ * keeps the signed-out and offline reader in the same browsing context and
+ * lets it show earlier bookmarks read-only.
  */
 export interface DeviceReaderContext {
   selectedModuleId: string | null
@@ -16,6 +22,8 @@ export interface DeviceReaderContext {
   bookmarks: BookmarkEntry[]
   /** SOP topic slugs hidden on this device, restored when offline. */
   hiddenTopics?: string[]
+  /** Terrain Effects Chart working preferences on this device, restored when offline. */
+  terrainChart?: TerrainChartPreferences
 }
 
 interface ReaderSession extends DeviceReaderContext {
@@ -23,6 +31,24 @@ interface ReaderSession extends DeviceReaderContext {
 }
 
 const STORAGE_KEY = 'reader.context'
+
+function defaultDeviceContext(): DeviceReaderContext {
+  return {
+    selectedModuleId: null,
+    sourceMode: null,
+    bookmarks: [],
+    hiddenTopics: [],
+    terrainChart: defaultTerrainChartPreferences(),
+  }
+}
+
+function normalizeContext(context: DeviceReaderContext): DeviceReaderContext {
+  return {
+    ...context,
+    hiddenTopics: context.hiddenTopics ?? [],
+    terrainChart: normalizeTerrainChartPreferences(context.terrainChart),
+  }
+}
 
 function loadContexts(): Record<string, DeviceReaderContext> {
   let parsed: unknown
@@ -41,6 +67,7 @@ function loadContexts(): Record<string, DeviceReaderContext> {
       sourceMode?: unknown
       bookmarks?: unknown
       hiddenTopics?: unknown
+      terrainChart?: unknown
     }
     contexts[systemId] = {
       selectedModuleId:
@@ -61,6 +88,7 @@ function loadContexts(): Record<string, DeviceReaderContext> {
       hiddenTopics: Array.isArray(candidate.hiddenTopics)
         ? candidate.hiddenTopics.filter((slug): slug is string => typeof slug === 'string')
         : [],
+      terrainChart: normalizeTerrainChartPreferences(candidate.terrainChart),
     }
   }
   return contexts
@@ -76,16 +104,9 @@ export const useReaderContextStore = defineStore('readerContext', () => {
 
   function savedContext(systemId: string | null): DeviceReaderContext {
     if (!systemId) {
-      return { selectedModuleId: null, sourceMode: null, bookmarks: [], hiddenTopics: [] }
+      return defaultDeviceContext()
     }
-    return (
-      contexts.value[systemId] ?? {
-        selectedModuleId: null,
-        sourceMode: null,
-        bookmarks: [],
-        hiddenTopics: [],
-      }
-    )
+    return contexts.value[systemId] ?? defaultDeviceContext()
   }
 
   function hasSavedContext(systemId: string): boolean {
@@ -110,13 +131,19 @@ export const useReaderContextStore = defineStore('readerContext', () => {
     return session.value.hiddenTopics ?? []
   }
 
+  /** Session TEC preferences, or `undefined` when this System has no active session. */
+  function sessionTerrainChart(systemId: string | null): TerrainChartPreferences | undefined {
+    if (!systemId || session.value?.systemId !== systemId) return undefined
+    return session.value.terrainChart ?? defaultTerrainChartPreferences()
+  }
+
   /**
    * Start a reader session from the given context. Re-entering the same System
    * keeps the existing session, so a later membership response cannot reset it.
    */
   function beginSession(systemId: string, context: DeviceReaderContext): void {
     if (session.value?.systemId === systemId) return
-    session.value = { systemId, ...context, hiddenTopics: context.hiddenTopics ?? [] }
+    session.value = { systemId, ...normalizeContext(context) }
   }
 
   function endSession(): void {
@@ -124,7 +151,7 @@ export const useReaderContextStore = defineStore('readerContext', () => {
   }
 
   function updateSaved(systemId: string, context: DeviceReaderContext): void {
-    const normalized = { ...context, hiddenTopics: context.hiddenTopics ?? [] }
+    const normalized = normalizeContext(context)
     contexts.value = { ...contexts.value, [systemId]: normalized }
     saveItem(STORAGE_KEY, JSON.stringify(contexts.value))
   }
@@ -161,6 +188,15 @@ export const useReaderContextStore = defineStore('readerContext', () => {
     }
   }
 
+  function setTerrainChart(systemId: string, terrainChart: TerrainChartPreferences): void {
+    const normalized = normalizeTerrainChartPreferences(terrainChart)
+    const current = savedContext(systemId)
+    updateSaved(systemId, { ...current, terrainChart: normalized })
+    if (session.value?.systemId === systemId) {
+      session.value = { ...session.value, terrainChart: normalized }
+    }
+  }
+
   function selectedModuleId(systemId: string | null): string | null {
     return savedContext(systemId).selectedModuleId
   }
@@ -178,6 +214,10 @@ export const useReaderContextStore = defineStore('readerContext', () => {
     return savedContext(systemId).hiddenTopics ?? []
   }
 
+  function terrainChart(systemId: string | null): TerrainChartPreferences {
+    return savedContext(systemId).terrainChart ?? defaultTerrainChartPreferences()
+  }
+
   /** Persist a device copy without touching the active session. */
   function remember(systemId: string, context: DeviceReaderContext): void {
     updateSaved(systemId, context)
@@ -191,16 +231,19 @@ export const useReaderContextStore = defineStore('readerContext', () => {
     sessionSelectedModuleId,
     sessionBookmarks,
     sessionHiddenTopics,
+    sessionTerrainChart,
     beginSession,
     endSession,
     setSelectedModuleId,
     setBookmarks,
     setSourceMode,
     setHiddenTopics,
+    setTerrainChart,
     selectedModuleId,
     sourceMode,
     bookmarks,
     hiddenTopics,
+    terrainChart,
     remember,
   }
 })

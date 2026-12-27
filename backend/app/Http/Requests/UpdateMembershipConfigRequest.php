@@ -31,8 +31,14 @@ final class UpdateMembershipConfigRequest extends FormRequest
             'config.bookmarks.*.mode' => ['sometimes', 'string', 'in:draft,release'],
             'config.bookmarks.*.label' => ['sometimes', 'nullable', 'string', 'max:255'],
             'config.bookmarks.*.sublabel' => ['sometimes', 'nullable', 'string', 'max:64'],
-            'config.ignored_tags' => ['sometimes', 'array'],
-            'config.ignored_tags.*' => ['string'],
+            'config.sop' => ['sometimes', 'array'],
+            'config.sop.hidden_topics' => ['sometimes', 'array'],
+            'config.sop.hidden_topics.*' => ['string'],
+            'config.terrain_chart' => ['sometimes', 'array'],
+            'config.terrain_chart.pto' => ['sometimes', 'boolean'],
+            'config.terrain_chart.dto' => ['sometimes', 'boolean'],
+            'config.terrain_chart.bookmarks' => ['sometimes', 'array'],
+            'config.terrain_chart.bookmarks.*' => ['string'],
             'config.selected_module_id' => ['sometimes', 'nullable', 'string', 'max:26'],
         ];
     }

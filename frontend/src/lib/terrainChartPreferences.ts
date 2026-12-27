@@ -1,11 +1,10 @@
 import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
-import type { TerrainEffectsChartDocument } from '@/types/terrainChart'
+import type {
+  TerrainChartPreferenceState,
+  TerrainEffectsChartDocument,
+} from '@/types/terrainChart'
 
-export interface TerrainChartPreferences {
-  pto: boolean
-  dto: boolean
-  bookmarks: string[]
-}
+export type TerrainChartPreferences = TerrainChartPreferenceState
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

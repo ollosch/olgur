@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Backend: restructure `App\Data\MembershipConfig` so top-level `ignored_tags` becomes `sop: { hidden_topics: string[] }` and add `terrain_chart: { pto: bool, dto: bool, bookmarks: string[] }`. Include both in `fromArray`/`toArray` so partial `PATCH /me/memberships/{system}` merges preserve them alongside `bookmarks`/`selected_module_id` (saving only one tool key must not wipe the other); remove old `ignored_tags` handling. Add validation rules in `UpdateMembershipConfigRequest` (`config.sop` array/object, `config.sop.hidden_topics` array of strings; `config.terrain_chart` array/object, `pto`/`dto` boolean, `bookmarks` array of strings). Add/adjust backend tests for round-trip, cross-key merge preservation, and invalid shapes; update existing ignored_tags tests to the new shape.
 - [ ] Frontend types: add `sop?: { hidden_topics?: string[] }` and `terrain_chart?: TerrainChartPreferenceState` to `MembershipConfig`; define serializable preference state type. Update existing SOP config reads/writes/tests from `ignored_tags` to `sop.hidden_topics` (`content.ts` session seeding, `SystemView` adapters, fixtures/docs as needed).

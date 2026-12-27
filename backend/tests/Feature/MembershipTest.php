@@ -109,20 +109,30 @@ test('isMember returns true when user has a membership', function (): void {
 
 test('membership config is cast to MembershipConfig instance', function (): void {
     $membership = Membership::factory()->create([
-        'config' => ['bookmarks' => [], 'ignored_tags' => ['tag-a']],
+        'config' => [
+            'bookmarks' => [],
+            'sop' => ['hidden_topics' => ['tag-a']],
+            'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+        ],
     ]);
 
     $fresh = $membership->fresh();
     expect($fresh?->config)->toBeInstanceOf(MembershipConfig::class)
         ->and($fresh?->config?->bookmarks)->toBe([])
-        ->and($fresh?->config?->ignoredTags)->toBe(['tag-a']);
+        ->and($fresh?->config?->sop)->toBe(['hidden_topics' => ['tag-a']])
+        ->and($fresh?->config?->terrainChart)->toBe([
+            'pto' => true,
+            'dto' => false,
+            'bookmarks' => ['b-woods'],
+        ]);
 });
 
 test('MembershipConfig::fromArray uses defaults for missing keys', function (): void {
     $config = MembershipConfig::fromArray([]);
 
     expect($config->bookmarks)->toBe([])
-        ->and($config->ignoredTags)->toBe([])
+        ->and($config->sop)->toBe(['hidden_topics' => []])
+        ->and($config->terrainChart)->toBe(['pto' => false, 'dto' => false, 'bookmarks' => []])
         ->and($config->selectedModuleId)->toBeNull();
 });
 
@@ -155,34 +165,91 @@ test('MembershipConfig::fromArray preserves bookmark mode and labels', function 
     ]);
 });
 
-test('MembershipConfig::fromArray filters non-string ignored tags', function (): void {
+test('MembershipConfig::fromArray filters non-string SOP hidden topics', function (): void {
     $config = MembershipConfig::fromArray([
-        'ignored_tags' => ['tag-a', 123, null, 'tag-b'],
+        'sop' => ['hidden_topics' => ['tag-a', 123, null, 'tag-b']],
     ]);
 
-    expect($config->ignoredTags)->toBe(['tag-a', 'tag-b']);
+    expect($config->sop)->toBe(['hidden_topics' => ['tag-a', 'tag-b']]);
+});
+
+test('MembershipConfig::fromArray tolerates malformed nested tool config', function (): void {
+    $config = MembershipConfig::fromArray([
+        'sop' => 'not-an-object',
+        'terrain_chart' => ['pto' => 'yes', 'dto' => 1, 'bookmarks' => ['b-woods', 7, null]],
+    ]);
+
+    expect($config->sop)->toBe(['hidden_topics' => []])
+        ->and($config->terrainChart)->toBe([
+            'pto' => false,
+            'dto' => false,
+            'bookmarks' => ['b-woods'],
+        ]);
+
+    $malformed = MembershipConfig::fromArray([
+        'sop' => ['hidden_topics' => 'night'],
+        'terrain_chart' => 'not-an-object',
+    ]);
+
+    expect($malformed->sop)->toBe(['hidden_topics' => []])
+        ->and($malformed->terrainChart)->toBe(['pto' => false, 'dto' => false, 'bookmarks' => []]);
+});
+
+test('MembershipConfig::fromArray preserves terrain chart preferences', function (): void {
+    $config = MembershipConfig::fromArray([
+        'terrain_chart' => [
+            'pto' => true,
+            'dto' => true,
+            'bookmarks' => ['b-woods', 'g-cave'],
+        ],
+    ]);
+
+    expect($config->terrainChart)->toBe([
+        'pto' => true,
+        'dto' => true,
+        'bookmarks' => ['b-woods', 'g-cave'],
+    ]);
 });
 
 test('MembershipConfig::toArray serialises to the expected shape', function (): void {
     $config = MembershipConfig::fromArray([
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
-        'ignored_tags' => ['tag-a'],
+        'sop' => ['hidden_topics' => ['tag-a']],
+        'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
     ]);
 
     expect($config->toArray())->toBe([
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
-        'ignored_tags' => ['tag-a'],
+        'sop' => ['hidden_topics' => ['tag-a']],
+        'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
         'selected_module_id' => null,
     ]);
 });
 
-test('MembershipConfig round-trips ignored_tags', function (): void {
+test('MembershipConfig round-trips SOP hidden topics', function (): void {
     $config = MembershipConfig::fromArray([
-        'ignored_tags' => ['topic-alpha'],
+        'sop' => ['hidden_topics' => ['topic-alpha']],
     ]);
     $roundTripped = MembershipConfig::fromArray($config->toArray());
 
-    expect($roundTripped->ignoredTags)->toBe(['topic-alpha']);
+    expect($roundTripped->sop)->toBe(['hidden_topics' => ['topic-alpha']]);
+});
+
+test('MembershipConfig round-trips terrain chart preferences', function (): void {
+    $config = MembershipConfig::fromArray([
+        'terrain_chart' => [
+            'pto' => true,
+            'dto' => true,
+            'bookmarks' => ['b-woods', 'f-sand'],
+        ],
+    ]);
+    $roundTripped = MembershipConfig::fromArray($config->toArray());
+
+    expect($roundTripped->terrainChart)->toBe([
+        'pto' => true,
+        'dto' => true,
+        'bookmarks' => ['b-woods', 'f-sand'],
+    ]);
 });
 
 test('MembershipConfig round-trips selected_module_id', function (): void {
