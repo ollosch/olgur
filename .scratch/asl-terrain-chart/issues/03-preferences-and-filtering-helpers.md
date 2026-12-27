@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `frontend/src/lib/terrainChartPreferences.ts` using the existing `frontend/src/lib/storage.ts` safe helpers and key `settings.terrainEffectsChart.preferences`, with defaults `{ pto: false, dto: false, hiddenColumns: ['kindle', 'notes'], hiddenRows: [] }`. Implement parse/normalize/save/load/toggle/reset helpers, filtering unknown column/row IDs, forcing `terrain` visible, and gracefully handling malformed JSON.
 - [ ] Add pure chart filtering helpers: given the dataset + preferences, compute visible columns in canonical order, visible rows (B always, F when `dto`, G when `pto`, minus hidden rows), and the single flat table row order sorted alphabetically by terrain label (case-insensitive; tie-break chart order B → F → G then source order), keeping chart id/badge metadata per row.
