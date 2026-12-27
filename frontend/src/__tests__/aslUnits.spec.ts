@@ -3,12 +3,15 @@ import { vehicleTargetSizeWarning } from '@/lib/asl/tankUi'
 import {
   deriveUnitThColor,
   detailGroupsForUnit,
+  exceptionsForDetailField,
   filterReferenceUnits,
   formatAmmo,
   formatArmor,
+  formatExceptionField,
   formatFeatures,
   formatTargetSize,
   manualThColorChoice,
+  noteRefChipsForUnit,
   parseAslUnit,
   parseAslUnits,
   prepareAslRuleContent,
@@ -930,12 +933,12 @@ describe('Reference helpers and detail groups', () => {
     const tiger = parseAslUnit(tigerDatum)!
     const groups = detailGroupsForUnit(tiger)
     expect(groups.map((group) => group.title)).toEqual([
-      'Identity',
       'Armor/Target',
       'Armament',
       'Movement',
-      'Notes',
+      'Metadata',
     ])
+    expect(groups.map((group): string => group.id)).not.toContain('identity')
     const keysByGroup = Object.fromEntries(
       groups.map((group) => [group.id, group.fields.map((field) => field.key)]),
     )
@@ -947,7 +950,9 @@ describe('Reference helpers and detail groups', () => {
     expect(keysByGroup.armament).not.toContain('x')
     expect(keysByGroup.armament).not.toContain('ife')
     expect(keysByGroup.movement).toEqual(['mp'])
-    expect(keysByGroup.notes).toEqual(['note'])
+    expect(keysByGroup.metadata).toEqual(['counters', 'dates', 'bpv', 'rf'])
+    expect(groups.find((group) => group.id === 'metadata')?.collapsedByDefault).toBe(true)
+    expect(groups.find((group) => group.id === 'metadata')?.fields.map((field) => field.key)).not.toContain('rf_notes')
 
     const sizeField = groups
       .find((group) => group.id === 'armor-target')
@@ -961,10 +966,7 @@ describe('Reference helpers and detail groups', () => {
       .find((group) => group.id === 'armament')
       ?.fields.find((field) => field.key === 'features')
     expect(featuresField?.display).toBe('QSU')
-    const notesField = groups
-      .find((group) => group.id === 'notes')
-      ?.fields.find((field) => field.key === 'note')
-    expect(notesField?.kind).toBe('markup')
+    expect(tiger.note).toBe('A note.')
   })
 
   it('shows meaningful zero armor/size values and hides absent optional ordnance fields', () => {
@@ -983,6 +985,11 @@ describe('Reference helpers and detail groups', () => {
           }),
           breakdown: { number: null, low_ammo: false, flame: false },
           rof: null,
+          counters: null,
+          bpv: null,
+          rf: null,
+          rf_notes: null,
+          dates: unitDates(null, null, ''),
           secondary_weapon: null,
           ammo: [],
           features: makeFeatures(),
@@ -997,7 +1004,8 @@ describe('Reference helpers and detail groups', () => {
         .find((group) => group.id === 'armor-target')
         ?.fields.find((field) => field.key === 'size')?.display,
     ).toBe('Average (0)')
-    expect(zeroGroups.find((group) => group.id === 'notes')).toBeUndefined()
+    expect(zeroGroups.find((group) => group.id === 'metadata')).toBeUndefined()
+    expect(noteRefChipsForUnit(zeroArmor)).toEqual([])
     expect(zeroGroups.find((group) => group.id === 'armament')?.fields.map((field) => field.key)).toEqual([
       'weapon',
     ])
@@ -1033,7 +1041,8 @@ describe('Reference helpers and detail groups', () => {
       ),
     )!
     const ordGroups = detailGroupsForUnit(bazooka)
-    expect(ordGroups.map((group) => group.title)).toEqual(['Identity', 'Weapon', 'Notes'])
+    expect(ordGroups.map((group) => group.title)).toEqual(['Weapon', 'Metadata'])
+    expect(ordGroups.map((group): string => group.id)).not.toContain('identity')
     expect(ordGroups.find((group) => group.id === 'weapon')?.fields.map((field) => field.key)).toEqual([
       'csize',
       'rof',
@@ -1043,25 +1052,104 @@ describe('Reference helpers and detail groups', () => {
       'ammo',
       'features',
     ])
+    expect(ordGroups.find((group) => group.id === 'metadata')?.fields.map((field) => field.key)).toEqual([
+      'counters',
+      'dates',
+      'bpv',
+      'rf',
+    ])
     const csize = ordGroups
       .find((group) => group.id === 'weapon')
       ?.fields.find((field) => field.key === 'csize')
     expect(csize?.display).toContain('60*')
     expect(csize?.display).toContain('no AP')
-    const notesGroup = ordGroups.find((group) => group.id === 'notes')
-    expect(notesGroup?.fields.map((field) => field.key)).toEqual([
-      'note',
-      'note_refs',
-      'exception_0',
+    const chips = noteRefChipsForUnit(bazooka)
+    expect(chips).toHaveLength(1)
+    expect(chips[0]).toMatchObject({
+      label: 'Rule H.1.0.1',
+      link: '{{L:H.1.0.1#Rule H.1.0.1}}',
+      dagger: false,
+      struck: false,
+      accessibleLabel: 'Rule H.1.0.1',
+    })
+    expect(bazooka.exceptions[0]).toEqual({ fields: ['general'], text: 'Dagger note.' })
+    expect(bazooka.exceptions[0]?.text).not.toContain('†')
+    expect(formatExceptionField('general')).toBe('General')
+    expect(exceptionsForDetailField(bazooka, 'sd')).toEqual([])
+  })
+
+  it('builds readable note-ref chips and places structured exceptions beside matching fields', () => {
+    const unit = parseAslUnit(
+      vehicle(
+        {
+          name: 'Chipped',
+          note: 'Unit note {{L:H.2.0.14}}.',
+          note_refs: [
+            {
+              rule: 'H.2.0.2',
+              letter: 'B',
+              link: '{{L:H.2.0.2#B}}',
+              superscripts: ['1'],
+              dagger: true,
+              struck: false,
+            },
+            {
+              rule: 'H.2.0.19',
+              letter: 'S',
+              link: '{{L:H.2.0.19#S}}',
+              superscripts: [],
+              dagger: false,
+              struck: true,
+            },
+            {
+              rule: null,
+              letter: 'P',
+              link: null,
+              superscripts: [],
+              dagger: false,
+              struck: false,
+            },
+          ],
+          exceptions: [
+            { fields: ['armor'], text: 'Armor exception.' },
+            { fields: ['ammo', 'features'], text: 'Ammo/feature exception.' },
+            { fields: ['smoke_dispensers'], text: 'Smoke exception.' },
+            { fields: ['general'], text: 'General exception.' },
+          ],
+        },
+        'v-chipped',
+      ),
+    )!
+    const chips = noteRefChipsForUnit(unit)
+    expect(chips.map((chip) => chip.label)).toEqual(['Note B', 'Note S', 'Note P'])
+    expect(chips[0]).toMatchObject({
+      link: '{{L:H.2.0.2#Note B}}',
+      superscripts: ['1'],
+      dagger: true,
+      struck: false,
+      accessibleLabel: 'Note B, superscript 1, dagger',
+    })
+    expect(chips[1]).toMatchObject({
+      link: '{{L:H.2.0.19#Note S}}',
+      struck: true,
+      accessibleLabel: 'Note S, struck through',
+    })
+    expect(chips[2]).toMatchObject({ link: null, accessibleLabel: 'Note P' })
+
+    expect(exceptionsForDetailField(unit, 'armor').map((entry) => entry.text)).toEqual([
+      'Armor exception.',
     ])
-    const notes = notesGroup?.fields.find((field) => field.key === 'note_refs')
-    expect(notes?.kind).toBe('markup')
-    expect(notes?.raw).toContain('{{L:H.1.0.1}}')
-    const exception = notesGroup?.fields.find((field) => field.key === 'exception_0')
-    expect(exception?.kind).toBe('markup')
-    expect(exception?.label).toBe('Exception')
-    expect(exception?.display).not.toContain('†')
-    expect(exception?.raw).not.toContain('†')
+    expect(exceptionsForDetailField(unit, 'ammo').map((entry) => entry.text)).toEqual([
+      'Ammo/feature exception.',
+    ])
+    expect(exceptionsForDetailField(unit, 'features').map((entry) => entry.text)).toEqual([
+      'Ammo/feature exception.',
+    ])
+    expect(exceptionsForDetailField(unit, 'sn').map((entry) => entry.text)).toEqual([
+      'Smoke exception.',
+    ])
+    expect(exceptionsForDetailField(unit, 'weapon')).toEqual([])
+    expect(exceptionsForDetailField(unit, 'missing')).toEqual([])
   })
 
   it('prepares safe rule-content markup for superscripts, line breaks, bold/italic, and raw HTML', () => {
@@ -1281,21 +1369,28 @@ describe('converted normalized unit fixture (sample of locally converted authori
     expect(pz.noteRefs[0]).toMatchObject({ dagger: true, superscripts: [], struck: false })
 
     const groups = detailGroupsForUnit(smv)
-    const notesFields = groups
-      .find((group) => group.id === 'notes')
-      ?.fields.map((field) => field.key)
-    expect(notesFields).toContain('note_refs')
-    expect(notesFields).toContain('exception_0')
-    expect(notesFields).toContain('exception_1')
-    const refsField = groups
-      .find((group) => group.id === 'notes')
-      ?.fields.find((field) => field.key === 'note_refs')
-    expect(refsField?.kind).toBe('markup')
-    expect(refsField?.raw).toContain('{{L:H.10.0.4#D}}<sup>1</sup>')
-    const detailText = groups
-      .flatMap((group) => group.fields)
-      .map((field) => `${field.display} ${field.raw}`)
-      .join(' ')
+    expect(groups.map((group): string => group.id)).not.toContain('identity')
+    const chips = noteRefChipsForUnit(smv)
+    expect(chips).toEqual([
+      {
+        label: 'Note D',
+        link: '{{L:H.10.0.4#Note D}}',
+        rule: 'H.10.0.4',
+        letter: 'D',
+        superscripts: ['1'],
+        dagger: true,
+        struck: false,
+        accessibleLabel: 'Note D, superscript 1, dagger',
+      },
+    ])
+    expect(exceptionsForDetailField(smv, 'armor')).toHaveLength(1)
+    expect(exceptionsForDetailField(smv, 'ammo')).toHaveLength(1)
+    expect(exceptionsForDetailField(smv, 'weapon')).toHaveLength(1)
+    const detailText = [
+      ...groups.flatMap((group) => group.fields).map((field) => `${field.display} ${field.raw}`),
+      ...chips.map((chip) => `${chip.label} ${chip.link ?? ''} ${chip.accessibleLabel}`),
+      ...smv.exceptions.map((exception) => `${exception.fields.join(' ')} ${exception.text}`),
+    ].join(' ')
     expect(detailText).not.toMatch(/[†‡]|&dagger/)
   })
 

@@ -193,6 +193,19 @@ export interface AslNoteRef {
   struck: boolean
 }
 
+/** Readable linked chip data derived from one structured multi-applicable note ref. */
+export interface AslNoteRefChip {
+  label: string
+  /** Safe RuleContent token rendering the readable label, or null when there is no rule link. */
+  link: string | null
+  rule: string | null
+  letter: string | null
+  superscripts: string[]
+  dagger: boolean
+  struck: boolean
+  accessibleLabel: string
+}
+
 export interface AslException {
   fields: AslExceptionField[]
   text: string
@@ -401,12 +414,11 @@ export type AslUnit = AslVehicle | AslOrdnance
 
 /** Normalized detail groups used by the Reference tab. */
 export type AslDetailGroupId =
-  | 'identity'
   | 'armor-target'
   | 'armament'
   | 'movement'
   | 'weapon'
-  | 'notes'
+  | 'metadata'
 
 export type AslDetailFieldKind = 'text' | 'markup'
 
@@ -422,6 +434,8 @@ export interface AslDetailGroup {
   id: AslDetailGroupId
   title: string
   fields: AslDetailField[]
+  /** Render inside a collapsed-by-default disclosure (metadata group). */
+  collapsedByDefault?: boolean
 }
 
 /** TH-colour derivation returned to the UI so any uncertainty stays visible. */

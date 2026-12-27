@@ -12,9 +12,11 @@ import type {
   AslDetailGroup,
   AslDetailGroupId,
   AslException,
+  AslExceptionField,
   AslFeatures,
   AslMgFactor,
   AslNoteRef,
+  AslNoteRefChip,
   AslOrdnance,
   AslReferenceFilters,
   AslSmokeDispensers,
@@ -754,94 +756,149 @@ function detailField(
 const VEHICLE_GROUPS: ReadonlyArray<{
   id: AslDetailGroupId
   title: string
+  collapsedByDefault?: boolean
 }> = [
-  { id: 'identity', title: 'Identity' },
   { id: 'armor-target', title: 'Armor/Target' },
   { id: 'armament', title: 'Armament' },
   { id: 'movement', title: 'Movement' },
-  { id: 'notes', title: 'Notes' },
+  { id: 'metadata', title: 'Metadata', collapsedByDefault: true },
 ]
 
 const ORDNANCE_GROUPS: ReadonlyArray<{
   id: AslDetailGroupId
   title: string
+  collapsedByDefault?: boolean
 }> = [
-  { id: 'identity', title: 'Identity' },
   { id: 'weapon', title: 'Weapon' },
-  { id: 'notes', title: 'Notes' },
+  { id: 'metadata', title: 'Metadata', collapsedByDefault: true },
 ]
 
-function identityFields(unit: AslUnit): AslDetailField[] {
+function metadataFields(unit: AslUnit): AslDetailField[] {
+  const rfNotesMarkup = unit.rfNotes.includes('{{') || /<[a-z!/][^>]*>/i.test(unit.rfNotes)
   return [
-    detailField('name', 'Name', unit.name),
-    detailField('nation', 'Nation', formatNation(unit.nation)),
-    detailField('type', 'Type', unit.type),
     detailField('counters', 'Counters', unit.counters),
     detailField('dates', 'Dates', unit.dates.raw),
     detailField('bpv', 'BPV', unit.bpv),
     detailField('rf', 'RF', unit.rf),
     detailField('rf_notes', 'RF notes', unit.rfNotes, {
       raw: unit.rfNotes,
-      kind: unit.rfNotes.includes('{{') ? 'markup' : 'text',
+      kind: rfNotesMarkup ? 'markup' : 'text',
     }),
   ].filter((field): field is AslDetailField => field !== null)
 }
 
-function noteRefMarkup(ref: AslNoteRef): string {
-  const link =
-    ref.link ??
-    (ref.rule
-      ? ref.letter
-        ? `{{L:${ref.rule}#${ref.letter}}}`
-        : `{{L:${ref.rule}}}`
-      : ref.letter
-        ? `Note ${ref.letter}`
-        : '')
-  const sup = ref.superscripts.length > 0 ? `<sup>${ref.superscripts.join(', ')}</sup>` : ''
-  return `${link}${sup}`
+const EXCEPTION_FIELD_LABELS: Record<AslExceptionField, string> = {
+  armor: 'Armor',
+  ammo: 'Ammunition',
+  to_kill: 'To Kill',
+  rf: 'RF',
+  size: 'Size',
+  smoke_dispensers: 'Smoke dispensers',
+  dates: 'Dates',
+  movement: 'Movement',
+  range: 'Range',
+  features: 'Features',
+  weapon: 'Weapon',
+  general: 'General',
 }
 
-function noteRefDisplay(ref: AslNoteRef): string {
-  const label =
-    ref.letter !== null
-      ? `Note ${ref.letter}`
-      : ref.rule !== null
-        ? `Rule ${ref.rule}`
-        : 'Note'
-  const sup = ref.superscripts.length > 0 ? ` (${ref.superscripts.join(', ')})` : ''
-  return `${label}${sup}`
+/** Human-readable label for a structured exception's affected field/section. */
+export function formatExceptionField(field: AslExceptionField): string {
+  return EXCEPTION_FIELD_LABELS[field] ?? field
 }
 
-function notesFields(unit: AslUnit): AslDetailField[] {
-  const fields: AslDetailField[] = []
-  const noteField = detailField('note', 'Note', stripHtml(unit.note), {
-    raw: unit.note,
-    kind: 'markup',
-  })
-  if (noteField) fields.push(noteField)
-  if (unit.noteRefs.length > 0) {
-    const markup = unit.noteRefs.map(noteRefMarkup).join(', ')
-    const refsField = detailField(
-      'note_refs',
-      'Notes',
-      unit.noteRefs.map(noteRefDisplay).join(', '),
-      { raw: markup, kind: 'markup' },
-    )
-    if (refsField) fields.push(refsField)
+/** Human-readable label for all affected fields of one structured exception. */
+export function formatExceptionFields(fields: readonly AslExceptionField[]): string {
+  const specific = fields.filter((field) => field !== 'general')
+  if (specific.length === 0) return formatExceptionField('general')
+  return specific.map(formatExceptionField).join(', ')
+}
+
+const DETAIL_FIELD_EXCEPTION_TARGETS: Record<string, readonly AslExceptionField[]> = {
+  armor: ['armor'],
+  ammo: ['ammo'],
+  weapon: ['weapon'],
+  sa: ['weapon'],
+  csize: ['weapon'],
+  rof: ['weapon'],
+  bmg: ['weapon'],
+  cmg: ['weapon'],
+  aamg: ['weapon'],
+  features: ['features'],
+  size: ['size'],
+  tsize: ['size'],
+  rf: ['rf'],
+  rf_notes: ['rf'],
+  dates: ['dates'],
+  mp: ['movement'],
+  gp: ['movement'],
+  ppt: ['movement'],
+  t: ['movement'],
+  range: ['range'],
+  sd: ['smoke_dispensers'],
+  sm: ['smoke_dispensers'],
+  sp: ['smoke_dispensers'],
+  sn: ['smoke_dispensers'],
+}
+
+function exceptionHasText(exception: AslException): boolean {
+  return stripDaggerGlyphs(exception.text).trim() !== ''
+}
+
+/**
+ * Structured exceptions whose allowlisted field targets match one Reference
+ * detail field, so they can render beside that field as well as in the
+ * Exceptions section.
+ */
+export function exceptionsForDetailField(unit: AslUnit, fieldKey: string): AslException[] {
+  const targets = DETAIL_FIELD_EXCEPTION_TARGETS[fieldKey]
+  if (!targets) return []
+  return unit.exceptions.filter(
+    (exception) =>
+      exceptionHasText(exception) &&
+      exception.fields.some((field) => targets.includes(field)),
+  )
+}
+
+function noteRefLabel(ref: AslNoteRef): string {
+  if (ref.letter !== null && ref.letter.trim() !== '') return `Note ${ref.letter.trim()}`
+  if (ref.rule !== null && ref.rule.trim() !== '') return `Rule ${ref.rule.trim()}`
+  return 'Note'
+}
+
+function noteRefLinkToken(ref: AslNoteRef, label: string): string | null {
+  let target: string | null = null
+  if (ref.link) {
+    const match = /^\{\{L:([^}]+)\}\}$/.exec(ref.link.trim())
+    if (match) target = match[1]!.split('#')[0]?.trim() ?? null
   }
-  unit.exceptions.forEach((exception, index) => {
-    const label =
-      exception.fields.length === 0 ||
-      (exception.fields.length === 1 && exception.fields[0] === 'general')
-        ? 'Exception'
-        : `Exception (${exception.fields.join(', ')})`
-    const field = detailField(`exception_${index}`, label, stripHtml(exception.text), {
-      raw: exception.text,
-      kind: 'markup',
-    })
-    if (field) fields.push(field)
-  })
-  return fields
+  if (!target && ref.rule) target = ref.rule.trim()
+  if (!target) return null
+  return `{{L:${target}#${label}}}`
+}
+
+function noteRefChip(ref: AslNoteRef): AslNoteRefChip {
+  const label = noteRefLabel(ref)
+  const superscripts = [...ref.superscripts]
+  const modifiers: string[] = [label]
+  if (superscripts.length > 0) modifiers.push(`superscript ${superscripts.join(', ')}`)
+  if (ref.dagger) modifiers.push('dagger')
+  if (ref.struck) modifiers.push('struck through')
+  return {
+    label,
+    link: noteRefLinkToken(ref, label),
+    rule: ref.rule,
+    letter: ref.letter,
+    superscripts,
+    dagger: ref.dagger,
+    struck: ref.struck,
+    accessibleLabel: modifiers.join(', '),
+  }
+}
+
+/** Readable linked note-ref chips for the unit's multi-applicable notes. */
+export function noteRefChipsForUnit(unit: AslUnit): AslNoteRefChip[] {
+  return unit.noteRefs.map(noteRefChip)
 }
 
 function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
@@ -918,17 +975,17 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
       : null,
   ].filter((field): field is AslDetailField => field !== null)
   const fieldsByGroup: Record<AslDetailGroupId, AslDetailField[]> = {
-    identity: identityFields(unit),
     'armor-target': armorFields,
     armament: armamentFields,
     movement: movementFields,
     weapon: [],
-    notes: notesFields(unit),
+    metadata: metadataFields(unit),
   }
   return VEHICLE_GROUPS.map((definition) => ({
     id: definition.id,
     title: definition.title,
     fields: fieldsByGroup[definition.id],
+    ...(definition.collapsedByDefault ? { collapsedByDefault: true } : {}),
   })).filter((group) => group.fields.length > 0)
 }
 
@@ -956,17 +1013,17 @@ function ordnanceGroups(unit: AslOrdnance): AslDetailGroup[] {
       : null,
   ].filter((field): field is AslDetailField => field !== null)
   const fieldsByGroup: Record<AslDetailGroupId, AslDetailField[]> = {
-    identity: identityFields(unit),
     'armor-target': [],
     armament: [],
     movement: [],
     weapon: weaponFields,
-    notes: notesFields(unit),
+    metadata: metadataFields(unit),
   }
   return ORDNANCE_GROUPS.map((definition) => ({
     id: definition.id,
     title: definition.title,
     fields: fieldsByGroup[definition.id],
+    ...(definition.collapsedByDefault ? { collapsedByDefault: true } : {}),
   })).filter((group) => group.fields.length > 0)
 }
 

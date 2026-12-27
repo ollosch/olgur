@@ -22,6 +22,7 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import TankToolSurface from '@/components/game-data/TankToolSurface.vue'
+import TankUnitDetail from '@/components/tank/TankUnitDetail.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
@@ -38,6 +39,7 @@ import {
   makeTargetSize,
   makeVehicleContent,
   makeWeapon,
+  unitDates,
 } from './helpers/aslUnitFixtures'
 import type { GameDatum } from '@/types/domain'
 
@@ -98,13 +100,32 @@ const fixtures: GameDatum[] = [
           ]
         }),
       ],
-      note: 'Fast<br><b>medium</b> tank.',
+      note: 'Fast<br><b>medium</b> tank. See {{L:H.2.0.14}}.',
+      rf_notes: 'See {{A:RF}}.',
       note_refs: [
+        makeNoteRef({
+          rule: 'H.2.0.2',
+          letter: 'B',
+          link: '{{L:H.2.0.2#B}}',
+          superscripts: ['1'],
+          dagger: true,
+        }),
+        makeNoteRef({
+          rule: 'H.2.0.19',
+          letter: 'S',
+          link: '{{L:H.2.0.19#S}}',
+        }),
         makeNoteRef({
           rule: 'H.2.0.14',
           letter: null,
           link: '{{L:H.2.0.14}}',
           superscripts: ['F'],
+        }),
+        makeNoteRef({
+          rule: 'H.2.0.7',
+          letter: 'G',
+          link: '{{L:H.2.0.7#G}}',
+          struck: true,
         }),
         makeNoteRef({ rule: null, letter: 'P', link: null }),
       ],
@@ -120,7 +141,11 @@ const fixtures: GameDatum[] = [
     {
       nation: 'us',
       name: 'M4 Sherman',
-      dates: dateRange(1944, 1945),
+      dates: unitDates(null, null, ''),
+      counters: null,
+      bpv: null,
+      rf: null,
+      rf_notes: null,
       weapon: makeWeapon({  display: '75', caliber_mm: 75, barrel: 'none', gun_type: 't' }),
     },
     'M4 Sherman',
@@ -204,6 +229,18 @@ async function setupSurface(options: { open?: boolean } = {}) {
         number: 'H.2.0.14',
         title: 'H.2.0.14 Note',
         content: 'Rule text.',
+      }),
+      makeRule('rule-b', {
+        module_id: 'core',
+        number: 'H.2.0.2',
+        title: 'H.2.0.2 Note B',
+        content: 'Rule B text.',
+      }),
+      makeRule('rule-s', {
+        module_id: 'core',
+        number: 'H.2.0.19',
+        title: 'H.2.0.19 Note S',
+        content: 'Rule S text.',
       }),
     ],
   })
@@ -350,7 +387,7 @@ describe('Tank Tool Reference tab', () => {
     expect(rowNames(wrapper)).toHaveLength(5)
   })
 
-  it('selects a vehicle, renders every group and empty fields omitted, normalized marks, and safe notes', async () => {
+  it('selects a vehicle with compact header, no Identity group, collapsed metadata, and safe notes/exceptions', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     const root = reference(wrapper)
@@ -365,15 +402,43 @@ describe('Tank Tool Reference tab', () => {
 
     const detail = root.find('[data-test="tank-reference-detail"]')
     expect(detail.find('[data-test="tank-reference-detail-name"]').text()).toBe('Panther')
+    expect(detail.find('[data-test="tank-reference-detail-nation"]').text()).toBe('German')
+    expect(detail.find('[data-test="tank-reference-detail-type"]').text()).toBe('MT')
+    expect(detail.text().match(/German/g)).toHaveLength(1)
+    expect(detail.find('[data-test="tank-reference-group-identity"]').exists()).toBe(false)
+
+    // Groups appear in the new order; metadata is a collapsed disclosure below Movement.
     expect(
-      detail.findAll('section').map((section) => section.attributes('data-test')),
+      detail
+        .findAll('[data-test^="tank-reference-group-"]')
+        .map((section) => section.attributes('data-test')),
     ).toEqual([
-      'tank-reference-group-identity',
       'tank-reference-group-armor-target',
       'tank-reference-group-armament',
       'tank-reference-group-movement',
-      'tank-reference-group-notes',
+      'tank-reference-group-metadata',
+      'tank-reference-group-note',
+      'tank-reference-group-note-refs',
+      'tank-reference-group-exceptions',
     ])
+    const metadata = detail.find('details[data-test="tank-reference-group-metadata"]')
+    expect(metadata.exists()).toBe(true)
+    expect(metadata.attributes('open')).toBeUndefined()
+    expect(metadata.find('summary').text()).toContain('Metadata')
+    expect(metadata.find('summary').classes()).toContain('min-h-8')
+    expect(
+      metadata
+        .findAll('[data-test="tank-reference-field"]')
+        .map((field) => field.attributes('data-field-key')),
+    ).toEqual(['counters', 'dates', 'bpv', 'rf', 'rf_notes'])
+    expect(metadata.find('[data-field-key="counters"]').text()).toContain('4')
+    expect(metadata.find('[data-field-key="dates"]').text()).toContain('43-45')
+    expect(metadata.find('[data-field-key="bpv"]').text()).toContain('40')
+    expect(metadata.find('[data-field-key="rf"]').text()).toContain('1.3')
+    expect(
+      metadata.find('[data-field-key="rf_notes"] [data-acronym-term="RF"]').exists(),
+    ).toBe(true)
+    expect(metadata.find('[data-rule-context]').exists()).toBe(true)
 
     // Empty optional fields are omitted; normalized armor and ammo are shown.
     const fieldKeys = detail
@@ -382,39 +447,77 @@ describe('Tank Tool Reference tab', () => {
     expect(fieldKeys).toContain('armor')
     expect(fieldKeys).toContain('ammo')
     expect(fieldKeys).not.toContain('sa')
+    expect(fieldKeys).not.toContain('name')
+    expect(fieldKeys).not.toContain('nation')
+    expect(fieldKeys).not.toContain('type')
     const armorField = detail.find('[data-test="tank-reference-field"][data-field-key="armor"]')
     expect(armorField.find('dt').text()).toBe('Armor')
     expect(armorField.text()).toContain('Armored')
     expect(armorField.text()).toContain('Front H8/T11')
-
     const amField = detail.find('[data-test="tank-reference-field"][data-field-key="ammo"]')
     expect(amField.text()).toContain('APCR')
     expect(amField.text()).toContain('1941')
 
-    // Notes/dagger/notes pass through RuleContent safely.
-    const notesGroup = detail.find('[data-test="tank-reference-group-notes"]')
-    expect(notesGroup.find('[data-test^="tank-reference-rule-content"]').exists()).toBe(true)
-    const link = notesGroup.find('a[data-rule-number="H.2.0.14"]')
-    expect(link.exists()).toBe(true)
-    expect(link.attributes('data-rule-state')).toBe('active')
-    expect(notesGroup.find('[data-rule-context]').exists()).toBe(true)
-    expect(notesGroup.find('sup').text()).toBe('F')
-    expect(notesGroup.find('br').exists()).toBe(true)
-    // Raw HTML from a unit note is escaped and displayed literally, not injected.
-    expect(notesGroup.find('script').exists()).toBe(false)
-    expect(notesGroup.text()).toContain('<script>alert(1)</script>')
-    expect(detail.find('[data-acronym-term="AF"]').exists()).toBe(true)
-    expect(notesGroup.text()).toContain('Note P')
-    expect(notesGroup.find('[data-test="tank-reference-field"][data-field-key="note_refs"]').exists()).toBe(
-      true,
+    // Specific note prose renders in its own titled section via safe RuleContent.
+    const noteSection = detail.find('[data-test="tank-reference-group-note"]')
+    expect(noteSection.find('h4').text()).toBe('Unit Note')
+    expect(noteSection.find('[data-test="tank-reference-rule-content"]').attributes('data-rule-context')).toBe(
+      'core',
     )
+    expect(noteSection.find('br').exists()).toBe(true)
+    expect(noteSection.text()).toContain('Fast')
+    expect(noteSection.text()).toContain('medium')
+    expect(noteSection.find('a[data-rule-number="H.2.0.14"]').attributes('data-rule-state')).toBe(
+      'active',
+    )
+
+    // Multi-applicable note refs are readable linked chips, preserving modifiers accessibly.
+    const refsSection = detail.find('[data-test="tank-reference-group-note-refs"]')
+    expect(refsSection.find('h4').text()).toBe('Note References')
+    const chips = refsSection.findAll('[data-test="tank-reference-note-ref"]')
+    expect(chips).toHaveLength(5)
+    const noteB = chips[0]!
+    expect(noteB.find('a[data-rule-number="H.2.0.2"]').text()).toBe('Note B')
+    expect(noteB.find('a[data-rule-number="H.2.0.2"]').attributes('data-rule-state')).toBe('active')
+    expect(noteB.attributes('data-dagger')).toBe('true')
+    expect(noteB.attributes('aria-label')).toContain('Note B')
+    expect(noteB.attributes('aria-label')).toContain('superscript 1')
+    expect(noteB.attributes('aria-label')).toContain('dagger')
+    expect(noteB.find('sup').text()).toBe('1')
+    expect(chips[1]!.find('a[data-rule-number="H.2.0.19"]').text()).toBe('Note S')
+    expect(chips[1]!.attributes('data-dagger')).toBe('false')
+    expect(chips[2]!.find('a[data-rule-number="H.2.0.14"]').text()).toBe('Rule H.2.0.14')
+    expect(chips[2]!.find('sup').text()).toBe('F')
+    expect(chips[3]!.attributes('data-struck')).toBe('true')
+    expect(chips[3]!.classes()).toContain('line-through')
+    expect(chips[3]!.attributes('aria-label')).toContain('struck through')
+    expect(chips[4]!.find('a').exists()).toBe(false)
+    expect(chips[4]!.text()).toContain('Note P')
+    expect(refsSection.find('[data-rule-context]').exists()).toBe(true)
+    expect(noteB.classes()).toContain('min-h-8')
+
+    // Exceptions render beside the affected field and in the titled Exceptions section.
+    const exceptionsSection = detail.find('[data-test="tank-reference-group-exceptions"]')
+    expect(exceptionsSection.find('h4').text()).toBe('Exceptions')
+    const exceptionItems = exceptionsSection.findAll('[data-test="tank-reference-exception"]')
+    expect(exceptionItems).toHaveLength(2)
+    expect(exceptionItems[0]!.attributes('data-exception-fields')).toBe('armor')
+    expect(exceptionItems[0]!.text()).toContain('Armor')
+    expect(exceptionItems[0]!.text()).toContain('Exception mentions AF.')
+    expect(exceptionItems[0]!.find('[data-acronym-term="AF"]').exists()).toBe(true)
+    expect(exceptionItems[1]!.attributes('data-exception-fields')).toBe('general')
+    expect(exceptionItems[1]!.text()).toContain('General')
+    expect(exceptionItems[1]!.text()).toContain('<script>alert(1)</script>')
+    expect(exceptionsSection.find('script').exists()).toBe(false)
+    const inlineExceptions = detail.findAll('[data-test="tank-reference-field-exception"]')
+    expect(inlineExceptions).toHaveLength(1)
     expect(
-      notesGroup.find('[data-test="tank-reference-field"][data-field-key="exception_0"]').exists(),
-    ).toBe(true)
+      armorField.find('[data-test="tank-reference-field-exception"]').text(),
+    ).toContain('Exception mentions AF.')
     expect(detail.text()).not.toMatch(/[†‡]|&dagger/)
   })
 
-  it('renders the selected unit counter image in the detail header without list thumbnails', async () => {
+  it('renders front and back counter images side by side in the detail header without list thumbnails', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
 
@@ -422,50 +525,101 @@ describe('Tank Tool Reference tab', () => {
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
     await nextTick()
+    const counters = root.find('[data-test="tank-reference-counters"]')
+    expect(counters.exists()).toBe(true)
+    expect(counters.classes()).toContain('flex')
     const vehicleImage = root.find('[data-test="tank-reference-counter-image"]')
+    const vehicleBack = root.find('[data-test="tank-reference-counter-image-back"]')
     expect(vehicleImage.exists()).toBe(true)
     expect(vehicleImage.attributes('src')).toMatch(
       /\/api\/images\/asl\/core\/units\/german_panther\.png$/,
     )
     expect(vehicleImage.attributes('alt')).toBe('Panther counter')
+    expect(vehicleBack.exists()).toBe(true)
+    expect(vehicleBack.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/german_panther_back\.png$/,
+    )
+    expect(vehicleBack.attributes('alt')).toBe('Panther back counter')
+    expect(counters.element.firstElementChild).toBe(vehicleImage.element)
+    expect(counters.element.lastElementChild).toBe(vehicleBack.element)
 
+    // No counter image present: both front and back hide, and absent metadata is hidden.
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-m4"]').trigger('click')
     await nextTick()
     expect(root.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
+    expect(root.find('[data-test="tank-reference-counter-image-back"]').exists()).toBe(false)
+    expect(root.find('[data-test="tank-reference-counters"]').exists()).toBe(false)
+    expect(root.find('details[data-test="tank-reference-group-metadata"]').exists()).toBe(false)
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]').trigger('click')
     await nextTick()
     const ordnanceImage = root.find('[data-test="tank-reference-counter-image"]')
-    expect(ordnanceImage.exists()).toBe(true)
+    const ordnanceBack = root.find('[data-test="tank-reference-counter-image-back"]')
     expect(ordnanceImage.attributes('src')).toMatch(
       /\/api\/images\/asl\/core\/units\/us_bazooka\.png$/,
     )
+    expect(ordnanceBack.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/us_bazooka_back\.png$/,
+    )
     expect(ordnanceImage.attributes('alt')).toBe('Bazooka counter')
+    expect(ordnanceBack.attributes('alt')).toBe('Bazooka back counter')
   })
 
-  it('hides a failed counter image and resets the error state on unit change', async () => {
-    const { wrapper } = await setupSurface()
+  it('hides failed front/back counter images and resets error state on unit or filename change', async () => {
+    const { wrapper, pinia } = await setupSurface()
     const root = reference(wrapper)
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
     await nextTick()
-    const image = root.find('[data-test="tank-reference-counter-image"]')
-    expect(image.exists()).toBe(true)
-    await image.trigger('error')
+    await root.find('[data-test="tank-reference-counter-image"]').trigger('error')
     await nextTick()
     expect(root.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
+    expect(root.find('[data-test="tank-reference-counter-image-back"]').exists()).toBe(true)
+
+    await root.find('[data-test="tank-reference-counter-image-back"]').trigger('error')
+    await nextTick()
+    expect(root.find('[data-test="tank-reference-counter-image-back"]').exists()).toBe(false)
     expect(root.find('[data-test="tank-reference-detail"] img').exists()).toBe(false)
+    expect(root.find('[data-test="tank-reference-counters"]').exists()).toBe(false)
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-stuart"]').trigger('click')
     await nextTick()
     const nextImage = root.find('[data-test="tank-reference-counter-image"]')
+    const nextBack = root.find('[data-test="tank-reference-counter-image-back"]')
     expect(nextImage.exists()).toBe(true)
+    expect(nextBack.exists()).toBe(true)
     expect(nextImage.attributes('src')).toMatch(
       /\/api\/images\/asl\/core\/units\/british_stuart_iiia\.png$/,
     )
+    expect(nextBack.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/british_stuart_iiia_back\.png$/,
+    )
+
+    // Same unit id with a changed counter filename also resets the failed state.
+    await nextImage.trigger('error')
+    await nextTick()
+    expect(root.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
+    const unit = wrapper.findComponent(TankUnitDetail).props('unit') as import('@/types/asl').AslUnit
+    const direct = mount(TankUnitDetail, {
+      props: { unit },
+      global: { plugins: [pinia] },
+    })
+    await nextTick()
+    await direct.find('[data-test="tank-reference-counter-image"]').trigger('error')
+    await nextTick()
+    expect(direct.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
+    await direct.setProps({
+      unit: { ...unit, counterImage: 'british_stuart_iiia_v2.png' },
+    })
+    await nextTick()
+    const renamed = direct.find('[data-test="tank-reference-counter-image"]')
+    expect(renamed.exists()).toBe(true)
+    expect(renamed.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/british_stuart_iiia_v2\.png$/,
+    )
   })
 
-  it('renders ordnance groups including normalized overline and superscript marks', async () => {
+  it('renders ordnance groups with structured metadata, notes, refs, and field-labeled exceptions', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
 
@@ -473,11 +627,26 @@ describe('Tank Tool Reference tab', () => {
     await nextTick()
 
     const detail = root.find('[data-test="tank-reference-detail"]')
-    expect(detail.findAll('section').map((section) => section.attributes('data-test'))).toEqual([
-      'tank-reference-group-identity',
+    expect(
+      detail
+        .findAll('[data-test^="tank-reference-group-"]')
+        .map((section) => section.attributes('data-test')),
+    ).toEqual([
       'tank-reference-group-weapon',
-      'tank-reference-group-notes',
+      'tank-reference-group-metadata',
+      'tank-reference-group-note',
+      'tank-reference-group-note-refs',
+      'tank-reference-group-exceptions',
     ])
+    expect(detail.find('[data-test="tank-reference-group-identity"]').exists()).toBe(false)
+    const metadata = detail.find('details[data-test="tank-reference-group-metadata"]')
+    expect(metadata.exists()).toBe(true)
+    expect(metadata.attributes('open')).toBeUndefined()
+    expect(
+      metadata
+        .findAll('[data-test="tank-reference-field"]')
+        .map((field) => field.attributes('data-field-key')),
+    ).toEqual(['counters', 'dates', 'bpv', 'rf'])
     const csizeField = detail.find(
       '[data-test="tank-reference-field"][data-field-key="csize"]',
     )
@@ -488,9 +657,14 @@ describe('Tank Tool Reference tab', () => {
     expect(ammo.text()).toContain('SMOKE')
     const features = detail.find('[data-test="tank-reference-field"][data-field-key="features"]')
     expect(features.text()).toContain('QSU')
-    const notesGroup = detail.find('[data-test="tank-reference-group-notes"]')
-    expect(notesGroup.text()).toContain('Smoke note.')
-    expect(notesGroup.find('a[data-rule-number="H.2.0.14"]').exists()).toBe(true)
+    expect(detail.find('[data-test="tank-reference-group-note"]').text()).toContain('Intro note.')
+    const refChip = detail.find('[data-test="tank-reference-note-ref"]')
+    expect(refChip.find('a[data-rule-number="H.2.0.14"]').exists()).toBe(true)
+    expect(refChip.find('a[data-rule-number="H.2.0.14"]').text()).toBe('Rule H.2.0.14')
+    const exception = detail.find('[data-test="tank-reference-exception"]')
+    expect(exception.text()).toContain('Smoke dispensers')
+    expect(exception.text()).toContain('Smoke note.')
+    expect(detail.findAll('[data-test="tank-reference-field-exception"]')).toHaveLength(0)
     expect(detail.text()).not.toMatch(/[†‡]|&dagger/)
   })
 

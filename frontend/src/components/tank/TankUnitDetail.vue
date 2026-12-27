@@ -5,7 +5,10 @@ import RuleContent from '@/components/RuleContent.vue'
 import { mediaImageContextFor, mediaImageUrl } from '@/lib/renderContent'
 import {
   detailGroupsForUnit,
+  exceptionsForDetailField,
+  formatExceptionFields,
   formatNation,
+  noteRefChipsForUnit,
   prepareAslRuleContent,
 } from '@/lib/asl/units'
 import { useSystemStore } from '@/stores/system'
@@ -22,29 +25,69 @@ const emit = defineEmits<{
 const systemStore = useSystemStore()
 const groups = computed(() => detailGroupsForUnit(props.unit))
 
-const counterImageUrl = computed(() => {
-  const filename = props.unit.counterImage
-  if (!filename) return null
-  const imageContext = mediaImageContextFor(
+const imageContext = computed(() =>
+  mediaImageContextFor(
     systemStore.currentSystem?.slug,
     systemStore.modules,
     props.unit.moduleId,
-  )
-  return mediaImageUrl(imageContext, 'units', filename)
+  ),
+)
+
+const counterImageUrl = computed(() => {
+  const filename = props.unit.counterImage
+  if (!filename) return null
+  return mediaImageUrl(imageContext.value, 'units', filename)
 })
 
-const counterImageFailed = ref(false)
+const backCounterImageUrl = computed(() => {
+  const frontFilename = props.unit.counterImage
+  if (!frontFilename) return null
+  const slug = props.unit.slug.trim()
+  const stem = frontFilename.replace(/\.[^./\\]+$/, '')
+  const backFilename = `${slug || stem}_back.png`
+  return mediaImageUrl(imageContext.value, 'units', backFilename)
+})
+
+const frontCounterFailed = ref(false)
+const backCounterFailed = ref(false)
 
 watch(
-  () => [props.unit.id, props.unit.counterImage] as const,
+  () => [props.unit.id, props.unit.counterImage, props.unit.slug] as const,
   () => {
-    counterImageFailed.value = false
+    frontCounterFailed.value = false
+    backCounterFailed.value = false
   },
 )
 
-function onCounterImageError(): void {
-  counterImageFailed.value = true
+const showFrontCounter = computed(
+  () => counterImageUrl.value !== null && !frontCounterFailed.value,
+)
+const showBackCounter = computed(
+  () => backCounterImageUrl.value !== null && !backCounterFailed.value,
+)
+const showCounters = computed(() => showFrontCounter.value || showBackCounter.value)
+
+function onFrontCounterError(): void {
+  frontCounterFailed.value = true
 }
+
+function onBackCounterError(): void {
+  backCounterFailed.value = true
+}
+
+const noteContent = computed(() => prepareAslRuleContent(props.unit.note))
+const hasNote = computed(() => noteContent.value.trim() !== '')
+const noteRefChips = computed(() => noteRefChipsForUnit(props.unit))
+const exceptionItems = computed(() =>
+  props.unit.exceptions
+    .map((exception, index) => ({
+      key: `exception_${index}`,
+      fields: exception.fields.join(' '),
+      fieldsLabel: formatExceptionFields(exception.fields),
+      content: prepareAslRuleContent(exception.text),
+    }))
+    .filter((item) => item.content.trim() !== ''),
+)
 
 function fieldClasses(field: AslDetailField): string {
   if (field.kind === 'markup') {
@@ -79,46 +122,75 @@ function fieldClasses(field: AslDetailField): string {
         <div class="mt-1 flex flex-wrap items-center gap-1">
           <span
             v-if="props.unit.nation"
+            data-test="tank-reference-detail-nation"
             class="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary"
           >
             {{ formatNation(props.unit.nation) }}
           </span>
           <span
+            data-test="tank-reference-detail-kind"
             class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
           >
             {{ props.unit.kind === 'vehicle' ? 'Vehicle' : 'Ordnance' }}
           </span>
           <span
             v-if="props.unit.type"
+            data-test="tank-reference-detail-type"
             class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
           >
             {{ props.unit.type }}
           </span>
         </div>
       </div>
-      <img
-        v-if="counterImageUrl && !counterImageFailed"
-        data-test="tank-reference-counter-image"
-        :src="counterImageUrl"
-        :alt="`${props.unit.name} counter`"
-        class="h-12 w-auto shrink-0 object-contain @min-[420px]/tank-reference:h-14"
-        @error="onCounterImageError"
-      />
+      <div
+        v-if="showCounters"
+        data-test="tank-reference-counters"
+        class="flex shrink-0 items-start gap-1"
+      >
+        <img
+          v-if="showFrontCounter"
+          data-test="tank-reference-counter-image"
+          :src="counterImageUrl!"
+          :alt="`${props.unit.name} counter`"
+          class="h-12 w-auto shrink-0 object-contain @min-[420px]/tank-reference:h-14"
+          @error="onFrontCounterError"
+        />
+        <img
+          v-if="showBackCounter"
+          data-test="tank-reference-counter-image-back"
+          :src="backCounterImageUrl!"
+          :alt="`${props.unit.name} back counter`"
+          class="h-12 w-auto shrink-0 object-contain @min-[420px]/tank-reference:h-14"
+          @error="onBackCounterError"
+        />
+      </div>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-      <section
+      <component
+        :is="group.collapsedByDefault ? 'details' : 'section'"
         v-for="group in groups"
         :key="group.id"
         :data-test="`tank-reference-group-${group.id}`"
-        class="mb-3 last:mb-0"
+        :class="
+          group.collapsedByDefault
+            ? 'mb-3 rounded border border-border/70 bg-muted/20 last:mb-0'
+            : 'mb-3 last:mb-0'
+        "
       >
+        <summary
+          v-if="group.collapsedByDefault"
+          class="flex min-h-8 cursor-pointer items-center px-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+        >
+          {{ group.title }}
+        </summary>
         <h4
+          v-else
           class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
         >
           {{ group.title }}
         </h4>
-        <dl class="space-y-1">
+        <dl :class="group.collapsedByDefault ? 'space-y-1 px-2 pb-2' : 'space-y-1'">
           <div
             v-for="field in group.fields"
             :key="field.key"
@@ -141,9 +213,126 @@ function fieldClasses(field: AslDetailField): string {
               <p v-else data-test="tank-reference-text-value" class="whitespace-pre-wrap">
                 {{ field.display }}
               </p>
+              <div
+                v-for="(exception, exceptionIndex) in exceptionsForDetailField(
+                  props.unit,
+                  field.key,
+                )"
+                :key="exceptionIndex"
+                data-test="tank-reference-field-exception"
+                class="mt-1 rounded border-l-2 border-amber-500/70 bg-amber-500/5 py-1 pl-2 text-[11px] leading-relaxed"
+              >
+                <span class="font-semibold text-amber-700 dark:text-amber-400">Exception</span>
+                <RuleContent
+                  :content="prepareAslRuleContent(exception.text)"
+                  :module-id="props.unit.moduleId"
+                  block
+                  as="div"
+                  data-test="tank-reference-rule-content"
+                />
+              </div>
             </dd>
           </div>
         </dl>
+      </component>
+
+      <section
+        v-if="hasNote"
+        data-test="tank-reference-group-note"
+        class="mb-3 last:mb-0"
+      >
+        <h4
+          class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          Unit Note
+        </h4>
+        <RuleContent
+          :content="noteContent"
+          :module-id="props.unit.moduleId"
+          block
+          as="div"
+          data-test="tank-reference-rule-content"
+          class="break-words text-xs leading-relaxed text-foreground [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0"
+        />
+      </section>
+
+      <section
+        v-if="noteRefChips.length > 0"
+        data-test="tank-reference-group-note-refs"
+        class="mb-3 last:mb-0"
+      >
+        <h4
+          class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          Note References
+        </h4>
+        <div class="flex flex-wrap items-center gap-1" role="list">
+          <span
+            v-for="(chip, chipIndex) in noteRefChips"
+            :key="chipIndex"
+            role="listitem"
+            data-test="tank-reference-note-ref"
+            :data-note-rule="chip.rule ?? undefined"
+            :data-note-letter="chip.letter ?? undefined"
+            :data-dagger="chip.dagger ? 'true' : 'false'"
+            :data-struck="chip.struck ? 'true' : 'false'"
+            :aria-label="chip.accessibleLabel"
+            class="inline-flex min-h-8 items-center gap-0.5 rounded-full border border-border bg-muted/40 px-2 text-[11px] font-medium text-foreground [&_a]:inline-flex [&_a]:min-h-8 [&_a]:items-center"
+            :class="chip.struck ? 'line-through decoration-2' : ''"
+          >
+            <RuleContent
+              v-if="chip.link"
+              :content="chip.link"
+              :module-id="props.unit.moduleId"
+              data-test="tank-reference-rule-content"
+            />
+            <span v-else data-test="tank-reference-note-ref-label">{{ chip.label }}</span>
+            <sup
+              v-if="chip.superscripts.length > 0"
+              data-test="tank-reference-note-ref-super"
+              class="text-[9px] text-muted-foreground"
+            >
+              {{ chip.superscripts.join(', ') }}
+            </sup>
+            <span v-if="chip.dagger" class="sr-only"> (dagger)</span>
+            <span v-if="chip.struck" class="sr-only"> (struck)</span>
+          </span>
+        </div>
+      </section>
+
+      <section
+        v-if="exceptionItems.length > 0"
+        data-test="tank-reference-group-exceptions"
+        class="mb-3 last:mb-0"
+      >
+        <h4
+          class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          Exceptions
+        </h4>
+        <div class="space-y-1">
+          <div
+            v-for="item in exceptionItems"
+            :key="item.key"
+            data-test="tank-reference-exception"
+            :data-exception-fields="item.fields"
+            class="rounded border border-border/70 bg-muted/20 px-2 py-1"
+          >
+            <div
+              class="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+            >
+              {{ item.fieldsLabel }}
+            </div>
+            <RuleContent
+              :content="item.content"
+              :module-id="props.unit.moduleId"
+              block
+              as="div"
+              data-test="tank-reference-rule-content"
+              class="break-words text-xs leading-relaxed text-foreground [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0"
+            />
+          </div>
+        </div>
       </section>
     </div>
   </div>
