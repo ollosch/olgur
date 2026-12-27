@@ -71,6 +71,14 @@ _Avoid_: Article, section
 **Rule link**:
 A reference from **Module** content to a **Rule**, independent of which **Modules** are active.
 
+**Rule image**:
+An image embedded in **Rule** content by an `{{I:key}}` token.
+_Avoid_: Figure, illustration
+
+**Unit counter image**:
+The printed counter artwork representing a vehicle or ordnance record in **Game data**.
+_Avoid_: Vehicle image, tank image, counter artwork
+
 **Index entry**:
 A term with a definition inside a hierarchical glossary tree in a **Module**.
 _Avoid_: Glossary item
@@ -116,14 +124,14 @@ A player's saved reference to a **Rule**. It does not occupy a **Bookmark slot**
 A player's numbered bookmark to a **System resource**, scoped to a **System** rather than a **Module**.
 
 **Game state**:
-A **System**-scoped collection of **Save sections** that a player can load. A **Scenario** is a **Module**-provided Game state; a **Save game** is a player-owned Game state.
+A **System**-scoped collection of **Save sections** that a player can load. A **Scenario** is a **Module**-provided Game state template; a **Save game** is a player-owned Game state.
 
 **Scenario**:
-A **Module**-provided **Game state** that a player can load.
+A **Module**-provided **Game state** template that references Module formations and units instead of embedding values.
 _Avoid_: Save game
 
 **Save game**:
-A player-owned **Game state** for a **System**, which may originate from a **Scenario**.
+An independent, player-owned **Game state** for a **System**, which may originate from a **Scenario** and embeds the values it uses.
 _Avoid_: Scenario
 
 **Save section**:
