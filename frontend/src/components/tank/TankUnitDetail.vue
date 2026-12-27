@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ArrowLeft } from '@lucide/vue'
 import RuleContent from '@/components/RuleContent.vue'
-import { mediaImageUrl } from '@/lib/renderContent'
+import { mediaImageContextFor, mediaImageUrl } from '@/lib/renderContent'
 import {
   detailGroupsForUnit,
   formatNation,
@@ -25,15 +25,12 @@ const groups = computed(() => detailGroupsForUnit(props.unit))
 const counterImageUrl = computed(() => {
   const filename = props.unit.counterImage
   if (!filename) return null
-  const systemSlug = systemStore.currentSystem?.slug
-  if (!systemSlug) return null
-  const module = systemStore.modules.find((candidate) => candidate.id === props.unit.moduleId)
-  if (!module) return null
-  return mediaImageUrl(
-    { systemSlug, moduleSlug: module.slug },
-    'units',
-    filename,
+  const imageContext = mediaImageContextFor(
+    systemStore.currentSystem?.slug,
+    systemStore.modules,
+    props.unit.moduleId,
   )
+  return mediaImageUrl(imageContext, 'units', filename)
 })
 
 const counterImageFailed = ref(false)

@@ -1097,6 +1097,13 @@ describe('converted normalized unit fixture (sample of locally converted authori
   })
 
   it('keeps converted slugs and counter images on normalized records', () => {
+    const records: NormalizedUnitContent[] = [...fixture.vehicles, ...fixture.ordnance]
+    for (const content of records) {
+      expect(content.slug.startsWith(`${content.nation}_`)).toBe(true)
+      expect(content.slug).toBe(content.slug.toLowerCase())
+      expect(content.counter_image).toBe(`${content.slug}.png`)
+    }
+
     const pz = parseAslUnit(datumFromContent(parsedVehicle('2024')))
     if (!pz || pz.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
     expect(pz.slug).toBe('german_pzkpfw_ivh')

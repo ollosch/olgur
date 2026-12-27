@@ -26,7 +26,7 @@ import { markdownDirectives } from '@/lib/markdownDirectives'
 import type { RuleLinkContext, RuleLinkState, RuleLinkStateResolver } from '@/lib/ruleReferences'
 
 /** Owning System and Module slugs used to build media image URLs. */
-export interface RuleImageContext {
+export interface MediaImageContext {
   systemSlug: string
   moduleSlug: string
 }
@@ -34,13 +34,34 @@ export interface RuleImageContext {
 /** Media categories served by the generic per-system image endpoint. */
 export type MediaImageCategory = 'rules' | 'units' | 'tables'
 
+/** Minimal Module shape needed to resolve a media context. */
+export interface MediaImageModule {
+  id: string
+  slug: string
+}
+
+/**
+ * Resolve the owning System/Module media context from the current System slug,
+ * available Modules, and a Module id. Returns undefined when any part is absent.
+ */
+export function mediaImageContextFor(
+  systemSlug: string | null | undefined,
+  modules: readonly MediaImageModule[],
+  moduleId: string | null | undefined,
+): MediaImageContext | undefined {
+  if (!systemSlug || !moduleId) return undefined
+  const module = modules.find((candidate) => candidate.id === moduleId)
+  if (!module) return undefined
+  return { systemSlug, moduleSlug: module.slug }
+}
+
 /**
  * Build a media image URL from the owning System/Module context and the
  * generic per-system endpoint. Returns null without complete context so callers
  * can hide the image instead of emitting a broken/hardcoded path.
  */
 export function mediaImageUrl(
-  context: RuleImageContext | undefined,
+  context: MediaImageContext | undefined,
   category: MediaImageCategory,
   filename: string,
 ): string | null {
@@ -57,7 +78,7 @@ export interface RenderContentOptions {
    */
   block?: boolean
   /** Owning System and Module slugs for `{{I:…}}` Rule images. */
-  imageContext?: RuleImageContext
+  imageContext?: MediaImageContext
   /** Classify rendered Rule links so inactive and broken targets are visible. */
   ruleLinkState?: RuleLinkStateResolver
   /** Map a link's module qualifier to the slug shown in its default label. */
@@ -263,7 +284,7 @@ function extractTokens(
   // safe URL to derive, so the key renders as plain text instead of a broken
   // image or a hardcoded System path.
   source = source.replace(/\{\{I:([^}]+)\}\}/g, (_match: string, key: string): string => {
-    const src = ruleImageUrl(key, options)
+    const src = mediaImageUrl(options?.imageContext, 'rules', `${key}.png`)
     if (!src) return escapeHtml(key)
     return stash(
       `<img src="${escapeHtml(src)}" alt="${escapeHtml(key)}" class="rule-image float-left mr-2" />`,
@@ -286,10 +307,6 @@ function extractTokens(
   )
 
   return { source, tokens }
-}
-
-function ruleImageUrl(key: string, options?: RenderContentOptions): string | null {
-  return mediaImageUrl(options?.imageContext, 'rules', `${key}.png`)
 }
 
 function renderInlineFragment(

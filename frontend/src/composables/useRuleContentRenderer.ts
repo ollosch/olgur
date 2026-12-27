@@ -1,4 +1,4 @@
-import { renderContent, type RuleImageContext } from '@/lib/renderContent'
+import { mediaImageContextFor, renderContent } from '@/lib/renderContent'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 
@@ -37,23 +37,17 @@ export function useRuleContentRenderer() {
   const contentStore = useContentStore()
   const systemStore = useSystemStore()
 
-  function imageContextFor(moduleId: string | null): RuleImageContext | undefined {
-    const systemSlug = systemStore.currentSystem?.slug
-    if (!moduleId || !systemSlug) return undefined
-
-    const module = systemStore.modules.find((candidate) => candidate.id === moduleId)
-    if (!module) return undefined
-
-    return { systemSlug, moduleSlug: module.slug }
-  }
-
   function render(
     content: string,
     moduleId?: string | null,
     options?: RuleContentRenderOptions,
   ): RenderedRuleContent {
     const context = moduleId ?? null
-    const imageContext = imageContextFor(context)
+    const imageContext = mediaImageContextFor(
+      systemStore.currentSystem?.slug,
+      systemStore.modules,
+      context,
+    )
 
     return {
       html: renderContent(content, {
