@@ -24,6 +24,7 @@ vi.mock('@/stores/cacheStore', async () => {
 import TankToolSurface from '@/components/game-data/TankToolSurface.vue'
 import TankUnitDetail from '@/components/tank/TankUnitDetail.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
+import { parseAslUnit } from '@/lib/asl/units'
 import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
 import { useOnline } from '@/composables/useOnline'
@@ -284,6 +285,17 @@ function rowNames(wrapper: ReturnType<typeof mount>): string[] {
     .map((row) => row.find('span.truncate').text())
 }
 
+function mountDetailDatum(datum: GameDatum) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const unit = parseAslUnit(datum)
+  if (!unit) throw new Error('expected parsed unit')
+  return mount(TankUnitDetail, {
+    props: { unit },
+    global: { plugins: [pinia] },
+  })
+}
+
 describe('Tank Tool Reference tab', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -452,8 +464,13 @@ describe('Tank Tool Reference tab', () => {
     expect(fieldKeys).not.toContain('type')
     const armorField = detail.find('[data-test="tank-reference-field"][data-field-key="armor"]')
     expect(armorField.find('dt').text()).toBe('Armor')
-    expect(armorField.text()).toContain('Armored')
-    expect(armorField.text()).toContain('Front H8/T11')
+    expect(armorField.find('[data-test="tank-reference-armor-status"]').text()).toBe('Armored')
+    expect(armorField.findAll('[data-test="tank-reference-armor-cell"]')).toHaveLength(6)
+    expect(
+      armorField
+        .find('[data-test="tank-reference-armor-cell"][data-facing="front"][data-aspect="turret"]')
+        .attributes('data-af'),
+    ).toBe('11')
     const amField = detail.find('[data-test="tank-reference-field"][data-field-key="ammo"]')
     expect(amField.text()).toContain('APCR')
     expect(amField.text()).toContain('1941')
@@ -515,6 +532,429 @@ describe('Tank Tool Reference tab', () => {
       armorField.find('[data-test="tank-reference-field-exception"]').text(),
     ).toContain('Exception mentions AF.')
     expect(detail.text()).not.toMatch(/[†‡]|&dagger/)
+  })
+
+  it('renders armor as a 3x2 grid with armored, zero, unarmored, partial, and unsupported states', async () => {
+    const armored = mountDetailDatum(
+      vehicle(
+        'v-armor-grid',
+        {
+          name: 'Grid Tank',
+          armor: makeArmor(
+            {
+              frontHull: 8,
+              frontTurret: 0,
+              sideHull: 3,
+              sideTurret: 4,
+              rearHull: 3,
+              rearTurret: 4,
+            },
+            {
+              rawAf: '8/3',
+              rawTa: '-F/+SR',
+              adjustments: [
+                { raw: '-F', sign: '-', facings: ['front'] },
+                { raw: '+SR', sign: '+', facings: ['side', 'rear'] },
+              ],
+            },
+          ),
+        },
+        'Grid Tank',
+      ),
+    )
+    const armorField = armored.find(
+      '[data-test="tank-reference-field"][data-field-key="armor"]',
+    )
+    expect(armorField.exists()).toBe(true)
+    expect(armorField.find('[data-test="tank-reference-armor-status"]').text()).toBe('Armored')
+    const grid = armorField.find('[data-test="tank-reference-armor-grid"]')
+    expect(grid.element.tagName).toBe('TABLE')
+    expect(
+      grid.findAll('thead th').map((header) => header.text()),
+    ).toEqual(['Aspect', 'Front', 'Side', 'Rear'])
+    expect(grid.findAll('tbody th').map((header) => header.text())).toEqual(['Hull', 'Turret'])
+    const cells = grid.findAll('[data-test="tank-reference-armor-cell"]')
+    expect(cells).toHaveLength(6)
+    expect(cells[0]!.text()).toContain('8')
+    expect(cells[0]!.attributes('data-facing')).toBe('front')
+    expect(cells[0]!.attributes('data-aspect')).toBe('hull')
+    expect(cells[0]!.attributes('data-armor-state')).toBe('armored')
+    expect(cells[0]!.attributes('aria-label')).toContain('Front hull')
+    // AF 0 is a meaningful value and stays visible.
+    expect(cells[3]!.text()).toContain('0')
+    expect(cells[3]!.attributes('aria-label')).toContain('0')
+    const adjustments = armorField
+      .findAll('[data-test="tank-reference-armor-adjustment"]')
+      .map((chip) => chip.text())
+    expect(adjustments).toEqual(['-F', '+SR'])
+
+    const unarmored = mountDetailDatum(
+      vehicle(
+        'v-armor-unarmored',
+        {
+          name: 'Jeep',
+          armor: makeArmor(
+            {
+              frontHull: null,
+              frontTurret: null,
+              sideHull: null,
+              sideTurret: null,
+              rearHull: null,
+              rearTurret: null,
+            },
+            { status: 'unarmored', rawAf: 'u' },
+          ),
+        },
+        'Jeep',
+      ),
+    )
+    expect(
+      unarmored.find('[data-test="tank-reference-armor-status"]').text(),
+    ).toBe('Unarmored')
+    const unarmoredCells = unarmored.findAll('[data-test="tank-reference-armor-cell"]')
+    expect(unarmoredCells).toHaveLength(6)
+    expect(unarmoredCells.every((cell) => cell.attributes('data-armor-state') === 'unarmored')).toBe(
+      true,
+    )
+    expect(unarmoredCells[0]!.attributes('aria-label')).toContain('unarmored')
+
+    const partial = mountDetailDatum(
+      vehicle(
+        'v-armor-partial',
+        {
+          name: 'Marder',
+          armor: makeArmor(
+            {
+              frontHull: 4,
+              frontTurret: 3,
+              sideHull: 1,
+              sideTurret: 1,
+              rearHull: 1,
+              rearTurret: null,
+            },
+            { status: 'partial', partialKind: 'uT', rawAf: '4/1/uT' },
+          ),
+        },
+        'Marder',
+      ),
+    )
+    expect(partial.find('[data-test="tank-reference-armor-status"]').text()).toBe('Partial (uT)')
+    expect(partial.find('[data-test="tank-reference-armor-partial"]').text()).toContain(
+      'Rear turret',
+    )
+    const partialCells = partial.findAll('[data-test="tank-reference-armor-cell"]')
+    expect(partialCells[0]!.attributes('data-armor-state')).toBe('armored')
+    expect(partialCells[5]!.attributes('data-armor-state')).toBe('partial-unarmored')
+    expect(partialCells[5]!.attributes('aria-label')).toContain('partially unarmored')
+
+    const unsupported = mountDetailDatum(
+      vehicle(
+        'v-armor-unsupported',
+        {
+          name: 'Moebelwagen',
+          armor: makeArmor(
+            {
+              frontHull: null,
+              frontTurret: null,
+              sideHull: null,
+              sideTurret: null,
+              rearHull: null,
+              rearTurret: null,
+            },
+            {
+              status: 'unsupported',
+              rawAf: '6T/3T',
+              rawTa: '✱',
+              issues: [
+                { code: 'armor-unsupported', message: 'Armor factor "6T/3T" is unsupported.' },
+              ],
+              warnings: ['Target armor adjustment could not be normalized.'],
+            },
+          ),
+        },
+        'Moebelwagen',
+      ),
+    )
+    expect(
+      unsupported.find('[data-test="tank-reference-armor-status"]').text(),
+    ).toBe('Unsupported')
+    expect(
+      unsupported
+        .findAll('[data-test="tank-reference-armor-cell"]')
+        .every((cell) => cell.attributes('data-armor-state') === 'unsupported'),
+    ).toBe(true)
+    expect(unsupported.find('[data-test="tank-reference-armor-issue"]').text()).toContain(
+      'Armor factor "6T/3T" is unsupported.',
+    )
+    expect(unsupported.find('[data-test="tank-reference-armor-warning"]').text()).toContain(
+      'Target armor adjustment could not be normalized.',
+    )
+    expect(unsupported.find('[data-test="tank-reference-armor-raw"]').text()).toContain('6T/3T')
+  })
+
+  it('renders structured ammunition rows with prominent depletion, availability dates, theater, and subtle unknown tokens', async () => {
+    const wrapper = mountDetailDatum(
+      ordnance(
+        'o-ammo-detail',
+        {
+          name: 'Ammo Gun',
+          exceptions: [makeException({ fields: ['ammo'], text: 'Ammo exception.' })],
+          ammo: [
+            makeAmmoEntry('HE', {
+              depletion: [
+                {
+                  number: 7,
+                  start: { year: 1943, month: 2 },
+                  end: { year: 1943, month: 12 },
+                  onward: false,
+                  theater: null,
+                  unknown_tokens: [],
+                },
+                {
+                  number: 8,
+                  start: { year: 1944, month: null },
+                  end: null,
+                  onward: true,
+                  theater: null,
+                  unknown_tokens: [],
+                },
+              ],
+            }),
+            makeAmmoEntry('CANISTER', {
+              theater: 'PTO',
+              depletion: [
+                {
+                  number: 7,
+                  start: { year: 1944, month: null },
+                  end: null,
+                  onward: true,
+                  theater: 'PTO',
+                  unknown_tokens: [],
+                },
+              ],
+            }),
+            makeAmmoEntry('WP', {
+              depletion: [
+                {
+                  number: 6,
+                  start: null,
+                  end: null,
+                  onward: false,
+                  theater: null,
+                  unknown_tokens: ['B'],
+                },
+              ],
+              unknown_tokens: ['B'],
+            }),
+          ],
+        },
+        'Ammo Gun',
+      ),
+    )
+    const ammoField = wrapper.find('[data-test="tank-reference-field"][data-field-key="ammo"]')
+    expect(ammoField.exists()).toBe(true)
+    const entries = ammoField.findAll('[data-test="tank-reference-ammo-entry"]')
+    expect(entries).toHaveLength(3)
+    expect(entries[0]!.attributes('data-ammo-type')).toBe('HE')
+    expect(entries[0]!.find('[data-test="tank-reference-ammo-type"]').text()).toBe('HE')
+    const schedules = entries[0]!.findAll('[data-test="tank-reference-ammo-schedule"]')
+    expect(schedules).toHaveLength(2)
+    expect(schedules[0]!.find('[data-test="tank-reference-ammo-depletion"]').text()).toBe('7')
+    expect(schedules[0]!.find('[data-test="tank-reference-ammo-depletion"]').classes()).toContain(
+      'font-bold',
+    )
+    expect(schedules[0]!.find('[data-test="tank-reference-ammo-availability"]').text()).toBe(
+      'Feb 1943 – Dec 1943',
+    )
+    expect(schedules[1]!.find('[data-test="tank-reference-ammo-depletion"]').text()).toBe('8')
+    expect(schedules[1]!.find('[data-test="tank-reference-ammo-availability"]').text()).toBe(
+      '1944 – onward',
+    )
+    expect(entries[1]!.find('[data-test="tank-reference-ammo-theater"]').text()).toBe('PTO')
+    expect(
+      entries[2]!.findAll('[data-test="tank-reference-ammo-unknown"]').map((chip) => chip.text()),
+    ).toEqual(['unparsed: B', 'unparsed: B'])
+    expect(ammoField.find('[data-test="tank-reference-field-exception"]').text()).toContain(
+      'Ammo exception.',
+    )
+    expect(ammoField.text()).not.toContain('|')
+    expect(wrapper.find('[data-test="tank-reference-detail"]').text()).not.toContain('|')
+  })
+
+  it('renders smoke dispensers and close defense as structured usage stats with corrected dates and unknown tokens', async () => {
+    const wrapper = mountDetailDatum(
+      vehicle(
+        'v-usage-detail',
+        {
+          name: 'Smoke Tank',
+          smoke_dispensers: {
+            discharger: {
+              raw: '5<sup>?</sup>',
+              usage: 5,
+              availability_start: null,
+              onward: false,
+              unknown_tokens: ['?'],
+            },
+            mortar: null,
+            pots: null,
+            close_defense: {
+              raw: '7<sup>4</sup>',
+              usage: 7,
+              availability_start: { year: 1944, month: null },
+              onward: true,
+              unknown_tokens: [],
+            },
+          },
+          exceptions: [
+            makeException({ fields: ['smoke_dispensers'], text: 'Smoke exception.' }),
+          ],
+        },
+        'Smoke Tank',
+      ),
+    )
+    const snField = wrapper.find('[data-test="tank-reference-field"][data-field-key="sn"]')
+    expect(snField.exists()).toBe(true)
+    const sn = snField.find('[data-test="tank-reference-usage"]')
+    expect(sn.attributes('data-usage-code')).toBe('sN')
+    expect(sn.find('[data-test="tank-reference-usage-code"]').text()).toBe('sN')
+    expect(sn.find('[data-test="tank-reference-usage-value"]').text()).toBe('7')
+    expect(sn.find('[data-test="tank-reference-usage-availability"]').text()).toBe('from 1944')
+    expect(sn.text()).toContain('sN 7 from 1944')
+    expect(snField.text()).not.toContain('74')
+    expect(snField.find('[data-test="tank-reference-field-exception"]').text()).toContain(
+      'Smoke exception.',
+    )
+
+    const sdField = wrapper.find('[data-test="tank-reference-field"][data-field-key="sd"]')
+    expect(sdField.exists()).toBe(true)
+    expect(sdField.find('[data-test="tank-reference-usage-code"]').text()).toBe('sD')
+    expect(sdField.find('[data-test="tank-reference-usage-value"]').text()).toBe('5')
+    expect(sdField.find('[data-test="tank-reference-usage-unknown"]').text()).toBe('unparsed: ?')
+    expect(wrapper.find('[data-test="tank-reference-field"][data-field-key="sm"]').exists()).toBe(
+      false,
+    )
+    expect(wrapper.find('[data-test="tank-reference-field"][data-field-key="sp"]').exists()).toBe(
+      false,
+    )
+  })
+
+  it('renders features as readable chips while preserving weapon and machine-gun readability', async () => {
+    const wrapper = mountDetailDatum(
+      vehicle(
+        'v-features-detail',
+        {
+          name: 'Feature Tank',
+          weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+          machine_guns: {
+            bmg: {
+              display: 'BMG',
+              value: '2',
+              optional: true,
+              rear: false,
+              superscripts: ['F'],
+              unknown_tokens: ['?'],
+            },
+            cmg: null,
+            aamg: null,
+          },
+          features: makeFeatures({
+            qsu: true,
+            low_ammo: true,
+            has_ife: true,
+            ife_breakdown: 10,
+            limbered_fire: '20, 2 ROF',
+            portage_points: 5,
+            portage_points_dismounted: 3,
+            rule_tokens: ['"12" AP TK#'],
+            unknown_tokens: ['R2'],
+          }),
+          exceptions: [makeException({ fields: ['features'], text: 'Feature exception.' })],
+        },
+        'Feature Tank',
+      ),
+    )
+    const featuresField = wrapper.find('[data-test="tank-reference-field"][data-field-key="features"]')
+    expect(featuresField.exists()).toBe(true)
+    expect(featuresField.find('[data-test="tank-reference-text-value"]').exists()).toBe(false)
+    const chips = featuresField.findAll('[data-test="tank-reference-feature-chip"]')
+    expect(chips.map((chip) => chip.text())).toEqual([
+      'QSU',
+      'Low Ammo',
+      'IFE=B10',
+      '5PP (3PP dm)',
+      'LF [20, 2 ROF]',
+      '"12" AP TK#',
+      'unparsed: R2',
+    ])
+    const unknown = featuresField.find(
+      '[data-test="tank-reference-feature-chip"][data-feature-kind="unknown"]',
+    )
+    expect(unknown.text()).toBe('unparsed: R2')
+    expect(unknown.classes()).toContain('italic')
+    expect(featuresField.find('[data-test="tank-reference-field-exception"]').text()).toContain(
+      'Feature exception.',
+    )
+
+    const weaponField = wrapper.find('[data-test="tank-reference-field"][data-field-key="weapon"]')
+    expect(weaponField.text()).toContain('75L')
+    const bmgField = wrapper.find('[data-test="tank-reference-field"][data-field-key="bmg"]')
+    expect(bmgField.text()).toContain('BMG')
+    expect(bmgField.text()).toContain('optional')
+    expect(wrapper.find('[data-test="tank-reference-group-note"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tank-reference-group-note-refs"]').exists()).toBe(false)
+  })
+
+  it('shows zero size and zero armor values while omitting absent optional fields', async () => {
+    const wrapper = mountDetailDatum(
+      vehicle(
+        'v-zero-detail',
+        {
+          name: 'Zero Tank',
+          size: makeTargetSize(0),
+          armor: makeArmor({
+            frontHull: 0,
+            frontTurret: 0,
+            sideHull: 0,
+            sideTurret: 0,
+            rearHull: 0,
+            rearTurret: 0,
+          }),
+          ammo: [],
+          features: makeFeatures(),
+          smoke_dispensers: {
+            discharger: null,
+            mortar: null,
+            pots: null,
+            close_defense: null,
+          },
+          breakdown: { number: null, low_ammo: false, flame: false },
+          rof: null,
+          counters: null,
+          dates: unitDates(null, null, ''),
+          bpv: null,
+          rf: null,
+          rf_notes: null,
+          secondary_weapon: null,
+          note: null,
+        },
+        'Zero Tank',
+      ),
+    )
+    const sizeField = wrapper.find('[data-test="tank-reference-field"][data-field-key="size"]')
+    expect(sizeField.text()).toContain('Average (0)')
+    const armorCells = wrapper.findAll('[data-test="tank-reference-armor-cell"]')
+    expect(armorCells).toHaveLength(6)
+    expect(armorCells.every((cell) => cell.text().includes('0'))).toBe(true)
+    expect(armorCells.every((cell) => cell.attributes('data-af') === '0')).toBe(true)
+    for (const key of ['ammo', 'features', 'sd', 'sm', 'sp', 'sn', 'sa', 'b', 'x', 'ife', 'rof']) {
+      expect(
+        wrapper.find(`[data-test="tank-reference-field"][data-field-key="${key}"]`).exists(),
+      ).toBe(false)
+    }
+    expect(wrapper.find('[data-test="tank-reference-group-metadata"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tank-reference-group-note"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tank-reference-group-note-refs"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tank-reference-group-exceptions"]').exists()).toBe(false)
   })
 
   it('renders front and back counter images side by side in the detail header without list thumbnails', async () => {

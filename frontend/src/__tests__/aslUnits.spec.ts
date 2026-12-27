@@ -353,6 +353,106 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(formatAmmo(unit.ammo)).toContain('unparsed: B')
   })
 
+  it('builds structured ammo details with separate depletion schedules, dates, theater, and unknown tokens', () => {
+    const unit = parseAslUnit(
+      ordnance(
+        {
+          name: 'M1 57mm AT Gun',
+          ammo: [
+            makeAmmoEntry('HE', {
+              depletion: [
+                {
+                  number: 7,
+                  start: datePoint(1943, 2),
+                  end: datePoint(1943, 12),
+                  onward: false,
+                  theater: null,
+                  unknown_tokens: [],
+                },
+                {
+                  number: 8,
+                  start: datePoint(1944),
+                  end: null,
+                  onward: true,
+                  theater: null,
+                  unknown_tokens: [],
+                },
+              ],
+            }),
+            makeAmmoEntry('CANISTER', {
+              theater: 'PTO',
+              depletion: [
+                {
+                  number: 7,
+                  start: datePoint(1944),
+                  end: null,
+                  onward: true,
+                  theater: 'PTO',
+                  unknown_tokens: [],
+                },
+              ],
+            }),
+            makeAmmoEntry('WP', {
+              depletion: [
+                {
+                  number: 6,
+                  start: null,
+                  end: null,
+                  onward: false,
+                  theater: null,
+                  unknown_tokens: ['B'],
+                },
+              ],
+              unknown_tokens: ['B'],
+            }),
+          ],
+        },
+        'o-ammo-structured',
+      ),
+    )!
+    const ammo = detailGroupsForUnit(unit)
+      .find((group) => group.id === 'weapon')
+      ?.fields.find((field) => field.key === 'ammo')
+    expect(ammo?.kind).toBe('ammo')
+    expect(ammo?.ammo?.map((entry) => entry.type)).toEqual(['HE', 'CANISTER', 'WP'])
+    expect(ammo?.ammo?.[0]?.schedules).toEqual([
+      expect.objectContaining({
+        number: 7,
+        numberDisplay: '7',
+        availability: 'Feb 1943 – Dec 1943',
+        theater: null,
+        unknownTokens: [],
+      }),
+      expect.objectContaining({
+        number: 8,
+        numberDisplay: '8',
+        availability: '1944 – onward',
+        theater: null,
+        unknownTokens: [],
+      }),
+    ])
+    expect(ammo?.ammo?.[0]?.accessibleLabel).toContain('HE')
+    expect(ammo?.ammo?.[0]?.accessibleLabel).toContain('7')
+    expect(ammo?.ammo?.[1]).toMatchObject({
+      type: 'CANISTER',
+      theater: 'PTO',
+      schedules: [
+        expect.objectContaining({
+          numberDisplay: '7',
+          availability: '1944 – onward',
+          theater: 'PTO',
+        }),
+      ],
+    })
+    expect(ammo?.ammo?.[2]).toMatchObject({
+      type: 'WP',
+      unknownTokens: ['B'],
+      schedules: [expect.objectContaining({ unknownTokens: ['B'] })],
+    })
+    expect(ammo?.display).not.toContain('|')
+    expect(JSON.stringify(ammo?.ammo)).not.toContain('|')
+  })
+
   it('normalizes features and keeps unrecognized feature tokens explicit', () => {
     const unit = parseAslUnit(
       ordnance(
@@ -389,6 +489,83 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(display).toContain('unparsed: R2')
   })
 
+  it('builds structured feature chips for every flag, rule token, and unknown token', () => {
+    const unit = parseAslUnit(
+      ordnance(
+        {
+          name: 'All Features',
+          features: makeFeatures({
+            qsu: true,
+            rfnm: true,
+            no_if: true,
+            nm: true,
+            h_d: true,
+            no_gunshield: true,
+            acq_na: true,
+            low_ammo: true,
+            crewed: true,
+            apcr_only: true,
+            uses_apcr_tk_table: true,
+            towing_na: true,
+            towing_risk: true,
+            air_bursts_na: true,
+            oba: true,
+            no_oba: true,
+            has_ife: true,
+            ife_breakdown: 10,
+            multiple_tk_dr: 2,
+            portage_points: 5,
+            portage_points_dismounted: 3,
+            limbered_fire: 'x',
+            towed: true,
+            towed_from: datePoint(1944, 6),
+            rule_tokens: ['"12" AP TK#'],
+            unknown_tokens: ['R2'],
+          }),
+        },
+        'o-all-features',
+      ),
+    )!
+    const features = detailGroupsForUnit(unit)
+      .find((group) => group.id === 'weapon')
+      ?.fields.find((field) => field.key === 'features')
+    expect(features?.kind).toBe('features')
+    expect(features?.featureChips?.map((chip) => chip.label)).toEqual([
+      'QSU',
+      'RFNM',
+      'no IF',
+      'NM',
+      'h-d',
+      'no Gunshield',
+      'Acq. NA',
+      'Low Ammo',
+      'crewed',
+      'APCR only',
+      'uses APCR TK Table',
+      'Towing NA',
+      'Towing risk',
+      'Air Bursts NA',
+      'OBA',
+      'no OBA',
+      'IFE=B10',
+      '2 TK DR',
+      '5PP (3PP dm)',
+      'LF [x]',
+      'Towed from Jun 1944',
+      '"12" AP TK#',
+      'unparsed: R2',
+    ])
+    expect(features?.featureChips?.find((chip) => chip.label === 'QSU')?.kind).toBe('flag')
+    expect(features?.featureChips?.find((chip) => chip.label === '"12" AP TK#')?.kind).toBe(
+      'rule-token',
+    )
+    expect(features?.featureChips?.find((chip) => chip.label === 'unparsed: R2')).toMatchObject({
+      key: 'unknown-0',
+      kind: 'unknown',
+    })
+    expect(features?.display).toBe(features?.featureChips?.map((chip) => chip.label).join(', '))
+  })
+
   it('maps corrected close-defense usage with availability date and no dagger artifacts', () => {
     const unit = parseAslUnit(
       vehicle(
@@ -422,6 +599,18 @@ describe('ASL unit parsing and normalized schema', () => {
       ?.fields.find((entry) => entry.key === 'sn')
     expect(field?.display).toBe('sN 7 from 1944')
     expect(field?.display).not.toContain('†')
+    expect(field?.kind).toBe('usage')
+    expect(field?.usage).toMatchObject({
+      code: 'sN',
+      label: 'Close defense',
+      usage: 7,
+      usageDisplay: '7',
+      availabilityStart: datePoint(1944),
+      onward: true,
+      availabilityLabel: 'from 1944',
+      display: 'sN 7 from 1944',
+      unknownTokens: [],
+    })
   })
 
   it('handles empty and defensive input without throwing', () => {
@@ -657,6 +846,167 @@ describe('ASL unit parsing and normalized schema', () => {
       unarmored: true,
       partialUnarmored: true,
     })
+  })
+
+  it('builds a structured armor grid with armored, zero, unarmored, partial, and unsupported states', () => {
+    const armorField = (unit: ReturnType<typeof parseAslUnit>) =>
+      detailGroupsForUnit(unit!)
+        .find((group) => group.id === 'armor-target')
+        ?.fields.find((field) => field.key === 'armor')
+
+    const armored = armorField(
+      parseAslUnit(
+        vehicle(
+          {
+            name: 'PzKpfw IVH',
+            armor: makeArmor(
+              {
+                frontHull: 8,
+                frontTurret: 0,
+                sideHull: 3,
+                sideTurret: 4,
+                rearHull: 3,
+                rearTurret: 4,
+              },
+              {
+                rawAf: '8/3',
+                rawTa: '-F/+SR',
+                adjustments: [
+                  { raw: '-F', sign: '-', facings: ['front'] },
+                  { raw: '+SR', sign: '+', facings: ['side', 'rear'] },
+                ],
+              },
+            ),
+          },
+          'v-grid-armored',
+        ),
+      ),
+    )!
+    expect(armored.kind).toBe('armor')
+    expect(armored.armor?.columns.map((column) => column.label)).toEqual(['Front', 'Side', 'Rear'])
+    expect(armored.armor?.rows.map((row) => row.label)).toEqual(['Hull', 'Turret'])
+    expect(armored.armor?.statusLabel).toBe('Armored')
+    expect(
+      armored.armor?.rows.map((row) =>
+        row.cells.map((cell) => ({ facing: cell.facing, state: cell.state, display: cell.display })),
+      ),
+    ).toEqual([
+      [
+        { facing: 'front', state: 'armored', display: '8' },
+        { facing: 'side', state: 'armored', display: '3' },
+        { facing: 'rear', state: 'armored', display: '3' },
+      ],
+      [
+        { facing: 'front', state: 'armored', display: '0' },
+        { facing: 'side', state: 'armored', display: '4' },
+        { facing: 'rear', state: 'armored', display: '4' },
+      ],
+    ])
+    expect(armored.armor?.rows[0]?.cells[0]?.accessibleLabel).toContain('Front hull')
+    expect(armored.armor?.rows[1]?.cells[0]?.accessibleLabel).toContain('0')
+    expect(armored.armor?.adjustments.map((adjustment) => adjustment.raw)).toEqual(['-F', '+SR'])
+
+    const unarmored = armorField(
+      parseAslUnit(
+        vehicle(
+          {
+            name: 'Jeep',
+            armor: makeArmor(
+              {
+                frontHull: null,
+                frontTurret: null,
+                sideHull: null,
+                sideTurret: null,
+                rearHull: null,
+                rearTurret: null,
+              },
+              { status: 'unarmored', rawAf: 'u' },
+            ),
+          },
+          'v-grid-unarmored',
+        ),
+      ),
+    )!
+    expect(unarmored.armor?.statusLabel).toBe('Unarmored')
+    expect(
+      unarmored.armor?.rows.flatMap((row) => row.cells.every((cell) => cell.state === 'unarmored')),
+    ).toEqual([true, true])
+    expect(unarmored.armor?.rows[0]?.cells[0]?.display).toBe('u')
+    expect(unarmored.armor?.rows[0]?.cells[0]?.accessibleLabel).toContain('unarmored')
+
+    const partial = armorField(
+      parseAslUnit(
+        vehicle(
+          {
+            name: 'Marder III(t)H',
+            armor: makeArmor(
+              {
+                frontHull: 4,
+                frontTurret: 3,
+                sideHull: 1,
+                sideTurret: 1,
+                rearHull: 1,
+                rearTurret: null,
+              },
+              { status: 'partial', partialKind: 'uT', rawAf: '4/1/uT' },
+            ),
+          },
+          'v-grid-partial',
+        ),
+      ),
+    )!
+    expect(partial.armor?.statusLabel).toBe('Partial (uT)')
+    expect(partial.armor?.partialSummary).toContain('Rear turret')
+    expect(partial.armor?.rows[0]?.cells[0]?.state).toBe('armored')
+    expect(partial.armor?.rows[1]?.cells[2]).toMatchObject({
+      facing: 'rear',
+      aspect: 'turret',
+      state: 'partial-unarmored',
+      display: 'u',
+    })
+    expect(partial.armor?.rows[1]?.cells[2]?.accessibleLabel).toContain('partially unarmored')
+
+    const unsupported = armorField(
+      parseAslUnit(
+        vehicle(
+          {
+            name: 'Moebelwagen',
+            armor: makeArmor(
+              {
+                frontHull: null,
+                frontTurret: null,
+                sideHull: null,
+                sideTurret: null,
+                rearHull: null,
+                rearTurret: null,
+              },
+              {
+                status: 'unsupported',
+                rawAf: '6T/3T',
+                rawTa: '✱',
+                issues: [
+                  { code: 'armor-unsupported', message: 'Armor factor "6T/3T" is unsupported.' },
+                ],
+                warnings: ['Target armor adjustment could not be normalized.'],
+              },
+            ),
+          },
+          'v-grid-unsupported',
+        ),
+      ),
+    )!
+    expect(unsupported.armor).toMatchObject({
+      status: 'unsupported',
+      statusLabel: 'Unsupported',
+      raw: { af: '6T/3T', ta: '✱' },
+      issues: [{ code: 'armor-unsupported', message: 'Armor factor "6T/3T" is unsupported.' }],
+      warnings: ['Target armor adjustment could not be normalized.'],
+    })
+    expect(
+      unsupported.armor?.rows.every((row) =>
+        row.cells.every((cell) => cell.state === 'unsupported' && cell.display === '—'),
+      ),
+    ).toBe(true)
   })
 
   it('flags missing/unsupported armor and nonstandard sizes without guessing', () => {

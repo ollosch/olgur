@@ -2,9 +2,13 @@ import type { GameDatum } from '@/types/domain'
 import { formatSigned as formatSignedNumber } from '@/lib/asl/util'
 import type {
   AslAmmoAvailability,
+  AslAmmoDetailEntry,
   AslAmmoEntry,
   AslArmor,
+  AslArmorAspect,
   AslArmorCells,
+  AslArmorDetail,
+  AslArmorFacing,
   AslBarrel,
   AslBreakdown,
   AslDatePoint,
@@ -13,6 +17,7 @@ import type {
   AslDetailGroupId,
   AslException,
   AslExceptionField,
+  AslFeatureChip,
   AslFeatures,
   AslMgFactor,
   AslNoteRef,
@@ -28,6 +33,7 @@ import type {
   AslUnit,
   AslUnitBase,
   AslUnitDates,
+  AslUsageDetail,
   AslUsageNumber,
   AslVehicle,
   AslWeaponProfile,
@@ -603,6 +609,114 @@ function formatDateRange(start: AslDatePoint | null, end: AslDatePoint | null): 
   return `${start ? formatDatePoint(start) : 'start'} – ${end ? formatDatePoint(end) : 'onward'}`
 }
 
+const ARMOR_FACINGS: ReadonlyArray<{ facing: AslArmorFacing; label: string }> = [
+  { facing: 'front', label: 'Front' },
+  { facing: 'side', label: 'Side' },
+  { facing: 'rear', label: 'Rear' },
+]
+
+const ARMOR_ASPECTS: ReadonlyArray<{ aspect: AslArmorAspect; label: string }> = [
+  { aspect: 'hull', label: 'Hull' },
+  { aspect: 'turret', label: 'Turret' },
+]
+
+function armorAspectLabel(aspectKey: string): string {
+  const [facing = '', aspect = ''] = aspectKey.split('.')
+  const facingLabel =
+    ARMOR_FACINGS.find((entry) => entry.facing === facing)?.label ?? facing
+  const aspectLabel = ARMOR_ASPECTS.find((entry) => entry.aspect === aspect)?.label ?? aspect
+  return `${facingLabel} ${aspectLabel.toLowerCase()}`.trim()
+}
+
+/** Build a game-like 3×2 armor grid from canonical cells and derived flags. */
+export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
+  const rows = ARMOR_ASPECTS.map(({ aspect, label }) => ({
+    aspect,
+    label,
+    cells: ARMOR_FACINGS.map(({ facing }) => {
+      const cell = armor.cells[facing][aspect]
+      const facingLabel = ARMOR_FACINGS.find((entry) => entry.facing === facing)!.label
+      const aspectLabel = label.toLowerCase()
+      if (armor.status === 'unsupported') {
+        return {
+          facing,
+          aspect,
+          af: cell.af,
+          unarmored: cell.unarmored,
+          partialUnarmored: cell.partialUnarmored,
+          state: 'unsupported' as const,
+          display: '—',
+          accessibleLabel: `${facingLabel} ${aspectLabel}: unsupported`,
+        }
+      }
+      if (cell.unarmored) {
+        const partial = cell.partialUnarmored
+        return {
+          facing,
+          aspect,
+          af: cell.af,
+          unarmored: true,
+          partialUnarmored: partial,
+          state: partial ? ('partial-unarmored' as const) : ('unarmored' as const),
+          display: 'u',
+          accessibleLabel: `${facingLabel} ${aspectLabel}: ${partial ? 'partially unarmored' : 'unarmored'}`,
+        }
+      }
+      return {
+        facing,
+        aspect,
+        af: cell.af,
+        unarmored: false,
+        partialUnarmored: cell.partialUnarmored,
+        state: 'armored' as const,
+        display: cell.af === null ? '—' : String(cell.af),
+        accessibleLabel: `${facingLabel} ${aspectLabel}: ${cell.af === null ? 'armor factor not listed' : `armor factor ${cell.af}`}`,
+      }
+    }),
+  }))
+
+  const statusLabel =
+    armor.status === 'partial'
+      ? `Partial (${armor.partialKind ?? 'u'})`
+      : armor.status === 'armored'
+        ? 'Armored'
+        : armor.status === 'unarmored'
+          ? 'Unarmored'
+          : 'Unsupported'
+
+  let partialSummary: string | null = null
+  if (armor.status === 'unarmored') {
+    partialSummary = 'All aspects unarmored.'
+  } else if (armor.status === 'partial') {
+    const unarmoredLabels = armor.unarmoredAspects.map(armorAspectLabel)
+    partialSummary =
+      unarmoredLabels.length > 0
+        ? `Unarmored: ${unarmoredLabels.join(', ')}.`
+        : 'Partial armor.'
+  }
+
+  return {
+    status: armor.status,
+    statusLabel,
+    supported: armor.supported,
+    unarmored: armor.unarmored,
+    partialUnarmored: armor.partialUnarmored,
+    partialKind: armor.partialKind,
+    partialSummary,
+    columns: ARMOR_FACINGS.map(({ facing, label }) => ({ facing, label })),
+    rows,
+    adjustments: armor.adjustments.map((adjustment) => ({
+      raw: adjustment.raw,
+      sign: adjustment.sign,
+      facings: [...adjustment.facings],
+    })),
+    issues: armor.issues.map((issue) => ({ ...issue })),
+    warnings: [...armor.warnings],
+    raw: armor.raw ? { ...armor.raw } : null,
+    unarmoredAspects: [...armor.unarmoredAspects],
+  }
+}
+
 export function formatArmor(armor: AslArmor): string {
   if (armor.status === 'unsupported') {
     const rawAf = armor.raw?.af.trim() ?? ''
@@ -643,56 +757,104 @@ function formatAmmoEntry(entry: AslAmmoEntry): string {
 }
 
 export function formatAmmo(ammo: readonly AslAmmoEntry[]): string {
-  return ammo.map(formatAmmoEntry).join(' | ')
+  return ammo.map(formatAmmoEntry).join('; ')
 }
 
-export function formatFeatures(features: AslFeatures): string {
-  const parts: string[] = []
-  if (features.qsu) parts.push('QSU')
-  if (features.rfnm) parts.push('RFNM')
-  if (features.noIf) parts.push('no IF')
-  if (features.nm) parts.push('NM')
-  if (features.hD) parts.push('h-d')
-  if (features.noGunshield) parts.push('no Gunshield')
-  if (features.acqNa) parts.push('Acq. NA')
-  if (features.lowAmmo) parts.push('Low Ammo')
-  if (features.crewed) parts.push('crewed')
-  if (features.apcrOnly) parts.push('APCR only')
-  if (features.usesApcrTkTable) parts.push('uses APCR TK Table')
-  if (features.towingNa) parts.push('Towing NA')
-  if (features.towingRisk) parts.push('Towing risk')
-  if (features.airBurstsNa) parts.push('Air Bursts NA')
-  if (features.oba) parts.push('OBA')
-  if (features.noOba) parts.push('no OBA')
+/** Build one structured ammo presentation row per ammo type with separate schedules. */
+export function buildAmmoDetail(ammo: readonly AslAmmoEntry[]): AslAmmoDetailEntry[] {
+  return ammo.map((entry) => {
+    const schedules = entry.depletion.map((schedule) => ({
+      number: schedule.number,
+      numberDisplay: schedule.number === null ? '—' : String(schedule.number),
+      start: schedule.start ? { ...schedule.start } : null,
+      end: schedule.end ? { ...schedule.end } : null,
+      onward: schedule.onward,
+      theater: schedule.theater,
+      unknownTokens: [...schedule.unknownTokens],
+      availability: formatDateRange(schedule.start, schedule.end),
+    }))
+    const labelParts: string[] = [entry.type]
+    if (entry.theater) labelParts.push(entry.theater)
+    for (const schedule of schedules) {
+      const theater = schedule.theater && schedule.theater !== entry.theater ? ` ${schedule.theater}` : ''
+      labelParts.push(
+        `${schedule.numberDisplay} ${schedule.availability}${theater}${schedule.unknownTokens.length > 0 ? ` unparsed ${schedule.unknownTokens.join(', ')}` : ''}`,
+      )
+    }
+    if (entry.unknownTokens.length > 0) {
+      labelParts.push(`unparsed ${entry.unknownTokens.join(', ')}`)
+    }
+    return {
+      type: entry.type,
+      theater: entry.theater,
+      schedules,
+      unknownTokens: [...entry.unknownTokens],
+      accessibleLabel: labelParts.join(': '),
+    }
+  })
+}
+
+/** Build readable feature chips while keeping every structured flag/token. */
+export function buildFeatureChips(features: AslFeatures): AslFeatureChip[] {
+  const chips: AslFeatureChip[] = []
+  const flag = (key: string, label: string): void => {
+    chips.push({ key, label, kind: 'flag' })
+  }
+  if (features.qsu) flag('qsu', 'QSU')
+  if (features.rfnm) flag('rfnm', 'RFNM')
+  if (features.noIf) flag('no_if', 'no IF')
+  if (features.nm) flag('nm', 'NM')
+  if (features.hD) flag('h_d', 'h-d')
+  if (features.noGunshield) flag('no_gunshield', 'no Gunshield')
+  if (features.acqNa) flag('acq_na', 'Acq. NA')
+  if (features.lowAmmo) flag('low_ammo', 'Low Ammo')
+  if (features.crewed) flag('crewed', 'crewed')
+  if (features.apcrOnly) flag('apcr_only', 'APCR only')
+  if (features.usesApcrTkTable) flag('uses_apcr_tk_table', 'uses APCR TK Table')
+  if (features.towingNa) flag('towing_na', 'Towing NA')
+  if (features.towingRisk) flag('towing_risk', 'Towing risk')
+  if (features.airBurstsNa) flag('air_bursts_na', 'Air Bursts NA')
+  if (features.oba) flag('oba', 'OBA')
+  if (features.noOba) flag('no_oba', 'no OBA')
   if (features.hasIfe) {
-    parts.push(
+    flag(
+      'has_ife',
       features.ifeBreakdown === null ? 'IFE' : `IFE=B${features.ifeBreakdown}`,
     )
   }
-  if (features.multipleTkDr !== null) parts.push(`${features.multipleTkDr} TK DR`)
+  if (features.multipleTkDr !== null) {
+    flag('multiple_tk_dr', `${features.multipleTkDr} TK DR`)
+  }
   if (features.portagePoints !== null) {
     const dm =
       features.portagePointsDismounted !== null
         ? ` (${features.portagePointsDismounted}PP dm)`
         : ''
-    parts.push(`${features.portagePoints}PP${dm}`)
+    flag('portage_points', `${features.portagePoints}PP${dm}`)
   }
   if (features.limberedFire !== null) {
-    parts.push(
-      features.limberedFire === ''
-        ? 'LF'
-        : `LF [${features.limberedFire}]`,
+    flag(
+      'limbered_fire',
+      features.limberedFire === '' ? 'LF' : `LF [${features.limberedFire}]`,
     )
   }
   if (features.towed) {
     const from = features.towedFrom ? ` from ${formatDatePoint(features.towedFrom)}` : ''
-    parts.push(`Towed${from}`)
+    flag('towed', `Towed${from}`)
   }
-  parts.push(...features.ruleTokens)
-  if (features.unknownTokens.length > 0) {
-    parts.push(`unparsed: ${features.unknownTokens.join(', ')}`)
-  }
-  return parts.join(', ')
+  features.ruleTokens.forEach((token, index) => {
+    chips.push({ key: `rule-token-${index}`, label: token, kind: 'rule-token' })
+  })
+  features.unknownTokens.forEach((token, index) => {
+    chips.push({ key: `unknown-${index}`, label: `unparsed: ${token}`, kind: 'unknown' })
+  })
+  return chips
+}
+
+export function formatFeatures(features: AslFeatures): string {
+  return buildFeatureChips(features)
+    .map((chip) => chip.label)
+    .join(', ')
 }
 
 function hasFeatures(features: AslFeatures): boolean {
@@ -737,14 +899,36 @@ function usageDisplay(label: string, usage: AslUsageNumber): string {
   return `${label} ${usage.usage ?? usage.raw}${start}${unknown}`
 }
 
+/** Structured usage stat (smoke discharger/mortar/pots/close defense). */
+export function buildUsageDetail(
+  code: string,
+  label: string,
+  usage: AslUsageNumber,
+): AslUsageDetail {
+  return {
+    code,
+    label,
+    usage: usage.usage,
+    usageDisplay: usage.usage === null ? usage.raw : String(usage.usage),
+    availabilityStart: usage.availabilityStart ? { ...usage.availabilityStart } : null,
+    onward: usage.onward,
+    availabilityLabel: usage.availabilityStart
+      ? `from ${formatDatePoint(usage.availabilityStart)}`
+      : null,
+    unknownTokens: [...usage.unknownTokens],
+    display: usageDisplay(code, usage),
+  }
+}
+
 function detailField(
   key: string,
   label: string,
   value: string,
-  options: { raw?: string; kind?: AslDetailField['kind'] } = {},
+  options: Omit<Partial<AslDetailField>, 'key' | 'label' | 'display'> = {},
 ): AslDetailField | null {
   if (value.trim() === '') return null
   return {
+    ...options,
     key,
     label,
     raw: options.raw ?? value,
@@ -908,6 +1092,8 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
       raw: unit.armor.raw
         ? `${unit.armor.raw.af}${unit.armor.raw.ta ? ` / ${unit.armor.raw.ta}` : ''}`
         : unit.armor.status,
+      kind: 'armor',
+      armor: buildArmorDetail(unit.armor),
     }),
     unit.openTopped ? detailField('ot', 'Open topped', 'Yes') : null,
   ].filter((field): field is AslDetailField => field !== null)
@@ -916,9 +1102,17 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
     unit.secondaryWeapon
       ? detailField('sa', 'Secondary armament', weaponDisplay(unit.secondaryWeapon))
       : null,
-    unit.ammo.length > 0 ? detailField('ammo', 'Ammunition', formatAmmo(unit.ammo)) : null,
+    unit.ammo.length > 0
+      ? detailField('ammo', 'Ammunition', formatAmmo(unit.ammo), {
+          kind: 'ammo',
+          ammo: buildAmmoDetail(unit.ammo),
+        })
+      : null,
     hasFeatures(unit.features)
-      ? detailField('features', 'Features', formatFeatures(unit.features))
+      ? detailField('features', 'Features', formatFeatures(unit.features), {
+          kind: 'features',
+          featureChips: buildFeatureChips(unit.features),
+        })
       : null,
     unit.breakdown.number !== null
       ? detailField(
@@ -944,19 +1138,43 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
           'sd',
           'Smoke discharger',
           usageDisplay('sD', unit.smokeDispensers.discharger),
+          {
+            kind: 'usage',
+            usage: buildUsageDetail('sD', 'Smoke discharger', unit.smokeDispensers.discharger),
+          },
         )
       : null,
     unit.smokeDispensers.mortar
-      ? detailField('sm', 'Smoke mortar', usageDisplay('sM', unit.smokeDispensers.mortar))
+      ? detailField(
+          'sm',
+          'Smoke mortar',
+          usageDisplay('sM', unit.smokeDispensers.mortar),
+          {
+            kind: 'usage',
+            usage: buildUsageDetail('sM', 'Smoke mortar', unit.smokeDispensers.mortar),
+          },
+        )
       : null,
     unit.smokeDispensers.pots
-      ? detailField('sp', 'Smoke pots', usageDisplay('sP', unit.smokeDispensers.pots))
+      ? detailField(
+          'sp',
+          'Smoke pots',
+          usageDisplay('sP', unit.smokeDispensers.pots),
+          {
+            kind: 'usage',
+            usage: buildUsageDetail('sP', 'Smoke pots', unit.smokeDispensers.pots),
+          },
+        )
       : null,
     unit.smokeDispensers.closeDefense
       ? detailField(
           'sn',
           'Close defense',
           usageDisplay('sN', unit.smokeDispensers.closeDefense),
+          {
+            kind: 'usage',
+            usage: buildUsageDetail('sN', 'Close defense', unit.smokeDispensers.closeDefense),
+          },
         )
       : null,
   ].filter((field): field is AslDetailField => field !== null)
@@ -1007,9 +1225,17 @@ function ordnanceGroups(unit: AslOrdnance): AslDetailGroup[] {
     unit.targetSize.value !== null || unit.targetSize.raw.trim() !== ''
       ? detailField('tsize', 'Target size', formatTargetSize(unit.targetSize))
       : null,
-    unit.ammo.length > 0 ? detailField('ammo', 'Ammunition', formatAmmo(unit.ammo)) : null,
+    unit.ammo.length > 0
+      ? detailField('ammo', 'Ammunition', formatAmmo(unit.ammo), {
+          kind: 'ammo',
+          ammo: buildAmmoDetail(unit.ammo),
+        })
+      : null,
     hasFeatures(unit.features)
-      ? detailField('features', 'Features', formatFeatures(unit.features))
+      ? detailField('features', 'Features', formatFeatures(unit.features), {
+          kind: 'features',
+          featureChips: buildFeatureChips(unit.features),
+        })
       : null,
   ].filter((field): field is AslDetailField => field !== null)
   const fieldsByGroup: Record<AslDetailGroupId, AslDetailField[]> = {

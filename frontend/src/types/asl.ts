@@ -170,6 +170,44 @@ export interface AslArmor {
   warnings: string[]
 }
 
+export type AslArmorFacing = 'front' | 'side' | 'rear'
+export type AslArmorAspect = 'hull' | 'turret'
+export type AslArmorCellState = 'armored' | 'unarmored' | 'partial-unarmored' | 'unsupported'
+
+export interface AslArmorGridCell {
+  facing: AslArmorFacing
+  aspect: AslArmorAspect
+  af: number | null
+  unarmored: boolean
+  partialUnarmored: boolean
+  state: AslArmorCellState
+  display: string
+  accessibleLabel: string
+}
+
+export interface AslArmorGridRow {
+  aspect: AslArmorAspect
+  label: string
+  cells: AslArmorGridCell[]
+}
+
+export interface AslArmorDetail {
+  status: AslArmor['status']
+  statusLabel: string
+  supported: boolean
+  unarmored: boolean
+  partialUnarmored: boolean
+  partialKind: 'u' | 'uT' | null
+  partialSummary: string | null
+  columns: Array<{ facing: AslArmorFacing; label: string }>
+  rows: AslArmorGridRow[]
+  adjustments: AslArmorAdjustment[]
+  issues: AslArmorIssue[]
+  warnings: string[]
+  raw: { af: string; ta: string } | null
+  unarmoredAspects: string[]
+}
+
 export type AslExceptionField =
   | 'armor'
   | 'ammo'
@@ -266,6 +304,20 @@ export interface AslAmmoEntry {
   unknownTokens: string[]
 }
 
+export interface AslAmmoDepletionDetail extends AslAmmoDepletionSchedule {
+  numberDisplay: string
+  /** Frontend-derived availability text from the schedule dates. */
+  availability: string
+}
+
+export interface AslAmmoDetailEntry {
+  type: AslAmmoType
+  theater: AslTheater | null
+  schedules: AslAmmoDepletionDetail[]
+  unknownTokens: string[]
+  accessibleLabel: string
+}
+
 export interface AslFeatures {
   qsu: boolean
   rfnm: boolean
@@ -310,6 +362,24 @@ export interface AslUsageNumber {
   availabilityStart: AslDatePoint | null
   onward: boolean
   unknownTokens: string[]
+}
+
+export interface AslUsageDetail {
+  code: string
+  label: string
+  usage: number | null
+  usageDisplay: string
+  availabilityStart: AslDatePoint | null
+  onward: boolean
+  availabilityLabel: string | null
+  unknownTokens: string[]
+  display: string
+}
+
+export interface AslFeatureChip {
+  key: string
+  label: string
+  kind: 'flag' | 'rule-token' | 'unknown'
 }
 
 export interface AslSmokeDispensers {
@@ -420,7 +490,13 @@ export type AslDetailGroupId =
   | 'weapon'
   | 'metadata'
 
-export type AslDetailFieldKind = 'text' | 'markup'
+export type AslDetailFieldKind =
+  | 'text'
+  | 'markup'
+  | 'armor'
+  | 'ammo'
+  | 'usage'
+  | 'features'
 
 export interface AslDetailField {
   key: string
@@ -428,6 +504,14 @@ export interface AslDetailField {
   raw: string
   display: string
   kind: AslDetailFieldKind
+  /** Structured presentation data for `kind === 'armor'`. */
+  armor?: AslArmorDetail
+  /** Structured presentation data for `kind === 'ammo'`. */
+  ammo?: AslAmmoDetailEntry[]
+  /** Structured presentation data for `kind === 'usage'`. */
+  usage?: AslUsageDetail
+  /** Structured presentation data for `kind === 'features'`. */
+  featureChips?: AslFeatureChip[]
 }
 
 export interface AslDetailGroup {

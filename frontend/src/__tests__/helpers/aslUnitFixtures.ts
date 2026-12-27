@@ -175,6 +175,7 @@ export function makeArmor(
     partialKind?: 'u' | 'uT' | null
     rawAf?: string
     rawTa?: string
+    adjustments?: NormalizedArmor['adjustments']
     issues?: NormalizedArmor['issues']
     warnings?: string[]
   } = {},
@@ -208,7 +209,7 @@ export function makeArmor(
   const armor: NormalizedArmor = {
     status,
     cells,
-    adjustments: [],
+    adjustments: options.adjustments ?? [],
     issues,
     warnings,
   }
