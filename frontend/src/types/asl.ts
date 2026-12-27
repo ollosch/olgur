@@ -320,7 +320,10 @@ export interface AslTowingNumber {
 /** Shared normalized fields for a vehicle or ordnance Game data record. */
 export interface AslUnitBase {
   id: string
+  /** Name-derived normalized slug from the owning unit record. */
   slug: string
+  /** Counter image filename from the owning unit record, when extracted. */
+  counterImage: string | null
   moduleId: string
   kind: AslUnitKind
   /** Original Game data content record, kept for raw access. */
@@ -548,6 +551,8 @@ export interface NormalizedFeatures {
 export interface NormalizedUnitBase {
   schema_version: number
   id: string
+  slug: string
+  counter_image: string | null
   nation: string
   counters: string | null
   name: string

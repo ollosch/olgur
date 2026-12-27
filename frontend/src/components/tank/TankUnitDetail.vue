@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowLeft } from '@lucide/vue'
 import RuleContent from '@/components/RuleContent.vue'
+import { mediaImageUrl } from '@/lib/renderContent'
 import {
   detailGroupsForUnit,
   formatNation,
   prepareAslRuleContent,
 } from '@/lib/asl/units'
+import { useSystemStore } from '@/stores/system'
 import type { AslDetailField, AslUnit } from '@/types/asl'
 
 const props = defineProps<{
@@ -17,7 +19,35 @@ const emit = defineEmits<{
   back: []
 }>()
 
+const systemStore = useSystemStore()
 const groups = computed(() => detailGroupsForUnit(props.unit))
+
+const counterImageUrl = computed(() => {
+  const filename = props.unit.counterImage
+  if (!filename) return null
+  const systemSlug = systemStore.currentSystem?.slug
+  if (!systemSlug) return null
+  const module = systemStore.modules.find((candidate) => candidate.id === props.unit.moduleId)
+  if (!module) return null
+  return mediaImageUrl(
+    { systemSlug, moduleSlug: module.slug },
+    'units',
+    filename,
+  )
+})
+
+const counterImageFailed = ref(false)
+
+watch(
+  () => [props.unit.id, props.unit.counterImage] as const,
+  () => {
+    counterImageFailed.value = false
+  },
+)
+
+function onCounterImageError(): void {
+  counterImageFailed.value = true
+}
 
 function fieldClasses(field: AslDetailField): string {
   if (field.kind === 'markup') {
@@ -69,6 +99,14 @@ function fieldClasses(field: AslDetailField): string {
           </span>
         </div>
       </div>
+      <img
+        v-if="counterImageUrl && !counterImageFailed"
+        data-test="tank-reference-counter-image"
+        :src="counterImageUrl"
+        :alt="`${props.unit.name} counter`"
+        class="h-12 w-auto shrink-0 object-contain @min-[420px]/tank-reference:h-14"
+        @error="onCounterImageError"
+      />
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">

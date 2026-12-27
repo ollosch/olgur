@@ -73,6 +73,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'german',
       name: 'Panther',
+      slug: 'panther',
+      counter_image: 'panther.png',
       dates: dateRange(1943, 1945),
       size: makeTargetSize(1),
       armor: makeArmor(
@@ -120,6 +122,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'british',
       name: 'Stuart III(a)',
+      slug: 'stuart_iiia',
+      counter_image: 'stuart_iiia.png',
       dates: dateRange(1941, 1943),
       weapon: makeWeapon({ raw: '37LL', display: '37LL', caliber_mm: 37, barrel: 'extra_long', gun_type: 'st' }),
     },
@@ -140,6 +144,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'us',
       name: 'Bazooka',
+      slug: 'bazooka',
+      counter_image: 'bazooka.png',
       weapon: makeWeapon({
         raw: "<span style='text-decoration:overline'>60*</span>",
         display: '60*',
@@ -169,9 +175,11 @@ async function setupSurface(options: { open?: boolean } = {}) {
   localStorage.clear()
 
   await contentSource.seedSystem({
+    slug: 'asl',
     modules: [
       {
         id: 'core',
+        slug: 'core',
         isCore: true,
         sortOrder: 0,
         permissions: { 'content.view_draft': true, 'content.view_released': false },
@@ -388,6 +396,57 @@ describe('Tank Tool Reference tab', () => {
     expect(notesGroup.find('script').exists()).toBe(false)
     expect(notesGroup.text()).toContain('<script>alert(1)</script>')
     expect(detail.find('[data-acronym-term="AF"]').exists()).toBe(true)
+  })
+
+  it('renders the selected unit counter image in the detail header without list thumbnails', async () => {
+    const { wrapper } = await setupSurface()
+    const root = reference(wrapper)
+
+    expect(root.find('[data-test="tank-reference-row"] img').exists()).toBe(false)
+
+    await root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
+    await nextTick()
+    const vehicleImage = root.find('[data-test="tank-reference-counter-image"]')
+    expect(vehicleImage.exists()).toBe(true)
+    expect(vehicleImage.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/panther\.png$/,
+    )
+    expect(vehicleImage.attributes('alt')).toBe('Panther counter')
+
+    await root.find('[data-test="tank-reference-row"][data-unit-id="v-m4"]').trigger('click')
+    await nextTick()
+    expect(root.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
+
+    await root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]').trigger('click')
+    await nextTick()
+    const ordnanceImage = root.find('[data-test="tank-reference-counter-image"]')
+    expect(ordnanceImage.exists()).toBe(true)
+    expect(ordnanceImage.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/bazooka\.png$/,
+    )
+    expect(ordnanceImage.attributes('alt')).toBe('Bazooka counter')
+  })
+
+  it('hides a failed counter image and resets the error state on unit change', async () => {
+    const { wrapper } = await setupSurface()
+    const root = reference(wrapper)
+
+    await root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
+    await nextTick()
+    const image = root.find('[data-test="tank-reference-counter-image"]')
+    expect(image.exists()).toBe(true)
+    await image.trigger('error')
+    await nextTick()
+    expect(root.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
+    expect(root.find('[data-test="tank-reference-detail"] img').exists()).toBe(false)
+
+    await root.find('[data-test="tank-reference-row"][data-unit-id="v-stuart"]').trigger('click')
+    await nextTick()
+    const nextImage = root.find('[data-test="tank-reference-counter-image"]')
+    expect(nextImage.exists()).toBe(true)
+    expect(nextImage.attributes('src')).toMatch(
+      /\/api\/images\/asl\/core\/units\/stuart_iiia\.png$/,
+    )
   })
 
   it('renders ordnance groups including normalized overline and superscript marks', async () => {

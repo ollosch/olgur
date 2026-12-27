@@ -354,12 +354,18 @@ function stringOrEmpty(value: string | null | undefined): string {
   return value ?? ''
 }
 
+function nonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  return value.trim() === '' ? null : value
+}
+
 function parseUnitBase(datum: GameDatum): Omit<AslUnitBase, 'kind'> {
   const content = datum.content as unknown as NormalizedUnitContent
   const ammo = content.ammo.map(mapAmmoEntry)
   return {
     id: datum.id,
-    slug: datum.slug,
+    slug: nonEmptyString(content.slug) ?? datum.slug,
+    counterImage: nonEmptyString(content.counter_image),
     moduleId: datum.module_id,
     source: datum,
     name: content.name || datum.name || datum.slug,

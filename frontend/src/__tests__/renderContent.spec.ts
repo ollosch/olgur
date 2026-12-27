@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { renderContent } from '@/lib/renderContent'
+import { mediaImageUrl, renderContent } from '@/lib/renderContent'
 
 describe('renderContent', () => {
   it('returns empty string for empty input', () => {
@@ -111,6 +111,14 @@ describe('renderContent', () => {
       })
       expect(html).not.toContain('<img')
       expect(html).toContain('battle-mat')
+    })
+
+    it('builds unit counter image URLs through the shared media helper', () => {
+      expect(
+        mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'units', 'pzkpfw_ib.png'),
+      ).toMatch(/\/api\/images\/asl\/core\/units\/pzkpfw_ib\.png$/)
+      expect(mediaImageUrl(undefined, 'units', 'pzkpfw_ib.png')).toBeNull()
+      expect(mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'units', '')).toBeNull()
     })
   })
 

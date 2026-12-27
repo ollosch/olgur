@@ -500,12 +500,14 @@ describe('Tank Tool Kill Matrix tab', () => {
     expect(byTest(wrapper, 'conditions-stabilized').attributes('aria-pressed')).toBe('true')
   })
 
-  it('renders the tank diagram and accessible table with worked Pz IVH vs T-34 M43 values, bands, and legend', async () => {
+  it('renders the three facing zone cards with worked Pz IVH vs T-34 M43 values, bands, and legend without silhouette or duplicate table', async () => {
     const { wrapper } = await setupWorkedExample()
 
     expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(true)
-    expect(existsByTest(wrapper, 'tank-kill-silhouette')).toBe(true)
-    expect(byTest(wrapper, 'tank-kill-silhouette').find('svg').exists()).toBe(true)
+    expect(existsByTest(wrapper, 'tank-kill-silhouette')).toBe(false)
+    expect(existsByTest(wrapper, 'kill-matrix-table')).toBe(false)
+    expect(existsByTest(wrapper, 'kill-matrix-row-front')).toBe(false)
+    expect(existsByTest(wrapper, 'kill-matrix-cell-front-hull')).toBe(false)
     expect(existsByTest(wrapper, 'kill-matrix-zone-front')).toBe(true)
     expect(existsByTest(wrapper, 'kill-matrix-zone-side')).toBe(true)
     expect(existsByTest(wrapper, 'kill-matrix-zone-rear')).toBe(true)
@@ -562,32 +564,6 @@ describe('Tank Tool Kill Matrix tab', () => {
     expect(frontHull.attributes('aria-pressed')).toBe('false')
     expect((frontAny.attributes('aria-label') ?? '').toLowerCase()).toContain('any aspect')
 
-    expect(existsByTest(wrapper, 'kill-matrix-table')).toBe(true)
-    const cells = [
-      'front-hull',
-      'front-turret',
-      'side-hull',
-      'side-turret',
-      'rear-hull',
-      'rear-turret',
-    ]
-    for (const key of cells) {
-      expect(existsByTest(wrapper, `kill-matrix-cell-${key}`)).toBe(true)
-    }
-    expect(byTest(wrapper, 'kill-matrix-cell-front-hull').text()).toContain('23.1%')
-    expect(byTest(wrapper, 'kill-matrix-cell-front-hull').text()).toContain('27.8%')
-    expect(byTest(wrapper, 'kill-matrix-cell-front-hull').text()).toContain('TK# 6')
-    expect(byTest(wrapper, 'kill-matrix-cell-side-hull').text()).toContain('76.4%')
-    expect(byTest(wrapper, 'kill-matrix-cell-side-hull').text()).toContain('91.7%')
-    expect(byTest(wrapper, 'kill-matrix-cell-rear-hull').text()).toContain('81%')
-    expect(byTest(wrapper, 'kill-matrix-cell-rear-hull').text()).toContain('97.2%')
-    expect(byTest(wrapper, 'kill-matrix-cell-front-hull').attributes('aria-label')).toContain(
-      '23.1%',
-    )
-    expect(byTest(wrapper, 'kill-matrix-cell-side-turret').attributes('aria-label')).toContain(
-      'Side turret',
-    )
-
     const legend = byTest(wrapper, 'kill-matrix-legend')
     expect(legend.exists()).toBe(true)
     const legendText = legend.text()
@@ -607,7 +583,7 @@ describe('Tank Tool Kill Matrix tab', () => {
     expect(legend.find('[data-test="kill-matrix-band-legend"]').exists()).toBe(true)
   })
 
-  it('populates the details panel from diagram tiles, table cells, and any-aspect selection', async () => {
+  it('populates the details panel from facing tiles and any-aspect selection', async () => {
     const { wrapper, store } = await setupWorkedExample()
 
     expect(existsByTest(wrapper, 'kill-matrix-details-empty')).toBe(true)
@@ -653,8 +629,8 @@ describe('Tank Tool Kill Matrix tab', () => {
     expect(thRows.some((row) => row.attributes('data-source') === 'C3')).toBe(true)
     expect(details.text()).toContain('C4')
 
-    await clickTest(wrapper, 'kill-matrix-cell-side-turret')
-    expect(byTest(wrapper, 'kill-matrix-cell-side-turret').attributes('aria-pressed')).toBe(
+    await clickTest(wrapper, 'kill-matrix-tile-side-turret')
+    expect(byTest(wrapper, 'kill-matrix-tile-side-turret').attributes('aria-pressed')).toBe(
       'true',
     )
     expect(details.text().toLowerCase()).toContain('side turret')
@@ -702,7 +678,6 @@ describe('Tank Tool Kill Matrix tab', () => {
     expect(byTest(wrapper, 'kill-matrix-tile-front-turret').text()).toContain('10%')
     expect(byTest(wrapper, 'kill-matrix-any-front').text()).toContain('27.8%')
     expect(byTest(wrapper, 'kill-matrix-any-front').text()).toContain('10%')
-    expect(byTest(wrapper, 'kill-matrix-cell-front-hull').text()).toContain('Unavailable')
 
     await clickTest(wrapper, 'kill-matrix-tile-front-hull')
     const details = byTest(wrapper, 'kill-matrix-details')
@@ -800,9 +775,6 @@ describe('Tank Tool Kill Matrix tab', () => {
     )
     expect(byTest(longRange.wrapper, 'kill-matrix-tile-front-hull').text()).toMatch(/NA/i)
     expect(byTest(longRange.wrapper, 'kill-matrix-any-front').text()).toContain('Unavailable')
-    expect(byTest(longRange.wrapper, 'kill-matrix-cell-front-hull').text()).toContain(
-      'Unavailable',
-    )
   })
 
   it('uses container-query hooks, fixed selectors with a scrollable body, touch-sized controls, and accessible labels', async () => {
@@ -818,12 +790,11 @@ describe('Tank Tool Kill Matrix tab', () => {
     const layoutClasses = byTest(wrapper, 'kill-matrix-layout').classes()
     expect(layoutClasses.some((name) => name.includes('/tank-kill-matrix:'))).toBe(true)
     const diagramClasses = byTest(wrapper, 'tank-kill-diagram').classes()
-    expect(diagramClasses.some((name) => name.includes('/tank-kill-matrix:'))).toBe(true)
-    expect(
-      byTest(wrapper, 'kill-matrix-zone-front')
-        .classes()
-        .some((name) => name.includes('/tank-kill-matrix:')),
-    ).toBe(true)
+    expect(diagramClasses).toEqual(
+      expect.arrayContaining(['grid', 'grid-cols-1', '@min-[720px]/tank-kill-matrix:grid-cols-3']),
+    )
+    expect(existsByTest(wrapper, 'tank-kill-silhouette')).toBe(false)
+    expect(existsByTest(wrapper, 'kill-matrix-table')).toBe(false)
     expect(
       byTest(wrapper, 'kill-matrix-details')
         .classes()
@@ -860,7 +831,6 @@ describe('Tank Tool Kill Matrix tab', () => {
     )
     expect(byTest(wrapper, 'kill-matrix-range').attributes('aria-label')).toBe('Range in hexes')
     expect(byTest(wrapper, 'kill-matrix-tile-front-hull').element.tagName).toBe('BUTTON')
-    expect(byTest(wrapper, 'kill-matrix-cell-front-hull').element.tagName).toBe('BUTTON')
   })
 
   it('persists kill matrix selections and conditions in the session store across close and reopen', async () => {

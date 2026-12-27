@@ -207,6 +207,8 @@ export function makeVehicleContent(
   return {
     schema_version: 1,
     id: 'v-default',
+    slug: 'test_vehicle',
+    counter_image: null,
     kind: 'vehicle',
     nation: 'german',
     counters: '4',
@@ -258,6 +260,8 @@ export function makeOrdnanceContent(
   return {
     schema_version: 1,
     id: 'o-default',
+    slug: 'test_ordnance',
+    counter_image: null,
     kind: 'ordnance',
     nation: 'us',
     counters: '2',

@@ -417,16 +417,6 @@ function anyAriaLabel(facing: TankTargetFacing, any: TankKillAnyAspectResult): s
   return `${base}, ${perShot} per shot, ${conditional} given hit`
 }
 
-function zonePlacementClass(facing: TankTargetFacing): string {
-  if (facing === 'front') {
-    return '@min-[720px]/tank-kill-matrix:col-start-2 @min-[720px]/tank-kill-matrix:row-start-1'
-  }
-  if (facing === 'side') {
-    return '@min-[720px]/tank-kill-matrix:col-start-3 @min-[720px]/tank-kill-matrix:row-start-2'
-  }
-  return '@min-[720px]/tank-kill-matrix:col-start-2 @min-[720px]/tank-kill-matrix:row-start-3'
-}
-
 function formatDrValues(values: readonly number[]): string {
   const sorted = [...new Set(values)].sort((a, b) => a - b)
   if (sorted.length === 0) return '—'
@@ -726,87 +716,9 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
 
             <section
               data-test="tank-kill-diagram"
-              aria-label="Tank kill diagram"
-              class="grid grid-cols-1 gap-2 @min-[720px]/tank-kill-matrix:grid-cols-[minmax(0,1fr)_minmax(7rem,11rem)_minmax(0,1fr)] @min-[720px]/tank-kill-matrix:grid-rows-[auto_auto_auto] @min-[720px]/tank-kill-matrix:items-center"
+              aria-label="Tank kill zones"
+              class="grid grid-cols-1 gap-2 @min-[720px]/tank-kill-matrix:grid-cols-3"
             >
-              <div
-                data-test="tank-kill-silhouette"
-                class="flex flex-col items-center justify-center rounded-md border border-border/60 bg-muted/20 p-2 @min-[720px]/tank-kill-matrix:col-start-2 @min-[720px]/tank-kill-matrix:row-start-2"
-              >
-                <svg
-                  viewBox="0 0 120 160"
-                  role="img"
-                  aria-label="Top-down tank silhouette: Front at top, sides to the left and right, rear at bottom"
-                  class="h-24 w-auto @min-[720px]/tank-kill-matrix:h-36"
-                >
-                  <title>Tank silhouette</title>
-                  <rect
-                    x="16"
-                    y="18"
-                    width="20"
-                    height="124"
-                    rx="5"
-                    class="fill-muted stroke-muted-foreground/60"
-                    stroke-width="2"
-                  />
-                  <rect
-                    x="84"
-                    y="18"
-                    width="20"
-                    height="124"
-                    rx="5"
-                    class="fill-muted stroke-muted-foreground/60"
-                    stroke-width="2"
-                  />
-                  <path
-                    d="M38 28 L82 28 L86 40 L86 126 L78 142 L42 142 L34 126 L34 40 Z"
-                    class="fill-secondary stroke-foreground/70"
-                    stroke-width="2"
-                  />
-                  <rect
-                    x="45"
-                    y="50"
-                    width="30"
-                    height="48"
-                    rx="7"
-                    class="fill-background stroke-foreground/70"
-                    stroke-width="2"
-                  />
-                  <circle
-                    cx="60"
-                    cy="74"
-                    r="11"
-                    class="fill-foreground/10 stroke-foreground/70"
-                    stroke-width="2"
-                  />
-                  <rect
-                    x="56"
-                    y="8"
-                    width="8"
-                    height="48"
-                    rx="2"
-                    class="fill-foreground/40 stroke-foreground/70"
-                    stroke-width="1.5"
-                  />
-                  <text
-                    x="60"
-                    y="14"
-                    text-anchor="middle"
-                    class="fill-muted-foreground text-[10px] font-semibold"
-                  >
-                    FRONT
-                  </text>
-                  <text
-                    x="60"
-                    y="156"
-                    text-anchor="middle"
-                    class="fill-muted-foreground text-[10px] font-semibold"
-                  >
-                    REAR
-                  </text>
-                </svg>
-              </div>
-
               <section
                 v-for="view in facingViews"
                 :key="view.facing"
@@ -814,10 +726,7 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                 :data-facing="view.facing"
                 :aria-label="`${facingLabel(view.facing)} facing`"
                 role="group"
-                :class="[
-                  'flex min-w-0 flex-col gap-1.5 rounded-md border border-border/70 bg-background p-2',
-                  zonePlacementClass(view.facing),
-                ]"
+                class="flex min-w-0 flex-col gap-1.5 rounded-md border border-border/70 bg-background p-2"
               >
                 <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   {{ facingLabel(view.facing) }}
@@ -989,98 +898,6 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                   </template>
                 </button>
               </section>
-            </section>
-
-            <section class="rounded-md border border-border/70 bg-background p-2">
-              <h3 class="mb-1.5 text-xs font-semibold text-foreground">
-                Compact matrix table
-              </h3>
-              <table
-                data-test="kill-matrix-table"
-                class="w-full border-collapse text-left text-[11px]"
-              >
-                <caption class="sr-only">
-                  Kill probabilities by target facing and hit aspect
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col" class="border-b border-border p-1">Facing</th>
-                    <th scope="col" class="border-b border-border p-1">Hull</th>
-                    <th scope="col" class="border-b border-border p-1">Turret</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="view in facingViews"
-                    :key="view.facing"
-                    :data-test="`kill-matrix-row-${view.facing}`"
-                  >
-                    <th
-                      scope="row"
-                      class="border-b border-border/60 p-1 align-top font-semibold text-foreground"
-                    >
-                      {{ facingLabel(view.facing) }}
-                    </th>
-                    <td
-                      v-for="entry in aspectCells(view)"
-                      :key="`${view.facing}-${entry.aspect}`"
-                      class="border-b border-border/60 p-1 align-top"
-                    >
-                      <button
-                        type="button"
-                        :data-test="`kill-matrix-cell-${view.facing}-${entry.aspect}`"
-                        :data-facing="view.facing"
-                        :data-aspect="entry.aspect"
-                        :data-available="entry.cell.available ? 'true' : 'false'"
-                        :data-probability-band="
-                          probabilityBand(entry.cell.perShotKillProbability)
-                        "
-                        :aria-pressed="
-                          isSelected(view.facing, entry.aspect) ? 'true' : 'false'
-                        "
-                        :aria-label="tileAriaLabel(view.facing, entry.aspect, entry.cell)"
-                        :class="[
-                          'flex min-h-8 w-full min-w-0 flex-col rounded border p-1 text-left text-[10px] text-foreground transition-colors',
-                          TILE_BAND_CLASSES[
-                            probabilityBand(entry.cell.perShotKillProbability)
-                          ],
-                          isSelected(view.facing, entry.aspect)
-                            ? 'ring-2 ring-primary'
-                            : 'hover:border-primary/60',
-                        ]"
-                        @click="selectCell(view.facing, entry.aspect)"
-                      >
-                        <template
-                          v-if="
-                            entry.cell.available &&
-                            entry.cell.perShotKillProbability !== null
-                          "
-                        >
-                          <span class="font-semibold tabular-nums text-foreground">
-                            {{ formatProbability(entry.cell.perShotKillProbability) }} per
-                            shot
-                          </span>
-                          <span class="tabular-nums text-muted-foreground">
-                            Given hit
-                            {{
-                              formatProbabilityOrDash(entry.cell.conditionalKillProbability)
-                            }}
-                          </span>
-                          <span class="font-semibold tabular-nums text-foreground">
-                            TK# {{ entry.cell.finalTk ?? '—' }}
-                          </span>
-                        </template>
-                        <template v-else>
-                          <span class="font-semibold text-foreground">Unavailable</span>
-                          <span class="text-muted-foreground">
-                            {{ entry.cell.unavailableReason ?? 'No result' }}
-                          </span>
-                        </template>
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
             </section>
 
             <section
@@ -1577,7 +1394,7 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
               data-test="kill-matrix-details-empty"
               class="text-xs text-muted-foreground"
             >
-              Select a tile or table cell to see To Hit, To Kill, and threshold details.
+              Select a tile to see To Hit, To Kill, and threshold details.
             </div>
           </aside>
         </div>

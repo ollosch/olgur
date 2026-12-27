@@ -4,12 +4,12 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Extend normalized unit types/parsing (`frontend/src/types/asl.ts`, `frontend/src/lib/asl/units.ts`) with `slug` and `counterImage` from `counter_image`; handle absent/null gracefully.
-- [ ] Build the counter image URL through the generic endpoint using the owning System/Module context (`/api/images/asl/core/units/{counter_image}` via the shared URL helper, not a hardcoded route). Render the counter in `TankUnitDetail`'s header when present; hide it cleanly when absent or when loading fails (no broken-image placeholder). Do not add list-row thumbnails.
-- [ ] In `TankKillMatrixTab`, remove the central top-down tank silhouette and the compact matrix table block beneath the diagram. Arrange the three facing zone cards side-by-side at wide container widths and stacked on narrow widths, keeping the existing Front/Side/Rear tiles and Any aspect controls. Keep the `kill-matrix-details` selected-cell breakdown panel.
-- [ ] Update component/unit tests and snapshots/markup expectations for the new header image, fallback behavior, and removed silhouette/table; update the ASL unit schema fixture/docs notes as needed.
+- [x] Extend normalized unit types/parsing (`frontend/src/types/asl.ts`, `frontend/src/lib/asl/units.ts`) with `slug` and `counterImage` from `counter_image`; handle absent/null gracefully.
+- [x] Build the counter image URL through the generic endpoint using the owning System/Module context (`/api/images/asl/core/units/{counter_image}` via the shared URL helper, not a hardcoded route). Render the counter in `TankUnitDetail`'s header when present; hide it cleanly when absent or when loading fails (no broken-image placeholder). Do not add list-row thumbnails.
+- [x] In `TankKillMatrixTab`, remove the central top-down tank silhouette and the compact matrix table block beneath the diagram. Arrange the three facing zone cards side-by-side at wide container widths and stacked on narrow widths, keeping the existing Front/Side/Rear tiles and Any aspect controls. Keep the `kill-matrix-details` selected-cell breakdown panel.
+- [x] Update component/unit tests and snapshots/markup expectations for the new header image, fallback behavior, and removed silhouette/table; update the ASL unit schema fixture/docs notes as needed.
 
 ## Testing
 

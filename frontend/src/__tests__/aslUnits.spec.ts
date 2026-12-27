@@ -67,6 +67,8 @@ function ordnance(
 
 function expectNormalizedShape(content: Record<string, unknown>): void {
   expect(content.schema_version).toBe(1)
+  expect(typeof content.slug).toBe('string')
+  expect(content).toHaveProperty('counter_image')
   expect(['vehicle', 'ordnance']).toContain(content.kind)
   expect(content.weapon).toMatchObject({
     // caliber_mm may be null for non-gun weapons
@@ -151,6 +153,55 @@ describe('ASL unit parsing and normalized schema', () => {
       partialUnarmored: false,
     })
     expectNormalizedShape(datum.content as Record<string, unknown>)
+  })
+
+  it('maps normalized slug and counter_image, and handles absent/null fields safely', () => {
+    const withImage = parseAslUnit(
+      vehicle(
+        {
+          name: 'PzKpfw IB',
+          slug: 'pzkpfw_ib',
+          counter_image: 'pzkpfw_ib.png',
+        },
+        'v-ib',
+      ),
+    )!
+    expect(withImage.slug).toBe('pzkpfw_ib')
+    expect(withImage.counterImage).toBe('pzkpfw_ib.png')
+
+    const ordnanceWithoutImage = parseAslUnit(
+      ordnance(
+        {
+          name: 'M1 57mm AT Gun',
+          slug: 'm1_57mm_at_gun',
+          counter_image: null,
+        },
+        'o-at',
+      ),
+    )!
+    expect(ordnanceWithoutImage.slug).toBe('m1_57mm_at_gun')
+    expect(ordnanceWithoutImage.counterImage).toBeNull()
+
+    const absent = vehicle({ name: 'Legacy Unit' }, 'v-legacy')
+    const absentContent = { ...(absent.content as Record<string, unknown>) }
+    delete absentContent.slug
+    delete absentContent.counter_image
+    absent.content = absentContent
+    const fallback = parseAslUnit(absent)!
+    expect(fallback.slug).toBe('v-legacy')
+    expect(fallback.counterImage).toBeNull()
+
+    const empty = parseAslUnit(
+      vehicle(
+        {
+          name: 'Empty Filename',
+          slug: 'empty_filename',
+          counter_image: '',
+        },
+        'v-empty',
+      ),
+    )!
+    expect(empty.counterImage).toBeNull()
   })
 
   it('parses a representative normalized ordnance record with weapon restrictions', () => {
@@ -1043,6 +1094,18 @@ describe('converted normalized unit fixture (sample of locally converted authori
         target_size: { raw: expect.any(String), nonstandard: expect.any(Boolean) },
       })
     }
+  })
+
+  it('keeps converted slugs and counter images on normalized records', () => {
+    const pz = parseAslUnit(datumFromContent(parsedVehicle('2024')))
+    if (!pz || pz.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
+    expect(pz.slug).toBe('pzkpfw_ivh')
+    expect(pz.counterImage).toBe('pzkpfw_ivh.png')
+
+    const gun = parseAslUnit(datumFromContent(parsedOrdnanceContent('3007')))
+    if (!gun || gun.kind !== 'ordnance') throw new Error('expected M1 57mm')
+    expect(gun.slug).toBe('m1_57mm_at_gun')
+    expect(gun.counterImage).toBe('m1_57mm_at_gun.png')
   })
 
   it('keeps converted ta/superior/inferior cells and /u //uT D.1.2.2 semantics', () => {

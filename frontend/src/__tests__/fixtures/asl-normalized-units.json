@@ -3,6 +3,8 @@
     {
       "schema_version": 1,
       "id": "2024",
+      "slug": "pzkpfw_ivh",
+      "counter_image": "pzkpfw_ivh.png",
       "nation": "german",
       "counters": "6",
       "name": "PzKpfw IVH",
@@ -299,6 +301,8 @@
     {
       "schema_version": 1,
       "id": "2049",
+      "slug": "marder_iiith",
+      "counter_image": "marder_iiith.png",
       "nation": "german",
       "counters": "4",
       "name": "Marder III(t)H",
@@ -600,6 +604,8 @@
     {
       "schema_version": 1,
       "id": "6019",
+      "slug": "smv_m41m_9053",
+      "counter_image": "smv_m41m_9053.png",
       "nation": "italian",
       "counters": "4",
       "name": "SMV M41M 90/53",
@@ -822,6 +828,8 @@
     {
       "schema_version": 1,
       "id": "2092",
+      "slug": "moebelwagen",
+      "counter_image": "moebelwagen.png",
       "nation": "german",
       "counters": "0",
       "name": "Moebelwagen",
@@ -1008,6 +1016,8 @@
     {
       "schema_version": 1,
       "id": "2101",
+      "slug": "goliath",
+      "counter_image": "goliath.png",
       "nation": "german",
       "counters": "4",
       "name": "Goliath",
@@ -1198,6 +1208,8 @@
     {
       "schema_version": 1,
       "id": "9019",
+      "slug": "b1bis",
+      "counter_image": "b1bis.png",
       "nation": "french",
       "counters": "10",
       "name": "B1-bis",
@@ -1421,6 +1433,8 @@
     {
       "schema_version": 1,
       "id": "2054",
+      "slug": "jgpz_iv",
+      "counter_image": "jgpz_iv.png",
       "nation": "german",
       "counters": "4",
       "name": "JgPz IV",
@@ -1724,6 +1738,8 @@
     {
       "schema_version": 1,
       "id": "5072",
+      "slug": "marmonherr_iiiv",
+      "counter_image": "marmonherr_iiiv.png",
       "nation": "british",
       "counters": "2",
       "name": "Marmon-Herr. IIIv",
@@ -1920,6 +1936,8 @@
     {
       "schema_version": 1,
       "id": "9002",
+      "slug": "ft17c",
+      "counter_image": "ft17c.png",
       "nation": "french",
       "counters": "2",
       "name": "FT-17C",
@@ -2142,6 +2160,8 @@
     {
       "schema_version": 1,
       "id": "3007",
+      "slug": "m1_57mm_at_gun",
+      "counter_image": "m1_57mm_at_gun.png",
       "nation": "us",
       "counters": "4",
       "name": "M1 57mm AT Gun",
@@ -2324,6 +2344,8 @@
     {
       "schema_version": 1,
       "id": "7029",
+      "slug": "obice_da_14913",
+      "counter_image": "obice_da_14913.png",
       "nation": "chinese",
       "counters": "2",
       "name": "Obice da 149/13",
@@ -2476,6 +2498,8 @@
     {
       "schema_version": 1,
       "id": "9019",
+      "slug": "machinecannon_20mm_m35",
+      "counter_image": "machinecannon_20mm_m35.png",
       "nation": "allied",
       "counters": "4",
       "name": "Machinecannon 20mm M-35",

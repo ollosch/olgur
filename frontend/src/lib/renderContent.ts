@@ -25,10 +25,28 @@ import DOMPurify from 'dompurify'
 import { markdownDirectives } from '@/lib/markdownDirectives'
 import type { RuleLinkContext, RuleLinkState, RuleLinkStateResolver } from '@/lib/ruleReferences'
 
-/** Owning System and Module slugs used to build Rule image URLs. */
+/** Owning System and Module slugs used to build media image URLs. */
 export interface RuleImageContext {
   systemSlug: string
   moduleSlug: string
+}
+
+/** Media categories served by the generic per-system image endpoint. */
+export type MediaImageCategory = 'rules' | 'units' | 'tables'
+
+/**
+ * Build a media image URL from the owning System/Module context and the
+ * generic per-system endpoint. Returns null without complete context so callers
+ * can hide the image instead of emitting a broken/hardcoded path.
+ */
+export function mediaImageUrl(
+  context: RuleImageContext | undefined,
+  category: MediaImageCategory,
+  filename: string,
+): string | null {
+  if (!context?.systemSlug || !context.moduleSlug || filename.trim() === '') return null
+
+  return `${apiBase}/images/${encodeURIComponent(context.systemSlug)}/${encodeURIComponent(context.moduleSlug)}/${category}/${encodeURIComponent(filename)}`
 }
 
 export interface RenderContentOptions {
@@ -271,10 +289,7 @@ function extractTokens(
 }
 
 function ruleImageUrl(key: string, options?: RenderContentOptions): string | null {
-  const context = options?.imageContext
-  if (!context?.systemSlug || !context.moduleSlug) return null
-
-  return `${apiBase}/images/${encodeURIComponent(context.systemSlug)}/${encodeURIComponent(context.moduleSlug)}/rules/${encodeURIComponent(key)}.png`
+  return mediaImageUrl(options?.imageContext, 'rules', `${key}.png`)
 }
 
 function renderInlineFragment(
