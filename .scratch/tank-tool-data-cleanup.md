@@ -77,7 +77,7 @@ All other fields are kept, notably:
 
 ## Follow-up code changes when this is applied
 
-- Update `backend/data/asl/normalize_asl_units.py` to emit the reduced schema (`note_refs`, `exceptions`, no `schema_version`, etc.).
+- Update `backend/data/asl/scripts/normalize_asl_units.py` to emit the reduced schema (`note_refs`, `exceptions`, no `schema_version`, etc.).
 - Update `frontend/src/types/asl.ts` and `frontend/src/lib/asl/units.ts` for removed/replaced fields.
 - Update To Hit/To Kill engines to stop reading `special_text`; use structured fields / minimal exception tokens.
 - Remove `†` handling and render structured notes/exceptions; fix close-defense usage parsing (`7<sup>4</sup>` → usage `7` from 1944, not `74`).

@@ -14,7 +14,7 @@ Common normalized pieces:
 
 ## Slug And Counter Image
 
-- `slug`: explicit normalized identifier derived from `(nation, name)` by `backend/data/asl/normalize_asl_units.py`. The nationality prefix and name are each Unicode NFKD-normalized with combining marks removed, lowercased, whitespace runs replaced with `_`, and punctuation/non-alphanumeric characters other than `_` stripped; they are joined with `_` (an empty base falls back to `<kind>_<id>`). Examples: U.S. `M18 GMC` → `us_m18_gmc`; German `PzKpfw III(Fl)` → `german_pzkpfw_iiifl`. Same-base collisions within vehicles or within ordnance get deterministic `_2`, `_3`, ... suffixes in source order and are logged in `backend/data/asl/slug_collisions.log`.
+- `slug`: explicit normalized identifier derived from `(nation, name)` by `backend/data/asl/scripts/normalize_asl_units.py`. The nationality prefix and name are each Unicode NFKD-normalized with combining marks removed, lowercased, whitespace runs replaced with `_`, and punctuation/non-alphanumeric characters other than `_` stripped; they are joined with `_` (an empty base falls back to `<kind>_<id>`). Examples: U.S. `M18 GMC` → `us_m18_gmc`; German `PzKpfw III(Fl)` → `german_pzkpfw_iiifl`. Same-base collisions within vehicles or within ordnance get deterministic `_2`, `_3`, ... suffixes in source order and are logged in `backend/data/asl/logs/slug_collisions.log`.
 - `counter_image`: nullable front counter image filename (`{slug}.png`) under `images/asl/core/units/`; omitted/null when no counter was extracted. It is a filename only, not a path or URL. The back-side `{slug}_back.png` is a local asset convention and is not stored in normalized or Game data. Existing Game data slugs (`vehicle-<id>` / `ordnance-<id>`) are unchanged and separate from the normalized `slug`; the frontend parser maps `counter_image` to `counterImage` and falls back to `datum.slug` if normalized `slug` is absent/empty.
 
 ### Vehicle-specific fields
@@ -97,8 +97,8 @@ Vehicle `am` supplies general ammo; vehicle `s` is parsed as smoke/WP/etc after 
 
 ## Conversion, Backups, And Re-Import
 
-- Created local gitignored backups before in-place conversion: `backend/data/asl/asl_vehicles.pre-normalization.json` and `asl_ordnance.pre-normalization.json`. Do not commit/remove them with this task.
-- Conversion script kept locally (gitignored data dir): `backend/data/asl/normalize_asl_units.py` (assigns `slug`/collision suffixes and preserves extracted `counter_image` front filenames). Local counter extraction script: `backend/data/asl/extract_unit_counters.py` (manifest `backend/data/asl/unit_counters_manifest.json`); `{slug}_back.png` assets remain local-only.
+- Created local gitignored backups before in-place conversion: `backend/data/asl/backups/asl_vehicles.pre-normalization.json` and `asl_ordnance.pre-normalization.json`. Do not commit/remove them with this task.
+- Conversion script kept locally (gitignored data dir): `backend/data/asl/scripts/normalize_asl_units.py` (assigns `slug`/collision suffixes and preserves extracted `counter_image` front filenames). Local counter extraction script: `backend/data/asl/scripts/extract_unit_counters.py` (manifest `backend/data/asl/manifests/unit_counters_manifest.json`); `{slug}_back.png` assets remain local-only.
 - Re-imported locally via `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction`: imported 547 vehicles and 248 ordnance records successfully.
 - Conversion flags (not hidden):
   - Goliath (`2101`) has nonstandard `size: 3` (`name: null`, `nonstandard: true`).
