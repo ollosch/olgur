@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, 03, 04, 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add a focused frontend reference doc (e.g. `docs/reference/frontend/asl-terrain-chart.md`) covering dataset schema/source, chart layers B/F/G, PTO/DTO toggles, column/row preferences and storage key, tool surface/layouts, search and published Super Search results/highlighting, and out-of-scope items (conversions, backend pipeline).
 - [ ] Update `docs/reference/frontend.md`, `ui-shell.md`, `stores.md`, and `types.md` for the TEC tool surface, toolbar/Super Search entries, gameDataPanel/session state, preference lib/data modules, and the generic tool-published Super Search seam (plus the Tank Tool entries as applicable).

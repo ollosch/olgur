@@ -1,6 +1,6 @@
 # ASL Terrain Effects Chart — PoC
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-27
 Source: ASL Tank Tool / Terrain Effects Chart PoC discussion; review of `backend/data/asl/HTML/Terrain Chart - B.html`, `- F.html`, `- G.html`, `backend/data/asl/PDF/tec.pdf`, `tec_dto.pdf`, `tec_pto.pdf`, `asl_rules.json`, and the shared search/tool architecture
