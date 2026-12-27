@@ -115,9 +115,9 @@ describe('renderContent', () => {
 
     it('builds unit counter image URLs through the shared media helper', () => {
       expect(
-        mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'units', 'pzkpfw_ib.png'),
-      ).toMatch(/\/api\/images\/asl\/core\/units\/pzkpfw_ib\.png$/)
-      expect(mediaImageUrl(undefined, 'units', 'pzkpfw_ib.png')).toBeNull()
+        mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'units', 'german_pzkpfw_ib.png'),
+      ).toMatch(/\/api\/images\/asl\/core\/units\/german_pzkpfw_ib\.png$/)
+      expect(mediaImageUrl(undefined, 'units', 'german_pzkpfw_ib.png')).toBeNull()
       expect(mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'units', '')).toBeNull()
     })
   })

@@ -160,26 +160,26 @@ describe('ASL unit parsing and normalized schema', () => {
       vehicle(
         {
           name: 'PzKpfw IB',
-          slug: 'pzkpfw_ib',
-          counter_image: 'pzkpfw_ib.png',
+          slug: 'german_pzkpfw_ib',
+          counter_image: 'german_pzkpfw_ib.png',
         },
         'v-ib',
       ),
     )!
-    expect(withImage.slug).toBe('pzkpfw_ib')
-    expect(withImage.counterImage).toBe('pzkpfw_ib.png')
+    expect(withImage.slug).toBe('german_pzkpfw_ib')
+    expect(withImage.counterImage).toBe('german_pzkpfw_ib.png')
 
     const ordnanceWithoutImage = parseAslUnit(
       ordnance(
         {
           name: 'M1 57mm AT Gun',
-          slug: 'm1_57mm_at_gun',
+          slug: 'us_m1_57mm_at_gun',
           counter_image: null,
         },
         'o-at',
       ),
     )!
-    expect(ordnanceWithoutImage.slug).toBe('m1_57mm_at_gun')
+    expect(ordnanceWithoutImage.slug).toBe('us_m1_57mm_at_gun')
     expect(ordnanceWithoutImage.counterImage).toBeNull()
 
     const absent = vehicle({ name: 'Legacy Unit' }, 'v-legacy')
@@ -1099,13 +1099,13 @@ describe('converted normalized unit fixture (sample of locally converted authori
   it('keeps converted slugs and counter images on normalized records', () => {
     const pz = parseAslUnit(datumFromContent(parsedVehicle('2024')))
     if (!pz || pz.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
-    expect(pz.slug).toBe('pzkpfw_ivh')
-    expect(pz.counterImage).toBe('pzkpfw_ivh.png')
+    expect(pz.slug).toBe('german_pzkpfw_ivh')
+    expect(pz.counterImage).toBe('german_pzkpfw_ivh.png')
 
     const gun = parseAslUnit(datumFromContent(parsedOrdnanceContent('3007')))
     if (!gun || gun.kind !== 'ordnance') throw new Error('expected M1 57mm')
-    expect(gun.slug).toBe('m1_57mm_at_gun')
-    expect(gun.counterImage).toBe('m1_57mm_at_gun.png')
+    expect(gun.slug).toBe('us_m1_57mm_at_gun')
+    expect(gun.counterImage).toBe('us_m1_57mm_at_gun.png')
   })
 
   it('keeps converted ta/superior/inferior cells and /u //uT D.1.2.2 semantics', () => {

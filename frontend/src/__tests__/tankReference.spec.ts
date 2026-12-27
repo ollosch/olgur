@@ -73,8 +73,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'german',
       name: 'Panther',
-      slug: 'panther',
-      counter_image: 'panther.png',
+      slug: 'german_panther',
+      counter_image: 'german_panther.png',
       dates: dateRange(1943, 1945),
       size: makeTargetSize(1),
       armor: makeArmor(
@@ -122,8 +122,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'british',
       name: 'Stuart III(a)',
-      slug: 'stuart_iiia',
-      counter_image: 'stuart_iiia.png',
+      slug: 'british_stuart_iiia',
+      counter_image: 'british_stuart_iiia.png',
       dates: dateRange(1941, 1943),
       weapon: makeWeapon({ raw: '37LL', display: '37LL', caliber_mm: 37, barrel: 'extra_long', gun_type: 'st' }),
     },
@@ -144,8 +144,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'us',
       name: 'Bazooka',
-      slug: 'bazooka',
-      counter_image: 'bazooka.png',
+      slug: 'us_bazooka',
+      counter_image: 'us_bazooka.png',
       weapon: makeWeapon({
         raw: "<span style='text-decoration:overline'>60*</span>",
         display: '60*',
@@ -409,7 +409,7 @@ describe('Tank Tool Reference tab', () => {
     const vehicleImage = root.find('[data-test="tank-reference-counter-image"]')
     expect(vehicleImage.exists()).toBe(true)
     expect(vehicleImage.attributes('src')).toMatch(
-      /\/api\/images\/asl\/core\/units\/panther\.png$/,
+      /\/api\/images\/asl\/core\/units\/german_panther\.png$/,
     )
     expect(vehicleImage.attributes('alt')).toBe('Panther counter')
 
@@ -422,7 +422,7 @@ describe('Tank Tool Reference tab', () => {
     const ordnanceImage = root.find('[data-test="tank-reference-counter-image"]')
     expect(ordnanceImage.exists()).toBe(true)
     expect(ordnanceImage.attributes('src')).toMatch(
-      /\/api\/images\/asl\/core\/units\/bazooka\.png$/,
+      /\/api\/images\/asl\/core\/units\/us_bazooka\.png$/,
     )
     expect(ordnanceImage.attributes('alt')).toBe('Bazooka counter')
   })
@@ -445,7 +445,7 @@ describe('Tank Tool Reference tab', () => {
     const nextImage = root.find('[data-test="tank-reference-counter-image"]')
     expect(nextImage.exists()).toBe(true)
     expect(nextImage.attributes('src')).toMatch(
-      /\/api\/images\/asl\/core\/units\/stuart_iiia\.png$/,
+      /\/api\/images\/asl\/core\/units\/british_stuart_iiia\.png$/,
     )
   })
 

@@ -3,8 +3,8 @@
     {
       "schema_version": 1,
       "id": "2024",
-      "slug": "pzkpfw_ivh",
-      "counter_image": "pzkpfw_ivh.png",
+      "slug": "german_pzkpfw_ivh",
+      "counter_image": "german_pzkpfw_ivh.png",
       "nation": "german",
       "counters": "6",
       "name": "PzKpfw IVH",
@@ -2160,8 +2160,8 @@
     {
       "schema_version": 1,
       "id": "3007",
-      "slug": "m1_57mm_at_gun",
-      "counter_image": "m1_57mm_at_gun.png",
+      "slug": "us_m1_57mm_at_gun",
+      "counter_image": "us_m1_57mm_at_gun.png",
       "nation": "us",
       "counters": "4",
       "name": "M1 57mm AT Gun",

@@ -49,8 +49,8 @@ Olgur has a Rule image token (`{{I:key}}`), a RuleImageController that serves `/
 
 ### ASL unit counter images and data
 
-- Add an explicit `slug` field to every authoring/normalized vehicle and ordnance record. Generate it from `name`: lowercase, replace whitespace runs with `_`, strip punctuation/non-alphanumerics (e.g. `M18 GMC` → `m18_gmc`, `PzKpfw III(Fl)` → `pzkpfw_iiifl`). Name collisions get deterministic `_2`, `_3`, ... suffixes in source order and are logged.
-- Extract each Chapter H entry's counter artwork at 300 dpi transparent PNG to `images/asl/core/units/{slug}.png`; store a nullable `counter_image` filename (`{slug}.png`) on the corresponding unit record, leaving existing Game data slugs (`vehicle-<id>` / `ordnance-<id>`) unchanged. Missing/unmatched entries are logged and leave no `counter_image`.
+- Add an explicit `slug` field to every authoring/normalized vehicle and ordnance record. Generate it as the nationality prefix plus `name`: lowercase, replace whitespace runs with `_`, strip punctuation/non-alphanumerics (e.g. U.S. `M18 GMC` → `us_m18_gmc`, German `PzKpfw III(Fl)` → `german_pzkpfw_iiifl`). Remaining same-nationality name collisions get deterministic `_2`, `_3`, ... suffixes in source order and are logged.
+- Extract each Chapter H entry's counter artwork at 300 dpi transparent PNG to `images/asl/core/units/{slug}.png`, normalized to a canonical ASL counter size (5/8" → 188px artwork; 1/2" → 150px artwork; 4px transparent padding) with a uniform 2px black border overlaid on every counter; store a nullable `counter_image` filename (`{slug}.png`) on the corresponding unit record, leaving existing Game data slugs (`vehicle-<id>` / `ordnance-<id>`) unchanged. Missing/unmatched entries are logged and leave no `counter_image`.
 - Re-run local normalization and import as needed so the normalized vehicle/ordnance Game data contains `slug` and `counter_image`.
 
 ### Tank Tool
