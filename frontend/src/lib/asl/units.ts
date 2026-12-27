@@ -1,25 +1,39 @@
 import type { GameDatum } from '@/types/domain'
+import { formatSigned as formatSignedNumber } from '@/lib/asl/util'
 import type {
   AslAmmoAvailability,
-  AslArmorProfile,
+  AslAmmoEntry,
+  AslArmor,
+  AslArmorCells,
   AslBarrel,
+  AslBreakdown,
+  AslDatePoint,
   AslDetailField,
   AslDetailGroup,
   AslDetailGroupId,
-  AslGunType,
-  AslNormalizedText,
+  AslFeatures,
+  AslMgFactor,
   AslOrdnance,
   AslReferenceFilters,
-  AslTextSegment,
+  AslSmokeDispensers,
+  AslTargetSize,
   AslThColor,
   AslThColorDerivation,
   AslThColorOptions,
+  AslTowingNumber,
   AslUnit,
   AslUnitBase,
-  AslUnitDateSpan,
-  AslUnitKind,
+  AslUnitDates,
+  AslUsageNumber,
   AslVehicle,
   AslWeaponProfile,
+  NormalizedAmmoEntry,
+  NormalizedArmor,
+  NormalizedDatePoint,
+  NormalizedFeatures,
+  NormalizedUnitContent,
+  NormalizedVehicle,
+  NormalizedWeapon,
 } from '@/types/asl'
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -66,157 +80,6 @@ export function stripHtml(value: unknown): string {
   ).trim()
 }
 
-/** Build the string-only field map for a raw content record. */
-export function stringFields(content: unknown): Record<string, string> {
-  if (content === null || typeof content !== 'object' || Array.isArray(content)) return {}
-  const fields: Record<string, string> = {}
-  for (const [key, value] of Object.entries(content as Record<string, unknown>)) {
-    fields[key] = asString(value)
-  }
-  return fields
-}
-
-interface ActiveMarks {
-  overline: number
-  underline: number
-  superscript: number
-}
-
-interface MarkTag {
-  tag: string
-  overline: boolean
-  underline: boolean
-  superscript: boolean
-}
-
-function isOverlineStyle(tag: string): boolean {
-  return /text-decoration\s*:\s*[^;]*overline/i.test(tag)
-}
-
-function isUnderlineStyle(tag: string): boolean {
-  return /text-decoration\s*:\s*[^;]*underline/i.test(tag)
-}
-
-function isLineThroughStyle(tag: string): boolean {
-  return /text-decoration\s*:\s*[^;]*line-through/i.test(tag)
-}
-
-/**
- * Normalize a raw marked string (for example `csize`, `am`, or `special`)
- * into ordered segments and metadata without losing the base string.
- *
- * Recognized marks:
- * - `<span style="text-decoration:overline">…</span>` → overline
- * - `<span style="text-decoration:underline">…</span>` / `<u>` → underline
- * - `<sup>…</sup>` → superscript footnote text
- *
- * Other tags (for example `<b>`/`<i>`) are stripped while keeping their text.
- */
-export function normalizeMarkedText(value: unknown): AslNormalizedText {
-  const raw = asString(value)
-  const input = raw.trim()
-  const segments: AslTextSegment[] = []
-  const marks: ActiveMarks = { overline: 0, underline: 0, superscript: 0 }
-  const stack: MarkTag[] = []
-  const tagPattern = /<[^>]*>/g
-  let cursor = 0
-  let overline = false
-  let underline = false
-
-  const appendText = (text: string): void => {
-    if (text === '') return
-    const decoded = decodeHtmlEntities(text)
-    if (decoded === '') return
-    segments.push({
-      text: decoded,
-      overline: marks.overline > 0,
-      underline: marks.underline > 0,
-      superscript: marks.superscript > 0,
-    })
-  }
-
-  let match: RegExpExecArray | null = tagPattern.exec(input)
-  while (match !== null) {
-    appendText(input.slice(cursor, match.index))
-    const tag = match[0]
-    const trimmed = tag.trim()
-    const closing = /^<\s*\//.test(trimmed)
-    const nameMatch = trimmed.match(/^<\s*\/?\s*([a-zA-Z0-9]+)/)
-    const name = nameMatch?.[1]?.toLowerCase() ?? ''
-
-    if (trimmed.toLowerCase().startsWith('<br')) {
-      appendText('\n')
-    } else if (closing) {
-      if (name === 'span' || name === 'u' || name === 'ins' || name === 'sup') {
-        let index = stack.length - 1
-        while (index >= 0 && stack[index]?.tag !== name) index -= 1
-        if (index >= 0) {
-          const [entry] = stack.splice(index, 1)
-          if (entry) {
-            if (entry.overline) marks.overline = Math.max(0, marks.overline - 1)
-            if (entry.underline) marks.underline = Math.max(0, marks.underline - 1)
-            if (entry.superscript) marks.superscript = Math.max(0, marks.superscript - 1)
-          }
-        }
-      }
-    } else if (name === 'span') {
-      const over = isOverlineStyle(trimmed) && !isLineThroughStyle(trimmed)
-      const under = isUnderlineStyle(trimmed)
-      if (over) {
-        marks.overline += 1
-        overline = true
-      }
-      if (under) {
-        marks.underline += 1
-        underline = true
-      }
-      stack.push({ tag: 'span', overline: over, underline: under, superscript: false })
-    } else if (name === 'u' || name === 'ins') {
-      marks.underline += 1
-      underline = true
-      stack.push({ tag: name, overline: false, underline: true, superscript: false })
-    } else if (name === 'sup') {
-      marks.superscript += 1
-      stack.push({ tag: 'sup', overline: false, underline: false, superscript: true })
-    }
-
-    cursor = match.index + tag.length
-    match = tagPattern.exec(input)
-  }
-  appendText(input.slice(cursor))
-
-  const base = segments
-    .filter((segment) => !segment.superscript)
-    .map((segment) => segment.text)
-    .join('')
-    .trim()
-
-  const superscripts: string[] = []
-  let insideSuperscript = false
-  for (const segment of segments) {
-    if (!segment.superscript) {
-      insideSuperscript = false
-      continue
-    }
-    if (insideSuperscript) {
-      const lastIndex = superscripts.length - 1
-      superscripts[lastIndex] = `${superscripts[lastIndex]}${segment.text}`
-    } else {
-      superscripts.push(segment.text)
-      insideSuperscript = true
-    }
-  }
-
-  return {
-    raw,
-    base,
-    overline,
-    underline,
-    superscripts,
-    segments,
-  }
-}
-
 /**
  * Convert trusted-shape legacy tags in unit prose into Markdown understood by
  * the safe RuleContent renderer. Unknown/raw HTML is deliberately left alone so
@@ -235,216 +98,347 @@ export function prepareAslRuleContent(value: unknown): string {
     .replace(/<i\b[^>]*>([\s\S]*?)<\/i>/gi, '*$1*')
 }
 
-function hasTruthyFlag(value: unknown): boolean {
-  const text = asString(value).trim().toLowerCase()
-  return text === '1' || text === 'true' || text === 'yes'
-}
-
-function deriveBarrel(suffix: string | undefined): AslBarrel {
-  const normalized = (suffix ?? '').toUpperCase()
-  if (normalized === 'LL') return 'extraLong'
-  if (normalized === 'L') return 'long'
-  if (normalized === '*') return 'short'
-  return 'none'
-}
-
-/** Normalize a vehicle `gt` code into the three To Hit gun types. */
-export function normalizeVehicleGunType(gt: unknown, maMount?: unknown): AslGunType {
-  const code = stripHtml(gt).trim().toUpperCase()
-  switch (code) {
-    case 'T':
-      return 't'
-    case 'ST':
-    case 'RST':
-    case '1MT':
-      return 'st'
-    case 'NT':
-      return 'nt'
-    case 'T-NT':
-      return 't'
-    case '1MT-NT':
-      return 'st'
-    case '':
-      return stripHtml(maMount).trim().toUpperCase() === 'T' ? 't' : 'nt'
-    default:
-      return 'nt'
-  }
-}
-
-/** Normalize an ordnance `special` leading turret code (`T`/`ST`/`NT`), defaulting to NT per C.2.3. */
-export function normalizeOrdnanceGunType(special: unknown): AslGunType {
-  const base = normalizeMarkedText(special).base
-  const first = base.split(/[;,]/, 1)[0]?.trim() ?? ''
-  const token = first.split(/[\s[(]/, 1)[0]?.trim().toUpperCase() ?? ''
-  if (token === 'T') return 't'
-  if (token === 'ST') return 'st'
-  return 'nt'
+function mapDatePoint(point: NormalizedDatePoint | null): AslDatePoint | null {
+  return point ? { year: point.year, month: point.month } : null
 }
 
 function emptyAmmoAvailability(): AslAmmoAvailability {
   return { AP: false, APCR: false, APDS: false, HEAT: false, HE: false, SMOKE: false }
 }
 
-function detectAmmoAvailability(
-  kind: AslUnitKind,
-  fields: Readonly<Record<string, string>>,
-  markedWeapon: AslNormalizedText,
+function deriveAmmoAvailability(
+  weapon: NormalizedWeapon,
+  ammo: readonly NormalizedAmmoEntry[],
+  features: NormalizedFeatures,
 ): AslAmmoAvailability {
+  if (!weapon.usable) return emptyAmmoAvailability()
   const availability = emptyAmmoAvailability()
-  const noAp =
-    kind === 'vehicle' ? hasTruthyFlag(fields['ma_no-AP']) : markedWeapon.overline
-  const noHe =
-    kind === 'vehicle' ? hasTruthyFlag(fields['ma_no-HE']) : markedWeapon.underline
-  const ammoText = [fields.am, fields.special].filter(Boolean).join(' ; ')
-  const apcrOnly = /APCR\s+only/i.test(ammoText)
-
-  availability.AP = !noAp && !apcrOnly
-  availability.HE = !noHe
+  availability.AP = !weapon.no_ap && !features.apcr_only
+  availability.HE = !weapon.no_he
   availability.APCR =
-    apcrOnly ||
-    /(?:^|[\s,;/[(])A(?:\d|<sup)/i.test(ammoText)
-  availability.APDS = /(?:^|[\s,;/[(])D\d/i.test(ammoText)
-  availability.HEAT = /(?:^|[\s,;/[(])H\d/i.test(ammoText)
-  availability.SMOKE =
-    /(?:^|[\s,;/[(])s\d/i.test(ammoText) ||
-    /(?:^|[\s,;/[(])sm(?=$|[\s,;/\])])/i.test(ammoText)
+    features.apcr_only || ammo.some((entry) => entry.type === 'APCR')
+  availability.APDS = ammo.some((entry) => entry.type === 'APDS')
+  availability.HEAT = ammo.some((entry) => entry.type === 'HEAT')
+  availability.SMOKE = ammo.some((entry) => entry.type === 'SMOKE')
   return availability
 }
 
-function deriveWeaponProfileFromFields(
-  kind: AslUnitKind,
-  fields: Readonly<Record<string, string>>,
+function mapWeapon(
+  raw: NormalizedWeapon,
+  ammo: readonly NormalizedAmmoEntry[],
+  features: NormalizedFeatures,
 ): AslWeaponProfile {
-  const rawWeapon = kind === 'vehicle' ? (fields.ma ?? '') : (fields.csize ?? '')
-  const marked = normalizeMarkedText(rawWeapon)
-  const cleanBase = marked.base.replace(/[†‡]/g, '').trim()
-  const upper = cleanBase.toUpperCase()
-
-  const isMg = /\b(?:CMG|BMG|AAMG|MG)\b/.test(upper) || upper === 'MG'
-  const isLatw = upper === 'ATR' || /\bATR\b/.test(upper)
-  const isDc = /\bDC\b|^DC\b/i.test(cleanBase)
-  const caliberMatch = cleanBase.match(/^(\d+(?:\.\d+)?)\s*(LL|L|\*)?/i)
-  const parsedCaliber = caliberMatch ? Number(caliberMatch[1]) : Number.NaN
-  const caliberMm =
-    Number.isFinite(parsedCaliber) && parsedCaliber > 0 ? parsedCaliber : null
-  const barrel = caliberMm === null ? 'none' : deriveBarrel(caliberMatch?.[2])
-
-  const isGun = caliberMm !== null && !isMg && !isLatw && !isDc
-  const usable = isGun
-
-  let unusableReason: string | null = null
-  if (!usable) {
-    if (isMg) {
-      unusableReason = 'Main armament is a machine gun (MG), not a gun with a caliber.'
-    } else if (isLatw) {
-      unusableReason = 'Main armament is an ATR/LATW with no gun caliber.'
-    } else if (isDc) {
-      unusableReason = 'Main armament is a Demo Charge (DC), not a direct-fire gun.'
-    } else if (cleanBase === '') {
-      unusableReason =
-        kind === 'vehicle' ? 'No main armament value.' : 'No caliber size value.'
-    } else {
-      unusableReason = `Unable to parse a gun caliber from "${cleanBase}".`
-    }
-  }
-
-  const gunType =
-    kind === 'vehicle'
-      ? normalizeVehicleGunType(fields.gt, fields.ma_mount)
-      : normalizeOrdnanceGunType(fields.special)
-
+  const barrel: AslBarrel =
+    raw.barrel === 'extra_long' ? 'extraLong' : raw.barrel
   return {
-    kind,
-    rawWeapon,
-    caliberMm,
+    kind: raw.kind,
+    raw: raw.raw,
+    display: raw.display,
+    caliberMm: raw.caliber_mm,
     barrel,
-    isGun,
-    isMg,
-    isLatw,
-    usable,
-    unusableReason,
-    gunType,
-    ammoAvailability: usable
-      ? detectAmmoAvailability(kind, fields, marked)
-      : emptyAmmoAvailability(),
+    noAp: raw.no_ap,
+    noHe: raw.no_he,
+    ft: raw.ft,
+    ftTwoHex: raw.ft_two_hex,
+    mount: raw.mount,
+    gunType: raw.gun_type,
+    stabilized: raw.stabilized,
+    requiresButtonedUp: raw.requires_buttoned_up,
+    usable: raw.usable,
+    unusableReason: raw.unusable_reason,
+    optional: raw.optional,
+    superscripts: [...raw.superscripts],
+    unknownTokens: [...raw.unknown_tokens],
+    ammoAvailability: deriveAmmoAvailability(raw, ammo, features),
+    isGun: raw.kind === 'gun',
+    isMg: raw.kind === 'mg',
+    isLatw: raw.kind === 'atr',
   }
 }
 
-/** Parse a vehicle `af`/`ta` pair defensively, flagging edge/unarmored data. */
-export function parseArmorProfile(af: unknown, ta: unknown): AslArmorProfile {
-  const rawAf = stripHtml(af)
-  const rawTa = stripHtml(ta)
-  const lowerAf = rawAf.toLowerCase()
-  const unarmored = lowerAf === 'u'
-  const partialUnarmored = /\/uT?(?![a-z0-9])/i.test(lowerAf)
-  const empty = rawAf === ''
-  const issues: string[] = []
-
-  if (empty) issues.push('Armor factor is empty.')
-  if (/(^|[^uU])T/.test(rawAf)) issues.push('Armor factor contains an unsupported T code.')
-  if (!empty && !unarmored && !/^\d+(?:\/\d+)?(?:\/(?:uT|u))?$/i.test(rawAf)) {
-    issues.push(`Armor factor "${rawAf}" is non-standard.`)
-  }
-  if (rawTa !== '' && /[a-z✱*]/.test(rawTa)) {
-    issues.push(`Target armor adjustment "${rawTa}" is non-standard.`)
-  }
-
+function mapAmmoEntry(entry: NormalizedAmmoEntry): AslAmmoEntry {
   return {
-    rawAf,
-    rawTa,
-    unarmored,
-    partialUnarmored,
-    empty,
-    nonStandard: issues.length > 0,
-    issues,
+    type: entry.type,
+    raw: entry.raw,
+    display: entry.display,
+    sources: [...entry.sources],
+    theater: entry.theater,
+    availability: {
+      start: mapDatePoint(entry.availability.start),
+      end: mapDatePoint(entry.availability.end),
+    },
+    depletion: entry.depletion.map((schedule) => ({
+      number: schedule.number,
+      raw: schedule.raw,
+      start: mapDatePoint(schedule.start),
+      end: mapDatePoint(schedule.end),
+      onward: schedule.onward,
+      theater: schedule.theater,
+      dateToken: schedule.date_token,
+      unknownTokens: [...schedule.unknown_tokens],
+    })),
+    footnoteMarkers: [...entry.footnote_markers],
+    unknownTokens: [...entry.unknown_tokens],
   }
 }
 
-function parseUnitBase(datum: GameDatum, kind: AslUnitKind): Omit<AslUnitBase, 'kind'> & {
-  fields: Readonly<Record<string, string>>
-  weaponProfile: AslWeaponProfile
-} {
-  const fields = stringFields(datum.content)
-  const weaponProfile = deriveWeaponProfileFromFields(kind, fields)
+function mapFeatures(features: NormalizedFeatures): AslFeatures {
+  return {
+    qsu: features.qsu,
+    rfnm: features.rfnm,
+    noIf: features.no_if,
+    nm: features.nm,
+    hD: features.h_d,
+    noGunshield: features.no_gunshield,
+    acqNa: features.acq_na,
+    lowAmmo: features.low_ammo,
+    crewed: features.crewed,
+    apcrOnly: features.apcr_only,
+    usesApcrTkTable: features.uses_apcr_tk_table,
+    towingNa: features.towing_na,
+    towingRisk: features.towing_risk,
+    airBurstsNa: features.air_bursts_na,
+    oba: features.oba,
+    noOba: features.no_oba,
+    hasIfe: features.has_ife,
+    ifeBreakdown: features.ife_breakdown,
+    multipleTkDr: features.multiple_tk_dr,
+    portagePoints: features.portage_points,
+    portagePointsDismounted: features.portage_points_dismounted,
+    limberedFire: features.limbered_fire,
+    towed: features.towed,
+    towedFrom: mapDatePoint(features.towed_from),
+    ruleTokens: [...features.rule_tokens],
+    unknownTokens: [...features.unknown_tokens],
+  }
+}
+
+function normalizeRawArmor(raw: unknown): AslArmor {
+  const value = raw as NormalizedArmor
+  const toCell = (cell: { af: number | null; unarmored: boolean; partial_unarmored: boolean }) => ({
+    af: cell.af,
+    unarmored: cell.unarmored,
+    partialUnarmored: cell.partial_unarmored,
+  })
+  const cells: AslArmorCells = {
+    front: { hull: toCell(value.cells.front.hull), turret: toCell(value.cells.front.turret) },
+    side: { hull: toCell(value.cells.side.hull), turret: toCell(value.cells.side.turret) },
+    rear: { hull: toCell(value.cells.rear.hull), turret: toCell(value.cells.rear.turret) },
+  }
+  return {
+    raw: { ...value.raw },
+    status: value.status,
+    supported: value.supported,
+    unarmored: value.unarmored,
+    partialUnarmored: value.partial_unarmored,
+    partialTurretUnarmored: value.partial_turret_unarmored,
+    partialKind: value.partial_kind,
+    unarmoredAspects: [...value.unarmored_aspects],
+    frontHull: value.front_hull,
+    frontTurret: value.front_turret,
+    sideHull: value.side_hull,
+    sideTurret: value.side_turret,
+    rearHull: value.rear_hull,
+    rearTurret: value.rear_turret,
+    cells,
+    adjustments: value.adjustments.map((adjustment) => ({
+      raw: adjustment.raw,
+      sign: adjustment.sign,
+      facings: [...adjustment.facings],
+    })),
+    issues: value.issues.map((issue) => ({ ...issue })),
+    warnings: [...value.warnings],
+  }
+}
+
+function mapTargetSize(size: { raw: string; value: number | null; name: string | null; nonstandard: boolean }): AslTargetSize {
+  return {
+    raw: size.raw,
+    value: size.value,
+    name: size.name,
+    nonstandard: size.nonstandard,
+  }
+}
+
+function mapMgFactor(raw: {
+  raw: string
+  display: string
+  value: string
+  optional: boolean
+  rear: boolean
+  superscripts: string[]
+  unknown_tokens: string[]
+} | null): AslMgFactor | null {
+  if (raw === null) return null
+  return {
+    raw: raw.raw,
+    display: raw.display,
+    value: raw.value,
+    optional: raw.optional,
+    rear: raw.rear,
+    superscripts: [...raw.superscripts],
+    unknownTokens: [...raw.unknown_tokens],
+  }
+}
+
+function mapUsageNumber(raw: {
+  raw: string
+  usage: number | null
+  availability_start: NormalizedDatePoint | null
+  onward: boolean
+  unknown_tokens: string[]
+} | null): AslUsageNumber | null {
+  if (raw === null) return null
+  return {
+    raw: raw.raw,
+    usage: raw.usage,
+    availabilityStart: mapDatePoint(raw.availability_start),
+    onward: raw.onward,
+    unknownTokens: [...raw.unknown_tokens],
+  }
+}
+
+function mapBreakdown(raw: { number: number | null; low_ammo: boolean; flame: boolean }): AslBreakdown {
+  return {
+    number: raw.number,
+    lowAmmo: raw.low_ammo,
+    flame: raw.flame,
+  }
+}
+
+function mapTowingNumber(
+  raw: {
+    raw: string
+    value: number
+    availability_start: NormalizedDatePoint | null
+    onward: boolean
+    unknown_tokens: string[]
+  } | null,
+): AslTowingNumber | null {
+  if (raw === null) return null
+  return {
+    raw: raw.raw,
+    value: raw.value,
+    availabilityStart: mapDatePoint(raw.availability_start),
+    onward: raw.onward,
+    unknownTokens: [...raw.unknown_tokens],
+  }
+}
+
+function mapSmokeDispensers(raw: NormalizedVehicle['smoke_dispensers']): AslSmokeDispensers {
+  return {
+    discharger: mapUsageNumber(raw.discharger),
+    mortar: mapUsageNumber(raw.mortar),
+    pots: mapUsageNumber(raw.pots),
+    closeDefense: mapUsageNumber(raw.close_defense),
+  }
+}
+
+function mapDates(raw: {
+  raw: string
+  start: NormalizedDatePoint | null
+  end: NormalizedDatePoint | null
+  nonstandard: boolean
+  issue: string | null
+}): AslUnitDates {
+  return {
+    raw: raw.raw,
+    start: mapDatePoint(raw.start),
+    end: mapDatePoint(raw.end),
+    nonstandard: raw.nonstandard,
+    issue: raw.issue,
+  }
+}
+
+function stringOrEmpty(value: string | null | undefined): string {
+  return value ?? ''
+}
+
+function parseUnitBase(datum: GameDatum): Omit<AslUnitBase, 'kind'> {
+  const content = datum.content as unknown as NormalizedUnitContent
+  const ammo = content.ammo.map(mapAmmoEntry)
   return {
     id: datum.id,
     slug: datum.slug,
     moduleId: datum.module_id,
     source: datum,
-    fields,
-    name: stripHtml(fields.name) || stripHtml(datum.name) || datum.slug,
-    nation: stripHtml(fields.nation),
-    type: stripHtml(fields.type),
-    counters: stripHtml(fields.counters),
-    dates: stripHtml(fields.dates),
-    note: fields.note ?? '',
-    dagger: fields.dagger ?? '',
-    notes: fields.notes ?? '',
-    weaponProfile,
+    name: content.name || datum.name || datum.slug,
+    nation: content.nation,
+    type: stringOrEmpty(content.type),
+    counters: stringOrEmpty(content.counters),
+    bpv: stringOrEmpty(content.bpv),
+    rf: stringOrEmpty(content.rf),
+    rfNotes: stringOrEmpty(content.rf_notes),
+    dates: mapDates(content.dates),
+    note: stringOrEmpty(content.note),
+    dagger: stringOrEmpty(content.dagger),
+    notes: stringOrEmpty(content.notes),
+    weaponProfile: mapWeapon(content.weapon, content.ammo, content.features),
+    ammo,
+    features: mapFeatures(content.features),
+    specialText: content.special_text ?? '',
   }
 }
 
 function parseVehicle(datum: GameDatum): AslVehicle {
-  const base = parseUnitBase(datum, 'vehicle')
+  const content = datum.content as unknown as Extract<NormalizedUnitContent, { kind: 'vehicle' }>
+  const base = parseUnitBase(datum)
+  const armor = normalizeRawArmor(content.armor)
   return {
     ...base,
     kind: 'vehicle',
-    armorProfile: parseArmorProfile(base.fields.af, base.fields.ta),
-    am: normalizeMarkedText(base.fields.am),
+    weight: content.weight,
+    radioless: content.radioless,
+    openTopped: content.open_topped,
+    size: mapTargetSize(content.size),
+    armor,
+    secondaryWeapon:
+      content.secondary_weapon === null
+        ? null
+        : mapWeapon(content.secondary_weapon, content.ammo, content.features),
+    machineGuns: {
+      bmg: mapMgFactor(content.machine_guns.bmg),
+      cmg: mapMgFactor(content.machine_guns.cmg),
+      aamg: mapMgFactor(content.machine_guns.aamg),
+    },
+    smokeDispensers: mapSmokeDispensers(content.smoke_dispensers),
+    movement: {
+      mp: content.movement.mp,
+      gp: content.movement.gp,
+      red: content.movement.red,
+      truck: content.movement.truck,
+      amphibious: content.movement.amphibious,
+    },
+    crew: {
+      survival: content.crew.survival,
+      brewUp: content.crew.brew_up,
+      passenger: content.crew.passenger,
+    },
+    breakdown: mapBreakdown(content.breakdown),
+    x: content.x,
+    ife: content.ife,
+    rof: content.rof,
+    towingNumber: mapTowingNumber(content.towing_number),
+    portagePoints: content.portage_points,
   }
 }
 
 function parseOrdnance(datum: GameDatum): AslOrdnance {
-  const base = parseUnitBase(datum, 'ordnance')
+  const content = datum.content as unknown as Extract<NormalizedUnitContent, { kind: 'ordnance' }>
+  const base = parseUnitBase(datum)
   return {
     ...base,
     kind: 'ordnance',
-    csize: normalizeMarkedText(base.fields.csize),
-    special: normalizeMarkedText(base.fields.special),
+    specialRaw: stringOrEmpty(content.special_raw),
+    rof: content.rof,
+    breakdown: mapBreakdown(content.breakdown),
+    range: content.range,
+    manhandling: content.manhandling,
+    targetSize: mapTargetSize(content.target_size),
   }
 }
 
-/** Parse one Game data record into a typed ASL unit, or null for other types. */
+/** Parse one normalized Game data record into a typed ASL unit, or null for other types. */
 export function parseAslUnit(datum: GameDatum): AslUnit | null {
   if (datum.type === 'vehicle') return parseVehicle(datum)
   if (datum.type === 'ordnance') return parseOrdnance(datum)
@@ -529,139 +523,364 @@ export function filterReferenceUnits(
   return matches.map((match) => match.unit)
 }
 
+export function formatTargetSize(size: AslTargetSize): string {
+  if (size.value === null) {
+    return size.raw.trim() !== '' ? `${size.raw.trim()} (non-standard)` : 'Not listed'
+  }
+  if (size.nonstandard || size.name === null) {
+    return `${formatSignedNumber(size.value)} (non-standard)`
+  }
+  return `${size.name} (${formatSignedNumber(size.value)})`
+}
+
+function formatDatePoint(point: AslDatePoint | null): string {
+  if (!point) return ''
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ]
+  return point.month === null
+    ? String(point.year)
+    : `${months[point.month - 1] ?? point.month} ${point.year}`
+}
+
+function formatDateRange(start: AslDatePoint | null, end: AslDatePoint | null): string {
+  if (!start && !end) return 'all dates'
+  return `${start ? formatDatePoint(start) : 'start'} – ${end ? formatDatePoint(end) : 'onward'}`
+}
+
+export function formatArmor(armor: AslArmor): string {
+  if (armor.status === 'unsupported') {
+    const raw = armor.raw.af.trim() === '' ? 'missing AF' : `AF ${armor.raw.af}`
+    return `Unsupported (${raw})`
+  }
+  if (armor.unarmored) return 'Unarmored'
+  const cell = (facing: 'front' | 'side' | 'rear'): string => {
+    const h = armor.cells[facing].hull.af
+    const t = armor.cells[facing].turret.af
+    return `${facing[0]!.toUpperCase() + facing.slice(1)} H${h ?? 'u'}/T${t ?? 'u'}`
+  }
+  const cells = `${cell('front')}, ${cell('side')}, ${cell('rear')}`
+  if (armor.partialUnarmored) {
+    return `Partial — ${cells} [unarmored: ${armor.unarmoredAspects.join(', ')}]`
+  }
+  return `Armored — ${cells}`
+}
+
+function formatAmmoEntry(entry: AslAmmoEntry): string {
+  const schedules = entry.depletion
+    .map((schedule) => {
+      const number = schedule.number === null ? '' : `${schedule.number} `
+      const range = formatDateRange(schedule.start, schedule.end)
+      const theater = schedule.theater ? ` (${schedule.theater})` : ''
+      const unknown =
+        schedule.unknownTokens.length > 0 ? ` [unparsed: ${schedule.unknownTokens.join(', ')}]` : ''
+      return `${number}${range}${theater}${unknown}`.trim()
+    })
+    .join('; ')
+  const extraUnknown =
+    entry.unknownTokens.length > 0
+      ? ` [unparsed: ${entry.unknownTokens.join(', ')}]`
+      : ''
+  const theater = entry.theater ? ` (${entry.theater})` : ''
+  return `${entry.type}${theater}: ${schedules || entry.display}${extraUnknown}`
+}
+
+export function formatAmmo(ammo: readonly AslAmmoEntry[]): string {
+  return ammo.map(formatAmmoEntry).join(' | ')
+}
+
+export function formatFeatures(features: AslFeatures): string {
+  const parts: string[] = []
+  if (features.qsu) parts.push('QSU')
+  if (features.rfnm) parts.push('RFNM')
+  if (features.noIf) parts.push('no IF')
+  if (features.nm) parts.push('NM')
+  if (features.hD) parts.push('h-d')
+  if (features.noGunshield) parts.push('no Gunshield')
+  if (features.acqNa) parts.push('Acq. NA')
+  if (features.lowAmmo) parts.push('Low Ammo')
+  if (features.crewed) parts.push('crewed')
+  if (features.apcrOnly) parts.push('APCR only')
+  if (features.usesApcrTkTable) parts.push('uses APCR TK Table')
+  if (features.towingNa) parts.push('Towing NA')
+  if (features.towingRisk) parts.push('Towing risk')
+  if (features.airBurstsNa) parts.push('Air Bursts NA')
+  if (features.oba) parts.push('OBA')
+  if (features.noOba) parts.push('no OBA')
+  if (features.hasIfe) {
+    parts.push(
+      features.ifeBreakdown === null ? 'IFE' : `IFE=B${features.ifeBreakdown}`,
+    )
+  }
+  if (features.multipleTkDr !== null) parts.push(`${features.multipleTkDr} TK DR`)
+  if (features.portagePoints !== null) {
+    const dm =
+      features.portagePointsDismounted !== null
+        ? ` (${features.portagePointsDismounted}PP dm)`
+        : ''
+    parts.push(`${features.portagePoints}PP${dm}`)
+  }
+  if (features.limberedFire !== null) {
+    parts.push(
+      features.limberedFire === ''
+        ? 'LF'
+        : `LF [${features.limberedFire}]`,
+    )
+  }
+  if (features.towed) {
+    const from = features.towedFrom ? ` from ${formatDatePoint(features.towedFrom)}` : ''
+    parts.push(`Towed${from}`)
+  }
+  parts.push(...features.ruleTokens)
+  if (features.unknownTokens.length > 0) {
+    parts.push(`unparsed: ${features.unknownTokens.join(', ')}`)
+  }
+  return parts.join(', ')
+}
+
+function hasFeatures(features: AslFeatures): boolean {
+  return formatFeatures(features) !== ''
+}
+
+function weaponDisplay(weapon: AslWeaponProfile): string {
+  const extras: string[] = []
+  if (weapon.mount) extras.push(weapon.mount)
+  if (weapon.kind !== 'gun') extras.push(weapon.kind)
+  if (weapon.noAp) extras.push('no AP')
+  if (weapon.noHe) extras.push('no HE')
+  if (weapon.optional) extras.push('optional')
+  if (weapon.superscripts.length > 0) {
+    extras.push(`superscripts: ${weapon.superscripts.join(', ')}`)
+  }
+  if (weapon.unknownTokens.length > 0) {
+    extras.push(`unparsed: ${weapon.unknownTokens.join(', ')}`)
+  }
+  const suffix = extras.length > 0 ? ` (${extras.join(', ')})` : ''
+  return `${weapon.display || weapon.raw}${suffix}`
+}
+
+function mgDisplay(factor: AslMgFactor): string {
+  const extras: string[] = []
+  if (factor.optional) extras.push('optional')
+  if (factor.rear) extras.push('rear')
+  if (factor.superscripts.length > 0) {
+    extras.push(`superscripts: ${factor.superscripts.join(', ')}`)
+  }
+  if (factor.unknownTokens.length > 0) {
+    extras.push(`unparsed: ${factor.unknownTokens.join(', ')}`)
+  }
+  const suffix = extras.length > 0 ? ` (${extras.join(', ')})` : ''
+  return `${factor.display || factor.raw}${suffix}`
+}
+
+function usageDisplay(label: string, usage: AslUsageNumber): string {
+  const start = usage.availabilityStart ? ` from ${formatDatePoint(usage.availabilityStart)}` : ''
+  const unknown =
+    usage.unknownTokens.length > 0 ? ` [unparsed: ${usage.unknownTokens.join(', ')}]` : ''
+  return `${label} ${usage.usage ?? usage.raw}${start}${unknown}`
+}
+
+function detailField(
+  key: string,
+  label: string,
+  value: string,
+  options: { raw?: string; kind?: AslDetailField['kind'] } = {},
+): AslDetailField | null {
+  if (value.trim() === '') return null
+  return {
+    key,
+    label,
+    raw: options.raw ?? value,
+    display: value,
+    kind: options.kind ?? 'text',
+  }
+}
+
 const VEHICLE_GROUPS: ReadonlyArray<{
   id: AslDetailGroupId
   title: string
-  fields: readonly string[]
 }> = [
-  {
-    id: 'identity',
-    title: 'Identity',
-    fields: ['name', 'nation', 'type', 'counters', 'dates', 'bpv', 'rf'],
-  },
-  {
-    id: 'armor-target',
-    title: 'Armor/Target',
-    fields: ['size', 'af', 'ta', 'ot'],
-  },
-  {
-    id: 'armament',
-    title: 'Armament',
-    fields: [
-      'ma',
-      'ma_mount',
-      'ma_no-AP',
-      'ma_no-HE',
-      'sa',
-      'sa_mount',
-      'gt',
-      'am',
-      'b',
-      'x',
-      'ife',
-      'rof',
-    ],
-  },
-  {
-    id: 'movement',
-    title: 'Movement',
-    fields: ['mp', 'gp'],
-  },
-  {
-    id: 'notes',
-    title: 'Notes',
-    fields: ['note', 'dagger', 'notes'],
-  },
+  { id: 'identity', title: 'Identity' },
+  { id: 'armor-target', title: 'Armor/Target' },
+  { id: 'armament', title: 'Armament' },
+  { id: 'movement', title: 'Movement' },
+  { id: 'notes', title: 'Notes' },
 ]
 
 const ORDNANCE_GROUPS: ReadonlyArray<{
   id: AslDetailGroupId
   title: string
-  fields: readonly string[]
 }> = [
-  {
-    id: 'identity',
-    title: 'Identity',
-    fields: ['name', 'nation', 'type', 'counters', 'dates', 'bpv', 'rf'],
-  },
-  {
-    id: 'weapon',
-    title: 'Weapon',
-    fields: ['csize', 'rof', 'b', 'range', 'm', 'tsize', 'special'],
-  },
-  {
-    id: 'notes',
-    title: 'Notes',
-    fields: ['note', 'dagger', 'notes'],
-  },
+  { id: 'identity', title: 'Identity' },
+  { id: 'weapon', title: 'Weapon' },
+  { id: 'notes', title: 'Notes' },
 ]
 
-const MARKED_FIELDS = new Set(['am', 'csize', 'special'])
-const MARKUP_FIELDS = new Set(['note', 'dagger', 'notes'])
-
-function detailFieldForUnit(unit: AslUnit, key: string): AslDetailField | null {
-  const raw = unit.fields[key] ?? ''
-  if (raw.trim() === '') return null
-  if (MARKUP_FIELDS.has(key)) {
-    return { key, label: key, raw, display: stripHtml(raw), kind: 'markup' }
-  }
-  if (MARKED_FIELDS.has(key)) {
-    const normalized = normalizeMarkedText(raw)
-    return {
-      key,
-      label: key,
-      raw,
-      display: normalized.base,
-      kind: 'marked',
-      normalized,
-    }
-  }
-  return { key, label: key, raw, display: stripHtml(raw), kind: 'text' }
+function identityFields(unit: AslUnit): AslDetailField[] {
+  return [
+    detailField('name', 'Name', unit.name),
+    detailField('nation', 'Nation', formatNation(unit.nation)),
+    detailField('type', 'Type', unit.type),
+    detailField('counters', 'Counters', unit.counters),
+    detailField('dates', 'Dates', unit.dates.raw),
+    detailField('bpv', 'BPV', unit.bpv),
+    detailField('rf', 'RF', unit.rf),
+    detailField('rf_notes', 'RF notes', unit.rfNotes, {
+      raw: unit.rfNotes,
+      kind: unit.rfNotes.includes('{{') ? 'markup' : 'text',
+    }),
+  ].filter((field): field is AslDetailField => field !== null)
 }
 
-/** Build non-empty detail groups for a vehicle or ordnance record. */
+function notesFields(unit: AslUnit): AslDetailField[] {
+  return [
+    detailField('note', 'Note', stripHtml(unit.note), { raw: unit.note, kind: 'markup' }),
+    detailField('dagger', 'Dagger', stripHtml(unit.dagger), {
+      raw: unit.dagger,
+      kind: 'markup',
+    }),
+    detailField('notes', 'Notes', stripHtml(unit.notes), { raw: unit.notes, kind: 'markup' }),
+  ].filter((field): field is AslDetailField => field !== null)
+}
+
+function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
+  const armorFields = [
+    detailField('size', 'Size', formatTargetSize(unit.size)),
+    detailField('armor', 'Armor', formatArmor(unit.armor), {
+      raw: `${unit.armor.raw.af}${unit.armor.raw.ta ? ` / ${unit.armor.raw.ta}` : ''}`,
+    }),
+    unit.openTopped ? detailField('ot', 'Open topped', 'Yes') : null,
+  ].filter((field): field is AslDetailField => field !== null)
+  const armamentFields = [
+    detailField('weapon', 'Main armament', weaponDisplay(unit.weaponProfile)),
+    unit.secondaryWeapon
+      ? detailField('sa', 'Secondary armament', weaponDisplay(unit.secondaryWeapon))
+      : null,
+    unit.ammo.length > 0 ? detailField('ammo', 'Ammunition', formatAmmo(unit.ammo)) : null,
+    hasFeatures(unit.features)
+      ? detailField('features', 'Features', formatFeatures(unit.features))
+      : null,
+    unit.breakdown.number !== null
+      ? detailField(
+          'b',
+          'Breakdown',
+          `${unit.breakdown.number}${unit.breakdown.lowAmmo ? ' (Low Ammo)' : ''}`,
+        )
+      : null,
+    unit.x !== null ? detailField('x', 'X#', String(unit.x)) : null,
+    unit.ife !== null ? detailField('ife', 'IFE', String(unit.ife)) : null,
+    unit.rof !== null ? detailField('rof', 'ROF', unit.rof) : null,
+    unit.machineGuns.bmg
+      ? detailField('bmg', 'BMG', mgDisplay(unit.machineGuns.bmg))
+      : null,
+    unit.machineGuns.cmg
+      ? detailField('cmg', 'CMG', mgDisplay(unit.machineGuns.cmg))
+      : null,
+    unit.machineGuns.aamg
+      ? detailField('aamg', 'AAMG', mgDisplay(unit.machineGuns.aamg))
+      : null,
+    unit.smokeDispensers.discharger
+      ? detailField(
+          'sd',
+          'Smoke discharger',
+          usageDisplay('sD', unit.smokeDispensers.discharger),
+        )
+      : null,
+    unit.smokeDispensers.mortar
+      ? detailField('sm', 'Smoke mortar', usageDisplay('sM', unit.smokeDispensers.mortar))
+      : null,
+    unit.smokeDispensers.pots
+      ? detailField('sp', 'Smoke pots', usageDisplay('sP', unit.smokeDispensers.pots))
+      : null,
+    unit.smokeDispensers.closeDefense
+      ? detailField(
+          'sn',
+          'Close defense',
+          usageDisplay('sN', unit.smokeDispensers.closeDefense),
+        )
+      : null,
+  ].filter((field): field is AslDetailField => field !== null)
+  const movementFields = [
+    unit.movement.mp !== null ? detailField('mp', 'MP', String(unit.movement.mp)) : null,
+    unit.movement.gp ? detailField('gp', 'Ground pressure', unit.movement.gp) : null,
+    unit.portagePoints !== null
+      ? detailField('ppt', 'Portage', `${unit.portagePoints}PP`)
+      : null,
+    unit.towingNumber
+      ? detailField(
+          't',
+          'Towing',
+          `${unit.towingNumber.value}${unit.towingNumber.availabilityStart ? ` from ${formatDatePoint(unit.towingNumber.availabilityStart)}` : ''}${unit.towingNumber.unknownTokens.length > 0 ? ` [unparsed: ${unit.towingNumber.unknownTokens.join(', ')}]` : ''}`,
+        )
+      : null,
+  ].filter((field): field is AslDetailField => field !== null)
+  const fieldsByGroup: Record<AslDetailGroupId, AslDetailField[]> = {
+    identity: identityFields(unit),
+    'armor-target': armorFields,
+    armament: armamentFields,
+    movement: movementFields,
+    weapon: [],
+    notes: notesFields(unit),
+  }
+  return VEHICLE_GROUPS.map((definition) => ({
+    id: definition.id,
+    title: definition.title,
+    fields: fieldsByGroup[definition.id],
+  })).filter((group) => group.fields.length > 0)
+}
+
+function ordnanceGroups(unit: AslOrdnance): AslDetailGroup[] {
+  const weaponFields = [
+    detailField('csize', 'Caliber size', weaponDisplay(unit.weaponProfile)),
+    unit.rof !== null ? detailField('rof', 'ROF', unit.rof) : null,
+    unit.breakdown.number !== null
+      ? detailField(
+          'b',
+          'Breakdown',
+          `${unit.breakdown.number}${unit.breakdown.lowAmmo ? ' (Low Ammo)' : ''}`,
+        )
+      : null,
+    unit.range !== null ? detailField('range', 'Range', unit.range) : null,
+    unit.manhandling !== null
+      ? detailField('m', 'Manhandling', String(unit.manhandling))
+      : null,
+    unit.targetSize.value !== null || unit.targetSize.raw.trim() !== ''
+      ? detailField('tsize', 'Target size', formatTargetSize(unit.targetSize))
+      : null,
+    unit.ammo.length > 0 ? detailField('ammo', 'Ammunition', formatAmmo(unit.ammo)) : null,
+    hasFeatures(unit.features)
+      ? detailField('features', 'Features', formatFeatures(unit.features))
+      : null,
+  ].filter((field): field is AslDetailField => field !== null)
+  const fieldsByGroup: Record<AslDetailGroupId, AslDetailField[]> = {
+    identity: identityFields(unit),
+    'armor-target': [],
+    armament: [],
+    movement: [],
+    weapon: weaponFields,
+    notes: notesFields(unit),
+  }
+  return ORDNANCE_GROUPS.map((definition) => ({
+    id: definition.id,
+    title: definition.title,
+    fields: fieldsByGroup[definition.id],
+  })).filter((group) => group.fields.length > 0)
+}
+
+/** Build non-empty detail groups for a normalized vehicle or ordnance record. */
 export function detailGroupsForUnit(unit: AslUnit): AslDetailGroup[] {
-  const definitions = unit.kind === 'vehicle' ? VEHICLE_GROUPS : ORDNANCE_GROUPS
-  const groups: AslDetailGroup[] = []
-  for (const definition of definitions) {
-    const fields = definition.fields
-      .map((key) => detailFieldForUnit(unit, key))
-      .filter((field): field is AslDetailField => field !== null)
-    if (fields.length > 0) {
-      groups.push({ id: definition.id, title: definition.title, fields })
-    }
-  }
-  return groups
-}
-
-function normalizeYear(value: number): number {
-  if (value >= 100) return value
-  return 1900 + value
-}
-
-/**
- * Extract the start/end year hints from a unit's `dates` string. Month-only
- * tokens are ignored; slash years and two-digit years above 12 are kept.
- */
-export function parseUnitDateSpan(dates: unknown): AslUnitDateSpan {
-  const base = normalizeMarkedText(dates).base.replace(/[†‡]/g, '').trim()
-  if (base === '') return { startYear: null, endYear: null }
-
-  const years: number[] = []
-  for (const segment of base.split(/\s*-\s*/)) {
-    const slashYear = segment.match(/\/(\d{2})/)
-    if (slashYear) {
-      years.push(normalizeYear(Number.parseInt(slashYear[1]!, 10)))
-      continue
-    }
-    for (const token of segment.match(/\d{2}/g) ?? []) {
-      const value = Number.parseInt(token, 10)
-      if (value > 12) years.push(normalizeYear(value))
-    }
-  }
-
-  if (years.length === 0) return { startYear: null, endYear: null }
-  return { startYear: years[0] ?? null, endYear: years[years.length - 1] ?? null }
+  return unit.kind === 'vehicle' ? vehicleGroups(unit) : ordnanceGroups(unit)
 }
 
 /**
@@ -720,18 +939,19 @@ export function deriveUnitThColor(
 
   const isUsBuilt = nation === 'us' || /\(a\)/.test(unit.name)
   if (isUsBuilt) {
-    const span = parseUnitDateSpan(unit.fields.dates)
-    if (span.endYear !== null && span.endYear < 1944) {
+    const startYear = unit.dates.start?.year ?? null
+    const endYear = unit.dates.end?.year ?? null
+    if (endYear !== null && endYear < 1944) {
       reasons.push('U.S.-built AFV/ordnance uses the red TH# prior to 1944 (A.25.3.2).')
       return { color: 'red', reasons, verifyNote: null }
     }
-    if (span.startYear !== null && span.startYear >= 1944) {
+    if (startYear !== null && startYear >= 1944) {
       reasons.push('U.S.-built AFV/ordnance uses the black TH# from 1944 (A.25.3.2).')
       return { color: 'black', reasons, verifyNote: null }
     }
     reasons.push('U.S.-built AFV/ordnance colour depends on the scenario year (A.25.3.2).')
     const verifyNote =
-      span.startYear !== null && span.endYear !== null
+      startYear !== null && endYear !== null
         ? 'Verify A.25.3.2 for the scenario date: U.S.-built equipment uses red TH# before 1944 and black thereafter.'
         : 'Verify A.25.3.2: U.S.-built equipment uses red TH# before 1944 and black thereafter; unit dates were not resolved.'
     return { color: 'black', reasons, verifyNote }

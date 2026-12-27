@@ -7,7 +7,7 @@ import {
   formatNation,
   prepareAslRuleContent,
 } from '@/lib/asl/units'
-import type { AslDetailField, AslNormalizedText, AslUnit } from '@/types/asl'
+import type { AslDetailField, AslUnit } from '@/types/asl'
 
 const props = defineProps<{
   unit: AslUnit
@@ -18,16 +18,6 @@ const emit = defineEmits<{
 }>()
 
 const groups = computed(() => detailGroupsForUnit(props.unit))
-
-function markedTitle(normalized: AslNormalizedText): string | undefined {
-  const parts: string[] = []
-  if (normalized.overline) parts.push('Overline: cannot fire AP')
-  if (normalized.underline) parts.push('Underline: cannot fire HE')
-  if (normalized.superscripts.length > 0) {
-    parts.push(`Superscripts: ${normalized.superscripts.join(', ')}`)
-  }
-  return parts.length > 0 ? parts.join('; ') : undefined
-}
 
 function fieldClasses(field: AslDetailField): string {
   if (field.kind === 'markup') {
@@ -113,26 +103,6 @@ function fieldClasses(field: AslDetailField): string {
                 as="div"
                 data-test="tank-reference-rule-content"
               />
-              <p
-                v-else-if="field.kind === 'marked' && field.normalized"
-                data-test="tank-reference-marked-value"
-                :title="markedTitle(field.normalized)"
-                :data-overline="field.normalized.overline ? 'true' : 'false'"
-                :data-underline="field.normalized.underline ? 'true' : 'false'"
-                :data-superscripts="field.normalized.superscripts.join('|')"
-                class="whitespace-pre-wrap"
-              >
-                <span
-                  v-for="(segment, index) in field.normalized.segments"
-                  :key="`${index}-${segment.text}`"
-                  :class="{
-                    'rule-overline': segment.overline,
-                    underline: segment.underline,
-                    'align-super text-[0.75em]': segment.superscript,
-                  }"
-                  >{{ segment.text }}</span
-                >
-              </p>
               <p v-else data-test="tank-reference-text-value" class="whitespace-pre-wrap">
                 {{ field.display }}
               </p>

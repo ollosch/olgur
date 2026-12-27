@@ -9,6 +9,16 @@ import type {
   TankToHitInput,
 } from '@/lib/asl/tankToHit'
 import { parseAslUnit } from '@/lib/asl/units'
+import {
+  dateRange,
+  makeAmmoEntry,
+  makeArmor,
+  makeFeatures,
+  makeOrdnanceContent,
+  makeTargetSize,
+  makeVehicleContent,
+  makeWeapon,
+} from './helpers/aslUnitFixtures'
 import type { AslAttackConditions, AslUnit } from '@/types/asl'
 import type { GameDatum } from '@/types/domain'
 import type {
@@ -121,7 +131,7 @@ function rowIds(result: ReturnType<typeof calculateTankToHit>): string[] {
 
 function vehicleDatum(
   id: string,
-  content: Record<string, unknown>,
+  content: object,
   name: string,
 ): GameDatum {
   return {
@@ -130,7 +140,7 @@ function vehicleDatum(
     type: 'vehicle',
     slug: id,
     name,
-    content,
+    content: content as Record<string, unknown>,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -138,7 +148,7 @@ function vehicleDatum(
 
 function ordnanceDatum(
   id: string,
-  content: Record<string, unknown>,
+  content: object,
   name: string,
 ): GameDatum {
   return {
@@ -147,7 +157,7 @@ function ordnanceDatum(
     type: 'ordnance',
     slug: id,
     name,
-    content,
+    content: content as Record<string, unknown>,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -1144,14 +1154,25 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     const unit = parseAslUnit(
       ordnanceDatum(
         'o-italian',
-        {
+        makeOrdnanceContent({
+          id: 'o-italian',
           nation: 'italian',
           name: 'Cannone da 47/32',
           type: 'AT',
-          csize: '47',
-          dates: '35-43',
-          special: 'NT',
-        },
+          weapon: makeWeapon({
+            raw: '47',
+            display: '47',
+            caliber_mm: 47,
+            barrel: 'none',
+            mount: 'non_turreted',
+            gun_type: 'nt',
+          }),
+          dates: dateRange(1935, 1943),
+          features: makeFeatures(),
+          special_text: 'NT',
+          rof: null,
+          breakdown: { number: null, low_ammo: false, flame: false },
+        }),
         'Cannone da 47/32',
       ),
     )
@@ -1181,23 +1202,30 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     const unit = parseAslUnit(
       vehicleDatum(
         'v-panther',
-        {
+        makeVehicleContent({
+          id: 'v-panther',
           nation: 'german',
           name: 'Panther',
           type: 'MT',
-          dates: '43-45',
-          size: '1',
-          af: '8/4',
-          ta: '+FSR',
-          ma: '75L',
-          ma_mount: 'T',
-          gt: 'T',
-          am: 'A4<sup>1</sup>',
+          dates: dateRange(1943, 1945),
+          size: makeTargetSize(1),
+          armor: makeArmor(
+            { frontHull: 8, frontTurret: 11, sideHull: 4, sideTurret: 6, rearHull: 4, rearTurret: 6 },
+            { rawAf: '8/4', rawTa: '+FSR' },
+          ),
+          weapon: makeWeapon({
+            raw: '75L',
+            display: '75L',
+            caliber_mm: 75,
+            barrel: 'long',
+            gun_type: 't',
+          }),
+          ammo: [makeAmmoEntry('APCR', { raw: 'A4<sup>1</sup>' })],
           rof: '1',
-          note: '',
-          dagger: '',
-          notes: '',
-        },
+          note: null,
+          dagger: null,
+          notes: null,
+        }),
         'Panther',
       ),
     )
@@ -1240,16 +1268,27 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     const unit = parseAslUnit(
       ordnanceDatum(
         'o-mtr',
-        {
+        makeOrdnanceContent({
+          id: 'o-mtr',
           nation: 'german',
           name: '5cm leGrW 36',
           type: 'MTR',
-          csize: "<span style='text-decoration:overline'>50*</span>",
+          weapon: makeWeapon({
+            raw: "<span style='text-decoration:overline'>50*</span>",
+            display: '50*',
+            caliber_mm: 50,
+            barrel: 'short',
+            no_ap: true,
+            mount: 'non_turreted',
+            gun_type: 'nt',
+          }),
           rof: '3',
           range: '2-13',
-          dates: '36-45',
-          special: '5PP',
-        },
+          dates: dateRange(1936, 1945),
+          features: makeFeatures({ portage_points: 5 }),
+          special_text: '5PP',
+          breakdown: { number: null, low_ammo: false, flame: false },
+        }),
         '5cm leGrW 36',
       ),
     )
@@ -1300,19 +1339,32 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     const ifeVehicle = parseAslUnit(
       vehicleDatum(
         'v-ife',
-        {
+        makeVehicleContent({
+          id: 'v-ife',
           nation: 'german',
           name: 'PzKpfw IIA',
           type: 'LT',
-          dates: '39-42',
-          size: '-1',
-          af: '1/1',
-          ma: '20L',
-          ma_mount: 'T',
-          gt: 'T',
-          ife: '4',
+          dates: dateRange(1939, 1942),
+          size: makeTargetSize(-1),
+          armor: makeArmor({
+            frontHull: 1,
+            frontTurret: 1,
+            sideHull: 1,
+            sideTurret: 1,
+            rearHull: 1,
+            rearTurret: 1,
+          }),
+          weapon: makeWeapon({
+            raw: '20L',
+            display: '20L',
+            caliber_mm: 20,
+            barrel: 'long',
+            gun_type: 't',
+          }),
+          ife: 4,
+          features: makeFeatures({ has_ife: true }),
           rof: '1',
-        },
+        }),
         'PzKpfw IIA',
       ),
     )
@@ -1340,16 +1392,31 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     const ifeOrdnance = parseAslUnit(
       ordnanceDatum(
         'o-ife',
-        {
+        makeOrdnanceContent({
+          id: 'o-ife',
           nation: 'italian',
           name: 'Machinecannon 20mm M-35',
           type: 'AT',
-          csize: '20L',
+          weapon: makeWeapon({
+            raw: '20L',
+            display: '20L',
+            caliber_mm: 20,
+            barrel: 'long',
+            mount: 'non_turreted',
+            gun_type: 'nt',
+          }),
           rof: '2',
           range: '50',
-          dates: '35-43',
-          special: 'NT, QSU†, R2, IFE=B10',
-        },
+          dates: dateRange(1935, 1943),
+          features: makeFeatures({
+            qsu: true,
+            has_ife: true,
+            ife_breakdown: 10,
+            unknown_tokens: ['R2'],
+          }),
+          special_text: 'NT, QSU†, R2, IFE=B10',
+          breakdown: { number: null, low_ammo: false, flame: false },
+        }),
         'Machinecannon 20mm M-35',
       ),
     )
@@ -1359,15 +1426,28 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     const mortar = parseAslUnit(
       ordnanceDatum(
         'o-mortar-check',
-        {
+        makeOrdnanceContent({
+          id: 'o-mortar-check',
           nation: 'german',
           name: '8cm GrW 34',
           type: 'MTR',
-          csize: '81*',
+          weapon: makeWeapon({
+            raw: '81*',
+            display: '81*',
+            caliber_mm: 81,
+            barrel: 'short',
+            mount: 'non_turreted',
+            gun_type: 'nt',
+          }),
           rof: '3',
           range: '2-60',
-          special: 'NT, QSU, s8, IR',
-        },
+          features: makeFeatures({ qsu: true }),
+          special_text: 'NT, QSU, s8, IR',
+          ammo: [
+            makeAmmoEntry('SMOKE', { raw: 's8', sources: ['special'] }),
+            makeAmmoEntry('IR', { raw: 'IR', sources: ['special'] }),
+          ],
+        }),
         '8cm GrW 34',
       ),
     )
@@ -1397,19 +1477,31 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     const unit = parseAslUnit(
       vehicleDatum(
         'v-rst',
-        {
+        makeVehicleContent({
+          id: 'v-rst',
           nation: 'german',
           name: 'RST Tank',
           type: 'MT',
-          dates: '43-45',
-          size: '1',
-          af: '6/3',
-          ma: '75',
-          ma_mount: 'T',
-          gt: 'RST',
-          am: '',
+          dates: dateRange(1943, 1945),
+          size: makeTargetSize(1),
+          armor: makeArmor({
+            frontHull: 6,
+            frontTurret: 6,
+            sideHull: 3,
+            sideTurret: 3,
+            rearHull: 3,
+            rearTurret: 3,
+          }),
+          weapon: makeWeapon({
+            raw: '75',
+            display: '75',
+            caliber_mm: 75,
+            barrel: 'none',
+            gun_type: 'st',
+            requires_buttoned_up: true,
+          }),
           rof: '1',
-        },
+        }),
         'RST Tank',
       ),
     ) as AslUnit | null

@@ -4,10 +4,8 @@ import type {
   TankToHitInput,
   TankToHitResult,
 } from '@/lib/asl/tankToHit'
-import { stripHtml } from '@/lib/asl/units'
 import { dedupeStrings } from '@/lib/asl/util'
 import {
-  AF_SEQUENCE,
   APCR_APDS_BASIC_TK_LISTINGS,
   AP_BASIC_TK_LISTINGS,
   AP_CASE_D_CHARTS,
@@ -32,6 +30,7 @@ import { TWO_D6_TOTAL, twoD6Distribution } from '@/lib/twoD6'
 import type {
   AslAmmo,
   AslAmmoAvailability,
+  AslArmor,
   AslAttackConditions,
   AslBarrel,
   AslUnit,
@@ -106,351 +105,32 @@ export interface TkBasicTkMatch {
   listing: TkBasicListing
 }
 
-interface ArmorAdjustment {
-  sign: '+' | '-'
-  facings: TankTargetFacing[]
-}
-
-function armorIssue(code: TankKillIssueCode, message: string): TankKillIssue {
-  return { code, message, severity: 'error' }
-}
-
-function armoredCell(af: number): TankArmorCell {
-  return { af, unarmored: false, partialUnarmored: false }
-}
-
-function unarmoredCell(partial: boolean): TankArmorCell {
-  return { af: null, unarmored: true, partialUnarmored: partial }
-}
-
-function emptyArmorCell(): TankArmorCell {
-  return { af: null, unarmored: false, partialUnarmored: false }
-}
-
-function emptyArmorCells(): TankArmorByFacing {
-  return {
-    front: { hull: emptyArmorCell(), turret: emptyArmorCell() },
-    side: { hull: emptyArmorCell(), turret: emptyArmorCell() },
-    rear: { hull: emptyArmorCell(), turret: emptyArmorCell() },
-  }
-}
-
-function armorCellsFromValues(values: {
-  frontHull: number | null
-  frontTurret: number | null
-  sideHull: number | null
-  sideTurret: number | null
-  rearHull: number | null
-  rearTurret: number | null
-  partialUnarmored: boolean
-}): TankArmorByFacing {
-  const toCell = (af: number | null): TankArmorCell =>
-    af === null ? unarmoredCell(values.partialUnarmored) : armoredCell(af)
-  return {
-    front: { hull: toCell(values.frontHull), turret: toCell(values.frontTurret) },
-    side: { hull: toCell(values.sideHull), turret: toCell(values.sideTurret) },
-    rear: { hull: toCell(values.rearHull), turret: toCell(values.rearTurret) },
-  }
-}
-
-function normalizeTaTokens(
-  rawTa: string,
-  warnings: string[],
-  issues: TankKillIssue[],
-): ArmorAdjustment[] | null {
-  if (rawTa === '') return []
-  const adjustments: ArmorAdjustment[] = []
-  for (const rawToken of rawTa.split('/')) {
-    const token = rawToken.trim()
-    if (token === '') continue
-    const match = token.match(/^([+-])([A-Za-z]+)$/)
-    if (!match) {
-      issues.push(
-        armorIssue(
-          'armor-unsupported',
-          `Target armor adjustment "${rawTa}" contains unsupported token "${token}".`,
-        ),
-      )
-      return null
-    }
-    const sign = match[1] as '+' | '-'
-    const rawLetters = match[2] ?? ''
-    if (rawLetters !== rawLetters.toUpperCase()) {
-      warnings.push(
-        `Target armor adjustment "${rawTa}" normalized token "${token}" to uppercase.`,
-      )
-    }
-    const letters = rawLetters.toUpperCase()
-    const facings: TankTargetFacing[] = []
-    for (const letter of letters) {
-      if (letter === 'F') facings.push('front')
-      else if (letter === 'S') facings.push('side')
-      else if (letter === 'R') facings.push('rear')
-      else {
-        issues.push(
-          armorIssue(
-            'armor-unsupported',
-            `Target armor adjustment "${rawTa}" contains unsupported facing "${letter}".`,
-          ),
-        )
-        return null
-      }
-    }
-    adjustments.push({ sign, facings })
-  }
-  return adjustments
-}
-
-function adjustAf(
-  value: number,
-  sign: '+' | '-',
-  facing: TankTargetFacing,
-  rawTa: string,
-  issues: TankKillIssue[],
-): number | null {
-  const index = AF_SEQUENCE.indexOf(value as (typeof AF_SEQUENCE)[number])
-  if (index < 0) return null
-  const nextIndex = sign === '+' ? index + 1 : index - 1
-  if (nextIndex < 0 || nextIndex >= AF_SEQUENCE.length) {
-    issues.push(
-      armorIssue(
-        'armor-unsupported',
-        `Target armor adjustment "${rawTa}" cannot ${sign === '+' ? 'increase' : 'decrease'} ${facing} turret armor from AF ${value}.`,
-      ),
-    )
-    return null
-  }
-  return AF_SEQUENCE[nextIndex] ?? null
-}
-
-function isAfValue(value: number): boolean {
-  return (AF_SEQUENCE as readonly number[]).includes(value)
-}
-
 /**
- * Parse a vehicle `af`/`ta` pair into usable front/side/rear hull and turret
- * armor values.
- *
- * Contract (D.1.6, C.3.9):
- * - `X/Y` → upper X is front hull (and front turret by default), lower Y is
- *   side/rear hull (and side/rear turret). `X` alone expands to both.
- * - `/u` partial armor → rear Target Facing is unarmored (hull + turret).
- * - `/uT` partial armor with T → only rear turret/upper-superstructure is
- *   unarmored; rear hull stays armored.
- * - `ta` tokens like `-F/+SR` adjust turret AF per named facing using
- *   AF_SEQUENCE (`+` next higher, `-` next lower), case-insensitively.
- * - `af: u` is fully unarmored. Missing/odd data (`""`, `6T/3T`, `✱`,
- *   unknown facings, non-sequence AF values) is blocked rather than guessed.
+ * Adapt the normalized armor stored on a vehicle record into the engine's
+ * cell-oriented shape. No armor/`ta` parsing happens here: the source data
+ * already carries explicit cells, unarmored aspects, and issues.
  */
-export function parseTankArmor(af: unknown, ta: unknown): ParsedTankArmor {
-  const rawAf = stripHtml(af).trim()
-  const rawTa = stripHtml(ta).trim()
-  const issues: TankKillIssue[] = []
-  const warnings: string[] = []
-
-  const base: ParsedTankArmor = {
-    rawAf,
-    rawTa,
-    supported: false,
-    unarmored: false,
-    partialUnarmored: false,
-    partialTurretUnarmored: false,
-    frontHull: null,
-    frontTurret: null,
-    sideHull: null,
-    sideTurret: null,
-    rearHull: null,
-    rearTurret: null,
-    cells: emptyArmorCells(),
-    issues,
-    warnings,
-  }
-
-  if (rawAf === '') {
-    issues.push(armorIssue('armor-missing', 'Armor factor is empty.'))
-    if (rawTa !== '') {
-      issues.push(
-        armorIssue(
-          'armor-unsupported',
-          `Target armor adjustment "${rawTa}" cannot be applied without an armor factor.`,
-        ),
-      )
-    }
-    return base
-  }
-
-  if (rawAf.toLowerCase() === 'u') {
-    if (rawTa !== '') {
-      warnings.push('Target armor adjustments are ignored for an unarmored vehicle.')
-    }
-    const cells = armorCellsFromValues({
-      frontHull: null,
-      frontTurret: null,
-      sideHull: null,
-      sideTurret: null,
-      rearHull: null,
-      rearTurret: null,
-      partialUnarmored: false,
-    })
-    return {
-      ...base,
-      supported: true,
-      unarmored: true,
-      cells,
-    }
-  }
-
-  const partialMatch = rawAf.match(/^(\d+)(?:\/(\d+))?\/u(T)?$/i)
-  let upperText: string | null = null
-  let lowerText: string | null = null
-  let partial = false
-  let partialTurretUnarmored = false
-  let hasTSuffix = false
-
-  if (partialMatch) {
-    partial = true
-    partialTurretUnarmored = partialMatch[3] !== undefined
-    upperText = partialMatch[1] ?? null
-    lowerText = partialMatch[2] ?? partialMatch[1] ?? null
-  } else if (/[tT]/.test(rawAf)) {
-    hasTSuffix = true
-    upperText = null
-    lowerText = null
-  } else {
-    const normalMatch = rawAf.match(/^(\d+)(?:\/(\d+))?$/)
-    if (normalMatch) {
-      upperText = normalMatch[1] ?? null
-      lowerText = normalMatch[2] ?? normalMatch[1] ?? null
-    }
-  }
-
-  if (hasTSuffix) {
-    issues.push(
-      armorIssue(
-        'armor-unsupported',
-        `Armor factor "${rawAf}" contains an unsupported T code.`,
-      ),
-    )
-  } else if (upperText === null || lowerText === null) {
-    issues.push(
-      armorIssue('armor-unsupported', `Armor factor "${rawAf}" is non-standard.`),
-    )
-  } else {
-    const upper = Number(upperText)
-    const lower = Number(lowerText)
-    if (!Number.isInteger(upper) || !isAfValue(upper)) {
-      issues.push(
-        armorIssue(
-          'armor-unsupported',
-          `Armor factor "${rawAf}" contains non-standard value "${upperText}".`,
-        ),
-      )
-    }
-    if (!Number.isInteger(lower) || !isAfValue(lower)) {
-      issues.push(
-        armorIssue(
-          'armor-unsupported',
-          `Armor factor "${rawAf}" contains non-standard value "${lowerText}".`,
-        ),
-      )
-    }
-  }
-
-  const adjustments = normalizeTaTokens(rawTa, warnings, issues)
-  if (issues.length > 0 || adjustments === null || upperText === null || lowerText === null) {
-    return {
-      ...base,
-      partialUnarmored: partial,
-      partialTurretUnarmored,
-      issues,
-      warnings: dedupeStrings(warnings),
-    }
-  }
-
-  const upper = Number(upperText)
-  const lower = Number(lowerText)
-  const hullValues: Record<TankTargetFacing, number> = {
-    front: upper,
-    side: lower,
-    rear: lower,
-  }
-  const turretValues: Record<TankTargetFacing, number | null> = {
-    front: upper,
-    side: lower,
-    rear: lower,
-  }
-
-  if (partial && partialTurretUnarmored) {
-    turretValues.rear = null
-  } else if (partial) {
-    turretValues.rear = null
-  }
-
-  if (partial) {
-    for (const adjustment of adjustments) {
-      if (adjustment.facings.includes('rear')) {
-        if (turretValues.rear === null) {
-          warnings.push(
-            `Rear turret armor adjustment in "${rawTa}" is ignored because the rear turret is unarmored.`,
-          )
-        }
-      }
-    }
-  }
-
-  for (const adjustment of adjustments) {
-    for (const facing of adjustment.facings) {
-      const current = turretValues[facing]
-      if (current === null) {
-        if (facing === 'rear') {
-          warnings.push(
-            `Rear turret armor adjustment in "${rawTa}" is ignored because the rear turret is unarmored.`,
-          )
-        }
-        continue
-      }
-      const adjusted = adjustAf(current, adjustment.sign, facing, rawTa, issues)
-      if (adjusted === null) {
-        return {
-          ...base,
-          partialUnarmored: partial,
-          partialTurretUnarmored,
-          issues,
-          warnings: dedupeStrings(warnings),
-        }
-      }
-      turretValues[facing] = adjusted
-    }
-  }
-
-  const rearHull = partial && !partialTurretUnarmored ? null : hullValues.rear
-  const rearTurret = turretValues.rear
-  const frontTurret = turretValues.front
-  const sideTurret = turretValues.side
-
-  const cells = armorCellsFromValues({
-    frontHull: hullValues.front,
-    frontTurret,
-    sideHull: hullValues.side,
-    sideTurret,
-    rearHull,
-    rearTurret,
-    partialUnarmored: partial,
-  })
-
+export function toParsedTankArmor(armor: AslArmor): ParsedTankArmor {
   return {
-    ...base,
-    supported: true,
-    partialUnarmored: partial,
-    partialTurretUnarmored,
-    frontHull: hullValues.front,
-    frontTurret,
-    sideHull: hullValues.side,
-    sideTurret,
-    rearHull,
-    rearTurret,
-    cells,
-    warnings: dedupeStrings(warnings),
+    rawAf: armor.raw.af,
+    rawTa: armor.raw.ta,
+    supported: armor.supported,
+    unarmored: armor.unarmored,
+    partialUnarmored: armor.partialUnarmored,
+    partialTurretUnarmored: armor.partialTurretUnarmored,
+    frontHull: armor.frontHull,
+    frontTurret: armor.frontTurret,
+    sideHull: armor.sideHull,
+    sideTurret: armor.sideTurret,
+    rearHull: armor.rearHull,
+    rearTurret: armor.rearTurret,
+    cells: armor.cells,
+    issues: armor.issues.map((issue) => ({
+      code: issue.code,
+      message: issue.message,
+      severity: 'error',
+    })),
+    warnings: [...armor.warnings],
   }
 }
 
@@ -707,9 +387,8 @@ export function buildToKillAttackerFromUnit(
     : weapon.isLatw
       ? 'latw'
       : 'gun'
-  const special =
-    unit.kind === 'ordnance' ? (unit.fields.special ?? '') : (unit.fields.am ?? '')
-  const notes = [unit.fields.note ?? '', unit.fields.dagger ?? '', unit.fields.notes ?? '']
+  const special = unit.specialText
+  const notes = [unit.note, unit.dagger, unit.notes]
     .filter((value) => value !== '')
     .join(' ')
   return {
@@ -718,7 +397,7 @@ export function buildToKillAttackerFromUnit(
     barrel: weapon.barrel,
     weaponKind,
     ammo: options.ammo ?? chooseUnitAmmo(weapon.ammoAvailability),
-    rawWeapon: weapon.rawWeapon,
+    rawWeapon: weapon.raw,
     nation: unit.nation,
     name: unit.name,
     special,
@@ -1715,12 +1394,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
     })
   } else if (!attacker && profile) {
     const unit = input.attackerUnit
-    const special =
-      unit === null || unit === undefined
-        ? ''
-        : unit.kind === 'ordnance'
-          ? (unit.fields.special ?? '')
-          : (unit.fields.am ?? '')
+    const special = unit === null || unit === undefined ? '' : unit.specialText
     attacker = {
       unitId: profile.attackerId ?? unit?.id ?? null,
       caliberMm: profile.caliberMm,
@@ -1741,14 +1415,12 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
   if (ammoOverride) attacker = { ...attacker, ammo: ammoOverride }
   if (input.attackerUnit) {
     const unit = input.attackerUnit
-    const special =
-      unit.kind === 'ordnance' ? (unit.fields.special ?? '') : (unit.fields.am ?? '')
     attacker = {
       ...attacker,
       unitId: attacker.unitId ?? unit.id,
       nation: attacker.nation || unit.nation,
       name: attacker.name || unit.name,
-      special: attacker.special || special,
+      special: attacker.special || unit.specialText,
     }
   }
   return attacker
@@ -1848,7 +1520,7 @@ export function calculateTankKillMatrix(
     })
   }
 
-  const armor = input.targetArmor ?? parseTankArmor(targetUnit.fields.af, targetUnit.fields.ta)
+  const armor = input.targetArmor ?? toParsedTankArmor(targetUnit.armor)
   if (!armor.supported) {
     const issue = armor.issues[0] ?? {
       code: 'armor-unsupported' as const,

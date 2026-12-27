@@ -6,8 +6,8 @@ import {
   calculateTankToKill,
   calculateTkOutcomeThresholds,
   lookupTankBasicTk,
-  parseTankArmor,
   resolveApBasicTk,
+  toParsedTankArmor,
   resolveApcrApdsBasicTk,
 } from '@/lib/asl/toKill'
 import type {
@@ -20,7 +20,23 @@ import {
 } from '@/lib/asl/tankToHit'
 import type { TankToHitInput } from '@/lib/asl/tankToHit'
 import { parseAslUnit } from '@/lib/asl/units'
-import type { AslAttackConditions, AslUnit } from '@/types/asl'
+import { parseVehicleTargetSize } from '@/lib/asl/tankUi'
+import {
+  makeAmmoEntry,
+  makeArmor,
+  makeFeatures,
+  makeOrdnanceContent,
+  makeTargetSize,
+  makeVehicleContent,
+  makeWeapon,
+  toAslArmor,
+} from './helpers/aslUnitFixtures'
+import type {
+  AslAttackConditions,
+  AslUnit,
+  NormalizedOrdnance,
+  NormalizedVehicle,
+} from '@/types/asl'
 import type { GameDatum } from '@/types/domain'
 import type { TableDocument } from '@/types/table'
 import toHitTableFixture from './fixtures/to-hit-table.json'
@@ -239,9 +255,44 @@ describe('APCR/APDS color/nationality exceptions', () => {
   })
 })
 
-describe('parseTankArmor', () => {
-  it('parses PzKpfw IVH and T-34 M43 calibration fixtures', () => {
-    const pz = parseTankArmor('8/3', '-F/+SR')
+const armorOf = (
+  values: Parameters<typeof makeArmor>[0],
+  options: Parameters<typeof makeArmor>[1] = {},
+) => toParsedTankArmor(toAslArmor(makeArmor(values, options)))
+
+const armored = () =>
+  armorOf(
+    { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
+    { rawAf: '8/3', rawTa: '-F/+SR' },
+  )
+const t34Armor = () =>
+  armorOf({ frontHull: 11, frontTurret: 11, sideHull: 6, sideTurret: 6, rearHull: 6, rearTurret: 6 })
+const unarmoredArmor = () =>
+  armorOf(
+    {
+      frontHull: null,
+      frontTurret: null,
+      sideHull: null,
+      sideTurret: null,
+      rearHull: null,
+      rearTurret: null,
+    },
+    { status: 'unarmored', rawAf: 'u' },
+  )
+const marderArmor = () =>
+  armorOf(
+    { frontHull: 4, frontTurret: 3, sideHull: 1, sideTurret: 1, rearHull: 1, rearTurret: null },
+    { status: 'partial', partialKind: 'uT', rawAf: '4/1/uT', rawTa: '-F' },
+  )
+const smvArmor = () =>
+  armorOf(
+    { frontHull: 3, frontTurret: 4, sideHull: 3, sideTurret: 3, rearHull: null, rearTurret: null },
+    { status: 'partial', partialKind: 'u', rawAf: '3/3/u', rawTa: '+F' },
+  )
+
+describe('normalized armor adapter', () => {
+  it('adapts normalized PzKpfw IVH and T-34 cells without re-parsing ta', () => {
+    const pz = armored()
     expect(pz.supported).toBe(true)
     expect(pz.issues).toEqual([])
     expect({
@@ -259,12 +310,9 @@ describe('parseTankArmor', () => {
       rearHull: 3,
       rearTurret: 4,
     })
-    expect(pz.cells.front.hull).toEqual({ af: 8, unarmored: false, partialUnarmored: false })
     expect(pz.cells.front.turret).toEqual({ af: 6, unarmored: false, partialUnarmored: false })
-    expect(pz.cells.side.turret).toEqual({ af: 4, unarmored: false, partialUnarmored: false })
-    expect(pz.cells.rear.turret).toEqual({ af: 4, unarmored: false, partialUnarmored: false })
 
-    const t34 = parseTankArmor('11/6', '')
+    const t34 = t34Armor()
     expect(t34.supported).toBe(true)
     expect({
       frontHull: t34.frontHull,
@@ -283,41 +331,8 @@ describe('parseTankArmor', () => {
     })
   })
 
-  it('expands a single AF value to front and side/rear hull, then applies ta to turrets', () => {
-    const pz3 = parseTankArmor('3', '-F/+SR')
-    expect(pz3.supported).toBe(true)
-    expect({
-      frontHull: pz3.frontHull,
-      frontTurret: pz3.frontTurret,
-      sideHull: pz3.sideHull,
-      sideTurret: pz3.sideTurret,
-      rearHull: pz3.rearHull,
-      rearTurret: pz3.rearTurret,
-    }).toEqual({
-      frontHull: 3,
-      frontTurret: 2,
-      sideHull: 3,
-      sideTurret: 4,
-      rearHull: 3,
-      rearTurret: 4,
-    })
-
-    const r35 = parseTankArmor('4', '+FSR')
-    expect(r35.supported).toBe(true)
-    expect([r35.frontTurret, r35.sideTurret, r35.rearTurret]).toEqual([6, 6, 6])
-  })
-
-  it('accepts real lowercase ta tokens with a normalization warning', () => {
-    const h35 = parseTankArmor('4', '+fSR')
-    expect(h35.supported).toBe(true)
-    expect(h35.frontTurret).toBe(6)
-    expect(h35.sideTurret).toBe(6)
-    expect(h35.rearTurret).toBe(6)
-    expect(h35.warnings.join(' ')).toMatch(/normalized/i)
-  })
-
-  it('parses fully unarmored and partially unarmored vehicles', () => {
-    const jeep = parseTankArmor('u', '')
+  it('adapts unarmored and partial /u /uT armor cells with unarmored aspects', () => {
+    const jeep = unarmoredArmor()
     expect(jeep.supported).toBe(true)
     expect(jeep.unarmored).toBe(true)
     expect(jeep.partialUnarmored).toBe(false)
@@ -327,35 +342,23 @@ describe('parseTankArmor', () => {
       unarmored: true,
       partialUnarmored: false,
     })
-    expect(jeep.cells.rear.turret.unarmored).toBe(true)
 
-    const jeepWithIgnoredTa = parseTankArmor('u', '+FSR')
-    expect(jeepWithIgnoredTa.supported).toBe(true)
-    expect(jeepWithIgnoredTa.unarmored).toBe(true)
-    expect(jeepWithIgnoredTa.warnings.length).toBeGreaterThan(0)
-
-    const marder = parseTankArmor('4/1/uT', '-F')
+    const marder = marderArmor()
     expect(marder.supported).toBe(true)
     expect(marder.partialUnarmored).toBe(true)
     expect(marder.partialTurretUnarmored).toBe(true)
     expect(marder.frontHull).toBe(4)
     expect(marder.frontTurret).toBe(3)
-    expect(marder.sideHull).toBe(1)
-    expect(marder.sideTurret).toBe(1)
     expect(marder.rearHull).toBe(1)
     expect(marder.rearTurret).toBeNull()
-    expect(marder.cells.rear.hull).toEqual({
-      af: 1,
-      unarmored: false,
-      partialUnarmored: false,
-    })
+    expect(marder.cells.rear.hull).toEqual({ af: 1, unarmored: false, partialUnarmored: false })
     expect(marder.cells.rear.turret).toEqual({
       af: null,
       unarmored: true,
       partialUnarmored: true,
     })
 
-    const smv = parseTankArmor('3/3/u', '+F')
+    const smv = smvArmor()
     expect(smv.supported).toBe(true)
     expect(smv.partialUnarmored).toBe(true)
     expect(smv.partialTurretUnarmored).toBe(false)
@@ -364,52 +367,53 @@ describe('parseTankArmor', () => {
     expect(smv.rearTurret).toBeNull()
     expect(smv.cells.rear.hull.unarmored).toBe(true)
     expect(smv.cells.rear.turret.unarmored).toBe(true)
-
-    const buffalo = parseTankArmor('1/uT', '')
-    expect(buffalo.supported).toBe(true)
-    expect(buffalo.frontHull).toBe(1)
-    expect(buffalo.sideHull).toBe(1)
-    expect(buffalo.rearHull).toBe(1)
-    expect(buffalo.frontTurret).toBe(1)
-    expect(buffalo.sideTurret).toBe(1)
-    expect(buffalo.rearTurret).toBeNull()
-    expect(buffalo.cells.rear.turret.unarmored).toBe(true)
   })
 
-  it('blocks missing, partial-armor T markers, and odd or out-of-sequence armor data', () => {
-    const empty = parseTankArmor('', '')
+  it('maps normalized unsupported armor issues to engine issues', () => {
+    const empty = armorOf(
+        {
+          frontHull: null,
+          frontTurret: null,
+          sideHull: null,
+          sideTurret: null,
+          rearHull: null,
+          rearTurret: null,
+        },
+        {
+          status: 'unsupported',
+          issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
+        },
+      )
     expect(empty.supported).toBe(false)
     expect(empty.issues.map((issue) => issue.code)).toContain('armor-missing')
 
-    const moebel = parseTankArmor('6T/3T', '✱')
+    const moebel = armorOf(
+        {
+          frontHull: null,
+          frontTurret: null,
+          sideHull: null,
+          sideTurret: null,
+          rearHull: null,
+          rearTurret: null,
+        },
+        {
+          status: 'unsupported',
+          rawAf: '6T/3T',
+          rawTa: '✱',
+          issues: [
+            { code: 'armor-unsupported', message: 'Armor factor "6T/3T" contains an unsupported T code.' },
+          ],
+        },
+      )
     expect(moebel.supported).toBe(false)
-    expect(moebel.issues.length).toBeGreaterThanOrEqual(2)
-
-    const oddTa = parseTankArmor('4/3', '✱')
-    expect(oddTa.supported).toBe(false)
-    expect(oddTa.issues.map((issue) => issue.code)).toContain('armor-unsupported')
-
-    const unknownFacing = parseTankArmor('1/0', '+ASR')
-    expect(unknownFacing.supported).toBe(false)
-    expect(unknownFacing.issues.some((issue) => /"A"/.test(issue.message))).toBe(true)
-
-    const nonstandardAf = parseTankArmor('5/3', '')
-    expect(nonstandardAf.supported).toBe(false)
-    expect(nonstandardAf.issues.map((issue) => issue.code)).toContain('armor-unsupported')
-
-    const outOfSequence = parseTankArmor('0/0', '-F')
-    expect(outOfSequence.supported).toBe(false)
-    expect(outOfSequence.issues.map((issue) => issue.code)).toContain('armor-unsupported')
-
-    const malformed = parseTankArmor('8/3/2', '')
-    expect(malformed.supported).toBe(false)
+    expect(moebel.issues.map((issue) => issue.code)).toContain('armor-unsupported')
   })
 })
 
 function datum(
   type: 'vehicle' | 'ordnance',
   id: string,
-  content: Record<string, unknown>,
+  content: object,
 ): GameDatum {
   return {
     id,
@@ -417,7 +421,7 @@ function datum(
     type,
     slug: id,
     name: id,
-    content,
+    content: content as Record<string, unknown>,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -429,12 +433,12 @@ function unitFromDatum(source: GameDatum): AslUnit {
   return unit
 }
 
-function vehicleUnit(id: string, content: Record<string, unknown>): AslUnit {
-  return unitFromDatum(datum('vehicle', id, content))
+function vehicleUnit(id: string, content: Partial<NormalizedVehicle>): AslUnit {
+  return unitFromDatum(datum('vehicle', id, makeVehicleContent({ id, ...content })))
 }
 
-function ordnanceUnit(id: string, content: Record<string, unknown>): AslUnit {
-  return unitFromDatum(datum('ordnance', id, content))
+function ordnanceUnit(id: string, content: Partial<NormalizedOrdnance>): AslUnit {
+  return unitFromDatum(datum('ordnance', id, makeOrdnanceContent({ id, ...content })))
 }
 
 function manualAttacker(
@@ -454,10 +458,8 @@ describe('lookupTankBasicTk', () => {
     const pz = vehicleUnit('pz4h', {
       name: 'PzKpfw IVH',
       nation: 'german',
-      ma: '75L',
-      gt: 'T',
-      am: 'A5<sup>2</sup>',
-      'ma_no-AP': '0',
+      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR', { raw: 'A5<sup>2</sup>' })],
     })
     const pzLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(pz))
     expect(pzLookup.available).toBe(true)
@@ -471,10 +473,15 @@ describe('lookupTankBasicTk', () => {
     const t34 = vehicleUnit('t34', {
       name: 'T-34 M43',
       nation: 'russian',
-      ma: '76L',
-      gt: 'RST',
-      am: 'A4<sup>2</sup>',
-      'ma_no-AP': '0',
+      weapon: makeWeapon({
+        raw: '76L',
+        display: '76L',
+        caliber_mm: 76,
+        barrel: 'long',
+        gun_type: 'st',
+        requires_buttoned_up: true,
+      }),
+      ammo: [makeAmmoEntry('APCR', { raw: 'A4<sup>2</sup>' })],
     })
     const t34Lookup = lookupTankBasicTk(buildToKillAttackerFromUnit(t34))
     expect(t34Lookup.lookup).toMatchObject({
@@ -489,18 +496,14 @@ describe('lookupTankBasicTk', () => {
     const us76 = vehicleUnit('m10', {
       name: 'M10 GMC',
       nation: 'us',
-      ma: '76L',
-      gt: 'NT',
-      'ma_no-AP': '0',
+      weapon: makeWeapon({ raw: '76L', display: '76L', caliber_mm: 76, barrel: 'long', gun_type: 'nt', mount: 'non_turreted' }),
     })
     expect(lookupTankBasicTk(buildToKillAttackerFromUnit(us76)).lookup?.basicTk).toBe(17)
 
     const italian90 = vehicleUnit('smv90', {
       name: 'SMV M41M 90/53',
       nation: 'italian',
-      ma: '90L',
-      gt: 'NT',
-      'ma_no-AP': '0',
+      weapon: makeWeapon({ raw: '90L', display: '90L', caliber_mm: 90, barrel: 'long', gun_type: 'nt', mount: 'non_turreted' }),
     })
     expect(lookupTankBasicTk(buildToKillAttackerFromUnit(italian90)).lookup).toMatchObject({
       basicTk: 20,
@@ -565,8 +568,15 @@ describe('lookupTankBasicTk', () => {
     const mg = vehicleUnit('mg', {
       name: 'MG tank',
       nation: 'us',
-      ma: 'CMG',
-      gt: 'T',
+      weapon: makeWeapon({
+        raw: 'CMG',
+        display: 'CMG',
+        caliber_mm: null,
+        barrel: 'none',
+        kind: 'mg',
+        usable: false,
+        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.',
+      }),
     })
     const mgLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(mg))
     expect(mgLookup.available).toBe(false)
@@ -575,8 +585,17 @@ describe('lookupTankBasicTk', () => {
     const atr = ordnanceUnit('atr', {
       name: 'ATR',
       nation: 'russian',
-      csize: 'ATR',
-      special: 'NT',
+      weapon: makeWeapon({
+        raw: 'ATR',
+        display: 'ATR',
+        caliber_mm: null,
+        barrel: 'none',
+        kind: 'atr',
+        usable: false,
+        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.',
+      }),
+      features: makeFeatures(),
+      special_text: 'NT',
     })
     const atrLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(atr))
     expect(atrLookup.available).toBe(false)
@@ -592,10 +611,7 @@ describe('lookupTankBasicTk', () => {
     const noApcr = vehicleUnit('no-apcr', {
       name: 'No APCR',
       nation: 'german',
-      ma: '75L',
-      gt: 'T',
-      am: '',
-      'ma_no-AP': '0',
+      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     })
     const availability = lookupTankBasicTk(
       buildToKillAttackerFromUnit(noApcr, { ammo: 'APCR' }),
@@ -690,7 +706,7 @@ describe('kill probability and C.7 threshold breakdown', () => {
 
 describe('calculateTankToKill single-cell math', () => {
   it('applies Case A and Case D, subtracts AF, and reports Case D NA as unsupported', () => {
-    const t34 = parseTankArmor('11/6', '')
+    const t34 = t34Armor()
     const front = calculateTankToKill({
       attacker: manualAttacker(),
       armor: t34,
@@ -743,7 +759,7 @@ describe('calculateTankToKill single-cell math', () => {
   })
 
   it('uses APCR/APDS Case D rows and no Case D for HEAT', () => {
-    const t34 = parseTankArmor('11/6', '')
+    const t34 = t34Armor()
     const apcr = calculateTankToKill({
       attacker: manualAttacker({ ammo: 'APCR' }),
       armor: t34,
@@ -789,7 +805,7 @@ describe('calculateTankToKill single-cell math', () => {
 
     const heatUnarmored = calculateTankToKill({
       attacker: manualAttacker({ ammo: 'HEAT' }),
-      armor: parseTankArmor('u', ''),
+      armor: unarmoredArmor(),
       facing: 'front',
       aspect: 'hull',
       range: 80,
@@ -808,7 +824,7 @@ describe('calculateTankToKill single-cell math', () => {
   })
 
   it('treats unarmored and partial-unarmored cells as vehicles without AF, Case A, or Case D', () => {
-    const unarmored = parseTankArmor('u', '')
+    const unarmored = unarmoredArmor()
     const ap = calculateTankToKill({
       attacker: manualAttacker(),
       armor: unarmored,
@@ -838,7 +854,7 @@ describe('calculateTankToKill single-cell math', () => {
     })
     expect(apcr).toMatchObject({ basicTk: 9, finalTk: 9, afUsed: null })
 
-    const marder = parseTankArmor('4/1/uT', '-F')
+    const marder = marderArmor()
     const rearTurret = calculateTankToKill({
       attacker: manualAttacker(),
       armor: marder,
@@ -883,7 +899,7 @@ describe('calculateTankToKill single-cell math', () => {
       finalTk: 16,
     })
 
-    const smv = parseTankArmor('3/3/u', '+F')
+    const smv = smvArmor()
     const smvRearHull = calculateTankToKill({
       attacker: manualAttacker(),
       armor: smv,
@@ -903,7 +919,7 @@ describe('calculateTankToKill single-cell math', () => {
   it('returns a structured unsupported result for unarmored IFE/MG-15mm', () => {
     const result = calculateTankToKill({
       attacker: manualAttacker({ caliberMm: 15, barrel: 'none' }),
-      armor: parseTankArmor('u', ''),
+      armor: unarmoredArmor(),
       facing: 'front',
       aspect: 'hull',
       range: 13,
@@ -955,15 +971,13 @@ function pz4hUnit(): AslUnit {
     name: 'PzKpfw IVH',
     nation: 'german',
     type: 'MT',
-    size: '0',
-    af: '8/3',
-    ta: '-F/+SR',
-    ma: '75L',
-    ma_mount: 'T',
-    gt: 'T',
-    am: 'A5<sup>2</sup>',
-    'ma_no-AP': '0',
-    'ma_no-HE': '0',
+    size: makeTargetSize(0),
+    armor: makeArmor(
+      { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
+      { rawAf: '8/3', rawTa: '-F/+SR' },
+    ),
+    weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+    ammo: [makeAmmoEntry('APCR', { raw: 'A5<sup>2</sup>' })],
   })
 }
 
@@ -972,15 +986,24 @@ function t34m43Unit(): AslUnit {
     name: 'T-34 M43',
     nation: 'russian',
     type: 'MT',
-    size: '0',
-    af: '11/6',
-    ta: '',
-    ma: '76L',
-    ma_mount: 'T',
-    gt: 'RST',
-    am: 'A4<sup>2</sup>',
-    'ma_no-AP': '0',
-    'ma_no-HE': '0',
+    size: makeTargetSize(0),
+    armor: makeArmor({
+      frontHull: 11,
+      frontTurret: 11,
+      sideHull: 6,
+      sideTurret: 6,
+      rearHull: 6,
+      rearTurret: 6,
+    }),
+    weapon: makeWeapon({
+      raw: '76L',
+      display: '76L',
+      caliber_mm: 76,
+      barrel: 'long',
+      gun_type: 'st',
+      requires_buttoned_up: true,
+    }),
+    ammo: [makeAmmoEntry('APCR', { raw: 'A4<sup>2</sup>' })],
   })
 }
 
@@ -995,7 +1018,7 @@ function buildToHitInputFor(
   return {
     profile: { ...built.profile, thColor: built.profile.thColor ?? 'black' },
     targetType: 'vehicle',
-    targetSize: Number(target.fields.size || '0'),
+    targetSize: target.kind === 'vehicle' ? parseVehicleTargetSize(target) : 0,
     range,
     conditions,
   }
@@ -1253,11 +1276,24 @@ describe('calculateTankKillMatrix', () => {
       name: 'MG Tank',
       nation: 'us',
       type: 'LT',
-      size: '0',
-      af: '2/1',
-      ta: '',
-      ma: 'CMG',
-      gt: 'T',
+      size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 2,
+        frontTurret: 2,
+        sideHull: 1,
+        sideTurret: 1,
+        rearHull: 1,
+        rearTurret: 1,
+      }),
+      weapon: makeWeapon({
+        raw: 'CMG',
+        display: 'CMG',
+        caliber_mm: null,
+        barrel: 'none',
+        kind: 'mg',
+        usable: false,
+        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.',
+      }),
     })
     const mgInput = buildToHitInputFor(mg, target, 5, conditions)
     const noGun = calculateTankKillMatrix({
@@ -1301,11 +1337,22 @@ describe('calculateTankKillMatrix', () => {
       name: 'Empty Armor',
       nation: 'german',
       type: 'MT',
-      size: '0',
-      af: '',
-      ta: '',
-      ma: '75L',
-      gt: 'T',
+      size: makeTargetSize(0),
+      armor: makeArmor(
+        {
+          frontHull: null,
+          frontTurret: null,
+          sideHull: null,
+          sideTurret: null,
+          rearHull: null,
+          rearTurret: null,
+        },
+        {
+          status: 'unsupported',
+          issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
+        },
+      ),
+      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     })
     const missingArmorInput = buildToHitInputFor(attacker, missingArmor, 13, conditions)
     const armorMissing = calculateTankKillMatrix({
@@ -1323,11 +1370,26 @@ describe('calculateTankKillMatrix', () => {
       name: 'Moebelwagen',
       nation: 'german',
       type: 'SPAA',
-      size: '1',
-      af: '6T/3T',
-      ta: '✱',
-      ma: '75L',
-      gt: 'T',
+      size: makeTargetSize(1),
+      armor: makeArmor(
+        {
+          frontHull: null,
+          frontTurret: null,
+          sideHull: null,
+          sideTurret: null,
+          rearHull: null,
+          rearTurret: null,
+        },
+        {
+          status: 'unsupported',
+          rawAf: '6T/3T',
+          rawTa: '✱',
+          issues: [
+            { code: 'armor-unsupported', message: 'Armor factor "6T/3T" contains an unsupported T code.' },
+          ],
+        },
+      ),
+      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     })
     const oddArmorInput = buildToHitInputFor(attacker, oddArmor, 13, conditions)
     const armorOdd = calculateTankKillMatrix({
@@ -1345,8 +1407,16 @@ describe('calculateTankKillMatrix', () => {
     const ordnance = ordnanceUnit('at-gun', {
       name: '57mm AT Gun',
       nation: 'us',
-      csize: '57L',
-      special: 'NT',
+      weapon: makeWeapon({
+        raw: '57L',
+        display: '57L',
+        caliber_mm: 57,
+        barrel: 'long',
+        mount: 'non_turreted',
+        gun_type: 'nt',
+      }),
+      features: makeFeatures(),
+      special_text: 'NT',
     })
     const nonVehicleInput: TankToHitInput = {
       ...toHitInput,

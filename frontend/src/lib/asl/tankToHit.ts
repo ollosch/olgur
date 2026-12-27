@@ -564,19 +564,13 @@ export function buildAttackerProfileFromUnit(
 
   const isMortar =
     unit.kind === 'ordnance' &&
-    (/\bMTR\b/i.test(unit.type) ||
-      /mortar/i.test(unit.name) ||
-      /\bMTR\b/i.test(unit.fields.type ?? ''))
+    (/\bMTR\b/i.test(unit.type) || /mortar/i.test(unit.name))
   const hasIfe =
     unit.kind === 'vehicle'
-      ? (() => {
-          const raw = (unit.fields.ife ?? '').trim()
-          const parsed = Number(raw)
-          return raw !== '' && Number.isFinite(parsed) && parsed > 0
-        })()
-      : /\bIFE\b/i.test(unit.special.base)
+      ? unit.ife !== null && unit.ife > 0
+      : unit.features.hasIfe
   const requiresButtonedUp =
-    unit.kind === 'vehicle' && /^(?:RST|1MT)$/i.test((unit.fields.gt ?? '').trim())
+    unit.kind === 'vehicle' && unit.weaponProfile.requiresButtonedUp
 
   let thColorResolution: TankThColorResolution
   if (options.thColor !== undefined) {
@@ -620,7 +614,7 @@ export function buildAttackerProfileFromUnit(
     caliberMm: weapon.caliberMm ?? 0,
     barrel: weapon.barrel,
     gunType: weapon.gunType,
-    stabilized: false,
+    stabilized: weapon.stabilized,
     weaponKind,
     ammo: preferredAmmo(),
     thColor: thColorResolution.thColor ?? null,
@@ -629,6 +623,8 @@ export function buildAttackerProfileFromUnit(
     usesIfe: hasIfe,
     isIfe: hasIfe,
     hasIfe,
+    hasNoAp: weapon.noAp,
+    hasNoHe: weapon.noHe,
     requiresButtonedUp,
     ammoAvailability,
   }

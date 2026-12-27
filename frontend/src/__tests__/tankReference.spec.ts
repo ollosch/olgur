@@ -27,11 +27,21 @@ import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeGameDatum, makeRule } from './helpers/fakeContentSource'
+import {
+  dateRange,
+  makeAmmoEntry,
+  makeArmor,
+  makeFeatures,
+  makeOrdnanceContent,
+  makeTargetSize,
+  makeVehicleContent,
+  makeWeapon,
+} from './helpers/aslUnitFixtures'
 import type { GameDatum } from '@/types/domain'
 
 function vehicle(
   id: string,
-  content: Record<string, unknown>,
+  content: Partial<import('@/types/asl').NormalizedVehicle>,
   name: string,
 ): GameDatum {
   return makeGameDatum(id, {
@@ -39,66 +49,21 @@ function vehicle(
     type: 'vehicle',
     slug: id,
     name,
-    content: {
-      nation: 'german',
-      name,
-      type: 'MT',
-      counters: '4',
-      dates: '44-45',
-      size: '1',
-      af: '6/3',
-      ta: '',
-      ot: '0',
-      ma: '75',
-      ma_mount: 'T',
-      'ma_no-AP': '0',
-      'ma_no-HE': '0',
-      sa: '',
-      sa_mount: '',
-      gt: 'T',
-      am: '',
-      b: '11',
-      x: '0',
-      ife: '0',
-      rof: '1',
-      mp: '15',
-      gp: 'L',
-      bpv: '40',
-      rf: '1.3',
-      note: '',
-      dagger: '',
-      notes: '',
-      ...content,
-    },
+    content: makeVehicleContent({ id, name, ...content }) as unknown as Record<string, unknown>,
   })
 }
 
-function ordnance(id: string, content: Record<string, unknown>, name: string): GameDatum {
+function ordnance(
+  id: string,
+  content: Partial<import('@/types/asl').NormalizedOrdnance>,
+  name: string,
+): GameDatum {
   return makeGameDatum(id, {
     module_id: 'core',
     type: 'ordnance',
     slug: id,
     name,
-    content: {
-      nation: 'us',
-      name,
-      type: 'AT',
-      counters: '2',
-      csize: "<span style='text-decoration:overline'>60*</span>",
-      rof: '2',
-      b: '10',
-      range: '1-5',
-      m: '8',
-      tsize: '',
-      dates: '43-45',
-      special: 'NT, QSU, H6<sup>1</sup>, s8',
-      bpv: '20',
-      rf: '1.2',
-      note: '',
-      dagger: '',
-      notes: '',
-      ...content,
-    },
+    content: makeOrdnanceContent({ id, name, ...content }) as unknown as Record<string, unknown>,
   })
 }
 
@@ -108,12 +73,32 @@ const fixtures: GameDatum[] = [
     {
       nation: 'german',
       name: 'Panther',
-      dates: '43-45',
-      af: '8/4',
-      ta: '+FSR',
-      ma: '75L',
-      gt: 'T',
-      am: 'A4<sup>1</sup>',
+      dates: dateRange(1943, 1945),
+      size: makeTargetSize(1),
+      armor: makeArmor(
+        { frontHull: 8, frontTurret: 11, sideHull: 4, sideTurret: 6, rearHull: 4, rearTurret: 6 },
+        { rawAf: '8/4', rawTa: '+FSR' },
+      ),
+      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [
+        makeAmmoEntry('APCR', {
+          raw: 'A4<sup>1</sup>',
+          display: 'A4^1^',
+          availability: { start: { year: 1941, month: null }, end: { year: 1941, month: 12 } },
+          depletion: [
+            {
+              number: 4,
+              raw: 'A4<sup>1</sup>',
+              start: { year: 1941, month: null },
+              end: { year: 1941, month: 12 },
+              onward: false,
+              theater: null,
+              date_token: '1',
+              unknown_tokens: [],
+            },
+          ],
+        }),
+      ],
       note: 'Fast<br><b>medium</b> tank.',
       dagger: 'Dagger mentions {{A:AF}}.',
       notes: 'See {{L:H.2.0.14}}<sup>F</sup> and <script>alert(1)</script>',
@@ -125,9 +110,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'us',
       name: 'M4 Sherman',
-      dates: '44-45',
-      ma: '75',
-      gt: 'T',
+      dates: dateRange(1944, 1945),
+      weapon: makeWeapon({ raw: '75', display: '75', caliber_mm: 75, barrel: 'none', gun_type: 't' }),
     },
     'M4 Sherman',
   ),
@@ -136,9 +120,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'british',
       name: 'Stuart III(a)',
-      dates: '41-43',
-      ma: '37LL',
-      gt: 'ST',
+      dates: dateRange(1941, 1943),
+      weapon: makeWeapon({ raw: '37LL', display: '37LL', caliber_mm: 37, barrel: 'extra_long', gun_type: 'st' }),
     },
     'Stuart III(a)',
   ),
@@ -147,9 +130,8 @@ const fixtures: GameDatum[] = [
     {
       nation: 'british',
       name: 'Super Stuart',
-      dates: '43-44',
-      ma: '40L',
-      gt: 'ST',
+      dates: dateRange(1943, 1944),
+      weapon: makeWeapon({ raw: '40L', display: '40L', caliber_mm: 40, barrel: 'long', gun_type: 'st' }),
     },
     'Super Stuart',
   ),
@@ -158,8 +140,18 @@ const fixtures: GameDatum[] = [
     {
       nation: 'us',
       name: 'Bazooka',
-      csize: "<span style='text-decoration:overline'>60*</span>",
-      special: 'NT, QSU, H6<sup>1</sup>, s8',
+      weapon: makeWeapon({
+        raw: "<span style='text-decoration:overline'>60*</span>",
+        display: '60*',
+        caliber_mm: 60,
+        barrel: 'short',
+        no_ap: true,
+        mount: 'non_turreted',
+        gun_type: 'nt',
+      }),
+      ammo: [makeAmmoEntry('SMOKE', { raw: 's8', sources: ['special'] })],
+      features: makeFeatures({ qsu: true }),
+      special_text: 'NT, QSU, H6, s8',
       note: 'Intro note.',
       dagger: 'Dagger note.',
       notes: 'More {{L:H.2.0.14}}.',
@@ -183,7 +175,7 @@ async function setupSurface(options: { open?: boolean } = {}) {
         isCore: true,
         sortOrder: 0,
         permissions: { 'content.view_draft': true, 'content.view_released': false },
-      },
+      } as unknown as Record<string, unknown>,
     ],
   })
   contentSource.seedSavedCopy({
@@ -367,21 +359,21 @@ describe('Tank Tool Reference tab', () => {
       'tank-reference-group-notes',
     ])
 
-    // Empty fields are omitted, present raw fields keep their raw labels.
+    // Empty optional fields are omitted; normalized armor and ammo are shown.
     const fieldKeys = detail
       .findAll('[data-test="tank-reference-field"]')
       .map((field) => field.attributes('data-field-key'))
-    expect(fieldKeys).toContain('af')
-    expect(fieldKeys).toContain('ta')
+    expect(fieldKeys).toContain('armor')
+    expect(fieldKeys).toContain('ammo')
     expect(fieldKeys).not.toContain('sa')
-    const taField = detail.find('[data-test="tank-reference-field"][data-field-key="ta"]')
-    expect(taField.find('dt').text()).toBe('ta')
-    expect(taField.text()).toContain('+FSR')
+    const armorField = detail.find('[data-test="tank-reference-field"][data-field-key="armor"]')
+    expect(armorField.find('dt').text()).toBe('Armor')
+    expect(armorField.text()).toContain('Armored')
+    expect(armorField.text()).toContain('Front H8/T11')
 
-    const amField = detail.find('[data-test="tank-reference-field"][data-field-key="am"]')
-    const marked = amField.find('[data-test="tank-reference-marked-value"]')
-    expect(marked.attributes('data-superscripts')).toBe('1')
-    expect(marked.find('.align-super').text()).toBe('1')
+    const amField = detail.find('[data-test="tank-reference-field"][data-field-key="ammo"]')
+    expect(amField.text()).toContain('APCR')
+    expect(amField.text()).toContain('1941')
 
     // Notes/dagger/notes pass through RuleContent safely.
     const notesGroup = detail.find('[data-test="tank-reference-group-notes"]')
@@ -414,17 +406,13 @@ describe('Tank Tool Reference tab', () => {
     const csizeField = detail.find(
       '[data-test="tank-reference-field"][data-field-key="csize"]',
     )
-    const csize = csizeField.find('[data-test="tank-reference-marked-value"]')
-    expect(csize.attributes('data-overline')).toBe('true')
-    expect(csize.attributes('data-underline')).toBe('false')
-    expect(csize.find('.rule-overline').text()).toBe('60*')
-    expect(csize.text()).toBe('60*')
+    expect(csizeField.text()).toContain('60*')
+    expect(csizeField.text()).toContain('no AP')
 
-    const special = detail
-      .find('[data-test="tank-reference-field"][data-field-key="special"]')
-      .find('[data-test="tank-reference-marked-value"]')
-    expect(special.attributes('data-superscripts')).toBe('1')
-    expect(special.find('.align-super').text()).toBe('1')
+    const ammo = detail.find('[data-test="tank-reference-field"][data-field-key="ammo"]')
+    expect(ammo.text()).toContain('SMOKE')
+    const features = detail.find('[data-test="tank-reference-field"][data-field-key="features"]')
+    expect(features.text()).toContain('QSU')
   })
 
   it('supports back navigation and keeps the mobile/wide pane hooks without viewport breakpoints', async () => {

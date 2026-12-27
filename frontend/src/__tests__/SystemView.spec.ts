@@ -37,6 +37,7 @@ import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import { dialogStubs } from './helpers/dialogStubs'
+import { makeVehicleContent } from './helpers/aslUnitFixtures'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -2174,6 +2175,10 @@ describe('SystemView — Tank Tool', () => {
           type: 'vehicle',
           slug: 'panther',
           name: 'PzKpfw V Panther',
+          content: makeVehicleContent({
+            id: 'vehicle-panther',
+            name: 'PzKpfw V Panther',
+          }) as unknown as Record<string, unknown>,
         }),
       ],
     })

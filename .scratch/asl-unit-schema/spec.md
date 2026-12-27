@@ -1,6 +1,6 @@
 # ASL Unit Data Schema Normalization
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-27
 Source: Follow-up discussion during ASL Tank Tool implementation about normalizing `backend/data/asl/asl_vehicles.json` and `asl_ordnance.json` and removing frontend parsing heuristics.

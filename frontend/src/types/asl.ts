@@ -86,29 +86,88 @@ export interface AslThColorOptions {
 /** Unit kind stored in the active vehicle/ordnance Game data records. */
 export type AslUnitKind = 'vehicle' | 'ordnance'
 
-/** One visible piece of normalized markup from a raw game-data string. */
-export interface AslTextSegment {
-  text: string
-  overline: boolean
-  underline: boolean
-  superscript: boolean
+export type AslWeaponSchemaKind = 'gun' | 'mg' | 'atr' | 'dc' | 'other'
+
+export type AslWeaponMount = 'turret' | 'bow' | 'rear' | 'side' | 'non_turreted'
+
+export type AslAmmoType =
+  | 'AP'
+  | 'APCR'
+  | 'APDS'
+  | 'HEAT'
+  | 'HE'
+  | 'SMOKE'
+  | 'WP'
+  | 'IR'
+  | 'CANISTER'
+
+export type AslTheater = 'ETO' | 'PTO'
+
+export interface AslDatePoint {
+  year: number
+  month: number | null
 }
 
-/**
- * A raw `csize` / `am` / `special` string normalized without losing its base
- * text. Overline means "cannot fire AP"; underline means "cannot fire HE"
- * (C.2.2.1). Superscripts are footnote markers kept separately from the base.
- */
-export interface AslNormalizedText {
+export interface AslUnitDates {
   raw: string
-  base: string
-  overline: boolean
-  underline: boolean
-  superscripts: string[]
-  segments: AslTextSegment[]
+  start: AslDatePoint | null
+  end: AslDatePoint | null
+  nonstandard: boolean
+  issue: string | null
 }
 
-/** Ammunition availability derived from a weapon profile. */
+export interface AslTargetSize {
+  raw: string
+  value: number | null
+  name: string | null
+  nonstandard: boolean
+}
+
+export interface AslArmorCell {
+  af: number | null
+  unarmored: boolean
+  partialUnarmored: boolean
+}
+
+export interface AslArmorCells {
+  front: { hull: AslArmorCell; turret: AslArmorCell }
+  side: { hull: AslArmorCell; turret: AslArmorCell }
+  rear: { hull: AslArmorCell; turret: AslArmorCell }
+}
+
+export interface AslArmorAdjustment {
+  raw: string
+  sign: '+' | '-'
+  facings: Array<'front' | 'side' | 'rear'>
+}
+
+export interface AslArmorIssue {
+  code: 'armor-missing' | 'armor-unsupported'
+  message: string
+}
+
+export interface AslArmor {
+  raw: { af: string; ta: string }
+  status: 'armored' | 'unarmored' | 'partial' | 'unsupported'
+  supported: boolean
+  unarmored: boolean
+  partialUnarmored: boolean
+  partialTurretUnarmored: boolean
+  partialKind: 'u' | 'uT' | null
+  unarmoredAspects: string[]
+  frontHull: number | null
+  frontTurret: number | null
+  sideHull: number | null
+  sideTurret: number | null
+  rearHull: number | null
+  rearTurret: number | null
+  cells: AslArmorCells
+  adjustments: AslArmorAdjustment[]
+  issues: AslArmorIssue[]
+  warnings: string[]
+}
+
+/** Ammunition availability derived from the normalized ammo list. */
 export interface AslAmmoAvailability {
   AP: boolean
   APCR: boolean
@@ -119,35 +178,146 @@ export interface AslAmmoAvailability {
 }
 
 /**
- * Gun/ammunition profile derived from a vehicle `ma` or ordnance `csize`.
- * Non-numeric main armaments remain explicit and unusable rather than guessed.
+ * Normalized main/secondary weapon profile. The game-data record supplies the
+ * schema fields directly; `ammoAvailability` is a simple presence projection.
  */
 export interface AslWeaponProfile {
-  kind: AslUnitKind
-  rawWeapon: string
+  kind: AslWeaponSchemaKind
+  raw: string
+  display: string
   caliberMm: number | null
   barrel: AslBarrel
+  noAp: boolean
+  noHe: boolean
+  ft: boolean
+  ftTwoHex: boolean
+  mount: AslWeaponMount | null
+  gunType: AslGunType
+  stabilized: boolean
+  requiresButtonedUp: boolean
+  usable: boolean
+  unusableReason: string | null
+  optional: boolean
+  superscripts: string[]
+  unknownTokens: string[]
+  ammoAvailability: AslAmmoAvailability
+  /** Convenience booleans derived from `kind` for existing engine checks. */
   isGun: boolean
   isMg: boolean
   isLatw: boolean
-  usable: boolean
-  unusableReason: string | null
-  gunType: AslGunType
-  ammoAvailability: AslAmmoAvailability
 }
 
-/** Defensive armor/target-shape parse for a vehicle `af`/`ta` pair. */
-export interface AslArmorProfile {
-  rawAf: string
-  rawTa: string
-  unarmored: boolean
-  partialUnarmored: boolean
-  empty: boolean
-  nonStandard: boolean
-  issues: string[]
+export interface AslAmmoDepletionSchedule {
+  number: number | null
+  raw: string
+  start: AslDatePoint | null
+  end: AslDatePoint | null
+  onward: boolean
+  theater: AslTheater | null
+  dateToken: string | null
+  unknownTokens: string[]
 }
 
-/** Shared parsed fields for a vehicle or ordnance Game data record. */
+export interface AslAmmoAvailabilityRange {
+  start: AslDatePoint | null
+  end: AslDatePoint | null
+}
+
+export interface AslAmmoEntry {
+  type: AslAmmoType
+  raw: string
+  display: string
+  sources: string[]
+  theater: AslTheater | null
+  availability: AslAmmoAvailabilityRange
+  depletion: AslAmmoDepletionSchedule[]
+  footnoteMarkers: string[]
+  unknownTokens: string[]
+}
+
+export interface AslFeatures {
+  qsu: boolean
+  rfnm: boolean
+  noIf: boolean
+  nm: boolean
+  hD: boolean
+  noGunshield: boolean
+  acqNa: boolean
+  lowAmmo: boolean
+  crewed: boolean
+  apcrOnly: boolean
+  usesApcrTkTable: boolean
+  towingNa: boolean
+  towingRisk: boolean
+  airBurstsNa: boolean
+  oba: boolean
+  noOba: boolean
+  hasIfe: boolean
+  ifeBreakdown: number | null
+  multipleTkDr: number | null
+  portagePoints: number | null
+  portagePointsDismounted: number | null
+  limberedFire: string | null
+  towed: boolean
+  towedFrom: AslDatePoint | null
+  ruleTokens: string[]
+  unknownTokens: string[]
+}
+
+export interface AslMgFactor {
+  raw: string
+  display: string
+  value: string
+  optional: boolean
+  rear: boolean
+  superscripts: string[]
+  unknownTokens: string[]
+}
+
+export interface AslUsageNumber {
+  raw: string
+  usage: number | null
+  availabilityStart: AslDatePoint | null
+  onward: boolean
+  unknownTokens: string[]
+}
+
+export interface AslSmokeDispensers {
+  discharger: AslUsageNumber | null
+  mortar: AslUsageNumber | null
+  pots: AslUsageNumber | null
+  closeDefense: AslUsageNumber | null
+}
+
+export interface AslMovement {
+  mp: number | null
+  gp: 'L' | 'H' | null
+  red: boolean
+  truck: boolean
+  amphibious: number | null
+}
+
+export interface AslCrew {
+  survival: number | null
+  brewUp: boolean
+  passenger: boolean
+}
+
+export interface AslBreakdown {
+  number: number | null
+  lowAmmo: boolean
+  flame: boolean
+}
+
+export interface AslTowingNumber {
+  raw: string
+  value: number
+  availabilityStart: AslDatePoint | null
+  onward: boolean
+  unknownTokens: string[]
+}
+
+/** Shared normalized fields for a vehicle or ordnance Game data record. */
 export interface AslUnitBase {
   id: string
   slug: string
@@ -155,31 +325,58 @@ export interface AslUnitBase {
   kind: AslUnitKind
   /** Original Game data content record, kept for raw access. */
   source: GameDatum
-  /** Every content field coerced to a string. */
-  fields: Readonly<Record<string, string>>
-  /** HTML-stripped display values. */
+  /** Plain display values. */
   name: string
   nation: string
   type: string
   counters: string
-  dates: string
+  bpv: string
+  rf: string
+  rfNotes: string
+  dates: AslUnitDates
   /** Rule-content fields kept raw for the safe renderer. */
   note: string
   dagger: string
   notes: string
   weaponProfile: AslWeaponProfile
+  ammo: AslAmmoEntry[]
+  features: AslFeatures
+  /** Plain text of the source special/ammo notation for TK exception matching. */
+  specialText: string
 }
 
 export interface AslVehicle extends AslUnitBase {
   kind: 'vehicle'
-  armorProfile: AslArmorProfile
-  am: AslNormalizedText
+  weight: number | null
+  radioless: boolean
+  openTopped: boolean
+  size: AslTargetSize
+  armor: AslArmor
+  secondaryWeapon: AslWeaponProfile | null
+  machineGuns: {
+    bmg: AslMgFactor | null
+    cmg: AslMgFactor | null
+    aamg: AslMgFactor | null
+  }
+  smokeDispensers: AslSmokeDispensers
+  movement: AslMovement
+  crew: AslCrew
+  breakdown: AslBreakdown
+  x: number | null
+  ife: number | null
+  rof: string | null
+  towingNumber: AslTowingNumber | null
+  portagePoints: number | null
 }
 
 export interface AslOrdnance extends AslUnitBase {
   kind: 'ordnance'
-  csize: AslNormalizedText
-  special: AslNormalizedText
+  specialRaw: string
+  rof: string | null
+  breakdown: AslBreakdown
+  range: string | null
+  manhandling: number | null
+  targetSize: AslTargetSize
 }
 
 export type AslUnit = AslVehicle | AslOrdnance
@@ -193,7 +390,7 @@ export type AslDetailGroupId =
   | 'weapon'
   | 'notes'
 
-export type AslDetailFieldKind = 'text' | 'marked' | 'markup'
+export type AslDetailFieldKind = 'text' | 'markup'
 
 export interface AslDetailField {
   key: string
@@ -201,7 +398,6 @@ export interface AslDetailField {
   raw: string
   display: string
   kind: AslDetailFieldKind
-  normalized?: AslNormalizedText
 }
 
 export interface AslDetailGroup {
@@ -217,7 +413,271 @@ export interface AslThColorDerivation {
   verifyNote: string | null
 }
 
-export interface AslUnitDateSpan {
-  startYear: number | null
-  endYear: number | null
+/**
+ * Raw normalized content shapes stored in GameDatum.content. The schema is
+ * documented in docs/reference/frontend/asl-unit-schema.md.
+ */
+export interface NormalizedDatePoint {
+  year: number
+  month: number | null
 }
+
+export interface NormalizedDates {
+  raw: string
+  start: NormalizedDatePoint | null
+  end: NormalizedDatePoint | null
+  nonstandard: boolean
+  issue: string | null
+}
+
+export interface NormalizedTargetSize {
+  raw: string
+  value: number | null
+  name: string | null
+  nonstandard: boolean
+}
+
+export interface NormalizedArmorCell {
+  af: number | null
+  unarmored: boolean
+  partial_unarmored: boolean
+}
+
+export interface NormalizedArmor {
+  raw: { af: string; ta: string }
+  status: 'armored' | 'unarmored' | 'partial' | 'unsupported'
+  supported: boolean
+  unarmored: boolean
+  partial_unarmored: boolean
+  partial_turret_unarmored: boolean
+  partial_kind: 'u' | 'uT' | null
+  unarmored_aspects: string[]
+  front_hull: number | null
+  front_turret: number | null
+  side_hull: number | null
+  side_turret: number | null
+  rear_hull: number | null
+  rear_turret: number | null
+  cells: {
+    front: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
+    side: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
+    rear: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
+  }
+  adjustments: Array<{
+    raw: string
+    sign: '+' | '-'
+    facings: Array<'front' | 'side' | 'rear'>
+  }>
+  issues: AslArmorIssue[]
+  warnings: string[]
+}
+
+export interface NormalizedWeapon {
+  raw: string
+  display: string
+  caliber_mm: number | null
+  barrel: 'none' | 'short' | 'long' | 'extra_long'
+  kind: AslWeaponSchemaKind
+  no_ap: boolean
+  no_he: boolean
+  ft: boolean
+  ft_two_hex: boolean
+  mount: AslWeaponMount | null
+  gun_type: AslGunType
+  stabilized: boolean
+  requires_buttoned_up: boolean
+  usable: boolean
+  unusable_reason: string | null
+  optional: boolean
+  superscripts: string[]
+  unknown_tokens: string[]
+}
+
+export interface NormalizedAmmoDepletion {
+  number: number | null
+  raw: string
+  start: NormalizedDatePoint | null
+  end: NormalizedDatePoint | null
+  onward: boolean
+  theater: AslTheater | null
+  date_token: string | null
+  unknown_tokens: string[]
+}
+
+export interface NormalizedAmmoEntry {
+  type: AslAmmoType
+  raw: string
+  display: string
+  sources: string[]
+  theater: AslTheater | null
+  availability: { start: NormalizedDatePoint | null; end: NormalizedDatePoint | null }
+  depletion: NormalizedAmmoDepletion[]
+  footnote_markers: string[]
+  unknown_tokens: string[]
+}
+
+export interface NormalizedFeatures {
+  qsu: boolean
+  rfnm: boolean
+  no_if: boolean
+  nm: boolean
+  h_d: boolean
+  no_gunshield: boolean
+  acq_na: boolean
+  low_ammo: boolean
+  crewed: boolean
+  apcr_only: boolean
+  uses_apcr_tk_table: boolean
+  towing_na: boolean
+  towing_risk: boolean
+  air_bursts_na: boolean
+  oba: boolean
+  no_oba: boolean
+  has_ife: boolean
+  ife_breakdown: number | null
+  multiple_tk_dr: number | null
+  portage_points: number | null
+  portage_points_dismounted: number | null
+  limbered_fire: string | null
+  towed: boolean
+  towed_from: NormalizedDatePoint | null
+  rule_tokens: string[]
+  unknown_tokens: string[]
+}
+
+export interface NormalizedUnitBase {
+  schema_version: number
+  id: string
+  nation: string
+  counters: string | null
+  name: string
+  type: string | null
+  bpv: string | null
+  rf: string | null
+  dates: NormalizedDates
+  note: string | null
+  dagger: string | null
+  notes: string | null
+  kind: AslUnitKind
+  weapon: NormalizedWeapon
+  ammo: NormalizedAmmoEntry[]
+  features: NormalizedFeatures
+  special_text: string
+  rf_notes?: string | null
+  hlink?: string | null
+}
+
+export interface NormalizedVehicle extends NormalizedUnitBase {
+  kind: 'vehicle'
+  weight: number | null
+  radioless: boolean
+  open_topped: boolean
+  size: NormalizedTargetSize
+  armor: NormalizedArmor
+  secondary_weapon: NormalizedWeapon | null
+  machine_guns: {
+    bmg: {
+      raw: string
+      display: string
+      value: string
+      optional: boolean
+      rear: boolean
+      superscripts: string[]
+      unknown_tokens: string[]
+    } | null
+    cmg: {
+      raw: string
+      display: string
+      value: string
+      optional: boolean
+      rear: boolean
+      superscripts: string[]
+      unknown_tokens: string[]
+    } | null
+    aamg: {
+      raw: string
+      display: string
+      value: string
+      optional: boolean
+      rear: boolean
+      superscripts: string[]
+      unknown_tokens: string[]
+    } | null
+  }
+  smoke_dispensers: {
+    discharger: {
+      raw: string
+      usage: number | null
+      availability_start: NormalizedDatePoint | null
+      onward: boolean
+      unknown_tokens: string[]
+    } | null
+    mortar: {
+      raw: string
+      usage: number | null
+      availability_start: NormalizedDatePoint | null
+      onward: boolean
+      unknown_tokens: string[]
+    } | null
+    pots: {
+      raw: string
+      usage: number | null
+      availability_start: NormalizedDatePoint | null
+      onward: boolean
+      unknown_tokens: string[]
+    } | null
+    close_defense: {
+      raw: string
+      usage: number | null
+      availability_start: NormalizedDatePoint | null
+      onward: boolean
+      unknown_tokens: string[]
+    } | null
+  }
+  movement: {
+    mp: number | null
+    gp: 'L' | 'H' | null
+    red: boolean
+    truck: boolean
+    amphibious: number | null
+  }
+  crew: {
+    survival: number | null
+    brew_up: boolean
+    passenger: boolean
+  }
+  breakdown: {
+    number: number | null
+    low_ammo: boolean
+    flame: boolean
+  }
+  x: number | null
+  ife: number | null
+  rof: string | null
+  towing_number: {
+    raw: string
+    value: number
+    availability_start: NormalizedDatePoint | null
+    onward: boolean
+    unknown_tokens: string[]
+  } | null
+  portage_points: number | null
+  directory?: string | null
+}
+
+export interface NormalizedOrdnance extends NormalizedUnitBase {
+  kind: 'ordnance'
+  special_raw: string | null
+  rof: string | null
+  breakdown: {
+    number: number | null
+    low_ammo: boolean
+    flame: boolean
+  }
+  range: string | null
+  manhandling: number | null
+  target_size: NormalizedTargetSize
+}
+
+export type NormalizedUnitContent = NormalizedVehicle | NormalizedOrdnance
+

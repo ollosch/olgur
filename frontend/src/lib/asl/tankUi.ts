@@ -1,25 +1,22 @@
 import { formatSigned } from '@/lib/asl/util'
-import { stripHtml } from '@/lib/asl/units'
 import type { AslAmmo, AslUnit, AslVehicle } from '@/types/asl'
 import type { TankToHitAppliedRow } from '@/lib/asl/tankToHit'
 
-/** Parse a vehicle's target-size field, falling back to 0 when absent or non-integer. */
+/** Read a vehicle's normalized target-size value, falling back to 0 when absent. */
 export function parseVehicleTargetSize(unit: AslVehicle): number {
-  const raw = stripHtml(unit.fields.size ?? '').trim()
-  const parsed = Number(raw)
-  return raw !== '' && Number.isFinite(parsed) && Number.isInteger(parsed) ? parsed : 0
+  return unit.size.value ?? 0
 }
 
 /** Plain warning when a vehicle's target-size field cannot be read exactly. */
 export function vehicleTargetSizeWarning(unit: AslVehicle | null): string | null {
   if (!unit) return null
-  const raw = stripHtml(unit.fields.size ?? '').trim()
-  if (raw === '') return 'Target size is not listed for this vehicle; using 0.'
-  const parsed = Number(raw)
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
-    return `Target size "${raw}" could not be read; using 0.`
+  const raw = unit.size.raw.trim()
+  if (unit.size.value !== null && !unit.size.nonstandard) return null
+  if (unit.size.nonstandard) {
+    return `Target size "${raw}" is non-standard; using ${unit.size.value ?? 0}.`
   }
-  return null
+  if (raw === '') return 'Target size is not listed for this vehicle; using 0.'
+  return `Target size "${raw}" could not be read; using 0.`
 }
 
 /** Normalize a range text input to a non-negative whole number of hexes. */

@@ -16,7 +16,7 @@ import type {
 import {
   buildToKillAttackerFromUnit,
   lookupTankBasicTk,
-  parseTankArmor,
+  toParsedTankArmor,
 } from '@/lib/asl/toKill'
 import type { TankToKillAttacker } from '@/lib/asl/toKill'
 import { deriveUnitThColor, parseAslUnits } from '@/lib/asl/units'
@@ -355,7 +355,7 @@ const caseGState = computed<{
     }
   }
 
-  const armor = parseTankArmor(targetUnit.value.fields.af, targetUnit.value.fields.ta)
+  const armor = toParsedTankArmor(targetUnit.value.armor)
   if (!armor.supported) {
     return {
       validation: undefined,
