@@ -28,6 +28,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const tablePickerOpen = ref(false)
   /** Session-local open state of the shared Formation Manager tool surface. */
   const formationManagerOpen = ref(false)
+  /** Session-local open state of the Terrain Effects Chart tool surface. */
+  const terrainChartOpen = ref(false)
 
   function getSopState(sopId: string): SopViewerState {
     if (!sopStates.value[sopId]) {
@@ -38,8 +40,8 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
 
   /**
    * The shared tool surface shows one tool at a time: opening SOP replaces an
-   * open Table or Formation Manager, and opening a Table or Formation Manager
-   * replaces an open SOP.
+   * open Table, Formation Manager, or Terrain Effects Chart, and opening any of
+   * the others replaces an open SOP and each other.
    */
   function toggleSop(): void {
     if (sopOpen.value) {
@@ -53,12 +55,14 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     sopOpen.value = true
     openTableId.value = null
     formationManagerOpen.value = false
+    terrainChartOpen.value = false
   }
 
   function openTable(tableId: string): void {
     openTableId.value = tableId
     sopOpen.value = false
     formationManagerOpen.value = false
+    terrainChartOpen.value = false
   }
 
   function closeTable(): void {
@@ -77,10 +81,30 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     formationManagerOpen.value = true
     sopOpen.value = false
     openTableId.value = null
+    terrainChartOpen.value = false
   }
 
   function closeFormationManager(): void {
     formationManagerOpen.value = false
+  }
+
+  function toggleTerrainChart(): void {
+    if (terrainChartOpen.value) {
+      terrainChartOpen.value = false
+      return
+    }
+    openTerrainChart()
+  }
+
+  function openTerrainChart(): void {
+    terrainChartOpen.value = true
+    sopOpen.value = false
+    openTableId.value = null
+    formationManagerOpen.value = false
+  }
+
+  function closeTerrainChart(): void {
+    terrainChartOpen.value = false
   }
 
   function openTablePicker(): void {
@@ -98,6 +122,7 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     openTableId,
     tablePickerOpen,
     formationManagerOpen,
+    terrainChartOpen,
     getSopState,
     toggleSop,
     openSop,
@@ -106,6 +131,9 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     toggleFormationManager,
     openFormationManager,
     closeFormationManager,
+    toggleTerrainChart,
+    openTerrainChart,
+    closeTerrainChart,
     openTablePicker,
     closeTablePicker,
   }

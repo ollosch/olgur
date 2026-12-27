@@ -19,7 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Menu, Search, ListOrdered, Swords, Table2, TriangleAlert, Settings } from '@lucide/vue'
+import { Menu, Search, ListOrdered, Swords, Table2, TriangleAlert, Settings, Map } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
@@ -90,6 +90,12 @@ function toggleFormationManager(): void {
 
 function openTable(table: GameDatum): void {
   gameDataPanel.openTable(table.id)
+}
+
+const isAslSystem = computed(() => systemStore.currentSystem?.slug === 'asl')
+
+function toggleTerrainChart(): void {
+  gameDataPanel.toggleTerrainChart()
 }
 
 const canManageMembers = computed(
@@ -260,6 +266,26 @@ async function logout(): Promise<void> {
         @click="toggleFormationManager"
       >
         <Swords class="w-4 h-4" />
+      </Button>
+
+      <!-- Terrain Effects Chart (ASL only) -->
+      <Button
+        v-if="isAslSystem"
+        variant="ghost"
+        size="icon"
+        class="w-8 h-8 shrink-0"
+        :class="
+          gameDataPanel.terrainChartOpen
+            ? 'bg-muted text-primary hover:bg-muted hover:text-primary'
+            : ''
+        "
+        :aria-pressed="gameDataPanel.terrainChartOpen"
+        title="Terrain Effects Chart"
+        aria-label="Terrain Effects Chart"
+        data-test="terrain-chart-toolbar-button"
+        @click="toggleTerrainChart"
+      >
+        <Map class="w-4 h-4" />
       </Button>
 
       <!-- System ▾ -->

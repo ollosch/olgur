@@ -130,8 +130,14 @@ import type { GameDatum, ModulePermissions, Rule } from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-async function seedSystem(permissions: Partial<ModulePermissions>): Promise<void> {
-  await contentSource.seedSystem({ modules: [{ id: 'mod1', permissions }] })
+async function seedSystem(
+  permissions: Partial<ModulePermissions>,
+  options: { slug?: string } = {},
+): Promise<void> {
+  await contentSource.seedSystem({
+    slug: options.slug,
+    modules: [{ id: 'mod1', permissions }],
+  })
 }
 
 function buildRouter(initial = '/') {
@@ -654,6 +660,62 @@ describe('SystemHeader — draft/release switch', () => {
 
       expect(button.attributes('aria-pressed')).toBe('true')
       expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
+    })
+  })
+
+  describe('Terrain Effects Chart toolbar button', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia())
+      contentSource.reset()
+      useOnline().online.value = true
+    })
+
+    it('is hidden when there is no current system', () => {
+      const wrapper = mountHeader()
+
+      expect(wrapper.find('[data-test="terrain-chart-toolbar-button"]').exists()).toBe(false)
+    })
+
+    it('is hidden when the current system is not ASL', async () => {
+      await seedSystem({ 'content.view_released': true })
+      const wrapper = mountHeader()
+
+      expect(wrapper.find('[data-test="terrain-chart-toolbar-button"]').exists()).toBe(false)
+    })
+
+    it('toggles the Terrain Effects Chart surface with pressed state on ASL', async () => {
+      await seedSystem({ 'content.view_released': true }, { slug: 'asl' })
+      const wrapper = mountHeader()
+      const panel = useGameDataPanelStore()
+      const button = wrapper.find('[data-test="terrain-chart-toolbar-button"]')
+
+      expect(button.exists()).toBe(true)
+      expect(button.attributes('title')).toBe('Terrain Effects Chart')
+      expect(button.attributes('aria-label')).toBe('Terrain Effects Chart')
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.classes()).not.toContain('bg-muted')
+
+      await button.trigger('click')
+      expect(panel.terrainChartOpen).toBe(true)
+      expect(button.attributes('aria-pressed')).toBe('true')
+      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
+
+      await button.trigger('click')
+      expect(panel.terrainChartOpen).toBe(false)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.classes()).not.toContain('bg-muted')
+    })
+
+    it('replaces another open tool when clicked', async () => {
+      await seedSystem({ 'content.view_released': true }, { slug: 'asl' })
+      const wrapper = mountHeader()
+      const panel = useGameDataPanelStore()
+      panel.openSop()
+
+      await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+
+      expect(panel.terrainChartOpen).toBe(true)
+      expect(panel.sopOpen).toBe(false)
     })
   })
 

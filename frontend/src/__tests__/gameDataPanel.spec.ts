@@ -86,6 +86,57 @@ describe('game data panel store', () => {
     expect(panel.formationManagerOpen).toBe(false)
   })
 
+  it('opens, toggles, and closes the Terrain Effects Chart tool', () => {
+    const panel = useGameDataPanelStore()
+
+    expect(panel.terrainChartOpen).toBe(false)
+
+    panel.toggleTerrainChart()
+    expect(panel.terrainChartOpen).toBe(true)
+
+    panel.toggleTerrainChart()
+    expect(panel.terrainChartOpen).toBe(false)
+
+    panel.openTerrainChart()
+    expect(panel.terrainChartOpen).toBe(true)
+
+    panel.closeTerrainChart()
+    expect(panel.terrainChartOpen).toBe(false)
+  })
+
+  it('keeps one active tool across SOP, tables, formation manager, and terrain chart', () => {
+    const panel = useGameDataPanelStore()
+
+    panel.openTerrainChart()
+    expect(panel.terrainChartOpen).toBe(true)
+
+    panel.openSop()
+    expect(panel.sopOpen).toBe(true)
+    expect(panel.terrainChartOpen).toBe(false)
+
+    panel.openTerrainChart()
+    expect(panel.terrainChartOpen).toBe(true)
+    expect(panel.sopOpen).toBe(false)
+
+    panel.openTable('table-ambush')
+    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.terrainChartOpen).toBe(false)
+
+    panel.openTerrainChart()
+    expect(panel.terrainChartOpen).toBe(true)
+    expect(panel.openTableId).toBeNull()
+
+    panel.openFormationManager()
+    expect(panel.formationManagerOpen).toBe(true)
+    expect(panel.terrainChartOpen).toBe(false)
+
+    panel.toggleTerrainChart()
+    expect(panel.terrainChartOpen).toBe(true)
+    expect(panel.formationManagerOpen).toBe(false)
+    expect(panel.sopOpen).toBe(false)
+    expect(panel.openTableId).toBeNull()
+  })
+
   it('shares the Tables picker open state with the toolbar and overlay', () => {
     const panel = useGameDataPanelStore()
 

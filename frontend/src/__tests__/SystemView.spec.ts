@@ -49,6 +49,7 @@ import { useReaderSessionStore } from '@/stores/readerSession'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useProofreadStore } from '@/stores/proofread'
 import { useSystemStore } from '@/stores/system'
+import { useTerrainChartStore } from '@/stores/terrainChart'
 import { useOnline } from '@/composables/useOnline'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
@@ -291,7 +292,12 @@ function buildRouter() {
 }
 
 function mockSystemLoad(
-  options: { failExpansionRules?: boolean; editor?: boolean; tocDepth?: number } = {},
+  options: {
+    failExpansionRules?: boolean
+    editor?: boolean
+    tocDepth?: number
+    slug?: string
+  } = {},
 ) {
   const permissions: Partial<ModulePermissions> = {
     ...draftPermissions,
@@ -302,6 +308,7 @@ function mockSystemLoad(
   }
   contentSource.seedServerSystem({
     id: 'sys1',
+    slug: options.slug,
     config: {
       global_rule_numbers: false,
       ...(options.tocDepth !== undefined ? { toc_depth: options.tocDepth } : {}),
@@ -2004,6 +2011,146 @@ describe('SystemView content loading', () => {
     expect(contentStore.selectedModuleId).toBe('exp')
     expect(panelStore.activeTab).toBe('index')
     expect(panelStore.expandedModuleIds.has('core')).toBe(true)
+  })
+})
+
+describe('SystemView — Terrain Effects Chart tool', () => {
+  beforeEach(() => {
+    resetSystemMocks()
+  })
+
+  afterEach(() => {
+    for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the ASL toolbar button and opens and closes the TEC surface', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+    const panelStore = useGameDataPanelStore()
+    const button = () => wrapper.find('[data-test="terrain-chart-toolbar-button"]')
+
+    expect(button().exists()).toBe(true)
+    await button().trigger('click')
+    await nextTick()
+
+    const panel = wrapper.find('[data-test="terrain-chart-panel"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.find('[data-test="terrain-chart-panel-title"]').text()).toBe(
+      'Terrain Effects Chart',
+    )
+    expect(panel.find('[data-test="terrain-chart-search"]').exists()).toBe(true)
+    expect(panel.findAll('tbody tr[data-terrain-row-id]')).toHaveLength(49)
+    expect(panelStore.terrainChartOpen).toBe(true)
+    expect(button().attributes('aria-pressed')).toBe('true')
+
+    await panel.find('[data-test="terrain-chart-panel-close"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-test="terrain-chart-panel"]').exists()).toBe(false)
+    expect(panelStore.terrainChartOpen).toBe(false)
+  })
+
+  it('does not show the TEC button or mount the surface for non-ASL systems', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad()
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+
+    expect(wrapper.find('[data-test="terrain-chart-toolbar-button"]').exists()).toBe(false)
+    useGameDataPanelStore().openTerrainChart()
+    await nextTick()
+    expect(wrapper.find('[data-test="terrain-chart-panel"]').exists()).toBe(false)
+  })
+
+  it('closes the TEC tool and resets its session state on System switch', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    contentSource.seedServerSystem({
+      id: 'sys2',
+      slug: 'other',
+      config: { global_rule_numbers: false },
+      modules: [{ id: 'core', permissions: draftPermissions, isCore: true, sortOrder: 0 }],
+    })
+    contentSource.seedDraftContent({
+      systemId: 'sys2',
+      moduleId: 'core',
+      rules: [makeRule('core-2', 'core', '2.1')],
+    })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    const store = useTerrainChartStore()
+    store.setTargetRow('g-dense-jungle')
+    await nextTick()
+    await flushPromises()
+    store.setSearchQuery('woods')
+    await nextTick()
+    expect(store.targetRowId).toBe('g-dense-jungle')
+    expect(store.revealChartOverrides).toContain('G')
+    expect(store.searchQuery).toBe('woods')
+
+    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
+    await router.push('/systems/sys2')
+    await flushPromises()
+    await nextTick()
+
+    expect(useSystemStore().currentSystem?.slug).toBe('other')
+    expect(useGameDataPanelStore().terrainChartOpen).toBe(false)
+    expect(store.searchQuery).toBe('')
+    expect(store.targetRowId).toBeNull()
+    expect(store.revealChartOverrides).toEqual([])
+    expect(store.revealRowOverrides).toEqual([])
+    expect(wrapper.find('[data-test="terrain-chart-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="terrain-chart-toolbar-button"]').exists()).toBe(false)
+  })
+
+  it('closes the TEC tool and resets its session state on unmount', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      false,
+      { realSystemHeader: true },
+    )
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    const store = useTerrainChartStore()
+    store.setTargetRow('g-dense-jungle')
+    await nextTick()
+    await flushPromises()
+    store.setSearchQuery('jungle')
+    await nextTick()
+    expect(store.searchQuery).toBe('jungle')
+    expect(store.targetRowId).toBe('g-dense-jungle')
+
+    wrapper.unmount()
+    mountedWrappers.splice(0)
+
+    expect(useGameDataPanelStore().terrainChartOpen).toBe(false)
+    expect(store.searchQuery).toBe('')
+    expect(store.targetRowId).toBeNull()
+    expect(store.revealChartOverrides).toEqual([])
+    expect(store.revealRowOverrides).toEqual([])
   })
 })
 

@@ -13,6 +13,7 @@ import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
+import { useTerrainChartStore } from '@/stores/terrainChart'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useRuleSelection } from '@/composables/useRuleSelection'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
@@ -26,6 +27,7 @@ import SystemHeader from '@/components/systems/SystemHeader.vue'
 import SopSurface from '@/components/game-data/SopSurface.vue'
 import TableSurface from '@/components/game-data/TableSurface.vue'
 import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
+import TerrainChartSurface from '@/components/game-data/TerrainChartSurface.vue'
 import RuleTocRow from '@/components/systems/RuleTocRow.vue'
 
 const route = useRoute()
@@ -42,6 +44,7 @@ const readerContextStore = useReaderContextStore()
 const readerEntry = useReaderEntryStore()
 const readerSession = useReaderSessionStore()
 const membershipStore = useMembershipStore()
+const terrainChartStore = useTerrainChartStore()
 const { online } = useOnline()
 // A pinned SOP panel starts open on mount/reload; closing it stays session-local
 // and does not clear the persisted pin preference.
@@ -91,14 +94,18 @@ onBeforeUnmount(() => {
   readerSession.end()
   contentStore.setLocalReader(false)
   gameDataPanel.closeFormationManager()
+  gameDataPanel.closeTerrainChart()
   formationManagerStore.clearAll()
+  terrainChartStore.reset()
 })
 
 // Handle direct URL navigation between different systems
 watch(systemId, async (newId) => {
   gameDataPanel.closeTablePicker()
   gameDataPanel.closeFormationManager()
+  gameDataPanel.closeTerrainChart()
   formationManagerStore.clearAll()
+  terrainChartStore.reset()
   await openSystem(newId)
 })
 
@@ -226,6 +233,12 @@ useRuleDelegation({
 const activeSop = computed((): GameDatum | null => contentStore.activeSop)
 const activeFormationRoster = computed(() => contentStore.activeFormationRoster)
 const activeTables = computed((): GameDatum[] => contentStore.activeTables)
+const isAslSystem = computed(() => systemStore.currentSystem?.slug === 'asl')
+
+function closeTerrainChart(): void {
+  gameDataPanel.closeTerrainChart()
+  terrainChartStore.clearHighlight()
+}
 const activeTable = computed((): GameDatum | null => {
   if (gameDataPanel.openTableId === null) return null
   return activeTables.value.find((table) => table.id === gameDataPanel.openTableId) ?? null
@@ -424,6 +437,12 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
           :system-id="systemStore.currentSystem?.id ?? systemId"
           :open="gameDataPanel.formationManagerOpen"
           @close="gameDataPanel.closeFormationManager()"
+        />
+
+        <TerrainChartSurface
+          v-if="isAslSystem"
+          :open="gameDataPanel.terrainChartOpen"
+          @close="closeTerrainChart"
         />
       </div>
     </div>

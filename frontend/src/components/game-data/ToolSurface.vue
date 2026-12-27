@@ -15,12 +15,13 @@ import { useResizablePanel } from '@/composables/useResizablePanel'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 
-export type ToolSurfaceKind = 'sop' | 'table' | 'formation-manager'
+export type ToolSurfaceKind = 'sop' | 'table' | 'formation-manager' | 'terrain-chart'
 
 const TOOL_DESCRIPTIONS: Record<ToolSurfaceKind, string> = {
   sop: 'Sequence of Play',
   table: 'Table',
   'formation-manager': 'Formation Manager',
+  'terrain-chart': 'Terrain Effects Chart',
 }
 
 const props = defineProps<{

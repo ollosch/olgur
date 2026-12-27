@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `'terrain-chart'` to `ToolSurfaceKind` and a modal description; add `terrainChartOpen`, `toggleTerrainChart`, `openTerrainChart`, `closeTerrainChart` to `gameDataPanel.ts` and include it in one-tool-at-a-time clearing. Add a small `terrainChart` session store (e.g. search query, pending highlight row id, transient chart/row reveal overrides) if needed; prefs remain in localStorage via ticket 03.
 - [ ] Mount the surface in `SystemView.vue` and add the ASL-only toolbar button in `SystemHeader.vue` (`data-test="terrain-chart-toolbar-button"`, title/aria-label `Terrain Effects Chart`, active pressed state, Lucide icon). Close/reset on System switch/unmount.

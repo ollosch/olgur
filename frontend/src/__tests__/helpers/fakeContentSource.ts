@@ -125,6 +125,7 @@ export interface SeedModuleOptions {
 
 export interface SeedSystemOptions {
   id?: string
+  slug?: string
   permissions?: Partial<System['permissions']>
   modules?: SeedModuleOptions[]
   config?: Partial<SystemConfig> | null
@@ -231,7 +232,7 @@ export function makePermissions(overrides: Partial<ModulePermissions> = {}): Mod
   }
 }
 
-export function makeSystem(id = DEFAULT_SYSTEM_ID): System {
+export function makeSystem(id = DEFAULT_SYSTEM_ID, overrides: Partial<System> = {}): System {
   return {
     id,
     slug: id,
@@ -246,6 +247,7 @@ export function makeSystem(id = DEFAULT_SYSTEM_ID): System {
     permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
   }
 }
 
@@ -898,7 +900,7 @@ export function createFakeContentSource(): FakeContentSource {
 
     seedServerSystem(options: SeedSystemOptions = {}): System {
       const systemId = options.id ?? DEFAULT_SYSTEM_ID
-      const system = makeSystem(systemId)
+      const system = makeSystem(systemId, options.slug ? { slug: options.slug } : {})
       if (options.permissions) {
         system.permissions = { ...system.permissions, ...options.permissions }
       }
