@@ -1,6 +1,6 @@
 # BCS Counter Extraction Reference
 
-> **LLM REFERENCE — terse by design.** This guide documents how to extract a complete BCS counter sheet pair into the raw counter archive used as the authoring source for a Formation roster. The raw archive and roster manifest live locally beside the scans under `backend/data/bcs/Counters/` and are gitignored; only this guide, the compiler implementation/tests, and the tracked compiler fixtures under `backend/tests/Fixtures/formations/` are committed.
+> **LLM REFERENCE — terse by design.** This guide documents how to extract a complete BCS counter sheet pair into the raw counter archive used as the authoring source for a Formation roster, compile the lean roster, and import it as `formation` Game data. The raw archive and roster manifest live locally beside the scans under `backend/data/bcs/Counters/` and are gitignored; only this guide, the compiler implementation/tests, and the tracked compiler fixtures under `backend/tests/Fixtures/formations/` are committed. Generic Game data/import mechanics live in [backend.md](backend.md); roster validation and the manager UI live in [frontend/formation-manager.md](frontend/formation-manager.md).
 
 ## Workflow
 
@@ -40,6 +40,8 @@
 }
 ```
 
+- The raw archive is authoring-only: it is not imported by Laravel, is not read by the frontend, and has no runtime parser. Only the compiled lean roster is imported.
+- It covers `unit`, `hq`, and `combat-trains` counters (no markers) with envelope fields `id`/`kind`/`sheetId`/`sideId`/`formationId`/`name` and front/back side objects holding printed combat values, raw `av.type` (including `light`), and per-side `breakthrough`.
 - `id` matches the roster unit id for `unit` counters, `<formationId>-hq` for HQs, and `<formationId>-combat-trains` for Combat Trains.
 - `formationId` is `null` for independents.
 - `front`/`back` are side objects; a blank/single-sided reverse is `null`.
@@ -148,4 +150,19 @@ docker exec olgur-workspace-1 php artisan formations:compile
 
 Defaults: manifest `data/bcs/Counters/arracourt_roster_manifest.json`, output `data/bcs/arracourt_formations.json`; argument and `--output` paths are relative to the backend root unless absolute. Pass another manifest path as the argument and `--output=` to target another game/file. The compiler reads the manifest and its `counterArchive`, writes canonical pretty-printed JSON with a trailing newline as a list of roster records, joins counters by `formationId`, builds Formation `units` from `kind: "unit"` counters in archive order, builds side `independents` from `formationId: null` unit counters in archive order, preserves manifest order for sides/formations, excludes HQs and Combat Trains from tracked units, and derives `steps` (front, validating matching back steps when present), `hasAv`, `supportOnly`, `static`, `supportType`, and Formation `intrinsicArtillery` (from the Formation HQ front; missing = `0`). Roster unit keys are `id`, `name`, `steps`, `hasAv`, `supportOnly`, `static`, plus `supportType` only for AV units; the command prints `Compiled <name> (<n> units, <m> formations) to <outputPath>.` on success. It fails loudly (throws `DomainException`; command exits non-zero with the message) on missing/unparseable/invalid manifest or archive data, `rosterId`/manifest id mismatch, duplicate source/counter/side/formation IDs or duplicate HQ per formation, unknown/mismatched side/formation references, missing Formation HQ counters, missing required envelope/counter fields (`front`/`back` and their required unit/HQ fields), invalid colour/steps/AV values or unknown AV types, Support-labelled sides without AV, malformed flags, or front/back step mismatches.
 
-Generic backend mechanics for adding a new BCS game's raw data/compiler pipeline are also summarized in `docs/reference/backend.md`.
+## Runtime Roster Import
+
+- Only the compiled lean roster is imported as `formation` Game data. For BCS, `backend/data/bcs/<game>_formations.json` (e.g. Arracourt) is referenced by the BCS `index.json` `formations` key.
+- Every module definition may declare a `formations` file (also nestable under a module `data` object); it imports a list of roster records through the generic `formation` Game data path. Each record needs `id`/`name` and becomes slug `formation-<id>`.
+- Each roster contains ordered `sides` with `id`, `name`, `formations`, and `independents`.
+- Each formation carries `id`, `name`, counter-bar `color` (`#rrggbb`), fixed `intrinsicArtillery` (non-negative integer), and `units`.
+- Each unit and independent carries `id`, `name`, `steps`, `hasAv`, `supportOnly`, `static`, and — for AV units only — `supportType` (`red` | `limited` | `standOff`; non-AV units omit it).
+- HQs, Combat Trains, printed combat values, and Breakthrough flags are not part of the runtime roster.
+- The backend stores the roster opaquely; the frontend owns roster validation (`frontend/src/lib/formationRoster.ts`).
+- BCS systems use module-local rule numbering (`global_rule_numbers: false`).
+
+## Key Files
+
+- Extraction/compiler: `backend/app/Services/FormationRosterCompiler.php`, `backend/app/Console/Commands/CompileFormations.php`
+- Tests/fixtures: `backend/tests/Feature/FormationRosterCompilerTest.php`, tracked fixtures under `backend/tests/Fixtures/formations/` (not the gitignored BCS data)
+- Runtime roster/manager: `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `frontend/src/lib/formationRoster.ts`, `frontend/src/lib/formationState.ts`

@@ -2,7 +2,7 @@
 
 > **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
 
-This file is the read-first map for the Formation Manager tool surface. It complements `ui-shell.md` (shared `ToolSurface` shell and toolbar entry), `stores.md` (`formationManager` and `gameDataPanel` stores), `types.md` (roster/state types), and `docs/reference/bcs-counter-extraction.md` / `docs/reference/backend.md` (roster archive and compiler).
+This file is the read-first map for the Formation Manager tool surface. It complements `ui-shell.md` (shared `ToolSurface` shell and toolbar entry), `stores.md` (`formationManager` and `gameDataPanel` stores), `types.md` (roster/state types), and `docs/reference/bcs-counter-extraction.md` (roster archive, compiler, runtime import) / `docs/reference/backend.md` (generic Game data and ToolState contracts).
 
 ## Entry And Surface
 
@@ -10,6 +10,15 @@ This file is the read-first map for the Formation Manager tool surface. It compl
 - `FormationManagerSurface.vue` wraps `ToolSurface tool="formation-manager"` with `open`, the roster record's `name` as `title`, and the tool kind; `ToolSurface` receives no roster/module/system context, while `SystemView` supplies the roster, state-scoped module id, and system id as props. It ensures the module-scoped in-memory `formationManager` state (version 3 with authoritative embedded roster snapshot including Support types), triggers the saved-state load when the panel opens (active module scope), renders the status bar (Saved/Unsaved/Saving/Error), display-settings popover (category toggles plus per-side unassigned artillery pool controls when Artillery is visible), Clear Done, explicit Save, errors/warnings, then roster sides in split panes with roster-provided side names (`FormationSidePanel`).
 - `formationManager` Pinia state is scoped by Module id, cleared on System exit (`clearAll`), and not device-persisted. Save is explicit via `PUT /systems/{system}/modules/{module}/formation-manager-state`, disabled offline/signed out/in flight with explanatory messaging, and has no offline copy, queue, or auto-retry; save failures preserve working state. A null load starts empty without claiming saved; load errors keep state usable.
 - Display visibility preferences and folder-collapse preferences are separate device-local helpers (`lib/formationDisplayPreferences.ts`, `lib/formationFolderCollapse.ts`), not Formation state. All working edits survive close/reopen within the session and die on System exit.
+
+## Backend Persistence Contract
+
+- `ToolState` stores the state in the shared `tool_states` table using tool id `formation-manager` and default name `Formation Manager`. Scope is one state for the current user, module, and tool; the system is implied by the module.
+- There are no list, delete, export, multi-slot, or generic tool-state endpoints yet; other tool rows never leak into Formation Manager reads/writes.
+- Only the Formation Manager state endpoints are exposed, and persistence is online-only (no offline copy or write queue):
+  - `GET /api/systems/{system}/modules/{module}/formation-manager-state` — the current user's saved state resource, or `{ data: null }`.
+  - `PUT /api/systems/{system}/modules/{module}/formation-manager-state` — accepts `{ name?: string, content: object }`; validates missing/malformed content and invalid names; creates or updates the current user's single row, overwriting `content` and optionally `name` while preserving the row `id`; omitting `name` keeps an existing name and uses `Formation Manager` on creation. Returns the state resource (`id`, `name`, `content`, `created_at`, `updated_at`).
+- Authorization lives in `ToolStatePolicy` (`view`/`update`): reading or saving requires system admin or module subscriber access to the module's content; `super_admin` bypasses through the global gate hook. Endpoints only query by the authenticated user, so another user's row cannot be read or changed by id. Scoped route bindings reject mismatched system/module pairs, and deleting the user or module cascades the row.
 
 ## State Document
 
