@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Extract **F. Desert Terrain Chart** from `backend/data/asl/PDF/tec_dto.pdf`: all 17 PDF rows (including `f-candelabra-trees` row 13.7 and corrected Broken Ground truck value), 16 columns, canonical printed labels/values, `crossRef`s (e.g. B9.6/B9.7/B14.7/B14.8/B12.7), flags, legend/notes lines, in PDF rule-number order.
 - [ ] Extract **G. PTO Terrain Chart** from `backend/data/asl/PDF/tec_pto.pdf`: all 22 rows (Bamboo through Tetrahedron), 16 columns, printed cell text/multi-line variants, flags, legend lines, and the G.1 PTO conversion narrative as chart notes/legend text (display-only; no conversion behavior).
