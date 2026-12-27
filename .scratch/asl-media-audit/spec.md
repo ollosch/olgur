@@ -1,6 +1,6 @@
 # ASL Media Asset Audit Script
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-27
 Source: Grilling session 1 covering rule-image rendering (already complete) and the ASL media audit script.
