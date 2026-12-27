@@ -85,23 +85,19 @@ const fixtures: GameDatum[] = [
         { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
         { rawAf: '8/3', rawTa: '-F/+SR' },
       ),
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
       ammo: [
         makeAmmoEntry('APCR', {
-          raw: 'A5<sup>2</sup>',
-          availability: { start: { year: 1942, month: null }, end: { year: 1942, month: 12 } },
           depletion: [
             {
               number: 5,
-              raw: 'A5<sup>2</sup>',
               start: { year: 1942, month: null },
               end: { year: 1942, month: 12 },
               onward: false,
               theater: null,
-              date_token: '2',
-              unknown_tokens: [],
-            },
-          ],
+              unknown_tokens: []
+            }
+          ]
         }),
       ],
     },
@@ -123,29 +119,24 @@ const fixtures: GameDatum[] = [
         rearTurret: 6,
       }),
       weapon: makeWeapon({
-        raw: '76L',
         display: '76L',
         caliber_mm: 76,
         barrel: 'long',
         gun_type: 'st',
-        requires_buttoned_up: true,
+        requires_buttoned_up: true
       }),
       ammo: [
         makeAmmoEntry('APCR', {
-          raw: 'A4<sup>2</sup>',
-          availability: { start: { year: 1942, month: null }, end: { year: 1942, month: 12 } },
           depletion: [
             {
               number: 4,
-              raw: 'A4<sup>2</sup>',
               start: { year: 1942, month: null },
               end: { year: 1942, month: 12 },
               onward: false,
               theater: null,
-              date_token: '2',
-              unknown_tokens: [],
-            },
-          ],
+              unknown_tokens: []
+            }
+          ]
         }),
       ],
     },
@@ -167,13 +158,12 @@ const fixtures: GameDatum[] = [
         rearTurret: 1,
       }),
       weapon: makeWeapon({
-        raw: 'CMG',
         display: 'CMG',
         caliber_mm: null,
         barrel: 'none',
         kind: 'mg',
         usable: false,
-        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.',
+        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.'
       }),
     },
     'Halftrack',
@@ -196,7 +186,7 @@ const fixtures: GameDatum[] = [
           ],
         },
       ),
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     },
     'Moebelwagen',
   ),
@@ -214,7 +204,7 @@ const fixtures: GameDatum[] = [
           issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
         },
       ),
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     },
     'Empty Armor',
   ),
@@ -224,20 +214,18 @@ const fixtures: GameDatum[] = [
       nation: 'us',
       name: '57mm AT Gun',
       weapon: makeWeapon({
-        raw: '57L',
         display: '57L',
         caliber_mm: 57,
         barrel: 'long',
         mount: 'non_turreted',
-        gun_type: 'nt',
+        gun_type: 'nt'
       }),
       ammo: [
-        makeAmmoEntry('APCR', { raw: 'A2', sources: ['special'] }),
-        makeAmmoEntry('HEAT', { raw: 'H6', sources: ['special'] }),
-        makeAmmoEntry('SMOKE', { raw: 's8', sources: ['special'] }),
+        makeAmmoEntry('APCR', {  }),
+        makeAmmoEntry('HEAT', {  }),
+        makeAmmoEntry('SMOKE', {  }),
       ],
       features: makeFeatures(),
-      special_text: 'NT, A2, H6, s8',
       rof: null,
       breakdown: { number: null, low_ammo: false, flame: false },
     },
@@ -249,11 +237,10 @@ const fixtures: GameDatum[] = [
       nation: 'us',
       name: 'Bazooka',
       ammo: [
-        makeAmmoEntry('HEAT', { raw: 'H6', sources: ['special'] }),
-        makeAmmoEntry('SMOKE', { raw: 's8', sources: ['special'] }),
+        makeAmmoEntry('HEAT', {  }),
+        makeAmmoEntry('SMOKE', {  }),
       ],
       features: makeFeatures({ qsu: true }),
-      special_text: 'NT, QSU, H6, s8',
     },
     'Bazooka',
   ),
@@ -264,17 +251,15 @@ const fixtures: GameDatum[] = [
       name: '5cm leGrW 36',
       type: 'MTR',
       weapon: makeWeapon({
-        raw: "<span style='text-decoration:overline'>50*</span>",
         display: '50*',
         caliber_mm: 50,
         barrel: 'short',
         no_ap: true,
         mount: 'non_turreted',
-        gun_type: 'nt',
+        gun_type: 'nt'
       }),
       dates: dateRange(1936, 1945),
       features: makeFeatures({ portage_points: 5 }),
-      special_text: '5PP',
     },
     '5cm leGrW 36',
   ),
@@ -284,16 +269,14 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'Panzerfaust',
       weapon: makeWeapon({
-        raw: 'ATR',
         display: 'ATR',
         caliber_mm: null,
         barrel: 'none',
         kind: 'atr',
         usable: false,
-        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.',
+        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.'
       }),
       features: makeFeatures(),
-      special_text: 'NT',
     },
     'Panzerfaust',
   ),

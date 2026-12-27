@@ -31,7 +31,9 @@ import {
   dateRange,
   makeAmmoEntry,
   makeArmor,
+  makeException,
   makeFeatures,
+  makeNoteRef,
   makeOrdnanceContent,
   makeTargetSize,
   makeVehicleContent,
@@ -81,29 +83,35 @@ const fixtures: GameDatum[] = [
         { frontHull: 8, frontTurret: 11, sideHull: 4, sideTurret: 6, rearHull: 4, rearTurret: 6 },
         { rawAf: '8/4', rawTa: '+FSR' },
       ),
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
       ammo: [
         makeAmmoEntry('APCR', {
-          raw: 'A4<sup>1</sup>',
-          display: 'A4^1^',
-          availability: { start: { year: 1941, month: null }, end: { year: 1941, month: 12 } },
           depletion: [
             {
               number: 4,
-              raw: 'A4<sup>1</sup>',
               start: { year: 1941, month: null },
               end: { year: 1941, month: 12 },
               onward: false,
               theater: null,
-              date_token: '1',
-              unknown_tokens: [],
-            },
-          ],
+              unknown_tokens: []
+            }
+          ]
         }),
       ],
       note: 'Fast<br><b>medium</b> tank.',
-      dagger: 'Dagger mentions {{A:AF}}.',
-      notes: 'See {{L:H.2.0.14}}<sup>F</sup> and <script>alert(1)</script>',
+      note_refs: [
+        makeNoteRef({
+          rule: 'H.2.0.14',
+          letter: null,
+          link: '{{L:H.2.0.14}}',
+          superscripts: ['F'],
+        }),
+        makeNoteRef({ rule: null, letter: 'P', link: null }),
+      ],
+      exceptions: [
+        makeException({ fields: ['armor'], text: 'Exception mentions {{A:AF}}.' }),
+        makeException({ fields: ['general'], text: 'Raw <script>alert(1)</script> stays literal.' }),
+      ],
     },
     'Panther',
   ),
@@ -113,7 +121,7 @@ const fixtures: GameDatum[] = [
       nation: 'us',
       name: 'M4 Sherman',
       dates: dateRange(1944, 1945),
-      weapon: makeWeapon({ raw: '75', display: '75', caliber_mm: 75, barrel: 'none', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75', caliber_mm: 75, barrel: 'none', gun_type: 't' }),
     },
     'M4 Sherman',
   ),
@@ -125,7 +133,7 @@ const fixtures: GameDatum[] = [
       slug: 'british_stuart_iiia',
       counter_image: 'british_stuart_iiia.png',
       dates: dateRange(1941, 1943),
-      weapon: makeWeapon({ raw: '37LL', display: '37LL', caliber_mm: 37, barrel: 'extra_long', gun_type: 'st' }),
+      weapon: makeWeapon({  display: '37LL', caliber_mm: 37, barrel: 'extra_long', gun_type: 'st' }),
     },
     'Stuart III(a)',
   ),
@@ -135,7 +143,7 @@ const fixtures: GameDatum[] = [
       nation: 'british',
       name: 'Super Stuart',
       dates: dateRange(1943, 1944),
-      weapon: makeWeapon({ raw: '40L', display: '40L', caliber_mm: 40, barrel: 'long', gun_type: 'st' }),
+      weapon: makeWeapon({  display: '40L', caliber_mm: 40, barrel: 'long', gun_type: 'st' }),
     },
     'Super Stuart',
   ),
@@ -147,20 +155,20 @@ const fixtures: GameDatum[] = [
       slug: 'us_bazooka',
       counter_image: 'us_bazooka.png',
       weapon: makeWeapon({
-        raw: "<span style='text-decoration:overline'>60*</span>",
         display: '60*',
         caliber_mm: 60,
         barrel: 'short',
         no_ap: true,
         mount: 'non_turreted',
-        gun_type: 'nt',
+        gun_type: 'nt'
       }),
-      ammo: [makeAmmoEntry('SMOKE', { raw: 's8', sources: ['special'] })],
+      ammo: [makeAmmoEntry('SMOKE')],
       features: makeFeatures({ qsu: true }),
-      special_text: 'NT, QSU, H6, s8',
       note: 'Intro note.',
-      dagger: 'Dagger note.',
-      notes: 'More {{L:H.2.0.14}}.',
+      note_refs: [
+        makeNoteRef({ rule: 'H.2.0.14', letter: null, link: '{{L:H.2.0.14}}' }),
+      ],
+      exceptions: [makeException({ fields: ['smoke_dispensers'], text: 'Smoke note.' })],
     },
     'Bazooka',
   ),
@@ -396,6 +404,14 @@ describe('Tank Tool Reference tab', () => {
     expect(notesGroup.find('script').exists()).toBe(false)
     expect(notesGroup.text()).toContain('<script>alert(1)</script>')
     expect(detail.find('[data-acronym-term="AF"]').exists()).toBe(true)
+    expect(notesGroup.text()).toContain('Note P')
+    expect(notesGroup.find('[data-test="tank-reference-field"][data-field-key="note_refs"]').exists()).toBe(
+      true,
+    )
+    expect(
+      notesGroup.find('[data-test="tank-reference-field"][data-field-key="exception_0"]').exists(),
+    ).toBe(true)
+    expect(detail.text()).not.toMatch(/[†‡]|&dagger/)
   })
 
   it('renders the selected unit counter image in the detail header without list thumbnails', async () => {
@@ -472,6 +488,10 @@ describe('Tank Tool Reference tab', () => {
     expect(ammo.text()).toContain('SMOKE')
     const features = detail.find('[data-test="tank-reference-field"][data-field-key="features"]')
     expect(features.text()).toContain('QSU')
+    const notesGroup = detail.find('[data-test="tank-reference-group-notes"]')
+    expect(notesGroup.text()).toContain('Smoke note.')
+    expect(notesGroup.find('a[data-rule-number="H.2.0.14"]').exists()).toBe(true)
+    expect(detail.text()).not.toMatch(/[†‡]|&dagger/)
   })
 
   it('supports back navigation and keeps the mobile/wide pane hooks without viewport breakpoints', async () => {

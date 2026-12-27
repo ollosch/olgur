@@ -119,6 +119,7 @@ export interface AslUnitDates {
 export interface AslTargetSize {
   raw: string
   value: number | null
+  /** Derived from `value` in the frontend (the normalized schema drops `name`). */
   name: string | null
   nonstandard: boolean
 }
@@ -147,8 +148,10 @@ export interface AslArmorIssue {
 }
 
 export interface AslArmor {
-  raw: { af: string; ta: string }
+  /** Raw evidence is kept only for unsupported or flagged records. */
+  raw: { af: string; ta: string } | null
   status: 'armored' | 'unarmored' | 'partial' | 'unsupported'
+  /** Derived from `status`, `cells`, `issues`, and `warnings` in the frontend. */
   supported: boolean
   unarmored: boolean
   partialUnarmored: boolean
@@ -167,6 +170,34 @@ export interface AslArmor {
   warnings: string[]
 }
 
+export type AslExceptionField =
+  | 'armor'
+  | 'ammo'
+  | 'to_kill'
+  | 'rf'
+  | 'size'
+  | 'smoke_dispensers'
+  | 'dates'
+  | 'movement'
+  | 'range'
+  | 'features'
+  | 'weapon'
+  | 'general'
+
+export interface AslNoteRef {
+  rule: string | null
+  letter: string | null
+  link: string | null
+  superscripts: string[]
+  dagger: boolean
+  struck: boolean
+}
+
+export interface AslException {
+  fields: AslExceptionField[]
+  text: string
+}
+
 /** Ammunition availability derived from the normalized ammo list. */
 export interface AslAmmoAvailability {
   AP: boolean
@@ -183,7 +214,6 @@ export interface AslAmmoAvailability {
  */
 export interface AslWeaponProfile {
   kind: AslWeaponSchemaKind
-  raw: string
   display: string
   caliberMm: number | null
   barrel: AslBarrel
@@ -209,29 +239,17 @@ export interface AslWeaponProfile {
 
 export interface AslAmmoDepletionSchedule {
   number: number | null
-  raw: string
   start: AslDatePoint | null
   end: AslDatePoint | null
   onward: boolean
   theater: AslTheater | null
-  dateToken: string | null
   unknownTokens: string[]
-}
-
-export interface AslAmmoAvailabilityRange {
-  start: AslDatePoint | null
-  end: AslDatePoint | null
 }
 
 export interface AslAmmoEntry {
   type: AslAmmoType
-  raw: string
-  display: string
-  sources: string[]
   theater: AslTheater | null
-  availability: AslAmmoAvailabilityRange
   depletion: AslAmmoDepletionSchedule[]
-  footnoteMarkers: string[]
   unknownTokens: string[]
 }
 
@@ -265,7 +283,6 @@ export interface AslFeatures {
 }
 
 export interface AslMgFactor {
-  raw: string
   display: string
   value: string
   optional: boolean
@@ -337,15 +354,13 @@ export interface AslUnitBase {
   rf: string
   rfNotes: string
   dates: AslUnitDates
-  /** Rule-content fields kept raw for the safe renderer. */
+  /** Unit-specific note prose kept raw for the safe renderer. */
   note: string
-  dagger: string
-  notes: string
+  noteRefs: AslNoteRef[]
+  exceptions: AslException[]
   weaponProfile: AslWeaponProfile
   ammo: AslAmmoEntry[]
   features: AslFeatures
-  /** Plain text of the source special/ammo notation for TK exception matching. */
-  specialText: string
 }
 
 export interface AslVehicle extends AslUnitBase {
@@ -436,7 +451,6 @@ export interface NormalizedDates {
 export interface NormalizedTargetSize {
   raw: string
   value: number | null
-  name: string | null
   nonstandard: boolean
 }
 
@@ -447,20 +461,9 @@ export interface NormalizedArmorCell {
 }
 
 export interface NormalizedArmor {
-  raw: { af: string; ta: string }
+  /** Present only for unsupported or flagged records. */
+  raw?: { af: string; ta: string } | null
   status: 'armored' | 'unarmored' | 'partial' | 'unsupported'
-  supported: boolean
-  unarmored: boolean
-  partial_unarmored: boolean
-  partial_turret_unarmored: boolean
-  partial_kind: 'u' | 'uT' | null
-  unarmored_aspects: string[]
-  front_hull: number | null
-  front_turret: number | null
-  side_hull: number | null
-  side_turret: number | null
-  rear_hull: number | null
-  rear_turret: number | null
   cells: {
     front: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
     side: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
@@ -476,7 +479,6 @@ export interface NormalizedArmor {
 }
 
 export interface NormalizedWeapon {
-  raw: string
   display: string
   caliber_mm: number | null
   barrel: 'none' | 'short' | 'long' | 'extra_long'
@@ -498,24 +500,17 @@ export interface NormalizedWeapon {
 
 export interface NormalizedAmmoDepletion {
   number: number | null
-  raw: string
   start: NormalizedDatePoint | null
   end: NormalizedDatePoint | null
   onward: boolean
   theater: AslTheater | null
-  date_token: string | null
   unknown_tokens: string[]
 }
 
 export interface NormalizedAmmoEntry {
   type: AslAmmoType
-  raw: string
-  display: string
-  sources: string[]
   theater: AslTheater | null
-  availability: { start: NormalizedDatePoint | null; end: NormalizedDatePoint | null }
   depletion: NormalizedAmmoDepletion[]
-  footnote_markers: string[]
   unknown_tokens: string[]
 }
 
@@ -548,8 +543,21 @@ export interface NormalizedFeatures {
   unknown_tokens: string[]
 }
 
+export interface NormalizedNoteRef {
+  rule: string | null
+  letter: string | null
+  link: string | null
+  superscripts: string[]
+  dagger: boolean
+  struck: boolean
+}
+
+export interface NormalizedException {
+  fields: AslExceptionField[]
+  text: string
+}
+
 export interface NormalizedUnitBase {
-  schema_version: number
   id: string
   slug: string
   counter_image: string | null
@@ -561,15 +569,23 @@ export interface NormalizedUnitBase {
   rf: string | null
   dates: NormalizedDates
   note: string | null
-  dagger: string | null
-  notes: string | null
+  note_refs: NormalizedNoteRef[]
+  exceptions: NormalizedException[]
   kind: AslUnitKind
   weapon: NormalizedWeapon
   ammo: NormalizedAmmoEntry[]
   features: NormalizedFeatures
-  special_text: string
   rf_notes?: string | null
   hlink?: string | null
+}
+
+export interface NormalizedMgFactor {
+  display: string
+  value: string
+  optional: boolean
+  rear: boolean
+  superscripts: string[]
+  unknown_tokens: string[]
 }
 
 export interface NormalizedVehicle extends NormalizedUnitBase {
@@ -581,33 +597,9 @@ export interface NormalizedVehicle extends NormalizedUnitBase {
   armor: NormalizedArmor
   secondary_weapon: NormalizedWeapon | null
   machine_guns: {
-    bmg: {
-      raw: string
-      display: string
-      value: string
-      optional: boolean
-      rear: boolean
-      superscripts: string[]
-      unknown_tokens: string[]
-    } | null
-    cmg: {
-      raw: string
-      display: string
-      value: string
-      optional: boolean
-      rear: boolean
-      superscripts: string[]
-      unknown_tokens: string[]
-    } | null
-    aamg: {
-      raw: string
-      display: string
-      value: string
-      optional: boolean
-      rear: boolean
-      superscripts: string[]
-      unknown_tokens: string[]
-    } | null
+    bmg: NormalizedMgFactor | null
+    cmg: NormalizedMgFactor | null
+    aamg: NormalizedMgFactor | null
   }
   smoke_dispensers: {
     discharger: {

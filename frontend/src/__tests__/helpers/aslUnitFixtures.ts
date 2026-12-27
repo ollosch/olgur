@@ -1,10 +1,15 @@
+import { parseAslUnit } from '@/lib/asl/units'
+import type { GameDatum } from '@/types/domain'
 import type {
   AslArmor,
+  AslTheater,
   NormalizedAmmoEntry,
   NormalizedArmor,
   NormalizedDatePoint,
   NormalizedDates,
+  NormalizedException,
   NormalizedFeatures,
+  NormalizedNoteRef,
   NormalizedOrdnance,
   NormalizedTargetSize,
   NormalizedVehicle,
@@ -33,24 +38,36 @@ export function dateRange(
   return unitDates(datePoint(startYear, startMonth), datePoint(endYear, endMonth), raw)
 }
 
-const SIZE_NAMES: Record<number, string> = {
-  [-2]: 'Very Small',
-  [-1]: 'Small',
-  0: 'Average',
-  1: 'Large',
-  2: 'Very Large',
-}
+const SIZE_VALUES = new Set([-2, -1, 0, 1, 2])
 
 export function makeTargetSize(value: number | null, raw?: string): NormalizedTargetSize {
   if (value === null) {
-    return { raw: raw ?? '', value: null, name: null, nonstandard: false }
+    return { raw: raw ?? '', value: null, nonstandard: false }
   }
-  const name = SIZE_NAMES[value] ?? null
   return {
     raw: raw ?? (value > 0 ? `+${value}` : String(value)),
     value,
-    name,
-    nonstandard: name === null,
+    nonstandard: !SIZE_VALUES.has(value),
+  }
+}
+
+export function makeNoteRef(overrides: Partial<NormalizedNoteRef> = {}): NormalizedNoteRef {
+  return {
+    rule: 'H.2.0.14',
+    letter: 'N',
+    link: '{{L:H.2.0.14#N}}',
+    superscripts: [],
+    dagger: false,
+    struck: false,
+    ...overrides,
+  }
+}
+
+export function makeException(overrides: Partial<NormalizedException> = {}): NormalizedException {
+  return {
+    fields: ['general'],
+    text: 'Exception text.',
+    ...overrides,
   }
 }
 
@@ -87,10 +104,8 @@ export function makeFeatures(overrides: Partial<NormalizedFeatures> = {}): Norma
 }
 
 export function makeWeapon(overrides: Partial<NormalizedWeapon> = {}): NormalizedWeapon {
-  const display = overrides.display ?? overrides.raw ?? '75L'
   return {
-    raw: overrides.raw ?? display,
-    display,
+    display: '75L',
     caliber_mm: 75,
     barrel: 'long',
     kind: 'gun',
@@ -111,21 +126,36 @@ export function makeWeapon(overrides: Partial<NormalizedWeapon> = {}): Normalize
   }
 }
 
+export interface AmmoDepletionFixtureOverrides {
+  number: number | null
+  start?: NormalizedDatePoint | null
+  end?: NormalizedDatePoint | null
+  onward?: boolean
+  theater?: AslTheater | null
+  unknown_tokens?: string[]
+}
+
+export interface AmmoEntryFixtureOverrides
+  extends Omit<Partial<NormalizedAmmoEntry>, 'depletion'> {
+  depletion?: AmmoDepletionFixtureOverrides[]
+}
+
 export function makeAmmoEntry(
   type: NormalizedAmmoEntry['type'],
-  overrides: Partial<NormalizedAmmoEntry> = {},
+  overrides: AmmoEntryFixtureOverrides = {},
 ): NormalizedAmmoEntry {
   return {
     type,
-    raw: overrides.raw ?? type,
-    display: overrides.display ?? overrides.raw ?? type,
-    sources: ['am'],
-    theater: null,
-    availability: { start: null, end: null },
-    depletion: [],
-    footnote_markers: [],
-    unknown_tokens: [],
-    ...overrides,
+    theater: overrides.theater ?? null,
+    depletion: (overrides.depletion ?? []).map((schedule) => ({
+      number: schedule.number,
+      start: schedule.start ?? null,
+      end: schedule.end ?? null,
+      onward: schedule.onward ?? false,
+      theater: schedule.theater ?? null,
+      unknown_tokens: schedule.unknown_tokens ?? [],
+    })),
+    unknown_tokens: overrides.unknown_tokens ?? [],
   }
 }
 
@@ -147,65 +177,51 @@ export function makeArmor(
     rawTa?: string
     issues?: NormalizedArmor['issues']
     warnings?: string[]
-    unarmoredAspects?: string[]
   } = {},
 ): NormalizedArmor {
   const status = options.status ?? 'armored'
   const partial = status === 'partial'
   const partialKind = options.partialKind ?? null
   const unarmored = status === 'unarmored'
-  const supported = options.issues ? options.issues.length === 0 : status !== 'unsupported'
-  const toCell = (af: number | null) => ({
-    af,
-    unarmored: unarmored || (af === null && status !== 'unsupported'),
-    partial_unarmored: partial && af === null,
-  })
-  const cells = {
-    front: { hull: toCell(values.frontHull), turret: toCell(values.frontTurret) },
-    side: { hull: toCell(values.sideHull), turret: toCell(values.sideTurret) },
-    rear: { hull: toCell(values.rearHull), turret: toCell(values.rearTurret) },
+  const toCell = (af: number | null) => {
+    if (unarmored) return { af: null, unarmored: true, partial_unarmored: false }
+    if (status === 'unsupported') return { af: null, unarmored: false, partial_unarmored: false }
+    if (partial) {
+      return { af, unarmored: af === null, partial_unarmored: true }
+    }
+    return { af, unarmored: false, partial_unarmored: false }
   }
-  const defaultAspects = unarmored
-    ? [
-        'front.hull',
-        'front.turret',
-        'side.hull',
-        'side.turret',
-        'rear.hull',
-        'rear.turret',
-      ]
-    : partial
-      ? partialKind === 'uT'
-        ? ['rear.turret']
-        : ['rear.hull', 'rear.turret']
-      : []
-  return {
-    raw: { af: options.rawAf ?? '', ta: options.rawTa ?? '' },
+  const hullValues =
+    partial && partialKind === 'uT'
+      ? { ...values, rearTurret: null }
+      : partial
+        ? { ...values, rearHull: null, rearTurret: null }
+        : values
+  const cells = {
+    front: { hull: toCell(hullValues.frontHull), turret: toCell(hullValues.frontTurret) },
+    side: { hull: toCell(hullValues.sideHull), turret: toCell(hullValues.sideTurret) },
+    rear: { hull: toCell(hullValues.rearHull), turret: toCell(hullValues.rearTurret) },
+  }
+  const issues = options.issues ?? []
+  const warnings = options.warnings ?? []
+  const keepRaw = status === 'unsupported' || issues.length > 0 || warnings.length > 0
+  const armor: NormalizedArmor = {
     status,
-    supported,
-    unarmored,
-    partial_unarmored: partial,
-    partial_turret_unarmored: partialKind === 'uT',
-    partial_kind: partialKind,
-    unarmored_aspects: options.unarmoredAspects ?? defaultAspects,
-    front_hull: values.frontHull,
-    front_turret: values.frontTurret,
-    side_hull: values.sideHull,
-    side_turret: values.sideTurret,
-    rear_hull: values.rearHull,
-    rear_turret: values.rearTurret,
     cells,
     adjustments: [],
-    issues: options.issues ?? [],
-    warnings: options.warnings ?? [],
+    issues,
+    warnings,
   }
+  if (keepRaw) {
+    armor.raw = { af: options.rawAf ?? '', ta: options.rawTa ?? '' }
+  }
+  return armor
 }
 
 export function makeVehicleContent(
   overrides: Partial<NormalizedVehicle> = {},
 ): NormalizedVehicle {
   return {
-    schema_version: 1,
     id: 'v-default',
     slug: 'test_vehicle',
     counter_image: null,
@@ -218,12 +234,11 @@ export function makeVehicleContent(
     rf: '1.3',
     dates: dateRange(1943, 1945),
     note: null,
-    dagger: null,
-    notes: null,
+    note_refs: [],
+    exceptions: [],
     weapon: makeWeapon(),
     ammo: [],
     features: makeFeatures(),
-    special_text: '',
     rf_notes: null,
     hlink: null,
     weight: 30,
@@ -258,7 +273,6 @@ export function makeOrdnanceContent(
   overrides: Partial<NormalizedOrdnance> = {},
 ): NormalizedOrdnance {
   return {
-    schema_version: 1,
     id: 'o-default',
     slug: 'test_ordnance',
     counter_image: null,
@@ -271,10 +285,9 @@ export function makeOrdnanceContent(
     rf: '1.2',
     dates: dateRange(1943, 1945),
     note: null,
-    dagger: null,
-    notes: null,
+    note_refs: [],
+    exceptions: [],
     weapon: makeWeapon({
-      raw: "<span style='text-decoration:overline'>60*</span>",
       display: '60*',
       caliber_mm: 60,
       barrel: 'short',
@@ -284,7 +297,6 @@ export function makeOrdnanceContent(
     }),
     ammo: [],
     features: makeFeatures({ qsu: true }),
-    special_text: 'NT, QSU',
     rf_notes: null,
     hlink: null,
     special_raw: 'NT, QSU',
@@ -298,33 +310,17 @@ export function makeOrdnanceContent(
 }
 
 export function toAslArmor(armor: NormalizedArmor): AslArmor {
-  const toCell = (cell: NormalizedArmor['cells']['front']['hull']) => ({
-    af: cell.af,
-    unarmored: cell.unarmored,
-    partialUnarmored: cell.partial_unarmored,
-  })
-  return {
-    raw: { ...armor.raw },
-    status: armor.status,
-    supported: armor.supported,
-    unarmored: armor.unarmored,
-    partialUnarmored: armor.partial_unarmored,
-    partialTurretUnarmored: armor.partial_turret_unarmored,
-    partialKind: armor.partial_kind,
-    unarmoredAspects: [...armor.unarmored_aspects],
-    frontHull: armor.front_hull,
-    frontTurret: armor.front_turret,
-    sideHull: armor.side_hull,
-    sideTurret: armor.side_turret,
-    rearHull: armor.rear_hull,
-    rearTurret: armor.rear_turret,
-    cells: {
-      front: { hull: toCell(armor.cells.front.hull), turret: toCell(armor.cells.front.turret) },
-      side: { hull: toCell(armor.cells.side.hull), turret: toCell(armor.cells.side.turret) },
-      rear: { hull: toCell(armor.cells.rear.hull), turret: toCell(armor.cells.rear.turret) },
-    },
-    adjustments: armor.adjustments.map((a) => ({ ...a, facings: [...a.facings] })),
-    issues: armor.issues.map((i) => ({ ...i })),
-    warnings: [...armor.warnings],
+  const datum: GameDatum = {
+    id: 'fixture-armor',
+    module_id: 'core',
+    type: 'vehicle',
+    slug: 'fixture_armor',
+    name: 'Fixture Armor',
+    content: makeVehicleContent({ armor }) as unknown as Record<string, unknown>,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
   }
+  const unit = parseAslUnit(datum)
+  if (!unit || unit.kind !== 'vehicle') throw new Error('expected vehicle fixture')
+  return unit.armor
 }

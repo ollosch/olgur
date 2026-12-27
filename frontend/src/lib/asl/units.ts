@@ -11,8 +11,10 @@ import type {
   AslDetailField,
   AslDetailGroup,
   AslDetailGroupId,
+  AslException,
   AslFeatures,
   AslMgFactor,
+  AslNoteRef,
   AslOrdnance,
   AslReferenceFilters,
   AslSmokeDispensers,
@@ -30,7 +32,11 @@ import type {
   NormalizedAmmoEntry,
   NormalizedArmor,
   NormalizedDatePoint,
+  NormalizedException,
   NormalizedFeatures,
+  NormalizedMgFactor,
+  NormalizedNoteRef,
+  NormalizedTargetSize,
   NormalizedUnitContent,
   NormalizedVehicle,
   NormalizedWeapon,
@@ -69,14 +75,24 @@ function asString(value: unknown): string {
   return ''
 }
 
+/** Strip listing dagger glyphs/entities from displayed unit text. */
+export function stripDaggerGlyphs(value: string): string {
+  return value
+    .replace(/&#x0338;|\u0338/g, '')
+    .replace(/&dagger&|&dagger;?/gi, '')
+    .replace(/[†‡]/g, '')
+}
+
 /** Strip HTML tags and decode entities for plain display text. */
 export function stripHtml(value: unknown): string {
   const raw = asString(value)
   if (raw === '') return ''
-  return decodeHtmlEntities(
-    raw
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]*>/g, ''),
+  return stripDaggerGlyphs(
+    decodeHtmlEntities(
+      raw
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]*>/g, ''),
+    ),
   ).trim()
 }
 
@@ -86,7 +102,7 @@ export function stripHtml(value: unknown): string {
  * the renderer escapes it literally.
  */
 export function prepareAslRuleContent(value: unknown): string {
-  const raw = asString(value)
+  const raw = stripDaggerGlyphs(asString(value))
   if (raw === '') return ''
   return raw
     .replace(/<br\s*\/?>/gi, '\n')
@@ -132,7 +148,6 @@ function mapWeapon(
     raw.barrel === 'extra_long' ? 'extraLong' : raw.barrel
   return {
     kind: raw.kind,
-    raw: raw.raw,
     display: raw.display,
     caliberMm: raw.caliber_mm,
     barrel,
@@ -159,26 +174,34 @@ function mapWeapon(
 function mapAmmoEntry(entry: NormalizedAmmoEntry): AslAmmoEntry {
   return {
     type: entry.type,
-    raw: entry.raw,
-    display: entry.display,
-    sources: [...entry.sources],
     theater: entry.theater,
-    availability: {
-      start: mapDatePoint(entry.availability.start),
-      end: mapDatePoint(entry.availability.end),
-    },
     depletion: entry.depletion.map((schedule) => ({
       number: schedule.number,
-      raw: schedule.raw,
       start: mapDatePoint(schedule.start),
       end: mapDatePoint(schedule.end),
       onward: schedule.onward,
       theater: schedule.theater,
-      dateToken: schedule.date_token,
       unknownTokens: [...schedule.unknown_tokens],
     })),
-    footnoteMarkers: [...entry.footnote_markers],
     unknownTokens: [...entry.unknown_tokens],
+  }
+}
+
+function mapNoteRef(ref: NormalizedNoteRef): AslNoteRef {
+  return {
+    rule: ref.rule,
+    letter: ref.letter,
+    link: ref.link,
+    superscripts: [...ref.superscripts],
+    dagger: ref.dagger,
+    struck: ref.struck,
+  }
+}
+
+function mapException(exception: NormalizedException): AslException {
+  return {
+    fields: [...exception.fields],
+    text: stripDaggerGlyphs(exception.text),
   }
 }
 
@@ -213,9 +236,20 @@ function mapFeatures(features: NormalizedFeatures): AslFeatures {
   }
 }
 
-function normalizeRawArmor(raw: unknown): AslArmor {
-  const value = raw as NormalizedArmor
-  const toCell = (cell: { af: number | null; unarmored: boolean; partial_unarmored: boolean }) => ({
+const SIZE_NAMES: Record<number, string> = {
+  [-2]: 'Very Small',
+  [-1]: 'Small',
+  0: 'Average',
+  1: 'Large',
+  2: 'Very Large',
+}
+
+function normalizeRawArmor(value: NormalizedArmor): AslArmor {
+  const toCell = (cell: {
+    af: number | null
+    unarmored: boolean
+    partial_unarmored: boolean
+  }): AslArmorCells['front']['hull'] => ({
     af: cell.af,
     unarmored: cell.unarmored,
     partialUnarmored: cell.partial_unarmored,
@@ -225,21 +259,32 @@ function normalizeRawArmor(raw: unknown): AslArmor {
     side: { hull: toCell(value.cells.side.hull), turret: toCell(value.cells.side.turret) },
     rear: { hull: toCell(value.cells.rear.hull), turret: toCell(value.cells.rear.turret) },
   }
+  const unarmoredAspects: string[] = []
+  const facings = ['front', 'side', 'rear'] as const
+  const aspects = ['hull', 'turret'] as const
+  for (const facing of facings) {
+    for (const aspect of aspects) {
+      if (cells[facing][aspect].unarmored) unarmoredAspects.push(`${facing}.${aspect}`)
+    }
+  }
+  const partial = value.status === 'partial'
+  const partialTurretUnarmored =
+    partial && cells.rear.turret.unarmored && !cells.rear.hull.unarmored
   return {
-    raw: { ...value.raw },
+    raw: value.raw ? { ...value.raw } : null,
     status: value.status,
-    supported: value.supported,
-    unarmored: value.unarmored,
-    partialUnarmored: value.partial_unarmored,
-    partialTurretUnarmored: value.partial_turret_unarmored,
-    partialKind: value.partial_kind,
-    unarmoredAspects: [...value.unarmored_aspects],
-    frontHull: value.front_hull,
-    frontTurret: value.front_turret,
-    sideHull: value.side_hull,
-    sideTurret: value.side_turret,
-    rearHull: value.rear_hull,
-    rearTurret: value.rear_turret,
+    supported: value.status !== 'unsupported',
+    unarmored: value.status === 'unarmored',
+    partialUnarmored: partial,
+    partialTurretUnarmored,
+    partialKind: partial ? (partialTurretUnarmored ? 'uT' : 'u') : null,
+    unarmoredAspects,
+    frontHull: cells.front.hull.af,
+    frontTurret: cells.front.turret.af,
+    sideHull: cells.side.hull.af,
+    sideTurret: cells.side.turret.af,
+    rearHull: cells.rear.hull.af,
+    rearTurret: cells.rear.turret.af,
     cells,
     adjustments: value.adjustments.map((adjustment) => ({
       raw: adjustment.raw,
@@ -251,27 +296,19 @@ function normalizeRawArmor(raw: unknown): AslArmor {
   }
 }
 
-function mapTargetSize(size: { raw: string; value: number | null; name: string | null; nonstandard: boolean }): AslTargetSize {
+function mapTargetSize(size: NormalizedTargetSize): AslTargetSize {
+  const name = size.value === null ? null : (SIZE_NAMES[size.value] ?? null)
   return {
     raw: size.raw,
     value: size.value,
-    name: size.name,
+    name,
     nonstandard: size.nonstandard,
   }
 }
 
-function mapMgFactor(raw: {
-  raw: string
-  display: string
-  value: string
-  optional: boolean
-  rear: boolean
-  superscripts: string[]
-  unknown_tokens: string[]
-} | null): AslMgFactor | null {
+function mapMgFactor(raw: NormalizedMgFactor | null): AslMgFactor | null {
   if (raw === null) return null
   return {
-    raw: raw.raw,
     display: raw.display,
     value: raw.value,
     optional: raw.optional,
@@ -376,13 +413,12 @@ function parseUnitBase(datum: GameDatum): Omit<AslUnitBase, 'kind'> {
     rf: stringOrEmpty(content.rf),
     rfNotes: stringOrEmpty(content.rf_notes),
     dates: mapDates(content.dates),
-    note: stringOrEmpty(content.note),
-    dagger: stringOrEmpty(content.dagger),
-    notes: stringOrEmpty(content.notes),
+    note: stripDaggerGlyphs(stringOrEmpty(content.note)),
+    noteRefs: (content.note_refs ?? []).map(mapNoteRef),
+    exceptions: (content.exceptions ?? []).map(mapException),
     weaponProfile: mapWeapon(content.weapon, content.ammo, content.features),
     ammo,
     features: mapFeatures(content.features),
-    specialText: content.special_text ?? '',
   }
 }
 
@@ -567,7 +603,8 @@ function formatDateRange(start: AslDatePoint | null, end: AslDatePoint | null): 
 
 export function formatArmor(armor: AslArmor): string {
   if (armor.status === 'unsupported') {
-    const raw = armor.raw.af.trim() === '' ? 'missing AF' : `AF ${armor.raw.af}`
+    const rawAf = armor.raw?.af.trim() ?? ''
+    const raw = rawAf === '' ? 'missing AF' : `AF ${rawAf}`
     return `Unsupported (${raw})`
   }
   if (armor.unarmored) return 'Unarmored'
@@ -599,7 +636,8 @@ function formatAmmoEntry(entry: AslAmmoEntry): string {
       ? ` [unparsed: ${entry.unknownTokens.join(', ')}]`
       : ''
   const theater = entry.theater ? ` (${entry.theater})` : ''
-  return `${entry.type}${theater}: ${schedules || entry.display}${extraUnknown}`
+  const scheduleText = schedules ? `: ${schedules}` : ''
+  return `${entry.type}${theater}${scheduleText}${extraUnknown}`
 }
 
 export function formatAmmo(ammo: readonly AslAmmoEntry[]): string {
@@ -673,7 +711,7 @@ function weaponDisplay(weapon: AslWeaponProfile): string {
     extras.push(`unparsed: ${weapon.unknownTokens.join(', ')}`)
   }
   const suffix = extras.length > 0 ? ` (${extras.join(', ')})` : ''
-  return `${weapon.display || weapon.raw}${suffix}`
+  return `${weapon.display}${suffix}`
 }
 
 function mgDisplay(factor: AslMgFactor): string {
@@ -687,7 +725,7 @@ function mgDisplay(factor: AslMgFactor): string {
     extras.push(`unparsed: ${factor.unknownTokens.join(', ')}`)
   }
   const suffix = extras.length > 0 ? ` (${extras.join(', ')})` : ''
-  return `${factor.display || factor.raw}${suffix}`
+  return `${factor.display}${suffix}`
 }
 
 function usageDisplay(label: string, usage: AslUsageNumber): string {
@@ -749,22 +787,70 @@ function identityFields(unit: AslUnit): AslDetailField[] {
   ].filter((field): field is AslDetailField => field !== null)
 }
 
+function noteRefMarkup(ref: AslNoteRef): string {
+  const link =
+    ref.link ??
+    (ref.rule
+      ? ref.letter
+        ? `{{L:${ref.rule}#${ref.letter}}}`
+        : `{{L:${ref.rule}}}`
+      : ref.letter
+        ? `Note ${ref.letter}`
+        : '')
+  const sup = ref.superscripts.length > 0 ? `<sup>${ref.superscripts.join(', ')}</sup>` : ''
+  return `${link}${sup}`
+}
+
+function noteRefDisplay(ref: AslNoteRef): string {
+  const label =
+    ref.letter !== null
+      ? `Note ${ref.letter}`
+      : ref.rule !== null
+        ? `Rule ${ref.rule}`
+        : 'Note'
+  const sup = ref.superscripts.length > 0 ? ` (${ref.superscripts.join(', ')})` : ''
+  return `${label}${sup}`
+}
+
 function notesFields(unit: AslUnit): AslDetailField[] {
-  return [
-    detailField('note', 'Note', stripHtml(unit.note), { raw: unit.note, kind: 'markup' }),
-    detailField('dagger', 'Dagger', stripHtml(unit.dagger), {
-      raw: unit.dagger,
+  const fields: AslDetailField[] = []
+  const noteField = detailField('note', 'Note', stripHtml(unit.note), {
+    raw: unit.note,
+    kind: 'markup',
+  })
+  if (noteField) fields.push(noteField)
+  if (unit.noteRefs.length > 0) {
+    const markup = unit.noteRefs.map(noteRefMarkup).join(', ')
+    const refsField = detailField(
+      'note_refs',
+      'Notes',
+      unit.noteRefs.map(noteRefDisplay).join(', '),
+      { raw: markup, kind: 'markup' },
+    )
+    if (refsField) fields.push(refsField)
+  }
+  unit.exceptions.forEach((exception, index) => {
+    const label =
+      exception.fields.length === 0 ||
+      (exception.fields.length === 1 && exception.fields[0] === 'general')
+        ? 'Exception'
+        : `Exception (${exception.fields.join(', ')})`
+    const field = detailField(`exception_${index}`, label, stripHtml(exception.text), {
+      raw: exception.text,
       kind: 'markup',
-    }),
-    detailField('notes', 'Notes', stripHtml(unit.notes), { raw: unit.notes, kind: 'markup' }),
-  ].filter((field): field is AslDetailField => field !== null)
+    })
+    if (field) fields.push(field)
+  })
+  return fields
 }
 
 function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
   const armorFields = [
     detailField('size', 'Size', formatTargetSize(unit.size)),
     detailField('armor', 'Armor', formatArmor(unit.armor), {
-      raw: `${unit.armor.raw.af}${unit.armor.raw.ta ? ` / ${unit.armor.raw.ta}` : ''}`,
+      raw: unit.armor.raw
+        ? `${unit.armor.raw.af}${unit.armor.raw.ta ? ` / ${unit.armor.raw.ta}` : ''}`
+        : unit.armor.status,
     }),
     unit.openTopped ? detailField('ot', 'Open topped', 'Yes') : null,
   ].filter((field): field is AslDetailField => field !== null)
@@ -887,6 +973,28 @@ function ordnanceGroups(unit: AslOrdnance): AslDetailGroup[] {
 /** Build non-empty detail groups for a normalized vehicle or ordnance record. */
 export function detailGroupsForUnit(unit: AslUnit): AslDetailGroup[] {
   return unit.kind === 'vehicle' ? vehicleGroups(unit) : ordnanceGroups(unit)
+}
+
+/** Structured source text used by the To Kill listing matchers (no raw dagger markup). */
+export function unitToKillSourceText(unit: AslUnit): string {
+  const parts: string[] = [unit.weaponProfile.display]
+  parts.push(...unit.features.ruleTokens, ...unit.features.unknownTokens)
+  for (const entry of unit.ammo) {
+    parts.push(entry.type, ...entry.unknownTokens)
+    for (const schedule of entry.depletion) parts.push(...schedule.unknownTokens)
+  }
+  if (unit.kind === 'ordnance') parts.push(stripHtml(unit.specialRaw))
+  return parts.filter((part) => part.trim() !== '').join(' ')
+}
+
+/** Structured notes/exception text used by the To Kill listing matchers. */
+export function unitToKillNotesText(unit: AslUnit): string {
+  const parts: string[] = [stripHtml(unit.note)]
+  for (const exception of unit.exceptions) parts.push(stripHtml(exception.text))
+  for (const ref of unit.noteRefs) {
+    parts.push(ref.rule ?? '', ref.letter ?? '', ...ref.superscripts)
+  }
+  return parts.filter((part) => part.trim() !== '').join(' ')
 }
 
 /**

@@ -5,6 +5,7 @@ import type {
   TankToHitResult,
 } from '@/lib/asl/tankToHit'
 import { dedupeStrings } from '@/lib/asl/util'
+import { unitToKillNotesText, unitToKillSourceText } from '@/lib/asl/units'
 import {
   APCR_APDS_BASIC_TK_LISTINGS,
   AP_BASIC_TK_LISTINGS,
@@ -112,8 +113,8 @@ export interface TkBasicTkMatch {
  */
 export function toParsedTankArmor(armor: AslArmor): ParsedTankArmor {
   return {
-    rawAf: armor.raw.af,
-    rawTa: armor.raw.ta,
+    rawAf: armor.raw?.af ?? '',
+    rawTa: armor.raw?.ta ?? '',
     supported: armor.supported,
     unarmored: armor.unarmored,
     partialUnarmored: armor.partialUnarmored,
@@ -387,17 +388,15 @@ export function buildToKillAttackerFromUnit(
     : weapon.isLatw
       ? 'latw'
       : 'gun'
-  const special = unit.specialText
-  const notes = [unit.note, unit.dagger, unit.notes]
-    .filter((value) => value !== '')
-    .join(' ')
+  const special = unitToKillSourceText(unit)
+  const notes = unitToKillNotesText(unit)
   return {
     unitId: unit.id,
     caliberMm: weapon.caliberMm,
     barrel: weapon.barrel,
     weaponKind,
     ammo: options.ammo ?? chooseUnitAmmo(weapon.ammoAvailability),
-    rawWeapon: weapon.raw,
+    rawWeapon: weapon.display,
     nation: unit.nation,
     name: unit.name,
     special,
@@ -1394,7 +1393,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
     })
   } else if (!attacker && profile) {
     const unit = input.attackerUnit
-    const special = unit === null || unit === undefined ? '' : unit.specialText
+    const special = unit === null || unit === undefined ? '' : unitToKillSourceText(unit)
     attacker = {
       unitId: profile.attackerId ?? unit?.id ?? null,
       caliberMm: profile.caliberMm,
@@ -1404,7 +1403,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
       nation: unit?.nation ?? '',
       name: unit?.name ?? '',
       special,
-      notes: '',
+      notes: unit === null || unit === undefined ? '' : unitToKillNotesText(unit),
       ammoAvailability: profile.ammoAvailability ?? null,
       usable: true,
       unusableReason: null,
@@ -1420,7 +1419,8 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
       unitId: attacker.unitId ?? unit.id,
       nation: attacker.nation || unit.nation,
       name: attacker.name || unit.name,
-      special: attacker.special || unit.specialText,
+      special: attacker.special || unitToKillSourceText(unit),
+      notes: attacker.notes || unitToKillNotesText(unit),
     }
   }
   return attacker

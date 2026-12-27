@@ -351,7 +351,7 @@ describe('normalized armor adapter', () => {
     expect(marder.frontTurret).toBe(3)
     expect(marder.rearHull).toBe(1)
     expect(marder.rearTurret).toBeNull()
-    expect(marder.cells.rear.hull).toEqual({ af: 1, unarmored: false, partialUnarmored: false })
+    expect(marder.cells.rear.hull).toEqual({ af: 1, unarmored: false, partialUnarmored: true })
     expect(marder.cells.rear.turret).toEqual({
       af: null,
       unarmored: true,
@@ -454,12 +454,42 @@ function manualAttacker(
 }
 
 describe('lookupTankBasicTk', () => {
+  it('consumes structured source/notes fields instead of removed special_text for listing matchers', () => {
+    const year38 = ordnanceUnit('year38-field-gun', {
+      name: 'Field Gun (Improved)',
+      nation: 'japanese',
+      weapon: makeWeapon({
+        display: '75*',
+        caliber_mm: 75,
+        barrel: 'short',
+        kind: 'gun',
+        gun_type: 'nt'
+      }),
+      features: makeFeatures({ rule_tokens: ['"12" AP TK#'] }),
+      exceptions: [
+        { fields: ['to_kill'], text: 'Make two To Kill DR; only one is used.' },
+      ],
+      note_refs: [
+        { rule: 'H.13.0.1', letter: 'A', link: '{{L:H.13.0.1#A}}', superscripts: [], dagger: false, struck: false },
+      ],
+    })
+    expect('specialText' in year38).toBe(false)
+    const attacker = buildToKillAttackerFromUnit(year38)
+    expect(attacker.special).toContain('"12" AP TK#')
+    expect(attacker.notes).toContain('Make two To Kill DR')
+    expect(attacker.notes).toContain('H.13.0.1')
+    const lookup = lookupTankBasicTk(attacker)
+    expect(lookup.available).toBe(true)
+    expect(lookup.lookup?.basicTk).toBe(12)
+    expect(lookup.lookup?.exceptionId).toBe('ap-75s-japanese-year38-special')
+  })
+
   it('resolves AP from unit weapon profiles with nationality exceptions', () => {
     const pz = vehicleUnit('pz4h', {
       name: 'PzKpfw IVH',
       nation: 'german',
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
-      ammo: [makeAmmoEntry('APCR', { raw: 'A5<sup>2</sup>' })],
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR', { })],
     })
     const pzLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(pz))
     expect(pzLookup.available).toBe(true)
@@ -474,14 +504,13 @@ describe('lookupTankBasicTk', () => {
       name: 'T-34 M43',
       nation: 'russian',
       weapon: makeWeapon({
-        raw: '76L',
         display: '76L',
         caliber_mm: 76,
         barrel: 'long',
         gun_type: 'st',
-        requires_buttoned_up: true,
+        requires_buttoned_up: true
       }),
-      ammo: [makeAmmoEntry('APCR', { raw: 'A4<sup>2</sup>' })],
+      ammo: [makeAmmoEntry('APCR', { })],
     })
     const t34Lookup = lookupTankBasicTk(buildToKillAttackerFromUnit(t34))
     expect(t34Lookup.lookup).toMatchObject({
@@ -496,14 +525,14 @@ describe('lookupTankBasicTk', () => {
     const us76 = vehicleUnit('m10', {
       name: 'M10 GMC',
       nation: 'us',
-      weapon: makeWeapon({ raw: '76L', display: '76L', caliber_mm: 76, barrel: 'long', gun_type: 'nt', mount: 'non_turreted' }),
+      weapon: makeWeapon({  display: '76L', caliber_mm: 76, barrel: 'long', gun_type: 'nt', mount: 'non_turreted' }),
     })
     expect(lookupTankBasicTk(buildToKillAttackerFromUnit(us76)).lookup?.basicTk).toBe(17)
 
     const italian90 = vehicleUnit('smv90', {
       name: 'SMV M41M 90/53',
       nation: 'italian',
-      weapon: makeWeapon({ raw: '90L', display: '90L', caliber_mm: 90, barrel: 'long', gun_type: 'nt', mount: 'non_turreted' }),
+      weapon: makeWeapon({  display: '90L', caliber_mm: 90, barrel: 'long', gun_type: 'nt', mount: 'non_turreted' }),
     })
     expect(lookupTankBasicTk(buildToKillAttackerFromUnit(italian90)).lookup).toMatchObject({
       basicTk: 20,
@@ -569,13 +598,12 @@ describe('lookupTankBasicTk', () => {
       name: 'MG tank',
       nation: 'us',
       weapon: makeWeapon({
-        raw: 'CMG',
         display: 'CMG',
         caliber_mm: null,
         barrel: 'none',
         kind: 'mg',
         usable: false,
-        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.',
+        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.'
       }),
     })
     const mgLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(mg))
@@ -586,16 +614,14 @@ describe('lookupTankBasicTk', () => {
       name: 'ATR',
       nation: 'russian',
       weapon: makeWeapon({
-        raw: 'ATR',
         display: 'ATR',
         caliber_mm: null,
         barrel: 'none',
         kind: 'atr',
         usable: false,
-        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.',
+        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.'
       }),
       features: makeFeatures(),
-      special_text: 'NT',
     })
     const atrLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(atr))
     expect(atrLookup.available).toBe(false)
@@ -611,7 +637,7 @@ describe('lookupTankBasicTk', () => {
     const noApcr = vehicleUnit('no-apcr', {
       name: 'No APCR',
       nation: 'german',
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     })
     const availability = lookupTankBasicTk(
       buildToKillAttackerFromUnit(noApcr, { ammo: 'APCR' }),
@@ -976,8 +1002,8 @@ function pz4hUnit(): AslUnit {
       { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
       { rawAf: '8/3', rawTa: '-F/+SR' },
     ),
-    weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
-    ammo: [makeAmmoEntry('APCR', { raw: 'A5<sup>2</sup>' })],
+    weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+    ammo: [makeAmmoEntry('APCR', { })],
   })
 }
 
@@ -996,14 +1022,13 @@ function t34m43Unit(): AslUnit {
       rearTurret: 6,
     }),
     weapon: makeWeapon({
-      raw: '76L',
       display: '76L',
       caliber_mm: 76,
       barrel: 'long',
       gun_type: 'st',
-      requires_buttoned_up: true,
+      requires_buttoned_up: true
     }),
-    ammo: [makeAmmoEntry('APCR', { raw: 'A4<sup>2</sup>' })],
+    ammo: [makeAmmoEntry('APCR', { })],
   })
 }
 
@@ -1286,13 +1311,12 @@ describe('calculateTankKillMatrix', () => {
         rearTurret: 1,
       }),
       weapon: makeWeapon({
-        raw: 'CMG',
         display: 'CMG',
         caliber_mm: null,
         barrel: 'none',
         kind: 'mg',
         usable: false,
-        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.',
+        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.'
       }),
     })
     const mgInput = buildToHitInputFor(mg, target, 5, conditions)
@@ -1352,7 +1376,7 @@ describe('calculateTankKillMatrix', () => {
           issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
         },
       ),
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     })
     const missingArmorInput = buildToHitInputFor(attacker, missingArmor, 13, conditions)
     const armorMissing = calculateTankKillMatrix({
@@ -1389,7 +1413,7 @@ describe('calculateTankKillMatrix', () => {
           ],
         },
       ),
-      weapon: makeWeapon({ raw: '75L', display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     })
     const oddArmorInput = buildToHitInputFor(attacker, oddArmor, 13, conditions)
     const armorOdd = calculateTankKillMatrix({
@@ -1408,15 +1432,13 @@ describe('calculateTankKillMatrix', () => {
       name: '57mm AT Gun',
       nation: 'us',
       weapon: makeWeapon({
-        raw: '57L',
         display: '57L',
         caliber_mm: 57,
         barrel: 'long',
         mount: 'non_turreted',
-        gun_type: 'nt',
+        gun_type: 'nt'
       }),
       features: makeFeatures(),
-      special_text: 'NT',
     })
     const nonVehicleInput: TankToHitInput = {
       ...toHitInput,
