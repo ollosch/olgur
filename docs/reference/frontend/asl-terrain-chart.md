@@ -56,7 +56,7 @@ This file is the read-first map for the ASL Terrain Effects Chart tool. It compl
   - `SearchTarget` includes `{ kind: 'tool-entry'; toolId; entryId }`; `SearchResultKind` includes `tool-entry`.
   - `SearchInput.publishedGroups?: readonly SearchPublishedGroup[]` accepts provider groups `{ id, label, entries }` with entries `{ id, label, aliases?, snippet?, target: { toolId, entryId } }`.
   - Published entries match `label` + `aliases` with the shared exact/prefix/contains ranking and alphabetical/id tie-break, then use the shared cap (`SEARCH_RESULT_CAP = 10`) and show-all pagination. Groups return after all built-ins in provider input order, omit empty groups, and carry `kind: 'tool-entry'`, provider `label`, and collision-safe `key` (`published:<providerId>`, suffixed `#2`, … if repeated). `SearchGroup` now exposes `key`/`label`; expansion uses `expandedGroupKeys` (collision-safe, works for built-ins and published groups) alongside legacy `expandedKinds` for built-ins; the cap/show-all policy is independent per group.
-- `GlobalSearchOverlay.vue` registers the TEC provider only on ASL systems via `isTerrainChartAvailableSystem`: one tool entry `Terrain Effects Chart` (aliases `Terrain`, `TEC`, `Terrain Chart`, target `{ kind: 'tool', toolId: 'terrain-chart' }`) in the Tools group plus the published `Terrain` group covering all B/F/G rows. Non-ASL systems hide both. `Terrain Effects Chart` and `Tank Tool` remain ordinary tool entries when implemented; no TEC-specific logic lives in `lib/search.ts`.
+- `GlobalSearchOverlay.vue` registers the TEC provider only on ASL systems via `isTerrainChartAvailableSystem`: one tool entry `Terrain Effects Chart` (aliases `Terrain`, `TEC`, `Terrain Chart`, target `{ kind: 'tool', toolId: 'terrain-chart' }`) in the Tools group plus the published `Terrain` group covering all B/F/G rows. Non-ASL systems hide both. `Terrain Effects Chart` and the `Tank Tool` entry (shown when active vehicles/ordnance exist; see `asl-tank-tool.md`) are ordinary toolbar tool entries; no TEC-specific logic lives in `lib/search.ts`.
 - The overlay renders published groups through the same group/row/show-all UI; published result rows expose `data-test="search-tool-entry-result"`, `data-tool-id`, `data-entry-id`, and show the chart/rule snippet only for `kind === 'tool-entry'` results (built-in result rows keep their existing rendering).
 - Selection behavior:
   - Selecting the TEC tool entry clears any highlight and opens the TEC tool (no target row), then closes the overlay.
@@ -91,7 +91,7 @@ Manual browser checklist result:
 - Backend/game-data TEC pipeline, content types, or API changes (the dataset is a tracked frontend static module for the PoC; raw PDFs/HTML remain gitignored).
 - Interactive terrain-cost lookup/calculation, per-terrain detail dialogs, cross-chart equivalence links, or interactive footnote refs.
 - Editing chart data, user-defined rows/columns, reordering, or server-synced preferences.
-- Retiring the generic Table surface (or its To Hit helper) and extracting per-terrain table components.
+- Retiring the generic Table surface (the Tank Tool owns To Hit calculation; the generic Table remains reference-only) and extracting per-terrain table components.
 
 ## Key Files
 

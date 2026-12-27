@@ -1,6 +1,6 @@
 # ASL Tank Tool — PoC
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-27
 Source: ASL Tank Tool PoC discussion, review of `backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`, `asl_rules.json` (C.3–C.7), `HTML/TH.html`, `HTML/TK.html`, the existing `to-hit` table / `toHitHelper.ts`, and the retired Unit Browser / To Kill helpers in git history (`048e5f6^`)

@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add/update focused frontend reference documentation: extend `docs/reference/frontend.md`, `docs/reference/frontend/ui-shell.md`, `stores.md`, and `types.md` with the Tank Tool surface, toolbar/Super Search entry, projections, session store, and pure engine modules; add a focused `docs/reference/frontend/asl-tank-tool.md` (or equivalent) covering tabs, inputs, supported cases/exclusions (including G and J3/J4), TH colour rules, data lookup, Kill Matrix tank diagram/threshold colors, layouts, and unsupported states.
 - [ ] Include an explicit **Ignored / Deferred Rules** section in the Tank Tool reference doc listing everything knowingly not implemented (copy/expand the spec's list: Critical/Improbable/Multiple Hits, hit location, special notes/daggers, LATW/Bypass/Aerial/Ocean/wading, Spotted Fire/Leadership/overstack/encircled/CX/Stun, non-stabilized motion special dice, HE/Flame/DC/MOL/mortar TK, Critical Hit Case C, full destruction tables, ammo/RoF, bookmarks/saved state, etc.) so future work can pick it up without rediscovery.
