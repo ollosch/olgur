@@ -1,42 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
-import BlockPickerTotal from '@/components/game-data/BlockPickerTotal.vue'
 import TableNoteRefs from '@/components/game-data/TableNoteRefs.vue'
-import TablePickerControl from '@/components/game-data/TablePickerControl.vue'
-import {
-  blockHasPicker,
-  modifierEntryContribution,
-  sumModifierBlock,
-} from '@/lib/tablePicker'
 import { tableStyleClass } from '@/lib/tableStyles'
-import type {
-  TableModifierEntry,
-  TableModifierListBlock,
-  TableNote,
-  TablePickerState,
-} from '@/types/table'
+import type { TableModifierListBlock, TableNote } from '@/types/table'
 
 defineOptions({ name: 'ModifierListBlock' })
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     block: TableModifierListBlock
     notesById: Map<string, TableNote>
-    pickerState: TablePickerState
     moduleId?: string | null
   }>(),
   {
     moduleId: null,
   },
 )
-
-const hasPicker = computed(() => blockHasPicker(props.block))
-const pickerTotal = computed(() => sumModifierBlock(props.block, props.pickerState))
-
-function entryContribution(entry: TableModifierEntry): number | null {
-  return modifierEntryContribution(props.block.id, entry, props.pickerState)
-}
 </script>
 
 <template>
@@ -85,23 +64,11 @@ function entryContribution(entry: TableModifierEntry): number | null {
                   <RuleContent :content="entry.label" :module-id="moduleId" />
                 </span>
                 <TableNoteRefs :refs="entry.refs" :notes-by-id="notesById" />
-                <div v-if="entry.picker" data-entry-picker class="mt-1">
-                  <TablePickerControl
-                    :block-id="block.id"
-                    :item-id="entry.id"
-                    :picker="entry.picker"
-                    :state="pickerState"
-                    :contribution="entryContribution(entry)"
-                    :item-label="entry.label"
-                  />
-                </div>
               </template>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-
-    <BlockPickerTotal v-if="hasPicker" :total="pickerTotal" />
   </section>
 </template>

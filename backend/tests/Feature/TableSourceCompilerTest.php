@@ -196,7 +196,7 @@ test('committed IFT YAML compiles to canonical table JSON with grid and separate
         ->and($drmEntries['thrown-dc']['value'])->toBe('(+3 vs Thrower) +2');
 });
 
-test('committed To Hit YAML compiles one document with C3-C6 blocks, contexts, and picker metadata', function (): void {
+test('committed To Hit YAML compiles one plain reference document with C3-C6 blocks and no interactive metadata', function (): void {
     $tables = (new TableSourceCompiler())->compilePath(base_path('resources/tables/asl/to-hit.yaml'));
 
     expect($tables)->toHaveCount(1);
@@ -204,7 +204,8 @@ test('committed To Hit YAML compiles one document with C3-C6 blocks, contexts, a
     $table = $tables[0];
     expect($table['slug'])->toBe('to-hit')
         ->and($table['name'])->toBe('C3–C6 To Hit Table')
-        ->and(array_keys($table['content']))->toBe(['title', 'notes', 'contexts', 'blocks'])
+        ->and(array_keys($table['content']))->toBe(['title', 'notes', 'blocks'])
+        ->and($table['content'])->not->toHaveKey('contexts')
         ->and($table['content']['title'])->toBe('C3–C6 To Hit Table');
 
     $notes = collect($table['content']['notes'])->keyBy('id');
@@ -217,26 +218,6 @@ test('committed To Hit YAML compiles one document with C3-C6 blocks, contexts, a
         ->and($notes['na-non-mortar-sw'])->toMatchArray(['marker' => 'g', 'style' => 'indigo'])
         ->and($notes['na-sw'])->toMatchArray(['marker' => 's', 'style' => 'fuchsia'])
         ->and($notes['area-red-only']['text'])->toContain('{{L:C.3.3#C3.3}}');
-
-    $contexts = collect($table['content']['contexts'])->keyBy('id');
-    expect(array_column($table['content']['contexts'], 'id'))->toBe(['target-type', 'range-band', 'th-color', 'turret-type'])
-        ->and(array_column($contexts['target-type']['choices'], 'value'))->toBe(['vehicle', 'infantry', 'area'])
-        ->and(array_column($contexts['range-band']['choices'], 'value'))->toBe([
-            'range-0-6',
-            'range-7-12',
-            'range-13-18',
-            'range-19-24',
-            'range-25-30',
-            'range-31-36',
-            'range-37-42',
-            'range-43-48',
-            'range-49-54',
-            'range-over-54',
-        ])
-        ->and($contexts['range-band']['choices'][0])->toBe(['value' => 'range-0-6', 'label' => '0-6', 'min' => 0, 'max' => 6])
-        ->and($contexts['range-band']['choices'][9])->toBe(['value' => 'range-over-54', 'label' => '> 54', 'min' => 55])
-        ->and(array_column($contexts['th-color']['choices'], 'value'))->toBe(['black', 'red'])
-        ->and(array_column($contexts['turret-type']['choices'], 'value'))->toBe(['t', 'st', 'nt']);
 
     $blocks = $table['content']['blocks'];
     expect(array_column($blocks, 'id'))->toBe(['c3-to-hit', 'c4-gun-ammo', 'c5-firer-drm', 'c6-target-drm'])
@@ -298,7 +279,7 @@ test('committed To Hit YAML compiles one document with C3-C6 blocks, contexts, a
     ]);
     $c4Rows = collect($c4['rows'])->keyBy('id');
     foreach ($c4['rows'] as $row) {
-        expect($row['picker'])->toBe(['type' => 'context_lookup', 'context' => 'range-band']);
+        expect($row)->not->toHaveKey('picker');
     }
 
     expect($c4Rows['barrel-extra-long']['cells'])->toBe([0, 0, 1, 1, 2, 2, 2, 2, 2, 2])
@@ -308,32 +289,24 @@ test('committed To Hit YAML compiles one document with C3-C6 blocks, contexts, a
 
     $c5 = collect($blocks[2]['entries'])->keyBy('id');
     expect($blocks[2]['entries'])->toHaveCount(23)
-        ->and($c5['case-a-first-hexspine']['picker'])->toBe([
-            'type' => 'context_lookup',
-            'context' => 'turret-type',
-            'values' => ['t' => 1, 'st' => 2, 'nt' => 3],
-        ])
         ->and($c5['case-a-first-hexspine']['refs'])->toBe(['na-sw'])
-        ->and($c5['case-a-additional-hexspine']['picker'])->toBe(['type' => 'quantity', 'per_unit' => 1])
-        ->and($c5['case-b-afph']['picker']['type'])->toBe('choice')
-        ->and($c5['case-c-bounding-firer']['picker']['options'][0])->toBe(['id' => 'stabilized', 'label' => 'Stabilized (+3 total)', 'value' => 3])
-        ->and($c5['case-d-pinned']['picker'])->toBe(['type' => 'fixed', 'value' => 2])
-        ->and($c5['case-c4-motion-firer'])->not->toHaveKey('picker')
-        ->and($c5['case-g-deliberate-immobilization']['refs'])->toBe(['latw', 'hull-hit'])
-        ->and($c5['leadership'])->not->toHaveKey('picker');
+        ->and($c5['case-a-first-hexspine']['value'])->toBe('T +1 / ST +2 / NT +3')
+        ->and($c5['case-d-pinned']['value'])->toBe('+2')
+        ->and($c5['case-g-deliberate-immobilization']['refs'])->toBe(['latw', 'hull-hit']);
+    foreach ($blocks[2]['entries'] as $entry) {
+        expect($entry)->not->toHaveKey('picker');
+    }
 
     $c6 = collect($blocks[3]['entries'])->keyBy('id');
     expect($blocks[3]['entries'])->toHaveCount(19)
-        ->and($c6['case-j-moving']['picker'])->toBe(['type' => 'fixed', 'value' => 2])
         ->and($c6['case-j-moving']['refs'])->toBe(['aerial', 'latw'])
-        ->and($c6['case-l-point-blank']['picker']['options'])->toBe([
-            ['id' => 'two-hex-range', 'label' => '2-hex range (-1)', 'value' => -1],
-            ['id' => 'one-hex-range', 'label' => '1-hex range (-2)', 'value' => -2],
-        ])
+        ->and($c6['case-j-moving']['value'])->toBe('+2')
         ->and($c6['case-n-acquired']['refs'])->toBe(['na-non-mortar-sw'])
-        ->and($c6['case-p-target-size']['picker']['options'])->toHaveCount(5)
-        ->and($c6['case-q-tem']['picker'])->toBe(['type' => 'quantity', 'per_unit' => 1])
-        ->and($c6['vs-overstacked-personnel']['picker'])->toBe(['type' => 'quantity', 'per_unit' => -1]);
+        ->and($c6['case-p-target-size']['value'])->toBe('-2 to +2 (per Vehicle/Gun Target Counter)')
+        ->and($c6['case-q-tem']['value'])->toBe('Per TEM');
+    foreach ($blocks[3]['entries'] as $entry) {
+        expect($entry)->not->toHaveKey('picker');
+    }
 });
 
 test('committed To Hit YAML compiles canonically to the committed frontend fixture', function (): void {

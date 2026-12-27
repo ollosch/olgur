@@ -24,7 +24,6 @@ const content = computed((): TableDocument => props.table.content as unknown as 
         :key="props.table.id"
         :content="content"
         :module-id="props.table.module_id"
-        :table-slug="props.table.slug"
       />
     </div>
   </ToolSurface>

@@ -914,16 +914,7 @@ describe('calculateTankToKill single-cell math', () => {
 })
 
 function makeToHitTable(): TableDocument {
-  const clone = JSON.parse(JSON.stringify(toHitTableFixture.content)) as TableDocument
-  delete clone.contexts
-  for (const block of clone.blocks) {
-    if (block.kind === 'grid') {
-      for (const row of block.rows) delete row.picker
-    } else {
-      for (const entry of block.entries) delete entry.picker
-    }
-  }
-  return clone
+  return JSON.parse(JSON.stringify(toHitTableFixture.content)) as TableDocument
 }
 
 function defaultConditions(

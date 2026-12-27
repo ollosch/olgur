@@ -19,21 +19,8 @@ import type {
 } from '@/types/table'
 import toHitTableFixture from './fixtures/to-hit-table.json'
 
-function stripMetadata(document: TableDocument): TableDocument {
-  const clone = JSON.parse(JSON.stringify(document)) as TableDocument
-  delete clone.contexts
-  for (const block of clone.blocks) {
-    if (block.kind === 'grid') {
-      for (const row of block.rows) delete row.picker
-    } else {
-      for (const entry of block.entries) delete entry.picker
-    }
-  }
-  return clone
-}
-
 function makeTable(): TableDocument {
-  return stripMetadata(toHitTableFixture.content as unknown as TableDocument)
+  return JSON.parse(JSON.stringify(toHitTableFixture.content)) as TableDocument
 }
 
 function gridBlock(document: TableDocument, id: string): TableGridBlock {

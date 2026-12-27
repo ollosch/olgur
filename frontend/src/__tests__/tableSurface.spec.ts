@@ -335,8 +335,6 @@ describe('TableSurface', () => {
     expect(panel.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(panel.text()).toContain('Cavalry, vehicle, pillbox')
     expect(panel.text()).toContain('+2')
-    expect(panel.find('[data-table-contexts]').exists()).toBe(false)
-    expect(panel.find('[data-table-helper-summary]').exists()).toBe(false)
     expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
     await panel.find('[data-test="table-panel-close"]').trigger('click')
@@ -359,83 +357,44 @@ describe('TableSurface', () => {
     expect(wrapper.find('[data-test="table-modal"]').exists()).toBe(false)
   })
 
-  it('resets picker selections and contexts when the table closes, reopens, or switches', async () => {
+  it('renders the To Hit table as a plain reference table and updates when switching records', async () => {
     installViewportMatchMedia(1600)
     const { wrapper, open, table } = mountSurface({ table: makeToHitDatum() })
 
     let panel = wrapper.find('[data-test="table-panel"]')
-    await panel.find('[data-table-contexts] [data-context-id="range-band"]').setValue('13')
-    expect(panel.find('[data-context-resolved]').text()).toBe('13-18')
+    expect(panel.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
+    expect(panel.findAll('[data-table-block]').map((block) => block.attributes('data-block-id'))).toEqual([
+      'c3-to-hit',
+      'c4-gun-ammo',
+      'c5-firer-drm',
+      'c6-target-drm',
+    ])
+    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
-    const barrelShort = panel.find(
-      '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"]',
-    )
-    await barrelShort.find('[data-picker-toggle]').setValue(true)
-    expect(barrelShort.find('[data-picker-contribution]').text()).toBe('-1')
-    expect(
-      panel.find('[data-block-id="c4-gun-ammo"] [data-picker-total-value]').text(),
-    ).toBe('-1')
+    const c3 = panel.find('[data-table-block][data-block-id="c3-to-hit"]')
+    const vehicle = c3.find('tr[data-grid-row-id="vehicle"]')
+    await vehicle.find('[data-grid-row-label]').trigger('click')
+    expect(vehicle.attributes('data-grid-row-selected')).toBe('true')
+    expect(vehicle.find('td[data-grid-col="range-0-6"]').classes()).toContain('bg-primary/10')
 
-    const pinned = panel.find(
-      '[data-block-id="c5-firer-drm"] [data-entry-id="case-d-pinned"]',
+    expect(panel.find('[data-table-notes]').exists()).toBe(true)
+    expect(panel.find('[data-table-notes] [data-note-id="na-area"]').text()).toContain(
+      'NA when using Area Target Type.',
     )
-    await pinned.find('[data-picker-toggle]').setValue(true)
-    expect(
-      panel.find('[data-block-id="c5-firer-drm"] [data-picker-total-value]').text(),
-    ).toBe('+2')
+
+    table.value = makeToHitDatum('table-to-hit-2')
+    await nextTick()
+    panel = wrapper.find('[data-test="table-panel"]')
+    expect(panel.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
+    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
+    expect(panel.find('tr[data-grid-row-id="vehicle"]').attributes('data-grid-row-selected')).toBeUndefined()
 
     await panel.find('[data-test="table-panel-close"]').trigger('click')
     expect(open.value).toBe(false)
     open.value = true
     await nextTick()
-
-    panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.exists()).toBe(true)
-    expect(
-      (panel.find('[data-table-contexts] [data-context-id="range-band"]').element as HTMLInputElement)
-        .value,
-    ).toBe('0')
-    expect(panel.find('[data-context-resolved]').text()).toBe('0-6')
-    expect(
-      (
-        panel.find(
-          '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"] [data-picker-toggle]',
-        ).element as HTMLInputElement
-      ).checked,
-    ).toBe(false)
-    expect(
-      panel.find('[data-block-id="c4-gun-ammo"] [data-picker-total-value]').text(),
-    ).toBe('0')
-    expect(
-      panel.find('[data-block-id="c5-firer-drm"] [data-picker-total-value]').text(),
-    ).toBe('0')
-    expect(panel.find('[data-helper-metric="basic-th"] [data-helper-value]').text()).toBe('10')
-    expect(
-      panel.find('[data-helper-metric="hit-probability"] [data-helper-value]').text(),
-    ).toBe('91.7%')
-
-    // Interact again, then switch to another table record while open.
-    await panel.find('[data-table-contexts] [data-context-id="range-band"]').setValue('13')
-    await panel
-      .find('[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"] [data-picker-toggle]')
-      .setValue(true)
-    expect(panel.find('[data-helper-metric="c4-total"] [data-helper-value]').text()).toBe('-1')
-
-    table.value = makeToHitDatum('table-to-hit-2')
-    await nextTick()
-    panel = wrapper.find('[data-test="table-panel"]')
-    expect(
-      (panel.find('[data-table-contexts] [data-context-id="range-band"]').element as HTMLInputElement)
-        .value,
-    ).toBe('0')
-    expect(
-      (
-        panel.find(
-          '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="barrel-short"] [data-picker-toggle]',
-        ).element as HTMLInputElement
-      ).checked,
-    ).toBe(false)
-    expect(panel.find('[data-helper-metric="c4-total"] [data-helper-value]').text()).toBe('0')
+    expect(wrapper.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
+    expect(wrapper.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
   })
 })
 
@@ -754,7 +713,7 @@ describe('SystemView minimal table surface', () => {
     wrapper.unmount()
   })
 
-  it('opens the imported To Hit table from the Tables picker and drives the interactive helper', async () => {
+  it('opens the imported To Hit table from the Tables picker as a plain reference table', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -913,139 +872,15 @@ describe('SystemView minimal table surface', () => {
       'NA when using Area Target Type.',
     )
 
-    expect(panel.find('[data-table-contexts]').exists()).toBe(true)
-    expect(panel.find('[data-table-helper-summary]').exists()).toBe(true)
-    expect(panel.find('[data-block-id="c3-to-hit"] [data-picker-control]').exists()).toBe(false)
-    expect(panel.find('[data-block-id="c4-gun-ammo"] [data-picker-control]').exists()).toBe(true)
-    expect(
-      panel.find('[data-block-id="c5-firer-drm"] [data-entry-id="case-c4-motion-firer"] [data-picker-control]').exists(),
-    ).toBe(false)
+    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
-    const helperValue = (metricId: string): string =>
-      panel.find(`[data-helper-metric="${metricId}"] [data-helper-value]`).text()
-    const blockTotal = (blockId: string): string =>
-      panel.find(`[data-block-id="${blockId}"] [data-picker-total-value]`).text()
-    const rangeInput = () => panel.find('[data-table-contexts] [data-context-id="range-band"]')
+    const vehicleRow = c3.find('tr[data-grid-row-id="vehicle"]')
+    await vehicleRow.find('[data-grid-row-label]').trigger('click')
+    expect(vehicleRow.attributes('data-grid-row-selected')).toBe('true')
+    expect(vehicleRow.find('td[data-grid-col="range-0-6"]').classes()).toContain('bg-primary/10')
+    await vehicleRow.find('[data-grid-row-label]').trigger('click')
+    expect(vehicleRow.attributes('data-grid-row-selected')).toBeUndefined()
 
-    expect(helperValue('basic-th')).toBe('10')
-    expect(helperValue('c4-total')).toBe('0')
-    expect(helperValue('modified-th')).toBe('10')
-    expect(helperValue('drm-total')).toBe('0')
-    expect(helperValue('hit-probability')).toBe('91.7%')
-
-    // Entering 13 hexes maps to range-13-18: Vehicle black Basic TH# becomes 8.
-    await rangeInput().setValue('13')
-    expect(panel.find('[data-context-resolved]').text()).toBe('13-18')
-    expect(helperValue('basic-th')).toBe('8')
-    expect(helperValue('modified-th')).toBe('8')
-    expect(helperValue('hit-probability')).toBe('72.2%')
-
-    // C4 row picks that row's cell for the active range band (-1 at 13-18, -2 at 25-30).
-    const caliber57 = panel.find(
-      '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="caliber-57mm"]',
-    )
-    await caliber57.find('[data-picker-toggle]').setValue(true)
-    expect(caliber57.find('[data-picker-contribution]').text()).toBe('-1')
-    expect(blockTotal('c4-gun-ammo')).toBe('-1')
-    expect(helperValue('c4-total')).toBe('-1')
-    expect(helperValue('modified-th')).toBe('7')
-    expect(helperValue('hit-probability')).toBe('58.3%')
-
-    await rangeInput().setValue('25')
-    expect(panel.find('[data-context-resolved]').text()).toBe('25-30')
-    expect(helperValue('basic-th')).toBe('6')
-    expect(caliber57.find('[data-picker-contribution]').text()).toBe('-2')
-    expect(blockTotal('c4-gun-ammo')).toBe('-2')
-    expect(helperValue('c4-total')).toBe('-2')
-    expect(helperValue('modified-th')).toBe('4')
-    expect(helperValue('hit-probability')).toBe('16.7%')
-
-    // Switching to red Basic TH# at 25-30 gives Vehicle 5, modified 3.
-    await panel
-      .find('[data-table-contexts] [data-context-id="th-color"]')
-      .setValue('red')
-    expect(helperValue('basic-th')).toBe('5')
-    expect(helperValue('modified-th')).toBe('3')
-    expect(helperValue('hit-probability')).toBe('8.3%')
-
-    // C5 fixed entry adds +2 DRM: target becomes 3 - 2 = 1 -> 0%.
-    const pinned = panel.find(
-      '[data-block-id="c5-firer-drm"] [data-entry-id="case-d-pinned"]',
-    )
-    await pinned.find('[data-picker-toggle]').setValue(true)
-    expect(pinned.find('[data-picker-contribution]').text()).toBe('+2')
-    expect(blockTotal('c5-firer-drm')).toBe('+2')
-    expect(helperValue('drm-total')).toBe('+2')
-    expect(helperValue('hit-probability')).toBe('0%')
-
-    // C5 context lookup follows the turret-type context.
-    const caseAEntry = panel.find(
-      '[data-block-id="c5-firer-drm"] [data-entry-id="case-a-first-hexspine"]',
-    )
-    await caseAEntry.find('[data-picker-toggle]').setValue(true)
-    expect(caseAEntry.find('[data-picker-contribution]').text()).toBe('+1')
-    expect(helperValue('drm-total')).toBe('+3')
-    await panel
-      .find('[data-table-contexts] [data-context-id="turret-type"]')
-      .setValue('st')
-    expect(caseAEntry.find('[data-picker-contribution]').text()).toBe('+2')
-    expect(helperValue('drm-total')).toBe('+4')
-
-    // C5 quantity entry: default 1 then quantity 2.
-    const additionalHexspine = panel.find(
-      '[data-block-id="c5-firer-drm"] [data-entry-id="case-a-additional-hexspine"]',
-    )
-    await additionalHexspine.find('[data-picker-toggle]').setValue(true)
-    expect(additionalHexspine.find('[data-picker-contribution]').text()).toBe('+1')
-    expect(helperValue('drm-total')).toBe('+5')
-    const quantityInput = additionalHexspine.find('input[data-picker-quantity]')
-    const quantityElement = quantityInput.element as HTMLInputElement
-    quantityElement.value = '2'
-    await quantityInput.trigger('input')
-    expect(additionalHexspine.find('[data-picker-contribution]').text()).toBe('+2')
-    expect(blockTotal('c5-firer-drm')).toBe('+6')
-    expect(helperValue('drm-total')).toBe('+6')
-
-    // C6 choice entry: default first option -2, then change to +2.
-    const targetSize = panel.find(
-      '[data-block-id="c6-target-drm"] [data-entry-id="case-p-target-size"]',
-    )
-    await targetSize.find('[data-picker-toggle]').setValue(true)
-    expect(targetSize.find('[data-picker-contribution]').text()).toBe('-2')
-    expect(blockTotal('c6-target-drm')).toBe('-2')
-    expect(helperValue('drm-total')).toBe('+4')
-    await targetSize.find('select[data-picker-choice]').setValue('size-plus-2')
-    expect(targetSize.find('[data-picker-contribution]').text()).toBe('+2')
-    expect(blockTotal('c6-target-drm')).toBe('+2')
-    expect(helperValue('drm-total')).toBe('+8')
-
-    // Area target type has only a red Basic TH#; black leaves the Basic/Modified TH#
-    // and probability unavailable without enforcing rules.
-    await panel
-      .find('[data-table-contexts] [data-context-id="target-type"]')
-      .setValue('area')
-    await panel
-      .find('[data-table-contexts] [data-context-id="th-color"]')
-      .setValue('black')
-    expect(helperValue('basic-th')).toBe('—')
-    expect(helperValue('modified-th')).toBe('—')
-    expect(helperValue('hit-probability')).toBe('—')
-    expect(panel.find('[data-table-helper-summary]').attributes('data-helper-available')).toBe(
-      'false',
-    )
-    expect(helperValue('c4-total')).toBe('-2')
-    expect(helperValue('drm-total')).toBe('+8')
-
-    await panel
-      .find('[data-table-contexts] [data-context-id="th-color"]')
-      .setValue('red')
-    expect(helperValue('basic-th')).toBe('7')
-    expect(helperValue('modified-th')).toBe('5')
-    expect(panel.find('[data-table-helper-summary]').attributes('data-helper-available')).toBe(
-      'true',
-    )
-
-    // Closing and reopening the shared table surface resets ephemeral picker state.
     await panel.find('[data-test="table-panel-close"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
@@ -1058,28 +893,9 @@ describe('SystemView minimal table surface', () => {
       .trigger('click')
     await flushPromises()
     const reopened = wrapper.find('[data-test="table-panel"]')
-    expect(reopened.find('[data-helper-metric="basic-th"] [data-helper-value]').text()).toBe('10')
-    expect(reopened.find('[data-helper-metric="c4-total"] [data-helper-value]').text()).toBe('0')
-    expect(
-      reopened.find('[data-helper-metric="hit-probability"] [data-helper-value]').text(),
-    ).toBe('91.7%')
-    expect(
-      (reopened.find('[data-table-contexts] [data-context-id="range-band"]').element as HTMLInputElement)
-        .value,
-    ).toBe('0')
-    expect(
-      (
-        reopened.find(
-          '[data-block-id="c4-gun-ammo"] tr[data-grid-row-id="caliber-57mm"] [data-picker-toggle]',
-        ).element as HTMLInputElement
-      ).checked,
-    ).toBe(false)
-    expect(
-      reopened.find('[data-block-id="c5-firer-drm"] [data-picker-total-value]').text(),
-    ).toBe('0')
-    expect(
-      reopened.find('[data-block-id="c6-target-drm"] [data-picker-total-value]').text(),
-    ).toBe('0')
+    expect(reopened.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
+    expect(reopened.findAll('[data-table-block]')).toHaveLength(4)
+    expect(reopened.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
     wrapper.unmount()
   })

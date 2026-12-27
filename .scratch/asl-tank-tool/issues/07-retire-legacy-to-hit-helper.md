@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Confirm the Tank Tool engine/UI consumes the `to-hit` table blocks/notes correctly without the old picker metadata; copy any still-useful pure behavior (range-band lookup/probability constants) into the Tank Tool modules or shared `twoD6.ts` before deleting.
 - [ ] Remove the `to-hit` special-case helper from `GameTable.vue` (`TableHelperSummary` and `lib/toHitHelper.ts` + tests) and remove `contexts`/`picker` metadata from `backend/resources/tables/asl/to-hit.yaml` (recompile `asl_tables.json` locally; keep the table's grid/modifier-list content and notes intact as a plain reference table).

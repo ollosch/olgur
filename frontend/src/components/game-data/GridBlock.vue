@@ -1,23 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
-import BlockPickerTotal from '@/components/game-data/BlockPickerTotal.vue'
 import TableNoteRefs from '@/components/game-data/TableNoteRefs.vue'
-import TablePickerControl from '@/components/game-data/TablePickerControl.vue'
-import {
-  blockHasPicker,
-  gridRowContribution,
-  sumGridBlock,
-} from '@/lib/tablePicker'
 import { tableStyleClass } from '@/lib/tableStyles'
 import type {
   TableGridBlock,
   TableGridCell,
   TableGridCellPart,
   TableGridHeaderCell,
-  TableGridRow,
   TableNote,
-  TablePickerState,
   TableScalar,
 } from '@/types/table'
 
@@ -42,7 +33,6 @@ const props = withDefaults(
   defineProps<{
     block: TableGridBlock
     notesById: Map<string, TableNote>
-    pickerState: TablePickerState
     moduleId?: string | null
   }>(),
   {
@@ -52,13 +42,6 @@ const props = withDefaults(
 
 const activeRowId = ref<string | null>(null)
 const activeColumnId = ref<string | null>(null)
-
-const hasPicker = computed(() => blockHasPicker(props.block))
-const pickerTotal = computed(() => sumGridBlock(props.block, props.pickerState))
-
-function rowContribution(row: TableGridRow): number | null {
-  return gridRowContribution(props.block, row, props.pickerState)
-}
 
 const headerRows = computed(() =>
   props.block.header.map((row) => ({
@@ -250,16 +233,6 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
                   />
                   <TableNoteRefs :refs="row.refs" :notes-by-id="notesById" />
                 </button>
-                <span v-if="row.picker" data-grid-row-picker>
-                  <TablePickerControl
-                    :block-id="block.id"
-                    :item-id="row.id"
-                    :picker="row.picker"
-                    :state="pickerState"
-                    :contribution="rowContribution(row)"
-                    :item-label="String(row.label)"
-                  />
-                </span>
               </div>
             </th>
 
@@ -312,7 +285,5 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
         </tbody>
       </table>
     </div>
-
-    <BlockPickerTotal v-if="hasPicker" :total="pickerTotal" />
   </section>
 </template>

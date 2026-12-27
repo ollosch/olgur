@@ -2277,12 +2277,12 @@ test('a compiled To Hit table imports through import:game', function () use ($si
     $datum = GameDatum::query()->where('type', 'table')->where('slug', 'to-hit')->firstOrFail();
 
     expect($datum->name)->toBe('C3–C6 To Hit Table')
-        ->and(array_column($datum->content['contexts'], 'id'))->toBe(['target-type', 'range-band', 'th-color', 'turret-type'])
+        ->and($datum->content)->not->toHaveKey('contexts')
         ->and(array_column($datum->content['blocks'], 'id'))->toBe(['c3-to-hit', 'c4-gun-ammo', 'c5-firer-drm', 'c6-target-drm'])
         ->and($datum->content['blocks'][0]['rows'][0]['cells'][0]['parts'][0])->toBe(['key' => 'black', 'value' => 10])
-        ->and($datum->content['blocks'][1]['rows'][0]['picker'])->toBe(['type' => 'context_lookup', 'context' => 'range-band'])
-        ->and($datum->content['blocks'][2]['entries'][0]['picker']['context'])->toBe('turret-type')
-        ->and($datum->content['blocks'][3]['entries'][0]['picker'])->toBe(['type' => 'fixed', 'value' => 2]);
+        ->and($datum->content['blocks'][1]['rows'][0])->not->toHaveKey('picker')
+        ->and($datum->content['blocks'][2]['entries'][0])->not->toHaveKey('picker')
+        ->and($datum->content['blocks'][3]['entries'][0])->not->toHaveKey('picker');
 
     removeGameDir($dir);
 });

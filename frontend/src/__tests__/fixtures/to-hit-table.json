@@ -51,127 +51,6 @@
                 "text": "The Area Target Type has only red Basic TH# ({{L:C.3.3#C3.3}})."
             }
         ],
-        "contexts": [
-            {
-                "id": "target-type",
-                "label": "Target type",
-                "type": "choice",
-                "choices": [
-                    {
-                        "value": "vehicle",
-                        "label": "Vehicle"
-                    },
-                    {
-                        "value": "infantry",
-                        "label": "Infantry (Other)"
-                    },
-                    {
-                        "value": "area",
-                        "label": "Area (Mortar, SMOKE)"
-                    }
-                ]
-            },
-            {
-                "id": "range-band",
-                "label": "Range (hexes)",
-                "type": "choice",
-                "choices": [
-                    {
-                        "value": "range-0-6",
-                        "label": "0-6",
-                        "min": 0,
-                        "max": 6
-                    },
-                    {
-                        "value": "range-7-12",
-                        "label": "7-12",
-                        "min": 7,
-                        "max": 12
-                    },
-                    {
-                        "value": "range-13-18",
-                        "label": "13-18",
-                        "min": 13,
-                        "max": 18
-                    },
-                    {
-                        "value": "range-19-24",
-                        "label": "19-24",
-                        "min": 19,
-                        "max": 24
-                    },
-                    {
-                        "value": "range-25-30",
-                        "label": "25-30",
-                        "min": 25,
-                        "max": 30
-                    },
-                    {
-                        "value": "range-31-36",
-                        "label": "31-36",
-                        "min": 31,
-                        "max": 36
-                    },
-                    {
-                        "value": "range-37-42",
-                        "label": "37-42",
-                        "min": 37,
-                        "max": 42
-                    },
-                    {
-                        "value": "range-43-48",
-                        "label": "43-48",
-                        "min": 43,
-                        "max": 48
-                    },
-                    {
-                        "value": "range-49-54",
-                        "label": "49-54",
-                        "min": 49,
-                        "max": 54
-                    },
-                    {
-                        "value": "range-over-54",
-                        "label": "> 54",
-                        "min": 55
-                    }
-                ]
-            },
-            {
-                "id": "th-color",
-                "label": "TH# colour",
-                "type": "choice",
-                "choices": [
-                    {
-                        "value": "black",
-                        "label": "Black"
-                    },
-                    {
-                        "value": "red",
-                        "label": "Red"
-                    }
-                ]
-            },
-            {
-                "id": "turret-type",
-                "label": "Gun type",
-                "type": "choice",
-                "choices": [
-                    {
-                        "value": "t",
-                        "label": "T (fast traverse / 360°)"
-                    },
-                    {
-                        "value": "st",
-                        "label": "ST (slow traverse turret)"
-                    },
-                    {
-                        "value": "nt",
-                        "label": "NT (non-turreted)"
-                    }
-                ]
-            }
-        ],
         "blocks": [
             {
                 "id": "c3-to-hit",
@@ -690,11 +569,7 @@
                             -1,
                             -1,
                             -1
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "range-band"
-                        }
+                        ]
                     },
                     {
                         "id": "barrel-long",
@@ -710,11 +585,7 @@
                             1,
                             1,
                             1
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "range-band"
-                        }
+                        ]
                     },
                     {
                         "id": "barrel-extra-long",
@@ -730,11 +601,7 @@
                             2,
                             2,
                             2
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "range-band"
-                        }
+                        ]
                     },
                     {
                         "id": "ammo-apds-apcr",
@@ -750,11 +617,7 @@
                             -3,
                             -4,
                             -4
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "range-band"
-                        }
+                        ]
                     },
                     {
                         "id": "smoke",
@@ -770,11 +633,7 @@
                             0,
                             0,
                             0
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "range-band"
-                        }
+                        ]
                     },
                     {
                         "id": "caliber-57mm",
@@ -790,11 +649,7 @@
                             -3,
                             -4,
                             -4
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "range-band"
-                        }
+                        ]
                     },
                     {
                         "id": "caliber-40mm",
@@ -810,11 +665,7 @@
                             -1,
                             -1,
                             -1
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "range-band"
-                        }
+                        ]
                     }
                 ]
             },
@@ -839,16 +690,7 @@
                         "value": "T +1 / ST +2 / NT +3",
                         "refs": [
                             "na-sw"
-                        ],
-                        "picker": {
-                            "type": "context_lookup",
-                            "context": "turret-type",
-                            "values": {
-                                "t": 1,
-                                "st": 2,
-                                "nt": 3
-                            }
-                        }
+                        ]
                     },
                     {
                         "id": "case-a-additional-hexspine",
@@ -856,56 +698,17 @@
                         "value": "+1 each",
                         "refs": [
                             "na-sw"
-                        ],
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": 1
-                        }
+                        ]
                     },
                     {
                         "id": "case-b-afph",
                         "label": "B. Fire in AFPh without entering a hex in that Player Turn ({{L:C.5.2#C5.2}})",
-                        "value": "+2 (+3 if in woods/building/rubble)",
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "standard",
-                                    "label": "+2",
-                                    "value": 2
-                                },
-                                {
-                                    "id": "woods-building-rubble",
-                                    "label": "+3 in woods/building/rubble",
-                                    "value": 3
-                                }
-                            ]
-                        }
+                        "value": "+2 (+3 if in woods/building/rubble)"
                     },
                     {
                         "id": "case-c-bounding-firer",
                         "label": "C. Bounding Firer — Case B plus gun type ({{L:C.5.3#C5.3}})",
-                        "value": "Case B + [Stabilized: +1 / T/ST: +2 / NT: +3]",
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "stabilized",
-                                    "label": "Stabilized (+3 total)",
-                                    "value": 3
-                                },
-                                {
-                                    "id": "turret",
-                                    "label": "T/ST (+4 total)",
-                                    "value": 4
-                                },
-                                {
-                                    "id": "non-turreted",
-                                    "label": "NT (+5 total)",
-                                    "value": 5
-                                }
-                            ]
-                        }
+                        "value": "Case B + [Stabilized: +1 / T/ST: +2 / NT: +3]"
                     },
                     {
                         "id": "case-c1-restricted-aim",
@@ -914,27 +717,7 @@
                         "refs": [
                             "na-area",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "stabilized",
-                                    "label": "Stabilized (+4 total)",
-                                    "value": 4
-                                },
-                                {
-                                    "id": "turret",
-                                    "label": "T/ST (+5 total)",
-                                    "value": 5
-                                },
-                                {
-                                    "id": "non-turreted",
-                                    "label": "NT (+6 total)",
-                                    "value": 6
-                                }
-                            ]
-                        }
+                        ]
                     },
                     {
                         "id": "case-c2-limited-aim",
@@ -943,27 +726,7 @@
                         "refs": [
                             "na-area",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "stabilized",
-                                    "label": "Stabilized (+5 total)",
-                                    "value": 5
-                                },
-                                {
-                                    "id": "turret",
-                                    "label": "T/ST (+6 total)",
-                                    "value": 6
-                                },
-                                {
-                                    "id": "non-turreted",
-                                    "label": "NT (+7 total)",
-                                    "value": 7
-                                }
-                            ]
-                        }
+                        ]
                     },
                     {
                         "id": "case-c3-latw-afph-backblast",
@@ -972,11 +735,7 @@
                         "refs": [
                             "na-area",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": 2
-                        }
+                        ]
                     },
                     {
                         "id": "case-c4-motion-firer",
@@ -990,11 +749,7 @@
                     {
                         "id": "case-d-pinned",
                         "label": "D. Pinned Firer/Spotter (Multiple ROF / Case F are NA) ({{L:C.5.4#C5.4}})",
-                        "value": "+2",
-                        "picker": {
-                            "type": "fixed",
-                            "value": 2
-                        }
+                        "value": "+2"
                     },
                     {
                         "id": "case-e-within-hex",
@@ -1002,22 +757,7 @@
                         "value": "+2 (+4 if firer in woods/building/rubble)",
                         "refs": [
                             "na-sw"
-                        ],
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "standard",
-                                    "label": "+2",
-                                    "value": 2
-                                },
-                                {
-                                    "id": "woods-building-rubble",
-                                    "label": "+4 in woods/building/rubble",
-                                    "value": 4
-                                }
-                            ]
-                        }
+                        ]
                     },
                     {
                         "id": "case-f-intensive-fire",
@@ -1025,11 +765,7 @@
                         "value": "+2",
                         "refs": [
                             "na-sw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 2
-                        }
+                        ]
                     },
                     {
                         "id": "case-g-deliberate-immobilization",
@@ -1038,40 +774,17 @@
                         "refs": [
                             "latw",
                             "hull-hit"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 5
-                        }
+                        ]
                     },
                     {
                         "id": "case-h-captured",
                         "label": "H. Captured/Non-qualified Infantry (B# -2; red TH#) ({{L:C.5.8#C5.8}})",
-                        "value": "+2 (+4 if both apply)",
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "one-condition",
-                                    "label": "+2",
-                                    "value": 2
-                                },
-                                {
-                                    "id": "both-conditions",
-                                    "label": "+4 (both apply)",
-                                    "value": 4
-                                }
-                            ]
-                        }
+                        "value": "+2 (+4 if both apply)"
                     },
                     {
                         "id": "case-i-buttoned-up",
                         "label": "I. Buttoned Up AFV (MA/SA only; RST/1MT must be BU to fire MA) ({{L:C.5.9#C5.9}})",
-                        "value": "+1",
-                        "picker": {
-                            "type": "fixed",
-                            "value": 1
-                        }
+                        "value": "+1"
                     },
                     {
                         "id": "overstacked",
@@ -1079,11 +792,7 @@
                         "value": "+1 each",
                         "refs": [
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": 1
-                        }
+                        ]
                     },
                     {
                         "id": "encircled",
@@ -1091,38 +800,22 @@
                         "value": "+1",
                         "refs": [
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 1
-                        }
+                        ]
                     },
                     {
                         "id": "cx",
                         "label": "CX ({{L:A.4.5.1#A4.51}})",
-                        "value": "+1",
-                        "picker": {
-                            "type": "fixed",
-                            "value": 1
-                        }
+                        "value": "+1"
                     },
                     {
                         "id": "spotted-fire",
                         "label": "Spotted Fire ({{L:C.9.3.1#C9.31}})",
-                        "value": "+2",
-                        "picker": {
-                            "type": "fixed",
-                            "value": 2
-                        }
+                        "value": "+2"
                     },
                     {
                         "id": "bypass-tca-change",
                         "label": "Bypass TCA change to/through side Target Facing ({{L:D.2.3.2.1#D2.321}})",
-                        "value": "+1",
-                        "picker": {
-                            "type": "fixed",
-                            "value": 1
-                        }
+                        "value": "+1"
                     },
                     {
                         "id": "bypass-tca-equal",
@@ -1132,11 +825,7 @@
                     {
                         "id": "stun",
                         "label": "Stun ({{L:D.5.3.4#D5.34}}); per each Stun result ({{L:G.12.1.1.1#G12.111}}; {{L:G.14.3.3#G14.33}}; KGP SSR12)",
-                        "value": "+1 each",
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": 1
-                        }
+                        "value": "+1 each"
                     },
                     {
                         "id": "firer-in-ocean-heavy-surf",
@@ -1144,11 +833,7 @@
                         "value": "+1",
                         "refs": [
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 1
-                        }
+                        ]
                     },
                     {
                         "id": "leadership",
@@ -1179,11 +864,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 2
-                        }
+                        ]
                     },
                     {
                         "id": "case-j1-restricted-aim",
@@ -1191,11 +872,7 @@
                         "value": "Case J +1",
                         "refs": [
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 3
-                        }
+                        ]
                     },
                     {
                         "id": "case-j2-limited-aim",
@@ -1203,11 +880,7 @@
                         "value": "Case J +2",
                         "refs": [
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 4
-                        }
+                        ]
                     },
                     {
                         "id": "case-j3-ffnam",
@@ -1216,11 +889,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": -1
-                        }
+                        ]
                     },
                     {
                         "id": "case-j4-ffmo",
@@ -1229,11 +898,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": -1
-                        }
+                        ]
                     },
                     {
                         "id": "case-k-concealed",
@@ -1242,11 +907,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 2
-                        }
+                        ]
                     },
                     {
                         "id": "case-l-point-blank",
@@ -1254,31 +915,12 @@
                         "value": "-2 (2-hex range: -1)",
                         "refs": [
                             "na-area"
-                        ],
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "two-hex-range",
-                                    "label": "2-hex range (-1)",
-                                    "value": -1
-                                },
-                                {
-                                    "id": "one-hex-range",
-                                    "label": "1-hex range (-2)",
-                                    "value": -2
-                                }
-                            ]
-                        }
+                        ]
                     },
                     {
                         "id": "case-m-bore-sighted",
                         "label": "M. Bore Sighted Location (Case N, E is NA) ({{L:C.6.4#C6.4}})",
-                        "value": "-2",
-                        "picker": {
-                            "type": "fixed",
-                            "value": -2
-                        }
+                        "value": "-2"
                     },
                     {
                         "id": "case-n-acquired",
@@ -1286,22 +928,7 @@
                         "value": "as per Acquisition Counter",
                         "refs": [
                             "na-non-mortar-sw"
-                        ],
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "acquired-minus-1",
-                                    "label": "Acquired -1",
-                                    "value": -1
-                                },
-                                {
-                                    "id": "acquired-minus-2",
-                                    "label": "Acquired -2",
-                                    "value": -2
-                                }
-                            ]
-                        }
+                        ]
                     },
                     {
                         "id": "case-o-hazardous-movement",
@@ -1310,11 +937,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": -2
-                        }
+                        ]
                     },
                     {
                         "id": "case-p-target-size",
@@ -1323,37 +946,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "choice",
-                            "options": [
-                                {
-                                    "id": "size-minus-2",
-                                    "label": "-2",
-                                    "value": -2
-                                },
-                                {
-                                    "id": "size-minus-1",
-                                    "label": "-1",
-                                    "value": -1
-                                },
-                                {
-                                    "id": "size-zero",
-                                    "label": "0",
-                                    "value": 0
-                                },
-                                {
-                                    "id": "size-plus-1",
-                                    "label": "+1",
-                                    "value": 1
-                                },
-                                {
-                                    "id": "size-plus-2",
-                                    "label": "+2",
-                                    "value": 2
-                                }
-                            ]
-                        }
+                        ]
                     },
                     {
                         "id": "case-q-tem",
@@ -1363,11 +956,7 @@
                             "na-area",
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": 1
-                        }
+                        ]
                     },
                     {
                         "id": "case-r-hindrance",
@@ -1376,11 +965,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": 1
-                        }
+                        ]
                     },
                     {
                         "id": "vs-overstacked-personnel",
@@ -1389,11 +974,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": -1
-                        }
+                        ]
                     },
                     {
                         "id": "vs-motorcyclist",
@@ -1402,11 +983,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": -1
-                        }
+                        ]
                     },
                     {
                         "id": "vs-cavalry",
@@ -1415,11 +992,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": -2
-                        }
+                        ]
                     },
                     {
                         "id": "aerial-upper-cliff-cave",
@@ -1427,11 +1000,7 @@
                         "value": "Per level difference",
                         "refs": [
                             "aerial"
-                        ],
-                        "picker": {
-                            "type": "quantity",
-                            "per_unit": 1
-                        }
+                        ]
                     },
                     {
                         "id": "vs-wading-vehicle",
@@ -1440,11 +1009,7 @@
                         "refs": [
                             "aerial",
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 2
-                        }
+                        ]
                     },
                     {
                         "id": "target-in-ocean-heavy-surf",
@@ -1452,11 +1017,7 @@
                         "value": "+1",
                         "refs": [
                             "latw"
-                        ],
-                        "picker": {
-                            "type": "fixed",
-                            "value": 1
-                        }
+                        ]
                     }
                 ]
             }
