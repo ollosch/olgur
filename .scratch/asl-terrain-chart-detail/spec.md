@@ -1,6 +1,6 @@
 # ASL Terrain Effects Chart — Terrain Detail Browser
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-27
 Source: Follow-up design discussion replacing the table with a one-terrain detail browser; `backend/data/asl/PDF/railroads_smoke_oritinal_DR_kindling.pdf` (B32 Railroad Movement Costs Chart); SOP preference saving pattern

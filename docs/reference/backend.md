@@ -160,12 +160,14 @@ Current shape in `memberships.config` (typed by `App\Data\MembershipConfig`):
 | Key | Type | Meaning |
 |---|---|---|
 | `bookmarks` | `{ type: 'rule' \| 'table' \| 'unit', id: string, mode?: 'draft' \| 'release', label?: string, sublabel?: string \| null }[]` | Polymorphic frontend bookmarks stored per system; `mode` and display labels are optional for backwards compatibility |
-| `ignored_tags` | `string[]` | SOP topic slugs the player has hidden |
+| `sop` | `{ hidden_topics: string[] }` | Tool-grouped SOP preferences: topic slugs the player has hidden |
+| `terrain_chart` | `{ pto: boolean, dto: boolean, bookmarks: string[] }` | Tool-grouped Terrain Effects Chart preferences: PTO/DTO chart toggles and bookmarked terrain row IDs |
 | `selected_module_id` | `string \| null` | The single module currently being played, or `null` for Core-only browsing |
 
 Important current behavior:
 
-- `PATCH /api/me/memberships/{system}` merges the submitted subset into the stored config (`array_merge`); omitted keys are preserved. `UpdateMembershipConfigRequest` validates the submitted keys: `selected_module_id` is a nullable string (max 26), each bookmark `type` must be one of `rule`, `table`, `unit`, `mode` must be `draft` or `release`, and optional `label` / `sublabel` strings are preserved for display.
+- `PATCH /api/me/memberships/{system}` merges the submitted subset into the stored config (`array_merge`); omitted keys are preserved, so saving only `terrain_chart` preserves `sop`/`bookmarks`/`selected_module_id` and saving only `sop` preserves `terrain_chart` and the rest. The former top-level `ignored_tags` key is removed pre-production (no migration).
+- `UpdateMembershipConfigRequest` validates the submitted keys: `selected_module_id` is a nullable string (max 26), each bookmark `type` must be one of `rule`, `table`, `unit`, `mode` must be `draft` or `release`, and optional `label` / `sublabel` strings are preserved for display. `config.sop` is an optional array/object with optional `hidden_topics` array of strings; `config.terrain_chart` is an optional array/object with optional boolean `pto`/`dto` and optional `bookmarks` array of strings. `MembershipConfig::fromArray`/`toArray` normalize missing/invalid keys to safe defaults (`sop.hidden_topics: []`, `terrain_chart: { pto: false, dto: false, bookmarks: [] }`) and round-trip all keys.
 - `selected_module_id` is a frontend display preference, not an entitlement: a subscriber is still entitled to read every module they are subscribed to. The selection only scopes which modules contribute to the composed reading view (core always first, plus the selected module; `null` means Core-only). The backend stores it and nulls it when that module's subscription is revoked.
 
 ## Current Business Rules
