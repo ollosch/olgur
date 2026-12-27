@@ -1,7 +1,5 @@
 # Olgur Frontend Reference
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the entry point into the read-first documentation for `frontend/`. It is designed for LLMs that need the current SPA structure, state flow, and non-obvious UI behavior without scanning every Vue component first.
 
 The documentation is split across this index and focused maps in `docs/reference/frontend/`. Read the relevant map for the area you are about to change; do not read all of them at once.

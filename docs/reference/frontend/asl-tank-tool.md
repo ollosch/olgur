@@ -1,7 +1,5 @@
 # Frontend — ASL Tank Tool
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map for the ASL Tank Tool. It complements `ui-shell.md` (shared `ToolSurface` shell, toolbar entry, Super Search), `stores.md` (`gameDataPanel`, `tankTool`, and `content` projections), `types.md` (`types/asl.ts` and engine result models), and `docs/reference/frontend.md` (generic tool-published search seam). The generic Table surface is reference-only; the Tank Tool owns interactive To Hit calculation.
 
 ## Tool Surface, Toolbar, And Session State

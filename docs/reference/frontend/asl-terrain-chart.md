@@ -1,7 +1,5 @@
 # Frontend — ASL Terrain Effects Chart (TEC)
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map for the ASL Terrain Effects Chart tool. It complements `ui-shell.md` (shared `ToolSurface` shell, toolbar entry, and global-search selection), `stores.md` (`gameDataPanel`, `terrainChart`, and `readerContext` stores), `types.md` (`TerrainEffectsChartDocument`, `TerrainChartPreferenceState`, and the generic published-search types), and `docs/reference/frontend.md` (generic tool-published search seam).
 
 ## Dataset And Schema

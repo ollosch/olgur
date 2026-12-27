@@ -1,7 +1,5 @@
 # Frontend — Formation Manager
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map for the Formation Manager tool surface. It complements `ui-shell.md` (shared `ToolSurface` shell and toolbar entry), `stores.md` (`formationManager` and `gameDataPanel` stores), `types.md` (roster/state types), and `docs/reference/bcs-counter-extraction.md` (roster archive, compiler, runtime import) / `docs/reference/backend.md` (generic Game data and ToolState contracts).
 
 ## Entry And Surface

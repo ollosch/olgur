@@ -1,7 +1,5 @@
 # Frontend — Boot, Auth, Data Flow, And Offline
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map of how the app boots, how auth and errors flow, how content is loaded and versioned, and how offline caching works. It complements `stores.md`, `types.md`, and `ui-shell.md`.
 
 ## Boot And Auth Flow

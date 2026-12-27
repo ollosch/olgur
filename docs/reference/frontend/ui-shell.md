@@ -1,7 +1,5 @@
 # Frontend — Routing, Shell, And UI Surfaces
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map of routes, the root shell, navigation surfaces, modals, search, and rendering. It complements `stores.md`, `types.md`, `flows.md`, `formation-manager.md`, `asl-terrain-chart.md`, and `asl-tank-tool.md`.
 
 ## Route Map

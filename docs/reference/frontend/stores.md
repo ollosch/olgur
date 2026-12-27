@@ -1,7 +1,5 @@
 # Frontend — Stores
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map of every Pinia store in `frontend/src/stores/`. It complements `types.md`, `flows.md`, and `ui-shell.md`.
 
 Pinia 4.0.3 setup stores hold almost all domain and UI state.

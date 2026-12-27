@@ -1,7 +1,5 @@
 # Olgur Backend / API Reference
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map for `backend/`. It is meant to save an LLM from scanning the whole Laravel app before it can reason about the current domain model, access rules, and API shape.
 
 ## Snapshot

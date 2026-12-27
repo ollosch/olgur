@@ -1,5 +1,5 @@
 # LLM Agent Reference
-LLM REFERENCE — terse by design. Human tutorial: docs/developer-guide/ (temporary)
+LLM REFERENCE — terse by design.
 
 ## Critical Rules
 - ALWAYS follow these instructions. They supersede any contradicting instructions.
@@ -28,7 +28,6 @@ Read the relevant pointer before changing an area. Read the domain vocabulary be
 - `backend/AGENTS.md` — Laravel Boost's generated rules (Laravel, Artisan, Boost tools, PHP style, tests). The source of truth for backend mechanics.
 - `docs/agents/` — issue tracker, triage labels, and domain-doc consumption rules.
 - `.scratch/` — specs and issues (local markdown tracker).
-- `docs/developer-guide/` — human tutorial only; not agent context.
 
 ADRs live in `docs/adr/` (created lazily). If a decision contradicts one, surface it.
 

@@ -1,7 +1,5 @@
 # Frontend — Domain Types And Permissions
 
-> **LLM REFERENCE — terse by design.** Human tutorial: `docs/developer-guide/` (temporary). If the two disagree, the code wins; correct this file.
-
 This file is the read-first map of the API-facing types and the frontend's authorization vocabulary. It complements `stores.md`, `flows.md`, and `ui-shell.md`.
 
 Source of truth for types: `frontend/src/types/domain.ts`. The generic Sequence of Play content contract (`SopDocument`, node/tree types, `SopPreferenceState`, and session `SopViewerState`) lives in `frontend/src/types/sop.ts`. Every node carries an explicit `type` discriminant (`text`, `group`, `rule`, `links`, `list`), and `SopLine` is `SopNode[]`. `SopPreferenceState` is the serializable viewer input (`hiddenTopics`); the viewer edits it locally and persists it only through a supplied adapter. The ASL Terrain Effects Chart data contract lives in `frontend/src/types/terrainChart.ts`; ASL unit/Tank Tool shared input and unit-helper option/filter types live in `frontend/src/types/asl.ts` (engine result models live in `lib/asl/*`); generic search targets/results and tool-published group types live in `frontend/src/lib/search.ts`.
