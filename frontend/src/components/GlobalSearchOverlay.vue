@@ -222,7 +222,7 @@ function performToolAction(toolId: string): void {
     return
   }
   if (toolId === TERRAIN_CHART_TOOL_ID) {
-    terrainChartStore.clearHighlight()
+    terrainChartStore.clearSelection()
     gameDataPanel.openTerrainChart()
     return
   }

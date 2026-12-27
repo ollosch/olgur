@@ -939,7 +939,7 @@ describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => 
     await result.trigger('click')
 
     expect(panel.terrainChartOpen).toBe(true)
-    expect(terrainStore.targetRowId).toBe('b-woods')
+    expect(terrainStore.selectedRowId).toBe('b-woods')
     expect(terrainStore.searchQuery).toBe('')
     expect(useShortcutStore().overlayOpen).toBe(false)
   })
@@ -972,7 +972,7 @@ describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => 
       .trigger('click')
 
     expect(panel.terrainChartOpen).toBe(true)
-    expect(terrainStore.targetRowId).toBeNull()
+    expect(terrainStore.selectedRowId).toBeNull()
     expect(useShortcutStore().overlayOpen).toBe(false)
   })
 

@@ -252,7 +252,7 @@ const isAslSystem = computed(() =>
 
 function closeTerrainChart(): void {
   gameDataPanel.closeTerrainChart()
-  terrainChartStore.clearHighlight()
+  terrainChartStore.clearSelection()
 }
 const activeTable = computed((): GameDatum | null => {
   if (gameDataPanel.openTableId === null) return null
@@ -506,6 +506,7 @@ async function saveTerrainChartPreferences(state: TerrainChartPreferences): Prom
         <TerrainChartSurface
           v-if="isAslSystem"
           :open="gameDataPanel.terrainChartOpen"
+          :module-id="contentStore.singularModule?.id ?? null"
           :preferences="terrainChartPreferences"
           :saved-preferences="terrainChartSavedPreferences"
           :save-preferences="canPersistTerrainChartPreferences ? saveTerrainChartPreferences : null"

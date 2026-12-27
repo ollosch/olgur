@@ -4,18 +4,57 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import TerrainChartSurface from '@/components/game-data/TerrainChartSurface.vue'
 import { useTerrainChartStore } from '@/stores/terrainChart'
+import type { TerrainChartPreferences } from '@/lib/terrainChartPreferences'
 import { dialogStubs } from './helpers/dialogStubs'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
 
-function mountSurface(options: { open?: boolean } = {}) {
+const { mockToastSuccess, mockToastError } = vi.hoisted(() => ({
+  mockToastSuccess: vi.fn(),
+  mockToastError: vi.fn(),
+}))
+
+vi.mock('vue-sonner', () => ({
+  toast: { success: mockToastSuccess, error: mockToastError },
+}))
+
+type SavePreferences = (state: TerrainChartPreferences) => boolean | Promise<boolean>
+type UpdatePreferences = (state: TerrainChartPreferences) => void
+
+interface MountOptions {
+  open?: boolean
+  moduleId?: string | null
+  preferences?: TerrainChartPreferences | null
+  savedPreferences?: TerrainChartPreferences | null
+  savePreferences?: SavePreferences | null
+  updatePreferences?: UpdatePreferences | null
+}
+
+function mountSurface(options: MountOptions = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const open = ref(options.open ?? true)
+  const preferences = ref<TerrainChartPreferences | null>(options.preferences ?? null)
+  const updatePreferences =
+    options.updatePreferences === undefined
+      ? vi.fn((state: TerrainChartPreferences) => {
+          preferences.value = state
+        })
+      : options.updatePreferences
   const wrapper = mount(
     defineComponent({
       components: { TerrainChartSurface },
-      setup: () => ({ open }),
-      template: `<TerrainChartSurface :open="open" @close="open = false" />`,
+      setup: () => ({ open, preferences, options, updatePreferences }),
+      template: `
+        <TerrainChartSurface
+          :open="open"
+          :module-id="options.moduleId ?? null"
+          :preferences="preferences"
+          :saved-preferences="options.savedPreferences ?? null"
+          :save-preferences="options.savePreferences ?? null"
+          :update-preferences="updatePreferences"
+          @close="open = false"
+        />
+      `,
     }),
     {
       global: {
@@ -24,36 +63,48 @@ function mountSurface(options: { open?: boolean } = {}) {
       },
     },
   )
-  return { wrapper, open, pinia }
+  return { wrapper, open, preferences, updatePreferences, pinia }
 }
 
-function panel(wrapper: ReturnType<typeof mountSurface>['wrapper']) {
+type Wrapper = ReturnType<typeof mountSurface>['wrapper']
+
+function panel(wrapper: Wrapper) {
   return wrapper.find('[data-test="terrain-chart-panel"]')
 }
 
-function rows(wrapper: ReturnType<typeof mountSurface>['wrapper']) {
-  return panel(wrapper).findAll('tbody tr[data-terrain-row-id]')
+function rows(wrapper: Wrapper) {
+  return panel(wrapper).findAll('[data-test="terrain-chart-row"]')
 }
 
-function rowLabels(wrapper: ReturnType<typeof mountSurface>['wrapper']) {
-  return rows(wrapper).map((row) => row.find('[data-test="terrain-chart-label"]').text())
-}
-
-function rowIds(wrapper: ReturnType<typeof mountSurface>['wrapper']) {
+function rowIds(wrapper: Wrapper) {
   return rows(wrapper).map((row) => row.attributes('data-terrain-row-id'))
 }
 
-describe('TerrainChartSurface — layout and table', () => {
+function rowLabels(wrapper: Wrapper) {
+  return rows(wrapper).map((row) => row.find('[data-test="terrain-chart-label"]').text())
+}
+
+function rowById(wrapper: Wrapper, id: string) {
+  return panel(wrapper).find(`[data-test="terrain-chart-row"][data-terrain-row-id="${id}"]`)
+}
+
+async function selectRow(wrapper: Wrapper, id: string) {
+  await rowById(wrapper, id).find('[data-test="terrain-chart-row-select"]').trigger('click')
+}
+
+describe('TerrainChartSurface — master/detail layout', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     installViewportMatchMedia(1600)
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
-  it('renders inside the shared tool panel with fixed controls and a scrolling table area', () => {
+  it('renders inside the shared tool panel with fixed controls and a master/detail layout', async () => {
     const { wrapper } = mountSurface()
     const surfacePanel = panel(wrapper)
 
@@ -65,22 +116,49 @@ describe('TerrainChartSurface — layout and table', () => {
 
     const surface = surfacePanel.find('[data-test="terrain-chart-surface"]')
     expect(surface.exists()).toBe(true)
+    expect(surface.classes()).toContain('@container/terrain-chart')
     expect(surfacePanel.find('[data-test="terrain-chart-controls"]').classes()).toContain(
       'shrink-0',
     )
-    expect(surfacePanel.find('[data-test="terrain-chart-body"]').classes()).toEqual(
-      expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto']),
-    )
-    expect(
-      surfacePanel.find('[data-test="terrain-chart-table-scroll"]').classes(),
-    ).toEqual(
+    const layout = surfacePanel.find('[data-test="terrain-chart-layout"]')
+    expect(layout.exists()).toBe(true)
+    expect(layout.classes()).toEqual(
       expect.arrayContaining([
-        'h-full',
+        'flex',
         'min-h-0',
-        'overflow-x-auto',
-        'overflow-y-auto',
+        'flex-1',
+        'flex-col',
+        '@min-[560px]/terrain-chart:flex-row',
       ]),
     )
+    expect(surfacePanel.find('[data-test="terrain-chart-list-pane"]').exists()).toBe(true)
+    expect(surfacePanel.find('[data-test="terrain-chart-list"]').classes()).toEqual(
+      expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto']),
+    )
+    expect(surfacePanel.find('[data-test="terrain-chart-detail-pane"]').exists()).toBe(true)
+    await selectRow(wrapper, 'b-woods')
+    expect(
+      surfacePanel.find('[data-test="terrain-chart-detail-scroll"]').classes(),
+    ).toEqual(expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto']))
+  })
+
+  it('removes the table surface and column selector remnants', () => {
+    const { wrapper } = mountSurface()
+    const surfacePanel = panel(wrapper)
+
+    expect(surfacePanel.find('table').exists()).toBe(false)
+    expect(surfacePanel.find('thead').exists()).toBe(false)
+    expect(surfacePanel.find('tbody').exists()).toBe(false)
+    expect(surfacePanel.find('[data-test="terrain-chart-table"]').exists()).toBe(false)
+    expect(surfacePanel.find('[data-test="terrain-chart-table-scroll"]').exists()).toBe(false)
+    expect(surfacePanel.find('[data-column-id]').exists()).toBe(false)
+    expect(surfacePanel.find('[data-sop-settings-trigger]').exists()).toBe(false)
+    for (const element of surfacePanel.findAll('*')) {
+      for (const className of element.classes()) {
+        expect(className).not.toMatch(/overflow-x-auto/)
+        expect(className).not.toMatch(/^(sm|md|lg|xl|2xl):/)
+      }
+    }
   })
 
   it('renders inside the shared tool modal on narrow viewports and emits close', async () => {
@@ -101,43 +179,62 @@ describe('TerrainChartSurface — layout and table', () => {
     expect(wrapper.find('[data-test="terrain-chart-modal"]').exists()).toBe(false)
   })
 
-  it('shows all 16 columns and 52 base-chart rows in one flat alphabetical table', () => {
+  it('switches between the list and detail panes on narrow containers and back again', async () => {
     const { wrapper } = mountSurface()
     const surfacePanel = panel(wrapper)
+    const store = useTerrainChartStore()
+    const listPane = () => surfacePanel.find('[data-test="terrain-chart-list-pane"]')
+    const detailPane = () => surfacePanel.find('[data-test="terrain-chart-detail-pane"]')
 
-    expect(
-      surfacePanel
-        .findAll('thead th[data-column-id]')
-        .map((cell) => cell.attributes('data-column-id')),
-    ).toEqual([
-      'rule',
-      'terrain',
-      'example',
-      'los',
-      'tem',
-      'infantry',
-      'cavalry',
-      'horse_drawn',
-      'motorcycle',
-      'armored_car',
-      'fully_tracked',
-      'halftrack',
-      'truck',
-      'kindle',
-      'fortifiable',
-      'notes',
-    ])
-    expect(surfacePanel.findAll('thead th[scope="col"]')).toHaveLength(16)
-    expect(surfacePanel.findAll('tbody tr')).toHaveLength(52)
-    expect(surfacePanel.findAll('tbody tr[data-terrain-row-id]')).toHaveLength(52)
+    expect(listPane().classes()).toContain('flex')
+    expect(listPane().classes()).not.toContain('hidden')
+    expect(detailPane().classes()).toContain('hidden')
+    expect(detailPane().classes()).toContain('@min-[560px]/terrain-chart:flex')
+    expect(surfacePanel.find('[data-test="terrain-chart-detail-empty"]').exists()).toBe(true)
 
-    expect(surfacePanel.find('tbody tr').find('th[scope="row"]').exists()).toBe(true)
-    expect(surfacePanel.find('tbody tr').attributes('data-terrain-row-id')).toBe('b-bocage')
-    const allBodyRows = surfacePanel.findAll('tbody tr')
-    expect(allBodyRows[allBodyRows.length - 1]?.attributes('data-terrain-row-id')).toBe(
-      'b-wrecked-rail-cars',
-    )
+    await selectRow(wrapper, 'b-woods')
 
+    expect(store.selectedRowId).toBe('b-woods')
+    expect(listPane().classes()).toContain('hidden')
+    expect(listPane().classes()).toContain('@min-[560px]/terrain-chart:flex')
+    expect(detailPane().classes()).toContain('flex')
+    expect(detailPane().classes()).not.toContain('hidden')
+    const selected = rowById(wrapper, 'b-woods')
+    expect(selected.attributes('aria-current')).toBe('true')
+    expect(selected.attributes('data-selected')).toBe('true')
+    expect(selected.classes()).toContain('bg-primary/15')
+
+    const back = surfacePanel.find('[data-test="terrain-chart-back"]')
+    expect(back.exists()).toBe(true)
+    expect(back.classes()).toContain('@min-[560px]/terrain-chart:hidden')
+    await back.trigger('click')
+
+    expect(store.selectedRowId).toBeNull()
+    expect(listPane().classes()).toContain('flex')
+    expect(listPane().classes()).not.toContain('hidden')
+    expect(detailPane().classes()).toContain('hidden')
+    expect(rowById(wrapper, 'b-woods').attributes('aria-current')).toBeUndefined()
+  })
+})
+
+describe('TerrainChartSurface — terrain list, bookmarks, filters, and search', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    installViewportMatchMedia(1600)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('lists the 52 base-chart rows alphabetically with chart badges', () => {
+    const { wrapper } = mountSurface()
+
+    expect(rows(wrapper)).toHaveLength(52)
+    expect(rowIds(wrapper)[0]).toBe('b-bocage')
+    expect(rowIds(wrapper)[51]).toBe('b-wrecked-rail-cars')
     const labels = rowLabels(wrapper)
     expect(labels[0]).toBe('Bocage')
     expect(labels[labels.length - 1]).toBe('Wrecked Rail Cars')
@@ -149,205 +246,232 @@ describe('TerrainChartSurface — layout and table', () => {
         (row) => row.find('[data-test="terrain-chart-badge"]').text() === 'B',
       ),
     ).toBe(true)
+    expect(rows(wrapper)[0]!.find('[data-test="terrain-chart-badge"]').attributes('title')).toBe(
+      'B. TERRAIN CHART',
+    )
   })
 
-  it('toggles DTO and PTO immediately, keeping one flat table with chart badges', async () => {
-    const { wrapper } = mountSurface()
-    const dto = () => panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]')
-    const pto = () => panel(wrapper).find('[data-test="terrain-chart-pto-toggle"]')
+  it('orders bookmarked rows first alphabetically, then remaining eligible rows', () => {
+    const { wrapper } = mountSurface({
+      preferences: { pto: false, dto: false, bookmarks: ['b-woods', 'b-open-ground'] },
+    })
+
+    expect(rowIds(wrapper).slice(0, 4)).toEqual([
+      'b-open-ground',
+      'b-woods',
+      'b-bocage',
+      'b-bridge',
+    ])
+    expect(rows(wrapper).slice(0, 2).every((row) => row.attributes('data-bookmarked') === 'true')).toBe(
+      true,
+    )
+  })
+
+  it('toggles DTO and PTO immediately through the preferences adapter', async () => {
+    const { wrapper, updatePreferences } = mountSurface()
+    const surface = () => panel(wrapper)
+    const dto = () => surface().find('[data-test="terrain-chart-dto-toggle"]')
+    const pto = () => surface().find('[data-test="terrain-chart-pto-toggle"]')
 
     expect(dto().attributes('aria-pressed')).toBe('false')
     expect(pto().attributes('aria-pressed')).toBe('false')
 
     await dto().trigger('click')
     expect(dto().attributes('aria-pressed')).toBe('true')
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: false,
+      dto: true,
+      bookmarks: [],
+    })
     expect(rows(wrapper)).toHaveLength(69)
     const dtoIds = rowIds(wrapper)
     expect(dtoIds.indexOf('b-open-ground')).toBeLessThan(dtoIds.indexOf('f-open-ground'))
     expect(
-      panel(wrapper)
-        .find('tbody tr[data-terrain-row-id="f-open-ground"] [data-test="terrain-chart-badge"]')
-        .text(),
+      rowById(wrapper, 'f-open-ground').find('[data-test="terrain-chart-badge"]').text(),
     ).toBe('F')
-    expect(rowLabels(wrapper).map((label) => label.toLowerCase())).toEqual(
-      rowLabels(wrapper)
-        .map((label) => label.toLowerCase())
-        .sort((a, b) => a.localeCompare(b)),
-    )
 
     await pto().trigger('click')
     expect(pto().attributes('aria-pressed')).toBe('true')
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: true,
+      dto: true,
+      bookmarks: [],
+    })
     expect(rows(wrapper)).toHaveLength(91)
     expect(
-      panel(wrapper)
-        .find('tbody tr[data-terrain-row-id="g-dense-jungle"] [data-test="terrain-chart-badge"]')
-        .text(),
+      rowById(wrapper, 'g-dense-jungle').find('[data-test="terrain-chart-badge"]').text(),
     ).toBe('G')
 
     await dto().trigger('click')
     expect(dto().attributes('aria-pressed')).toBe('false')
     expect(rows(wrapper)).toHaveLength(74)
-    expect(
-      panel(wrapper).find('tbody tr[data-terrain-row-id="f-open-ground"]').exists(),
-    ).toBe(false)
-    expect(
-      panel(wrapper).find('tbody tr[data-terrain-row-id="g-dense-jungle"]').exists(),
-    ).toBe(true)
+    expect(rowById(wrapper, 'f-open-ground').exists()).toBe(false)
+    expect(rowById(wrapper, 'g-dense-jungle').exists()).toBe(true)
   })
 
-  it('renders sticky terrain cells, concealment/rally styles, and multi-line cells', () => {
-    const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
+  it('toggles bookmarks from the list and reorders rows without selecting them', async () => {
+    const { wrapper, updatePreferences } = mountSurface()
+    const store = useTerrainChartStore()
 
-    const terrainHeader = surfacePanel.find('thead th[data-column-id="terrain"]')
-    expect(terrainHeader.classes()).toEqual(expect.arrayContaining(['sticky', 'left-0']))
-    expect(surfacePanel.find('thead').classes()).toEqual(
-      expect.arrayContaining(['sticky', 'top-0']),
+    const woods = rowById(wrapper, 'b-woods')
+    const bookmark = woods.find('[data-test="terrain-chart-bookmark"]')
+    expect(bookmark.attributes('aria-pressed')).toBe('false')
+    expect(bookmark.attributes('aria-label')).toBe('Bookmark Woods')
+
+    await bookmark.trigger('click')
+
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: false,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+    expect(rowIds(wrapper)[0]).toBe('b-woods')
+    expect(store.selectedRowId).toBeNull()
+    const updatedBookmark = rowById(wrapper, 'b-woods').find(
+      '[data-test="terrain-chart-bookmark"]',
     )
+    expect(updatedBookmark.attributes('aria-pressed')).toBe('true')
+    expect(updatedBookmark.attributes('aria-label')).toBe('Remove bookmark from Woods')
 
-    const woods = surfacePanel.find('tbody tr[data-terrain-row-id="b-woods"]')
-    expect(woods.find('th[data-column-id="terrain"]').classes()).toEqual(
-      expect.arrayContaining(['sticky', 'left-0']),
-    )
-    const woodsLabel = woods.find('[data-test="terrain-chart-label"]')
-    expect(woodsLabel.classes()).toEqual(expect.arrayContaining(['text-red-400', 'underline']))
-
-    const brushLabel = surfacePanel
-      .find('tbody tr[data-terrain-row-id="b-brush"] [data-test="terrain-chart-label"]')
-    expect(brushLabel.classes()).toContain('text-red-400')
-    expect(brushLabel.classes()).not.toContain('underline')
-
-    const entrenchmentLabel = surfacePanel
-      .find(
-        'tbody tr[data-terrain-row-id="b-entrenchment-trench"] [data-test="terrain-chart-label"]',
-      )
-    expect(entrenchmentLabel.classes()).toContain('underline')
-    expect(entrenchmentLabel.classes()).not.toContain('text-red-400')
-
-    const multiLineCell = surfacePanel.find(
-      'tbody tr[data-terrain-row-id="b-entrenchment-trench"] td[data-column-id="fully_tracked"]',
-    )
-    expect(multiLineCell.classes()).toContain('whitespace-pre-line')
-    expect(multiLineCell.element.textContent).toContain('\n')
+    await rowById(wrapper, 'b-woods')
+      .find('[data-test="terrain-chart-bookmark"]')
+      .trigger('click')
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: false,
+      dto: false,
+      bookmarks: [],
+    })
+    expect(rowIds(wrapper)[0]).toBe('b-bocage')
   })
 
-  it('filters terrain rows with the in-tool search and clears without mutating preference toggles', async () => {
+  it('styles concealment labels red and rally-DRM labels underlined', () => {
     const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
-    const search = surfacePanel.find('[data-test="terrain-chart-search"]')
+    const label = (id: string) => rowById(wrapper, id).find('[data-test="terrain-chart-label"]')
+
+    expect(label('b-woods').classes()).toEqual(
+      expect.arrayContaining(['text-red-400', 'underline']),
+    )
+    expect(label('b-brush').classes()).toContain('text-red-400')
+    expect(label('b-brush').classes()).not.toContain('underline')
+    expect(label('b-entrenchment-trench').classes()).toContain('underline')
+    expect(label('b-entrenchment-trench').classes()).not.toContain('text-red-400')
+  })
+
+  it('filters terrain rows with the in-tool search and clears without mutating preferences', async () => {
+    const { wrapper, updatePreferences } = mountSurface()
+    const surface = panel(wrapper)
+    const search = surface.find('[data-test="terrain-chart-search"]')
 
     expect(search.attributes('aria-label')).toBe('Search terrain')
     expect(search.attributes('placeholder')).toMatch(/terrain/i)
-    expect(surfacePanel.find('[data-test="terrain-chart-match-count"]').text()).toBe(
-      '52 matches',
-    )
-    expect(surfacePanel.find('[data-test="terrain-chart-search-clear"]').exists()).toBe(false)
+    expect(surface.find('[data-test="terrain-chart-match-count"]').text()).toBe('52 matches')
+    expect(surface.find('[data-test="terrain-chart-search-clear"]').exists()).toBe(false)
 
     await search.setValue('woods')
-    expect(surfacePanel.find('[data-test="terrain-chart-match-count"]').text()).toBe(
-      '3 matches',
-    )
+    expect(surface.find('[data-test="terrain-chart-match-count"]').text()).toBe('3 matches')
     expect(rowLabels(wrapper)).toEqual(['Woods', 'Light Woods', 'Stream-Woods'])
-    expect(surfacePanel.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
-      'false',
-    )
-    expect(surfacePanel.find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
-      'false',
-    )
-    expect(surfacePanel.find('[data-test="terrain-chart-search-clear"]').exists()).toBe(true)
+    expect(updatePreferences).not.toHaveBeenCalled()
+    expect(surface.find('[data-test="terrain-chart-search-clear"]').exists()).toBe(true)
 
-    await surfacePanel.find('[data-test="terrain-chart-search-clear"]').trigger('click')
+    await surface.find('[data-test="terrain-chart-search-clear"]').trigger('click')
     expect((search.element as HTMLInputElement).value).toBe('')
     expect(rows(wrapper)).toHaveLength(52)
-    expect(surfacePanel.find('[data-test="terrain-chart-match-count"]').text()).toBe(
-      '52 matches',
-    )
+    expect(surface.find('[data-test="terrain-chart-match-count"]').text()).toBe('52 matches')
+    expect(updatePreferences).not.toHaveBeenCalled()
   })
 
-  it('shows a no-match state with hidden-chart hints that enable the chart on click', async () => {
-    const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
-    const search = surfacePanel.find('[data-test="terrain-chart-search"]')
+  it('shows no-match states with hidden-chart hints that enable the chart on click', async () => {
+    const { wrapper, updatePreferences } = mountSurface()
+    const surface = panel(wrapper)
+    const search = surface.find('[data-test="terrain-chart-search"]')
 
     await search.setValue('jungle')
 
     expect(rows(wrapper)).toHaveLength(0)
-    const empty = surfacePanel.find('[data-test="terrain-chart-empty"]')
+    const empty = surface.find('[data-test="terrain-chart-empty"]')
     expect(empty.exists()).toBe(true)
     expect(empty.text()).toMatch(/no terrain matches/i)
     expect(empty.text()).toContain('jungle')
 
-    const enableG = surfacePanel.find('[data-test="terrain-chart-enable-chart-G"]')
+    const enableG = surface.find('[data-test="terrain-chart-enable-chart-G"]')
     expect(enableG.exists()).toBe(true)
     expect(enableG.text()).toContain('G')
     await enableG.trigger('click')
 
-    expect(surfacePanel.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: true,
+      dto: false,
+      bookmarks: [],
+    })
+    expect(surface.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
       'true',
     )
     expect(rows(wrapper)).toHaveLength(2)
     expect(rowLabels(wrapper)).toEqual(['Dense Jungle dmn', 'Light Jungle d'])
     expect(rows(wrapper).every((row) => row.attributes('data-chart-id') === 'G')).toBe(true)
-    expect(surfacePanel.find('[data-test="terrain-chart-empty"]').exists()).toBe(false)
+    expect(surface.find('[data-test="terrain-chart-empty"]').exists()).toBe(false)
     expect((search.element as HTMLInputElement).value).toBe('jungle')
   })
 
-  it('shows hidden-chart hints for the F chart and keeps search when enabling it', async () => {
+  it('shows hidden-chart hints for the F chart and keeps the search when enabling it', async () => {
     const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
-    const search = surfacePanel.find('[data-test="terrain-chart-search"]')
+    const surface = panel(wrapper)
+    const search = surface.find('[data-test="terrain-chart-search"]')
 
     await search.setValue('b9.6')
     expect(rows(wrapper)).toHaveLength(0)
-    await surfacePanel.find('[data-test="terrain-chart-enable-chart-F"]').trigger('click')
+    await surface.find('[data-test="terrain-chart-enable-chart-F"]').trigger('click')
 
-    expect(surfacePanel.find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
+    expect(surface.find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
       'true',
     )
     expect(rows(wrapper)).toHaveLength(1)
-    expect(rows(wrapper)[0]!.attributes('data-terrain-row-id')).toBe('f-hillside-wall-hedge')
+    expect(rowIds(wrapper)[0]).toBe('f-hillside-wall-hedge')
     expect((search.element as HTMLInputElement).value).toBe('b9.6')
   })
 
-  it('shows a clear-search control in the no-results state', async () => {
-    const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
-    const search = surfacePanel.find('[data-test="terrain-chart-search"]')
+  it('offers clear search and reset actions in the no-results state', async () => {
+    const { wrapper, updatePreferences } = mountSurface({
+      preferences: { pto: true, dto: true, bookmarks: ['b-woods'] },
+    })
+    const surface = panel(wrapper)
+    const search = surface.find('[data-test="terrain-chart-search"]')
 
     await search.setValue('not-a-terrain')
     expect(rows(wrapper)).toHaveLength(0)
-    const clear = surfacePanel.find('[data-test="terrain-chart-empty-clear-search"]')
-    expect(clear.exists()).toBe(true)
 
+    const clear = surface.find('[data-test="terrain-chart-empty-clear-search"]')
+    expect(clear.exists()).toBe(true)
     await clear.trigger('click')
     expect((search.element as HTMLInputElement).value).toBe('')
-    expect(rows(wrapper)).toHaveLength(52)
-  })
+    expect(rows(wrapper)).toHaveLength(91)
 
-  it('resets preference toggles from the no-results empty state', async () => {
-    const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
-    await surfacePanel.find('[data-test="terrain-chart-pto-toggle"]').trigger('click')
-    await surfacePanel.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
-    await surfacePanel.find('[data-test="terrain-chart-search"]').setValue('not-a-terrain')
-
-    await surfacePanel
+    await surface.find('[data-test="terrain-chart-pto-toggle"]').trigger('click')
+    await surface.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+    await search.setValue('not-a-terrain')
+    await surface
       .find('[data-test="terrain-chart-empty"] [data-test="terrain-chart-empty-reset"]')
       .trigger('click')
 
-    expect(surfacePanel.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: false,
+      dto: false,
+      bookmarks: [],
+    })
+    expect(surface.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
       'false',
     )
-    expect(surfacePanel.find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
+    expect(surface.find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
       'false',
     )
-    await surfacePanel.find('[data-test="terrain-chart-empty-clear-search"]').trigger('click')
+    await surface.find('[data-test="terrain-chart-empty-clear-search"]').trigger('click')
     expect(rows(wrapper)).toHaveLength(52)
   })
 })
 
-describe('TerrainChartSurface — legend, responsive hooks, and transient targets', () => {
+describe('TerrainChartSurface — terrain detail', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     installViewportMatchMedia(1600)
   })
@@ -357,20 +481,282 @@ describe('TerrainChartSurface — legend, responsive hooks, and transient target
     vi.restoreAllMocks()
   })
 
+  it('shows the selected terrain identity and canonical grouped fields', async () => {
+    const { wrapper } = mountSurface({ moduleId: 'core' })
+    await selectRow(wrapper, 'b-woods')
+    const detail = panel(wrapper).find('[data-test="terrain-chart-detail"]')
+
+    expect(detail.exists()).toBe(true)
+    const badge = detail.find('[data-test="terrain-chart-detail-badge"]')
+    expect(badge.text()).toBe('B')
+    expect(badge.attributes('title')).toBe('B. TERRAIN CHART')
+    const label = detail.find('[data-test="terrain-chart-detail-label"]')
+    expect(label.text()).toBe('Woods')
+    expect(label.classes()).toEqual(expect.arrayContaining(['text-red-400', 'underline']))
+    expect(label.classes()).toContain('whitespace-pre-line')
+
+    const groups = detail.findAll('[data-test="terrain-chart-group"]')
+    expect(groups.map((group) => group.attributes('data-group-id'))).toEqual([
+      'identity',
+      'fire',
+      'mf',
+      'mp',
+      'misc',
+    ])
+    expect(groups.map((group) => group.find('h4').text())).toEqual([
+      'Identity',
+      'Fire/LOS',
+      'MF Entrance Costs',
+      'MP Entrance Costs',
+      'Miscellaneous/Notes',
+    ])
+
+    const labelsFor = (groupId: string) =>
+      detail
+        .findAll(
+          `[data-test="terrain-chart-group"][data-group-id="${groupId}"] [data-test="terrain-chart-field"] dt`,
+        )
+        .map((labelElement) => labelElement.text())
+    const valuesFor = (groupId: string) =>
+      detail
+        .findAll(
+          `[data-test="terrain-chart-group"][data-group-id="${groupId}"] [data-test="terrain-chart-field"] dd`,
+        )
+        .map((valueElement) => valueElement.text())
+
+    expect(labelsFor('identity')).toEqual(['Rule#', 'Example'])
+    expect(valuesFor('identity')[1]).toBe('1C9')
+    const ruleContent = detail.find('[data-test="terrain-chart-detail-rule"]')
+    expect(ruleContent.exists()).toBe(true)
+    expect(ruleContent.attributes('data-rule-context')).toBe('core')
+    const ruleLink = ruleContent.find('a[data-rule-number="B.13"]')
+    expect(ruleLink.exists()).toBe(true)
+    expect(detail.find('[data-test="terrain-chart-detail-example"]').text()).toBe('1C9')
+
+    expect(labelsFor('fire')).toEqual(['LOS Obstacle/Hindrance', 'TEM/Indirect†'])
+    expect(valuesFor('fire')).toEqual(['Level-One', '+1/-1'])
+    expect(labelsFor('mf')).toEqual(['Infantry', 'Cavalry', 'Horse Drawn'])
+    expect(valuesFor('mf')).toEqual(['2 R', '4 C R', 'ALL B R'])
+    expect(labelsFor('mp')).toEqual([
+      'Motorcycle',
+      'Armored Car',
+      'Fully Tracked',
+      'Halftrack',
+      'Truck',
+    ])
+    expect(labelsFor('misc')).toEqual(['Kindle #/Spread #', 'Fortifiable', 'Notes'])
+  })
+
+  it('renders crossRef, chapter-prefixed Rule# links, flags, multi-line values, and omits empty fields', async () => {
+    const { wrapper } = mountSurface({
+      moduleId: 'core',
+      preferences: { pto: false, dto: true, bookmarks: [] },
+    })
+    await selectRow(wrapper, 'f-hillside-wall-hedge')
+    const detail = panel(wrapper).find('[data-test="terrain-chart-detail"]')
+
+    expect(detail.find('[data-test="terrain-chart-detail-label"]').text()).toBe(
+      'Hillside Wall/Hedge',
+    )
+    expect(detail.find('[data-test="terrain-chart-detail-cross-ref"]').text()).toBe('(B9.6)')
+    expect(
+      detail.find('[data-test="terrain-chart-detail-rule"] a[data-rule-number="F.10"]').exists(),
+    ).toBe(true)
+
+    const example = detail.find('[data-test="terrain-chart-detail-example"]')
+    expect(example.classes()).toContain('whitespace-pre-line')
+    expect(example.element.textContent).toContain('\n')
+    const temValue = detail
+      .find('[data-test="terrain-chart-field"][data-field-id="tem"] dd')
+    expect(temValue.classes()).toContain('whitespace-pre-line')
+    expect(temValue.element.textContent).toContain('\n')
+
+    await selectRow(wrapper, 'b-wreck')
+    expect(
+      panel(wrapper)
+        .find('[data-test="terrain-chart-detail-rule"] a[data-rule-number="D.10"]')
+        .exists(),
+    ).toBe(true)
+
+    await selectRow(wrapper, 'b-wall')
+    const wallDetail = panel(wrapper).find('[data-test="terrain-chart-detail"]')
+    expect(
+      wallDetail.find('[data-test="terrain-chart-field"][data-field-id="notes"]').exists(),
+    ).toBe(false)
+    expect(
+      wallDetail.find('[data-test="terrain-chart-field"][data-field-id="kindle"]').exists(),
+    ).toBe(true)
+  })
+
+  it('toggles a bookmark from both the detail and the list', async () => {
+    const { wrapper, updatePreferences } = mountSurface()
+    await selectRow(wrapper, 'b-woods')
+    const detail = () => panel(wrapper).find('[data-test="terrain-chart-detail"]')
+    const detailBookmark = () => detail().find('[data-test="terrain-chart-detail-bookmark"]')
+
+    expect(detailBookmark().attributes('aria-pressed')).toBe('false')
+    expect(detailBookmark().attributes('aria-label')).toBe('Bookmark Woods')
+
+    await detailBookmark().trigger('click')
+
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: false,
+      dto: false,
+      bookmarks: ['b-woods'],
+    })
+    expect(detailBookmark().attributes('aria-pressed')).toBe('true')
+    expect(detailBookmark().attributes('aria-label')).toBe('Remove bookmark from Woods')
+    expect(rowIds(wrapper)[0]).toBe('b-woods')
+    expect(rowById(wrapper, 'b-woods').attributes('data-bookmarked')).toBe('true')
+
+    await rowById(wrapper, 'b-woods')
+      .find('[data-test="terrain-chart-bookmark"]')
+      .trigger('click')
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: false,
+      dto: false,
+      bookmarks: [],
+    })
+    expect(detailBookmark().attributes('aria-pressed')).toBe('false')
+  })
+
+  it('shows an empty detail message on wide containers until a terrain is selected', () => {
+    const { wrapper } = mountSurface()
+    const detailPane = panel(wrapper).find('[data-test="terrain-chart-detail-pane"]')
+    expect(detailPane.find('[data-test="terrain-chart-detail-empty"]').text()).toContain(
+      'Select a terrain',
+    )
+    expect(detailPane.find('[data-test="terrain-chart-detail"]').exists()).toBe(false)
+  })
+})
+
+describe('TerrainChartSurface — saving, resetting, legend, and container hooks', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    installViewportMatchMedia(1600)
+    mockToastSuccess.mockReset()
+    mockToastError.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('disables Save with an offline/signed-out explanation when no adapter is supplied', () => {
+    const { wrapper } = mountSurface()
+    const save = panel(wrapper).find('[data-test="terrain-chart-save"]')
+    const reset = panel(wrapper).find('[data-test="terrain-chart-reset"]')
+
+    expect(save.attributes('disabled')).toBeDefined()
+    expect(save.attributes('title')).toBe('Available when signed in and online')
+    expect(reset.attributes('disabled')).toBeUndefined()
+  })
+
+  it('saves the working preferences through the adapter and reports success', async () => {
+    const savePreferences = vi.fn().mockResolvedValue(true)
+    const { wrapper } = mountSurface({ savePreferences })
+
+    await panel(wrapper).find('[data-test="terrain-chart-pto-toggle"]').trigger('click')
+    await panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+    await rowById(wrapper, 'b-woods')
+      .find('[data-test="terrain-chart-bookmark"]')
+      .trigger('click')
+    await panel(wrapper).find('[data-test="terrain-chart-save"]').trigger('click')
+    await flushPromises()
+
+    expect(savePreferences).toHaveBeenCalledTimes(1)
+    expect(savePreferences).toHaveBeenCalledWith({
+      pto: true,
+      dto: true,
+      bookmarks: ['b-woods'],
+    })
+    expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it('reports save failures when the adapter returns false or rejects', async () => {
+    const falseSave = vi.fn().mockResolvedValue(false)
+    const first = mountSurface({ savePreferences: falseSave })
+    await panel(first.wrapper).find('[data-test="terrain-chart-save"]').trigger('click')
+    await flushPromises()
+    expect(falseSave).toHaveBeenCalledTimes(1)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledTimes(1)
+    first.wrapper.unmount()
+
+    mockToastError.mockReset()
+    const rejectingSave = vi.fn().mockRejectedValue(new Error('offline'))
+    const second = mountSurface({ savePreferences: rejectingSave })
+    await panel(second.wrapper).find('[data-test="terrain-chart-save"]').trigger('click')
+    await flushPromises()
+    expect(rejectingSave).toHaveBeenCalledTimes(1)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a saving state while the adapter is pending', async () => {
+    let resolveSave: (value: boolean) => void = () => {}
+    const savePreferences = vi.fn(
+      () => new Promise<boolean>((resolve) => { resolveSave = resolve }),
+    )
+    const { wrapper } = mountSurface({ savePreferences })
+    const save = () => panel(wrapper).find('[data-test="terrain-chart-save"]')
+
+    await save().trigger('click')
+    await nextTick()
+    expect(save().attributes('disabled')).toBeDefined()
+    expect(save().text()).toBe('Saving…')
+
+    resolveSave(true)
+    await flushPromises()
+    expect(save().attributes('disabled')).toBeUndefined()
+    expect(save().text()).toBe('Save')
+  })
+
+  it('resets preferences to defaults through the adapter without saving', async () => {
+    const savePreferences = vi.fn().mockResolvedValue(true)
+    const { wrapper, updatePreferences } = mountSurface({
+      preferences: { pto: true, dto: true, bookmarks: ['b-woods'] },
+      savePreferences,
+    })
+
+    expect(rows(wrapper)).toHaveLength(91)
+    expect(rowIds(wrapper)[0]).toBe('b-woods')
+    await panel(wrapper).find('[data-test="terrain-chart-reset"]').trigger('click')
+    await nextTick()
+
+    expect(updatePreferences).toHaveBeenLastCalledWith({
+      pto: false,
+      dto: false,
+      bookmarks: [],
+    })
+    expect(panel(wrapper).find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    expect(panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    expect(rows(wrapper)).toHaveLength(52)
+    expect(rowIds(wrapper)[0]).toBe('b-bocage')
+    expect(savePreferences).not.toHaveBeenCalled()
+  })
+
   it('keeps legend and notes collapsed by default and lists active charts when opened', async () => {
     const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
-    const legend = surfacePanel.find('[data-test="terrain-chart-legend"]')
+    const surface = panel(wrapper)
+    const legend = surface.find('[data-test="terrain-chart-legend"]')
     const toggle = legend.find('[data-test="terrain-chart-legend-toggle"]')
 
     expect(legend.exists()).toBe(true)
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(toggle.attributes('aria-controls')).toBe('terrain-chart-legend-panel')
-    expect(surfacePanel.find('#terrain-chart-legend-panel').exists()).toBe(false)
+    expect(surface.find('#terrain-chart-legend-panel').exists()).toBe(false)
 
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
-    const legendPanel = surfacePanel.find('#terrain-chart-legend-panel')
+    const legendPanel = surface.find('#terrain-chart-legend-panel')
     expect(legendPanel.exists()).toBe(true)
     expect(
       legendPanel
@@ -380,15 +766,12 @@ describe('TerrainChartSurface — legend, responsive hooks, and transient target
     expect(legendPanel.text()).toContain(
       'Terrain listed in RED is Concealment Terrain (A12.12).',
     )
-    expect(legendPanel.text()).toContain(
-      '#. rule number referenced in Chapter B for each terrain type',
-    )
-    expect(legendPanel.text()).not.toContain('G. PTO TERRAIN:')
+    expect(legendPanel.text()).not.toContain('G.1 PTO TERRAIN:')
 
     await panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
     await panel(wrapper).find('[data-test="terrain-chart-pto-toggle"]').trigger('click')
     expect(
-      surfacePanel
+      surface
         .findAll('[data-test="terrain-chart-legend-chart"]')
         .map((section) => section.attributes('data-chart-id')),
     ).toEqual(['B', 'F', 'G'])
@@ -398,9 +781,8 @@ describe('TerrainChartSurface — legend, responsive hooks, and transient target
 
   it('uses component container queries for narrow and wide layouts without viewport breakpoints', () => {
     const { wrapper } = mountSurface()
-    const surfacePanel = panel(wrapper)
-    const surface = surfacePanel.find('[data-test="terrain-chart-surface"]')
-    const controls = surfacePanel.find('[data-test="terrain-chart-controls"]')
+    const surface = panel(wrapper).find('[data-test="terrain-chart-surface"]')
+    const controls = panel(wrapper).find('[data-test="terrain-chart-controls"]')
 
     expect(surface.classes()).toContain('@container/terrain-chart')
     expect(controls.classes()).toEqual(
@@ -424,159 +806,153 @@ describe('TerrainChartSurface — legend, responsive hooks, and transient target
       }
     }
   })
+})
 
-  it('reveals and highlights a target row transiently without changing preferences', async () => {
-    const { wrapper } = mountSurface()
+describe('TerrainChartSurface — transient Super Search targets', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    installViewportMatchMedia(1600)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('selects and reveals a disabled-chart target without changing working preferences', async () => {
+    const { wrapper, updatePreferences, preferences } = mountSurface({
+      preferences: { pto: false, dto: false, bookmarks: [] },
+    })
     const store = useTerrainChartStore()
-    const search = () => panel(wrapper).find('[data-test="terrain-chart-search"]')
-    const scrollSpy = vi
-      .spyOn(Element.prototype, 'scrollIntoView')
-      .mockImplementation(() => {})
+    const surface = panel(wrapper)
 
     store.setSearchQuery('zzz')
     await nextTick()
-    expect((search().element as HTMLInputElement).value).toBe('zzz')
+    expect((surface.find('[data-test="terrain-chart-search"]').element as HTMLInputElement).value).toBe(
+      'zzz',
+    )
 
     store.setTargetRow('g-dense-jungle')
     await nextTick()
     await flushPromises()
 
-    expect((search().element as HTMLInputElement).value).toBe('')
+    expect((surface.find('[data-test="terrain-chart-search"]').element as HTMLInputElement).value).toBe(
+      '',
+    )
+    expect(store.selectedRowId).toBe('g-dense-jungle')
     expect(store.revealChartOverrides).toEqual(['G'])
-    const target = panel(wrapper).find('tbody tr[data-terrain-row-id="g-dense-jungle"]')
-    expect(target.exists()).toBe(true)
-    expect(target.attributes('data-highlighted')).toBe('true')
-    expect(target.classes()).toContain('bg-primary/15')
-    expect(target.find('[data-test="terrain-chart-badge"]').text()).toBe('G')
-    expect(target.find('th[data-column-id="terrain"]').classes()).toContain('bg-muted')
-    expect(panel(wrapper).find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
+    expect(updatePreferences).not.toHaveBeenCalled()
+    expect(preferences.value).toEqual({ pto: false, dto: false, bookmarks: [] })
+    expect(surface.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
       'false',
     )
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' })
-  })
 
-  it('clears the highlight and transient overrides when the user changes search or preferences', async () => {
-    const { wrapper } = mountSurface()
-    const store = useTerrainChartStore()
-    const search = () => panel(wrapper).find('[data-test="terrain-chart-search"]')
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
-
-    store.setTargetRow('g-dense-jungle')
-    await nextTick()
-    await flushPromises()
-    expect(
-      panel(wrapper)
-        .find('tbody tr[data-terrain-row-id="g-dense-jungle"]')
-        .attributes('data-highlighted'),
-    ).toBe('true')
-
-    await search().setValue('woods')
-    expect(store.targetRowId).toBeNull()
-    expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
-
-    store.setSearchQuery('')
-    store.setTargetRow('g-dense-jungle')
-    await nextTick()
-    await flushPromises()
-    expect(store.targetRowId).toBe('g-dense-jungle')
-
-    await panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
-    expect(store.targetRowId).toBeNull()
-    expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
-    expect(panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
-      'true',
+    const target = rowById(wrapper, 'g-dense-jungle')
+    expect(target.exists()).toBe(true)
+    expect(target.attributes('data-selected')).toBe('true')
+    expect(target.attributes('aria-current')).toBe('true')
+    expect(target.find('[data-test="terrain-chart-badge"]').text()).toBe('G')
+    expect(surface.find('[data-test="terrain-chart-detail-label"]').text()).toBe(
+      'Dense Jungle dmn',
     )
+    expect(surface.find('[data-test="terrain-chart-detail-badge"]').text()).toBe('G')
+    expect(surface.find('[data-test="terrain-chart-list-pane"]').classes()).toContain('hidden')
+    expect(surface.find('[data-test="terrain-chart-detail-pane"]').classes()).toContain('flex')
   })
 
-  it('replaces the target highlight when a new target row is selected', async () => {
-    const { wrapper } = mountSurface()
+  it('replaces the target and its transient reveal when a new target is selected', async () => {
+    const { wrapper, updatePreferences } = mountSurface()
     const store = useTerrainChartStore()
-    const scrollSpy = vi
-      .spyOn(Element.prototype, 'scrollIntoView')
-      .mockImplementation(() => {})
 
     store.setTargetRow('g-dense-jungle')
     await nextTick()
     await flushPromises()
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    expect(store.revealChartOverrides).toEqual(['G'])
 
-    store.setTargetRow('b-woods')
+    store.setTargetRow('f-sand')
     await nextTick()
     await flushPromises()
 
-    const first = panel(wrapper).find('tbody tr[data-terrain-row-id="g-dense-jungle"]')
-    const second = panel(wrapper).find('tbody tr[data-terrain-row-id="b-woods"]')
-    expect(first.exists()).toBe(false)
-    expect(second.exists()).toBe(true)
-    expect(second.attributes('data-highlighted')).toBe('true')
-    expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
-    expect(scrollSpy).toHaveBeenCalledTimes(2)
-    expect(scrollSpy).toHaveBeenLastCalledWith({ block: 'center' })
+    expect(store.selectedRowId).toBe('f-sand')
+    expect(store.revealChartOverrides).toEqual(['F'])
+    expect(rowById(wrapper, 'f-sand').attributes('data-selected')).toBe('true')
+    expect(rowById(wrapper, 'g-dense-jungle').exists()).toBe(false)
+    expect(panel(wrapper).find('[data-test="terrain-chart-detail-label"]').text()).toBe('Sand')
+    expect(updatePreferences).not.toHaveBeenCalled()
   })
 
-  it('applies a target set before the surface opens and clears highlight when closed', async () => {
+  it('applies a target set before the surface opens and clears it on close', async () => {
     const { wrapper, open } = mountSurface({ open: false })
     const store = useTerrainChartStore()
-    const scrollSpy = vi
-      .spyOn(Element.prototype, 'scrollIntoView')
-      .mockImplementation(() => {})
 
     store.setTargetRow('g-dense-jungle')
     await nextTick()
-    expect(scrollSpy).not.toHaveBeenCalled()
+    expect(store.revealChartOverrides).toEqual([])
 
     open.value = true
     await nextTick()
     await flushPromises()
 
-    const target = panel(wrapper).find('tbody tr[data-terrain-row-id="g-dense-jungle"]')
-    expect(target.exists()).toBe(true)
-    expect(target.attributes('data-highlighted')).toBe('true')
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' })
+    expect(store.selectedRowId).toBe('g-dense-jungle')
+    expect(store.revealChartOverrides).toEqual(['G'])
+    expect(rowById(wrapper, 'g-dense-jungle').attributes('data-selected')).toBe('true')
+    expect(panel(wrapper).find('[data-test="terrain-chart-detail-label"]').text()).toBe(
+      'Dense Jungle dmn',
+    )
 
     open.value = false
     await nextTick()
-    expect(store.targetRowId).toBeNull()
+    expect(store.selectedRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
   })
 
-  it('reveals a disabled DTO chart transiently and clears highlight on a filter toggle', async () => {
-    const { wrapper } = mountSurface()
+  it('resets transient reveal on preference change, reset, and close', async () => {
+    const { wrapper, open } = mountSurface()
     const store = useTerrainChartStore()
-    const search = () => panel(wrapper).find('[data-test="terrain-chart-search"]')
-    const scrollSpy = vi
-      .spyOn(Element.prototype, 'scrollIntoView')
-      .mockImplementation(() => {})
+    const surface = panel(wrapper)
 
-    store.setSearchQuery('cactus')
-    await nextTick()
-    store.setTargetRow('f-sand')
+    store.setTargetRow('g-dense-jungle')
     await nextTick()
     await flushPromises()
+    expect(store.revealChartOverrides).toEqual(['G'])
 
-    expect((search().element as HTMLInputElement).value).toBe('')
-    expect(store.revealChartOverrides).toEqual(['F'])
-    expect(store.revealRowOverrides).toEqual([])
-    const target = panel(wrapper).find('tbody tr[data-terrain-row-id="f-sand"]')
-    expect(target.exists()).toBe(true)
-    expect(target.attributes('data-chart-id')).toBe('F')
-    expect(target.attributes('data-highlighted')).toBe('true')
-    expect(target.find('[data-test="terrain-chart-badge"]').text()).toBe('F')
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' })
-
-    await panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
-
-    expect(store.targetRowId).toBeNull()
+    await surface.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
     expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
-    expect(panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
-    expect(panel(wrapper).find('tbody tr[data-terrain-row-id="f-sand"]').exists()).toBe(true)
-    expect(panel(wrapper).find('tbody tr[data-terrain-row-id="f-open-ground"]').exists()).toBe(true)
+    expect(store.selectedRowId).toBeNull()
+    expect(rowById(wrapper, 'g-dense-jungle').exists()).toBe(false)
+    expect(surface.find('[data-test="terrain-chart-detail-empty"]').exists()).toBe(true)
+
+    store.setTargetRow('g-dense-jungle')
+    await nextTick()
+    await flushPromises()
+    expect(store.revealChartOverrides).toEqual(['G'])
+    await surface.find('[data-test="terrain-chart-reset"]').trigger('click')
+    expect(store.revealChartOverrides).toEqual([])
+    expect(store.selectedRowId).toBeNull()
+
+    store.setTargetRow('g-dense-jungle')
+    await nextTick()
+    await flushPromises()
+    expect(store.revealChartOverrides).toEqual(['G'])
+    open.value = false
+    await nextTick()
+    expect(store.revealChartOverrides).toEqual([])
+    expect(store.selectedRowId).toBeNull()
+  })
+
+  it('keeps an eligible selection when preferences change and does not mutate saved prefs on search', async () => {
+    const { wrapper, updatePreferences } = mountSurface()
+    const store = useTerrainChartStore()
+    const surface = panel(wrapper)
+
+    await selectRow(wrapper, 'b-woods')
+    await surface.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+    expect(store.selectedRowId).toBe('b-woods')
+    expect(store.revealChartOverrides).toEqual([])
+
+    await surface.find('[data-test="terrain-chart-search"]').setValue('bocage')
+    expect(store.selectedRowId).toBe('b-woods')
+    expect(updatePreferences).toHaveBeenCalledTimes(1)
   })
 })

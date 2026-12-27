@@ -8,13 +8,12 @@ describe('terrain chart session store', () => {
     setActivePinia(createPinia())
   })
 
-  it('starts with an empty search, no target, and no transient reveal overrides', () => {
+  it('starts with an empty search, no selected row, and no transient reveal overrides', () => {
     const store = useTerrainChartStore()
 
     expect(store.searchQuery).toBe('')
-    expect(store.targetRowId).toBeNull()
+    expect(store.selectedRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
   })
 
   it('tracks the in-tool search query', () => {
@@ -27,56 +26,54 @@ describe('terrain chart session store', () => {
     expect(store.searchQuery).toBe('')
   })
 
+  it('selects a row and clears selection with its transient overrides', () => {
+    const store = useTerrainChartStore()
+
+    store.selectRow('b-woods')
+    store.setRevealOverrides({ chartIds: ['G', 'G'] })
+
+    expect(store.selectedRowId).toBe('b-woods')
+    expect(store.revealChartOverrides).toEqual(['G'])
+    expect(localStorage.length).toBe(0)
+
+    store.clearSelection()
+    expect(store.selectedRowId).toBeNull()
+    expect(store.revealChartOverrides).toEqual([])
+  })
+
   it('sets a target row, clears the search, and keeps reveal overrides transient', () => {
     const store = useTerrainChartStore()
     store.setSearchQuery('woods')
 
     store.setTargetRow('g-dense-jungle')
-    store.setRevealOverrides({ chartIds: ['G', 'G'], rowIds: ['g-dense-jungle', 'b-woods'] })
+    store.setRevealOverrides({ chartIds: ['G'] })
 
-    expect(store.targetRowId).toBe('g-dense-jungle')
+    expect(store.selectedRowId).toBe('g-dense-jungle')
     expect(store.searchQuery).toBe('')
     expect(store.revealChartOverrides).toEqual(['G'])
-    expect(store.revealRowOverrides).toEqual(['g-dense-jungle', 'b-woods'])
     expect(localStorage.length).toBe(0)
-
-    store.clearHighlight()
-    expect(store.targetRowId).toBeNull()
-    expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
   })
 
-  it('clears only highlight state via clearHighlight and everything via reset', () => {
+  it('clears everything via reset', () => {
     const store = useTerrainChartStore()
     store.setSearchQuery('cactus')
     store.setTargetRow('f-cactus-hedge')
-    store.setRevealOverrides({ chartIds: ['F'], rowIds: ['f-cactus-hedge'] })
-
-    store.clearHighlight()
-    expect(store.targetRowId).toBeNull()
-    expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
-
-    store.setSearchQuery('cactus')
-    store.setTargetRow('f-cactus-hedge')
-    store.setRevealOverrides({ chartIds: ['F'], rowIds: ['f-cactus-hedge'] })
+    store.setRevealOverrides({ chartIds: ['F'] })
 
     store.reset()
     expect(store.searchQuery).toBe('')
-    expect(store.targetRowId).toBeNull()
+    expect(store.selectedRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
   })
 
-  it('clears target and overrides when the target is explicitly set to null', () => {
+  it('clears selection and overrides when the target is explicitly set to null', () => {
     const store = useTerrainChartStore()
     store.setTargetRow('b-woods')
-    store.setRevealOverrides({ chartIds: ['G'], rowIds: ['g-dense-jungle'] })
+    store.setRevealOverrides({ chartIds: ['G'] })
 
     store.setTargetRow(null)
 
-    expect(store.targetRowId).toBeNull()
+    expect(store.selectedRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
   })
 })

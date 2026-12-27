@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Rework `TerrainChartSurface.vue` (and remove/replace table settings popover) into a master/detail browser inside `ToolSurface tool="terrain-chart"`:
   - wide container (`@container` query): persistent searchable terrain list left, detail right, independent scroll; narrow: full-width list, selecting opens full-width detail with Back; controls fixed.

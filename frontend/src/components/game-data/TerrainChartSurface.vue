@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { ChevronRight, X } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { ArrowLeft, ChevronRight, Star, X } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import RuleContent from '@/components/RuleContent.vue'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
 import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
 import {
+  getTerrainChartRuleReference,
+  getVisibleTerrainRows,
   isTerrainChartEnabled,
   searchTerrainChart,
   type TerrainChartTableRow,
@@ -11,12 +15,17 @@ import {
 import {
   defaultTerrainChartPreferences,
   resetTerrainChartPreferences,
+  toggleTerrainChartBookmark,
   toggleTerrainChartDto,
   toggleTerrainChartPto,
   type TerrainChartPreferences,
 } from '@/lib/terrainChartPreferences'
+import { ruleLinkToken } from '@/lib/sopContent'
 import { useTerrainChartStore } from '@/stores/terrainChart'
-import type { TerrainChartId, TerrainColumnId } from '@/types/terrainChart'
+import type {
+  TerrainChartId,
+  TerrainColumnGroup,
+} from '@/types/terrainChart'
 
 type SaveTerrainChartPreferences = (state: TerrainChartPreferences) => boolean | Promise<boolean>
 type UpdateTerrainChartPreferences = (state: TerrainChartPreferences) => void
@@ -24,12 +33,14 @@ type UpdateTerrainChartPreferences = (state: TerrainChartPreferences) => void
 const props = withDefaults(
   defineProps<{
     open: boolean
+    moduleId?: string | null
     preferences?: TerrainChartPreferences | null
     savedPreferences?: TerrainChartPreferences | null
     savePreferences?: SaveTerrainChartPreferences | null
     updatePreferences?: UpdateTerrainChartPreferences | null
   }>(),
   {
+    moduleId: null,
     preferences: null,
     savedPreferences: null,
     savePreferences: null,
@@ -44,10 +55,12 @@ const emit = defineEmits<{
 const dataset = terrainEffectsChart
 const store = useTerrainChartStore()
 const preferences = ref<TerrainChartPreferences>(
-  props.preferences ? { ...props.preferences, bookmarks: [...props.preferences.bookmarks] } : defaultTerrainChartPreferences(),
+  props.preferences
+    ? { ...props.preferences, bookmarks: [...props.preferences.bookmarks] }
+    : defaultTerrainChartPreferences(),
 )
-const surfaceRoot = ref<HTMLElement | null>(null)
 const legendOpen = ref(false)
+const savingPreferences = ref(false)
 
 watch(
   () => props.preferences,
@@ -59,23 +72,13 @@ watch(
   { immediate: true, deep: true },
 )
 
-const COLUMN_WIDTH_CLASSES: Record<TerrainColumnId, string> = {
-  rule: 'min-w-[3.5rem]',
-  terrain: 'min-w-[10.5rem]',
-  example: 'min-w-[8rem]',
-  los: 'min-w-[9rem]',
-  tem: 'min-w-[8rem]',
-  infantry: 'min-w-[6.5rem]',
-  cavalry: 'min-w-[6.5rem]',
-  horse_drawn: 'min-w-[6.5rem]',
-  motorcycle: 'min-w-[6.5rem]',
-  armored_car: 'min-w-[6.5rem]',
-  fully_tracked: 'min-w-[6.5rem]',
-  halftrack: 'min-w-[6.5rem]',
-  truck: 'min-w-[6.5rem]',
-  kindle: 'min-w-[6.5rem]',
-  fortifiable: 'min-w-[7rem]',
-  notes: 'min-w-[16rem]',
+const GROUP_ORDER: TerrainColumnGroup[] = ['identity', 'fire', 'mf', 'mp', 'misc']
+const GROUP_TITLES: Record<TerrainColumnGroup, string> = {
+  identity: 'Identity',
+  fire: 'Fire/LOS',
+  mf: 'MF Entrance Costs',
+  mp: 'MP Entrance Costs',
+  misc: 'Miscellaneous/Notes',
 }
 
 const effectivePreferences = computed((): TerrainChartPreferences => {
@@ -87,11 +90,18 @@ const effectivePreferences = computed((): TerrainChartPreferences => {
   }
 })
 
-const visibleColumns = computed(() => dataset.columns)
-
 const searchResult = computed(() =>
   searchTerrainChart(dataset, effectivePreferences.value, store.searchQuery),
 )
+
+const eligibleRows = computed(() =>
+  getVisibleTerrainRows(dataset, effectivePreferences.value),
+)
+
+const selectedRow = computed((): TerrainChartTableRow | null => {
+  if (!store.selectedRowId) return null
+  return eligibleRows.value.find((row) => row.id === store.selectedRowId) ?? null
+})
 
 const activeCharts = computed(() =>
   dataset.charts.filter((chart) =>
@@ -116,95 +126,177 @@ const showHiddenChartHints = computed(
   () => searchResult.value.matchCount === 0 && searchResult.value.hiddenChartHints.length > 0,
 )
 
-function columnWidthClass(columnId: TerrainColumnId): string {
-  return COLUMN_WIDTH_CLASSES[columnId]
+const canPersistPreferences = computed((): boolean => props.savePreferences !== null)
+
+interface DetailField {
+  id: string
+  label: string
+  kind: 'rule' | 'text'
+  value: string
 }
 
-function isHighlighted(row: TerrainChartTableRow): boolean {
-  return store.targetRowId === row.id
+interface DetailGroup {
+  id: TerrainColumnGroup
+  title: string
+  fields: DetailField[]
+}
+
+const detailGroups = computed((): DetailGroup[] => {
+  const row = selectedRow.value
+  if (!row) return []
+  return GROUP_ORDER.map((groupId) => {
+    const fields: DetailField[] = dataset.columns
+      .filter((column) => column.group === groupId && column.id !== 'terrain')
+      .map((column) => {
+        if (column.id === 'rule') {
+          return {
+            id: column.id,
+            label: column.label,
+            kind: 'rule' as const,
+            value: getTerrainChartRuleReference(row, row.chartId),
+          }
+        }
+        return {
+          id: column.id,
+          label: column.label,
+          kind: 'text' as const,
+          value: row.cells[column.id],
+        }
+      })
+      .filter((field) => field.kind === 'rule' || field.value.trim() !== '')
+    return { id: groupId, title: GROUP_TITLES[groupId], fields }
+  }).filter((group) => group.fields.length > 0)
+})
+
+const identityGroup = computed(
+  () => detailGroups.value.find((group) => group.id === 'identity') ?? null,
+)
+const otherDetailGroups = computed(() =>
+  detailGroups.value.filter((group) => group.id !== 'identity'),
+)
+
+function chartTitleFor(chartId: TerrainChartId): string {
+  return dataset.charts.find((chart) => chart.id === chartId)?.title ?? chartId
+}
+
+function isBookmarked(rowId: string): boolean {
+  return preferences.value.bookmarks.includes(rowId)
+}
+
+function isSelected(row: TerrainChartTableRow): boolean {
+  return store.selectedRowId === row.id
+}
+
+function ensureSelectionEligible(next: TerrainChartPreferences): void {
+  const selected = store.selectedRowId
+  if (!selected) return
+  const eligible = getVisibleTerrainRows(dataset, next)
+  if (!eligible.some((row) => row.id === selected)) {
+    store.clearSelection()
+  }
 }
 
 function applyPreferences(next: TerrainChartPreferences): void {
-  store.clearHighlight()
-  preferences.value = next
+  store.clearRevealOverrides()
+  preferences.value = { ...next, bookmarks: [...next.bookmarks] }
   props.updatePreferences?.(next)
+  ensureSelectionEligible(next)
 }
 
 function onSearchInput(event: Event): void {
-  store.clearHighlight()
   store.setSearchQuery((event.target as HTMLInputElement).value)
 }
 
 function clearSearch(): void {
-  store.clearHighlight()
   store.clearSearchQuery()
 }
 
 function togglePto(): void {
-  applyPreferences(toggleTerrainChartPto(preferences.value))
+  applyPreferences(toggleTerrainChartPto(preferences.value, dataset))
 }
 
 function toggleDto(): void {
-  applyPreferences(toggleTerrainChartDto(preferences.value))
+  applyPreferences(toggleTerrainChartDto(preferences.value, dataset))
 }
 
 function enableChart(chartKind: 'dto' | 'pto'): void {
   if (chartKind === 'dto') {
-    applyPreferences(toggleTerrainChartDto(preferences.value))
+    applyPreferences(toggleTerrainChartDto(preferences.value, dataset))
     return
   }
-  applyPreferences(toggleTerrainChartPto(preferences.value))
+  applyPreferences(toggleTerrainChartPto(preferences.value, dataset))
+}
+
+function toggleBookmark(rowId: string): void {
+  applyPreferences(toggleTerrainChartBookmark(preferences.value, rowId, dataset))
 }
 
 function resetPreferences(): void {
   applyPreferences(resetTerrainChartPreferences(dataset))
 }
 
-function chartTitleFor(chartId: TerrainChartId): string {
-  return dataset.charts.find((chart) => chart.id === chartId)?.title ?? chartId
+function selectRow(row: TerrainChartTableRow): void {
+  store.selectRow(row.id)
 }
 
-function computeRevealOverrides(rowId: string): {
-  chartIds: TerrainChartId[]
-  rowIds: string[]
-} {
+function clearSelection(): void {
+  store.clearSelection()
+}
+
+async function savePreferencesState(): Promise<void> {
+  if (savingPreferences.value) return
+
+  if (!props.savePreferences) {
+    toast.error('Could not save Terrain Effects Chart preferences.')
+    return
+  }
+
+  savingPreferences.value = true
+  try {
+    const saved = await props.savePreferences({
+      pto: preferences.value.pto,
+      dto: preferences.value.dto,
+      bookmarks: [...preferences.value.bookmarks],
+    })
+    if (saved) {
+      toast.success('Terrain Effects Chart preferences saved.')
+    } else {
+      toast.error('Could not save Terrain Effects Chart preferences.')
+    }
+  } catch {
+    toast.error('Could not save Terrain Effects Chart preferences.')
+  } finally {
+    savingPreferences.value = false
+  }
+}
+
+function computeRevealChartIds(rowId: string): TerrainChartId[] {
   const ownerChart = dataset.charts.find((chart) =>
     chart.rows.some((row) => row.id === rowId),
   )
-  if (!ownerChart) return { chartIds: [], rowIds: [] }
-
-  const chartIds: TerrainChartId[] = []
-  if (ownerChart.kind === 'dto' && !preferences.value.dto) chartIds.push('F')
-  if (ownerChart.kind === 'pto' && !preferences.value.pto) chartIds.push('G')
-  return { chartIds, rowIds: [] }
-}
-
-function findRowElement(rowId: string): HTMLElement | null {
-  const root = surfaceRoot.value
-  if (!root) return null
-  const rowElements = root.querySelectorAll<HTMLElement>('tr[data-terrain-row-id]')
-  for (const element of rowElements) {
-    if (element.dataset.terrainRowId === rowId) return element
-  }
-  return null
+  if (!ownerChart) return []
+  if (ownerChart.kind === 'dto' && !preferences.value.dto) return [ownerChart.id]
+  if (ownerChart.kind === 'pto' && !preferences.value.pto) return [ownerChart.id]
+  return []
 }
 
 watch(
-  [() => store.targetRowId, () => props.open],
-  async ([rowId, open]) => {
-    if (!open || !rowId) return
-    if (store.searchQuery) store.clearSearchQuery()
-    store.setRevealOverrides(computeRevealOverrides(rowId))
-    await nextTick()
-    findRowElement(rowId)?.scrollIntoView({ block: 'center' })
+  [() => store.selectedRowId, () => props.open],
+  ([rowId, open]) => {
+    if (!open) return
+    if (!rowId) {
+      store.clearRevealOverrides()
+      return
+    }
+    store.setRevealOverrides({ chartIds: computeRevealChartIds(rowId) })
   },
   { immediate: true, flush: 'post' },
 )
 
 watch(
   () => props.open,
-  (open) => {
-    if (!open) store.clearHighlight()
+  (open, wasOpen) => {
+    if (!open && wasOpen) store.clearSelection()
   },
 )
 </script>
@@ -217,7 +309,6 @@ watch(
     @close="emit('close')"
   >
     <div
-      ref="surfaceRoot"
       data-test="terrain-chart-surface"
       class="@container/terrain-chart flex min-h-0 flex-1 flex-col overflow-hidden"
     >
@@ -234,7 +325,7 @@ watch(
             placeholder="Search terrain…"
             aria-label="Search terrain"
             data-test="terrain-chart-search"
-            class="h-7 w-full min-w-0 rounded-md border border-input bg-background pr-20 pl-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring @min-[560px]/terrain-chart:text-sm"
+            class="h-8 w-full min-w-0 rounded-md border border-input bg-background pr-20 pl-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring @min-[560px]/terrain-chart:text-sm"
             @input="onSearchInput"
           />
           <div class="absolute right-1 flex items-center gap-1">
@@ -286,146 +377,322 @@ watch(
           >
             DTO
           </button>
-
+          <button
+            type="button"
+            data-test="terrain-chart-reset"
+            aria-label="Reset terrain preferences to defaults"
+            title="Reset to defaults"
+            class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
+            @click="resetPreferences"
+          >
+            Reset to defaults
+          </button>
+          <button
+            type="button"
+            data-test="terrain-chart-save"
+            :disabled="savingPreferences || !canPersistPreferences"
+            :title="
+              canPersistPreferences ? undefined : 'Available when signed in and online'
+            "
+            class="inline-flex h-7 shrink-0 items-center justify-center rounded bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 disabled:hover:opacity-100"
+            @click="savePreferencesState"
+          >
+            {{ savingPreferences ? 'Saving…' : 'Save' }}
+          </button>
         </div>
       </div>
 
-      <div data-test="terrain-chart-body" class="min-h-0 flex-1 overflow-y-auto">
+      <div
+        data-test="terrain-chart-layout"
+        class="flex min-h-0 flex-1 flex-col @min-[560px]/terrain-chart:flex-row"
+      >
         <div
-          v-if="searchResult.matches.length === 0"
-          data-test="terrain-chart-empty"
-          class="flex flex-col items-center gap-2 p-6 text-center text-xs text-muted-foreground"
+          data-test="terrain-chart-list-pane"
+          :class="[
+            'min-h-0 min-w-0 flex-col border-b border-border/70 @min-[560px]/terrain-chart:w-60 @min-[560px]/terrain-chart:flex-none @min-[560px]/terrain-chart:border-b-0 @min-[560px]/terrain-chart:border-r',
+            selectedRow ? 'hidden @min-[560px]/terrain-chart:flex' : 'flex',
+          ]"
         >
-          <p>{{ emptyMessage }}</p>
           <div
-            v-if="showHiddenChartHints"
-            data-test="terrain-chart-hidden-hints"
-            class="space-y-1"
+            data-test="terrain-chart-list"
+            class="min-h-0 flex-1 overflow-y-auto p-1"
           >
-            <p
-              v-for="hint in searchResult.hiddenChartHints"
-              :key="hint.chartId"
-              class="flex flex-wrap items-center justify-center gap-1"
+            <div
+              v-if="searchResult.matches.length === 0"
+              data-test="terrain-chart-empty"
+              class="flex flex-col items-center gap-2 p-4 text-center text-xs text-muted-foreground"
             >
-              <span>
-                {{ hint.count }} matching {{ hint.count === 1 ? 'row' : 'rows' }} in
-                {{ hint.chartTitle }}.
-              </span>
-              <button
-                type="button"
-                :data-test="`terrain-chart-enable-chart-${hint.chartId}`"
-                :aria-label="`Enable ${hint.chartTitle}`"
-                class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground transition-colors active:bg-muted"
-                @click="enableChart(hint.chartKind)"
+              <p>{{ emptyMessage }}</p>
+              <div
+                v-if="showHiddenChartHints"
+                data-test="terrain-chart-hidden-hints"
+                class="space-y-1"
               >
-                Show {{ hint.chartId }}
-              </button>
-            </p>
-          </div>
-          <div class="flex flex-wrap justify-center gap-1">
-            <button
-              v-if="store.searchQuery"
-              type="button"
-              data-test="terrain-chart-empty-clear-search"
-              class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground transition-colors active:bg-muted"
-              @click="clearSearch"
-            >
-              Clear search
-            </button>
-            <button
-              type="button"
-              data-test="terrain-chart-empty-reset"
-              class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
-              @click="resetPreferences"
-            >
-              Reset to defaults
-            </button>
+                <p
+                  v-for="hint in searchResult.hiddenChartHints"
+                  :key="hint.chartId"
+                  class="flex flex-wrap items-center justify-center gap-1"
+                >
+                  <span>
+                    {{ hint.count }} matching {{ hint.count === 1 ? 'row' : 'rows' }} in
+                    {{ hint.chartTitle }}.
+                  </span>
+                  <button
+                    type="button"
+                    :data-test="`terrain-chart-enable-chart-${hint.chartId}`"
+                    :aria-label="`Enable ${hint.chartTitle}`"
+                    class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground transition-colors active:bg-muted"
+                    @click="enableChart(hint.chartKind)"
+                  >
+                    Show {{ hint.chartId }}
+                  </button>
+                </p>
+              </div>
+              <div class="flex flex-wrap justify-center gap-1">
+                <button
+                  v-if="store.searchQuery"
+                  type="button"
+                  data-test="terrain-chart-empty-clear-search"
+                  class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground transition-colors active:bg-muted"
+                  @click="clearSearch"
+                >
+                  Clear search
+                </button>
+                <button
+                  type="button"
+                  data-test="terrain-chart-empty-reset"
+                  class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
+                  @click="resetPreferences"
+                >
+                  Reset to defaults
+                </button>
+              </div>
+            </div>
+
+            <div v-else class="flex flex-col gap-0.5">
+              <div
+                v-for="row in searchResult.matches"
+                :key="row.id"
+                data-test="terrain-chart-row"
+                :data-terrain-row-id="row.id"
+                :data-chart-id="row.chartId"
+                :data-selected="isSelected(row) ? 'true' : 'false'"
+                :data-bookmarked="isBookmarked(row.id) ? 'true' : 'false'"
+                :aria-current="isSelected(row) ? 'true' : undefined"
+                class="flex min-h-8 w-full min-w-0 items-center gap-0.5 rounded transition-colors"
+                :class="
+                  isSelected(row)
+                    ? 'bg-primary/15 text-foreground'
+                    : 'text-foreground hover:bg-muted/60'
+                "
+              >
+                <button
+                  type="button"
+                  data-test="terrain-chart-row-select"
+                  :aria-label="`Select ${row.label}`"
+                  class="flex min-h-7 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1 text-left"
+                  @click="selectRow(row)"
+                >
+                  <span
+                    data-test="terrain-chart-badge"
+                    class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-bold text-muted-foreground"
+                    :title="chartTitleFor(row.chartId)"
+                  >
+                    {{ row.chartId }}
+                  </span>
+                  <span
+                    data-test="terrain-chart-label"
+                    class="whitespace-pre-line text-xs font-medium"
+                    :class="[
+                      row.flags.concealment ? 'text-red-400' : '',
+                      row.flags.rallyDrm ? 'underline' : '',
+                    ]"
+                  >
+                    {{ row.label }}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-test="terrain-chart-bookmark"
+                  :data-bookmark-row-id="row.id"
+                  :aria-pressed="isBookmarked(row.id)"
+                  :aria-label="
+                    isBookmarked(row.id)
+                      ? `Remove bookmark from ${row.label}`
+                      : `Bookmark ${row.label}`
+                  "
+                  :title="isBookmarked(row.id) ? 'Remove bookmark' : 'Bookmark terrain'"
+                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  :class="isBookmarked(row.id) ? 'text-amber-400' : ''"
+                  @click="toggleBookmark(row.id)"
+                >
+                  <Star
+                    class="h-3.5 w-3.5"
+                    :class="isBookmarked(row.id) ? 'fill-current' : ''"
+                  />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
         <div
-          v-else
-          data-test="terrain-chart-table-scroll"
-          class="h-full min-h-0 overflow-x-auto overflow-y-auto"
+          data-test="terrain-chart-detail-pane"
+          :class="[
+            'min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            selectedRow ? 'flex' : 'hidden @min-[560px]/terrain-chart:flex',
+          ]"
         >
-          <table
-            data-test="terrain-chart-table"
-            class="w-full border-collapse text-left text-xs text-foreground"
+          <div
+            v-if="selectedRow"
+            data-test="terrain-chart-detail"
+            class="flex min-h-0 flex-1 flex-col"
           >
-            <thead class="sticky top-0 z-20 bg-card">
-              <tr>
-                <th
-                  v-for="column in visibleColumns"
-                  :key="column.id"
-                  scope="col"
-                  :data-column-id="column.id"
-                  :class="[
-                    columnWidthClass(column.id),
-                    'sticky top-0 z-20 border-b border-border bg-card px-2 py-1.5 text-left align-bottom font-semibold text-foreground',
-                    column.id === 'terrain' ? 'left-0 z-30' : '',
-                  ]"
+            <div
+              data-test="terrain-chart-detail-header"
+              class="shrink-0 border-b border-border/70 px-3 py-2"
+            >
+              <div class="flex items-start gap-2">
+                <button
+                  type="button"
+                  data-test="terrain-chart-back"
+                  aria-label="Back to terrain list"
+                  class="inline-flex h-8 shrink-0 items-center gap-1 rounded px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground @min-[560px]/terrain-chart:hidden"
+                  @click="clearSelection"
                 >
-                  {{ column.label }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in searchResult.matches"
-                :key="row.id"
-                :data-terrain-row-id="row.id"
-                :data-chart-id="row.chartId"
-                :data-highlighted="isHighlighted(row) ? 'true' : undefined"
-                :class="isHighlighted(row) ? 'bg-primary/15' : ''"
+                  <ArrowLeft class="h-3.5 w-3.5" />
+                  Back
+                </button>
+                <span
+                  data-test="terrain-chart-detail-badge"
+                  class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-bold text-muted-foreground"
+                  :title="chartTitleFor(selectedRow.chartId)"
+                >
+                  {{ selectedRow.chartId }}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <h3
+                    data-test="terrain-chart-detail-label"
+                    class="whitespace-pre-line break-words text-sm font-semibold leading-tight text-foreground"
+                    :class="[
+                      selectedRow.flags.concealment ? 'text-red-400' : '',
+                      selectedRow.flags.rallyDrm ? 'underline' : '',
+                    ]"
+                  >
+                    {{ selectedRow.label }}
+                  </h3>
+                  <p
+                    v-if="selectedRow.crossRef"
+                    data-test="terrain-chart-detail-cross-ref"
+                    class="mt-1 text-[11px] text-muted-foreground"
+                  >
+                    {{ selectedRow.crossRef }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-test="terrain-chart-detail-bookmark"
+                  :aria-pressed="isBookmarked(selectedRow.id)"
+                  :aria-label="
+                    isBookmarked(selectedRow.id)
+                      ? `Remove bookmark from ${selectedRow.label}`
+                      : `Bookmark ${selectedRow.label}`
+                  "
+                  :title="isBookmarked(selectedRow.id) ? 'Remove bookmark' : 'Bookmark terrain'"
+                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  :class="isBookmarked(selectedRow.id) ? 'text-amber-400' : ''"
+                  @click="toggleBookmark(selectedRow.id)"
+                >
+                  <Star
+                    class="h-3.5 w-3.5"
+                    :class="isBookmarked(selectedRow.id) ? 'fill-current' : ''"
+                  />
+                </button>
+              </div>
+
+              <section
+                v-if="identityGroup"
+                data-test="terrain-chart-group"
+                data-group-id="identity"
+                class="mt-2"
               >
-                <template v-for="column in visibleColumns" :key="column.id">
-                  <th
-                    v-if="column.id === 'terrain'"
-                    scope="row"
-                    :data-column-id="column.id"
-                    :class="[
-                      columnWidthClass(column.id),
-                      'sticky left-0 z-10 whitespace-pre-line border-b border-border/70 px-2 py-1.5 text-left align-top font-medium',
-                      isHighlighted(row) ? 'bg-muted' : 'bg-background',
-                    ]"
+                <h4
+                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  {{ identityGroup.title }}
+                </h4>
+                <dl class="space-y-1">
+                  <div
+                    v-for="field in identityGroup.fields"
+                    :key="field.id"
+                    data-test="terrain-chart-field"
+                    :data-field-id="field.id"
+                    class="flex items-baseline gap-2"
                   >
-                    <span class="flex items-start gap-1">
-                      <span
-                        data-test="terrain-chart-badge"
-                        class="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-bold text-muted-foreground"
-                        :title="chartTitleFor(row.chartId)"
+                    <dt class="w-24 shrink-0 text-[10px] text-muted-foreground">
+                      {{ field.label }}
+                    </dt>
+                    <dd class="min-w-0 flex-1 text-xs text-foreground">
+                      <RuleContent
+                        v-if="field.kind === 'rule'"
+                        :content="ruleLinkToken(field.value)"
+                        :module-id="props.moduleId"
+                        data-test="terrain-chart-detail-rule"
+                      />
+                      <p
+                        v-else
+                        data-test="terrain-chart-detail-example"
+                        class="whitespace-pre-line break-words"
                       >
-                        {{ row.chartId }}
-                      </span>
-                      <span
-                        data-test="terrain-chart-label"
-                        class="whitespace-pre-line"
-                        :class="[
-                          row.flags.concealment ? 'text-red-400' : '',
-                          row.flags.rallyDrm ? 'underline' : '',
-                        ]"
-                      >
-                        {{ row.label
-                        }}<span v-if="row.crossRef" class="ml-1 text-muted-foreground">{{
-                          row.crossRef
-                        }}</span>
-                      </span>
-                    </span>
-                  </th>
-                  <td
-                    v-else
-                    :data-column-id="column.id"
-                    :class="[
-                      columnWidthClass(column.id),
-                      'whitespace-pre-line border-b border-border/70 px-2 py-1.5 align-top',
-                    ]"
+                        {{ field.value }}
+                      </p>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
+
+            <div
+              data-test="terrain-chart-detail-scroll"
+              class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2"
+            >
+              <section
+                v-for="group in otherDetailGroups"
+                :key="group.id"
+                data-test="terrain-chart-group"
+                :data-group-id="group.id"
+              >
+                <h4
+                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  {{ group.title }}
+                </h4>
+                <dl class="space-y-1">
+                  <div
+                    v-for="field in group.fields"
+                    :key="field.id"
+                    data-test="terrain-chart-field"
+                    :data-field-id="field.id"
+                    class="flex items-baseline gap-2"
                   >
-                    {{ row.cells[column.id] }}
-                  </td>
-                </template>
-              </tr>
-            </tbody>
-          </table>
+                    <dt class="w-32 shrink-0 break-words text-[10px] text-muted-foreground">
+                      {{ field.label }}
+                    </dt>
+                    <dd class="min-w-0 flex-1 whitespace-pre-line break-words text-xs text-foreground">
+                      {{ field.value }}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
+          </div>
+          <div
+            v-else
+            data-test="terrain-chart-detail-empty"
+            class="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-xs text-muted-foreground"
+          >
+            Select a terrain to view its details.
+          </div>
         </div>
       </div>
 

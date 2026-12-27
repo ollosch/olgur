@@ -2051,7 +2051,8 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       'Terrain Effects Chart',
     )
     expect(panel.find('[data-test="terrain-chart-search"]').exists()).toBe(true)
-    expect(panel.findAll('tbody tr[data-terrain-row-id]')).toHaveLength(52)
+    expect(panel.findAll('[data-test="terrain-chart-row"]')).toHaveLength(52)
+    expect(panel.find('table').exists()).toBe(false)
     expect(panelStore.terrainChartOpen).toBe(true)
     expect(button().attributes('aria-pressed')).toBe('true')
 
@@ -2107,7 +2108,7 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     await flushPromises()
     store.setSearchQuery('woods')
     await nextTick()
-    expect(store.targetRowId).toBe('g-dense-jungle')
+    expect(store.selectedRowId).toBe('g-dense-jungle')
     expect(store.revealChartOverrides).toContain('G')
     expect(store.searchQuery).toBe('woods')
 
@@ -2119,9 +2120,8 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     expect(useSystemStore().currentSystem?.slug).toBe('other')
     expect(useGameDataPanelStore().terrainChartOpen).toBe(false)
     expect(store.searchQuery).toBe('')
-    expect(store.targetRowId).toBeNull()
+    expect(store.selectedRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
     expect(wrapper.find('[data-test="terrain-chart-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="terrain-chart-toolbar-button"]').exists()).toBe(false)
   })
@@ -2145,16 +2145,15 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     store.setSearchQuery('jungle')
     await nextTick()
     expect(store.searchQuery).toBe('jungle')
-    expect(store.targetRowId).toBe('g-dense-jungle')
+    expect(store.selectedRowId).toBe('g-dense-jungle')
 
     wrapper.unmount()
     mountedWrappers.splice(0)
 
     expect(useGameDataPanelStore().terrainChartOpen).toBe(false)
     expect(store.searchQuery).toBe('')
-    expect(store.targetRowId).toBeNull()
+    expect(store.selectedRowId).toBeNull()
     expect(store.revealChartOverrides).toEqual([])
-    expect(store.revealRowOverrides).toEqual([])
   })
 
   it('loads TEC preferences from membership and updates the device copy without patching', async () => {
@@ -2246,18 +2245,20 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       { realSystemHeader: true },
     )
     const readerContextStore = useReaderContextStore()
+    mockToastSuccess.mockReset()
+    mockToastError.mockReset()
 
     await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
     await nextTick()
-    const surface = wrapper.findComponent(TerrainChartSurface)
-    const save = surface.props('savePreferences') as (
-      state: typeof savedPreferences,
-    ) => Promise<boolean>
-
-    const ok = await save(savedPreferences)
+    await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+    await nextTick()
+    await wrapper
+      .find('[data-test="terrain-chart-row"][data-terrain-row-id="f-sand"] [data-test="terrain-chart-bookmark"]')
+      .trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="terrain-chart-save"]').trigger('click')
     await flushPromises()
 
-    expect(ok).toBe(true)
     const patches = contentSource.calls.apiWrite.filter((call) => call.method === 'patch')
     expect(patches).toHaveLength(1)
     expect(patches[0]!.url).toBe('/me/memberships/sys1')
@@ -2266,6 +2267,8 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     })
     expect(readerContextStore.terrainChart('sys1')).toEqual(savedPreferences)
     expect(useMembershipStore().membership?.config?.terrain_chart).toEqual(savedPreferences)
+    expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+    expect(mockToastError).not.toHaveBeenCalled()
   })
 
   it('does not update the device copy when saving TEC preferences fails', async () => {
@@ -2291,19 +2294,22 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       { realSystemHeader: true },
     )
     const readerContextStore = useReaderContextStore()
+    mockToastError.mockReset()
+    mockToastSuccess.mockReset()
     await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
     await nextTick()
-    const surface = wrapper.findComponent(TerrainChartSurface)
-    const save = surface.props('savePreferences') as (state: {
-      pto: boolean
-      dto: boolean
-      bookmarks: string[]
-    }) => Promise<boolean>
-
-    const ok = await save({ pto: false, dto: true, bookmarks: ['f-sand'] })
+    await wrapper.find('[data-test="terrain-chart-save"]').trigger('click')
     await flushPromises()
 
-    expect(ok).toBe(false)
+    const patches = contentSource.calls.apiWrite.filter((call) => call.method === 'patch')
+    expect(patches).toHaveLength(1)
+    expect(patches[0]!.body).toEqual({
+      config: {
+        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+      },
+    })
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledTimes(1)
     expect(readerContextStore.terrainChart('sys1')).toEqual({
       pto: true,
       dto: false,
@@ -2342,6 +2348,9 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     })
     expect(surface.props('savedPreferences')).toBeNull()
     expect(surface.props('savePreferences')).toBeNull()
+    const save = wrapper.find('[data-test="terrain-chart-save"]')
+    expect(save.attributes('disabled')).toBeDefined()
+    expect(save.attributes('title')).toBe('Available when signed in and online')
 
     await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
     await nextTick()
@@ -2382,6 +2391,9 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     const surface = wrapper.findComponent(TerrainChartSurface)
     expect(surface.props('savedPreferences')).toBeNull()
     expect(surface.props('savePreferences')).toBeNull()
+    const save = wrapper.find('[data-test="terrain-chart-save"]')
+    expect(save.attributes('disabled')).toBeDefined()
+    expect(save.attributes('title')).toBe('Available when signed in and online')
 
     await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
     await nextTick()
@@ -2424,6 +2436,113 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     })
     expect(surface.props('savedPreferences')).toBeNull()
     expect(surface.props('savePreferences')).toBeNull()
+    const save = wrapper.find('[data-test="terrain-chart-save"]')
+    expect(save.attributes('disabled')).toBeDefined()
+    expect(save.attributes('title')).toBe('Available when signed in and online')
+  })
+
+  it('renders the detail Rule# link with the active module context, popup, and navigation', async () => {
+    installViewportMatchMedia(1600)
+    mockSystemLoad({ slug: 'asl' })
+    contentSource.seedDraftContent({
+      moduleId: 'core',
+      rules: [
+        makeRule('core-1', 'core', '1.1'),
+        makeRule('core-b13', 'core', 'B.13'),
+      ],
+    })
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      makeMembership(),
+      true,
+      { realSystemHeader: true },
+    )
+
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    await wrapper
+      .find('[data-test="terrain-chart-row"][data-terrain-row-id="b-woods"] [data-test="terrain-chart-row-select"]')
+      .trigger('click')
+    await nextTick()
+
+    const ruleContent = wrapper.find('[data-test="terrain-chart-detail-rule"]')
+    expect(ruleContent.attributes('data-rule-context')).toBe('core')
+    const link = ruleContent.find('a[data-rule-number="B.13"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('data-rule-state')).toBe('active')
+
+    vi.useFakeTimers()
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    try {
+      link.element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      vi.advanceTimersByTime(150)
+      await nextTick()
+      const popup = useInteractionStore().popupState.content
+      expect(popup?.type).toBe('rule')
+      if (popup?.type !== 'rule') throw new Error('expected rule popup')
+      expect(popup.rule.id).toBe('core-b13')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+
+    await link.trigger('click')
+    await flushPromises()
+    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
+    expect(router.currentRoute.value.name).toBe('system-rule')
+    expect(router.currentRoute.value.params['ruleId']).toBe('core-b13')
+  })
+
+  it('opens a Super Search terrain target with detail shown on a narrow layout without saving preferences', async () => {
+    installViewportMatchMedia(1200)
+    mockSystemLoad({ slug: 'asl' })
+    const membership: Membership = {
+      ...makeMembership(),
+      config: {
+        selected_module_id: null,
+        terrain_chart: { pto: false, dto: false, bookmarks: [] },
+      },
+    }
+    const wrapper = await mountSystemView(
+      createPinia(),
+      '/systems/sys1',
+      membership,
+      false,
+      { realSystemHeader: true },
+    )
+    const store = useTerrainChartStore()
+    const readerContextStore = useReaderContextStore()
+
+    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    await nextTick()
+    await wrapper.find('[data-test="terrain-chart-search"]').setValue('old search')
+    store.setTargetRow('f-sand')
+    await nextTick()
+    await flushPromises()
+
+    expect(store.selectedRowId).toBe('f-sand')
+    expect(store.revealChartOverrides).toEqual(['F'])
+    expect(
+      (wrapper.find('[data-test="terrain-chart-search"]').element as HTMLInputElement).value,
+    ).toBe('')
+    expect(wrapper.find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    expect(wrapper.find('[data-test="terrain-chart-detail-label"]').text()).toBe('Sand')
+    expect(wrapper.find('[data-test="terrain-chart-list-pane"]').classes()).toContain('hidden')
+    expect(wrapper.find('[data-test="terrain-chart-detail-pane"]').classes()).toContain('flex')
+    expect(useMembershipStore().membership?.config?.terrain_chart).toEqual({
+      pto: false,
+      dto: false,
+      bookmarks: [],
+    })
+    expect(readerContextStore.terrainChart('sys1')).toEqual({
+      pto: false,
+      dto: false,
+      bookmarks: [],
+    })
+    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
   })
 })
 

@@ -5,17 +5,16 @@ import type { TerrainChartId } from '@/types/terrainChart'
 /**
  * Session-only UI state for the Terrain Effects Chart tool surface.
  *
- * The search query and target/highlight state survive closing and reopening the
+ * The search query and selected terrain row survive closing and reopening the
  * tool in the same session, but reset on System switch/unmount. Transient chart
- * and row reveal overrides let a targeted row (for example from Super Search)
- * become visible for the current view without ever mutating or saving the
- * device-local preferences.
+ * reveal overrides let a selected row from a disabled F/G chart (for example
+ * from Super Search) become visible for the current view without ever mutating
+ * or saving the device-local preferences.
  */
 export const useTerrainChartStore = defineStore('terrainChart', () => {
   const searchQuery = ref('')
-  const targetRowId = ref<string | null>(null)
+  const selectedRowId = ref<string | null>(null)
   const revealChartOverrides = ref<TerrainChartId[]>([])
-  const revealRowOverrides = ref<string[]>([])
 
   function setSearchQuery(query: string): void {
     searchQuery.value = query
@@ -27,49 +26,51 @@ export const useTerrainChartStore = defineStore('terrainChart', () => {
 
   function clearRevealOverrides(): void {
     revealChartOverrides.value = []
-    revealRowOverrides.value = []
   }
 
   function setRevealOverrides(
-    overrides: { chartIds?: TerrainChartId[]; rowIds?: string[] } = {},
+    overrides: { chartIds?: TerrainChartId[] } = {},
   ): void {
     revealChartOverrides.value = [...new Set(overrides.chartIds ?? [])]
-    revealRowOverrides.value = [...new Set(overrides.rowIds ?? [])]
   }
 
-  function clearHighlight(): void {
-    targetRowId.value = null
+  function selectRow(rowId: string | null): void {
+    selectedRowId.value = rowId
+  }
+
+  function clearSelection(): void {
+    selectedRowId.value = null
     clearRevealOverrides()
   }
 
   /**
-   * Sets the row to reveal, highlight, and scroll to. A new target clears the
-   * in-tool search so the target row is discoverable. Never touches saved
-   * preferences.
+   * Sets the (Super Search) target row, clears the in-tool search so the target
+   * row is discoverable, and leaves transient chart reveal overrides to the
+   * surface. Never touches saved preferences.
    */
   function setTargetRow(rowId: string | null): void {
     if (rowId === null) {
-      clearHighlight()
+      clearSelection()
       return
     }
-    targetRowId.value = rowId
+    selectedRowId.value = rowId
     searchQuery.value = ''
   }
 
   function reset(): void {
     searchQuery.value = ''
-    clearHighlight()
+    clearSelection()
   }
 
   return {
     searchQuery,
-    targetRowId,
+    selectedRowId,
     revealChartOverrides,
-    revealRowOverrides,
     setSearchQuery,
     clearSearchQuery,
     setTargetRow,
-    clearHighlight,
+    selectRow,
+    clearSelection,
     setRevealOverrides,
     clearRevealOverrides,
     reset,
