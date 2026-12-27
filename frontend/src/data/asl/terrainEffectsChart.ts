@@ -50,7 +50,9 @@ import type { TerrainEffectsChartDocument } from '@/types/terrainChart'
  *   printed group header `RR p` followed by the type and marker lines. Each
  *   movement cell stores the printed primary line and bracketed alternate
  *   separated by `\n`. The B32 footnotes and crossing-RR-hexside lines are
- *   added to B `legend`.
+ *   added to B `legend`. The B32 `D:` footnote replaces the tec.pdf `D:` line
+ *   so B carries the Motorcycles exception; F/G `D:` lines stay as printed on
+ *   their own charts.
  * - Fractions typeset as stacked superscript/subscript are stored as `½`/`1½`
  *   (e.g. Road `½ [BU:1]`, Grain `1½`, Building `1-3½ Levels`, G Seawall
  *   `½-Level`, G In-Season Paddy `1½ c`).
@@ -1362,7 +1364,7 @@ export const terrainEffectsChart: TerrainEffectsChartDocument = {
         'BB: Requires Bog DR to exit via non-depression hexside.',
         'C: Cavalry may not charge.',
         'COT: Cost of Terrain.',
-        'D: All MP penalties for entering a hex containing a wreck/vehicle or changing VCA are doubled.',
+        'D: All MP penalties for entering a hex containing a vehicle/wreck or for changing VCA are doubled [EXC: Motorcycles].',
         'DOT: Dependent on Other Terrain in hex.',
         'f: +2 DRM for Entrenching Attempt on Desert Board (F.1) unless Sand is present; F.1B.',
         'FFMO: -1 DRM vs Moving Infantry in Open Ground.',

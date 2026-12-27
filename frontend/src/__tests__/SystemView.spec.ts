@@ -2185,11 +2185,6 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       dto: false,
       bookmarks: ['b-woods'],
     })
-    expect(surface.props('savedPreferences')).toEqual({
-      pto: true,
-      dto: false,
-      bookmarks: ['b-woods'],
-    })
     expect(surface.props('savePreferences')).toBeTypeOf('function')
     expect(wrapper.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
       'true',
@@ -2346,7 +2341,6 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       dto: false,
       bookmarks: ['b-woods'],
     })
-    expect(surface.props('savedPreferences')).toBeNull()
     expect(surface.props('savePreferences')).toBeNull()
     const save = wrapper.find('[data-test="terrain-chart-save"]')
     expect(save.attributes('disabled')).toBeDefined()
@@ -2389,7 +2383,6 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     await nextTick()
 
     const surface = wrapper.findComponent(TerrainChartSurface)
-    expect(surface.props('savedPreferences')).toBeNull()
     expect(surface.props('savePreferences')).toBeNull()
     const save = wrapper.find('[data-test="terrain-chart-save"]')
     expect(save.attributes('disabled')).toBeDefined()
@@ -2434,7 +2427,6 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       dto: true,
       bookmarks: ['f-sand'],
     })
-    expect(surface.props('savedPreferences')).toBeNull()
     expect(surface.props('savePreferences')).toBeNull()
     const save = wrapper.find('[data-test="terrain-chart-save"]')
     expect(save.attributes('disabled')).toBeDefined()

@@ -22,7 +22,6 @@ import { useOnline } from '@/composables/useOnline'
 import { isCancellation } from '@/lib/http'
 import { isTerrainChartAvailableSystem } from '@/lib/terrainChart'
 import {
-  defaultTerrainChartPreferences,
   normalizeTerrainChartPreferences,
   type TerrainChartPreferences,
 } from '@/lib/terrainChartPreferences'
@@ -333,14 +332,6 @@ const canPersistTerrainChartPreferences = computed(
   (): boolean => online.value && !signedOutReader.value && membershipStore.membership !== null,
 )
 
-const terrainChartSavedPreferences = computed((): TerrainChartPreferences | null => {
-  if (!canPersistTerrainChartPreferences.value) return null
-  const membershipPreferences = membershipStore.membership?.config?.terrain_chart
-  return membershipPreferences
-    ? normalizeTerrainChartPreferences(membershipPreferences)
-    : defaultTerrainChartPreferences()
-})
-
 function updateTerrainChartPreferences(state: TerrainChartPreferences): void {
   readerContextStore.setTerrainChart(systemId.value, state)
 }
@@ -508,7 +499,6 @@ async function saveTerrainChartPreferences(state: TerrainChartPreferences): Prom
           :open="gameDataPanel.terrainChartOpen"
           :module-id="contentStore.singularModule?.id ?? null"
           :preferences="terrainChartPreferences"
-          :saved-preferences="terrainChartSavedPreferences"
           :save-preferences="canPersistTerrainChartPreferences ? saveTerrainChartPreferences : null"
           :update-preferences="updateTerrainChartPreferences"
           @close="closeTerrainChart"

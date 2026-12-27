@@ -24,7 +24,6 @@ interface MountOptions {
   open?: boolean
   moduleId?: string | null
   preferences?: TerrainChartPreferences | null
-  savedPreferences?: TerrainChartPreferences | null
   savePreferences?: SavePreferences | null
   updatePreferences?: UpdatePreferences | null
 }
@@ -49,7 +48,6 @@ function mountSurface(options: MountOptions = {}) {
           :open="open"
           :module-id="options.moduleId ?? null"
           :preferences="preferences"
-          :saved-preferences="options.savedPreferences ?? null"
           :save-preferences="options.savePreferences ?? null"
           :update-preferences="updatePreferences"
           @close="open = false"
@@ -524,8 +522,11 @@ describe('TerrainChartSurface — terrain detail', () => {
         )
         .map((valueElement) => valueElement.text())
 
-    expect(labelsFor('identity')).toEqual(['Rule#', 'Example'])
-    expect(valuesFor('identity')[1]).toBe('1C9')
+    expect(labelsFor('identity')).toEqual(['Rule#', 'Terrain', 'Example'])
+    expect(valuesFor('identity')[1]).toBe('Woods')
+    expect(valuesFor('identity')[2]).toBe('1C9')
+    const terrainValue = detail.find('[data-test="terrain-chart-field"][data-field-id="terrain"] dd')
+    expect(terrainValue.classes()).toContain('whitespace-pre-line')
     const ruleContent = detail.find('[data-test="terrain-chart-detail-rule"]')
     expect(ruleContent.exists()).toBe(true)
     expect(ruleContent.attributes('data-rule-context')).toBe('core')
@@ -586,6 +587,25 @@ describe('TerrainChartSurface — terrain detail', () => {
     expect(
       wallDetail.find('[data-test="terrain-chart-field"][data-field-id="kindle"]').exists(),
     ).toBe(true)
+  })
+
+  it('shows canonical multi-line Terrain cells for B32 Railroads and Prepared Fire Zone', async () => {
+    const { wrapper } = mountSurface({ moduleId: 'core' })
+
+    await selectRow(wrapper, 'b-railroads-glrr')
+    const railroadsTerrain = panel(wrapper).find(
+      '[data-test="terrain-chart-field"][data-field-id="terrain"] dd',
+    )
+    expect(railroadsTerrain.classes()).toContain('whitespace-pre-line')
+    expect(railroadsTerrain.element.textContent).toBe('RR p\nGLRR')
+
+    await selectRow(wrapper, 'b-prepared-fire-zone')
+    const pfzTerrain = panel(wrapper).find(
+      '[data-test="terrain-chart-field"][data-field-id="terrain"] dd',
+    )
+    expect(pfzTerrain.element.textContent).toBe(
+      'Prepared Fire Zone\nPFZ Vineyard\nPFZ Open Ground',
+    )
   })
 
   it('toggles a bookmark from both the detail and the list', async () => {

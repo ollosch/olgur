@@ -309,6 +309,9 @@ describe('canonical B chart rows', () => {
     )
     expect(legend).toContain('◆: Deep Stream: Infantry must become CX; Motorcycles may not enter.')
     expect(legend).toContain('COT: Cost of Terrain.')
+    expect(legend).toContain(
+      'D: All MP penalties for entering a hex containing a vehicle/wreck or for changing VCA are doubled [EXC: Motorcycles].',
+    )
     expect(legend).toContain('©: Not cumulative with terrain in same hex [EXC: LOS Hindrance DRM].')
     expect(legend).toContain('B1: Requires Bog Check with +1 DRM to enter.')
     expect(legend).toContain('h1: 2 × [1 + COT].')

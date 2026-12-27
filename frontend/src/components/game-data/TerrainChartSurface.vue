@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineComponent, h, ref, watch, type PropType } from 'vue'
 import { ArrowLeft, ChevronRight, Star, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import RuleContent from '@/components/RuleContent.vue'
@@ -35,14 +35,12 @@ const props = withDefaults(
     open: boolean
     moduleId?: string | null
     preferences?: TerrainChartPreferences | null
-    savedPreferences?: TerrainChartPreferences | null
     savePreferences?: SaveTerrainChartPreferences | null
     updatePreferences?: UpdateTerrainChartPreferences | null
   }>(),
   {
     moduleId: null,
     preferences: null,
-    savedPreferences: null,
     savePreferences: null,
     updatePreferences: null,
   },
@@ -54,7 +52,7 @@ const emit = defineEmits<{
 
 const dataset = terrainEffectsChart
 const store = useTerrainChartStore()
-const preferences = ref<TerrainChartPreferences>(
+const workingPreferences = ref<TerrainChartPreferences>(
   props.preferences
     ? { ...props.preferences, bookmarks: [...props.preferences.bookmarks] }
     : defaultTerrainChartPreferences(),
@@ -66,7 +64,7 @@ watch(
   () => props.preferences,
   (value) => {
     if (value) {
-      preferences.value = { ...value, bookmarks: [...value.bookmarks] }
+      workingPreferences.value = { ...value, bookmarks: [...value.bookmarks] }
     }
   },
   { immediate: true, deep: true },
@@ -82,7 +80,7 @@ const GROUP_TITLES: Record<TerrainColumnGroup, string> = {
 }
 
 const effectivePreferences = computed((): TerrainChartPreferences => {
-  const selected = preferences.value
+  const selected = workingPreferences.value
   return {
     ...selected,
     pto: selected.pto || store.revealChartOverrides.includes('G'),
@@ -146,7 +144,7 @@ const detailGroups = computed((): DetailGroup[] => {
   if (!row) return []
   return GROUP_ORDER.map((groupId) => {
     const fields: DetailField[] = dataset.columns
-      .filter((column) => column.group === groupId && column.id !== 'terrain')
+      .filter((column) => column.group === groupId)
       .map((column) => {
         if (column.id === 'rule') {
           return {
@@ -168,6 +166,121 @@ const detailGroups = computed((): DetailGroup[] => {
   }).filter((group) => group.fields.length > 0)
 })
 
+const TerrainChartBookmarkButton = defineComponent({
+  name: 'TerrainChartBookmarkButton',
+  props: {
+    testId: { type: String, required: true },
+    rowId: { type: String as PropType<string | null>, default: null },
+    label: { type: String, required: true },
+    bookmarked: { type: Boolean, required: true },
+  },
+  emits: ['toggle'],
+  setup(bookmarkProps, { emit: emitBookmark }) {
+    return () =>
+      h(
+        'button',
+        {
+          type: 'button',
+          'data-test': bookmarkProps.testId,
+          ...(bookmarkProps.rowId ? { 'data-bookmark-row-id': bookmarkProps.rowId } : {}),
+          'aria-pressed': bookmarkProps.bookmarked,
+          'aria-label': bookmarkProps.bookmarked
+            ? `Remove bookmark from ${bookmarkProps.label}`
+            : `Bookmark ${bookmarkProps.label}`,
+          title: bookmarkProps.bookmarked ? 'Remove bookmark' : 'Bookmark terrain',
+          class: [
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+            bookmarkProps.bookmarked ? 'text-amber-400' : '',
+          ],
+          onClick: () => emitBookmark('toggle'),
+        },
+        [
+          h(Star, {
+            class: ['h-3.5 w-3.5', bookmarkProps.bookmarked ? 'fill-current' : ''],
+          }),
+        ],
+      )
+  },
+})
+
+const TerrainChartDetailGroup = defineComponent({
+  name: 'TerrainChartDetailGroup',
+  props: {
+    group: { type: Object as PropType<DetailGroup>, required: true },
+    moduleId: { type: String as PropType<string | null>, default: null },
+    compact: { type: Boolean, default: false },
+  },
+  setup(groupProps) {
+    return () => {
+      const { group } = groupProps
+      const labelWidth = groupProps.compact ? 'w-24' : 'w-32'
+      return h(
+        'section',
+        {
+          'data-test': 'terrain-chart-group',
+          'data-group-id': group.id,
+        },
+        [
+          h(
+            'h4',
+            {
+              class: 'mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground',
+            },
+            group.title,
+          ),
+          h(
+            'dl',
+            { class: 'space-y-1' },
+            group.fields.map((field) =>
+              h(
+                'div',
+                {
+                  key: field.id,
+                  'data-test': 'terrain-chart-field',
+                  'data-field-id': field.id,
+                  class: 'flex items-baseline gap-2',
+                },
+                [
+                  h(
+                    'dt',
+                    {
+                      class: [
+                        labelWidth,
+                        'shrink-0 text-[10px] text-muted-foreground',
+                        groupProps.compact ? '' : 'break-words',
+                      ],
+                    },
+                    field.label,
+                  ),
+                  h(
+                    'dd',
+                    {
+                      ...(field.kind === 'text' && field.id === 'example'
+                        ? { 'data-test': 'terrain-chart-detail-example' }
+                        : {}),
+                      class:
+                        field.kind === 'rule'
+                          ? 'min-w-0 flex-1 text-xs text-foreground'
+                          : 'min-w-0 flex-1 whitespace-pre-line break-words text-xs text-foreground',
+                    },
+                    field.kind === 'rule'
+                      ? h(RuleContent, {
+                          content: ruleLinkToken(field.value),
+                          moduleId: groupProps.moduleId,
+                          'data-test': 'terrain-chart-detail-rule',
+                        })
+                      : field.value,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      )
+    }
+  },
+})
+
 const identityGroup = computed(
   () => detailGroups.value.find((group) => group.id === 'identity') ?? null,
 )
@@ -180,7 +293,7 @@ function chartTitleFor(chartId: TerrainChartId): string {
 }
 
 function isBookmarked(rowId: string): boolean {
-  return preferences.value.bookmarks.includes(rowId)
+  return workingPreferences.value.bookmarks.includes(rowId)
 }
 
 function isSelected(row: TerrainChartTableRow): boolean {
@@ -198,7 +311,7 @@ function ensureSelectionEligible(next: TerrainChartPreferences): void {
 
 function applyPreferences(next: TerrainChartPreferences): void {
   store.clearRevealOverrides()
-  preferences.value = { ...next, bookmarks: [...next.bookmarks] }
+  workingPreferences.value = { ...next, bookmarks: [...next.bookmarks] }
   props.updatePreferences?.(next)
   ensureSelectionEligible(next)
 }
@@ -212,23 +325,23 @@ function clearSearch(): void {
 }
 
 function togglePto(): void {
-  applyPreferences(toggleTerrainChartPto(preferences.value, dataset))
+  applyPreferences(toggleTerrainChartPto(workingPreferences.value, dataset))
 }
 
 function toggleDto(): void {
-  applyPreferences(toggleTerrainChartDto(preferences.value, dataset))
+  applyPreferences(toggleTerrainChartDto(workingPreferences.value, dataset))
 }
 
 function enableChart(chartKind: 'dto' | 'pto'): void {
   if (chartKind === 'dto') {
-    applyPreferences(toggleTerrainChartDto(preferences.value, dataset))
+    applyPreferences(toggleTerrainChartDto(workingPreferences.value, dataset))
     return
   }
-  applyPreferences(toggleTerrainChartPto(preferences.value, dataset))
+  applyPreferences(toggleTerrainChartPto(workingPreferences.value, dataset))
 }
 
 function toggleBookmark(rowId: string): void {
-  applyPreferences(toggleTerrainChartBookmark(preferences.value, rowId, dataset))
+  applyPreferences(toggleTerrainChartBookmark(workingPreferences.value, rowId, dataset))
 }
 
 function resetPreferences(): void {
@@ -254,9 +367,9 @@ async function savePreferencesState(): Promise<void> {
   savingPreferences.value = true
   try {
     const saved = await props.savePreferences({
-      pto: preferences.value.pto,
-      dto: preferences.value.dto,
-      bookmarks: [...preferences.value.bookmarks],
+      pto: workingPreferences.value.pto,
+      dto: workingPreferences.value.dto,
+      bookmarks: [...workingPreferences.value.bookmarks],
     })
     if (saved) {
       toast.success('Terrain Effects Chart preferences saved.')
@@ -275,8 +388,8 @@ function computeRevealChartIds(rowId: string): TerrainChartId[] {
     chart.rows.some((row) => row.id === rowId),
   )
   if (!ownerChart) return []
-  if (ownerChart.kind === 'dto' && !preferences.value.dto) return [ownerChart.id]
-  if (ownerChart.kind === 'pto' && !preferences.value.pto) return [ownerChart.id]
+  if (ownerChart.kind === 'dto' && !workingPreferences.value.dto) return [ownerChart.id]
+  if (ownerChart.kind === 'pto' && !workingPreferences.value.pto) return [ownerChart.id]
   return []
 }
 
@@ -356,11 +469,11 @@ watch(
           <button
             type="button"
             data-test="terrain-chart-pto-toggle"
-            :aria-pressed="preferences.pto"
+            :aria-pressed="workingPreferences.pto"
             aria-label="Toggle PTO terrain"
             title="Show or hide PTO terrain (G chart)"
             class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted"
-            :class="preferences.pto ? 'bg-muted text-primary' : ''"
+            :class="workingPreferences.pto ? 'bg-muted text-primary' : ''"
             @click="togglePto"
           >
             PTO
@@ -368,11 +481,11 @@ watch(
           <button
             type="button"
             data-test="terrain-chart-dto-toggle"
-            :aria-pressed="preferences.dto"
+            :aria-pressed="workingPreferences.dto"
             aria-label="Toggle DTO terrain"
             title="Show or hide DTO/Desert terrain (F chart)"
             class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted"
-            :class="preferences.dto ? 'bg-muted text-primary' : ''"
+            :class="workingPreferences.dto ? 'bg-muted text-primary' : ''"
             @click="toggleDto"
           >
             DTO
@@ -511,26 +624,13 @@ watch(
                     {{ row.label }}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  data-test="terrain-chart-bookmark"
-                  :data-bookmark-row-id="row.id"
-                  :aria-pressed="isBookmarked(row.id)"
-                  :aria-label="
-                    isBookmarked(row.id)
-                      ? `Remove bookmark from ${row.label}`
-                      : `Bookmark ${row.label}`
-                  "
-                  :title="isBookmarked(row.id) ? 'Remove bookmark' : 'Bookmark terrain'"
-                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  :class="isBookmarked(row.id) ? 'text-amber-400' : ''"
-                  @click="toggleBookmark(row.id)"
-                >
-                  <Star
-                    class="h-3.5 w-3.5"
-                    :class="isBookmarked(row.id) ? 'fill-current' : ''"
-                  />
-                </button>
+                <TerrainChartBookmarkButton
+                  test-id="terrain-chart-bookmark"
+                  :row-id="row.id"
+                  :label="row.label"
+                  :bookmarked="isBookmarked(row.id)"
+                  @toggle="toggleBookmark(row.id)"
+                />
               </div>
             </div>
           </div>
@@ -589,101 +689,33 @@ watch(
                     {{ selectedRow.crossRef }}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  data-test="terrain-chart-detail-bookmark"
-                  :aria-pressed="isBookmarked(selectedRow.id)"
-                  :aria-label="
-                    isBookmarked(selectedRow.id)
-                      ? `Remove bookmark from ${selectedRow.label}`
-                      : `Bookmark ${selectedRow.label}`
-                  "
-                  :title="isBookmarked(selectedRow.id) ? 'Remove bookmark' : 'Bookmark terrain'"
-                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  :class="isBookmarked(selectedRow.id) ? 'text-amber-400' : ''"
-                  @click="toggleBookmark(selectedRow.id)"
-                >
-                  <Star
-                    class="h-3.5 w-3.5"
-                    :class="isBookmarked(selectedRow.id) ? 'fill-current' : ''"
-                  />
-                </button>
+                <TerrainChartBookmarkButton
+                  test-id="terrain-chart-detail-bookmark"
+                  :label="selectedRow.label"
+                  :bookmarked="isBookmarked(selectedRow.id)"
+                  @toggle="toggleBookmark(selectedRow.id)"
+                />
               </div>
 
-              <section
+              <TerrainChartDetailGroup
                 v-if="identityGroup"
-                data-test="terrain-chart-group"
-                data-group-id="identity"
+                :group="identityGroup"
+                :module-id="props.moduleId ?? null"
+                compact
                 class="mt-2"
-              >
-                <h4
-                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  {{ identityGroup.title }}
-                </h4>
-                <dl class="space-y-1">
-                  <div
-                    v-for="field in identityGroup.fields"
-                    :key="field.id"
-                    data-test="terrain-chart-field"
-                    :data-field-id="field.id"
-                    class="flex items-baseline gap-2"
-                  >
-                    <dt class="w-24 shrink-0 text-[10px] text-muted-foreground">
-                      {{ field.label }}
-                    </dt>
-                    <dd class="min-w-0 flex-1 text-xs text-foreground">
-                      <RuleContent
-                        v-if="field.kind === 'rule'"
-                        :content="ruleLinkToken(field.value)"
-                        :module-id="props.moduleId"
-                        data-test="terrain-chart-detail-rule"
-                      />
-                      <p
-                        v-else
-                        data-test="terrain-chart-detail-example"
-                        class="whitespace-pre-line break-words"
-                      >
-                        {{ field.value }}
-                      </p>
-                    </dd>
-                  </div>
-                </dl>
-              </section>
+              />
             </div>
 
             <div
               data-test="terrain-chart-detail-scroll"
               class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2"
             >
-              <section
+              <TerrainChartDetailGroup
                 v-for="group in otherDetailGroups"
                 :key="group.id"
-                data-test="terrain-chart-group"
-                :data-group-id="group.id"
-              >
-                <h4
-                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  {{ group.title }}
-                </h4>
-                <dl class="space-y-1">
-                  <div
-                    v-for="field in group.fields"
-                    :key="field.id"
-                    data-test="terrain-chart-field"
-                    :data-field-id="field.id"
-                    class="flex items-baseline gap-2"
-                  >
-                    <dt class="w-32 shrink-0 break-words text-[10px] text-muted-foreground">
-                      {{ field.label }}
-                    </dt>
-                    <dd class="min-w-0 flex-1 whitespace-pre-line break-words text-xs text-foreground">
-                      {{ field.value }}
-                    </dd>
-                  </div>
-                </dl>
-              </section>
+                :group="group"
+                :module-id="props.moduleId ?? null"
+              />
             </div>
           </div>
           <div
