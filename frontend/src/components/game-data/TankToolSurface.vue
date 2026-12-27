@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
+import TankKillMatrixTab from '@/components/tank/TankKillMatrixTab.vue'
 import TankReferenceTab from '@/components/tank/TankReferenceTab.vue'
 import TankToHitTab from '@/components/tank/TankToHitTab.vue'
 import { useTankToolStore, type TankToolTab } from '@/stores/tankTool'
@@ -20,10 +20,6 @@ const TABS: ReadonlyArray<{ id: TankToolTab; label: string }> = [
   { id: 'kill-matrix', label: 'Kill Matrix' },
   { id: 'to-hit', label: 'To Hit' },
 ]
-
-const activeTabLabel = computed(
-  () => TABS.find((tab) => tab.id === store.activeTab)?.label ?? 'Reference',
-)
 </script>
 
 <template>
@@ -63,15 +59,8 @@ const activeTabLabel = computed(
         class="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <TankReferenceTab v-if="store.activeTab === 'reference'" />
-        <TankToHitTab v-else-if="store.activeTab === 'to-hit'" />
-        <div
-          v-else
-          data-test="tank-tab-placeholder"
-          class="min-h-0 flex-1 overflow-y-auto p-4 text-sm text-muted-foreground"
-        >
-          <h2 class="mb-2 text-sm font-semibold text-foreground">{{ activeTabLabel }}</h2>
-          <p>{{ activeTabLabel }} content coming soon.</p>
-        </div>
+        <TankKillMatrixTab v-else-if="store.activeTab === 'kill-matrix'" />
+        <TankToHitTab v-else />
       </div>
     </div>
   </ToolSurface>

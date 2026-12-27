@@ -74,6 +74,8 @@ export interface TankKillMatrixState {
   range: number
   ammo: TankAmmo
   conditions: TankAttackConditions
+  /** Stabilized firing toggle for the Attack conditions section. */
+  stabilized: boolean
 }
 
 /** To Hit tab weapon profile; unit selection pre-fills these editable fields. */
@@ -145,6 +147,7 @@ function createKillMatrixState(): TankKillMatrixState {
     range: 0,
     ammo: 'AP',
     conditions: createTankAttackConditions(),
+    stabilized: false,
   }
 }
 

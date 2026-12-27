@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, 03, 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Build attacker and target unit pickers (attacker: vehicles and direct-fire ordnance with usable gun; target: vehicle records only), exact range, ammo selector (AP default; APCR/APDS/HEAT when available), and an optional collapsible Attack conditions section reusing the shared To Hit condition controls with defaults CE/stationary/no modifiers.
 - [ ] Render the primary **tank diagram** view: a vector tank silhouette centred, with Front/Side/Rear zones around it. Each zone shows coloured threshold/probability tiles for Hull and Turret aspect: per-shot kill % prominently, conditional-on-hit % secondary, Final TK# threshold, and colour encoding both probability and Eliminated/Burning/Immobilize/Shock threshold bands; each facing also shows the Any-aspect weighted result. Include accessible legends/labels so color is never the only encoding.
