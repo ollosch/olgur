@@ -1,0 +1,1399 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildAttackerProfileFromUnit,
+  calculateTankToHit,
+  resolveToHitThColor,
+} from '@/lib/asl/tankToHit'
+import type {
+  TankToHitAttackerProfile,
+  TankToHitInput,
+} from '@/lib/asl/tankToHit'
+import { parseAslUnit } from '@/lib/asl/units'
+import type { AslAttackConditions, AslUnit } from '@/types/asl'
+import type { GameDatum } from '@/types/domain'
+import type {
+  TableDocument,
+  TableGridBlock,
+  TableModifierEntry,
+  TableModifierListBlock,
+} from '@/types/table'
+import toHitTableFixture from './fixtures/to-hit-table.json'
+
+function stripMetadata(document: TableDocument): TableDocument {
+  const clone = JSON.parse(JSON.stringify(document)) as TableDocument
+  delete clone.contexts
+  for (const block of clone.blocks) {
+    if (block.kind === 'grid') {
+      for (const row of block.rows) delete row.picker
+    } else {
+      for (const entry of block.entries) delete entry.picker
+    }
+  }
+  return clone
+}
+
+function makeTable(): TableDocument {
+  return stripMetadata(toHitTableFixture.content as unknown as TableDocument)
+}
+
+function gridBlock(document: TableDocument, id: string): TableGridBlock {
+  const block = document.blocks.find(
+    (candidate): candidate is TableGridBlock => candidate.kind === 'grid' && candidate.id === id,
+  )
+  if (!block) throw new Error(`missing grid block ${id}`)
+  return block
+}
+
+function modifierBlock(document: TableDocument, id: string): TableModifierListBlock {
+  const block = document.blocks.find(
+    (candidate): candidate is TableModifierListBlock =>
+      candidate.kind === 'modifier_list' && candidate.id === id,
+  )
+  if (!block) throw new Error(`missing modifier block ${id}`)
+  return block
+}
+
+function entry(document: TableDocument, blockId: string, id: string): TableModifierEntry {
+  const found = modifierBlock(document, blockId).entries.find((candidate) => candidate.id === id)
+  if (!found) throw new Error(`missing entry ${blockId}/${id}`)
+  return found
+}
+
+function profile(
+  overrides: Partial<TankToHitAttackerProfile> = {},
+): TankToHitAttackerProfile {
+  return {
+    attackerId: null,
+    caliberMm: 75,
+    barrel: 'none',
+    gunType: 't',
+    stabilized: false,
+    weaponKind: 'gun',
+    ammo: 'AP',
+    thColor: 'black',
+    ...overrides,
+  }
+}
+
+function conditions(overrides: Partial<AslAttackConditions> = {}): AslAttackConditions {
+  return {
+    firingStatus: 'normal',
+    boundingMpSpent: 'gt2',
+    pinned: false,
+    buttonedUp: false,
+    intensiveFire: false,
+    inFirerTerrain: false,
+    caChanged: false,
+    caHexspines: 0,
+    captured: false,
+    nonQualified: false,
+    sameHex: false,
+    deliberateImmobilization: false,
+    targetMoving: false,
+    targetMpSpent: 'other',
+    defensiveFirstFire: false,
+    ffnam: false,
+    ffmo: false,
+    targetImmobilized: false,
+    concealed: false,
+    hazardousMovement: false,
+    hullDown: false,
+    acquired: 'none',
+    boreSighted: false,
+    tem: 0,
+    hindrance: 0,
+    ...overrides,
+  }
+}
+
+interface CalcOverrides {
+  profile?: Partial<TankToHitAttackerProfile>
+  conditions?: Partial<AslAttackConditions>
+  targetType?: TankToHitInput['targetType']
+  targetSize?: number
+  range?: number
+  validation?: TankToHitInput['validation']
+  thColorDerivation?: TankToHitInput['thColorDerivation']
+}
+
+function calc(overrides: CalcOverrides = {}, table: TableDocument = makeTable()) {
+  return calculateTankToHit(table, {
+    profile: profile(overrides.profile),
+    targetType: overrides.targetType ?? 'vehicle',
+    targetSize: overrides.targetSize ?? 0,
+    range: overrides.range ?? 5,
+    conditions: conditions(overrides.conditions),
+    validation: overrides.validation,
+    thColorDerivation: overrides.thColorDerivation,
+  })
+}
+
+function rowIds(result: ReturnType<typeof calculateTankToHit>): string[] {
+  return result.drmRows.map((row) => row.id)
+}
+
+function vehicleDatum(
+  id: string,
+  content: Record<string, unknown>,
+  name: string,
+): GameDatum {
+  return {
+    id,
+    module_id: 'core',
+    type: 'vehicle',
+    slug: id,
+    name,
+    content,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function ordnanceDatum(
+  id: string,
+  content: Record<string, unknown>,
+  name: string,
+): GameDatum {
+  return {
+    id,
+    module_id: 'core',
+    type: 'ordnance',
+    slug: id,
+    name,
+    content,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+describe('tank To Hit engine — C3 basics and probabilities', () => {
+  it('reads the Basic TH# and range band from C3 without picker metadata', () => {
+    const result = calc()
+
+    expect(result.available).toBe(true)
+    expect(result.status).toBe('available')
+    expect(result.thColor).toBe('black')
+    expect(result.basicTh).toBe(10)
+    expect(result.rangeBand).toMatchObject({
+      columnId: 'range-0-6',
+      label: '0-6',
+      min: 0,
+      max: 6,
+    })
+    expect(result.c4Total).toBe(0)
+    expect(result.modifiedTh).toBe(10)
+    expect(result.drmTotal).toBe(0)
+    expect(result.finalTh).toBe(10)
+    expect(result.probability).toBeCloseTo(33 / 36)
+    expect(result.hitPairCounts).toEqual({ total: 33, hull: 19, turret: 14 })
+    expect(result.hitDicePairs).toHaveLength(33)
+    expect(result.appliedRows[0]).toMatchObject({
+      source: 'C3',
+      adjustment: 10,
+      origin: 'auto',
+    })
+    expect(result.appliedRows[0]?.ruleRefs).toContain('C.3.3')
+  })
+
+  it('selects the exact-range column from the table range headers at boundaries', () => {
+    expect(calc({ range: 6 }).basicTh).toBe(10)
+    expect(calc({ range: 7 }).basicTh).toBe(9)
+    expect(calc({ range: 12 }).basicTh).toBe(9)
+    expect(calc({ range: 13 }).basicTh).toBe(8)
+    expect(calc({ range: 18 }).basicTh).toBe(8)
+    expect(calc({ range: 54 }).basicTh).toBe(3)
+    expect(calc({ range: 55 }).basicTh).toBe(2)
+    expect(calc({ range: 55 }).rangeBand).toMatchObject({
+      columnId: 'range-over-54',
+      label: '> 54',
+      min: 55,
+      max: null,
+    })
+  })
+
+  it('uses the red Basic TH# and infantry target row', () => {
+    expect(calc({ profile: { thColor: 'red' }, range: 7 }).basicTh).toBe(8)
+    expect(calc({ targetType: 'infantry', range: 7 }).basicTh).toBe(7)
+    expect(calc({ targetType: 'infantry', profile: { thColor: 'red' }, range: 7 }).basicTh).toBe(6)
+  })
+
+  it('computes hit probability boundaries and matching hit-pair counts', () => {
+    expect(calc({ conditions: { hindrance: 9 } }).finalTh).toBe(1)
+    expect(calc({ conditions: { hindrance: 9 } }).probability).toBe(0)
+    expect(calc({ conditions: { hindrance: 9 } }).hitPairCounts.total).toBe(0)
+
+    expect(calc({ conditions: { hindrance: 8 } }).probability).toBeCloseTo(1 / 36)
+    expect(calc({ conditions: { hindrance: 8 } }).hitPairCounts.total).toBe(1)
+
+    expect(calc({ conditions: { hindrance: -2 } }).finalTh).toBe(12)
+    expect(calc({ conditions: { hindrance: -2 } }).probability).toBe(1)
+    expect(calc({ conditions: { hindrance: -2 } }).hitPairCounts.total).toBe(36)
+
+    expect(calc({ conditions: { hindrance: -3 } }).finalTh).toBe(13)
+    expect(calc({ conditions: { hindrance: -3 } }).probability).toBe(1)
+  })
+})
+
+describe('tank To Hit engine — C4 gun and ammo modifications', () => {
+  it('applies the table barrel rows for Guns only at the table ranges', () => {
+    const short = calc({ profile: { barrel: 'short' }, range: 13 })
+    expect(short.basicTh).toBe(8)
+    expect(short.c4Rows).toEqual([
+      expect.objectContaining({
+        id: 'barrel-short',
+        source: 'C4',
+        adjustment: -1,
+        origin: 'auto',
+      }),
+    ])
+    expect(short.c4Total).toBe(-1)
+    expect(short.modifiedTh).toBe(7)
+    expect(short.drmTotal).toBe(0)
+    expect(short.appliedRows.map((row) => row.source)).toEqual(['C3', 'C4'])
+
+    expect(calc({ profile: { barrel: 'short' }, range: 12 }).c4Rows).toEqual([])
+    expect(calc({ profile: { barrel: 'long' }, range: 13 }).c4Total).toBe(1)
+    expect(calc({ profile: { barrel: 'long' }, range: 12 }).c4Total).toBe(0)
+    expect(calc({ profile: { barrel: 'extraLong' }, range: 13 }).c4Total).toBe(1)
+    expect(calc({ profile: { barrel: 'extraLong' }, range: 25 }).c4Total).toBe(2)
+  })
+
+  it('applies APCR/APDS, SMOKE, and small-caliber rows from the selected range column', () => {
+    const apds = calc({ profile: { ammo: 'APDS' }, range: 25 })
+    expect(apds.c4Rows).toEqual([
+      expect.objectContaining({ id: 'ammo-apds-apcr', adjustment: -2 }),
+    ])
+    expect(apds.c4Total).toBe(-2)
+
+    const apcr = calc({ profile: { ammo: 'APCR' }, range: 19 })
+    expect(apcr.c4Total).toBe(-1)
+
+    expect(calc({ profile: { ammo: 'SMOKE' }, range: 7 }).c4Total).toBe(2)
+    expect(calc({ profile: { ammo: 'SMOKE' }, range: 13 }).c4Total).toBe(0)
+
+    const caliber57 = calc({ profile: { caliberMm: 57 }, range: 25 })
+    expect(caliber57.c4Rows.map((row) => row.id)).toEqual(['caliber-57mm'])
+    expect(caliber57.c4Total).toBe(-2)
+
+    const caliber40 = calc({ profile: { caliberMm: 40 }, range: 25 })
+    expect(caliber40.c4Rows.map((row) => row.id)).toEqual(['caliber-57mm', 'caliber-40mm'])
+    expect(caliber40.c4Total).toBe(-3)
+
+    expect(calc({ profile: { caliberMm: 58 }, range: 25 }).c4Rows).toEqual([])
+  })
+
+  it('reproduces the C.4.5 40LL APCR worked example from table cells', () => {
+    const result = calc({
+      profile: { caliberMm: 40, barrel: 'extraLong', ammo: 'APCR' },
+      range: 25,
+    })
+
+    expect(result.c4Rows.map((row) => [row.id, row.adjustment])).toEqual([
+      ['barrel-extra-long', 2],
+      ['ammo-apds-apcr', -2],
+      ['caliber-57mm', -2],
+      ['caliber-40mm', -1],
+    ])
+    expect(result.c4Total).toBe(-3)
+    expect(result.basicTh).toBe(6)
+    expect(result.modifiedTh).toBe(3)
+  })
+
+  it('does not apply barrel rows to MG or LATW weapons', () => {
+    expect(
+      calc({ profile: { weaponKind: 'mg', barrel: 'short', caliberMm: 75 }, range: 13 }).c4Rows,
+    ).toEqual([])
+
+    const latw = calc({ profile: { weaponKind: 'latw', barrel: 'extraLong' }, range: 13 })
+    expect(latw.c4Rows).toEqual([])
+    expect(latw.warnings.join(' ')).toContain('LATW')
+  })
+
+  it('reflects changes made to the passed table values', () => {
+    const table = makeTable()
+    const vehicleRow = gridBlock(table, 'c3-to-hit').rows.find((row) => row.id === 'vehicle')
+    if (!vehicleRow) throw new Error('missing vehicle row')
+    const firstCell = vehicleRow.cells[0]
+    if (typeof firstCell !== 'object' || !('parts' in firstCell)) {
+      throw new Error('expected parts cell')
+    }
+    const blackPart = firstCell.parts.find((part) => part.key === 'black')
+    if (!blackPart) throw new Error('missing black part')
+    blackPart.value = 11
+
+    const smokeRow = gridBlock(table, 'c4-gun-ammo').rows.find((row) => row.id === 'smoke')
+    if (!smokeRow) throw new Error('missing smoke row')
+    smokeRow.cells[0] = 3
+
+    entry(table, 'c5-firer-drm', 'case-f-intensive-fire').value = '+1'
+
+    const changed = calc(
+      {
+        profile: { ammo: 'SMOKE' },
+        conditions: { intensiveFire: true },
+      },
+      table,
+    )
+
+    expect(changed.basicTh).toBe(11)
+    expect(changed.c4Total).toBe(3)
+    expect(changed.modifiedTh).toBe(14)
+    expect(changed.drmTotal).toBe(1)
+    expect(changed.finalTh).toBe(13)
+  })
+
+  it('reflects changed C5/C6 entry values for case C, L, H and P', () => {
+    const table = makeTable()
+    entry(table, 'c5-firer-drm', 'case-c-bounding-firer').value =
+      'Case B + [Stabilized: +2 / T/ST: +3 / NT: +4]'
+    entry(table, 'c6-target-drm', 'case-l-point-blank').value = '-3 (2-hex range: -2)'
+    entry(table, 'c5-firer-drm', 'case-h-captured').value = '+3 (+6 if both apply)'
+    entry(table, 'c6-target-drm', 'case-p-target-size').value = '-3 to +3'
+
+    const c = calc({ conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' } }, table)
+    expect(c.drmTotal).toBe(5)
+
+    expect(calc({ range: 1 }, table).drmTotal).toBe(-3)
+    expect(calc({ range: 2 }, table).drmTotal).toBe(-2)
+
+    expect(calc({ conditions: { captured: true } }, table).drmTotal).toBe(3)
+    expect(calc({ conditions: { captured: true, nonQualified: true } }, table).drmTotal).toBe(6)
+
+    const size3 = calc({ targetSize: 3 }, table)
+    expect(size3.drmRows.find((row) => row.id === 'case-p-target-size')?.adjustment).toBe(3)
+    expect(size3.warnings.join(' ')).not.toContain('Non-standard target size')
+  })
+})
+
+describe('tank To Hit engine — C5 firer cases', () => {
+  it('cases A: gun type first hexspine, additional hexspines, and terrain doubling', () => {
+    const firstT = calc({ profile: { gunType: 't' }, conditions: { caChanged: true, caHexspines: 1 } })
+    expect(rowIds(firstT)).toEqual(['case-a-first-hexspine'])
+    expect(firstT.drmTotal).toBe(1)
+
+    const firstSt = calc({
+      profile: { gunType: 'st' },
+      conditions: { caChanged: true, caHexspines: 1 },
+    })
+    expect(firstSt.drmTotal).toBe(2)
+
+    const firstNt = calc({
+      profile: { gunType: 'nt' },
+      conditions: { caChanged: true, caHexspines: 1 },
+    })
+    expect(firstNt.drmTotal).toBe(3)
+
+    const additional = calc({
+      profile: { gunType: 'st' },
+      conditions: { caChanged: true, caHexspines: 2 },
+    })
+    expect(additional.drmRows.map((row) => [row.id, row.adjustment])).toEqual([
+      ['case-a-first-hexspine', 2],
+      ['case-a-additional-hexspine', 1],
+    ])
+    expect(additional.drmTotal).toBe(3)
+
+    const terrain = calc({
+      profile: { gunType: 'st' },
+      conditions: { caChanged: true, caHexspines: 2, inFirerTerrain: true },
+    })
+    expect(terrain.drmRows.map((row) => row.adjustment)).toEqual([4, 2])
+    expect(terrain.drmTotal).toBe(6)
+    expect(terrain.drmRows[0]?.label).toContain('first hexspine changed')
+    expect(terrain.drmRows[0]?.ruleRefs).toContain('C.5.1')
+  })
+
+  it('cases A exclusions: BFF, Area, and LATW suppress Case A with a reason', () => {
+    const bff = calc({
+      conditions: {
+        firingStatus: 'bounding-fire',
+        caChanged: true,
+        caHexspines: 1,
+      },
+    })
+    expect(rowIds(bff)).not.toContain('case-a-first-hexspine')
+    expect(bff.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-a', reason: 'Not with Bounding First Fire' }),
+      ]),
+    )
+    expect(bff.warnings.join(' ')).toContain('Not with Bounding First Fire')
+
+    const area = calc({
+      targetType: 'area',
+      profile: { thColor: 'red' },
+      conditions: { caChanged: true, caHexspines: 1 },
+    })
+    expect(rowIds(area)).not.toContain('case-a-first-hexspine')
+    expect(area.warnings.join(' ')).toContain('Area Target Type')
+
+    const latw = calc({
+      profile: { weaponKind: 'latw' },
+      conditions: { caChanged: true, caHexspines: 1 },
+    })
+    expect(rowIds(latw)).not.toContain('case-a-first-hexspine')
+    expect(latw.warnings.join(' ')).toContain('LATW')
+  })
+
+  it('case B applies only to AFPh stationary fire with terrain value', () => {
+    const standard = calc({ conditions: { firingStatus: 'afph-stationary' } })
+    expect(rowIds(standard)).toEqual(['case-b-afph'])
+    expect(standard.drmTotal).toBe(2)
+    expect(standard.finalTh).toBe(8)
+
+    const terrain = calc({
+      conditions: { firingStatus: 'afph-stationary', inFirerTerrain: true },
+    })
+    expect(terrain.drmTotal).toBe(3)
+    expect(terrain.finalTh).toBe(7)
+
+    const normal = calc()
+    expect(rowIds(normal)).toEqual([])
+  })
+
+  it('derives one of Cases C/C1/C2 from Bounding Fire continuous-LOS MP', () => {
+    const c = calc({
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' },
+    })
+    expect(rowIds(c)).toEqual(['case-c-bounding-firer'])
+    expect(c.drmTotal).toBe(4)
+    expect(c.finalTh).toBe(6)
+
+    const c1 = calc({
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: '2.5-3' },
+    })
+    expect(rowIds(c1)).toEqual(['case-c1-restricted-aim'])
+    expect(c1.drmTotal).toBe(5)
+    expect(c1.finalTh).toBe(5)
+
+    const c2 = calc({
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'lte2' },
+    })
+    expect(rowIds(c2)).toEqual(['case-c2-limited-aim'])
+    expect(c2.drmTotal).toBe(6)
+    expect(c2.finalTh).toBe(4)
+
+    const stabilized = calc({
+      profile: { stabilized: true },
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' },
+    })
+    expect(stabilized.drmTotal).toBe(3)
+    expect(stabilized.finalTh).toBe(7)
+
+    const nt = calc({
+      profile: { gunType: 'nt' },
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' },
+    })
+    expect(nt.drmTotal).toBe(5)
+    expect(nt.finalTh).toBe(5)
+  })
+
+  it('models Motion Fire stabilized +1 and non-stabilized double-lower-dr special dice', () => {
+    const stabilized = calc({
+      profile: { stabilized: true },
+      conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt2' },
+    })
+    expect(rowIds(stabilized)).toEqual(['case-c-bounding-firer', 'case-c4-motion-firer'])
+    expect(stabilized.drmRows.map((row) => row.adjustment)).toEqual([3, 1])
+    expect(stabilized.drmTotal).toBe(4)
+    expect(stabilized.finalTh).toBe(6)
+    expect(stabilized.motionFireSpecialDice).toBe(false)
+    expect(stabilized.probability).toBeCloseTo(15 / 36)
+
+    const special = calc({
+      conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt2' },
+    })
+    expect(rowIds(special)).toEqual(['case-c-bounding-firer', 'case-c4-motion-firer'])
+    expect(special.drmTotal).toBe(4)
+    expect(special.finalTh).toBe(6)
+    expect(special.motionFireSpecialDice).toBe(true)
+    expect(special.probability).toBeCloseTo(8 / 36)
+    expect(special.hitPairCounts).toEqual({ total: 8, hull: 5, turret: 3 })
+    expect(special.warnings.join(' ')).toContain('lower dr')
+    expect(special.hitDicePairs.find((pair) => pair.colored === 1 && pair.white === 4)).toMatchObject({
+      effectiveSum: 6,
+      finalDr: 10,
+      aspect: 'turret',
+    })
+    expect(
+      special.hitDicePairs.find((pair) => pair.colored === 2 && pair.white === 3),
+    ).toBeUndefined()
+  })
+
+  it('case D, Case E with terrain, and Case F conflicts', () => {
+    const pinned = calc({ conditions: { pinned: true } })
+    expect(rowIds(pinned)).toEqual(['case-d-pinned'])
+    expect(pinned.drmTotal).toBe(2)
+
+    const pinnedFire = calc({ conditions: { pinned: true, intensiveFire: true } })
+    expect(rowIds(pinnedFire)).toEqual(['case-d-pinned'])
+    expect(pinnedFire.warnings.join(' ')).toContain('Intensive Fire')
+    expect(pinnedFire.disabledCases).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'case-f', reason: 'Not with Pinned firer' })]),
+    )
+
+    const intensive = calc({ conditions: { intensiveFire: true } })
+    expect(rowIds(intensive)).toEqual(['case-f-intensive-fire'])
+    expect(intensive.drmTotal).toBe(2)
+
+    const mgIntensive = calc({
+      profile: { weaponKind: 'mg' },
+      conditions: { intensiveFire: true },
+    })
+    expect(rowIds(mgIntensive)).toEqual([])
+    expect(mgIntensive.warnings.join(' ')).toContain('Only Guns')
+
+    const afphIntensive = calc({
+      conditions: { firingStatus: 'afph-stationary', intensiveFire: true },
+    })
+    expect(rowIds(afphIntensive)).toEqual(['case-b-afph'])
+    expect(afphIntensive.warnings.join(' ')).toContain('Advance Fire Phase')
+
+    const sameHex = calc({ range: 0, conditions: { sameHex: true } })
+    expect(rowIds(sameHex)).toEqual(['case-e-within-hex'])
+    expect(sameHex.drmTotal).toBe(2)
+
+    const terrain = calc({ range: 0, conditions: { sameHex: true, inFirerTerrain: true } })
+    expect(terrain.drmTotal).toBe(4)
+
+    const atRangeZero = calc({ range: 0 })
+    expect(rowIds(atRangeZero)).toEqual(['case-e-within-hex'])
+  })
+
+  it('cases H and I from captured/non-qualified and buttoned up', () => {
+    const captured = calc({
+      conditions: { captured: true },
+      profile: { thColor: 'black' },
+    })
+    expect(rowIds(captured)).toEqual(['case-h-captured'])
+    expect(captured.drmTotal).toBe(2)
+    expect(captured.thColor).toBe('red')
+    expect(captured.thColorSource).toBe('captured')
+    expect(captured.warnings.join(' ')).toContain('red TH#')
+
+    const nonQualified = calc({ conditions: { nonQualified: true } })
+    expect(nonQualified.drmTotal).toBe(2)
+    expect(nonQualified.thColor).toBe('red')
+
+    const both = calc({ conditions: { captured: true, nonQualified: true } })
+    expect(both.drmRows[0]?.adjustment).toBe(4)
+    expect(both.drmTotal).toBe(4)
+
+    const buttoned = calc({ conditions: { buttonedUp: true } })
+    expect(rowIds(buttoned)).toEqual(['case-i-buttoned-up'])
+    expect(buttoned.drmTotal).toBe(1)
+  })
+})
+
+describe('tank To Hit engine — target cases', () => {
+  it('case G validates deliberate immobilization and applies +5 when legal', () => {
+    const legal = calc({
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(legal.available).toBe(true)
+    expect(rowIds(legal)).toEqual(['case-g-deliberate-immobilization'])
+    expect(legal.drmTotal).toBe(5)
+    expect(legal.finalTh).toBe(5)
+    expect(legal.drmRows[0]?.caseId).toBe('G')
+    expect(legal.drmRows[0]?.detail).toContain('Hull hit only')
+    expect(legal.drmRows[0]?.tableRefs).toContain('hull-hit')
+    expect(legal.drmRows[0]?.tableNotes.join(' ')).toContain('Hull Hit Required')
+    expect(legal.notes.join(' ')).toContain('Hull hit only')
+    expect(legal.notes.join(' ')).toContain('Hull Hit Required')
+    expect(legal.drmRows[0]?.ruleRefs).toContain('C.5.7')
+  })
+
+  it('case G reports a plain reason and unavailable result when validation fails', () => {
+    const tooLow = calc({
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 6, targetLowestHullAf: 6 },
+    })
+    expect(tooLow.available).toBe(false)
+    expect(tooLow.status).toBe('unavailable')
+    expect(tooLow.probability).toBeNull()
+    expect(tooLow.warnings.join(' ')).toContain('lowest hull AF')
+    expect(tooLow.disabledCases).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'case-g' })]),
+    )
+
+    const missingTk = calc({ conditions: { deliberateImmobilization: true } })
+    expect(missingTk.available).toBe(false)
+    expect(missingTk.warnings.join(' ')).toContain('Basic TK#')
+
+    const range = calc({
+      range: 7,
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(range.available).toBe(false)
+    expect(range.warnings.join(' ')).toContain('6 hexes or less')
+
+    const infantry = calc({
+      targetType: 'infantry',
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(infantry.warnings.join(' ')).toContain('Vehicle target')
+
+    const area = calc({
+      targetType: 'area',
+      profile: { thColor: 'red' },
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(area.available).toBe(false)
+    expect(area.warnings.join(' ')).toContain('Area Target Type')
+
+    const mg = calc({
+      profile: { weaponKind: 'mg' },
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(mg.warnings.join(' ')).toContain('MG')
+
+    const latw = calc({
+      profile: { weaponKind: 'latw' },
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(latw.warnings.join(' ')).toContain('LATW')
+
+    const indirect = calc({
+      profile: { isIndirectFire: true },
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(indirect.warnings.join(' ')).toContain('Indirect Fire')
+
+    const ife = calc({
+      profile: { usesIfe: true },
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(ife.warnings.join(' ')).toContain('IFE')
+
+    const isIfe = calc({
+      profile: { isIfe: true },
+      conditions: { deliberateImmobilization: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(isIfe.warnings.join(' ')).toContain('IFE')
+
+    const hd = calc({
+      conditions: { deliberateImmobilization: true, hullDown: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(hd.warnings.join(' ')).toContain('Hull Down')
+
+    const immobilized = calc({
+      conditions: { deliberateImmobilization: true, targetImmobilized: true },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(immobilized.warnings.join(' ')).toContain('immobilized')
+  })
+
+  it('case G disables proactively when not selected', () => {
+    const result = calc({ range: 7 })
+    expect(result.available).toBe(true)
+    expect(result.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'case-g',
+          reason: expect.stringContaining('6 hexes or less'),
+        }),
+      ]),
+    )
+  })
+
+  it('cases J/J1/J2 derive from moving vehicles and DFF MP expenditure', () => {
+    const plain = calc({ conditions: { targetMoving: true } })
+    expect(rowIds(plain)).toEqual(['case-j-moving'])
+    expect(plain.drmTotal).toBe(2)
+    expect(plain.finalTh).toBe(8)
+
+    const nonDff = calc({
+      conditions: { targetMoving: true, targetMpSpent: 'lte1' },
+    })
+    expect(rowIds(nonDff)).toEqual(['case-j-moving'])
+
+    const j1 = calc({
+      conditions: {
+        targetMoving: true,
+        defensiveFirstFire: true,
+        targetMpSpent: 'lte3',
+      },
+    })
+    expect(rowIds(j1)).toEqual(['case-j1-restricted-aim'])
+    expect(j1.drmTotal).toBe(3)
+
+    const j2 = calc({
+      conditions: {
+        targetMoving: true,
+        defensiveFirstFire: true,
+        targetMpSpent: 'lte1',
+      },
+    })
+    expect(rowIds(j2)).toEqual(['case-j2-limited-aim'])
+    expect(j2.drmTotal).toBe(4)
+    expect(j2.finalTh).toBe(6)
+  })
+
+  it('case O excludes all Case J modifiers', () => {
+    const result = calc({
+      conditions: {
+        targetMoving: true,
+        defensiveFirstFire: true,
+        targetMpSpent: 'lte1',
+        hazardousMovement: true,
+      },
+    })
+    expect(rowIds(result)).toEqual(['case-o-hazardous-movement'])
+    expect(result.drmTotal).toBe(-2)
+    expect(result.finalTh).toBe(12)
+    expect(result.warnings.join(' ')).toContain('Hazardous Movement')
+    expect(result.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-j', reason: 'Not with Hazardous Movement (Case O)' }),
+      ]),
+    )
+  })
+
+  it('cases J3/J4 apply to DFF vs moving Infantry and stack', () => {
+    const both = calc({
+      targetType: 'infantry',
+      range: 5,
+      conditions: {
+        targetMoving: true,
+        defensiveFirstFire: true,
+        ffnam: true,
+        ffmo: true,
+      },
+    })
+    expect(rowIds(both)).toEqual(['case-j3-ffnam', 'case-j4-ffmo'])
+    expect(both.drmRows.map((row) => row.adjustment)).toEqual([-1, -1])
+    expect(both.drmTotal).toBe(-2)
+    expect(both.finalTh).toBe(10)
+
+    const j3 = calc({
+      targetType: 'infantry',
+      conditions: {
+        targetMoving: true,
+        defensiveFirstFire: true,
+        ffnam: true,
+      },
+    })
+    expect(rowIds(j3)).toEqual(['case-j3-ffnam'])
+    expect(j3.drmTotal).toBe(-1)
+
+    const noDff = calc({
+      targetType: 'infantry',
+      conditions: { targetMoving: true, ffnam: true, ffmo: true },
+    })
+    expect(rowIds(noDff)).toEqual([])
+    expect(noDff.warnings.join(' ')).toContain('Defensive First Fire')
+    expect(noDff.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-j', reason: 'Case J is NA vs Infantry' }),
+      ]),
+    )
+
+    const vehicle = calc({
+      conditions: {
+        targetMoving: true,
+        defensiveFirstFire: true,
+        ffnam: true,
+      },
+    })
+    expect(rowIds(vehicle)).toEqual(['case-j-moving'])
+    expect(vehicle.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-j3', reason: 'Applies only to moving Infantry' }),
+      ]),
+    )
+    expect(vehicle.warnings.join(' ')).toContain('moving Infantry')
+  })
+
+  it('case E conflicts with J3/J4, L, and M', () => {
+    const infantry = calc({
+      targetType: 'infantry',
+      range: 0,
+      conditions: {
+        sameHex: true,
+        targetMoving: true,
+        defensiveFirstFire: true,
+        ffnam: true,
+        ffmo: true,
+      },
+    })
+    expect(rowIds(infantry)).toEqual(['case-e-within-hex'])
+    expect(infantry.warnings.join(' ')).toContain('fire within hex')
+    expect(infantry.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-j3', reason: 'Not with fire within hex (Case E)' }),
+        expect.objectContaining({ key: 'case-j4', reason: 'Not with fire within hex (Case E)' }),
+      ]),
+    )
+
+    const boreSighted = calc({
+      range: 0,
+      conditions: { sameHex: true, boreSighted: true },
+    })
+    expect(rowIds(boreSighted)).toEqual(['case-e-within-hex'])
+    expect(boreSighted.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-m', reason: 'Not with fire within hex (Case E)' }),
+      ]),
+    )
+
+    const pointBlank = calc({
+      range: 1,
+      conditions: { sameHex: true },
+    })
+    expect(rowIds(pointBlank)).toEqual(['case-e-within-hex'])
+    expect(pointBlank.warnings.join(' ')).toContain('0 hex range')
+    expect(pointBlank.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-l', reason: 'Not with fire within hex (Case E)' }),
+      ]),
+    )
+  })
+
+  it('case K, L, M, N, O, P, Q, R derive from state and inputs', () => {
+    const concealed = calc({ conditions: { concealed: true } })
+    expect(rowIds(concealed)).toEqual(['case-k-concealed'])
+    expect(concealed.drmTotal).toBe(2)
+
+    expect(calc({ range: 1 }).drmRows).toEqual([
+      expect.objectContaining({
+        id: 'case-l-point-blank',
+        adjustment: -2,
+        ruleRefs: expect.arrayContaining(['C.6.3']),
+      }),
+    ])
+    expect(calc({ range: 2 }).drmRows).toEqual([
+      expect.objectContaining({ id: 'case-l-point-blank', adjustment: -1 }),
+    ])
+    expect(calc({ range: 3 }).drmRows).toEqual([])
+
+    const moving = calc({ range: 2, conditions: { targetMoving: true } })
+    expect(rowIds(moving)).not.toContain('case-l-point-blank')
+    expect(moving.warnings.join(' ')).toContain('moving')
+    expect(moving.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-l', reason: 'Not vs a moving/Motion target' }),
+      ]),
+    )
+
+    const motionFirer = calc({
+      range: 2,
+      conditions: { firingStatus: 'motion-fire' },
+    })
+    expect(rowIds(motionFirer)).not.toContain('case-l-point-blank')
+    expect(motionFirer.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-l', reason: 'Not for a Motion/Non-Stopped firer' }),
+      ]),
+    )
+
+    const area = calc({
+      targetType: 'area',
+      profile: { thColor: 'red' },
+      range: 2,
+      conditions: { concealed: true, tem: 2 },
+    })
+    expect(rowIds(area)).toEqual(['case-k-concealed'])
+    expect(area.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-l', reason: 'Not applicable to Area Target Type' }),
+        expect.objectContaining({
+          key: 'case-q',
+          reason: 'TEM (Case Q) does not apply to Area Target Type',
+        }),
+      ]),
+    )
+    expect(area.warnings.join(' ')).toContain('TEM')
+
+    const bore = calc({ conditions: { boreSighted: true } })
+    expect(rowIds(bore)).toEqual(['case-m-bore-sighted'])
+    expect(bore.drmTotal).toBe(-2)
+
+    const acquired = calc({ conditions: { acquired: '-1' } })
+    expect(rowIds(acquired)).toEqual(['case-n-acquired'])
+    expect(acquired.drmTotal).toBe(-1)
+    expect(calc({ conditions: { acquired: '-2' } }).drmTotal).toBe(-2)
+
+    const bothMN = calc({
+      conditions: { boreSighted: true, acquired: '-2' },
+    })
+    expect(rowIds(bothMN)).toEqual(['case-m-bore-sighted'])
+    expect(bothMN.drmTotal).toBe(-2)
+    expect(bothMN.warnings.join(' ')).toContain('Bore-sighted')
+    expect(bothMN.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'case-n',
+          reason: 'Not with Bore-sighted location (choose one; Case M applied)',
+        }),
+      ]),
+    )
+
+    const mgAcquired = calc({
+      profile: { weaponKind: 'mg' },
+      conditions: { acquired: '-1' },
+    })
+    expect(rowIds(mgAcquired)).toEqual([])
+    expect(mgAcquired.warnings.join(' ')).toContain('non-mortar SW')
+
+    const mortarAcquired = calc({
+      profile: { isMortar: true },
+      conditions: { acquired: '-1' },
+    })
+    expect(rowIds(mortarAcquired)).toEqual(['case-n-acquired'])
+
+    const hazard = calc({ conditions: { hazardousMovement: true } })
+    expect(rowIds(hazard)).toEqual(['case-o-hazardous-movement'])
+    expect(hazard.drmTotal).toBe(-2)
+
+    const size = calc({ targetSize: 2 })
+    expect(size.drmRows).toEqual([
+      expect.objectContaining({ id: 'case-p-target-size', adjustment: 2 }),
+    ])
+    const sizeZero = calc({ targetSize: 0 })
+    expect(sizeZero.drmRows.some((row) => row.id === 'case-p-target-size')).toBe(false)
+
+    const nonStandard = calc({ targetSize: 3 })
+    expect(nonStandard.warnings.join(' ')).toContain('Non-standard target size +3')
+    expect(nonStandard.drmRows).toEqual([
+      expect.objectContaining({ id: 'case-p-target-size', adjustment: 3 }),
+    ])
+
+    const areaP = calc({
+      targetType: 'area',
+      profile: { thColor: 'red' },
+      targetSize: 1,
+    })
+    expect(areaP.drmRows).toEqual([
+      expect.objectContaining({ id: 'case-p-target-size', adjustment: 1 }),
+    ])
+
+    const temAndHindrance = calc({
+      conditions: { tem: 2, hindrance: 1 },
+    })
+    expect(temAndHindrance.drmRows.map((row) => [row.id, row.adjustment])).toEqual([
+      ['case-q-tem', 2],
+      ['case-r-hindrance', 1],
+    ])
+    expect(temAndHindrance.drmTotal).toBe(3)
+    expect(temAndHindrance.finalTh).toBe(7)
+    expect(temAndHindrance.drmRows.find((row) => row.id === 'case-q-tem')?.ruleRefs).toContain(
+      'C.6.8',
+    )
+
+    const hdTem = calc({ conditions: { hullDown: true, tem: 2 } })
+    expect(rowIds(hdTem)).not.toContain('case-q-tem')
+    expect(hdTem.warnings.join(' ')).toContain('Hull Down')
+    expect(hdTem.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'case-q',
+          reason: 'A Hull Down target may not claim Case Q (TEM) in addition to HD',
+        }),
+      ]),
+    )
+  })
+
+  it('case N vs case G exclusion', () => {
+    const result = calc({
+      conditions: { deliberateImmobilization: true, acquired: '-1' },
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(result.available).toBe(true)
+    expect(rowIds(result)).toEqual(['case-g-deliberate-immobilization'])
+    expect(result.drmTotal).toBe(5)
+    expect(result.warnings.join(' ')).toContain('Acquisition')
+    expect(result.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'case-n',
+          reason: 'NA for Deliberate Immobilization (Case G)',
+        }),
+      ]),
+    )
+  })
+})
+
+describe('tank To Hit engine — Area target rules', () => {
+  it('forces red Basic TH#, applies Area C4 rows, and suppresses restricted cases', () => {
+    const result = calc({
+      targetType: 'area',
+      profile: { thColor: 'black', ammo: 'SMOKE', barrel: 'short' },
+      range: 5,
+      conditions: {
+        firingStatus: 'motion-fire',
+        boundingMpSpent: 'lte2',
+        caChanged: true,
+        caHexspines: 1,
+        concealed: true,
+        tem: 2,
+        sameHex: false,
+      },
+    })
+
+    expect(result.available).toBe(true)
+    expect(result.thColor).toBe('red')
+    expect(result.thColorSource).toBe('area')
+    expect(result.warnings.join(' ')).toContain('red Basic TH#')
+    expect(result.basicTh).toBe(7)
+    expect(result.c4Rows.map((row) => row.id)).toEqual(['smoke'])
+    expect(result.c4Total).toBe(2)
+    expect(result.modifiedTh).toBe(9)
+    expect(result.drmRows.map((row) => row.id)).toEqual(['case-k-concealed'])
+    expect(result.drmTotal).toBe(2)
+    expect(result.finalTh).toBe(7)
+
+    expect(result.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-a' }),
+        expect.objectContaining({ key: 'case-c' }),
+        expect.objectContaining({ key: 'case-c1' }),
+        expect.objectContaining({ key: 'case-c2' }),
+        expect.objectContaining({ key: 'case-c4' }),
+        expect.objectContaining({ key: 'case-e' }),
+        expect.objectContaining({ key: 'case-g' }),
+        expect.objectContaining({ key: 'case-l' }),
+        expect.objectContaining({ key: 'case-q' }),
+      ]),
+    )
+  })
+
+  it('does not apply Case E, G, or Q to Area, and rejects zero-range Area fire with a warning', () => {
+    const result = calc({
+      targetType: 'area',
+      profile: { thColor: 'red' },
+      range: 0,
+      conditions: { sameHex: true, tem: 2 },
+    })
+    expect(result.drmRows.some((row) => row.id === 'case-e-within-hex')).toBe(false)
+    expect(result.drmRows.some((row) => row.id === 'case-g-deliberate-immobilization')).toBe(false)
+    expect(result.drmRows.some((row) => row.id === 'case-q-tem')).toBe(false)
+    expect(result.warnings.join(' ')).toContain("Area Target Type cannot be used within the firer's own hex")
+
+    expect(
+      calc({
+        targetType: 'area',
+        profile: { thColor: 'black' },
+        range: 7,
+      }).thColor,
+    ).toBe('red')
+  })
+})
+
+describe('tank To Hit engine — TH colour and unit profile helpers', () => {
+  it('bridges unit TH colour derivation and manual colour choice', () => {
+    const manual = resolveToHitThColor(null, { manualColor: null })
+    expect(manual).toEqual({ thColor: undefined, requiresColorChoice: true, derivation: null })
+
+    const chosen = resolveToHitThColor(null, { manualColor: 'red' })
+    expect(chosen.thColor).toBe('red')
+    expect(chosen.requiresColorChoice).toBe(false)
+
+    const unit = parseAslUnit(
+      ordnanceDatum(
+        'o-italian',
+        {
+          nation: 'italian',
+          name: 'Cannone da 47/32',
+          type: 'AT',
+          csize: '47',
+          dates: '35-43',
+          special: 'NT',
+        },
+        'Cannone da 47/32',
+      ),
+    )
+    if (!unit) throw new Error('expected unit')
+    expect(resolveToHitThColor(unit, { targetType: 'vehicle' })).toMatchObject({
+      thColor: 'red',
+      requiresColorChoice: false,
+    })
+    expect(resolveToHitThColor(unit, { captured: true }).thColor).toBe('red')
+  })
+
+  it('requires an explicit colour for manual profiles instead of defaulting', () => {
+    const result = calc({ profile: { thColor: null } })
+    expect(result.available).toBe(false)
+    expect(result.status).toBe('requires-color')
+    expect(result.requiresColorChoice).toBe(true)
+    expect(result.thColor).toBeNull()
+    expect(result.basicTh).toBeNull()
+    expect(result.probability).toBeNull()
+    expect(result.warnings.join(' ').toLowerCase()).toContain('colour')
+
+    const omitted = calc({ profile: { thColor: undefined } })
+    expect(omitted.status).toBe('requires-color')
+  })
+
+  it('uses a real parsed vehicle profile through buildAttackerProfileFromUnit', () => {
+    const unit = parseAslUnit(
+      vehicleDatum(
+        'v-panther',
+        {
+          nation: 'german',
+          name: 'Panther',
+          type: 'MT',
+          dates: '43-45',
+          size: '1',
+          af: '8/4',
+          ta: '+FSR',
+          ma: '75L',
+          ma_mount: 'T',
+          gt: 'T',
+          am: 'A4<sup>1</sup>',
+          rof: '1',
+          note: '',
+          dagger: '',
+          notes: '',
+        },
+        'Panther',
+      ),
+    )
+    if (!unit) throw new Error('expected unit')
+    const built = buildAttackerProfileFromUnit(unit, { targetType: 'vehicle' })
+
+    expect(built.profile).toMatchObject({
+      caliberMm: 75,
+      barrel: 'long',
+      gunType: 't',
+      stabilized: false,
+      weaponKind: 'gun',
+      ammo: 'AP',
+      thColor: 'black',
+    })
+    expect(built.thColorResolution.thColor).toBe('black')
+    expect(built.thColorResolution.requiresColorChoice).toBe(false)
+    expect(built.thColorResolution.derivation?.verifyNote).toContain('A.25')
+
+    const result = calculateTankToHit(makeTable(), {
+      profile: built.profile,
+      targetType: 'vehicle',
+      targetSize: 1,
+      range: 13,
+      conditions: conditions(),
+      thColorDerivation: built.thColorResolution.derivation,
+    })
+    expect(result.basicTh).toBe(8)
+    expect(result.c4Total).toBe(1)
+    expect(result.modifiedTh).toBe(9)
+    expect(result.drmRows.map((row) => [row.id, row.adjustment])).toEqual([
+      ['case-p-target-size', 1],
+    ])
+    expect(result.drmTotal).toBe(1)
+    expect(result.finalTh).toBe(8)
+    expect(result.probability).toBeCloseTo(26 / 36)
+  })
+
+  it('uses a real parsed ordnance profile, including mortar detection and HE ammo selection', () => {
+    const unit = parseAslUnit(
+      ordnanceDatum(
+        'o-mtr',
+        {
+          nation: 'german',
+          name: '5cm leGrW 36',
+          type: 'MTR',
+          csize: "<span style='text-decoration:overline'>50*</span>",
+          rof: '3',
+          range: '2-13',
+          dates: '36-45',
+          special: '5PP',
+        },
+        '5cm leGrW 36',
+      ),
+    )
+    if (!unit) throw new Error('expected unit')
+    const built = buildAttackerProfileFromUnit(unit, { targetType: 'area' })
+
+    expect(built.profile).toMatchObject({
+      caliberMm: 50,
+      barrel: 'short',
+      gunType: 'nt',
+      weaponKind: 'gun',
+      ammo: 'HE',
+      thColor: 'red',
+      isMortar: true,
+    })
+    expect(built.profile.ammoAvailability?.AP).toBe(false)
+    expect(built.profile.ammoAvailability?.HE).toBe(true)
+
+    const areaResult = calculateTankToHit(makeTable(), {
+      profile: built.profile,
+      targetType: 'area',
+      targetSize: 0,
+      range: 13,
+      conditions: conditions(),
+      thColorDerivation: built.thColorResolution.derivation,
+    })
+    expect(areaResult.thColor).toBe('red')
+    expect(areaResult.basicTh).toBe(8)
+    expect(areaResult.c4Rows.map((row) => row.id)).toEqual(['barrel-short', 'caliber-57mm'])
+    expect(areaResult.c4Total).toBe(-2)
+    expect(areaResult.modifiedTh).toBe(6)
+
+    const acquired = calculateTankToHit(makeTable(), {
+      profile: built.profile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions({ acquired: '-1' }),
+      thColorDerivation: built.thColorResolution.derivation,
+    })
+    expect(acquired.drmRows.map((row) => row.id)).toEqual(['case-n-acquired'])
+    expect(acquired.drmTotal).toBe(-1)
+  })
+
+  it('propagates unit profile metadata into warnings and preserves manual overrides', () => {
+    const unit = parseAslUnit(
+      vehicleDatum(
+        'v-rst',
+        {
+          nation: 'german',
+          name: 'RST Tank',
+          type: 'MT',
+          dates: '43-45',
+          size: '1',
+          af: '6/3',
+          ma: '75',
+          ma_mount: 'T',
+          gt: 'RST',
+          am: '',
+          rof: '1',
+        },
+        'RST Tank',
+      ),
+    ) as AslUnit | null
+    if (!unit) throw new Error('expected unit')
+
+    const built = buildAttackerProfileFromUnit(unit, { thColor: 'red' })
+    expect(built.profile.thColor).toBe('red')
+    expect(built.profile.requiresButtonedUp).toBe(true)
+    expect(built.thColorResolution.thColor).toBe('red')
+
+    const result = calculateTankToHit(makeTable(), {
+      profile: { ...built.profile, ammo: 'APCR' },
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions(),
+    })
+    expect(result.available).toBe(true)
+    expect(result.thColor).toBe('red')
+    expect(result.warnings.join(' ')).toContain('Buttoned Up')
+    expect(result.warnings.join(' ')).toContain('APCR')
+  })
+})
+
+describe('tank To Hit engine — unavailable and invalid states', () => {
+  it('returns an unavailable result when expected blocks are missing', () => {
+    const table = makeTable()
+    table.blocks = table.blocks.filter((block) => block.id !== 'c3-to-hit')
+    const result = calc({}, table)
+    expect(result.available).toBe(false)
+    expect(result.status).toBe('unavailable')
+    expect(result.probability).toBeNull()
+    expect(result.warnings.join(' ')).toContain('c3-to-hit')
+  })
+
+  it('returns unavailable when a needed entry or row is missing instead of using a fallback', () => {
+    const missingEntryTable = makeTable()
+    const c5 = modifierBlock(missingEntryTable, 'c5-firer-drm')
+    c5.entries = c5.entries.filter((candidate) => candidate.id !== 'case-f-intensive-fire')
+    const missingEntry = calc({ conditions: { intensiveFire: true } }, missingEntryTable)
+    expect(missingEntry.available).toBe(false)
+    expect(missingEntry.status).toBe('unavailable')
+    expect(missingEntry.warnings.join(' ')).toContain('case-f-intensive-fire')
+
+    const missingRowTable = makeTable()
+    const c4 = gridBlock(missingRowTable, 'c4-gun-ammo')
+    c4.rows = c4.rows.filter((row) => row.id !== 'barrel-short')
+    const missingRow = calc({ profile: { barrel: 'short' }, range: 13 }, missingRowTable)
+    expect(missingRow.available).toBe(false)
+    expect(missingRow.warnings.join(' ')).toContain('barrel-short')
+
+    const missingPTable = makeTable()
+    const c6 = modifierBlock(missingPTable, 'c6-target-drm')
+    c6.entries = c6.entries.filter((candidate) => candidate.id !== 'case-p-target-size')
+    const missingP = calc({ targetSize: 1 }, missingPTable)
+    expect(missingP.available).toBe(false)
+    expect(missingP.warnings.join(' ')).toContain('case-p-target-size')
+  })
+
+  it('returns unavailable for missing range coverage and invalid numeric inputs', () => {
+    const table = makeTable()
+    const c3 = gridBlock(table, 'c3-to-hit')
+    const rangeHeader = c3.header[0]
+    if (!rangeHeader) throw new Error('missing header')
+    rangeHeader.cells[0] = { col: 'range-0-6', value: '0-5' }
+    const gap = calc({ range: 6 }, table)
+    expect(gap.available).toBe(false)
+    expect(gap.warnings.join(' ')).toContain('6')
+
+    const negativeRange = calc({ range: -1 })
+    expect(negativeRange.available).toBe(false)
+    expect(negativeRange.warnings.join(' ')).toContain('Range')
+
+    const fractionalRange = calc({ range: 1.5 })
+    expect(fractionalRange.available).toBe(false)
+
+    const badCaliber = calc({ profile: { caliberMm: 0 } })
+    expect(badCaliber.available).toBe(false)
+    expect(badCaliber.warnings.join(' ')).toContain('Caliber')
+
+    const fractionalSize = calc({ targetSize: 1.5 })
+    expect(fractionalSize.available).toBe(false)
+  })
+
+  it('reads range columns from the table headers rather than a hardcoded range map', () => {
+    const table = makeTable()
+    const c3 = gridBlock(table, 'c3-to-hit')
+    const rangeHeader = c3.header[0]
+    if (!rangeHeader) throw new Error('missing header')
+    rangeHeader.cells[0] = { col: 'range-0-6', value: '0-10' }
+    const widened = calc({ range: 8 }, table)
+    expect(widened.available).toBe(true)
+    expect(widened.basicTh).toBe(10)
+    expect(widened.rangeBand?.label).toBe('0-10')
+  })
+
+  it('returns unavailable rather than a misleading number when C4 special dice text is missing', () => {
+    const table = makeTable()
+    entry(table, 'c5-firer-drm', 'case-c4-motion-firer').value =
+      'Stabilized: Case C/C1/C2 +1; Other: Case C/C1/C2'
+    const result = calc(
+      { conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt2' } },
+      table,
+    )
+    expect(result.available).toBe(false)
+    expect(result.status).toBe('unavailable')
+    expect(result.probability).toBeNull()
+    expect(result.warnings.join(' ')).toContain('special dice mode')
+  })
+
+  it('warns for unavailable ammunition but keeps inputs and result', () => {
+    const result = calc({
+      profile: {
+        ammo: 'APCR',
+        ammoAvailability: {
+          AP: true,
+          APCR: false,
+          APDS: false,
+          HEAT: false,
+          HE: true,
+          SMOKE: false,
+        },
+      },
+      range: 5,
+    })
+    expect(result.available).toBe(true)
+    expect(result.warnings.join(' ')).toContain('APCR')
+  })
+})

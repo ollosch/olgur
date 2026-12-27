@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `frontend/src/lib/asl/tankToHit.ts` with typed input/result models and no Vue/Pinia/DOM dependency. Read C3 base values and C4/C5/C6 values/choices from a passed `TableDocument` (active table slug `to-hit`) so the table remains the source of truth; return an unavailable result if the document lacks the expected blocks/IDs.
 - [ ] Support attacker inputs from a selected vehicle/ordnance profile or manual profile: caliber mm, barrel `none|short|long|extraLong`, gun type `t|st|nt` (only these three; normalize vehicle `gt` codes `T`→T, `ST/RST/1MT`→ST, `NT`→NT, `T-NT`→T, `1MT-NT`→ST, blank→NT unless `ma_mount` T→T), stabilized toggle, weapon kind `gun|mg|latw`, ammo `AP|APCR|APDS|HEAT|HE|SMOKE`; target type `vehicle|infantry|area`, target size -2..+2, exact hex range, black/red TH colour. Add a pure TH-colour derivation helper for unit profiles (Area red; ATR/MG black unless captured; captured/non-qualified red; simple nation/name/date hints; fallback black with verify note); manual profiles express `thColor` as required/undefined (never a silent default).

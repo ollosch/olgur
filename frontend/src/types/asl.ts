@@ -49,6 +49,14 @@ export interface AslAttackConditions {
   deliberateImmobilization: boolean
   targetMoving: boolean
   targetMpSpent: AslTargetMpSpent
+  /** Defensive First Fire shot; required for Cases J1/J2/J3/J4. */
+  defensiveFirstFire: boolean
+  /** Moving Infantry using Non-Assault Movement (Case J3 FFNAM). */
+  ffnam: boolean
+  /** Moving Infantry in Open Ground (Case J4 FFMO). */
+  ffmo: boolean
+  /** Target vehicle is already immobilized (Deliberate Immobilization is NA). */
+  targetImmobilized: boolean
   concealed: boolean
   hazardousMovement: boolean
   hullDown: boolean
