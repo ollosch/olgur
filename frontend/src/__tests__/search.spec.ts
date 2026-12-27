@@ -9,6 +9,7 @@ import {
   rankRule,
   rankRuleMatches,
   search,
+  type SearchPublishedGroup,
   type SearchResultKind,
   type SearchTool,
 } from '@/lib/search'
@@ -751,6 +752,177 @@ describe('search', () => {
     const groups = search({ query: '  ALPHA  ', rules, activeModuleIds: ['core'] })
 
     expect(groups[0]?.results.map((result) => result.id)).toEqual(['core-1'])
+  })
+})
+
+describe('tool-published search results', () => {
+  function publishedGroup(
+    id: string,
+    label: string,
+    entries: SearchPublishedGroup['entries'],
+  ): SearchPublishedGroup {
+    return { id, label, entries }
+  }
+
+  function publishedEntry(
+    id: string,
+    label: string,
+    overrides: Partial<SearchPublishedGroup['entries'][number]> = {},
+  ): SearchPublishedGroup['entries'][number] {
+    return {
+      id,
+      label,
+      target: { toolId: 'terrain-chart', entryId: id },
+      ...overrides,
+    }
+  }
+
+  it('returns published groups after built-ins under their provider label with tool-entry targets', () => {
+    const terrainGroup = publishedGroup('terrain', 'Terrain', [
+      publishedEntry('b-woods', 'Woods', {
+        aliases: ['13.'],
+        snippet: 'B · 13. · Woods',
+      }),
+    ])
+
+    const groups = search({
+      query: 'woods',
+      rules: [rule('woods-rule', 'B2.4', 'Woods Rule')],
+      tools: [tool('terrain-chart', 'Terrain Effects Chart', ['Terrain', 'TEC', 'Terrain Chart'])],
+      publishedGroups: [terrainGroup],
+      activeModuleIds: ['core'],
+    })
+
+    expect(groups.map((group) => group.kind)).toEqual(['rule', 'tool-entry'])
+    expect(groups.map((group) => group.key)).toEqual(['rule', 'published:terrain'])
+    expect(groups.map((group) => group.label)).toEqual(['Rules', 'Terrain'])
+    expect(groups[1]?.results[0]).toEqual({
+      kind: 'tool-entry',
+      id: 'b-woods',
+      label: 'Woods',
+      snippet: 'B · 13. · Woods',
+      target: { kind: 'tool-entry', toolId: 'terrain-chart', entryId: 'b-woods' },
+    })
+  })
+
+  it('matches published entries on label and aliases with exact/prefix/contains ranking', () => {
+    const group = publishedGroup('terrain', 'Terrain', [
+      publishedEntry('alias-prefix', 'Bush', { aliases: ['Woodsland'] }),
+      publishedEntry('contains', 'Light Woods'),
+      publishedEntry('prefix-b', 'Woods B'),
+      publishedEntry('label-exact', 'Woods'),
+      publishedEntry('alias-exact', 'Marsh', { aliases: ['woods'] }),
+      publishedEntry('prefix-a', 'Woods A'),
+    ])
+
+    const groups = search({ query: '  WOODS ', publishedGroups: [group] })
+
+    expect(groups[0]?.results.map((result) => result.id)).toEqual([
+      'alias-exact',
+      'label-exact',
+      'alias-prefix',
+      'prefix-a',
+      'prefix-b',
+      'contains',
+    ])
+  })
+
+  it('applies the shared cap and expands built-in and published groups independently', () => {
+    const fireEntries = Array.from({ length: SEARCH_RESULT_CAP + 2 }, (_, index) =>
+      publishedEntry(`entry-${index}`, `Fire ${String(index).padStart(2, '0')}`),
+    )
+    const groupsInput: SearchPublishedGroup[] = [
+      publishedGroup('terrain', 'Terrain', fireEntries),
+      publishedGroup('other', 'Other', fireEntries),
+    ]
+    const rules = Array.from({ length: SEARCH_RESULT_CAP + 2 }, (_, index) =>
+      rule(`rule-${index}`, `1.${index}`, `Fire ${index}`),
+    )
+
+    const capped = search({
+      query: 'fire',
+      rules,
+      publishedGroups: groupsInput,
+      activeModuleIds: ['core'],
+    })
+    expect(capped.map((group) => group.key)).toEqual([
+      'rule',
+      'published:terrain',
+      'published:other',
+    ])
+    expect(capped.map((group) => group.total)).toEqual([12, 12, 12])
+    expect(capped.map((group) => group.hiddenCount)).toEqual([2, 2, 2])
+    expect(capped.map((group) => group.results.length)).toEqual([10, 10, 10])
+
+    const expandTerrainOnly = search(
+      {
+        query: 'fire',
+        rules,
+        publishedGroups: groupsInput,
+        activeModuleIds: ['core'],
+      },
+      { expandedGroupKeys: ['published:terrain'] },
+    )
+    expect(expandTerrainOnly.map((group) => group.hiddenCount)).toEqual([2, 0, 2])
+    expect(expandTerrainOnly.map((group) => group.results.length)).toEqual([10, 12, 10])
+
+    const mixed = search(
+      {
+        query: 'fire',
+        rules,
+        publishedGroups: groupsInput,
+        activeModuleIds: ['core'],
+      },
+      {
+        expandedKinds: new Set<SearchResultKind>(['rule']),
+        expandedGroupKeys: new Set(['published:other']),
+      },
+    )
+    expect(mixed.map((group) => group.hiddenCount)).toEqual([0, 2, 0])
+    expect(mixed.map((group) => group.results.length)).toEqual([12, 10, 12])
+  })
+
+  it('omits empty published groups and keeps provider input order after built-ins', () => {
+    const groups = search({
+      query: 'fire',
+      tables: [table('fire-table', 'Fire Table')],
+      publishedGroups: [
+        publishedGroup('empty', 'Empty', [publishedEntry('none', 'Nothing')]),
+        publishedGroup('terrain', 'Terrain', [publishedEntry('b-fire', 'Fire')]),
+        publishedGroup('second', 'Second', [publishedEntry('s-fire', 'Fire')]),
+      ],
+      activeModuleIds: ['core'],
+    })
+
+    expect(groups.map((group) => group.kind)).toEqual([
+      'table',
+      'tool-entry',
+      'tool-entry',
+    ])
+    expect(groups.map((group) => group.key)).toEqual([
+      'table',
+      'published:terrain',
+      'published:second',
+    ])
+    expect(groups.map((group) => group.label)).toEqual(['Tables', 'Terrain', 'Second'])
+  })
+
+  it('keeps provider group keys collision-safe for repeated and distinct provider ids', () => {
+    const groups = search({
+      query: 'fire',
+      publishedGroups: [
+        publishedGroup('terrain', 'Terrain A', [publishedEntry('a', 'Fire A')]),
+        publishedGroup('terrain', 'Terrain B', [publishedEntry('b', 'Fire B')]),
+        publishedGroup('other', 'Other', [publishedEntry('c', 'Fire C')]),
+      ],
+    })
+
+    expect(groups).toHaveLength(3)
+    expect(new Set(groups.map((group) => group.key)).size).toBe(3)
+    expect(groups[0]?.key).toContain('terrain')
+    expect(groups[1]?.key).toContain('terrain')
+    expect(groups[2]?.key).toContain('other')
+    expect(groups.map((group) => group.label)).toEqual(['Terrain A', 'Terrain B', 'Other'])
   })
 })
 

@@ -6,16 +6,28 @@ import type { GameDatum, IndexEntry, Rule } from '@/types/domain'
  * and show-all/pagination. It has no Vue, Pinia, router, or DOM dependency.
  */
 
-export type SearchResultKind = 'rule' | 'index' | 'table' | 'sop' | 'tool'
+export type BuiltInSearchResultKind = 'rule' | 'index' | 'table' | 'sop' | 'tool'
 
-/** Fixed group order; empty groups are omitted. */
-export const SEARCH_KIND_ORDER: readonly SearchResultKind[] = [
+export type SearchResultKind = BuiltInSearchResultKind | 'tool-entry'
+
+/** Fixed group order for built-in groups; empty groups are omitted. */
+export const SEARCH_KIND_ORDER: readonly BuiltInSearchResultKind[] = [
   'rule',
   'index',
   'table',
   'sop',
   'tool',
 ]
+
+/** Default display labels for built-in and generic result kinds. */
+export const SEARCH_KIND_LABELS: Record<SearchResultKind, string> = {
+  rule: 'Rules',
+  index: 'Index entries',
+  table: 'Tables',
+  sop: 'Sequence of Play',
+  tool: 'Tools',
+  'tool-entry': 'Tool entries',
+}
 
 /** Shared default result cap for each search group (overlay and Index tab). */
 export const SEARCH_RESULT_CAP = 10
@@ -34,6 +46,7 @@ export type SearchTarget =
   | { kind: 'table'; tableId: string; moduleId: string }
   | { kind: 'sop'; sopId: string }
   | { kind: 'tool'; toolId: string }
+  | { kind: 'tool-entry'; toolId: string; entryId: string }
 
 export interface SearchResult {
   kind: SearchResultKind
@@ -52,8 +65,36 @@ export interface SearchTool {
   target: SearchTarget
 }
 
+/** Target data a tool publishes for one of its own search entries. */
+export interface SearchPublishedTarget {
+  toolId: string
+  entryId: string
+}
+
+/** One entry published by a tool for its own result group. */
+export interface SearchPublishedEntry {
+  /** Stable entry id within the provider (used as the result id). */
+  id: string
+  label: string
+  aliases?: readonly string[]
+  snippet?: string
+  target: SearchPublishedTarget
+}
+
+/** One tool-owned result group (for example a chart's terrain rows). */
+export interface SearchPublishedGroup {
+  /** Provider id; included in the collision-safe group key. */
+  id: string
+  label: string
+  entries: readonly SearchPublishedEntry[]
+}
+
 export interface SearchGroup {
   kind: SearchResultKind
+  /** Collision-safe group identity for expansion/show-all. Built-ins use their kind. */
+  key: string
+  /** Display heading for the group. */
+  label: string
   results: SearchResult[]
   total: number
   hiddenCount: number
@@ -68,6 +109,8 @@ export interface SearchInput {
   sop?: GameDatum | null
   /** Current toolbar tool entries, if any. */
   tools?: readonly SearchTool[]
+  /** Optional tool-published result groups, returned after built-in groups. */
+  publishedGroups?: readonly SearchPublishedGroup[]
   /** Only content from these Modules is eligible; omitted means all Modules. */
   activeModuleIds?: IdCollection
   /** Only Index entries in this visible-entry projection are eligible; omitted means all. */
@@ -76,6 +119,8 @@ export interface SearchInput {
 
 export interface SearchOptions {
   expandedKinds?: ReadonlySet<SearchResultKind> | readonly SearchResultKind[]
+  /** Expansion by collision-safe group key (works for built-in and published groups). */
+  expandedGroupKeys?: ReadonlySet<string> | readonly string[]
 }
 
 export interface RuleMatch {
@@ -136,13 +181,13 @@ function containsId(ids: IdCollection | undefined, id: string): boolean {
   return (ids as ReadonlySet<string>).has(id)
 }
 
-function isKindExpanded(
-  expanded: SearchOptions['expandedKinds'],
-  kind: SearchResultKind,
+function collectionContains(
+  collection: ReadonlySet<string> | readonly string[] | undefined,
+  value: string,
 ): boolean {
-  if (!expanded) return false
-  if (Array.isArray(expanded)) return expanded.includes(kind)
-  return (expanded as ReadonlySet<SearchResultKind>).has(kind)
+  if (!collection) return false
+  if (Array.isArray(collection)) return (collection as readonly string[]).includes(value)
+  return (collection as ReadonlySet<string>).has(value)
 }
 
 /**
@@ -365,6 +410,24 @@ export function rankToolMatches(tools: readonly SearchTool[], query: string): To
   )
 }
 
+function rankPublishedEntryMatches(
+  group: SearchPublishedGroup,
+  query: string,
+): SearchPublishedEntry[] {
+  const q = normalizeQuery(query)
+  if (!q) return []
+  const matches: { entry: SearchPublishedEntry; rank: number }[] = []
+  for (const entry of group.entries) {
+    const rank = rankFields([entry.label, ...(entry.aliases ?? [])], q)
+    if (rank < 3) matches.push({ entry, rank })
+  }
+  return sortNamedMatches(
+    matches,
+    (match) => match.rank,
+    (match) => ({ label: match.entry.label, id: match.entry.id }),
+  ).map((match) => match.entry)
+}
+
 /** Shared pagination helper for search groups and Index-tab letter browsing. */
 export function paginateItems<T>(
   items: readonly T[],
@@ -426,6 +489,33 @@ function toIndexResult(match: IndexEntryMatch): SearchResult {
   return result
 }
 
+function toPublishedResult(entry: SearchPublishedEntry): SearchResult {
+  const result: SearchResult = {
+    kind: 'tool-entry',
+    id: entry.id,
+    label: entry.label,
+    target: {
+      kind: 'tool-entry',
+      toolId: entry.target.toolId,
+      entryId: entry.target.entryId,
+    },
+  }
+  if (entry.snippet !== undefined) result.snippet = entry.snippet
+  return result
+}
+
+function uniquePublishedGroupKey(providerId: string, usedKeys: Set<string>): string {
+  const base = `published:${providerId}`
+  let key = base
+  let suffix = 2
+  while (usedKeys.has(key)) {
+    key = `${base}#${suffix}`
+    suffix += 1
+  }
+  usedKeys.add(key)
+  return key
+}
+
 /**
  * Search the active scope and return grouped results in fixed kind order.
  * Each group carries its visible results, total matches, and hidden count
@@ -467,7 +557,7 @@ export function search(input: SearchInput, options: SearchOptions = {}): SearchG
 
   const toolMatches = input.tools ? rankToolMatches(input.tools, q) : []
 
-  const resultsByKind: Record<SearchResultKind, SearchResult[]> = {
+  const resultsByKind: Record<BuiltInSearchResultKind, SearchResult[]> = {
     rule: ruleMatches.map((match) => toRuleResult(match.rule)),
     index: indexMatches.map(toIndexResult),
     table: tableMatches.map((match) => toTableResult(match.table)),
@@ -480,10 +570,32 @@ export function search(input: SearchInput, options: SearchOptions = {}): SearchG
     const results = resultsByKind[kind]
     if (results.length === 0) continue
     const page = paginateItems(results, {
-      expanded: isKindExpanded(options.expandedKinds, kind),
+      expanded:
+        collectionContains(options.expandedKinds, kind) ||
+        collectionContains(options.expandedGroupKeys, kind),
     })
     groups.push({
       kind,
+      key: kind,
+      label: SEARCH_KIND_LABELS[kind],
+      results: page.items,
+      total: page.total,
+      hiddenCount: page.hiddenCount,
+    })
+  }
+
+  const usedKeys = new Set(groups.map((group) => group.key))
+  for (const published of input.publishedGroups ?? []) {
+    const matches = rankPublishedEntryMatches(published, q)
+    if (matches.length === 0) continue
+    const key = uniquePublishedGroupKey(published.id, usedKeys)
+    const page = paginateItems(matches.map(toPublishedResult), {
+      expanded: collectionContains(options.expandedGroupKeys, key),
+    })
+    groups.push({
+      kind: 'tool-entry',
+      key,
+      label: published.label,
       results: page.items,
       total: page.total,
       hiddenCount: page.hiddenCount,

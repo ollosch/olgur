@@ -6,35 +6,37 @@ import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
+import { useSystemStore } from '@/stores/system'
+import { useTerrainChartStore } from '@/stores/terrainChart'
 import { search } from '@/lib/search'
-import type { SearchGroup, SearchResult, SearchResultKind, SearchTool } from '@/lib/search'
+import type { SearchGroup, SearchPublishedGroup, SearchResult, SearchTool } from '@/lib/search'
+import {
+  getTerrainChartPublishedGroup,
+  TERRAIN_CHART_TOOL_ID,
+} from '@/lib/terrainChart'
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import type { Rule } from '@/types/domain'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import RuleContent from '@/components/RuleContent.vue'
 
-const GROUP_LABELS: Record<SearchResultKind, string> = {
-  rule: 'Rules',
-  index: 'Index entries',
-  table: 'Tables',
-  sop: 'Sequence of Play',
-  tool: 'Tools',
-}
-
 const shortcutStore = useShortcutStore()
 const contentStore = useContentStore()
 const gameDataPanel = useGameDataPanelStore()
+const systemStore = useSystemStore()
+const terrainChartStore = useTerrainChartStore()
 const router = useRouter()
 const route = useRoute()
 const { readTarget, resolveTarget } = useRuleLinkTargets()
 
 // Persistent state — survives open/close cycles
 const query = ref('')
-const expandedKinds = ref<SearchResultKind[]>([])
+const expandedGroupKeys = ref<string[]>([])
 
 watch(query, () => {
-  expandedKinds.value = []
+  expandedGroupKeys.value = []
 })
+
+const isAslSystem = computed((): boolean => systemStore.currentSystem?.slug === 'asl')
 
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -75,8 +77,20 @@ const toolEntries = computed((): SearchTool[] => {
       target: { kind: 'tool', toolId: 'sop' },
     })
   }
+  if (isAslSystem.value) {
+    tools.push({
+      id: TERRAIN_CHART_TOOL_ID,
+      label: 'Terrain Effects Chart',
+      names: ['Terrain', 'TEC', 'Terrain Chart'],
+      target: { kind: 'tool', toolId: TERRAIN_CHART_TOOL_ID },
+    })
+  }
   return tools
 })
+
+const publishedGroups = computed((): SearchPublishedGroup[] =>
+  isAslSystem.value ? [getTerrainChartPublishedGroup()] : [],
+)
 
 const searchGroups = computed((): SearchGroup[] =>
   search(
@@ -87,16 +101,19 @@ const searchGroups = computed((): SearchGroup[] =>
       tables: contentStore.activeTables,
       sop: contentStore.activeSop,
       tools: toolEntries.value,
+      publishedGroups: publishedGroups.value,
       activeModuleIds: contentStore.activeModules.map((module) => module.id),
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
     },
-    { expandedKinds: expandedKinds.value },
+    { expandedGroupKeys: expandedGroupKeys.value },
   ),
 )
 
 const displayGroups = computed(() =>
   searchGroups.value.map((group) => ({
     kind: group.kind,
+    key: group.key,
+    label: group.label,
     hiddenCount: group.hiddenCount,
     results: group.results.map((result) => ({
       result,
@@ -114,13 +131,9 @@ const displayGroups = computed(() =>
 
 const hasResults = computed((): boolean => searchGroups.value.length > 0)
 
-function groupLabel(kind: SearchResultKind): string {
-  return GROUP_LABELS[kind]
-}
-
-function expandKind(kind: SearchResultKind): void {
-  if (!expandedKinds.value.includes(kind)) {
-    expandedKinds.value = [...expandedKinds.value, kind]
+function expandGroup(key: string): void {
+  if (!expandedGroupKeys.value.includes(key)) {
+    expandedGroupKeys.value = [...expandedGroupKeys.value, key]
   }
 }
 
@@ -195,7 +208,21 @@ function performToolAction(toolId: string): void {
   }
   if (toolId === 'sop' && contentStore.activeSop) {
     gameDataPanel.toggleSop()
+    return
   }
+  if (toolId === TERRAIN_CHART_TOOL_ID) {
+    terrainChartStore.clearHighlight()
+    gameDataPanel.openTerrainChart()
+  }
+}
+
+function performToolEntryAction(toolId: string, entryId: string): boolean {
+  if (toolId === TERRAIN_CHART_TOOL_ID) {
+    gameDataPanel.openTerrainChart()
+    terrainChartStore.setTargetRow(entryId)
+    return true
+  }
+  return false
 }
 
 function selectResult(result: SearchResult): void {
@@ -206,6 +233,8 @@ function selectResult(result: SearchResult): void {
     gameDataPanel.openSop()
   } else if (target.kind === 'tool') {
     performToolAction(target.toolId)
+  } else if (target.kind === 'tool-entry') {
+    if (!performToolEntryAction(target.toolId, target.entryId)) return
   } else {
     return
   }
@@ -252,14 +281,14 @@ function onKeyDown(e: KeyboardEvent): void {
         <template v-if="query.trim() && hasResults">
           <template
             v-for="(group, groupIndex) in displayGroups"
-            :key="group.kind"
+            :key="group.key"
           >
             <!-- Separator between groups -->
             <div v-if="groupIndex > 0" class="border-t border-border/50 my-2" />
 
             <div class="px-3 pt-1 pb-1">
               <p class="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                {{ groupLabel(group.kind) }}
+                {{ group.label }}
               </p>
             </div>
 
@@ -315,12 +344,28 @@ function onKeyDown(e: KeyboardEvent): void {
                       : undefined
                   "
                   :data-tool-id="
-                    item.result.target.kind === 'tool' ? item.result.target.toolId : undefined
+                    item.result.target.kind === 'tool'
+                      ? item.result.target.toolId
+                      : item.result.target.kind === 'tool-entry'
+                        ? item.result.target.toolId
+                        : undefined
+                  "
+                  :data-entry-id="
+                    item.result.target.kind === 'tool-entry'
+                      ? item.result.target.entryId
+                      : undefined
                   "
                   @click="selectResult(item.result)"
                   @keydown.enter="selectResult(item.result)"
                 >
                   <span class="text-foreground text-xs truncate">{{ item.result.label }}</span>
+                  <span
+                    v-if="item.result.snippet"
+                    data-test="search-result-snippet"
+                    class="text-muted-foreground text-[11px] truncate"
+                  >
+                    {{ item.result.snippet }}
+                  </span>
                 </div>
               </template>
             </template>
@@ -328,7 +373,7 @@ function onKeyDown(e: KeyboardEvent): void {
             <button
               v-if="group.hiddenCount > 0"
               class="w-full px-4 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
-              @click="expandKind(group.kind)"
+              @click="expandGroup(group.key)"
             >
               {{ group.hiddenCount }} more…
             </button>

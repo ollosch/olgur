@@ -28,6 +28,7 @@ import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useInteractionStore } from '@/stores/interaction'
 import { useMembershipStore } from '@/stores/membership'
 import { useShortcutStore } from '@/stores/shortcut'
+import { useTerrainChartStore } from '@/stores/terrainChart'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import {
   contentSource,
@@ -67,6 +68,7 @@ function buildRouter() {
 }
 
 interface SeedSearchOptions {
+  slug?: string
   modules?: { id: string; isCore?: boolean; sortOrder?: number }[]
   membership?: ReturnType<typeof makeMembership> | null
   rules?: Record<string, Rule[]>
@@ -77,6 +79,7 @@ interface SeedSearchOptions {
 async function seedSearch(options: SeedSearchOptions = {}): Promise<void> {
   const moduleSpecs = options.modules ?? [{ id: 'mod1' }]
   await contentSource.seedSystem({
+    slug: options.slug,
     modules: moduleSpecs.map((module) => ({ ...module, permissions: draftReader })),
   })
   if (options.membership) useMembershipStore().setMembership('sys1', options.membership)
@@ -776,5 +779,122 @@ describe('GlobalSearchOverlay — results', () => {
     expect(wrapper.text()).not.toContain('Panther')
     expect(wrapper.text()).not.toContain('Units')
     expect(wrapper.text()).toContain('No results')
+  })
+})
+
+describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    localStorage.clear()
+  })
+
+  it('renders the Terrain group with chart/rule snippets and expands show-all independently', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      slug: 'asl',
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: { core: [rule('core-2', 'core', '2.0', 'Rule Two')] },
+    })
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('2.')
+
+    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual(['Rules', 'Terrain'])
+    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(10)
+    expect(wrapper.text()).toContain('1 more…')
+    const firstTerrain = wrapper.find('[data-test="search-tool-entry-result"]')
+    expect(firstTerrain.text()).toMatch(/[BFG] · .+ · /)
+
+    const more = wrapper.findAll('button').find((button) => button.text().includes('1 more…'))
+    await more!.trigger('click')
+    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(11)
+    expect(wrapper.text()).not.toContain('1 more…')
+    expect(wrapper.findAll('[data-test="search-rule-result"], [role="button"]')).toHaveLength(12)
+
+    await wrapper.find('input').setValue('woods')
+    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(3)
+  })
+
+  it('selecting a Terrain result opens the TEC tool with the target row and closes the overlay', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      slug: 'asl',
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+    })
+    const wrapper = mountOverlay(pinia)
+    const panel = useGameDataPanelStore()
+    const terrainStore = useTerrainChartStore()
+    terrainStore.setSearchQuery('old search')
+
+    await wrapper.find('input').setValue('woods')
+    const result = wrapper.find(
+      '[data-test="search-tool-entry-result"][data-entry-id="b-woods"]',
+    )
+    expect(result.exists()).toBe(true)
+    expect(result.text()).toContain('Woods')
+    expect(result.text()).toContain('B · 13. · Woods')
+    await result.trigger('click')
+
+    expect(panel.terrainChartOpen).toBe(true)
+    expect(terrainStore.targetRowId).toBe('b-woods')
+    expect(terrainStore.searchQuery).toBe('')
+    expect(useShortcutStore().overlayOpen).toBe(false)
+  })
+
+  it('shows the Terrain Effects Chart tool entry for all aliases and opens it publicly', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      slug: 'asl',
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+    })
+    const wrapper = mountOverlay(pinia)
+    const panel = useGameDataPanelStore()
+    const terrainStore = useTerrainChartStore()
+
+    for (const query of ['Terrain', 'TEC', 'Terrain Chart', 'Terrain Effects Chart']) {
+      await wrapper.find('input').setValue(query)
+      const result = wrapper.find(
+        '[data-test="search-tool-result"][data-tool-id="terrain-chart"]',
+      )
+      expect(result.exists()).toBe(true)
+      expect(result.text()).toContain('Terrain Effects Chart')
+    }
+
+    terrainStore.setTargetRow('b-woods')
+    await wrapper.find('input').setValue('TEC')
+    await wrapper
+      .find('[data-test="search-tool-result"][data-tool-id="terrain-chart"]')
+      .trigger('click')
+
+    expect(panel.terrainChartOpen).toBe(true)
+    expect(terrainStore.targetRowId).toBeNull()
+    expect(useShortcutStore().overlayOpen).toBe(false)
+  })
+
+  it('hides the TEC tool entry and Terrain results on non-ASL systems', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      slug: 'not-asl',
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+    })
+    const wrapper = mountOverlay(pinia)
+
+    for (const query of ['woods', 'TEC', 'Terrain Effects Chart']) {
+      await wrapper.find('input').setValue(query)
+      expect(
+        wrapper.find('[data-test="search-tool-result"][data-tool-id="terrain-chart"]').exists(),
+      ).toBe(false)
+      expect(wrapper.find('[data-test="search-tool-entry-result"]').exists()).toBe(false)
+      expect(wrapper.findAll('p').map((p) => p.text().trim())).not.toContain('Terrain')
+    }
   })
 })

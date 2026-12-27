@@ -848,4 +848,48 @@ describe('TerrainChartSurface — legend, responsive hooks, and transient target
     expect(store.revealChartOverrides).toEqual([])
     expect(store.revealRowOverrides).toEqual([])
   })
+
+  it('reveals a hidden DTO chart and hidden row transiently and clears highlight on a filter toggle', async () => {
+    const saved: TerrainChartPreferences = {
+      pto: false,
+      dto: false,
+      hiddenColumns: ['kindle', 'notes'],
+      hiddenRows: ['f-sand'],
+    }
+    const { wrapper } = mountSurface({ preferences: saved })
+    const store = useTerrainChartStore()
+    const search = () => panel(wrapper).find('[data-test="terrain-chart-search"]')
+    const scrollSpy = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(() => {})
+
+    store.setSearchQuery('cactus')
+    await nextTick()
+    store.setTargetRow('f-sand')
+    await nextTick()
+    await flushPromises()
+
+    expect((search().element as HTMLInputElement).value).toBe('')
+    expect(store.revealChartOverrides).toEqual(['F'])
+    expect(store.revealRowOverrides).toEqual(['f-sand'])
+    const target = panel(wrapper).find('tbody tr[data-terrain-row-id="f-sand"]')
+    expect(target.exists()).toBe(true)
+    expect(target.attributes('data-chart-id')).toBe('F')
+    expect(target.attributes('data-highlighted')).toBe('true')
+    expect(target.find('[data-test="terrain-chart-badge"]').text()).toBe('F')
+    expect(loadTerrainChartPreferences()).toEqual(saved)
+    expect(localStorage.getItem(TERRAIN_CHART_PREFERENCES_STORAGE_KEY)).toBe(
+      JSON.stringify(saved),
+    )
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' })
+
+    await panel(wrapper).find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
+
+    expect(store.targetRowId).toBeNull()
+    expect(store.revealChartOverrides).toEqual([])
+    expect(store.revealRowOverrides).toEqual([])
+    expect(loadTerrainChartPreferences()).toMatchObject({ dto: true })
+    expect(panel(wrapper).find('tbody tr[data-terrain-row-id="f-sand"]').exists()).toBe(false)
+    expect(panel(wrapper).find('tbody tr[data-terrain-row-id="f-open-ground"]').exists()).toBe(true)
+  })
 })

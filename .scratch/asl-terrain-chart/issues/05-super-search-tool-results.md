@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Extend `frontend/src/lib/search.ts` with the generic tool-published results contract: optional published groups in `SearchInput` (provider id/label, entries with id/label/aliases/snippet/target), a generic tool-entry target/toolId+entryId, ranking on label+aliases using existing exact/prefix/contains rules, scoped result cap/show-all expansion, and published groups returned after built-in groups under their provider label with collision-safe group identity. Preserve existing rule/index/table/sop/tool behavior and ordering.
 - [ ] Update `SearchGroup`/`SearchResult`/`SearchResultKind`/overlay plumbing as needed so groups can carry provider id/label keys and `expandedKinds` can expand each published group independently. Update `GlobalSearchOverlay.vue` to render published groups with the existing result-list/separator/show-all UX and dispatch tool-entry selection.
