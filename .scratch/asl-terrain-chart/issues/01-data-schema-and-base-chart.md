@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Create `frontend/src/types/terrainChart.ts` (or matching types) and `frontend/src/data/asl/terrainEffectsChart.ts` (or JSON + typed loader) implementing the spec schema: version, 16 column definitions/groups/defaults, chart objects, row `id`/`rule`/`label`/`crossRef`/`flags`/`cells`, legends/notes.
 - [ ] Extract the canonical **B. Terrain Chart** from `backend/data/asl/PDF/tec.pdf` (official source; HTML only as helper): 49 PDF top-level rows in rule-number PDF order, all 16 columns, printed cell text with multi-line/bracket/brace values preserved, concealment/rallyDrm flags, legend/notes lines. Use stable `b-*` row IDs and `b-` prefix conventions.
