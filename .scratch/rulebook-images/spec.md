@@ -1,6 +1,6 @@
 # Rulebook Images, Unit Counter Images, And Tank Tool Display
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-27
 Source: Grilling session covering ASL, BCS, and ZOC-Bond rulebook/Tables PDFs, the existing rule-image endpoint, and the ASL Tank Tool.

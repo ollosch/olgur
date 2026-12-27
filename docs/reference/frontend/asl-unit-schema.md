@@ -4,13 +4,18 @@
 
 ## Envelope
 
-Every vehicle/ordnance content record carries `schema_version: 1`, `kind: "vehicle" | "ordnance"`, `id`, `nation`, `counters`, `name`, `type`, `bpv`, `rf`, `rf_notes`, `dates`, `note`, `dagger`, `notes`, `weapon`, `ammo`, `features`, and `special_text` (plain display text used for To Kill exception matching).
+Every vehicle/ordnance content record carries `schema_version: 1`, `kind: "vehicle" | "ordnance"`, `id`, `nation`, `counters`, `name`, `slug`, `counter_image`, `type`, `bpv`, `rf`, `rf_notes`, `dates`, `note`, `dagger`, `notes`, `weapon`, `ammo`, `features`, and `special_text` (plain display text used for To Kill exception matching).
 
 Common normalized pieces:
 - `dates`: `{ raw, start, end, nonstandard, issue }`; `start`/`end` are `{ year, month: number | null }`. Two-digit years map to 19xx. Empty dates are `start: null, end: null`; unparseable or end-before-start dates set `nonstandard: true` and `issue`.
 - `note` / `dagger` / `notes`: raw rule-content markup (for safe `RuleContent`), or `null` when absent.
 - `weapon`: `{ raw, display, caliber_mm, barrel: "none"|"short"|"long"|"extra_long", kind: "gun"|"mg"|"atr"|"dc"|"other", no_ap, no_he, ft, ft_two_hex, mount, gun_type: "t"|"st"|"nt", stabilized, requires_buttoned_up, usable, unusable_reason, optional, superscripts, unknown_tokens }`. `raw` preserves source markup; `display` is the plain base value. Overline HTML on `csize` becomes `no_ap`; underline becomes `no_he` (C.2.2.1). `mount` is `turret | bow | rear | side | non_turreted | null`. Vehicle `gt` codes normalize to T/ST/NT (`RST`/`1MT` are ST with `requires_buttoned_up: true`); ordnance `special` leading `T`/`ST`/`NT` sets turret type. `stabilized` is currently always `false` because the local authoring records do not carry an explicit gyrostabilizer field.
 - `features` (structured known flags): boolean flags `qsu`, `rfnm`, `no_if`, `nm`, `h_d`, `no_gunshield`, `acq_na`, `low_ammo`, `crewed`, `apcr_only`, `uses_apcr_tk_table`, `towing_na`, `towing_risk`, `air_bursts_na`, `oba`, `no_oba`, `has_ife`, `towed`; nullable values `ife_breakdown`, `multiple_tk_dr`, `portage_points`, `portage_points_dismounted`, `limbered_fire` (bracket content for `LF [...]`), `towed_from` (parsed date from `Towed<sup>...</sup>`); arrays `rule_tokens` (e.g. `"12" AP TK#`) and `unknown_tokens`. Any special token not recognized is preserved in `unknown_tokens` with raw `special_raw` still intact.
+
+## Slug And Counter Image
+
+- `slug`: explicit normalized identifier derived from `(nation, name)` by `backend/data/asl/normalize_asl_units.py`. The nationality prefix and name are each Unicode NFKD-normalized with combining marks removed, lowercased, whitespace runs replaced with `_`, and punctuation/non-alphanumeric characters other than `_` stripped; they are joined with `_` (an empty base falls back to `<kind>_<id>`). Examples: U.S. `M18 GMC` → `us_m18_gmc`; German `PzKpfw III(Fl)` → `german_pzkpfw_iiifl`. Same-base collisions within vehicles or within ordnance get deterministic `_2`, `_3`, ... suffixes in source order and are logged in `backend/data/asl/slug_collisions.log`.
+- `counter_image`: nullable front counter image filename (`{slug}.png`) under `images/asl/core/units/`; omitted/null when no counter was extracted. It is a filename only, not a path or URL. The back-side `{slug}_back.png` is a local asset convention and is not stored in normalized or Game data. Existing Game data slugs (`vehicle-<id>` / `ordnance-<id>`) are unchanged and separate from the normalized `slug`; the frontend parser maps `counter_image` to `counterImage` and falls back to `datum.slug` if normalized `slug` is absent/empty.
 
 ### Vehicle-specific fields
 
@@ -93,7 +98,7 @@ Vehicle `am` supplies general ammo; vehicle `s` is parsed as smoke/WP/etc after 
 ## Conversion, Backups, And Re-Import
 
 - Created local gitignored backups before in-place conversion: `backend/data/asl/asl_vehicles.pre-normalization.json` and `asl_ordnance.pre-normalization.json`. Do not commit/remove them with this task.
-- Conversion script kept locally (gitignored data dir): `backend/data/asl/normalize_asl_units.py`.
+- Conversion script kept locally (gitignored data dir): `backend/data/asl/normalize_asl_units.py` (assigns `slug`/collision suffixes and preserves extracted `counter_image` front filenames). Local counter extraction script: `backend/data/asl/extract_unit_counters.py` (manifest `backend/data/asl/unit_counters_manifest.json`); `{slug}_back.png` assets remain local-only.
 - Re-imported locally via `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction`: imported 547 vehicles and 248 ordnance records successfully.
 - Conversion flags (not hidden):
   - Goliath (`2101`) has nonstandard `size: 3` (`name: null`, `nonstandard: true`).
