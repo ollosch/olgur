@@ -90,6 +90,8 @@ const completeConfig: SystemConfig = {
   toc_depth: 4,
   proofread_threshold: 5,
   cover_image: 'https://example.com/new.png',
+  collapse_examples: false,
+  show_images: true,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

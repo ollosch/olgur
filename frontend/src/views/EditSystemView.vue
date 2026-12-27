@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSystemStore } from '@/stores/system'
 import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import MetadataEditForm from '@/components/systems/MetadataEditForm.vue'
 import {
   emptyMetadataFormValues,
@@ -19,6 +21,8 @@ const nonReaderEntry = useNonReaderEntryStore()
 const systemId = computed(() => route.params.systemId as string)
 const loading = ref(true)
 const formValues = ref<MetadataFormValues>(emptyMetadataFormValues())
+const collapseExamples = ref(false)
+const showImages = ref(true)
 
 const system = computed<System | null>(() =>
   systemStore.currentSystem?.id === systemId.value ? systemStore.currentSystem : null,
@@ -33,6 +37,8 @@ const config = computed<SystemConfig>(
       toc_depth: 1,
       proofread_threshold: 3,
       cover_image: null,
+      collapse_examples: false,
+      show_images: true,
     },
 )
 
@@ -53,6 +59,8 @@ function fillForm(sys: System): void {
     description: sys.description ?? '',
     cover_image: sys.config?.cover_image ?? '',
   }
+  collapseExamples.value = sys.config?.collapse_examples ?? false
+  showImages.value = sys.config?.show_images ?? true
 }
 
 async function load(): Promise<void> {
@@ -83,6 +91,8 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
       toc_depth: current.toc_depth,
       proofread_threshold: current.proofread_threshold,
       cover_image: image === '' ? null : image,
+      collapse_examples: collapseExamples.value,
+      show_images: showImages.value,
     },
   })
 }
@@ -98,5 +108,26 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
     :saving="systemStore.loading"
     :config="formConfig"
     :save="save"
-  />
+  >
+    <div class="space-y-3">
+      <div class="flex items-center gap-2">
+        <Checkbox
+          id="system-collapse-examples"
+          data-test="system-collapse-examples"
+          :model-value="collapseExamples"
+          @update:model-value="collapseExamples = $event as boolean"
+        />
+        <Label for="system-collapse-examples">Collapse examples</Label>
+      </div>
+      <div class="flex items-center gap-2">
+        <Checkbox
+          id="system-show-images"
+          data-test="system-show-images"
+          :model-value="showImages"
+          @update:model-value="showImages = $event as boolean"
+        />
+        <Label for="system-show-images">Show images</Label>
+      </div>
+    </div>
+  </MetadataEditForm>
 </template>

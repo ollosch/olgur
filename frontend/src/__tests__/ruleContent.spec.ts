@@ -219,6 +219,27 @@ describe('useRuleContentRenderer', () => {
     expect(unknownModule.html).toContain('B.5')
   })
 
+  it('applies system config for collapsed examples and hidden images', async () => {
+    await contentSource.seedSystem({
+      id: 'sys1',
+      slug: 'asl',
+      modules: [{ id: 'core', slug: 'core', permissions: draftReader, isCore: true, sortOrder: 0 }],
+      config: {
+        global_rule_numbers: false,
+        collapse_examples: true,
+        show_images: false,
+      },
+    })
+    const { render } = useRuleContentRenderer()
+
+    const rendered = render('<ex>Roll 2d6</ex> {{I:B.5}}', 'core')
+
+    expect(rendered.html).toContain('<details class="example-block">')
+    expect(rendered.html).toContain('<summary class="example-label">EX:</summary>')
+    expect(rendered.html).not.toContain('<img')
+    expect(rendered.html).not.toContain('B.5')
+  })
+
   it('resolves core links and displays the core module slug', async () => {
     await contentSource.seedSystem({
       modules: [

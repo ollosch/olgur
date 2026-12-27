@@ -130,6 +130,10 @@
     @apply block text-[0.8em] text-foreground/50 leading-relaxed mt-2;
   }
 
+  .example-block summary {
+    @apply cursor-pointer select-none font-semibold;
+  }
+
   .example-label {
     @apply font-semibold;
   }

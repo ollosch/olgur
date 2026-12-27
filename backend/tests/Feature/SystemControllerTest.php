@@ -430,7 +430,26 @@ test('store normalises a partial system config with typed defaults', function ()
         'toc_depth' => 2,
         'cover_image' => null,
         'proofread_threshold' => 3,
+        'collapse_examples' => false,
+        'show_images' => true,
     ]);
+});
+
+test('store accepts collapse_examples and show_images in config', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    actingAs($user);
+
+    postJson('/api/systems', [
+        'slug' => 'display-config',
+        'name' => 'Display Config',
+        'description' => '',
+        'config' => [
+            'collapse_examples' => true,
+            'show_images' => false,
+        ],
+    ])->assertCreated()
+        ->assertJsonPath('data.config.collapse_examples', true)
+        ->assertJsonPath('data.config.show_images', false);
 });
 
 test('store accepts a valid proofread_threshold in config', function (): void {
@@ -467,6 +486,8 @@ test('store rejects invalid system config values', function (string $key, mixed 
     'proofread_threshold is below minimum' => ['proofread_threshold', 0],
     'global_rule_numbers is not a boolean' => ['global_rule_numbers', 'yes'],
     'cover_image is not a url' => ['cover_image', 'not-a-url'],
+    'collapse_examples is not a boolean' => ['collapse_examples', 'yes'],
+    'show_images is not a boolean' => ['show_images', 'no'],
 ]);
 
 test('store rejects unknown system config keys', function (): void {
@@ -519,6 +540,8 @@ test('update validates every typed system config key', function (string $key, mi
     'proofread_threshold is below minimum' => ['proofread_threshold', 0],
     'global_rule_numbers is not a boolean' => ['global_rule_numbers', 'yes'],
     'cover_image is not a url' => ['cover_image', 'not-a-url'],
+    'collapse_examples is not a boolean' => ['collapse_examples', 'yes'],
+    'show_images is not a boolean' => ['show_images', 'no'],
 ]);
 
 test('update rejects unknown system config keys', function (): void {
@@ -577,18 +600,24 @@ test('update persists the validated mutable system config while preserving immut
             'toc_depth' => 2,
             'proofread_threshold' => 7,
             'cover_image' => 'https://example.com/new.png',
+            'collapse_examples' => true,
+            'show_images' => false,
         ],
     ])->assertSuccessful()
         ->assertJsonPath('data.config.global_rule_numbers', true)
         ->assertJsonPath('data.config.toc_depth', 2)
         ->assertJsonPath('data.config.proofread_threshold', 7)
-        ->assertJsonPath('data.config.cover_image', 'https://example.com/new.png');
+        ->assertJsonPath('data.config.cover_image', 'https://example.com/new.png')
+        ->assertJsonPath('data.config.collapse_examples', true)
+        ->assertJsonPath('data.config.show_images', false);
 
     expect($system->fresh()->config?->toArray())->toBe([
         'global_rule_numbers' => true,
         'toc_depth' => 2,
         'cover_image' => 'https://example.com/new.png',
         'proofread_threshold' => 7,
+        'collapse_examples' => true,
+        'show_images' => false,
     ]);
 });
 
@@ -613,7 +642,9 @@ test('update preserves stored global_rule_numbers and fills typed defaults for o
         ->assertJsonPath('data.config.global_rule_numbers', true)
         ->assertJsonPath('data.config.toc_depth', 1)
         ->assertJsonPath('data.config.proofread_threshold', 3)
-        ->assertJsonPath('data.config.cover_image', null);
+        ->assertJsonPath('data.config.cover_image', null)
+        ->assertJsonPath('data.config.collapse_examples', false)
+        ->assertJsonPath('data.config.show_images', true);
 });
 
 // ── creator auto-membership ───────────────────────────────────────────────────

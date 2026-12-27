@@ -150,6 +150,8 @@ function formError(key: string): string | undefined {
               />
             </div>
 
+            <slot />
+
             <Button :disabled="saving" type="submit" class="w-full">Save Changes</Button>
           </form>
         </CardContent>

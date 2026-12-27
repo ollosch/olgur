@@ -48,6 +48,7 @@ export function useRuleContentRenderer() {
       systemStore.modules,
       context,
     )
+    const systemConfig = systemStore.currentSystem?.config
 
     return {
       html: renderContent(content, {
@@ -56,6 +57,8 @@ export function useRuleContentRenderer() {
         ruleModuleSlug: contentStore.ruleModuleSlug,
         ...(context ? { ruleContext: context } : {}),
         ...(imageContext ? { imageContext } : {}),
+        ...(systemConfig?.collapse_examples === true ? { collapseExamples: true } : {}),
+        ...(systemConfig?.show_images === false ? { showImages: false } : {}),
       }),
       ruleContext: context ?? null,
     }

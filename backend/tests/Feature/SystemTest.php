@@ -139,7 +139,9 @@ test('SystemConfig::fromArray uses defaults for missing keys', function (): void
     expect($config->globalRuleNumbers)->toBeFalse()
         ->and($config->tocDepth)->toBe(1)
         ->and($config->coverImage)->toBeNull()
-        ->and($config->proofreadThreshold)->toBe(3);
+        ->and($config->proofreadThreshold)->toBe(3)
+        ->and($config->collapseExamples)->toBeFalse()
+        ->and($config->showImages)->toBeTrue();
 });
 
 test('SystemConfig::fromArray uses provided values', function (): void {
@@ -147,11 +149,15 @@ test('SystemConfig::fromArray uses provided values', function (): void {
         'global_rule_numbers' => true,
         'toc_depth' => 3,
         'cover_image' => 'https://example.com/cover.jpg',
+        'collapse_examples' => true,
+        'show_images' => false,
     ]);
 
     expect($config->globalRuleNumbers)->toBeTrue()
         ->and($config->tocDepth)->toBe(3)
-        ->and($config->coverImage)->toBe('https://example.com/cover.jpg');
+        ->and($config->coverImage)->toBe('https://example.com/cover.jpg')
+        ->and($config->collapseExamples)->toBeTrue()
+        ->and($config->showImages)->toBeFalse();
 });
 
 test('SystemConfig::toArray serialises to the expected shape', function (): void {
@@ -166,6 +172,8 @@ test('SystemConfig::toArray serialises to the expected shape', function (): void
         'toc_depth' => 2,
         'cover_image' => null,
         'proofread_threshold' => 3,
+        'collapse_examples' => false,
+        'show_images' => true,
     ]);
 });
 

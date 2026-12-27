@@ -38,6 +38,8 @@ const fullConfig: SystemConfig = {
   toc_depth: 4,
   proofread_threshold: 5,
   cover_image: 'https://example.com/old.png',
+  collapse_examples: false,
+  show_images: true,
 }
 
 function makeSystem(overrides: Partial<System> = {}): System {
@@ -114,6 +116,12 @@ describe('EditSystemView', () => {
     expect(
       (wrapper.find('[data-test="system-cover-image"]').element as HTMLInputElement).value,
     ).toBe('https://example.com/old.png')
+    expect(
+      wrapper.find('[data-test="system-collapse-examples"]').attributes('data-state'),
+    ).toBe('unchecked')
+    expect(wrapper.find('[data-test="system-show-images"]').attributes('data-state')).toBe(
+      'checked',
+    )
   })
 
   it('cancels a conflicting reader session before entering the system on load', async () => {
@@ -172,6 +180,8 @@ describe('EditSystemView', () => {
     await wrapper.find('[data-test="system-name"]').setValue('Renamed')
     await wrapper.find('[data-test="system-description"]').setValue('New description')
     await wrapper.find('[data-test="system-cover-image"]').setValue('https://example.com/new.png')
+    await wrapper.find('[data-test="system-collapse-examples"]').trigger('click')
+    await wrapper.find('[data-test="system-show-images"]').trigger('click')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
@@ -184,6 +194,8 @@ describe('EditSystemView', () => {
         toc_depth: 4,
         proofread_threshold: 5,
         cover_image: 'https://example.com/new.png',
+        collapse_examples: true,
+        show_images: false,
       },
     })
     expect(mockToastSuccess).toHaveBeenCalledWith('System updated.')

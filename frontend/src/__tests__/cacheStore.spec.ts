@@ -67,6 +67,8 @@ function makeSystem(id: string): System {
       toc_depth: 3,
       proofread_threshold: 3,
       cover_image: null,
+      collapse_examples: false,
+      show_images: true,
     },
     permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
     created_at: '2024-01-01T00:00:00Z',

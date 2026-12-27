@@ -79,6 +79,10 @@ export interface RenderContentOptions {
   block?: boolean
   /** Owning System and Module slugs for `{{I:…}}` Rule images. */
   imageContext?: MediaImageContext
+  /** Collapse example blocks behind a disclosure. */
+  collapseExamples?: boolean
+  /** Render Rule image tokens as images. Defaults to true. */
+  showImages?: boolean
   /** Classify rendered Rule links so inactive and broken targets are visible. */
   ruleLinkState?: RuleLinkStateResolver
   /** Map a link's module qualifier to the slug shown in its default label. */
@@ -174,6 +178,8 @@ const ALLOWED_TAGS = [
   'col',
   'sub',
   'sup',
+  'details',
+  'summary',
 ]
 
 const ALLOWED_ATTR = [
@@ -238,6 +244,11 @@ function extractTokens(
     (match: string, inner: string): string => {
       if (depth > 5) return match
       const innerHtml = renderBlockFragment(inner, options, depth + 1)
+      if (options?.collapseExamples) {
+        return stash(
+          `<details class="example-block"><summary class="example-label">EX:</summary>${innerHtml}</details>`,
+        )
+      }
       return stash(`<div class="example-block">${prefixExampleLabel(innerHtml)}</div>`)
     },
   )
@@ -274,16 +285,21 @@ function extractTokens(
   )
 
   // <ex>…</ex> — example blocks.
-  source = source.replace(/<ex>([\s\S]*?)<\/ex>/gi, (_match: string, inner: string): string =>
-    stash(
-      `<span class="example-block">EX: ${renderInlineFragment(inner.trim(), options, depth + 1)}</span>`,
-    ),
-  )
+  source = source.replace(/<ex>([\s\S]*?)<\/ex>/gi, (_match: string, inner: string): string => {
+    const innerHtml = renderInlineFragment(inner.trim(), options, depth + 1)
+    if (options?.collapseExamples) {
+      return stash(
+        `<details class="example-block"><summary class="example-label">EX:</summary>${innerHtml}</details>`,
+      )
+    }
+    return stash(`<span class="example-block">EX: ${innerHtml}</span>`)
+  })
 
   // {{I:key}} — rule images. Without owning System/Module context there is no
   // safe URL to derive, so the key renders as plain text instead of a broken
   // image or a hardcoded System path.
   source = source.replace(/\{\{I:([^}]+)\}\}/g, (_match: string, key: string): string => {
+    if (options?.showImages === false) return stash('')
     const src = mediaImageUrl(options?.imageContext, 'rules', `${key}.png`)
     if (!src) return escapeHtml(key)
     return stash(

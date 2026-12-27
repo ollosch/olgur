@@ -21,11 +21,13 @@ trait ValidatesSystemConfig
     protected function systemConfigRules(): array
     {
         return [
-            'config' => ['present', 'array:global_rule_numbers,toc_depth,cover_image,proofread_threshold'],
+            'config' => ['present', 'array:global_rule_numbers,toc_depth,cover_image,proofread_threshold,collapse_examples,show_images'],
             'config.global_rule_numbers' => ['sometimes', 'boolean'],
             'config.toc_depth' => ['sometimes', 'integer', 'min:1'],
             'config.cover_image' => ['sometimes', 'nullable', 'string', 'url'],
             'config.proofread_threshold' => ['sometimes', 'integer', 'min:1'],
+            'config.collapse_examples' => ['sometimes', 'boolean'],
+            'config.show_images' => ['sometimes', 'boolean'],
         ];
     }
 

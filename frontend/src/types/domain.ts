@@ -32,6 +32,8 @@ export interface SystemConfig {
   toc_depth: number
   proofread_threshold: number
   cover_image: string | null
+  collapse_examples: boolean
+  show_images: boolean
 }
 
 export interface SystemPermissions {

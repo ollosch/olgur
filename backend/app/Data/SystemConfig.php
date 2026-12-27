@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  *   - $tocDepth
  *   - $coverImage
  *   - $proofreadThreshold
+ *   - $collapseExamples
+ *   - $showImages
  *
  * @see \App\Models\System::$config
  * @see \App\Http\Requests\StoreSystemRequest
@@ -34,6 +36,10 @@ final readonly class SystemConfig implements Castable
         public ?string $coverImage,
         /** Number of distinct proofreaders required before an entity is considered proofread. */
         public int $proofreadThreshold,
+        /** Whether example blocks in rule content are collapsed by default. */
+        public bool $collapseExamples,
+        /** Whether rule image tokens are rendered as images. */
+        public bool $showImages,
     ) {}
 
     /**
@@ -49,6 +55,8 @@ final readonly class SystemConfig implements Castable
             tocDepth: is_int($data['toc_depth'] ?? null) ? $data['toc_depth'] : 1,
             coverImage: is_string($data['cover_image'] ?? null) ? $data['cover_image'] : null,
             proofreadThreshold: is_int($data['proofread_threshold'] ?? null) ? $data['proofread_threshold'] : 3,
+            collapseExamples: (bool) ($data['collapse_examples'] ?? false),
+            showImages: (bool) ($data['show_images'] ?? true),
         );
     }
 
@@ -106,6 +114,8 @@ final readonly class SystemConfig implements Castable
             'toc_depth' => $this->tocDepth,
             'cover_image' => $this->coverImage,
             'proofread_threshold' => $this->proofreadThreshold,
+            'collapse_examples' => $this->collapseExamples,
+            'show_images' => $this->showImages,
         ];
     }
 

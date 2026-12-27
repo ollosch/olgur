@@ -120,6 +120,17 @@ describe('renderContent', () => {
       expect(mediaImageUrl(undefined, 'units', 'german_pzkpfw_ib.png')).toBeNull()
       expect(mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'units', '')).toBeNull()
     })
+
+    it('hides rule images when showImages is false', () => {
+      const html = renderContent('Before {{I:battle-mat}} after', {
+        imageContext: { systemSlug: 'asl', moduleSlug: 'core' },
+        showImages: false,
+      })
+      expect(html).not.toContain('<img')
+      expect(html).not.toContain('battle-mat')
+      expect(html).toContain('Before')
+      expect(html).toContain('after')
+    })
   })
 
   // ── Example blocks <ex>...</ex> ─────────────────────────────────────────────
@@ -129,6 +140,21 @@ describe('renderContent', () => {
       const html = renderContent('<ex>Roll 2d6</ex>')
       expect(html).toContain('class="example-block"')
       expect(html).toContain('EX: Roll 2d6')
+    })
+
+    it('collapses examples behind a disclosure when collapseExamples is true', () => {
+      const inline = renderContent('<ex>Roll 2d6</ex>', { collapseExamples: true })
+      expect(inline).toContain('<details class="example-block">')
+      expect(inline).toContain('<summary class="example-label">EX:</summary>')
+      expect(inline).toContain('Roll 2d6')
+
+      const block = renderContent('[ex]See [u]this[/u].[/ex]', {
+        block: true,
+        collapseExamples: true,
+      })
+      expect(block).toContain('<details class="example-block">')
+      expect(block).toContain('<summary class="example-label">EX:</summary>')
+      expect(block).toContain('<u>this</u>')
     })
   })
 

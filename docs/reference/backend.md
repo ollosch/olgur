@@ -135,6 +135,8 @@ Stored in `systems.config` and serialized to the API as a plain object.
 | `toc_depth` | `int` | Table-of-contents depth hint |
 | `proofread_threshold` | `int` | Number of distinct proofreaders required before an entity is considered proofread (default `3`) |
 | `cover_image` | `string \| null` | Optional presentation image URL (display only) |
+| `collapse_examples` | `boolean` | Whether example blocks in rendered rule content are collapsed behind a disclosure (default `false`) |
+| `show_images` | `boolean` | Whether rule image tokens render as images (default `true`) |
 
 ### Important Notes
 
@@ -144,7 +146,7 @@ Stored in `systems.config` and serialized to the API as a plain object.
 ## Config Write Semantics
 
 - System and Module configuration each have one whole-object validation and write contract shared by their Store and Update requests: `App\Http\Requests\Concerns\ValidatesSystemConfig` and `ValidatesModuleConfig`. Controllers persist only the request's validated payload (`systemPayload()` / `modulePayload()`); they never copy raw `config` input or restore immutable fields by hand.
-- System config validates every typed key from the System Config table above on create and update: `global_rule_numbers` boolean, `toc_depth` integer >= 1, `proofread_threshold` integer >= 1, and `cover_image` nullable URL string. Unknown keys and malformed config payloads are rejected. Omitted keys are allowed and normalised to `SystemConfig::fromArray()` defaults (`global_rule_numbers: false`, `toc_depth: 1`, `cover_image: null`, `proofread_threshold: 3`), so every write persists the complete typed object.
+- System config validates every typed key from the System Config table above on create and update: `global_rule_numbers` boolean, `toc_depth` integer >= 1, `proofread_threshold` integer >= 1, `cover_image` nullable URL string, `collapse_examples` boolean, and `show_images` boolean. Unknown keys and malformed config payloads are rejected. Omitted keys are allowed and normalised to `SystemConfig::fromArray()` defaults (`global_rule_numbers: false`, `toc_depth: 1`, `cover_image: null`, `proofread_threshold: 3`, `collapse_examples: false`, `show_images: true`), so every write persists the complete typed object.
 - `global_rule_numbers` is immutable after creation. An update request may supply it and its type is validated, but the write contract always replaces it with the stored value; updates silently preserve the immutable value instead of rejecting the config. Other System config keys are mutable and written as a whole object, so omitted keys take typed defaults rather than their previous values.
 - Module config accepts an arbitrary JSON object whose keys are retained; malformed payloads (non-objects, lists when non-empty, missing config) and an invalid `cover_image` URL are rejected. `cover_image` is validated as a nullable URL string when present on both create and update. The validated write payload carries the complete config object, preserving arbitrary keys.
 
