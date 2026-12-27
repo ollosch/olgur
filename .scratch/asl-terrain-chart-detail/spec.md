@@ -3,7 +3,7 @@
 Status: ready-for-agent
 Type: spec
 Date: 2026-12-27
-Source: Follow-up to `.scratch/asl-terrain-chart/spec.md`; design discussion replacing the table with a one-terrain detail browser; `backend/data/asl/PDF/railroads_smoke_oritinal_DR_kindling.pdf` (B32 Railroad Movement Costs Chart); SOP preference saving pattern
+Source: Follow-up design discussion replacing the table with a one-terrain detail browser; `backend/data/asl/PDF/railroads_smoke_oritinal_DR_kindling.pdf` (B32 Railroad Movement Costs Chart); SOP preference saving pattern
 
 ## Problem Statement
 

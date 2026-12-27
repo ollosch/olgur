@@ -13,7 +13,6 @@ No remaining baseline features. Completed tools and surfaces are documented in `
 - **Reader panel refinement:** The panel sizes and left-panel dock threshold are provisional; refine them through use.
 - **ASL tool follow-ups:**
   - **TEC Railroads follow-up:** B rule 32 Railroads has one merged MF/MP cell spanning the eight movement columns (`See Railroad Movement Chart on the reverse side of this chart`). The schema has no cell-span support, so the text is stored only in `cells.infantry` and the other seven movement cells are blank — hiding Infantry hides the note, and the other columns show no movement data. Revisit with cell-span metadata or an explicit Railroads movement-data source.
-  - **Tank Tool unit-schema follow-up:** `.scratch/asl-unit-schema/spec.md` normalizes ASL vehicle/ordnance authoring JSON (weapons, ammo/depletion dates, armor status/cells, `ta`, sizes, absent optional hardware) and replaces the frontend HTML/ammo/armor parsing heuristics in `types/asl.ts`, `lib/asl/units.ts`, and `toKill.ts` without changing Tank Tool rule math.
   - Tool bookmarks/favourites and scenario/save-game persistence remain deferred.
 
 ## Postponed or not part of the baseline
