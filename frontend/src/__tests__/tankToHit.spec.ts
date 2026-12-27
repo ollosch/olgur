@@ -65,7 +65,7 @@ function profile(
 function conditions(overrides: Partial<AslAttackConditions> = {}): AslAttackConditions {
   return {
     firingStatus: 'normal',
-    boundingMpSpent: 'gt2',
+    boundingMpSpent: 'gt3',
     pinned: false,
     buttonedUp: false,
     intensiveFire: false,
@@ -176,7 +176,7 @@ describe('tank To Hit engine — C3 basics and probabilities', () => {
     expect(result.hitDicePairs).toHaveLength(33)
     expect(result.appliedRows[0]).toMatchObject({
       source: 'C3',
-      adjustment: 10,
+      amount: 10,
       origin: 'auto',
     })
     expect(result.appliedRows[0]?.ruleRefs).toContain('C.3.3')
@@ -229,7 +229,7 @@ describe('tank To Hit engine — C4 gun and ammo modifications', () => {
       expect.objectContaining({
         id: 'barrel-short',
         source: 'C4',
-        adjustment: -1,
+        amount: -1,
         origin: 'auto',
       }),
     ])
@@ -248,7 +248,7 @@ describe('tank To Hit engine — C4 gun and ammo modifications', () => {
   it('applies APCR/APDS, SMOKE, and small-caliber rows from the selected range column', () => {
     const apds = calc({ profile: { ammo: 'APDS' }, range: 25 })
     expect(apds.c4Rows).toEqual([
-      expect.objectContaining({ id: 'ammo-apds-apcr', adjustment: -2 }),
+      expect.objectContaining({ id: 'ammo-apds-apcr', amount: -2 }),
     ])
     expect(apds.c4Total).toBe(-2)
 
@@ -275,7 +275,7 @@ describe('tank To Hit engine — C4 gun and ammo modifications', () => {
       range: 25,
     })
 
-    expect(result.c4Rows.map((row) => [row.id, row.adjustment])).toEqual([
+    expect(result.c4Rows.map((row) => [row.id, row.amount])).toEqual([
       ['barrel-extra-long', 2],
       ['ammo-apds-apcr', -2],
       ['caliber-57mm', -2],
@@ -337,7 +337,7 @@ describe('tank To Hit engine — C4 gun and ammo modifications', () => {
     entry(table, 'c5-firer-drm', 'case-h-captured').value = '+3 (+6 if both apply)'
     entry(table, 'c6-target-drm', 'case-p-target-size').value = '-3 to +3'
 
-    const c = calc({ conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' } }, table)
+    const c = calc({ conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt3' } }, table)
     expect(c.drmTotal).toBe(5)
 
     expect(calc({ range: 1 }, table).drmTotal).toBe(-3)
@@ -347,7 +347,7 @@ describe('tank To Hit engine — C4 gun and ammo modifications', () => {
     expect(calc({ conditions: { captured: true, nonQualified: true } }, table).drmTotal).toBe(6)
 
     const size3 = calc({ targetSize: 3 }, table)
-    expect(size3.drmRows.find((row) => row.id === 'case-p-target-size')?.adjustment).toBe(3)
+    expect(size3.drmRows.find((row) => row.id === 'case-p-target-size')?.amount).toBe(3)
     expect(size3.warnings.join(' ')).not.toContain('Non-standard target size')
   })
 })
@@ -374,7 +374,7 @@ describe('tank To Hit engine — C5 firer cases', () => {
       profile: { gunType: 'st' },
       conditions: { caChanged: true, caHexspines: 2 },
     })
-    expect(additional.drmRows.map((row) => [row.id, row.adjustment])).toEqual([
+    expect(additional.drmRows.map((row) => [row.id, row.amount])).toEqual([
       ['case-a-first-hexspine', 2],
       ['case-a-additional-hexspine', 1],
     ])
@@ -384,7 +384,7 @@ describe('tank To Hit engine — C5 firer cases', () => {
       profile: { gunType: 'st' },
       conditions: { caChanged: true, caHexspines: 2, inFirerTerrain: true },
     })
-    expect(terrain.drmRows.map((row) => row.adjustment)).toEqual([4, 2])
+    expect(terrain.drmRows.map((row) => row.amount)).toEqual([4, 2])
     expect(terrain.drmTotal).toBe(6)
     expect(terrain.drmRows[0]?.label).toContain('first hexspine changed')
     expect(terrain.drmRows[0]?.ruleRefs).toContain('C.5.1')
@@ -440,7 +440,7 @@ describe('tank To Hit engine — C5 firer cases', () => {
 
   it('derives one of Cases C/C1/C2 from Bounding Fire continuous-LOS MP', () => {
     const c = calc({
-      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' },
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt3' },
     })
     expect(rowIds(c)).toEqual(['case-c-bounding-firer'])
     expect(c.drmTotal).toBe(4)
@@ -462,14 +462,14 @@ describe('tank To Hit engine — C5 firer cases', () => {
 
     const stabilized = calc({
       profile: { stabilized: true },
-      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' },
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt3' },
     })
     expect(stabilized.drmTotal).toBe(3)
     expect(stabilized.finalTh).toBe(7)
 
     const nt = calc({
       profile: { gunType: 'nt' },
-      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt2' },
+      conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt3' },
     })
     expect(nt.drmTotal).toBe(5)
     expect(nt.finalTh).toBe(5)
@@ -478,17 +478,17 @@ describe('tank To Hit engine — C5 firer cases', () => {
   it('models Motion Fire stabilized +1 and non-stabilized double-lower-dr special dice', () => {
     const stabilized = calc({
       profile: { stabilized: true },
-      conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt2' },
+      conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt3' },
     })
     expect(rowIds(stabilized)).toEqual(['case-c-bounding-firer', 'case-c4-motion-firer'])
-    expect(stabilized.drmRows.map((row) => row.adjustment)).toEqual([3, 1])
+    expect(stabilized.drmRows.map((row) => row.amount)).toEqual([3, 1])
     expect(stabilized.drmTotal).toBe(4)
     expect(stabilized.finalTh).toBe(6)
     expect(stabilized.motionFireSpecialDice).toBe(false)
     expect(stabilized.probability).toBeCloseTo(15 / 36)
 
     const special = calc({
-      conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt2' },
+      conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt3' },
     })
     expect(rowIds(special)).toEqual(['case-c-bounding-firer', 'case-c4-motion-firer'])
     expect(special.drmTotal).toBe(4)
@@ -563,7 +563,7 @@ describe('tank To Hit engine — C5 firer cases', () => {
     expect(nonQualified.thColor).toBe('red')
 
     const both = calc({ conditions: { captured: true, nonQualified: true } })
-    expect(both.drmRows[0]?.adjustment).toBe(4)
+    expect(both.drmRows[0]?.amount).toBe(4)
     expect(both.drmTotal).toBe(4)
 
     const buttoned = calc({ conditions: { buttonedUp: true } })
@@ -758,7 +758,7 @@ describe('tank To Hit engine — target cases', () => {
       },
     })
     expect(rowIds(both)).toEqual(['case-j3-ffnam', 'case-j4-ffmo'])
-    expect(both.drmRows.map((row) => row.adjustment)).toEqual([-1, -1])
+    expect(both.drmRows.map((row) => row.amount)).toEqual([-1, -1])
     expect(both.drmTotal).toBe(-2)
     expect(both.finalTh).toBe(10)
 
@@ -854,12 +854,12 @@ describe('tank To Hit engine — target cases', () => {
     expect(calc({ range: 1 }).drmRows).toEqual([
       expect.objectContaining({
         id: 'case-l-point-blank',
-        adjustment: -2,
+        amount: -2,
         ruleRefs: expect.arrayContaining(['C.6.3']),
       }),
     ])
     expect(calc({ range: 2 }).drmRows).toEqual([
-      expect.objectContaining({ id: 'case-l-point-blank', adjustment: -1 }),
+      expect.objectContaining({ id: 'case-l-point-blank', amount: -1 }),
     ])
     expect(calc({ range: 3 }).drmRows).toEqual([])
 
@@ -944,7 +944,7 @@ describe('tank To Hit engine — target cases', () => {
 
     const size = calc({ targetSize: 2 })
     expect(size.drmRows).toEqual([
-      expect.objectContaining({ id: 'case-p-target-size', adjustment: 2 }),
+      expect.objectContaining({ id: 'case-p-target-size', amount: 2 }),
     ])
     const sizeZero = calc({ targetSize: 0 })
     expect(sizeZero.drmRows.some((row) => row.id === 'case-p-target-size')).toBe(false)
@@ -952,7 +952,7 @@ describe('tank To Hit engine — target cases', () => {
     const nonStandard = calc({ targetSize: 3 })
     expect(nonStandard.warnings.join(' ')).toContain('Non-standard target size +3')
     expect(nonStandard.drmRows).toEqual([
-      expect.objectContaining({ id: 'case-p-target-size', adjustment: 3 }),
+      expect.objectContaining({ id: 'case-p-target-size', amount: 3 }),
     ])
 
     const areaP = calc({
@@ -961,13 +961,13 @@ describe('tank To Hit engine — target cases', () => {
       targetSize: 1,
     })
     expect(areaP.drmRows).toEqual([
-      expect.objectContaining({ id: 'case-p-target-size', adjustment: 1 }),
+      expect.objectContaining({ id: 'case-p-target-size', amount: 1 }),
     ])
 
     const temAndHindrance = calc({
       conditions: { tem: 2, hindrance: 1 },
     })
-    expect(temAndHindrance.drmRows.map((row) => [row.id, row.adjustment])).toEqual([
+    expect(temAndHindrance.drmRows.map((row) => [row.id, row.amount])).toEqual([
       ['case-q-tem', 2],
       ['case-r-hindrance', 1],
     ])
@@ -990,20 +990,35 @@ describe('tank To Hit engine — target cases', () => {
     )
   })
 
-  it('case N vs case G exclusion', () => {
+  it('case G conflicts with Acquisition (Case N)', () => {
     const result = calc({
       conditions: { deliberateImmobilization: true, acquired: '-1' },
       validation: { basicTk: 12, targetLowestHullAf: 6 },
     })
-    expect(result.available).toBe(true)
-    expect(rowIds(result)).toEqual(['case-g-deliberate-immobilization'])
-    expect(result.drmTotal).toBe(5)
-    expect(result.warnings.join(' ')).toContain('Acquisition')
+    expect(result.available).toBe(false)
+    expect(result.status).toBe('unavailable')
+    expect(rowIds(result)).toEqual([])
+    expect(result.warnings.join(' ')).toContain('Not with Acquisition (Case N).')
     expect(result.disabledCases).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
+          key: 'case-g',
+          reason: 'Not with Acquisition (Case N).',
+        }),
+        expect.objectContaining({
           key: 'case-n',
           reason: 'NA for Deliberate Immobilization (Case G)',
+        }),
+      ]),
+    )
+
+    const proactive = calc({ conditions: { acquired: '-1' } })
+    expect(proactive.available).toBe(true)
+    expect(proactive.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'case-g',
+          reason: 'Not with Acquisition (Case N).',
         }),
       ]),
     )
@@ -1017,7 +1032,7 @@ describe('tank To Hit engine — Area target rules', () => {
       profile: { thColor: 'black', ammo: 'SMOKE', barrel: 'short' },
       range: 5,
       conditions: {
-        firingStatus: 'motion-fire',
+        firingStatus: 'normal',
         boundingMpSpent: 'lte2',
         caChanged: true,
         caHexspines: 1,
@@ -1054,17 +1069,58 @@ describe('tank To Hit engine — Area target rules', () => {
     )
   })
 
-  it('does not apply Case E, G, or Q to Area, and rejects zero-range Area fire with a warning', () => {
+  it('rejects Area with Bounding First Fire or Motion Fire as an unavailable result', () => {
+    for (const firingStatus of ['bounding-fire', 'motion-fire'] as const) {
+      const result = calc({
+        targetType: 'area',
+        profile: { thColor: 'red' },
+        range: 5,
+        conditions: { firingStatus, boundingMpSpent: 'gt3' },
+      })
+      expect(result.available).toBe(false)
+      expect(result.status).toBe('unavailable')
+      expect(result.probability).toBeNull()
+      expect(result.warnings.join(' ')).toContain(
+        'Area Target Type cannot be used with Bounding First Fire or Motion Fire.',
+      )
+      expect(result.disabledCases).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: 'case-c', reason: 'Not with Area Target Type' }),
+          expect.objectContaining({ key: 'case-c4', reason: 'Not with Area Target Type' }),
+        ]),
+      )
+    }
+  })
+
+  it('does not apply Case E, G, or Q to Area, and rejects zero-range Area fire as unavailable', () => {
     const result = calc({
       targetType: 'area',
       profile: { thColor: 'red' },
       range: 0,
       conditions: { sameHex: true, tem: 2 },
     })
+    expect(result.available).toBe(false)
+    expect(result.status).toBe('unavailable')
+    expect(result.probability).toBeNull()
+    expect(result.warnings.join(' ')).toContain("Area Target Type cannot be used within the firer's own hex")
     expect(result.drmRows.some((row) => row.id === 'case-e-within-hex')).toBe(false)
     expect(result.drmRows.some((row) => row.id === 'case-g-deliberate-immobilization')).toBe(false)
     expect(result.drmRows.some((row) => row.id === 'case-q-tem')).toBe(false)
-    expect(result.warnings.join(' ')).toContain("Area Target Type cannot be used within the firer's own hex")
+    expect(result.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-e' }),
+        expect.objectContaining({ key: 'case-g' }),
+        expect.objectContaining({ key: 'case-q' }),
+      ]),
+    )
+
+    const rangeZero = calc({
+      targetType: 'area',
+      profile: { thColor: 'red' },
+      range: 0,
+    })
+    expect(rangeZero.available).toBe(false)
+    expect(rangeZero.warnings.join(' ')).toContain("Area Target Type cannot be used within the firer's own hex")
 
     expect(
       calc({
@@ -1172,7 +1228,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(result.basicTh).toBe(8)
     expect(result.c4Total).toBe(1)
     expect(result.modifiedTh).toBe(9)
-    expect(result.drmRows.map((row) => [row.id, row.adjustment])).toEqual([
+    expect(result.drmRows.map((row) => [row.id, row.amount])).toEqual([
       ['case-p-target-size', 1],
     ])
     expect(result.drmTotal).toBe(1)
@@ -1208,6 +1264,8 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
       ammo: 'HE',
       thColor: 'red',
       isMortar: true,
+      isIndirectFire: true,
+      usesIfe: false,
     })
     expect(built.profile.ammoAvailability?.AP).toBe(false)
     expect(built.profile.ammoAvailability?.HE).toBe(true)
@@ -1236,6 +1294,103 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     })
     expect(acquired.drmRows.map((row) => row.id)).toEqual(['case-n-acquired'])
     expect(acquired.drmTotal).toBe(-1)
+  })
+
+  it('derives IFE and indirect-fire metadata from real vehicle and ordnance data', () => {
+    const ifeVehicle = parseAslUnit(
+      vehicleDatum(
+        'v-ife',
+        {
+          nation: 'german',
+          name: 'PzKpfw IIA',
+          type: 'LT',
+          dates: '39-42',
+          size: '-1',
+          af: '1/1',
+          ma: '20L',
+          ma_mount: 'T',
+          gt: 'T',
+          ife: '4',
+          rof: '1',
+        },
+        'PzKpfw IIA',
+      ),
+    )
+    if (!ifeVehicle) throw new Error('expected vehicle')
+    const vehicleProfile = buildAttackerProfileFromUnit(ifeVehicle)
+    expect(vehicleProfile.profile.usesIfe).toBe(true)
+    expect(vehicleProfile.profile.isIfe).toBe(true)
+    expect(vehicleProfile.profile.isIndirectFire).toBe(false)
+
+    const ifeEngine = calculateTankToHit(makeTable(), {
+      profile: vehicleProfile.profile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 4,
+      conditions: conditions({ deliberateImmobilization: true }),
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(ifeEngine.available).toBe(false)
+    expect(ifeEngine.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-g', reason: 'Not with IFE.' }),
+      ]),
+    )
+
+    const ifeOrdnance = parseAslUnit(
+      ordnanceDatum(
+        'o-ife',
+        {
+          nation: 'italian',
+          name: 'Machinecannon 20mm M-35',
+          type: 'AT',
+          csize: '20L',
+          rof: '2',
+          range: '50',
+          dates: '35-43',
+          special: 'NT, QSU†, R2, IFE=B10',
+        },
+        'Machinecannon 20mm M-35',
+      ),
+    )
+    if (!ifeOrdnance) throw new Error('expected ordnance')
+    expect(buildAttackerProfileFromUnit(ifeOrdnance).profile.usesIfe).toBe(true)
+
+    const mortar = parseAslUnit(
+      ordnanceDatum(
+        'o-mortar-check',
+        {
+          nation: 'german',
+          name: '8cm GrW 34',
+          type: 'MTR',
+          csize: '81*',
+          rof: '3',
+          range: '2-60',
+          special: 'NT, QSU, s8, IR',
+        },
+        '8cm GrW 34',
+      ),
+    )
+    if (!mortar) throw new Error('expected mortar')
+    const mortarProfile = buildAttackerProfileFromUnit(mortar)
+    expect(mortarProfile.profile.isMortar).toBe(true)
+    expect(mortarProfile.profile.isIndirectFire).toBe(true)
+    expect(mortarProfile.profile.usesIfe).toBe(false)
+
+    const mortarEngine = calculateTankToHit(makeTable(), {
+      profile: mortarProfile.profile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 4,
+      conditions: conditions({ deliberateImmobilization: true }),
+      validation: { basicTk: 12, targetLowestHullAf: 6 },
+    })
+    expect(mortarEngine.available).toBe(false)
+    expect(mortarEngine.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-g', reason: 'Not with Indirect Fire.' }),
+      ]),
+    )
   })
 
   it('propagates unit profile metadata into warnings and preserves manual overrides', () => {
@@ -1356,7 +1511,7 @@ describe('tank To Hit engine — unavailable and invalid states', () => {
     entry(table, 'c5-firer-drm', 'case-c4-motion-firer').value =
       'Stabilized: Case C/C1/C2 +1; Other: Case C/C1/C2'
     const result = calc(
-      { conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt2' } },
+      { conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt3' } },
       table,
     )
     expect(result.available).toBe(false)

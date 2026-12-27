@@ -315,6 +315,16 @@ describe('ASL unit parsing and normalization', () => {
     expect(partial.armorProfile.partialUnarmored).toBe(true)
     expect(partial.armorProfile.nonStandard).toBe(false)
 
+    for (const af of ['4/1/u', '3/3/u']) {
+      const partialU = parseAslUnit(vehicle({ name: 'Partial U', af, ta: '' }, `v-${af}`))
+      if (partialU?.kind !== 'vehicle') throw new Error('expected vehicle')
+      expect(partialU.armorProfile.rawAf).toBe(af)
+      expect(partialU.armorProfile.partialUnarmored).toBe(true)
+      expect(partialU.armorProfile.unarmored).toBe(false)
+      expect(partialU.armorProfile.nonStandard).toBe(false)
+      expect(partialU.armorProfile.issues).toEqual([])
+    }
+
     const odd = parseAslUnit(vehicle({ name: 'Odd', af: '6T/3T', ta: '✱' }, 'v-o'))
     if (odd?.kind !== 'vehicle') throw new Error('expected vehicle')
     expect(odd.armorProfile.nonStandard).toBe(true)
@@ -382,6 +392,69 @@ describe('ASL unit parsing and normalization', () => {
       ordnance({ nation: 'russian', name: 'Partisan 75', csize: '75', special: 'NT' }, 'o-part'),
     )!
     expect(deriveUnitThColor(partizan)).toMatchObject({ color: 'red', verifyNote: null })
+  })
+
+  it('does not treat partisan prose in notes as a Partizan TH-colour match', () => {
+    const germanCaptured = parseAslUnit(
+      vehicle(
+        {
+          nation: 'german',
+          name: '38H 735(f)',
+          ma: '37',
+          gt: 'NT',
+          note: 'Ten independent platoons were sent to the Balkans to fight partisans.',
+          dagger: '',
+          notes: '',
+        },
+        'v-38h',
+      ),
+    )!
+    const germanResult = deriveUnitThColor(germanCaptured)
+    expect(germanResult).toMatchObject({
+      color: 'black',
+      verifyNote: 'Verify A.25 TH-colour rules for this unit.',
+    })
+
+    const britishStuart = parseAslUnit(
+      vehicle(
+        {
+          nation: 'british',
+          name: 'Stuart V(a)',
+          ma: '37',
+          gt: 'ST',
+          dates: '',
+          note: 'The Yugoslav Partisans received as many as 56 in late 1944.',
+          dagger: '',
+          notes: '',
+        },
+        'v-stuart',
+      ),
+    )!
+    const britishResult = deriveUnitThColor(britishStuart)
+    expect(britishResult.color).toBe('black')
+    expect(britishResult.verifyNote).toContain('A.25')
+
+    const partisanNation = parseAslUnit(
+      ordnance(
+        { nation: 'partizan', name: '75mm Gun', csize: '75', special: 'NT', notes: '' },
+        'o-part-nation',
+      ),
+    )!
+    expect(deriveUnitThColor(partisanNation)).toMatchObject({
+      color: 'red',
+      verifyNote: null,
+    })
+
+    const partisanName = parseAslUnit(
+      ordnance(
+        { nation: 'russian', name: 'Partisan 75', csize: '75', special: 'NT', notes: '' },
+        'o-part-name',
+      ),
+    )!
+    expect(deriveUnitThColor(partisanName)).toMatchObject({
+      color: 'red',
+      verifyNote: null,
+    })
   })
 
   it('derives U.S. / (a) TH colours from dates and asks for verification when they span 1944', () => {

@@ -9,12 +9,13 @@ import type {
   AslGunType,
   AslNormalizedText,
   AslOrdnance,
-  AslReferenceTypeFilter,
-  AslTargetType,
+  AslReferenceFilters,
   AslTextSegment,
   AslThColor,
   AslThColorDerivation,
+  AslThColorOptions,
   AslUnit,
+  AslUnitBase,
   AslUnitDateSpan,
   AslUnitKind,
   AslVehicle,
@@ -369,24 +370,19 @@ function deriveWeaponProfileFromFields(
   }
 }
 
-/** Derive a weapon profile from a parsed vehicle or ordnance unit. */
-export function deriveWeaponProfile(unit: AslUnit): AslWeaponProfile {
-  return deriveWeaponProfileFromFields(unit.kind, unit.fields)
-}
-
 /** Parse a vehicle `af`/`ta` pair defensively, flagging edge/unarmored data. */
 export function parseArmorProfile(af: unknown, ta: unknown): AslArmorProfile {
   const rawAf = stripHtml(af)
   const rawTa = stripHtml(ta)
   const lowerAf = rawAf.toLowerCase()
   const unarmored = lowerAf === 'u'
-  const partialUnarmored = /ut\b/i.test(lowerAf) && lowerAf !== 'u'
+  const partialUnarmored = /\/uT?(?![a-z0-9])/i.test(lowerAf)
   const empty = rawAf === ''
   const issues: string[] = []
 
   if (empty) issues.push('Armor factor is empty.')
   if (/(^|[^uU])T/.test(rawAf)) issues.push('Armor factor contains an unsupported T code.')
-  if (!empty && !unarmored && !/^\d+(?:\/\d+)?(?:\/uT)?$/i.test(rawAf)) {
+  if (!empty && !unarmored && !/^\d+(?:\/\d+)?(?:\/(?:uT|u))?$/i.test(rawAf)) {
     issues.push(`Armor factor "${rawAf}" is non-standard.`)
   }
   if (rawTa !== '' && /[a-z✱*]/.test(rawTa)) {
@@ -404,14 +400,16 @@ export function parseArmorProfile(af: unknown, ta: unknown): AslArmorProfile {
   }
 }
 
-function parseVehicle(datum: GameDatum): AslVehicle {
+function parseUnitBase(datum: GameDatum, kind: AslUnitKind): Omit<AslUnitBase, 'kind'> & {
+  fields: Readonly<Record<string, string>>
+  weaponProfile: AslWeaponProfile
+} {
   const fields = stringFields(datum.content)
-  const weaponProfile = deriveWeaponProfileFromFields('vehicle', fields)
+  const weaponProfile = deriveWeaponProfileFromFields(kind, fields)
   return {
     id: datum.id,
     slug: datum.slug,
     moduleId: datum.module_id,
-    kind: 'vehicle',
     source: datum,
     fields,
     name: stripHtml(fields.name) || stripHtml(datum.name) || datum.slug,
@@ -423,32 +421,26 @@ function parseVehicle(datum: GameDatum): AslVehicle {
     dagger: fields.dagger ?? '',
     notes: fields.notes ?? '',
     weaponProfile,
-    armorProfile: parseArmorProfile(fields.af, fields.ta),
-    am: normalizeMarkedText(fields.am),
+  }
+}
+
+function parseVehicle(datum: GameDatum): AslVehicle {
+  const base = parseUnitBase(datum, 'vehicle')
+  return {
+    ...base,
+    kind: 'vehicle',
+    armorProfile: parseArmorProfile(base.fields.af, base.fields.ta),
+    am: normalizeMarkedText(base.fields.am),
   }
 }
 
 function parseOrdnance(datum: GameDatum): AslOrdnance {
-  const fields = stringFields(datum.content)
-  const weaponProfile = deriveWeaponProfileFromFields('ordnance', fields)
+  const base = parseUnitBase(datum, 'ordnance')
   return {
-    id: datum.id,
-    slug: datum.slug,
-    moduleId: datum.module_id,
+    ...base,
     kind: 'ordnance',
-    source: datum,
-    fields,
-    name: stripHtml(fields.name) || stripHtml(datum.name) || datum.slug,
-    nation: stripHtml(fields.nation),
-    type: stripHtml(fields.type),
-    counters: stripHtml(fields.counters),
-    dates: stripHtml(fields.dates),
-    note: fields.note ?? '',
-    dagger: fields.dagger ?? '',
-    notes: fields.notes ?? '',
-    weaponProfile,
-    csize: normalizeMarkedText(fields.csize),
-    special: normalizeMarkedText(fields.special),
+    csize: normalizeMarkedText(base.fields.csize),
+    special: normalizeMarkedText(base.fields.special),
   }
 }
 
@@ -511,12 +503,6 @@ function nameMatchRank(name: string, query: string): number | null {
   if (normalizedName.startsWith(normalizedQuery)) return 1
   if (normalizedName.includes(normalizedQuery)) return 2
   return null
-}
-
-export interface AslReferenceFilters {
-  query: string
-  typeFilter: AslReferenceTypeFilter
-  nation: string | null
 }
 
 /**
@@ -678,12 +664,6 @@ export function parseUnitDateSpan(dates: unknown): AslUnitDateSpan {
   return { startYear: years[0] ?? null, endYear: years[years.length - 1] ?? null }
 }
 
-export interface AslThColorOptions {
-  targetType?: AslTargetType
-  captured?: boolean
-  nonQualified?: boolean
-}
-
 /**
  * Derive the TH colour for a selected unit profile per the simple A.25 rules.
  * Uncertainty is never hidden: ambiguous cases return black plus `verifyNote`.
@@ -714,18 +694,10 @@ export function deriveUnitThColor(
     return { color: 'black', reasons, verifyNote: null }
   }
 
-  const searchableText = [
-    unit.name,
-    unit.fields.note ?? '',
-    unit.fields.dagger ?? '',
-    unit.fields.notes ?? '',
-    unit.fields.special ?? '',
-  ]
-    .join(' ')
-    .toLowerCase()
+  const nameText = unit.name.toLowerCase()
   const isPartizan =
     unit.nation.trim().toLowerCase() === 'partizan' ||
-    /\bpartisans?\b/.test(searchableText)
+    /\bpartisans?\b/.test(nameText)
   if (isPartizan) {
     reasons.push('Partisan ordnance uses the red TH# except ATR/MG (A.25.2.4.2).')
     return { color: 'red', reasons, verifyNote: null }

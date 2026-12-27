@@ -5,6 +5,7 @@ import TankAttackConditionsControls from '@/components/tank/TankAttackConditions
 import {
   buildAttackerProfileFromUnit,
   calculateTankToHit,
+  caseGPreconditionReason,
 } from '@/lib/asl/tankToHit'
 import type {
   TankToHitAppliedRow,
@@ -18,7 +19,16 @@ import {
   parseTankArmor,
 } from '@/lib/asl/toKill'
 import type { TankToKillAttacker } from '@/lib/asl/toKill'
-import { deriveUnitThColor, parseAslUnits, stripHtml } from '@/lib/asl/units'
+import { deriveUnitThColor, parseAslUnits } from '@/lib/asl/units'
+import {
+  ammoUnavailableNote,
+  formatToHitRowAmount,
+  parseRangeInput,
+  parseVehicleTargetSize,
+  stepRangeValue,
+  vehicleTargetSizeWarning,
+} from '@/lib/asl/tankUi'
+import { formatSigned } from '@/lib/asl/util'
 import { formatProbability } from '@/lib/twoD6'
 import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
@@ -166,6 +176,8 @@ watch(
 
 function enforceAreaConditions(): void {
   const conditions = store.toHit.conditions
+  conditions.firingStatus = 'normal'
+  conditions.boundingMpSpent = 'gt3'
   conditions.sameHex = false
   conditions.targetMoving = false
   conditions.defensiveFirstFire = false
@@ -277,10 +289,6 @@ function isAmmoDisabled(ammo: AslAmmo): boolean {
   return store.toHit.profile.ammo !== ammo
 }
 
-function ammoUnavailableNote(ammo: AslAmmo): string {
-  return `${ammo} is not listed as available for this weapon.`
-}
-
 const colourReasons = computed<string[]>(() => {
   if (effectiveTargetType.value === 'area') {
     return ['Area Target Type always uses the red Basic TH# (C.3.3).']
@@ -315,23 +323,15 @@ const targetSizeNonstandard = computed(
   () => store.toHit.targetSize < -2 || store.toHit.targetSize > 2,
 )
 
-const targetSizeParseWarning = computed<string | null>(() => {
-  const unit = targetUnit.value
-  if (!unit) return null
-  const raw = stripHtml(unit.fields.size ?? '').trim()
-  if (raw === '') return 'Target size is not listed for this vehicle; using 0.'
-  const parsed = Number(raw)
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
-    return `Target size "${raw}" could not be read; using 0.`
-  }
-  return null
-})
+const targetSizeParseWarning = computed<string | null>(() =>
+  vehicleTargetSizeWarning(targetUnit.value),
+)
 
-function parseVehicleTargetSize(unit: AslVehicle): number {
-  const raw = stripHtml(unit.fields.size ?? '').trim()
-  const parsed = Number(raw)
-  return raw !== '' && Number.isFinite(parsed) && Number.isInteger(parsed) ? parsed : 0
-}
+const areaRangeZeroWarning = computed<string | null>(() =>
+  effectiveTargetType.value === 'area' && store.toHit.range === 0
+    ? "Area Target Type cannot be used within the firer's own hex; choose a range of at least 1 hex."
+    : null,
+)
 
 const caseGState = computed<{
   validation: TankToHitValidation | undefined
@@ -339,41 +339,14 @@ const caseGState = computed<{
 }>(() => {
   const targetType = effectiveTargetType.value
   const profile = effectiveProfile.value
-  if (targetType === 'area') {
-    return { validation: undefined, unavailableReason: 'Not with Area Target Type.' }
-  }
-  if (targetType !== 'vehicle') {
-    return { validation: undefined, unavailableReason: 'Only against a Vehicle target.' }
-  }
-  if (profile.weaponKind === 'mg') {
-    return { validation: undefined, unavailableReason: 'Not with MG.' }
-  }
-  if (profile.weaponKind === 'latw') {
-    return { validation: undefined, unavailableReason: 'Not with LATW.' }
-  }
-  if (profile.weaponKind !== 'gun') {
-    return {
-      validation: undefined,
-      unavailableReason: 'Requires a Gun/ordnance attack.',
-    }
-  }
-  if (profile.isIndirectFire) {
-    return { validation: undefined, unavailableReason: 'Not with Indirect Fire.' }
-  }
-  if (profile.usesIfe || profile.isIfe) {
-    return { validation: undefined, unavailableReason: 'Not with IFE.' }
-  }
-  if (store.toHit.conditions.hullDown) {
-    return { validation: undefined, unavailableReason: 'Not against a Hull Down target.' }
-  }
-  if (store.toHit.conditions.targetImmobilized) {
-    return {
-      validation: undefined,
-      unavailableReason: 'Not against an immobilized target.',
-    }
-  }
-  if (store.toHit.range > 6) {
-    return { validation: undefined, unavailableReason: 'Range must be 6 hexes or less.' }
+  const preconditionReason = caseGPreconditionReason({
+    targetType,
+    profile,
+    conditions: store.toHit.conditions,
+    range: store.toHit.range,
+  })
+  if (preconditionReason !== null) {
+    return { validation: undefined, unavailableReason: preconditionReason }
   }
   if (!targetUnit.value) {
     return {
@@ -613,19 +586,11 @@ function stepTargetSize(delta: number): void {
 }
 
 function onRangeInput(event: Event): void {
-  const raw = (event.target as HTMLInputElement).value
-  const parsed = Number(raw)
-  store.toHit.range =
-    raw.trim() === '' || !Number.isFinite(parsed)
-      ? 0
-      : Math.max(0, Math.trunc(parsed))
+  store.toHit.range = parseRangeInput((event.target as HTMLInputElement).value)
 }
 
 function stepRange(delta: number): void {
-  const current = Number.isFinite(store.toHit.range)
-    ? Math.trunc(store.toHit.range)
-    : 0
-  store.toHit.range = Math.max(0, current + delta)
+  store.toHit.range = stepRangeValue(store.toHit.range, delta)
 }
 
 function setThColor(color: AslThColor): void {
@@ -633,12 +598,8 @@ function setThColor(color: AslThColor): void {
   store.toHit.profile.thColor = color
 }
 
-function signed(value: number): string {
-  return value > 0 ? `+${value}` : `${value}`
-}
-
 function rowValue(row: TankToHitAppliedRow): string {
-  return row.source === 'C3' ? String(row.adjustment) : signed(row.adjustment)
+  return formatToHitRowAmount(row)
 }
 
 function ruleLinkContent(row: TankToHitAppliedRow): string {
@@ -1038,6 +999,13 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
           </div>
 
           <p
+            v-if="areaRangeZeroWarning"
+            data-test="target-type-area-range-warning"
+            class="text-[10px] leading-snug text-muted-foreground"
+          >
+            {{ areaRangeZeroWarning }}
+          </p>
+          <p
             v-if="targetSizeParseWarning"
             data-test="tank-to-hit-target-size-source-warning"
             class="text-[10px] leading-snug text-muted-foreground"
@@ -1049,7 +1017,7 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
             data-test="tank-to-hit-target-size-warning"
             class="text-[10px] leading-snug text-muted-foreground"
           >
-            Target size {{ signed(store.toHit.targetSize) }} is outside the standard -2 to +2
+            Target size {{ formatSigned(store.toHit.targetSize) }} is outside the standard -2 to +2
             range.
           </p>
 
@@ -1128,6 +1096,9 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
           :weapon-kind="store.toHit.profile.weaponKind"
           :caliber-mm="store.toHit.profile.caliberMm"
           :is-mortar="isMortarAttacker"
+          :is-indirect-fire="derivedBase?.profile.isIndirectFire ?? false"
+          :uses-ife="derivedBase?.profile.usesIfe ?? false"
+          :range="store.toHit.range"
           :requires-buttoned-up="derivedBase?.profile.requiresButtonedUp ?? false"
           :disabled-cases="engineDisabledCases"
           :case-g-disabled-reason="caseGReasonForControls"
@@ -1223,9 +1194,9 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
                 </dd>
               </div>
               <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted-foreground">Gun/ammo adj.</dt>
+                <dt class="text-muted-foreground">Gun/ammo mod.</dt>
                 <dd data-test="result-c4-total" class="font-semibold tabular-nums text-foreground">
-                  {{ signed(result.c4Total ?? 0) }}
+                  {{ formatSigned(result.c4Total ?? 0) }}
                 </dd>
               </div>
               <div class="flex items-baseline justify-between gap-2">
@@ -1240,7 +1211,7 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
               <div class="flex items-baseline justify-between gap-2">
                 <dt class="text-muted-foreground">Total DRM</dt>
                 <dd data-test="result-drm-total" class="font-semibold tabular-nums text-foreground">
-                  {{ signed(result.drmTotal ?? 0) }}
+                  {{ formatSigned(result.drmTotal ?? 0) }}
                 </dd>
               </div>
               <div class="flex items-baseline justify-between gap-2">

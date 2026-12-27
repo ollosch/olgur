@@ -1163,46 +1163,41 @@ export const useContentStore = defineStore('content', () => {
   })
 
   /**
-   * Active Tables across the browsing scope, resolved by slug (a selected
-   * Module's table overrides Core's table under the same slug).
+   * Active game data of one type across the browsing scope, resolved by slug
+   * so a selected Module's record overrides Core's record under the same slug.
    */
-  const activeTables = computed((): GameDatum[] => {
+  function activeGameDataBySlug(type: GameDatum['type']): GameDatum[] {
     const bySlug = new Map<string, GameDatum>()
     for (const module of activeModules.value) {
       for (const datum of gameDataByModule.value[module.id] ?? []) {
-        if (datum.type === 'table') bySlug.set(datum.slug, datum)
+        if (datum.type === type) bySlug.set(datum.slug, datum)
       }
     }
     return [...bySlug.values()]
-  })
+  }
+
+  /**
+   * Active Tables across the browsing scope, resolved by slug (a selected
+   * Module's table overrides Core's table under the same slug).
+   */
+  const activeTables = computed((): GameDatum[] => activeGameDataBySlug('table'))
 
   /**
    * Active Vehicles across the browsing scope, resolved by slug (a selected
    * Module's vehicle overrides Core's vehicle under the same slug).
    */
-  const activeVehicles = computed((): GameDatum[] => {
-    const bySlug = new Map<string, GameDatum>()
-    for (const module of activeModules.value) {
-      for (const datum of gameDataByModule.value[module.id] ?? []) {
-        if (datum.type === 'vehicle') bySlug.set(datum.slug, datum)
-      }
-    }
-    return [...bySlug.values()]
-  })
+  const activeVehicles = computed((): GameDatum[] => activeGameDataBySlug('vehicle'))
 
   /**
    * Active Ordnance across the browsing scope, resolved by slug (a selected
    * Module's ordnance overrides Core's ordnance under the same slug).
    */
-  const activeOrdnance = computed((): GameDatum[] => {
-    const bySlug = new Map<string, GameDatum>()
-    for (const module of activeModules.value) {
-      for (const datum of gameDataByModule.value[module.id] ?? []) {
-        if (datum.type === 'ordnance') bySlug.set(datum.slug, datum)
-      }
-    }
-    return [...bySlug.values()]
-  })
+  const activeOrdnance = computed((): GameDatum[] => activeGameDataBySlug('ordnance'))
+
+  /** Whether the active scope supplies any vehicle or ordnance data. */
+  const hasTankData = computed(
+    (): boolean => activeVehicles.value.length + activeOrdnance.value.length > 0,
+  )
 
   /** O(1) lookup by indexEntry.term — includes every entry in the active Index. */
   const indexEntriesByTerm = computed((): Map<string, IndexEntry[]> => {
@@ -2321,6 +2316,7 @@ export const useContentStore = defineStore('content', () => {
     activeTables,
     activeVehicles,
     activeOrdnance,
+    hasTankData,
     fetchManifest,
     loadCachedManifest,
     loadDeviceCopy,

@@ -177,6 +177,21 @@ const fixtures: GameDatum[] = [
     },
     'Halftrack',
   ),
+  vehicle(
+    'v-ife',
+    {
+      nation: 'german',
+      name: 'PzKpfw IIA',
+      dates: '39-42',
+      size: '-1',
+      af: '1/1',
+      ta: '',
+      ma: '20L',
+      gt: 'T',
+      ife: '4',
+    },
+    'PzKpfw IIA',
+  ),
   ordnance(
     'o-bazooka',
     {
@@ -426,7 +441,66 @@ describe('Tank Tool To Hit tab', () => {
     expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'tank-to-hit-th-color-black').attributes('disabled')).toBeDefined()
     expect(byTest(wrapper, 'th-color-area-note').text()).toContain('red')
+    await setTestValue(wrapper, 'tank-to-hit-range', 1)
     expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+  })
+
+  it('disables and clears illegal Area firing statuses and rejects Area with Bounding Fire', async () => {
+    const { wrapper, store } = await setupTab()
+
+    await selectAttacker(wrapper, 'v-panther')
+    await clickTest(wrapper, 'firing-status-bounding-fire')
+    expect(store.toHit.conditions.firingStatus).toBe('bounding-fire')
+    expect(byTest(wrapper, 'bounding-mp-gt3').text()).toContain('> 3 MP')
+
+    await clickTest(wrapper, 'tank-to-hit-target-type-area')
+    expect(store.toHit.targetType).toBe('area')
+    expect(store.toHit.conditions.firingStatus).toBe('normal')
+    expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'firing-status-motion-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'firing-status-area-reason').text()).toContain(
+      'Area Target Type cannot use Bounding First Fire or Motion Fire.',
+    )
+
+    await clickTest(wrapper, 'firing-status-bounding-fire')
+    expect(store.toHit.conditions.firingStatus).toBe('normal')
+
+    // Forcing the illegal combination through the store makes the engine unavailable.
+    store.toHit.conditions.firingStatus = 'motion-fire'
+    await nextTick()
+    expect(existsByTest(wrapper, 'tank-to-hit-result-unavailable')).toBe(true)
+    expect(byTest(wrapper, 'tank-to-hit-warnings').text()).toContain(
+      'Area Target Type cannot be used with Bounding First Fire or Motion Fire.',
+    )
+
+    await setTestValue(wrapper, 'tank-to-hit-range', 1)
+    expect(existsByTest(wrapper, 'tank-to-hit-result-unavailable')).toBe(true)
+    await clickTest(wrapper, 'firing-status-normal')
+    expect(store.toHit.conditions.firingStatus).toBe('normal')
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+  })
+
+  it('disables Deliberate Immobilization when Acquisition is selected or the unit has IFE', async () => {
+    const { wrapper, store } = await setupTab()
+    await selectAttacker(wrapper, 'v-panther')
+    await selectTarget(wrapper, 'v-target')
+    await setTestValue(wrapper, 'tank-to-hit-range', 5)
+
+    await clickTest(wrapper, 'acquired--1')
+    expect(store.toHit.conditions.acquired).toBe('-1')
+    expect(byTest(wrapper, 'condition-deliberate-immobilization').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-deliberate-immobilization-reason').text()).toContain(
+      'Acquisition',
+    )
+
+    await clickTest(wrapper, 'acquired-none')
+    expect(byTest(wrapper, 'condition-deliberate-immobilization').attributes('disabled')).toBeUndefined()
+
+    await selectAttacker(wrapper, 'v-ife')
+    await selectTarget(wrapper, 'v-target')
+    await setTestValue(wrapper, 'tank-to-hit-range', 5)
+    expect(byTest(wrapper, 'condition-deliberate-immobilization').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-deliberate-immobilization-reason').text()).toContain('IFE')
   })
 
   it('forces Area target type for a mortar attacker with a clear note', async () => {
@@ -449,6 +523,19 @@ describe('Tank Tool To Hit tab', () => {
     expect(byTest(wrapper, 'target-type-mortar-note').text()).toContain('Area Target Type')
     expect(byTest(wrapper, 'tank-to-hit-target-select').attributes('disabled')).toBeDefined()
     expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
+    // Default range 0 is the firer's own hex, which Area fire forbids.
+    expect(existsByTest(wrapper, 'tank-to-hit-result-unavailable')).toBe(true)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
+    expect(byTest(wrapper, 'tank-to-hit-warnings').text()).toContain(
+      "Area Target Type cannot be used within the firer's own hex",
+    )
+    expect(byTest(wrapper, 'target-type-area-range-warning').text()).toContain(
+      'choose a range of at least 1 hex',
+    )
+
+    await setTestValue(wrapper, 'tank-to-hit-range', 1)
+    expect(existsByTest(wrapper, 'tank-to-hit-result-unavailable')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
   })
 
   it('disables unavailable ammo for a unit and allows overriding it', async () => {
@@ -541,12 +628,12 @@ describe('Tank Tool To Hit tab', () => {
     expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'firing-status-normal').attributes('aria-pressed')).toBe('false')
     expect(byTest(wrapper, 'bounding-mp').exists()).toBe(true)
-    expect(byTest(wrapper, 'bounding-mp-gt2').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'bounding-mp-gt3').attributes('aria-pressed')).toBe('true')
 
     await clickTest(wrapper, 'bounding-mp-2.5-3')
     expect(store.toHit.conditions.boundingMpSpent).toBe('2.5-3')
     expect(byTest(wrapper, 'bounding-mp-2.5-3').attributes('aria-pressed')).toBe('true')
-    expect(byTest(wrapper, 'bounding-mp-gt2').attributes('aria-pressed')).toBe('false')
+    expect(byTest(wrapper, 'bounding-mp-gt3').attributes('aria-pressed')).toBe('false')
 
     await clickTest(wrapper, 'firing-status-motion-fire')
     expect(store.toHit.conditions.firingStatus).toBe('motion-fire')

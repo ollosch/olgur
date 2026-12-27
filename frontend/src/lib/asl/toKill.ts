@@ -5,6 +5,7 @@ import type {
   TankToHitResult,
 } from '@/lib/asl/tankToHit'
 import { stripHtml } from '@/lib/asl/units'
+import { dedupeStrings } from '@/lib/asl/util'
 import {
   AF_SEQUENCE,
   APCR_APDS_BASIC_TK_LISTINGS,
@@ -650,18 +651,6 @@ export interface TankToKillInput {
   facing: TankTargetFacing
   aspect: TankHitAspect
   range: number
-}
-
-function dedupeStrings(values: readonly string[]): string[] {
-  const seen = new Set<string>()
-  const result: string[] = []
-  for (const value of values) {
-    if (value !== '' && !seen.has(value)) {
-      seen.add(value)
-      result.push(value)
-    }
-  }
-  return result
 }
 
 function dedupeIssues(issues: readonly TankKillIssue[]): TankKillIssue[] {

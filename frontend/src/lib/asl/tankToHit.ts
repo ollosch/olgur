@@ -1,4 +1,5 @@
 import { deriveUnitThColor, manualThColorChoice } from '@/lib/asl/units'
+import { dedupeStrings, formatSigned } from '@/lib/asl/util'
 import { TWO_D6_TOTAL, twoD6ProbabilityAtMost } from '@/lib/twoD6'
 import type {
   AslAmmo,
@@ -82,8 +83,8 @@ export interface TankToHitAppliedRow {
   caseId: string | null
   source: 'C3' | 'C4' | 'C5' | 'C6'
   label: string
-  /** C3 basic value, C4 TH# adjustment, or C5/C6 signed DRM. */
-  adjustment: number
+  /** C3 basic value, C4 TH# modification, or C5/C6 signed DRM. */
+  amount: number
   valueText: string | null
   ruleRefs: string[]
   ruleLinkTokens: string[]
@@ -145,6 +146,36 @@ export interface TankToHitResult {
   warnings: string[]
   disabledCases: TankToHitDisabledCase[]
   notes: string[]
+}
+
+export interface CaseGPreconditionInput {
+  targetType: AslTargetType
+  profile: Pick<
+    TankToHitAttackerProfile,
+    'weaponKind' | 'isIndirectFire' | 'usesIfe' | 'isIfe'
+  >
+  conditions: Pick<AslAttackConditions, 'acquired' | 'hullDown' | 'targetImmobilized'>
+  range: number
+}
+
+/**
+ * Shared Case G precondition check used by the engine, editor tabs, and
+ * conditions controls so disabled reasons stay identical everywhere.
+ */
+export function caseGPreconditionReason(input: CaseGPreconditionInput): string | null {
+  const { targetType, profile, conditions, range } = input
+  if (targetType === 'area') return 'Not with Area Target Type.'
+  if (targetType !== 'vehicle') return 'Only against a Vehicle target.'
+  if (profile.weaponKind === 'mg') return 'Not with MG.'
+  if (profile.weaponKind === 'latw') return 'Not with LATW.'
+  if (profile.weaponKind !== 'gun') return 'Requires a Gun/ordnance attack.'
+  if (profile.isIndirectFire) return 'Not with Indirect Fire.'
+  if (profile.usesIfe || profile.isIfe) return 'Not with IFE.'
+  if (conditions.acquired !== 'none') return 'Not with Acquisition (Case N).'
+  if (conditions.hullDown) return 'Not against a Hull Down target.'
+  if (conditions.targetImmobilized) return 'Not against an immobilized target.'
+  if (range > 6) return 'Range must be 6 hexes or less.'
+  return null
 }
 
 export interface BuildAttackerProfileOptions {
@@ -211,22 +242,6 @@ const FALLBACK_RULE_REFS: Readonly<Record<string, string>> = {
   smoke: 'C.4.4',
   'caliber-57mm': 'C.4.2',
   'caliber-40mm': 'C.4.2',
-}
-
-function dedupe(values: readonly string[]): string[] {
-  const seen = new Set<string>()
-  const result: string[] = []
-  for (const value of values) {
-    if (!seen.has(value)) {
-      seen.add(value)
-      result.push(value)
-    }
-  }
-  return result
-}
-
-function formatSigned(value: number): string {
-  return value > 0 ? `+${value}` : `${value}`
 }
 
 function textValue(value: string | number): string {
@@ -552,6 +567,14 @@ export function buildAttackerProfileFromUnit(
     (/\bMTR\b/i.test(unit.type) ||
       /mortar/i.test(unit.name) ||
       /\bMTR\b/i.test(unit.fields.type ?? ''))
+  const hasIfe =
+    unit.kind === 'vehicle'
+      ? (() => {
+          const raw = (unit.fields.ife ?? '').trim()
+          const parsed = Number(raw)
+          return raw !== '' && Number.isFinite(parsed) && parsed > 0
+        })()
+      : /\bIFE\b/i.test(unit.special.base)
   const requiresButtonedUp =
     unit.kind === 'vehicle' && /^(?:RST|1MT)$/i.test((unit.fields.gt ?? '').trim())
 
@@ -602,8 +625,10 @@ export function buildAttackerProfileFromUnit(
     ammo: preferredAmmo(),
     thColor: thColorResolution.thColor ?? null,
     isMortar,
-    isIndirectFire: false,
-    usesIfe: false,
+    isIndirectFire: isMortar,
+    usesIfe: hasIfe,
+    isIfe: hasIfe,
+    hasIfe,
     requiresButtonedUp,
     ammoAvailability,
   }
@@ -678,7 +703,7 @@ export function calculateTankToHit(
     fatal.push('Hindrance must be a finite number.')
   }
   if (fatal.length > 0) {
-    return { ...base, warnings: dedupe(fatal) }
+    return { ...base, warnings: dedupeStrings(fatal) }
   }
 
   const c3Columns = parseRangeColumns(c3)
@@ -853,7 +878,7 @@ export function calculateTankToHit(
   const makeRow = (
     entryId: string,
     ref: EntryRef,
-    adjustment: number,
+    amount: number,
     caseId: string | null,
     origin: 'auto' | 'manual',
     detail: string | null = null,
@@ -862,7 +887,7 @@ export function calculateTankToHit(
     caseId,
     source: ref.source,
     label: ref.label,
-    adjustment,
+    amount,
     valueText: ref.valueText,
     ruleRefs: ref.refs,
     ruleLinkTokens: ref.tokens,
@@ -877,7 +902,7 @@ export function calculateTankToHit(
     caseId: null,
     source: 'C3',
     label: `Basic TH# — ${cleanLabel(textValue(c3Row.label))} (${rangeBand.label}, ${effectiveColor})`,
-    adjustment: basicTh,
+    amount: basicTh,
     valueText: String(basicTh),
     ruleRefs: ['C.3.3'],
     ruleLinkTokens: [],
@@ -918,7 +943,7 @@ export function calculateTankToHit(
       caseId: null,
       source: 'C4',
       label: cleanLabel(textValue(row.label)),
-      adjustment: value,
+      amount: value,
       valueText: String(value),
       ruleRefs: refs,
       ruleLinkTokens: [],
@@ -957,6 +982,16 @@ export function calculateTankToHit(
     warn(
       "In target's hex requires a 0 hex range; Case E is applied and Cases J3/J4/L/M are NA.",
     )
+  }
+
+  const areaIllegalReasons: string[] = []
+  if (isArea && isBff) {
+    areaIllegalReasons.push(
+      'Area Target Type cannot be used with Bounding First Fire or Motion Fire.',
+    )
+  }
+  if (isArea && inSameHex) {
+    areaIllegalReasons.push("Area Target Type cannot be used within the firer's own hex")
   }
 
   // Case A
@@ -1039,12 +1074,12 @@ export function calculateTankToHit(
       if (!values) {
         fatalTable('Unable to parse Case B values from entry "case-b-afph".')
       } else {
-        const adjustment = inFirerTerrain ? values.second : values.first
+        const amount = inFirerTerrain ? values.second : values.first
         drmRows.push(
           makeRow(
             'case-b-afph',
             bRef,
-            adjustment,
+            amount,
             'B',
             'auto',
             inFirerTerrain ? 'Woods/building/rubble value used.' : null,
@@ -1056,9 +1091,6 @@ export function calculateTankToHit(
 
   // Cases C/C1/C2 and C4 (Motion Fire)
   const boundingStatus = firingStatus === 'bounding-fire' || firingStatus === 'motion-fire'
-  if (isArea && boundingStatus) {
-    warn('Area Target Type cannot be used with Bounding First Fire or Motion Fire.')
-  }
   if (isArea) {
     disable('case-c', 'C', 'Not with Area Target Type')
     disable('case-c1', 'C1', 'Not with Area Target Type')
@@ -1259,28 +1291,13 @@ export function calculateTankToHit(
 
   // Case G
   const deliberateSelected = conditions.deliberateImmobilization === true
-  let gReason: string | null = null
-  if (isArea) {
-    gReason = 'Not with Area Target Type.'
-  } else if (!isVehicleTarget) {
-    gReason = 'Only against a Vehicle target.'
-  } else if (profile.weaponKind === 'mg') {
-    gReason = 'Not with MG.'
-  } else if (profile.weaponKind === 'latw') {
-    gReason = 'Not with LATW.'
-  } else if (profile.weaponKind !== 'gun') {
-    gReason = 'Requires a Gun/ordnance attack.'
-  } else if (profile.isIndirectFire) {
-    gReason = 'Not with Indirect Fire.'
-  } else if (profile.usesIfe || profile.isIfe) {
-    gReason = 'Not with IFE.'
-  } else if (conditions.hullDown) {
-    gReason = 'Not against a Hull Down target.'
-  } else if (conditions.targetImmobilized) {
-    gReason = 'Not against an immobilized target.'
-  } else if (range > 6) {
-    gReason = 'Range must be 6 hexes or less.'
-  } else {
+  let gReason: string | null = caseGPreconditionReason({
+    targetType,
+    profile,
+    conditions,
+    range,
+  })
+  if (gReason === null) {
     const basicTk = input.validation?.basicTk
     const targetLowestHullAf = input.validation?.targetLowestHullAf
     if (
@@ -1339,12 +1356,12 @@ export function calculateTankToHit(
       if (!values) {
         fatalTable('Unable to parse Case H values from entry "case-h-captured".')
       } else {
-        const adjustment = captured && nonQualified ? values.second : values.first
+        const amount = captured && nonQualified ? values.second : values.first
         drmRows.push(
           makeRow(
             'case-h-captured',
             hRef,
-            adjustment,
+            amount,
             'H',
             'manual',
             captured && nonQualified ? 'Captured and non-qualified both apply.' : null,
@@ -1675,7 +1692,7 @@ export function calculateTankToHit(
 
   const disabledCases = [...disabled.values()]
 
-  if (fatal.length > 0 || gInvalidSelected) {
+  if (fatal.length > 0 || gInvalidSelected || areaIllegalReasons.length > 0) {
     return {
       ...base,
       thColor: effectiveColor,
@@ -1683,14 +1700,14 @@ export function calculateTankToHit(
       thColorReasons: colorReasons,
       thColorVerifyNote,
       rangeBand,
-      warnings: dedupe([...warnings, ...fatal]),
+      warnings: dedupeStrings([...warnings, ...fatal, ...areaIllegalReasons]),
       disabledCases,
-      notes: dedupe(notes),
+      notes: dedupeStrings(notes),
     }
   }
 
-  const c4Total = c4Rows.reduce((sum, row) => sum + row.adjustment, 0)
-  const drmTotal = drmRows.reduce((sum, row) => sum + row.adjustment, 0)
+  const c4Total = c4Rows.reduce((sum, row) => sum + row.amount, 0)
+  const drmTotal = drmRows.reduce((sum, row) => sum + row.amount, 0)
   const modifiedTh = basicTh + c4Total
   const finalTh = modifiedTh - drmTotal
 
@@ -1745,8 +1762,8 @@ export function calculateTankToHit(
     hitDicePairs,
     hitPairCounts,
     motionFireSpecialDice,
-    warnings: dedupe(warnings),
+    warnings: dedupeStrings(warnings),
     disabledCases,
-    notes: dedupe(notes),
+    notes: dedupeStrings(notes),
   }
 }

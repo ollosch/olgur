@@ -21,7 +21,16 @@ import type {
   TkThresholdBandColor,
   TkThresholdSummary,
 } from '@/lib/asl/toKill'
-import { parseAslUnits, stripHtml } from '@/lib/asl/units'
+import { parseAslUnits } from '@/lib/asl/units'
+import {
+  ammoUnavailableNote,
+  formatToHitRowAmount,
+  parseRangeInput,
+  parseVehicleTargetSize,
+  stepRangeValue,
+  unitHasAmmo,
+} from '@/lib/asl/tankUi'
+import { formatSigned } from '@/lib/asl/util'
 import { formatProbability } from '@/lib/twoD6'
 import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
@@ -142,21 +151,6 @@ const ammoAvailability = computed(
   () => attackerUnit.value?.weaponProfile.ammoAvailability ?? null,
 )
 
-function isSqueezeBoreAmmo(unit: AslUnit, ammo: AslAmmo): boolean {
-  if (ammo !== 'APCR') return false
-  const profile = unit.weaponProfile
-  return (
-    profile.barrel === 'extraLong' &&
-    (profile.caliberMm === 28 || profile.caliberMm === 40)
-  )
-}
-
-function unitHasAmmo(unit: AslUnit, ammo: AslAmmo): boolean {
-  if (!unit.weaponProfile.usable) return false
-  if (isSqueezeBoreAmmo(unit, ammo)) return true
-  return unit.weaponProfile.ammoAvailability[ammo] === true
-}
-
 function isAmmoAvailable(ammo: AslAmmo): boolean {
   if (!attackerUnit.value) return true
   if (!ammoAvailability.value) return true
@@ -166,10 +160,6 @@ function isAmmoAvailable(ammo: AslAmmo): boolean {
 function isAmmoDisabled(ammo: AslAmmo): boolean {
   if (!attackerUnit.value || !ammoAvailability.value) return false
   return !isAmmoAvailable(ammo)
-}
-
-function ammoUnavailableNote(ammo: AslAmmo): string {
-  return `${ammo} is not listed as available for this weapon.`
 }
 
 const hasUnavailableAmmo = computed(() => {
@@ -201,12 +191,6 @@ function onTargetSelect(event: Event): void {
   store.killMatrix.targetId = value === '' ? null : value
 }
 
-function parseVehicleTargetSize(unit: AslVehicle): number {
-  const raw = stripHtml(unit.fields.size ?? '').trim()
-  const parsed = Number(raw)
-  return raw !== '' && Number.isFinite(parsed) && Number.isInteger(parsed) ? parsed : 0
-}
-
 const targetSize = computed(() =>
   targetUnit.value && targetUnit.value.kind === 'vehicle'
     ? parseVehicleTargetSize(targetUnit.value)
@@ -214,19 +198,11 @@ const targetSize = computed(() =>
 )
 
 function onRangeInput(event: Event): void {
-  const raw = (event.target as HTMLInputElement).value
-  const parsed = Number(raw)
-  store.killMatrix.range =
-    raw.trim() === '' || !Number.isFinite(parsed)
-      ? 0
-      : Math.max(0, Math.trunc(parsed))
+  store.killMatrix.range = parseRangeInput((event.target as HTMLInputElement).value)
 }
 
 function stepRange(delta: number): void {
-  const current = Number.isFinite(store.killMatrix.range)
-    ? Math.trunc(store.killMatrix.range)
-    : 0
-  store.killMatrix.range = Math.max(0, current + delta)
+  store.killMatrix.range = stepRangeValue(store.killMatrix.range, delta)
 }
 
 function setAmmo(ammo: AslAmmo): void {
@@ -493,12 +469,8 @@ function formatProbabilityOrDash(probability: number | null): string {
   return probability === null ? '—' : formatProbability(probability)
 }
 
-function signed(value: number): string {
-  return value > 0 ? `+${value}` : `${value}`
-}
-
 function toHitRowValue(row: TankToHitAppliedRow): string {
-  return row.source === 'C3' ? String(row.adjustment) : signed(row.adjustment)
+  return formatToHitRowAmount(row)
 }
 </script>
 
@@ -650,6 +622,9 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
           :weapon-kind="attackerProfile?.weaponKind ?? 'gun'"
           :caliber-mm="attackerProfile?.caliberMm ?? 0"
           :is-mortar="false"
+          :is-indirect-fire="attackerDerived?.profile.isIndirectFire ?? false"
+          :uses-ife="attackerDerived?.profile.usesIfe ?? false"
+          :range="store.killMatrix.range"
           :requires-buttoned-up="attackerDerived?.profile.requiresButtonedUp ?? false"
           :disabled-cases="controlsToHit?.disabledCases ?? []"
           case-g-disabled-reason="Deliberate Immobilization is resolved on the To Hit tab."
@@ -1277,9 +1252,9 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                     </dd>
                   </div>
                   <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">C4 adjustment</dt>
+                    <dt class="text-muted-foreground">C4 modification</dt>
                     <dd class="font-semibold tabular-nums text-foreground">
-                      {{ signed(selectedToHit?.c4Total ?? 0) }}
+                      {{ formatSigned(selectedToHit?.c4Total ?? 0) }}
                     </dd>
                   </div>
                   <div class="flex items-baseline justify-between gap-1">
@@ -1294,7 +1269,7 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                   <div class="flex items-baseline justify-between gap-1">
                     <dt class="text-muted-foreground">DRM total</dt>
                     <dd class="font-semibold tabular-nums text-foreground">
-                      {{ signed(selectedToHit?.drmTotal ?? 0) }}
+                      {{ formatSigned(selectedToHit?.drmTotal ?? 0) }}
                     </dd>
                   </div>
                   <div class="flex items-baseline justify-between gap-1">
@@ -1364,7 +1339,7 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                       data-test="details-case-a"
                       class="font-semibold tabular-nums text-foreground"
                     >
-                      {{ signed(selectedCell.caseA) }}
+                      {{ formatSigned(selectedCell.caseA) }}
                     </dd>
                   </div>
                   <div class="flex items-baseline justify-between gap-1">
@@ -1373,7 +1348,7 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                       data-test="details-case-d"
                       class="font-semibold tabular-nums text-foreground"
                     >
-                      {{ signed(selectedCell.caseD) }}
+                      {{ formatSigned(selectedCell.caseD) }}
                     </dd>
                   </div>
                   <div class="flex items-baseline justify-between gap-1">
@@ -1553,7 +1528,7 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                     <div class="flex items-baseline justify-between gap-1">
                       <dt class="text-muted-foreground">DRM total</dt>
                       <dd class="font-semibold tabular-nums text-foreground">
-                        {{ signed(selectedAnyToHit.drmTotal ?? 0) }}
+                        {{ formatSigned(selectedAnyToHit.drmTotal ?? 0) }}
                       </dd>
                     </div>
                   </dl>

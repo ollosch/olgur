@@ -111,13 +111,8 @@ function toggleTerrainChart(): void {
   gameDataPanel.toggleTerrainChart()
 }
 
-const hasTankData = computed(
-  (): boolean =>
-    contentStore.activeVehicles.length + contentStore.activeOrdnance.length > 0,
-)
-
 function toggleTankTool(): void {
-  if (!hasTankData.value) return
+  if (!contentStore.hasTankData) return
   gameDataPanel.toggleTankTool()
 }
 
@@ -313,7 +308,7 @@ async function logout(): Promise<void> {
 
       <!-- Tank Tool -->
       <Button
-        v-if="hasTankData"
+        v-if="contentStore.hasTankData"
         variant="ghost"
         size="icon"
         class="w-8 h-8 shrink-0"

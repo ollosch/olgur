@@ -24,6 +24,7 @@ describe('tank tool session store', () => {
     expect(store.killMatrix.range).toBe(0)
     expect(store.killMatrix.ammo).toBe('AP')
     expect(store.killMatrix.conditions.firingStatus).toBe('normal')
+    expect(store.killMatrix.conditions.boundingMpSpent).toBe('gt3')
     expect(store.killMatrix.conditions.buttonedUp).toBe(false)
     expect(store.killMatrix.conditions.targetMoving).toBe(false)
     expect(store.killMatrix.conditions.hullDown).toBe(false)
@@ -45,6 +46,7 @@ describe('tank tool session store', () => {
     expect(store.toHit.targetSize).toBe(0)
     expect(store.toHit.range).toBe(0)
     expect(store.toHit.conditions.firingStatus).toBe('normal')
+    expect(store.toHit.conditions.boundingMpSpent).toBe('gt3')
   })
 
   it('tracks the active tab and session state without touching storage', () => {

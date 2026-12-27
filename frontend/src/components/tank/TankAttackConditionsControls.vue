@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { caseGPreconditionReason } from '@/lib/asl/tankToHit'
 import type { TankToHitDisabledCase } from '@/lib/asl/tankToHit'
 import type {
   AslAcquiredLevel,
@@ -18,6 +19,9 @@ const props = withDefaults(
     weaponKind?: AslWeaponKind
     caliberMm?: number
     isMortar?: boolean
+    isIndirectFire?: boolean
+    usesIfe?: boolean
+    range?: number
     requiresButtonedUp?: boolean
     disabledCases?: readonly TankToHitDisabledCase[]
     caseGDisabledReason?: string | null
@@ -30,6 +34,9 @@ const props = withDefaults(
     weaponKind: 'gun',
     caliberMm: 0,
     isMortar: false,
+    isIndirectFire: false,
+    usesIfe: false,
+    range: 0,
     requiresButtonedUp: false,
     disabledCases: () => [],
     caseGDisabledReason: null,
@@ -50,7 +57,7 @@ const FIRING_STATUSES: ReadonlyArray<{ id: AslFiringStatus; label: string }> = [
 ]
 
 const BOUNDING_MP_OPTIONS: ReadonlyArray<{ id: AslBoundingMpSpent; label: string }> = [
-  { id: 'gt2', label: '> 2 MP' },
+  { id: 'gt3', label: '> 3 MP' },
   { id: '2.5-3', label: '2.5–3 MP' },
   { id: 'lte2', label: '≤ 2 MP' },
 ]
@@ -101,6 +108,21 @@ const engineCaseReason = computed(() => {
 
 function reasonFor(key: string, local: string | null): string | null {
   return engineCaseReason.value.get(key) ?? local
+}
+
+function firingStatusDisabled(status: AslFiringStatus): boolean {
+  return (
+    isArea.value &&
+    (status === 'bounding-fire' || status === 'motion-fire') &&
+    conditions.value.firingStatus !== status
+  )
+}
+
+function firingStatusReason(status: AslFiringStatus): string | null {
+  if (isArea.value && (status === 'bounding-fire' || status === 'motion-fire')) {
+    return 'Not with Area Target Type'
+  }
+  return null
 }
 
 function toggleDisabled(reason: string | null, active: boolean): boolean {
@@ -154,14 +176,17 @@ const caseGReason = computed(() => {
   if (props.caseGDisabledReason) return props.caseGDisabledReason
   const engine = engineCaseReason.value.get('case-g') ?? null
   if (engine) return engine
-  if (isArea.value) return 'Not with Area Target Type.'
-  if (!isVehicle.value) return 'Only against a Vehicle target.'
-  if (props.weaponKind === 'mg') return 'Not with MG.'
-  if (props.weaponKind === 'latw') return 'Not with LATW.'
-  if (props.weaponKind !== 'gun') return 'Requires a Gun/ordnance attack.'
-  if (hullDown.value) return 'Not against a Hull Down target.'
-  if (conditions.value.targetImmobilized) return 'Not against an immobilized target.'
-  return null
+  return caseGPreconditionReason({
+    targetType: targetType.value,
+    profile: {
+      weaponKind: props.weaponKind,
+      isIndirectFire: props.isIndirectFire,
+      usesIfe: props.usesIfe,
+      isIfe: props.usesIfe,
+    },
+    conditions: conditions.value,
+    range: props.range,
+  })
 })
 
 const targetMovingReason = computed(() =>
@@ -274,6 +299,12 @@ const temReason = computed(() =>
 )
 
 function setFiringStatus(status: AslFiringStatus): void {
+  if (
+    isArea.value &&
+    (status === 'bounding-fire' || status === 'motion-fire')
+  ) {
+    return
+  }
   conditions.value.firingStatus = status
   if (status === 'bounding-fire' || status === 'motion-fire') {
     conditions.value.caChanged = false
@@ -464,7 +495,9 @@ function setStabilized(value: boolean): void {
           type="button"
           :data-test="`firing-status-${status.id}`"
           :aria-pressed="conditions.firingStatus === status.id ? 'true' : 'false'"
-          class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+          :disabled="firingStatusDisabled(status.id)"
+          :title="firingStatusReason(status.id) ?? undefined"
+          class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
           :class="
             conditions.firingStatus === status.id
               ? 'border-primary bg-primary/15 text-foreground'
@@ -490,6 +523,13 @@ function setStabilized(value: boolean): void {
           Stabilized
         </button>
       </div>
+      <p
+        v-if="isArea"
+        data-test="firing-status-area-reason"
+        class="mt-1.5 text-[10px] leading-snug text-muted-foreground"
+      >
+        Area Target Type cannot use Bounding First Fire or Motion Fire.
+      </p>
 
       <div
         v-if="isBounding"

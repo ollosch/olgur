@@ -41,11 +41,6 @@ const isAslSystem = computed((): boolean =>
   isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
 )
 
-const hasTankData = computed(
-  (): boolean =>
-    contentStore.activeVehicles.length + contentStore.activeOrdnance.length > 0,
-)
-
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
 const savedScrollTop = ref(0)
@@ -93,7 +88,7 @@ const toolEntries = computed((): SearchTool[] => {
       target: { kind: 'tool', toolId: TERRAIN_CHART_TOOL_ID },
     })
   }
-  if (hasTankData.value) {
+  if (contentStore.hasTankData) {
     tools.push({
       id: 'tank',
       label: 'Tank Tool',
@@ -231,7 +226,7 @@ function performToolAction(toolId: string): void {
     gameDataPanel.openTerrainChart()
     return
   }
-  if (toolId === 'tank' && hasTankData.value) {
+  if (toolId === 'tank' && contentStore.hasTankData) {
     gameDataPanel.openTankTool()
   }
 }

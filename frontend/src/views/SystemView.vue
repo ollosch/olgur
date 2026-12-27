@@ -241,10 +241,6 @@ useRuleDelegation({
 const activeSop = computed((): GameDatum | null => contentStore.activeSop)
 const activeFormationRoster = computed(() => contentStore.activeFormationRoster)
 const activeTables = computed((): GameDatum[] => contentStore.activeTables)
-const hasTankData = computed(
-  (): boolean =>
-    contentStore.activeVehicles.length + contentStore.activeOrdnance.length > 0,
-)
 const isAslSystem = computed(() =>
   isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
 )
@@ -270,7 +266,7 @@ watch(activeFormationRoster, (roster) => {
   if (!roster) gameDataPanel.closeFormationManager()
 })
 
-watch(hasTankData, (hasData) => {
+watch(() => contentStore.hasTankData, (hasData) => {
   if (!hasData) {
     gameDataPanel.closeTankTool()
     tankToolStore.reset()
@@ -467,7 +463,7 @@ async function saveSopPreferences(state: SopPreferenceState): Promise<boolean> {
         />
 
         <TankToolSurface
-          v-if="hasTankData"
+          v-if="contentStore.hasTankData"
           :open="gameDataPanel.tankToolOpen"
           @close="gameDataPanel.closeTankTool()"
         />

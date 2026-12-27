@@ -644,6 +644,7 @@ describe('useContentStore', () => {
 
       expect(contentStore.activeVehicles.map((datum) => datum.slug)).toEqual(['panther', 't34'])
       expect(contentStore.activeOrdnance.map((datum) => datum.slug)).toEqual(['88l'])
+      expect(contentStore.hasTankData).toBe(true)
     })
 
     it('dedupes by slug with the selected module overriding core', async () => {
@@ -705,6 +706,18 @@ describe('useContentStore', () => {
 
       expect(contentStore.activeVehicles.map((datum) => datum.slug)).toEqual(['panther'])
       expect(contentStore.activeOrdnance).toEqual([])
+      expect(contentStore.hasTankData).toBe(true)
+    })
+
+    it('reports hasTankData false when no vehicle or ordnance data is active', async () => {
+      await seedVehicleModules()
+      const contentStore = useContentStore()
+      await loadGameData(contentStore, 'core', [
+        makeGameDatum('core-table', { module_id: 'core', type: 'table', slug: 'ift' }),
+      ])
+      expect(contentStore.activeVehicles).toEqual([])
+      expect(contentStore.activeOrdnance).toEqual([])
+      expect(contentStore.hasTankData).toBe(false)
     })
   })
 

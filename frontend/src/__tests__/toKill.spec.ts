@@ -922,7 +922,7 @@ function defaultConditions(
 ): AslAttackConditions {
   return {
     firingStatus: 'normal',
-    boundingMpSpent: 'gt2',
+    boundingMpSpent: 'gt3',
     pinned: false,
     buttonedUp: false,
     intensiveFire: false,

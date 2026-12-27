@@ -22,7 +22,7 @@ export type AslThColor = 'black' | 'red'
 export type AslFiringStatus = 'normal' | 'afph-stationary' | 'bounding-fire' | 'motion-fire'
 
 /** Continuous-LOS MP spent under Bounding First Fire. */
-export type AslBoundingMpSpent = 'lte2' | '2.5-3' | 'gt2'
+export type AslBoundingMpSpent = 'lte2' | '2.5-3' | 'gt3'
 
 /** Continuous-LOS MP spent by a moving vehicle under Defensive First Fire. */
 export type AslTargetMpSpent = 'lte1' | 'lte3' | 'other'
@@ -68,6 +68,20 @@ export interface AslAttackConditions {
 
 /** Reference browser list filter. */
 export type AslReferenceTypeFilter = 'all' | 'vehicle' | 'ordnance'
+
+/** Reference browser search/type/nation filters. */
+export interface AslReferenceFilters {
+  query: string
+  typeFilter: AslReferenceTypeFilter
+  nation: string | null
+}
+
+/** Options controlling unit TH-colour derivation. */
+export interface AslThColorOptions {
+  targetType?: AslTargetType
+  captured?: boolean
+  nonQualified?: boolean
+}
 
 /** Unit kind stored in the active vehicle/ordnance Game data records. */
 export type AslUnitKind = 'vehicle' | 'ordnance'
