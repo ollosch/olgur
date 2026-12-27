@@ -4,11 +4,11 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Add an explicit `slug` field to every vehicle and ordnance record in the normalized authoring data (`backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`) and keep the local normalizer producing it. Slug convention: lowercase name, whitespace runs → `_`, strip punctuation/non-alphanumerics (`M18 GMC` → `m18_gmc`, `PzKpfw III(Fl)` → `pzkpfw_iiifl`). Resolve duplicate names with deterministic `_2`, `_3`, ... suffixes in source order and log each collision. Preserve existing Game data slugs (`vehicle-<id>`, `ordnance-<id>`).
-- [ ] Create a local untracked extraction script under `backend/data/asl/` that matches Chapter H vehicle/ordnance entries to these records and renders each printed counter thumbnail at 300 dpi transparent PNG to `backend/storage/app/private/images/asl/core/units/{slug}.png`. Write a manifest and log unmatched/missing entries and slug collisions.
-- [ ] Store nullable `counter_image: "{slug}.png"` on unit records that have extracted art; omit/null it when no image was found. Re-run local normalization/import so Game data content carries `slug` and `counter_image`. Do not commit scripts, manifests, logs, or images.
+- [x] Add an explicit `slug` field to every vehicle and ordnance record in the normalized authoring data (`backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`) and keep the local normalizer producing it. Slug convention: lowercase name, whitespace runs → `_`, strip punctuation/non-alphanumerics (`M18 GMC` → `m18_gmc`, `PzKpfw III(Fl)` → `pzkpfw_iiifl`). Resolve duplicate names with deterministic `_2`, `_3`, ... suffixes in source order and log each collision. Preserve existing Game data slugs (`vehicle-<id>`, `ordnance-<id>`).
+- [x] Create a local untracked extraction script under `backend/data/asl/` that matches Chapter H vehicle/ordnance entries to these records and renders each printed counter thumbnail at 300 dpi transparent PNG to `backend/storage/app/private/images/asl/core/units/{slug}.png`. Write a manifest and log unmatched/missing entries and slug collisions.
+- [x] Store nullable `counter_image: "{slug}.png"` on unit records that have extracted art; omit/null it when no image was found. Re-run local normalization/import so Game data content carries `slug` and `counter_image`. Do not commit scripts, manifests, logs, or images.
 
 ## Testing
 
