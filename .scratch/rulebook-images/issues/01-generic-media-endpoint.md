@@ -4,12 +4,12 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Add public `GET /api/images/{system}/{module}/{category}/{filename}` serving local disk `images/{system}/{module}/{category}/{filename}`. Validate `category` in `rules|units|tables`, validate filename with the existing PNG filename rule (`.png`, allowed characters), return 404 on invalid/missing, and serve `image/png` with the existing public immutable cache headers.
-- [ ] Remove `/api/rules/images/{filename}` and `RuleImageController` (no files exist at the old path; no migration needed). Update backend feature tests to cover valid/missing/invalid category/filename, path traversal, and cache headers with 100% coverage.
-- [ ] Update `renderContent` / `useRuleContentRenderer` / `RuleContent.vue` so `{{I:key}}` builds `/api/images/{system}/{module}/rules/{key}.png` from the owning content's System and Module slugs instead of a hardcoded ASL path. Update callers/tests; keep unowned content rendering safe when context is absent.
-- [ ] Verify no stale `/rules/images/` references remain in active frontend/backend code/tests; update `docs/reference/backend.md` references per ticket 07.
+- [x] Add public `GET /api/images/{system}/{module}/{category}/{filename}` serving local disk `images/{system}/{module}/{category}/{filename}`. Validate `category` in `rules|units|tables`, validate filename with the existing PNG filename rule (`.png`, allowed characters), return 404 on invalid/missing, and serve `image/png` with the existing public immutable cache headers.
+- [x] Remove `/api/rules/images/{filename}` and `RuleImageController` (no files exist at the old path; no migration needed). Update backend feature tests to cover valid/missing/invalid category/filename, path traversal, and cache headers with 100% coverage.
+- [x] Update `renderContent` / `useRuleContentRenderer` / `RuleContent.vue` so `{{I:key}}` builds `/api/images/{system}/{module}/rules/{key}.png` from the owning content's System and Module slugs instead of a hardcoded ASL path. Update callers/tests; keep unowned content rendering safe when context is absent.
+- [x] Verify no stale `/rules/images/` references remain in active frontend/backend code/tests; update `docs/reference/backend.md` references per ticket 07.
 
 ## Testing
 

@@ -40,10 +40,10 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.pathname.includes('/rules/images/'),
+            urlPattern: ({ url }) => url.pathname.includes('/api/images/'),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'rule-images',
+              cacheName: 'media-images',
               expiration: {
                 maxEntries: 500,
                 maxAgeSeconds: 60 * 60 * 24 * 30,

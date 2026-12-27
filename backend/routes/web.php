@@ -7,6 +7,7 @@ use App\Http\Controllers\FormationManagerStateController;
 use App\Http\Controllers\GameDatumController;
 use App\Http\Controllers\IndexEntryController;
 use App\Http\Controllers\MeController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\MembershipController;
 use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\ModuleDraftChangeController;
@@ -14,7 +15,6 @@ use App\Http\Controllers\ModuleVersionContentController;
 use App\Http\Controllers\ModuleVersionController;
 use App\Http\Controllers\ProofreadController;
 use App\Http\Controllers\RuleController;
-use App\Http\Controllers\RuleImageController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SystemController;
 use App\Http\Controllers\SystemLintController;
@@ -23,8 +23,7 @@ use App\Http\Controllers\SystemPresentationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->group(function (): void {
-    Route::get('/rules/images/{filename}', [RuleImageController::class, 'show'])
-        ->where('filename', '.+');
+    Route::get('/images/{system}/{module}/{category}/{filename}', [MediaController::class, 'show']);
 
     Route::middleware('auth')->group(function (): void {
         Route::get('/me', [MeController::class, 'show']);

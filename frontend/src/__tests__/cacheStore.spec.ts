@@ -504,7 +504,7 @@ describe('useCacheStore — offline pinning', () => {
     mockRequest.mockImplementation((config: { url: string }) => {
       if (config.url.endsWith('rules.json')) {
         return Promise.resolve([
-          { ...makeRule('r1'), content: 'See ![map](/rules/images/map.png)' },
+          { ...makeRule('r1'), content: 'See ![map](/api/images/asl/core/rules/map.png)' },
         ])
       }
       return Promise.resolve([])
@@ -519,7 +519,7 @@ describe('useCacheStore — offline pinning', () => {
       entry.content!.index,
       entry.content!['game-data'],
     ])
-    expect(requested.some((url) => url.includes('/rules/images/'))).toBe(false)
+    expect(requested.some((url) => url.includes('/images/'))).toBe(false)
   })
 
   it('aborts before writing when the pending size exceeds available quota', async () => {

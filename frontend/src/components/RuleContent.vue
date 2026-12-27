@@ -6,9 +6,10 @@ import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
  * Renders Module content through the Rule-link render seam.
  *
  * The caller supplies the content and its owning Module; the component resolves
- * the link state, binds the `data-rule-context` the delegation layer reads, and
- * renders the sanitized HTML. There is no resolver option and no separate
- * context attribute to keep in sync.
+ * the link state and the System/Module slugs for Rule images, binds the
+ * `data-rule-context` the delegation layer reads, and renders the sanitized
+ * HTML. There is no resolver option and no separate context attribute to keep
+ * in sync.
  */
 export default defineComponent({
   name: 'RuleContent',

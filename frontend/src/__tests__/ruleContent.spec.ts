@@ -187,6 +187,38 @@ describe('useRuleContentRenderer', () => {
     expect(rendered.html).toContain('&lt;script&gt;')
   })
 
+  it('renders rule images using the owning System and Module slugs', async () => {
+    await contentSource.seedSystem({
+      id: 'sys1',
+      slug: 'asl',
+      modules: [
+        { id: 'core', slug: 'core', permissions: draftReader, isCore: true, sortOrder: 0 },
+        { id: 'chapter-k', slug: 'k', permissions: draftReader, isCore: false, sortOrder: 1 },
+      ],
+      config: { global_rule_numbers: false },
+    })
+    const { render } = useRuleContentRenderer()
+
+    const rendered = render('{{I:B.5}}', 'chapter-k')
+
+    expect(rendered.html).toContain('<img')
+    expect(rendered.html).toContain('/api/images/asl/k/rules/B.5.png')
+    expect(rendered.html).toContain('alt="B.5"')
+  })
+
+  it('renders image tokens as plain text when the owning Module context is absent', () => {
+    const { render } = useRuleContentRenderer()
+
+    const unowned = render('{{I:B.5}}')
+    expect(unowned.html).not.toContain('<img')
+    expect(unowned.html).not.toContain('/images/')
+    expect(unowned.html).toContain('B.5')
+
+    const unknownModule = render('{{I:B.5}}', 'missing')
+    expect(unknownModule.html).not.toContain('<img')
+    expect(unknownModule.html).toContain('B.5')
+  })
+
   it('resolves core links and displays the core module slug', async () => {
     await contentSource.seedSystem({
       modules: [
@@ -245,6 +277,25 @@ describe('RuleContent', () => {
 
     expect(wrapper.attributes('data-rule-context')).toBeUndefined()
     expect(wrapper.html()).toContain('<strong>label</strong>')
+  })
+
+  it('renders rule images through the owning System and Module slugs', () => {
+    const wrapper = mount(RuleContent, {
+      props: { content: '{{I:battle-mat}}', moduleId: 'core' },
+    })
+
+    const image = wrapper.find('img')
+    expect(image.exists()).toBe(true)
+    expect(image.attributes('src')).toContain('/api/images/sys1/core/rules/battle-mat.png')
+  })
+
+  it('renders unowned rule images safely without an img element', () => {
+    const wrapper = mount(RuleContent, {
+      props: { content: '{{I:battle-mat}}' },
+    })
+
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.text()).toContain('battle-mat')
   })
 
   it('renders block Markdown in a block root element', () => {

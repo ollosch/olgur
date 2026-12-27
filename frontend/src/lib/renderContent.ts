@@ -25,6 +25,12 @@ import DOMPurify from 'dompurify'
 import { markdownDirectives } from '@/lib/markdownDirectives'
 import type { RuleLinkContext, RuleLinkState, RuleLinkStateResolver } from '@/lib/ruleReferences'
 
+/** Owning System and Module slugs used to build Rule image URLs. */
+export interface RuleImageContext {
+  systemSlug: string
+  moduleSlug: string
+}
+
 export interface RenderContentOptions {
   acronymPopups?: boolean
   /**
@@ -32,6 +38,8 @@ export interface RenderContentOptions {
    * Markdown, which is safe inside headings, table cells, and labels.
    */
   block?: boolean
+  /** Owning System and Module slugs for `{{I:…}}` Rule images. */
+  imageContext?: RuleImageContext
   /** Classify rendered Rule links so inactive and broken targets are visible. */
   ruleLinkState?: RuleLinkStateResolver
   /** Map a link's module qualifier to the slug shown in its default label. */
@@ -233,9 +241,12 @@ function extractTokens(
     ),
   )
 
-  // {{I:key}} — rule images.
+  // {{I:key}} — rule images. Without owning System/Module context there is no
+  // safe URL to derive, so the key renders as plain text instead of a broken
+  // image or a hardcoded System path.
   source = source.replace(/\{\{I:([^}]+)\}\}/g, (_match: string, key: string): string => {
-    const src = `${apiBase}/rules/images/${encodeURIComponent(key)}.png`
+    const src = ruleImageUrl(key, options)
+    if (!src) return escapeHtml(key)
     return stash(
       `<img src="${escapeHtml(src)}" alt="${escapeHtml(key)}" class="rule-image float-left mr-2" />`,
     )
@@ -257,6 +268,13 @@ function extractTokens(
   )
 
   return { source, tokens }
+}
+
+function ruleImageUrl(key: string, options?: RenderContentOptions): string | null {
+  const context = options?.imageContext
+  if (!context?.systemSlug || !context.moduleSlug) return null
+
+  return `${apiBase}/images/${encodeURIComponent(context.systemSlug)}/${encodeURIComponent(context.moduleSlug)}/rules/${encodeURIComponent(key)}.png`
 }
 
 function renderInlineFragment(

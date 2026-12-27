@@ -116,6 +116,7 @@ export interface DraftSyncCall {
 
 export interface SeedModuleOptions {
   id?: string
+  slug?: string
   name?: string
   permissions?: Partial<ModulePermissions>
   isCore?: boolean
@@ -253,6 +254,7 @@ export function makeSystem(id = DEFAULT_SYSTEM_ID, overrides: Partial<System> = 
 
 export interface ModuleFixtureOptions {
   id?: string
+  slug?: string
   name?: string
   systemId?: string
   isCore?: boolean
@@ -265,7 +267,7 @@ export function makeModule(options: ModuleFixtureOptions = {}): Module {
   return {
     id,
     system_id: options.systemId ?? DEFAULT_SYSTEM_ID,
-    slug: id,
+    slug: options.slug ?? id,
     name: options.name ?? `Module ${id}`,
     description: null,
     config: null,
@@ -911,6 +913,7 @@ export function createFakeContentSource(): FakeContentSource {
       const modules = moduleSpecs.map((spec) =>
         makeModule({
           id: spec.id ?? DEFAULT_MODULE_ID,
+          slug: spec.slug,
           name: spec.name,
           systemId,
           isCore: spec.isCore,
@@ -947,6 +950,7 @@ export function createFakeContentSource(): FakeContentSource {
       const modules = moduleSpecs.map((spec) =>
         makeModule({
           id: spec.id ?? DEFAULT_MODULE_ID,
+          slug: spec.slug,
           name: spec.name,
           systemId,
           isCore: spec.isCore,

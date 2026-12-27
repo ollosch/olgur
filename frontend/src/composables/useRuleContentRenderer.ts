@@ -1,5 +1,6 @@
-import { renderContent } from '@/lib/renderContent'
+import { renderContent, type RuleImageContext } from '@/lib/renderContent'
 import { useContentStore } from '@/stores/content'
+import { useSystemStore } from '@/stores/system'
 
 /** Options that affect the rendered Markdown, not the Rule-link contract. */
 export interface RuleContentRenderOptions {
@@ -34,6 +35,17 @@ export interface RenderedRuleContent {
  */
 export function useRuleContentRenderer() {
   const contentStore = useContentStore()
+  const systemStore = useSystemStore()
+
+  function imageContextFor(moduleId: string | null): RuleImageContext | undefined {
+    const systemSlug = systemStore.currentSystem?.slug
+    if (!moduleId || !systemSlug) return undefined
+
+    const module = systemStore.modules.find((candidate) => candidate.id === moduleId)
+    if (!module) return undefined
+
+    return { systemSlug, moduleSlug: module.slug }
+  }
 
   function render(
     content: string,
@@ -41,6 +53,7 @@ export function useRuleContentRenderer() {
     options?: RuleContentRenderOptions,
   ): RenderedRuleContent {
     const context = moduleId ?? null
+    const imageContext = imageContextFor(context)
 
     return {
       html: renderContent(content, {
@@ -48,6 +61,7 @@ export function useRuleContentRenderer() {
         ruleLinkState: contentStore.ruleReferenceState,
         ruleModuleSlug: contentStore.ruleModuleSlug,
         ...(context ? { ruleContext: context } : {}),
+        ...(imageContext ? { imageContext } : {}),
       }),
       ruleContext: context ?? null,
     }

@@ -82,11 +82,35 @@ describe('renderContent', () => {
   // ── Image tokens {{I:...}} ──────────────────────────────────────────────────
 
   describe('image tokens {{I:...}}', () => {
-    it('renders an img element pointing to the rules image endpoint', () => {
-      const html = renderContent('{{I:battle-mat}}')
+    it('renders an img element pointing to the generic media endpoint from the image context', () => {
+      const html = renderContent('{{I:battle-mat}}', {
+        imageContext: { systemSlug: 'asl', moduleSlug: 'core' },
+      })
       expect(html).toContain('<img')
-      expect(html).toContain('/rules/images/battle-mat.png')
+      expect(html).toContain('/api/images/asl/core/rules/battle-mat.png')
       expect(html).toContain('alt="battle-mat"')
+    })
+
+    it('encodes image keys and path segments in the url', () => {
+      const html = renderContent('{{I:A 1/2}}', {
+        imageContext: { systemSlug: 'zbs', moduleSlug: 'north_africa_41' },
+      })
+      expect(html).toContain('/api/images/zbs/north_africa_41/rules/A%201%2F2.png')
+    })
+
+    it('renders unowned image tokens as plain text instead of a broken image', () => {
+      const html = renderContent('{{I:battle-mat}}')
+      expect(html).not.toContain('<img')
+      expect(html).not.toContain('/images/')
+      expect(html).toContain('battle-mat')
+    })
+
+    it('renders plain text when the image context has empty slugs', () => {
+      const html = renderContent('{{I:battle-mat}}', {
+        imageContext: { systemSlug: '', moduleSlug: '' },
+      })
+      expect(html).not.toContain('<img')
+      expect(html).toContain('battle-mat')
     })
   })
 
