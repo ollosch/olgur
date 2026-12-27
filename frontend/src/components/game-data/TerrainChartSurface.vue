@@ -1,25 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onClickOutside } from '@vueuse/core'
-import { ChevronRight, Settings, X } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { ChevronRight, X } from '@lucide/vue'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
-import TerrainChartSettingsPopover from '@/components/game-data/TerrainChartSettingsPopover.vue'
 import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
 import {
-  getVisibleTerrainColumns,
   isTerrainChartEnabled,
   searchTerrainChart,
   type TerrainChartTableRow,
 } from '@/lib/terrainChart'
 import {
-  loadTerrainChartPreferences,
-  normalizeTerrainChartPreferences,
+  defaultTerrainChartPreferences,
   resetTerrainChartPreferences,
-  saveTerrainChartPreferences,
-  toggleTerrainChartColumn,
   toggleTerrainChartDto,
   toggleTerrainChartPto,
-  toggleTerrainChartRow,
   type TerrainChartPreferences,
 } from '@/lib/terrainChartPreferences'
 import { useTerrainChartStore } from '@/stores/terrainChart'
@@ -35,31 +28,9 @@ const emit = defineEmits<{
 
 const dataset = terrainEffectsChart
 const store = useTerrainChartStore()
-const preferences = ref<TerrainChartPreferences>(loadTerrainChartPreferences())
-const settingsOpen = ref(false)
-const settingsRoot = ref<HTMLElement | null>(null)
+const preferences = ref<TerrainChartPreferences>(defaultTerrainChartPreferences())
 const surfaceRoot = ref<HTMLElement | null>(null)
 const legendOpen = ref(false)
-
-onClickOutside(settingsRoot, () => {
-  settingsOpen.value = false
-})
-
-// Capture Escape so an open settings popover closes before a surrounding modal.
-// `preventDefault` tells the modal's dismissable layer not to close as well.
-function onKeyDown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !settingsOpen.value) return
-  event.preventDefault()
-  settingsOpen.value = false
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', onKeyDown, { capture: true })
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKeyDown, { capture: true })
-})
 
 const COLUMN_WIDTH_CLASSES: Record<TerrainColumnId, string> = {
   rule: 'min-w-[3.5rem]',
@@ -86,15 +57,10 @@ const effectivePreferences = computed((): TerrainChartPreferences => {
     ...selected,
     pto: selected.pto || store.revealChartOverrides.includes('G'),
     dto: selected.dto || store.revealChartOverrides.includes('F'),
-    hiddenRows: selected.hiddenRows.filter(
-      (rowId) => !store.revealRowOverrides.includes(rowId),
-    ),
   }
 })
 
-const visibleColumns = computed(() =>
-  getVisibleTerrainColumns(dataset, effectivePreferences.value),
-)
+const visibleColumns = computed(() => dataset.columns)
 
 const searchResult = computed(() =>
   searchTerrainChart(dataset, effectivePreferences.value, store.searchQuery),
@@ -134,7 +100,6 @@ function isHighlighted(row: TerrainChartTableRow): boolean {
 function updatePreferences(next: TerrainChartPreferences): void {
   store.clearHighlight()
   preferences.value = next
-  saveTerrainChartPreferences(next)
 }
 
 function onSearchInput(event: Event): void {
@@ -163,62 +128,6 @@ function enableChart(chartKind: 'dto' | 'pto'): void {
   updatePreferences(toggleTerrainChartPto(preferences.value))
 }
 
-function toggleColumn(columnId: TerrainColumnId): void {
-  updatePreferences(toggleTerrainChartColumn(preferences.value, columnId, dataset))
-}
-
-function toggleRow(rowId: string): void {
-  updatePreferences(toggleTerrainChartRow(preferences.value, rowId, dataset))
-}
-
-function setRowIdsVisible(rowIds: string[], visible: boolean): void {
-  const hidden = new Set(preferences.value.hiddenRows)
-  for (const rowId of rowIds) {
-    if (visible) hidden.delete(rowId)
-    else hidden.add(rowId)
-  }
-  updatePreferences(
-    normalizeTerrainChartPreferences(
-      { ...preferences.value, hiddenRows: [...hidden] },
-      dataset,
-    ),
-  )
-}
-
-function setChartRowsVisible(chartId: TerrainChartId, visible: boolean): void {
-  const chart = dataset.charts.find((entry) => entry.id === chartId)
-  if (!chart) return
-  setRowIdsVisible(
-    chart.rows.map((row) => row.id),
-    visible,
-  )
-}
-
-function setAllRowsVisible(visible: boolean): void {
-  setRowIdsVisible(
-    dataset.charts.flatMap((chart) => chart.rows.map((row) => row.id)),
-    visible,
-  )
-}
-
-function resetRows(): void {
-  updatePreferences(
-    normalizeTerrainChartPreferences(
-      { ...preferences.value, hiddenRows: [] },
-      dataset,
-    ),
-  )
-}
-
-function showAllColumns(): void {
-  updatePreferences(
-    normalizeTerrainChartPreferences(
-      { ...preferences.value, hiddenColumns: [] },
-      dataset,
-    ),
-  )
-}
-
 function resetPreferences(): void {
   updatePreferences(resetTerrainChartPreferences(dataset))
 }
@@ -239,8 +148,7 @@ function computeRevealOverrides(rowId: string): {
   const chartIds: TerrainChartId[] = []
   if (ownerChart.kind === 'dto' && !preferences.value.dto) chartIds.push('F')
   if (ownerChart.kind === 'pto' && !preferences.value.pto) chartIds.push('G')
-  const rowIds = preferences.value.hiddenRows.includes(rowId) ? [rowId] : []
-  return { chartIds, rowIds }
+  return { chartIds, rowIds: [] }
 }
 
 function findRowElement(rowId: string): HTMLElement | null {
@@ -351,32 +259,6 @@ watch(
             DTO
           </button>
 
-          <div ref="settingsRoot" class="relative shrink-0">
-            <button
-              type="button"
-              data-test="terrain-chart-settings-trigger"
-              aria-label="Terrain Effects Chart settings"
-              aria-haspopup="dialog"
-              :aria-expanded="settingsOpen"
-              title="Terrain Effects Chart settings"
-              class="inline-flex h-7 w-7 items-center justify-center rounded border border-border bg-secondary text-muted-foreground transition-colors active:bg-muted"
-              :class="settingsOpen ? 'bg-muted text-foreground' : ''"
-              @click="settingsOpen = !settingsOpen"
-            >
-              <Settings class="h-3.5 w-3.5" />
-            </button>
-            <TerrainChartSettingsPopover
-              v-if="settingsOpen"
-              :preferences="preferences"
-              @toggle-column="toggleColumn"
-              @toggle-row="toggleRow"
-              @set-chart-rows-visible="setChartRowsVisible"
-              @set-all-rows-visible="setAllRowsVisible"
-              @reset-rows="resetRows"
-              @show-all-columns="showAllColumns"
-              @reset="resetPreferences"
-            />
-          </div>
         </div>
       </div>
 
@@ -421,15 +303,6 @@ watch(
               @click="clearSearch"
             >
               Clear search
-            </button>
-            <button
-              v-if="preferences.hiddenRows.length > 0"
-              type="button"
-              data-test="terrain-chart-empty-show-all-rows"
-              class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground transition-colors active:bg-muted"
-              @click="setAllRowsVisible(true)"
-            >
-              Show all rows
             </button>
             <button
               type="button"

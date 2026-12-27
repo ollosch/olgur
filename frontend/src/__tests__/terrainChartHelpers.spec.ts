@@ -10,7 +10,7 @@ import {
   TERRAIN_CHART_TOOL_ID,
   getTerrainChartPublishedEntries,
   getTerrainChartPublishedGroup,
-  getVisibleTerrainColumns,
+  getTerrainChartRuleReference,
   getVisibleTerrainRows,
   isTerrainChartAvailableSystem,
   isTerrainChartEnabled,
@@ -96,58 +96,6 @@ describe('terrain chart visibility', () => {
     expect(isTerrainChartAvailableSystem(undefined)).toBe(false)
   })
 
-  it('computes visible columns in canonical order with terrain always visible', () => {
-    const defaults = defaultTerrainChartPreferences()
-    const columnIds = getVisibleTerrainColumns(terrainEffectsChart, defaults).map(
-      (column) => column.id,
-    )
-
-    expect(columnIds).toEqual([
-      'rule',
-      'terrain',
-      'example',
-      'los',
-      'tem',
-      'infantry',
-      'cavalry',
-      'horse_drawn',
-      'motorcycle',
-      'armored_car',
-      'fully_tracked',
-      'halftrack',
-      'truck',
-      'fortifiable',
-    ])
-
-    const customized: TerrainChartPreferences = {
-      pto: false,
-      dto: false,
-      hiddenColumns: ['terrain', 'truck', 'unknown' as never],
-      hiddenRows: [],
-    }
-    expect(
-      getVisibleTerrainColumns(terrainEffectsChart, customized).map(
-        (column) => column.id,
-      ),
-    ).toEqual([
-      'rule',
-      'terrain',
-      'example',
-      'los',
-      'tem',
-      'infantry',
-      'cavalry',
-      'horse_drawn',
-      'motorcycle',
-      'armored_car',
-      'fully_tracked',
-      'halftrack',
-      'kindle',
-      'fortifiable',
-      'notes',
-    ])
-  })
-
   it('shows only B rows alphabetically by label with chart metadata by default', () => {
     const rows = getVisibleTerrainRows(
       terrainEffectsChart,
@@ -186,8 +134,7 @@ describe('terrain chart visibility', () => {
     const base: TerrainChartPreferences = {
       pto: false,
       dto: false,
-      hiddenColumns: [],
-      hiddenRows: [],
+      bookmarks: [],
     }
 
     const dtoRows = getVisibleTerrainRows(terrainEffectsChart, {
@@ -235,8 +182,7 @@ describe('terrain chart visibility', () => {
     const rows = getVisibleTerrainRows(terrainEffectsChart, {
       pto: true,
       dto: true,
-      hiddenColumns: [],
-      hiddenRows: [],
+      bookmarks: [],
     })
     const ids = rows.map((row) => row.id)
 
@@ -254,36 +200,49 @@ describe('terrain chart visibility', () => {
     )
   })
 
-  it('removes hidden rows and ignores unknown row ids', () => {
+  it('orders bookmarked rows first alphabetically, then the remaining eligible rows', () => {
     const rows = getVisibleTerrainRows(terrainEffectsChart, {
       pto: true,
       dto: true,
-      hiddenColumns: [],
-      hiddenRows: [
-        'unknown-row',
-        'f-sand',
-        'b-woods',
-        'g-cave',
-        'f-sand',
-      ],
+      bookmarks: ['g-cave', 'f-sand', 'b-woods'],
     })
 
-    expect(rows).toHaveLength(85)
-    expect(rows.some((row) => row.id === 'b-woods')).toBe(false)
-    expect(rows.some((row) => row.id === 'f-sand')).toBe(false)
-    expect(rows.some((row) => row.id === 'g-cave')).toBe(false)
-    expect(rows.filter((row) => row.chartId === 'B')).toHaveLength(48)
-    expect(rows.filter((row) => row.chartId === 'F')).toHaveLength(16)
-    expect(rows.filter((row) => row.chartId === 'G')).toHaveLength(21)
+    expect(rows).toHaveLength(88)
+    expect(rows.slice(0, 3).map((row) => row.id)).toEqual([
+      'g-cave',
+      'f-sand',
+      'b-woods',
+    ])
+    expect(rows.slice(3).some((row) => row.id === 'g-cave')).toBe(false)
 
-    expect(
-      getVisibleTerrainRows(terrainEffectsChart, {
-        pto: false,
-        dto: false,
-        hiddenColumns: [],
-        hiddenRows: ['f-sand', 'g-cave'],
-      }),
-    ).toHaveLength(49)
+    const remaining = rows.slice(3).map((row) => row.label.toLowerCase())
+    expect(remaining).toEqual(
+      [...remaining].sort((a, b) => a.localeCompare(b)),
+    )
+  })
+
+  it('only filters rows by chart toggles, never hiding rows or showing disabled-chart rows', () => {
+    const rows = getVisibleTerrainRows(terrainEffectsChart, {
+      pto: false,
+      dto: false,
+      bookmarks: ['g-cave', 'b-woods'],
+    })
+
+    expect(rows).toHaveLength(49)
+    expect(rows[0]?.id).toBe('b-woods')
+    expect(rows.some((row) => row.id === 'g-cave')).toBe(false)
+    expect(rows.filter((row) => row.chartId === 'B')).toHaveLength(49)
+
+    const ptoRows = getVisibleTerrainRows(terrainEffectsChart, {
+      pto: true,
+      dto: false,
+      bookmarks: ['g-cave', 'b-woods'],
+    })
+    expect(ptoRows).toHaveLength(71)
+    expect(ptoRows.slice(0, 2).map((row) => row.id)).toEqual([
+      'g-cave',
+      'b-woods',
+    ])
   })
 
   it('sorts case-insensitively and tie-breaks B, F, G then source order', () => {
@@ -304,8 +263,7 @@ describe('terrain chart visibility', () => {
     const rows = getVisibleTerrainRows(synthetic, {
       pto: true,
       dto: true,
-      hiddenColumns: [],
-      hiddenRows: [],
+      bookmarks: [],
     })
 
     expect(rows.map((row) => row.id)).toEqual([
@@ -314,6 +272,36 @@ describe('terrain chart visibility', () => {
       'b-w',
       'f-row',
       'g-row',
+    ])
+  })
+
+  it('keeps bookmark-first order case-insensitive with chart and source tie-breaks', () => {
+    const synthetic: TerrainEffectsChartDocument = {
+      version: 1,
+      columns: terrainEffectsChart.columns,
+      charts: [
+        makeChart('G', [makeRow('g-row', 'Woods', '1.')]),
+        makeChart('F', [makeRow('f-row', 'WOODS', '1.')]),
+        makeChart('B', [
+          makeRow('b-z', 'Woods', '2.'),
+          makeRow('b-a', 'apple', '3.'),
+          makeRow('b-w', 'woods', '1.'),
+        ]),
+      ],
+    }
+
+    const rows = getVisibleTerrainRows(synthetic, {
+      pto: true,
+      dto: true,
+      bookmarks: ['g-row', 'f-row', 'b-w'],
+    })
+
+    expect(rows.map((row) => row.id)).toEqual([
+      'b-w',
+      'f-row',
+      'g-row',
+      'b-a',
+      'b-z',
     ])
   })
 })
@@ -508,46 +496,44 @@ describe('terrain chart in-tool search', () => {
     expect(cactusDto.hiddenChartHints).toEqual([])
   })
 
-  it('excludes hidden rows and does not hint a chart when matching rows are row-hidden', () => {
+  it('keeps all matching rows searchable and preserves bookmark-first order for equal ranks', () => {
     const preferences: TerrainChartPreferences = {
       ...defaultTerrainChartPreferences(),
       pto: true,
-      hiddenRows: ['b-woods', 'g-light-jungle'],
+      bookmarks: ['g-light-jungle'],
     }
     const snapshot = structuredClone(preferences)
 
     const woods = searchTerrainChart(terrainEffectsChart, preferences, 'woods')
     expect(woods.matches.map((row) => row.id)).toEqual([
+      'b-woods',
       'b-light-woods',
       'b-stream-woods',
     ])
-    expect(woods.matchCount).toBe(2)
+    expect(woods.matchCount).toBe(3)
 
     const jungle = searchTerrainChart(terrainEffectsChart, preferences, 'jungle')
-    expect(jungle.matches.map((row) => row.id)).toEqual(['g-dense-jungle'])
+    expect(jungle.matches.map((row) => row.id)).toEqual([
+      'g-light-jungle',
+      'g-dense-jungle',
+    ])
 
-    const hiddenAll: TerrainChartPreferences = {
-      ...preferences,
-      hiddenRows: ['g-light-jungle', 'g-dense-jungle'],
+    const cactusPreferences: TerrainChartPreferences = {
+      ...defaultTerrainChartPreferences(),
+      dto: true,
+      bookmarks: ['b-cactus-patch'],
     }
-    const noJungle = searchTerrainChart(
+    const cactus = searchTerrainChart(
       terrainEffectsChart,
-      hiddenAll,
-      'jungle',
+      cactusPreferences,
+      'cactus',
     )
-    expect(noJungle.matches).toEqual([])
-    expect(noJungle.hiddenChartHints).toEqual([])
-
-    const hiddenChartRow = searchTerrainChart(
-      terrainEffectsChart,
-      {
-        ...defaultTerrainChartPreferences(),
-        hiddenRows: ['f-sand'],
-      },
-      'sand',
-    )
-    expect(hiddenChartRow.matches).toEqual([])
-    expect(hiddenChartRow.hiddenChartHints).toEqual([])
+    expect(cactus.matches.map((row) => row.id)).toEqual([
+      'b-cactus-patch',
+      'b-cactus-hedge',
+      'f-cactus-hedge',
+      'f-cactus-patch',
+    ])
 
     expect(preferences).toEqual(snapshot)
   })
@@ -561,6 +547,36 @@ describe('terrain chart in-tool search', () => {
     expect(result.matches).toEqual([])
     expect(result.matchCount).toBe(0)
     expect(result.hiddenChartHints).toEqual([])
+  })
+})
+
+describe('terrain chart rule references', () => {
+  it('maps chart rule numbers and explicit chapter-prefixed rules', () => {
+    expect(getTerrainChartRuleReference({ rule: '13.1' }, 'B')).toBe('B.13.1')
+    expect(getTerrainChartRuleReference({ rule: '1.' }, 'F')).toBe('F.1')
+    expect(getTerrainChartRuleReference({ rule: '2.2' }, 'G')).toBe('G.2.2')
+    expect(getTerrainChartRuleReference({ rule: 'D10.' }, 'B')).toBe('D.10')
+    expect(getTerrainChartRuleReference({ rule: 'D10.5' }, 'B')).toBe('D.10.5')
+    expect(getTerrainChartRuleReference({ rule: ' 13.1. ' }, 'B')).toBe('B.13.1')
+  })
+
+  it('maps actual dataset rows including D10 Wreck', () => {
+    const rows = getVisibleTerrainRows(terrainEffectsChart, {
+      pto: true,
+      dto: true,
+      bookmarks: [],
+    })
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    const ref = (id: string): string => {
+      const row = byId.get(id)
+      if (!row) throw new Error(`missing row ${id}`)
+      return getTerrainChartRuleReference(row, row.chartId)
+    }
+
+    expect(ref('b-woods')).toBe('B.13')
+    expect(ref('b-wreck')).toBe('D.10')
+    expect(ref('f-hillside-wall-hedge')).toBe('F.10')
+    expect(ref('g-dense-jungle')).toBe('G.2.2')
   })
 })
 

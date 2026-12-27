@@ -1,132 +1,83 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
-  TERRAIN_CHART_PREFERENCES_STORAGE_KEY,
   defaultTerrainChartPreferences,
-  loadTerrainChartPreferences,
   normalizeTerrainChartPreferences,
   parseTerrainChartPreferences,
   resetTerrainChartPreferences,
-  saveTerrainChartPreferences,
-  toggleTerrainChartColumn,
+  toggleTerrainChartBookmark,
   toggleTerrainChartDto,
   toggleTerrainChartPto,
-  toggleTerrainChartRow,
 } from '@/lib/terrainChartPreferences'
 
 describe('terrain chart preferences', () => {
-  beforeEach(() => {
-    localStorage.clear()
-  })
-
-  it('defaults PTO and DTO off, hides kindle and notes, and hides no rows', () => {
-    expect(TERRAIN_CHART_PREFERENCES_STORAGE_KEY).toBe(
-      'settings.terrainEffectsChart.preferences',
-    )
+  it('defaults PTO and DTO off with no bookmarks', () => {
     expect(defaultTerrainChartPreferences()).toEqual({
       pto: false,
       dto: false,
-      hiddenColumns: ['kindle', 'notes'],
-      hiddenRows: [],
-    })
-    expect(loadTerrainChartPreferences()).toEqual({
-      pto: false,
-      dto: false,
-      hiddenColumns: ['kindle', 'notes'],
-      hiddenRows: [],
+      bookmarks: [],
     })
   })
 
-  it('saves and loads preferences as a round trip under the settings key', () => {
-    saveTerrainChartPreferences({
+  it('round-trips preferences through JSON parsing', () => {
+    const preferences = {
       pto: true,
       dto: true,
-      hiddenColumns: ['notes', 'truck'],
-      hiddenRows: ['b-woods', 'f-sand'],
-    })
+      bookmarks: ['b-woods', 'f-sand', 'g-cave'],
+    }
 
-    expect(
-      JSON.parse(localStorage.getItem(TERRAIN_CHART_PREFERENCES_STORAGE_KEY) ?? 'null'),
-    ).toEqual({
-      pto: true,
-      dto: true,
-      hiddenColumns: ['truck', 'notes'],
-      hiddenRows: ['b-woods', 'f-sand'],
-    })
-    expect(loadTerrainChartPreferences()).toEqual({
-      pto: true,
-      dto: true,
-      hiddenColumns: ['truck', 'notes'],
-      hiddenRows: ['b-woods', 'f-sand'],
-    })
+    expect(parseTerrainChartPreferences(JSON.stringify(preferences))).toEqual(
+      preferences,
+    )
   })
 
-  it('falls back to defaults for missing, malformed JSON, or non-object storage', () => {
+  it('falls back to defaults for missing, malformed JSON, or non-object input', () => {
     const defaults = defaultTerrainChartPreferences()
 
     expect(parseTerrainChartPreferences(null)).toEqual(defaults)
     expect(parseTerrainChartPreferences('')).toEqual(defaults)
     expect(parseTerrainChartPreferences('{not json')).toEqual(defaults)
-    expect(parseTerrainChartPreferences(JSON.stringify(['kindle']))).toEqual(defaults)
+    expect(parseTerrainChartPreferences(JSON.stringify(['b-woods']))).toEqual(defaults)
     expect(parseTerrainChartPreferences(JSON.stringify('nope'))).toEqual(defaults)
-
-    localStorage.setItem(TERRAIN_CHART_PREFERENCES_STORAGE_KEY, '{not json')
-    expect(loadTerrainChartPreferences()).toEqual(defaults)
   })
 
   it('fills missing or malformed keys with defaults', () => {
     expect(parseTerrainChartPreferences(JSON.stringify({}))).toEqual({
       pto: false,
       dto: false,
-      hiddenColumns: ['kindle', 'notes'],
-      hiddenRows: [],
+      bookmarks: [],
     })
     expect(
       parseTerrainChartPreferences(
         JSON.stringify({
           pto: 'yes',
           dto: true,
-          hiddenColumns: 'kindle',
-          hiddenRows: null,
+          bookmarks: 'b-woods',
         }),
       ),
     ).toEqual({
       pto: false,
       dto: true,
-      hiddenColumns: ['kindle', 'notes'],
-      hiddenRows: [],
+      bookmarks: [],
     })
     expect(
       normalizeTerrainChartPreferences({
         pto: null,
         dto: 1,
-        hiddenColumns: ['truck', 42, null],
-        hiddenRows: ['b-woods', 7, false],
+        bookmarks: ['b-woods', 7, false, null],
       }),
     ).toEqual({
       pto: false,
       dto: false,
-      hiddenColumns: ['truck'],
-      hiddenRows: ['b-woods'],
+      bookmarks: ['b-woods'],
     })
   })
 
-  it('filters unknown IDs, forces terrain visible, dedupes, and preserves canonical order', () => {
+  it('drops unknown and duplicate bookmark IDs and preserves canonical dataset order', () => {
     expect(
       normalizeTerrainChartPreferences({
         pto: true,
         dto: false,
-        hiddenColumns: [
-          'notes',
-          'terrain',
-          'bogus',
-          'kindle',
-          'notes',
-          'truck',
-          'rule',
-          'terrain',
-          'invalid',
-        ],
-        hiddenRows: [
+        bookmarks: [
           'f-sand',
           'g-cave',
           'unknown-row',
@@ -138,8 +89,16 @@ describe('terrain chart preferences', () => {
     ).toEqual({
       pto: true,
       dto: false,
-      hiddenColumns: ['rule', 'truck', 'kindle', 'notes'],
-      hiddenRows: ['b-woods', 'f-sand', 'g-cave'],
+      bookmarks: ['b-woods', 'f-sand', 'g-cave'],
+    })
+    expect(
+      normalizeTerrainChartPreferences({
+        bookmarks: ['unknown-row', 'not-a-terrain'],
+      }),
+    ).toEqual({
+      pto: false,
+      dto: false,
+      bookmarks: [],
     })
   })
 
@@ -160,59 +119,42 @@ describe('terrain chart preferences', () => {
     expect(preferences).toEqual(snapshot)
   })
 
-  it('toggles columns, keeps terrain visible, and ignores unknown columns', () => {
+  it('toggles known bookmarks in canonical order and ignores unknown rows', () => {
     const preferences = defaultTerrainChartPreferences()
+    const snapshot = structuredClone(preferences)
 
-    expect(toggleTerrainChartColumn(preferences, 'infantry')).toEqual({
+    expect(toggleTerrainChartBookmark(preferences, 'b-woods')).toEqual({
       ...preferences,
-      hiddenColumns: ['infantry', 'kindle', 'notes'],
+      bookmarks: ['b-woods'],
     })
-    expect(toggleTerrainChartColumn(preferences, 'kindle')).toEqual({
+    expect(toggleTerrainChartBookmark(preferences, 'g-cave')).toEqual({
       ...preferences,
-      hiddenColumns: ['notes'],
-    })
-    expect(
-      toggleTerrainChartColumn(
-        { ...preferences, hiddenColumns: ['terrain', 'kindle', 'notes'] },
-        'terrain',
-      ),
-    ).toEqual(preferences)
-    expect(
-      toggleTerrainChartColumn(preferences, 'bogus' as never),
-    ).toEqual(preferences)
-    expect(
-      toggleTerrainChartColumn(
-        preferences,
-        'infantry',
-      ).hiddenColumns,
-    ).toEqual(['infantry', 'kindle', 'notes'])
-  })
-
-  it('toggles rows by canonical id and ignores unknown rows', () => {
-    const preferences = defaultTerrainChartPreferences()
-
-    expect(toggleTerrainChartRow(preferences, 'b-woods')).toEqual({
-      ...preferences,
-      hiddenRows: ['b-woods'],
+      bookmarks: ['g-cave'],
     })
     expect(
-      toggleTerrainChartRow(
-        { ...preferences, hiddenRows: ['b-woods', 'unknown-row'] },
+      toggleTerrainChartBookmark(
+        { ...preferences, bookmarks: ['b-woods', 'unknown-row', 'b-woods'] },
         'b-woods',
       ),
-    ).toEqual({ ...preferences, hiddenRows: [] })
-    expect(toggleTerrainChartRow(preferences, 'not-a-row')).toEqual(preferences)
+    ).toEqual({ ...preferences, bookmarks: [] })
     expect(
-      toggleTerrainChartRow(preferences, 'g-cave').hiddenRows,
-    ).toEqual(['g-cave'])
+      toggleTerrainChartBookmark(
+        { ...preferences, bookmarks: ['b-woods'] },
+        'f-sand',
+      ),
+    ).toEqual({
+      ...preferences,
+      bookmarks: ['b-woods', 'f-sand'],
+    })
+    expect(toggleTerrainChartBookmark(preferences, 'not-a-row')).toEqual(preferences)
+    expect(preferences).toEqual(snapshot)
   })
 
   it('resets to defaults without mutating input', () => {
     const modified = {
       pto: true,
       dto: true,
-      hiddenColumns: ['truck' as const],
-      hiddenRows: ['b-woods'],
+      bookmarks: ['b-woods'],
     }
     const snapshot = structuredClone(modified)
 

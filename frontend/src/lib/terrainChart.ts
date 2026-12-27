@@ -11,7 +11,6 @@ import type {
   TerrainChart,
   TerrainChartId,
   TerrainChartKind,
-  TerrainColumn,
   TerrainEffectsChartDocument,
   TerrainRow,
 } from '@/types/terrainChart'
@@ -80,38 +79,38 @@ function toTableRow(chart: TerrainChart, row: TerrainRow): TerrainChartTableRow 
   }
 }
 
-export function getVisibleTerrainColumns(
-  document: TerrainEffectsChartDocument,
-  preferences: TerrainChartPreferences,
-): TerrainColumn[] {
-  const normalized = normalizeTerrainChartPreferences(preferences, document)
-  const hiddenColumns = new Set<string>(normalized.hiddenColumns)
-  return document.columns.filter(
-    (column) => column.id === 'terrain' || !hiddenColumns.has(column.id),
-  )
-}
-
+/**
+ * Returns eligible rows from enabled charts ordered bookmarked-first
+ * alphabetically, then remaining rows alphabetically (case-insensitive; chart
+ * B→F→G/source order tie-breaks).
+ */
 export function getVisibleTerrainRows(
   document: TerrainEffectsChartDocument,
   preferences: TerrainChartPreferences,
 ): TerrainChartTableRow[] {
   const normalized = normalizeTerrainChartPreferences(preferences, document)
-  const hiddenRows = new Set<string>(normalized.hiddenRows)
-  const entries: { row: TerrainChartTableRow; sort: TerrainSortEntry }[] = []
+  const bookmarks = new Set<string>(normalized.bookmarks)
+  const entries: {
+    row: TerrainChartTableRow
+    sort: TerrainSortEntry
+    bookmarked: boolean
+  }[] = []
 
   for (const chart of document.charts) {
     if (!isTerrainChartEnabled(chart, normalized)) continue
     chart.rows.forEach((row, sourceOrder) => {
-      if (!hiddenRows.has(row.id)) {
-        entries.push({
-          row: toTableRow(chart, row),
-          sort: { label: row.label, chartId: chart.id, sourceOrder },
-        })
-      }
+      entries.push({
+        row: toTableRow(chart, row),
+        sort: { label: row.label, chartId: chart.id, sourceOrder },
+        bookmarked: bookmarks.has(row.id),
+      })
     })
   }
 
-  entries.sort((a, b) => compareTerrainEntries(a.sort, b.sort, false))
+  entries.sort((a, b) => {
+    if (a.bookmarked !== b.bookmarked) return a.bookmarked ? -1 : 1
+    return compareTerrainEntries(a.sort, b.sort, false)
+  })
 
   return entries.map((entry) => entry.row)
 }
@@ -123,6 +122,23 @@ export interface TerrainChartHiddenChartHint {
   count: number
   /** Matching rows that are hidden only because the chart toggle is off. */
   rowIds: string[]
+}
+
+/**
+ * Maps a TEC row's printed rule to its ASL rule reference: explicit
+ * chapter-prefixed printed rules (`D10.`) become `D.10`; otherwise the chart
+ * prefix is prepended (`B` + `13.1` → `B.13.1`) with no trailing dot.
+ */
+export function getTerrainChartRuleReference(
+  row: Pick<TerrainRow, 'rule'>,
+  chartId: TerrainChartId,
+): string {
+  const rule = row.rule.trim().replace(/\.+$/, '')
+  const chapterMatch = /^([A-Za-z])\.?(\d.*)$/.exec(rule)
+  if (chapterMatch) {
+    return `${chapterMatch[1]!.toUpperCase()}.${chapterMatch[2]}`
+  }
+  return `${chartId}.${rule}`
 }
 
 export interface TerrainChartSearchResult {
@@ -154,9 +170,9 @@ function rankTerrainRowMatch(row: TerrainRow, q: string): number {
 
 /**
  * Pure in-tool terrain search. Label matches outrank rule/crossRef matches;
- * equal ranks preserve the flat alphabetical table order. Hidden chart hints
- * are always computed (for disabled DTO/PTO charts) and list rows that would
- * become visible if the owning chart were enabled, excluding row-hidden rows.
+ * equal ranks preserve the bookmark-first alphabetical list order. Hidden
+ * chart hints are always computed (for disabled DTO/PTO charts) and list rows
+ * that would become visible if the owning chart were enabled.
  */
 export function searchTerrainChart(
   document: TerrainEffectsChartDocument,
@@ -181,12 +197,11 @@ export function searchTerrainChart(
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map((match) => match.row)
 
-  const hiddenRows = new Set(normalized.hiddenRows)
   const hiddenChartHints: TerrainChartHiddenChartHint[] = []
   for (const chart of document.charts) {
     if (chart.kind === 'base' || isTerrainChartEnabled(chart, normalized)) continue
     const rowIds = chart.rows
-      .filter((row) => !hiddenRows.has(row.id) && rankTerrainRowMatch(row, q) >= 0)
+      .filter((row) => rankTerrainRowMatch(row, q) >= 0)
       .map((row) => row.id)
     if (rowIds.length > 0) {
       hiddenChartHints.push({

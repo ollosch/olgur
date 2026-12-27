@@ -1,18 +1,10 @@
 import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
-import { loadString, saveItem } from '@/lib/storage'
-import type {
-  TerrainColumnId,
-  TerrainEffectsChartDocument,
-} from '@/types/terrainChart'
-
-export const TERRAIN_CHART_PREFERENCES_STORAGE_KEY =
-  'settings.terrainEffectsChart.preferences'
+import type { TerrainEffectsChartDocument } from '@/types/terrainChart'
 
 export interface TerrainChartPreferences {
   pto: boolean
   dto: boolean
-  hiddenColumns: TerrainColumnId[]
-  hiddenRows: string[]
+  bookmarks: string[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -23,16 +15,14 @@ export function defaultTerrainChartPreferences(): TerrainChartPreferences {
   return {
     pto: false,
     dto: false,
-    hiddenColumns: ['kindle', 'notes'],
-    hiddenRows: [],
+    bookmarks: [],
   }
 }
 
 /**
  * Normalizes arbitrary stored input against the canonical dataset:
- * - unknown column/row ids are dropped;
- * - the fixed `terrain` column is never hidden;
- * - duplicate ids collapse into canonical column order / dataset row order;
+ * - unknown bookmark rows are dropped;
+ * - duplicate bookmark ids collapse into canonical chart/row order;
  * - missing or malformed keys fall back to defaults.
  */
 export function normalizeTerrainChartPreferences(
@@ -45,30 +35,20 @@ export function normalizeTerrainChartPreferences(
   const pto = typeof record.pto === 'boolean' ? record.pto : defaults.pto
   const dto = typeof record.dto === 'boolean' ? record.dto : defaults.dto
 
-  const rawHiddenColumns = Array.isArray(record.hiddenColumns)
-    ? record.hiddenColumns
-    : defaults.hiddenColumns
-  const requestedColumns = new Set(
-    rawHiddenColumns.filter((id): id is string => typeof id === 'string'),
+  const rawBookmarks = Array.isArray(record.bookmarks)
+    ? record.bookmarks
+    : defaults.bookmarks
+  const requestedBookmarks = new Set(
+    rawBookmarks.filter((id): id is string => typeof id === 'string'),
   )
-  const hiddenColumns = document.columns
-    .map((column) => column.id)
-    .filter((id) => id !== 'terrain' && requestedColumns.has(id))
-
-  const rawHiddenRows = Array.isArray(record.hiddenRows)
-    ? record.hiddenRows
-    : defaults.hiddenRows
-  const requestedRows = new Set(
-    rawHiddenRows.filter((id): id is string => typeof id === 'string'),
-  )
-  const hiddenRows: string[] = []
+  const bookmarks: string[] = []
   for (const chart of document.charts) {
     for (const row of chart.rows) {
-      if (requestedRows.has(row.id)) hiddenRows.push(row.id)
+      if (requestedBookmarks.has(row.id)) bookmarks.push(row.id)
     }
   }
 
-  return { pto, dto, hiddenColumns, hiddenRows }
+  return { pto, dto, bookmarks }
 }
 
 export function parseTerrainChartPreferences(
@@ -85,26 +65,7 @@ export function parseTerrainChartPreferences(
   return normalizeTerrainChartPreferences(parsed, document)
 }
 
-export function loadTerrainChartPreferences(
-  document: TerrainEffectsChartDocument = terrainEffectsChart,
-): TerrainChartPreferences {
-  return parseTerrainChartPreferences(
-    loadString(TERRAIN_CHART_PREFERENCES_STORAGE_KEY, ''),
-    document,
-  )
-}
-
-export function saveTerrainChartPreferences(
-  preferences: TerrainChartPreferences,
-  document: TerrainEffectsChartDocument = terrainEffectsChart,
-): void {
-  saveItem(
-    TERRAIN_CHART_PREFERENCES_STORAGE_KEY,
-    JSON.stringify(normalizeTerrainChartPreferences(preferences, document)),
-  )
-}
-
-/** Toggle helpers return normalized preferences; callers save if desired. */
+/** Toggle helpers return normalized preferences without mutating input. */
 export function toggleTerrainChartPto(
   preferences: TerrainChartPreferences,
   document: TerrainEffectsChartDocument = terrainEffectsChart,
@@ -121,31 +82,7 @@ export function toggleTerrainChartDto(
   return { ...normalized, dto: !normalized.dto }
 }
 
-export function toggleTerrainChartColumn(
-  preferences: TerrainChartPreferences,
-  columnId: TerrainColumnId,
-  document: TerrainEffectsChartDocument = terrainEffectsChart,
-): TerrainChartPreferences {
-  const normalized = normalizeTerrainChartPreferences(preferences, document)
-  if (
-    columnId === 'terrain' ||
-    !document.columns.some((column) => column.id === columnId)
-  ) {
-    return normalized
-  }
-  const hiddenColumns = new Set<string>(normalized.hiddenColumns)
-  if (hiddenColumns.has(columnId)) {
-    hiddenColumns.delete(columnId)
-  } else {
-    hiddenColumns.add(columnId)
-  }
-  return normalizeTerrainChartPreferences(
-    { ...normalized, hiddenColumns: [...hiddenColumns] as TerrainColumnId[] },
-    document,
-  )
-}
-
-export function toggleTerrainChartRow(
+export function toggleTerrainChartBookmark(
   preferences: TerrainChartPreferences,
   rowId: string,
   document: TerrainEffectsChartDocument = terrainEffectsChart,
@@ -155,14 +92,14 @@ export function toggleTerrainChartRow(
     chart.rows.some((row) => row.id === rowId),
   )
   if (!rowExists) return normalized
-  const hiddenRows = new Set(normalized.hiddenRows)
-  if (hiddenRows.has(rowId)) {
-    hiddenRows.delete(rowId)
+  const bookmarks = new Set(normalized.bookmarks)
+  if (bookmarks.has(rowId)) {
+    bookmarks.delete(rowId)
   } else {
-    hiddenRows.add(rowId)
+    bookmarks.add(rowId)
   }
   return normalizeTerrainChartPreferences(
-    { ...normalized, hiddenRows: [...hiddenRows] },
+    { ...normalized, bookmarks: [...bookmarks] },
     document,
   )
 }

@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Update `frontend/src/lib/terrainChartPreferences.ts` to `{ pto, dto, bookmarks: string[] }` defaults `{ pto: false, dto: false, bookmarks: [] }`. Remove column/hidden-row fields and helpers. Normalize unknown/duplicate bookmark IDs against the dataset with deterministic order. Provide parse/normalize/toggle PTO/DTO/bookmark/reset helpers and tests (malformed/unknown IDs, dedupe, round trip).
 - [ ] Update `frontend/src/lib/terrainChart.ts`: list eligible rows by chart toggles only (no hiddenRows), helpers for bookmark-first ordering and search, published entries unchanged; add pure rule-reference mapping for a row (`D10.` → `D.10`; otherwise `${chartId}.${rule}` without trailing dot) used by the detail Rule# link. Update existing helper tests.
