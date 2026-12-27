@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Author a tracked frontend data module (e.g. `frontend/src/lib/asl/toKillTables.ts`) with AP, APCR/APDS, HEAT Basic TK# tables, AP/APCR/APDS Case D range charts, unarmored TK values, AF sequence, and identifiable nationality/colour exceptions, transcribed from `backend/data/asl/HTML/TK.html` and `asl_rules.json` C.7 with source comments. Include AP, APCR/APDS, and HEAT only; exclude HE/Flame/DC/MOL/mortars/aircraft.
 - [ ] Add armor parsing for vehicle `af`/`ta`: front/side/rear hull and turret values, single value expansion, `u` unarmored, `uT` partial unarmored aspect, `ta` `+`/`-` facing adjustments using the AF sequence, and clear unsupported/blocked results for missing/odd armor (`af:""`, `6T/3T`, `✱`, nonstandard values). Test PzKpfw IVH and T-34 M43 calibration fixtures.

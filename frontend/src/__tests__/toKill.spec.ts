@@ -1,0 +1,1459 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildToKillAttackerFromUnit,
+  calculateKillProbability,
+  calculateTankKillMatrix,
+  calculateTankToKill,
+  calculateTkOutcomeThresholds,
+  lookupTankBasicTk,
+  parseTankArmor,
+  resolveApBasicTk,
+  resolveApcrApdsBasicTk,
+} from '@/lib/asl/toKill'
+import type {
+  TankKillMatrixResult,
+  TankToKillAttacker,
+} from '@/lib/asl/toKill'
+import {
+  buildAttackerProfileFromUnit,
+  calculateTankToHit,
+} from '@/lib/asl/tankToHit'
+import type { TankToHitInput } from '@/lib/asl/tankToHit'
+import { parseAslUnit } from '@/lib/asl/units'
+import type { AslAttackConditions, AslUnit } from '@/types/asl'
+import type { GameDatum } from '@/types/domain'
+import type { TableDocument } from '@/types/table'
+import toHitTableFixture from './fixtures/to-hit-table.json'
+import {
+  AF_SEQUENCE,
+  AP_BASIC_TK,
+  AP_BASIC_TK_LISTINGS,
+  AP_CASE_D_CHARTS,
+  AP_CASE_D_RANGE_BANDS,
+  APCR_APDS_BASIC_TK,
+  APCR_CASE_D_CHARTS,
+  APCR_CASE_D_RANGE_BANDS,
+  HEAT_BASIC_TK,
+  UNARMORED_AP_BRACKETS,
+  UNARMORED_HEAT_FINAL_TK,
+} from '@/lib/asl/toKillTables'
+
+describe('toKillTables', () => {
+  it('transcribes the AF sequence and AP Basic TK# boundaries', () => {
+    expect(AF_SEQUENCE).toEqual([0, 1, 2, 3, 4, 6, 8, 11, 14, 18, 26])
+    expect(AP_BASIC_TK['@MG']).toBe(4)
+    expect(AP_BASIC_TK['ATR']).toBe(5)
+    expect(AP_BASIC_TK['75L']).toBe(17)
+    expect(AP_BASIC_TK['76L']).toBe(17)
+    expect(AP_BASIC_TK['76LL']).toBe(23)
+    expect(AP_BASIC_TK['88LL']).toBe(27)
+    expect(AP_BASIC_TK['140L']).toBe(32)
+    expect(AP_BASIC_TK['170L']).toBe(33)
+    const values = [
+      ...new Set(AP_BASIC_TK_LISTINGS.map((listing) => listing.basicTk)),
+    ].sort((a, b) => a - b)
+    expect(values).toEqual([
+      4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 25, 27, 28, 32,
+      33,
+    ])
+  })
+
+  it('transcribes the APCR/APDS and HEAT Basic TK# tables', () => {
+    expect(APCR_APDS_BASIC_TK['37L']).toBe(10)
+    expect(APCR_APDS_BASIC_TK['28LL']).toBe(12)
+    expect(APCR_APDS_BASIC_TK['45L']).toBe(12)
+    expect(APCR_APDS_BASIC_TK['45LL']).toBe(13)
+    expect(APCR_APDS_BASIC_TK['47L']).toBe(13)
+    expect(APCR_APDS_BASIC_TK['40LL']).toBe(14)
+    expect(APCR_APDS_BASIC_TK['50']).toBe(14)
+    expect(APCR_APDS_BASIC_TK['50L']).toBe(17)
+    expect(APCR_APDS_BASIC_TK['57LL']).toBe(18)
+    expect(APCR_APDS_BASIC_TK['D57L']).toBe(18)
+    expect(APCR_APDS_BASIC_TK['85L']).toBe(19)
+    expect(APCR_APDS_BASIC_TK['75L']).toBe(20)
+    expect(APCR_APDS_BASIC_TK['76L']).toBe(20)
+    expect(APCR_APDS_BASIC_TK['88L']).toBe(23)
+    expect(APCR_APDS_BASIC_TK['D76LL']).toBe(25)
+    expect(APCR_APDS_BASIC_TK['90L']).toBe(27)
+
+    expect(HEAT_BASIC_TK['57']).toBe(11)
+    expect(HEAT_BASIC_TK['65']).toBe(11)
+    expect(HEAT_BASIC_TK['94']).toBe(11)
+    expect(HEAT_BASIC_TK['70']).toBe(12)
+    expect(HEAT_BASIC_TK['BAZ43']).toBe(13)
+    expect(HEAT_BASIC_TK['75']).toBe(13)
+    expect(HEAT_BASIC_TK['76']).toBe(13)
+    expect(HEAT_BASIC_TK['100']).toBe(14)
+    expect(HEAT_BASIC_TK['105']).toBe(15)
+    expect(HEAT_BASIC_TK['PIAT']).toBe(15)
+    expect(HEAT_BASIC_TK['95']).toBe(16)
+    expect(HEAT_BASIC_TK['BAZ44+']).toBe(16)
+    expect(HEAT_BASIC_TK['122']).toBe(17)
+    expect(HEAT_BASIC_TK['150']).toBe(21)
+    expect(HEAT_BASIC_TK['PFk']).toBe(22)
+    expect(HEAT_BASIC_TK['PSK']).toBe(26)
+    expect(HEAT_BASIC_TK['37']).toBe(26)
+    expect(HEAT_BASIC_TK['47']).toBe(26)
+    expect(HEAT_BASIC_TK['PF']).toBe(31)
+  })
+
+  it('transcribes Case D range charts and unarmored TK values', () => {
+    expect(AP_CASE_D_RANGE_BANDS.map((band) => band.label)).toEqual([
+      '0-1',
+      '2',
+      '3-6',
+      '7-12',
+      '13-18',
+      '19-24',
+      '25-30',
+      '31-36',
+      '37-42',
+      '43-48',
+      '49-54',
+      '55-60',
+      '61-66',
+      '67-72',
+      '73-78',
+      '79+',
+    ])
+    expect(AP_CASE_D_CHARTS.le25[0]).toBe(2)
+    expect(AP_CASE_D_CHARTS.le25[4]).toBe(0)
+    expect(AP_CASE_D_CHARTS.le25[9]).toBe(-5)
+    expect(AP_CASE_D_CHARTS.le25[10]).toBeNull()
+    expect(AP_CASE_D_CHARTS['37-57'][0]).toBe(1)
+    expect(AP_CASE_D_CHARTS['37-57'][11]).toBe(-5)
+    expect(AP_CASE_D_CHARTS['37-57'][12]).toBeNull()
+    expect(AP_CASE_D_CHARTS.ge65[0]).toBe(1)
+    expect(AP_CASE_D_CHARTS.ge65[4]).toBe(0)
+    expect(AP_CASE_D_CHARTS.ge65[14]).toBe(-5)
+    expect(AP_CASE_D_CHARTS.ge65[15]).toBeNull()
+
+    expect(APCR_CASE_D_RANGE_BANDS.map((band) => band.label)).toEqual([
+      '0-1',
+      '2',
+      '3-6',
+      '7-12',
+      '13-18',
+      '19-24',
+      '25-30',
+      '31-36',
+      '37-42',
+      '43-48',
+      '49+',
+    ])
+    expect(APCR_CASE_D_CHARTS['apcr-le57'][0]).toBe(3)
+    expect(APCR_CASE_D_CHARTS['apcr-le57'][4]).toBe(-2)
+    expect(APCR_CASE_D_CHARTS['apcr-le57'][7]).toBeNull()
+    expect(APCR_CASE_D_CHARTS['apcr-ge75'][4]).toBe(-1)
+    expect(APCR_CASE_D_CHARTS['apcr-ge75'][9]).toBe(-7)
+    expect(APCR_CASE_D_CHARTS['apcr-ge75'][10]).toBeNull()
+    expect(APCR_CASE_D_CHARTS.apds[0]).toBe(1)
+    expect(APCR_CASE_D_CHARTS.apds[4]).toBe(0)
+    expect(APCR_CASE_D_CHARTS.apds[6]).toBe(-1)
+    expect(APCR_CASE_D_CHARTS.apds[9]).toBe(-4)
+    expect(APCR_CASE_D_CHARTS.apds[10]).toBeNull()
+
+    expect(UNARMORED_AP_BRACKETS.map((bracket) => [bracket.label, bracket.finalTk])).toEqual([
+      ['IFE/MG–15mm', null],
+      ['ATR–28mm', 7],
+      ['37–57mm', 8],
+      ['65–77mm', 9],
+      ['85–95mm', 10],
+      ['100+mm', 11],
+    ])
+    expect(UNARMORED_HEAT_FINAL_TK).toBe(11)
+  })
+})
+
+describe('AP color/nationality exceptions', () => {
+  it('uses the brown Russian/Japanese 76L and 76LL listings', () => {
+    expect(resolveApBasicTk('76L', { nation: 'russian' })?.basicTk).toBe(13)
+    expect(resolveApBasicTk('76L', { nation: 'japanese' })?.basicTk).toBe(13)
+    expect(resolveApBasicTk('76L', { nation: 'us' })?.basicTk).toBe(17)
+    expect(resolveApBasicTk('76LL', { nation: 'russian' })?.basicTk).toBe(16)
+    expect(resolveApBasicTk('76LL', { nation: 'japanese' })?.basicTk).toBe(16)
+    expect(resolveApBasicTk('76LL', { nation: 'british' })?.basicTk).toBe(23)
+    expect(resolveApBasicTk('76L', { nation: 'russian' })?.listing.color).toBe('brown')
+    expect(resolveApBasicTk('76L', { nation: 'russian' })?.listing.colorLabel).toBe(
+      'Russian/Japanese',
+    )
+  })
+
+  it('uses the grey Italian 90L, red ATR, green Grant Gun, and teal Japanese 75* listings', () => {
+    expect(resolveApBasicTk('90L', { nation: 'italian' })?.basicTk).toBe(20)
+    expect(resolveApBasicTk('90L', { nation: 'us' })?.basicTk).toBe(21)
+    expect(resolveApBasicTk('90L', { nation: 'italian' })?.listing.color).toBe('grey')
+
+    expect(resolveApBasicTk('ATR', { nation: 'russian' })?.basicTk).toBe(6)
+    expect(resolveApBasicTk('ATR', { nation: 'british' })?.basicTk).toBe(5)
+    expect(resolveApBasicTk('ATR', { nation: 'russian' })?.listing.color).toBe('red')
+
+    expect(resolveApBasicTk('75', { name: 'Grant I' })?.basicTk).toBe(13)
+    expect(resolveApBasicTk('75', { name: 'M4 Sherman' })?.basicTk).toBe(14)
+    expect(resolveApBasicTk('75', { name: 'Grant I' })?.listing.color).toBe('green')
+
+    expect(
+      resolveApBasicTk('75*', {
+        nation: 'japanese',
+        name: 'Year-38 Type Field Gun (Improved)',
+      })?.basicTk,
+    ).toBe(12)
+    expect(
+      resolveApBasicTk('75*', {
+        nation: 'japanese',
+        name: 'Year-41 Type Mountain Gun',
+      })?.basicTk,
+    ).toBe(10)
+    expect(
+      resolveApBasicTk('75*', {
+        nation: 'japanese',
+        name: 'Year-38 Type Field Gun (Improved)',
+      })?.listing.color,
+    ).toBe('teal')
+  })
+
+  it('records the other color-coded AP listings and their labels', () => {
+    expect(resolveApBasicTk('@MG')?.basicTk).toBe(4)
+    expect(resolveApBasicTk('@MG')?.listing.color).toBe('purple')
+    expect(resolveApBasicTk('12.7')?.basicTk).toBe(5)
+    expect(resolveApBasicTk('12.7')?.listing.color).toBe('pink')
+    expect(resolveApBasicTk('88*')?.basicTk).toBe(11)
+    expect(resolveApBasicTk('88*')?.listing.color).toBe('yellow')
+    expect(resolveApBasicTk('88')?.basicTk).toBe(13)
+    expect(resolveApBasicTk('88')?.listing.color).toBe('blue')
+  })
+})
+
+describe('APCR/APDS color/nationality exceptions', () => {
+  it('uses the brown Russian and green U.S. 76L listings', () => {
+    expect(resolveApcrApdsBasicTk('76L', { nation: 'russian' })?.basicTk).toBe(14)
+    expect(resolveApcrApdsBasicTk('76LL', { nation: 'russian' })?.basicTk).toBe(18)
+    expect(resolveApcrApdsBasicTk('76LL', { nation: 'british' })).toBeNull()
+    expect(resolveApcrApdsBasicTk('76L', { nation: 'us' })?.basicTk).toBe(22)
+    expect(resolveApcrApdsBasicTk('76L', { nation: 'german' })?.basicTk).toBe(20)
+    expect(
+      resolveApcrApdsBasicTk('76L', { nation: 'british', name: 'Sherman IIA(a)' })?.basicTk,
+    ).toBe(22)
+    expect(resolveApcrApdsBasicTk('76L', { nation: 'us' })?.listing.color).toBe('green')
+    expect(resolveApcrApdsBasicTk('76L', { nation: 'russian' })?.listing.color).toBe('brown')
+  })
+})
+
+describe('parseTankArmor', () => {
+  it('parses PzKpfw IVH and T-34 M43 calibration fixtures', () => {
+    const pz = parseTankArmor('8/3', '-F/+SR')
+    expect(pz.supported).toBe(true)
+    expect(pz.issues).toEqual([])
+    expect({
+      frontHull: pz.frontHull,
+      frontTurret: pz.frontTurret,
+      sideHull: pz.sideHull,
+      sideTurret: pz.sideTurret,
+      rearHull: pz.rearHull,
+      rearTurret: pz.rearTurret,
+    }).toEqual({
+      frontHull: 8,
+      frontTurret: 6,
+      sideHull: 3,
+      sideTurret: 4,
+      rearHull: 3,
+      rearTurret: 4,
+    })
+    expect(pz.cells.front.hull).toEqual({ af: 8, unarmored: false, partialUnarmored: false })
+    expect(pz.cells.front.turret).toEqual({ af: 6, unarmored: false, partialUnarmored: false })
+    expect(pz.cells.side.turret).toEqual({ af: 4, unarmored: false, partialUnarmored: false })
+    expect(pz.cells.rear.turret).toEqual({ af: 4, unarmored: false, partialUnarmored: false })
+
+    const t34 = parseTankArmor('11/6', '')
+    expect(t34.supported).toBe(true)
+    expect({
+      frontHull: t34.frontHull,
+      frontTurret: t34.frontTurret,
+      sideHull: t34.sideHull,
+      sideTurret: t34.sideTurret,
+      rearHull: t34.rearHull,
+      rearTurret: t34.rearTurret,
+    }).toEqual({
+      frontHull: 11,
+      frontTurret: 11,
+      sideHull: 6,
+      sideTurret: 6,
+      rearHull: 6,
+      rearTurret: 6,
+    })
+  })
+
+  it('expands a single AF value to front and side/rear hull, then applies ta to turrets', () => {
+    const pz3 = parseTankArmor('3', '-F/+SR')
+    expect(pz3.supported).toBe(true)
+    expect({
+      frontHull: pz3.frontHull,
+      frontTurret: pz3.frontTurret,
+      sideHull: pz3.sideHull,
+      sideTurret: pz3.sideTurret,
+      rearHull: pz3.rearHull,
+      rearTurret: pz3.rearTurret,
+    }).toEqual({
+      frontHull: 3,
+      frontTurret: 2,
+      sideHull: 3,
+      sideTurret: 4,
+      rearHull: 3,
+      rearTurret: 4,
+    })
+
+    const r35 = parseTankArmor('4', '+FSR')
+    expect(r35.supported).toBe(true)
+    expect([r35.frontTurret, r35.sideTurret, r35.rearTurret]).toEqual([6, 6, 6])
+  })
+
+  it('accepts real lowercase ta tokens with a normalization warning', () => {
+    const h35 = parseTankArmor('4', '+fSR')
+    expect(h35.supported).toBe(true)
+    expect(h35.frontTurret).toBe(6)
+    expect(h35.sideTurret).toBe(6)
+    expect(h35.rearTurret).toBe(6)
+    expect(h35.warnings.join(' ')).toMatch(/normalized/i)
+  })
+
+  it('parses fully unarmored and partially unarmored vehicles', () => {
+    const jeep = parseTankArmor('u', '')
+    expect(jeep.supported).toBe(true)
+    expect(jeep.unarmored).toBe(true)
+    expect(jeep.partialUnarmored).toBe(false)
+    expect(jeep.frontHull).toBeNull()
+    expect(jeep.cells.front.hull).toEqual({
+      af: null,
+      unarmored: true,
+      partialUnarmored: false,
+    })
+    expect(jeep.cells.rear.turret.unarmored).toBe(true)
+
+    const jeepWithIgnoredTa = parseTankArmor('u', '+FSR')
+    expect(jeepWithIgnoredTa.supported).toBe(true)
+    expect(jeepWithIgnoredTa.unarmored).toBe(true)
+    expect(jeepWithIgnoredTa.warnings.length).toBeGreaterThan(0)
+
+    const marder = parseTankArmor('4/1/uT', '-F')
+    expect(marder.supported).toBe(true)
+    expect(marder.partialUnarmored).toBe(true)
+    expect(marder.partialTurretUnarmored).toBe(true)
+    expect(marder.frontHull).toBe(4)
+    expect(marder.frontTurret).toBe(3)
+    expect(marder.sideHull).toBe(1)
+    expect(marder.sideTurret).toBe(1)
+    expect(marder.rearHull).toBe(1)
+    expect(marder.rearTurret).toBeNull()
+    expect(marder.cells.rear.hull).toEqual({
+      af: 1,
+      unarmored: false,
+      partialUnarmored: false,
+    })
+    expect(marder.cells.rear.turret).toEqual({
+      af: null,
+      unarmored: true,
+      partialUnarmored: true,
+    })
+
+    const smv = parseTankArmor('3/3/u', '+F')
+    expect(smv.supported).toBe(true)
+    expect(smv.partialUnarmored).toBe(true)
+    expect(smv.partialTurretUnarmored).toBe(false)
+    expect(smv.frontTurret).toBe(4)
+    expect(smv.rearHull).toBeNull()
+    expect(smv.rearTurret).toBeNull()
+    expect(smv.cells.rear.hull.unarmored).toBe(true)
+    expect(smv.cells.rear.turret.unarmored).toBe(true)
+
+    const buffalo = parseTankArmor('1/uT', '')
+    expect(buffalo.supported).toBe(true)
+    expect(buffalo.frontHull).toBe(1)
+    expect(buffalo.sideHull).toBe(1)
+    expect(buffalo.rearHull).toBe(1)
+    expect(buffalo.frontTurret).toBe(1)
+    expect(buffalo.sideTurret).toBe(1)
+    expect(buffalo.rearTurret).toBeNull()
+    expect(buffalo.cells.rear.turret.unarmored).toBe(true)
+  })
+
+  it('blocks missing, partial-armor T markers, and odd or out-of-sequence armor data', () => {
+    const empty = parseTankArmor('', '')
+    expect(empty.supported).toBe(false)
+    expect(empty.issues.map((issue) => issue.code)).toContain('armor-missing')
+
+    const moebel = parseTankArmor('6T/3T', '✱')
+    expect(moebel.supported).toBe(false)
+    expect(moebel.issues.length).toBeGreaterThanOrEqual(2)
+
+    const oddTa = parseTankArmor('4/3', '✱')
+    expect(oddTa.supported).toBe(false)
+    expect(oddTa.issues.map((issue) => issue.code)).toContain('armor-unsupported')
+
+    const unknownFacing = parseTankArmor('1/0', '+ASR')
+    expect(unknownFacing.supported).toBe(false)
+    expect(unknownFacing.issues.some((issue) => /"A"/.test(issue.message))).toBe(true)
+
+    const nonstandardAf = parseTankArmor('5/3', '')
+    expect(nonstandardAf.supported).toBe(false)
+    expect(nonstandardAf.issues.map((issue) => issue.code)).toContain('armor-unsupported')
+
+    const outOfSequence = parseTankArmor('0/0', '-F')
+    expect(outOfSequence.supported).toBe(false)
+    expect(outOfSequence.issues.map((issue) => issue.code)).toContain('armor-unsupported')
+
+    const malformed = parseTankArmor('8/3/2', '')
+    expect(malformed.supported).toBe(false)
+  })
+})
+
+function datum(
+  type: 'vehicle' | 'ordnance',
+  id: string,
+  content: Record<string, unknown>,
+): GameDatum {
+  return {
+    id,
+    module_id: 'core',
+    type,
+    slug: id,
+    name: id,
+    content,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function unitFromDatum(source: GameDatum): AslUnit {
+  const unit = parseAslUnit(source)
+  if (!unit) throw new Error(`expected ${source.type} unit`)
+  return unit
+}
+
+function vehicleUnit(id: string, content: Record<string, unknown>): AslUnit {
+  return unitFromDatum(datum('vehicle', id, content))
+}
+
+function ordnanceUnit(id: string, content: Record<string, unknown>): AslUnit {
+  return unitFromDatum(datum('ordnance', id, content))
+}
+
+function manualAttacker(
+  overrides: Partial<TankToKillAttacker> = {},
+): TankToKillAttacker {
+  return {
+    caliberMm: 75,
+    barrel: 'long',
+    weaponKind: 'gun',
+    ammo: 'AP',
+    ...overrides,
+  }
+}
+
+describe('lookupTankBasicTk', () => {
+  it('resolves AP from unit weapon profiles with nationality exceptions', () => {
+    const pz = vehicleUnit('pz4h', {
+      name: 'PzKpfw IVH',
+      nation: 'german',
+      ma: '75L',
+      gt: 'T',
+      am: 'A5<sup>2</sup>',
+      'ma_no-AP': '0',
+    })
+    const pzLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(pz))
+    expect(pzLookup.available).toBe(true)
+    expect(pzLookup.lookup).toMatchObject({
+      table: 'AP',
+      gunSizeKey: '75L',
+      basicTk: 17,
+      exceptionId: null,
+    })
+
+    const t34 = vehicleUnit('t34', {
+      name: 'T-34 M43',
+      nation: 'russian',
+      ma: '76L',
+      gt: 'RST',
+      am: 'A4<sup>2</sup>',
+      'ma_no-AP': '0',
+    })
+    const t34Lookup = lookupTankBasicTk(buildToKillAttackerFromUnit(t34))
+    expect(t34Lookup.lookup).toMatchObject({
+      table: 'AP',
+      gunSizeKey: '76L',
+      basicTk: 13,
+      color: 'brown',
+      colorLabel: 'Russian/Japanese',
+      exceptionId: 'ap-76l-brown',
+    })
+
+    const us76 = vehicleUnit('m10', {
+      name: 'M10 GMC',
+      nation: 'us',
+      ma: '76L',
+      gt: 'NT',
+      'ma_no-AP': '0',
+    })
+    expect(lookupTankBasicTk(buildToKillAttackerFromUnit(us76)).lookup?.basicTk).toBe(17)
+
+    const italian90 = vehicleUnit('smv90', {
+      name: 'SMV M41M 90/53',
+      nation: 'italian',
+      ma: '90L',
+      gt: 'NT',
+      'ma_no-AP': '0',
+    })
+    expect(lookupTankBasicTk(buildToKillAttackerFromUnit(italian90)).lookup).toMatchObject({
+      basicTk: 20,
+      color: 'grey',
+      exceptionId: 'ap-90l-italian',
+    })
+  })
+
+  it('redirects 28LL/40LL AP to the APCR table and resolves APCR/APDS/HEAT keys', () => {
+    const sPzB = lookupTankBasicTk(
+      manualAttacker({ caliberMm: 28, barrel: 'extraLong', ammo: 'AP' }),
+    )
+    expect(sPzB.lookup).toMatchObject({
+      table: 'APCR/APDS',
+      gunSizeKey: '28LL',
+      basicTk: 12,
+    })
+    expect(sPzB.lookup?.notes.join(' ')).toMatch(/28LL.*APCR/)
+
+    expect(
+      lookupTankBasicTk(manualAttacker({ caliberMm: 40, barrel: 'extraLong', ammo: 'AP' }))
+        .lookup?.basicTk,
+    ).toBe(14)
+
+    expect(lookupTankBasicTk(manualAttacker({ ammo: 'APCR' })).lookup).toMatchObject({
+      table: 'APCR/APDS',
+      gunSizeKey: '75L',
+      basicTk: 20,
+    })
+    expect(
+      lookupTankBasicTk(
+        manualAttacker({ caliberMm: 57, barrel: 'long', ammo: 'APDS' }),
+      ).lookup,
+    ).toMatchObject({
+      table: 'APCR/APDS',
+      gunSizeKey: 'D57L',
+      basicTk: 18,
+    })
+    expect(
+      lookupTankBasicTk(
+        manualAttacker({ caliberMm: 76, barrel: 'extraLong', ammo: 'APDS' }),
+      ).lookup,
+    ).toMatchObject({
+      table: 'APCR/APDS',
+      gunSizeKey: 'D76LL',
+      basicTk: 25,
+    })
+    expect(lookupTankBasicTk(manualAttacker({ ammo: 'HEAT' })).lookup).toMatchObject({
+      table: 'HEAT',
+      gunSizeKey: '75',
+      basicTk: 13,
+    })
+
+    const missingHeat = lookupTankBasicTk(
+      manualAttacker({ caliberMm: 90, barrel: 'long', ammo: 'HEAT' }),
+    )
+    expect(missingHeat.available).toBe(false)
+    expect(missingHeat.issue?.code).toBe('missing-tk-table')
+  })
+
+  it('returns structured unsupported reasons for unusable weapon, ammo, availability, and missing lookup', () => {
+    const mg = vehicleUnit('mg', {
+      name: 'MG tank',
+      nation: 'us',
+      ma: 'CMG',
+      gt: 'T',
+    })
+    const mgLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(mg))
+    expect(mgLookup.available).toBe(false)
+    expect(mgLookup.issue?.code).toBe('weapon-unusable')
+
+    const atr = ordnanceUnit('atr', {
+      name: 'ATR',
+      nation: 'russian',
+      csize: 'ATR',
+      special: 'NT',
+    })
+    const atrLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(atr))
+    expect(atrLookup.available).toBe(false)
+    expect(atrLookup.issue?.code).toBe('weapon-unusable')
+
+    expect(lookupTankBasicTk(manualAttacker({ ammo: 'HE' })).issue?.code).toBe(
+      'unsupported-ammo',
+    )
+    expect(lookupTankBasicTk(manualAttacker({ ammo: 'SMOKE' })).issue?.code).toBe(
+      'unsupported-ammo',
+    )
+
+    const noApcr = vehicleUnit('no-apcr', {
+      name: 'No APCR',
+      nation: 'german',
+      ma: '75L',
+      gt: 'T',
+      am: '',
+      'ma_no-AP': '0',
+    })
+    const availability = lookupTankBasicTk(
+      buildToKillAttackerFromUnit(noApcr, { ammo: 'APCR' }),
+    )
+    expect(availability.available).toBe(false)
+    expect(availability.issue?.code).toBe('ammo-unavailable')
+
+    const missingTable = lookupTankBasicTk(
+      manualAttacker({ caliberMm: 95, barrel: 'long', ammo: 'AP' }),
+    )
+    expect(missingTable.available).toBe(false)
+    expect(missingTable.issue?.code).toBe('missing-tk-table')
+
+    const invalidCaliber = lookupTankBasicTk(manualAttacker({ caliberMm: 0 }))
+    expect(invalidCaliber.available).toBe(false)
+    expect(invalidCaliber.issue?.code).toBe('invalid-caliber')
+  })
+})
+
+describe('kill probability and C.7 threshold breakdown', () => {
+  it('computes P(2d6 < FinalTK# and 2d6 !== 12)', () => {
+    expect(calculateKillProbability(2)).toBe(0)
+    expect(calculateKillProbability(3)).toBe(1 / 36)
+    expect(calculateKillProbability(4)).toBe(3 / 36)
+    expect(calculateKillProbability(6)).toBe(10 / 36)
+    expect(calculateKillProbability(11)).toBe(33 / 36)
+    expect(calculateKillProbability(12)).toBe(35 / 36)
+    expect(calculateKillProbability(13)).toBe(35 / 36)
+    expect(calculateKillProbability(100)).toBe(35 / 36)
+  })
+
+  it('breaks down hull outcomes per C.7 and covers every DR exactly once in bands', () => {
+    const hull = calculateTkOutcomeThresholds(6, 'hull')
+    expect(hull.dud.drValues).toEqual([12])
+    expect(hull.dud.probability).toBe(1 / 36)
+    expect(hull.dud.includedInEliminated).toBe(false)
+    expect(hull.eliminated.drValues).toEqual([2, 3, 4, 5])
+    expect(hull.eliminated.probability).toBe(10 / 36)
+    expect(hull.burningWreck.drValues).toEqual([2, 3])
+    expect(hull.burningWreck.probability).toBe(3 / 36)
+    expect(hull.burningWreck.includedInEliminated).toBe(true)
+    expect(hull.eliminatedNotBurning.drValues).toEqual([4, 5])
+    expect(hull.eliminatedNotBurning.probability).toBe(7 / 36)
+    expect(hull.immobilize.applies).toBe(true)
+    expect(hull.immobilize.drValues).toEqual([6])
+    expect(hull.immobilize.probability).toBe(5 / 36)
+    expect(hull.automaticShock.applies).toBe(false)
+    expect(hull.automaticShock.probability).toBe(0)
+    expect(hull.possibleShock.drValues).toEqual([7])
+    expect(hull.possibleShock.probability).toBe(6 / 36)
+
+    expect(hull.bands.reduce((sum, band) => sum + band.probability, 0)).toBe(1)
+    expect(
+      hull.bands
+        .flatMap((band) => band.drValues)
+        .sort((a, b) => a - b),
+    ).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(hull.bands.some((band) => band.color === 'burning')).toBe(true)
+    expect(hull.bands.some((band) => band.color === 'dud')).toBe(true)
+  })
+
+  it('breaks down turret outcomes with automatic Shock at Final TK#', () => {
+    const turret = calculateTkOutcomeThresholds(6, 'turret')
+    expect(turret.automaticShock.applies).toBe(true)
+    expect(turret.automaticShock.drValues).toEqual([6])
+    expect(turret.automaticShock.probability).toBe(5 / 36)
+    expect(turret.immobilize.applies).toBe(false)
+    expect(turret.immobilize.drValues).toEqual([])
+    expect(turret.immobilize.probability).toBe(0)
+    expect(turret.possibleShock.drValues).toEqual([7])
+    expect(turret.bands.reduce((sum, band) => sum + band.probability, 0)).toBe(1)
+  })
+
+  it('gives a Dud precedence over possible Shock (Final TK 11) and Burning Wreck (Final TK 26)', () => {
+    const f11 = calculateTkOutcomeThresholds(11, 'hull')
+    expect(f11.possibleShock.applies).toBe(true)
+    expect(f11.possibleShock.drValues).toEqual([])
+    expect(f11.possibleShock.probability).toBe(0)
+    expect(f11.immobilize.drValues).toEqual([11])
+    expect(f11.immobilize.probability).toBe(2 / 36)
+    expect(f11.eliminated.probability).toBe(33 / 36)
+    expect(f11.dud.probability).toBe(1 / 36)
+
+    const f26 = calculateTkOutcomeThresholds(26, 'hull')
+    expect(f26.eliminated.probability).toBe(35 / 36)
+    expect(f26.burningWreck.probability).toBe(35 / 36)
+    expect(f26.burningWreck.drValues).not.toContain(12)
+    expect(f26.eliminatedNotBurning.probability).toBe(0)
+    expect(f26.dud.probability).toBe(1 / 36)
+  })
+})
+
+describe('calculateTankToKill single-cell math', () => {
+  it('applies Case A and Case D, subtracts AF, and reports Case D NA as unsupported', () => {
+    const t34 = parseTankArmor('11/6', '')
+    const front = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: t34,
+      facing: 'front',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(front.available).toBe(true)
+    expect(front).toMatchObject({
+      armoredBasicTk: 17,
+      basicTk: 17,
+      caseA: 0,
+      caseD: 0,
+      modifiedTk: 17,
+      afUsed: 11,
+      finalTk: 6,
+    })
+    expect(front.conditionalKillProbability).toBe(10 / 36)
+    expect(front.thresholds?.eliminated.probability).toBe(10 / 36)
+
+    const rear = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: t34,
+      facing: 'rear',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(rear).toMatchObject({ caseA: 1, modifiedTk: 18, finalTk: 12 })
+    expect(rear.conditionalKillProbability).toBe(35 / 36)
+
+    const longRange = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: t34,
+      facing: 'front',
+      aspect: 'hull',
+      range: 79,
+    })
+    expect(longRange.available).toBe(false)
+    expect(longRange.issue?.code).toBe('case-d-na')
+    expect(longRange.conditionalKillProbability).toBeNull()
+
+    const pointBlank = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: t34,
+      facing: 'front',
+      aspect: 'hull',
+      range: 1,
+    })
+    expect(pointBlank).toMatchObject({ caseD: 1, modifiedTk: 18, finalTk: 7 })
+  })
+
+  it('uses APCR/APDS Case D rows and no Case D for HEAT', () => {
+    const t34 = parseTankArmor('11/6', '')
+    const apcr = calculateTankToKill({
+      attacker: manualAttacker({ ammo: 'APCR' }),
+      armor: t34,
+      facing: 'front',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(apcr).toMatchObject({
+      basicTk: 20,
+      caseD: -1,
+      modifiedTk: 19,
+      finalTk: 8,
+    })
+
+    const apds = calculateTankToKill({
+      attacker: manualAttacker({ caliberMm: 57, barrel: 'long', ammo: 'APDS' }),
+      armor: t34,
+      facing: 'front',
+      aspect: 'hull',
+      range: 25,
+    })
+    expect(apds).toMatchObject({
+      basicTk: 18,
+      caseD: -1,
+      modifiedTk: 17,
+      finalTk: 6,
+    })
+
+    const heat = calculateTankToKill({
+      attacker: manualAttacker({ ammo: 'HEAT' }),
+      armor: t34,
+      facing: 'rear',
+      aspect: 'hull',
+      range: 30,
+    })
+    expect(heat).toMatchObject({
+      basicTk: 13,
+      caseA: 1,
+      caseD: 0,
+      modifiedTk: 14,
+      finalTk: 8,
+    })
+
+    const heatUnarmored = calculateTankToKill({
+      attacker: manualAttacker({ ammo: 'HEAT' }),
+      armor: parseTankArmor('u', ''),
+      facing: 'front',
+      aspect: 'hull',
+      range: 80,
+    })
+    expect(heatUnarmored).toMatchObject({
+      available: true,
+      basicTk: 11,
+      modifiedTk: 11,
+      finalTk: 11,
+      afUsed: null,
+      unarmored: true,
+      caseA: 0,
+      caseD: 0,
+    })
+    expect(heatUnarmored.conditionalKillProbability).toBe(33 / 36)
+  })
+
+  it('treats unarmored and partial-unarmored cells as vehicles without AF, Case A, or Case D', () => {
+    const unarmored = parseTankArmor('u', '')
+    const ap = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: unarmored,
+      facing: 'rear',
+      aspect: 'hull',
+      range: 80,
+    })
+    expect(ap).toMatchObject({
+      available: true,
+      basicTk: 9,
+      armoredBasicTk: 17,
+      modifiedTk: 9,
+      finalTk: 9,
+      afUsed: null,
+      unarmored: true,
+      caseA: 0,
+      caseD: 0,
+    })
+    expect(ap.conditionalKillProbability).toBe(26 / 36)
+
+    const apcr = calculateTankToKill({
+      attacker: manualAttacker({ ammo: 'APCR' }),
+      armor: unarmored,
+      facing: 'front',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(apcr).toMatchObject({ basicTk: 9, finalTk: 9, afUsed: null })
+
+    const marder = parseTankArmor('4/1/uT', '-F')
+    const rearTurret = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: marder,
+      facing: 'rear',
+      aspect: 'turret',
+      range: 13,
+    })
+    expect(rearTurret).toMatchObject({
+      unarmored: true,
+      basicTk: 9,
+      finalTk: 9,
+      afUsed: null,
+      caseA: 0,
+    })
+    const rearHull = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: marder,
+      facing: 'rear',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(rearHull).toMatchObject({
+      unarmored: false,
+      basicTk: 17,
+      caseA: 1,
+      modifiedTk: 18,
+      afUsed: 1,
+      finalTk: 17,
+    })
+    const sideHull = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: marder,
+      facing: 'side',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(sideHull).toMatchObject({
+      basicTk: 17,
+      caseA: 0,
+      modifiedTk: 17,
+      afUsed: 1,
+      finalTk: 16,
+    })
+
+    const smv = parseTankArmor('3/3/u', '+F')
+    const smvRearHull = calculateTankToKill({
+      attacker: manualAttacker(),
+      armor: smv,
+      facing: 'rear',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(smvRearHull).toMatchObject({
+      unarmored: true,
+      basicTk: 9,
+      finalTk: 9,
+      afUsed: null,
+      caseA: 0,
+    })
+  })
+
+  it('returns a structured unsupported result for unarmored IFE/MG-15mm', () => {
+    const result = calculateTankToKill({
+      attacker: manualAttacker({ caliberMm: 15, barrel: 'none' }),
+      armor: parseTankArmor('u', ''),
+      facing: 'front',
+      aspect: 'hull',
+      range: 13,
+    })
+    expect(result.available).toBe(false)
+    expect(result.issue?.code).toBe('unarmored-ift')
+  })
+})
+
+function makeToHitTable(): TableDocument {
+  const clone = JSON.parse(JSON.stringify(toHitTableFixture.content)) as TableDocument
+  delete clone.contexts
+  for (const block of clone.blocks) {
+    if (block.kind === 'grid') {
+      for (const row of block.rows) delete row.picker
+    } else {
+      for (const entry of block.entries) delete entry.picker
+    }
+  }
+  return clone
+}
+
+function defaultConditions(
+  overrides: Partial<AslAttackConditions> = {},
+): AslAttackConditions {
+  return {
+    firingStatus: 'normal',
+    boundingMpSpent: 'gt2',
+    pinned: false,
+    buttonedUp: false,
+    intensiveFire: false,
+    inFirerTerrain: false,
+    caChanged: false,
+    caHexspines: 0,
+    captured: false,
+    nonQualified: false,
+    sameHex: false,
+    deliberateImmobilization: false,
+    targetMoving: false,
+    targetMpSpent: 'other',
+    defensiveFirstFire: false,
+    ffnam: false,
+    ffmo: false,
+    targetImmobilized: false,
+    concealed: false,
+    hazardousMovement: false,
+    hullDown: false,
+    acquired: 'none',
+    boreSighted: false,
+    tem: 0,
+    hindrance: 0,
+    ...overrides,
+  }
+}
+
+function pz4hUnit(): AslUnit {
+  return vehicleUnit('pz4h', {
+    name: 'PzKpfw IVH',
+    nation: 'german',
+    type: 'MT',
+    size: '0',
+    af: '8/3',
+    ta: '-F/+SR',
+    ma: '75L',
+    ma_mount: 'T',
+    gt: 'T',
+    am: 'A5<sup>2</sup>',
+    'ma_no-AP': '0',
+    'ma_no-HE': '0',
+  })
+}
+
+function t34m43Unit(): AslUnit {
+  return vehicleUnit('t34m43', {
+    name: 'T-34 M43',
+    nation: 'russian',
+    type: 'MT',
+    size: '0',
+    af: '11/6',
+    ta: '',
+    ma: '76L',
+    ma_mount: 'T',
+    gt: 'RST',
+    am: 'A4<sup>2</sup>',
+    'ma_no-AP': '0',
+    'ma_no-HE': '0',
+  })
+}
+
+function buildToHitInputFor(
+  attacker: AslUnit,
+  target: AslUnit,
+  range: number,
+  conditions: AslAttackConditions,
+  ammo?: TankToHitInput['profile']['ammo'],
+): TankToHitInput {
+  const built = buildAttackerProfileFromUnit(attacker, { ammo })
+  return {
+    profile: { ...built.profile, thColor: built.profile.thColor ?? 'black' },
+    targetType: 'vehicle',
+    targetSize: Number(target.fields.size || '0'),
+    range,
+    conditions,
+  }
+}
+
+function matrixCell(
+  result: TankKillMatrixResult,
+  facing: 'front' | 'side' | 'rear',
+  aspect: 'hull' | 'turret',
+) {
+  const found = result.cells.find(
+    (cell) => cell.facing === facing && cell.aspect === aspect,
+  )
+  if (!found) throw new Error(`missing matrix cell ${facing} ${aspect}`)
+  return found
+}
+
+function matrixFacing(
+  result: TankKillMatrixResult,
+  facing: 'front' | 'side' | 'rear',
+) {
+  const found = result.facings.find((candidate) => candidate.facing === facing)
+  if (!found) throw new Error(`missing matrix facing ${facing}`)
+  return found
+}
+
+describe('calculateTankKillMatrix', () => {
+  it('matches the PzKpfw IVH vs T-34 M43 worked example at 13-18 hexes', () => {
+    const table = makeToHitTable()
+    const attacker = pz4hUnit()
+    const target = t34m43Unit()
+    const conditions = defaultConditions()
+    const toHitInput = buildToHitInputFor(attacker, target, 13, conditions)
+    const toHit = calculateTankToHit(table, toHitInput)
+    expect(toHit.available).toBe(true)
+    expect(toHit.finalTh).toBe(9)
+    expect(toHit.probability).toBe(30 / 36)
+    expect(toHit.hitPairCounts).toEqual({ total: 30, hull: 17, turret: 13 })
+
+    const result = calculateTankKillMatrix({
+      table,
+      toHitInput,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(result.available).toBe(true)
+    expect(result.status).toBe('available')
+    expect(result.reasonCode).toBeNull()
+    expect(result.cells).toHaveLength(6)
+    expect(result.facings).toHaveLength(3)
+    expect(result.hitProbability).toBe(30 / 36)
+    expect(result.hitPairCounts).toEqual({ total: 30, hull: 17, turret: 13 })
+
+    const frontHull = matrixCell(result, 'front', 'hull')
+    const frontTurret = matrixCell(result, 'front', 'turret')
+    const sideHull = matrixCell(result, 'side', 'hull')
+    const sideTurret = matrixCell(result, 'side', 'turret')
+    const rearHull = matrixCell(result, 'rear', 'hull')
+    const rearTurret = matrixCell(result, 'rear', 'turret')
+
+    expect(frontHull.conditionalKillProbability).toBeCloseTo(10 / 36, 10)
+    expect(frontHull.conditionalKillProbability).toBeCloseTo(0.2778, 4)
+    expect(sideHull.conditionalKillProbability).toBeCloseTo(33 / 36, 10)
+    expect(sideHull.conditionalKillProbability).toBeCloseTo(0.9167, 4)
+    expect(rearHull.conditionalKillProbability).toBeCloseTo(35 / 36, 10)
+    expect(rearHull.conditionalKillProbability).toBeCloseTo(0.9722, 4)
+
+    // T-34 M43 has no turret-only armor adjustments, so hull and turret match.
+    expect(frontTurret.conditionalKillProbability).toBeCloseTo(10 / 36, 10)
+    expect(sideTurret.conditionalKillProbability).toBeCloseTo(33 / 36, 10)
+    expect(rearTurret.conditionalKillProbability).toBeCloseTo(35 / 36, 10)
+
+    expect(frontHull.finalTk).toBe(6)
+    expect(sideHull.finalTk).toBe(11)
+    expect(rearHull.finalTk).toBe(12)
+    expect(frontHull.perShotKillProbability).toBeCloseTo((30 / 36) * (10 / 36), 10)
+    expect(sideHull.perShotKillProbability).toBeCloseTo((30 / 36) * (33 / 36), 10)
+    expect(rearHull.perShotKillProbability).toBeCloseTo((30 / 36) * (35 / 36), 10)
+
+    expect(matrixFacing(result, 'front').anyAspect.conditionalKillProbability).toBeCloseTo(
+      10 / 36,
+      10,
+    )
+    expect(matrixFacing(result, 'front').anyAspect.perShotKillProbability).toBeCloseTo(
+      (30 / 36) * (10 / 36),
+      10,
+    )
+    expect(matrixFacing(result, 'side').anyAspect.perShotKillProbability).toBeCloseTo(
+      (30 / 36) * (33 / 36),
+      10,
+    )
+    expect(matrixFacing(result, 'rear').anyAspect.perShotKillProbability).toBeCloseTo(
+      (30 / 36) * (35 / 36),
+      10,
+    )
+
+    expect(frontHull.toKill?.finalTk).toBe(6)
+    expect(frontHull.toKill?.armoredBasicTk).toBe(17)
+    expect(frontHull.toKill?.afUsed).toBe(11)
+    expect(frontHull.breakdown.toHit?.finalTh).toBe(9)
+    expect(frontHull.breakdown.toHit?.basicTh).toBe(8)
+    expect(frontHull.breakdown.toHit?.modifiedTh).toBe(9)
+    expect(frontHull.breakdown.tk?.finalTk).toBe(6)
+    expect(frontHull.thresholds?.eliminated.probability).toBeCloseTo(10 / 36, 10)
+  })
+
+  it('weights any-aspect results by Original coloured/white dice pairs', () => {
+    const table = makeToHitTable()
+    const target = pz4hUnit()
+    const conditions = defaultConditions()
+    const range = 13
+    const manualProfile = {
+      attackerId: null,
+      caliberMm: 75,
+      barrel: 'long' as const,
+      gunType: 't' as const,
+      stabilized: false,
+      weaponKind: 'gun' as const,
+      ammo: 'AP' as const,
+      thColor: 'black' as const,
+    }
+    const toHitInput: TankToHitInput = {
+      profile: manualProfile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range,
+      conditions,
+    }
+    const result = calculateTankKillMatrix({
+      table,
+      toHitInput,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+      conditions,
+    })
+    expect(result.available).toBe(true)
+    expect(result.hitPairCounts).toEqual({ total: 30, hull: 17, turret: 13 })
+
+    const frontHull = matrixCell(result, 'front', 'hull')
+    const frontTurret = matrixCell(result, 'front', 'turret')
+    expect(frontHull.finalTk).toBe(9)
+    expect(frontTurret.finalTk).toBe(11)
+    expect(frontHull.conditionalKillProbability).toBeCloseTo(26 / 36, 10)
+    expect(frontTurret.conditionalKillProbability).toBeCloseTo(33 / 36, 10)
+    expect(frontHull.perShotKillProbability).toBeCloseTo((30 / 36) * (26 / 36), 10)
+    expect(frontTurret.perShotKillProbability).toBeCloseTo((30 / 36) * (33 / 36), 10)
+
+    const frontAny = matrixFacing(result, 'front').anyAspect
+    const expectedConditional = (17 * (26 / 36) + 13 * (33 / 36)) / 30
+    expect(frontAny.conditionalKillProbability).toBeCloseTo(expectedConditional, 10)
+    expect(frontAny.perShotKillProbability).toBeCloseTo(871 / 1296, 10)
+    expect(frontAny.hitPairCounts).toEqual({ total: 30, hull: 17, turret: 13 })
+
+    expect(matrixCell(result, 'side', 'hull').finalTk).toBe(14)
+    expect(matrixCell(result, 'side', 'turret').finalTk).toBe(13)
+    expect(matrixCell(result, 'rear', 'hull').finalTk).toBe(15)
+    expect(matrixCell(result, 'rear', 'turret').finalTk).toBe(14)
+    expect(matrixFacing(result, 'side').anyAspect.perShotKillProbability).toBeCloseTo(
+      (30 / 36) * (35 / 36),
+      10,
+    )
+  })
+
+  it('handles Hull Down by making hull cells unavailable and using turret pairs only', () => {
+    const table = makeToHitTable()
+    const attacker = pz4hUnit()
+    const target = t34m43Unit()
+    const conditions = defaultConditions({ hullDown: true })
+    const toHitInput = buildToHitInputFor(attacker, target, 13, conditions)
+    const toHit = calculateTankToHit(table, toHitInput)
+    expect(toHit.available).toBe(true)
+    expect(toHit.hitPairCounts).toEqual({ total: 30, hull: 17, turret: 13 })
+
+    const result = calculateTankKillMatrix({
+      table,
+      toHitInput,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(result.available).toBe(true)
+    expect(result.hullDown).toBe(true)
+    expect(result.hitProbability).toBe(13 / 36)
+    expect(result.hitPairCounts).toEqual({ total: 13, hull: 0, turret: 13 })
+
+    for (const facing of ['front', 'side', 'rear'] as const) {
+      const hull = matrixCell(result, facing, 'hull')
+      expect(hull.available).toBe(false)
+      expect(hull.unavailableReason).toMatch(/Hull Down/i)
+      expect(hull.conditionalKillProbability).toBeNull()
+      expect(hull.perShotKillProbability).toBeNull()
+      expect(hull.thresholds).toBeNull()
+
+      const turret = matrixCell(result, facing, 'turret')
+      expect(turret.available).toBe(true)
+      expect(turret.hitPairCount).toBe(13)
+      const anyAspect = matrixFacing(result, facing).anyAspect
+      expect(anyAspect.available).toBe(true)
+      expect(anyAspect.hitPairCounts).toEqual({ total: 13, hull: 0, turret: 13 })
+      expect(anyAspect.conditionalKillProbability).toBeCloseTo(
+        turret.conditionalKillProbability ?? Number.NaN,
+        10,
+      )
+      expect(anyAspect.perShotKillProbability).toBeCloseTo(
+        (13 / 36) * (turret.conditionalKillProbability ?? Number.NaN),
+        10,
+      )
+    }
+    const frontTurret = matrixCell(result, 'front', 'turret')
+    expect(frontTurret.perShotKillProbability).toBeCloseTo((13 / 36) * (10 / 36), 10)
+    expect(matrixFacing(result, 'front').anyAspect.perShotKillProbability).toBeCloseTo(
+      (13 / 36) * (10 / 36),
+      10,
+    )
+  })
+
+  it('accepts a precomputed To Hit result and explicit hullDown conditions', () => {
+    const table = makeToHitTable()
+    const attacker = pz4hUnit()
+    const target = t34m43Unit()
+    const conditions = defaultConditions({ hullDown: true })
+    const toHitInput = buildToHitInputFor(attacker, target, 13, conditions)
+    const toHit = calculateTankToHit(table, toHitInput)
+
+    const result = calculateTankKillMatrix({
+      toHitResult: toHit,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+      conditions,
+    })
+    expect(result.available).toBe(true)
+    expect(result.toHit).toBe(toHit)
+    expect(result.hitPairCounts).toEqual({ total: 13, hull: 0, turret: 13 })
+    expect(matrixCell(result, 'front', 'hull').available).toBe(false)
+    expect(matrixCell(result, 'front', 'turret').perShotKillProbability).toBeCloseTo(
+      (13 / 36) * (10 / 36),
+      10,
+    )
+  })
+
+  it('returns structured unsupported states instead of fake matrix numbers', () => {
+    const table = makeToHitTable()
+    const attacker = pz4hUnit()
+    const target = t34m43Unit()
+    const conditions = defaultConditions()
+    const toHitInput = buildToHitInputFor(attacker, target, 13, conditions)
+
+    const mg = vehicleUnit('mg-tank', {
+      name: 'MG Tank',
+      nation: 'us',
+      type: 'LT',
+      size: '0',
+      af: '2/1',
+      ta: '',
+      ma: 'CMG',
+      gt: 'T',
+    })
+    const mgInput = buildToHitInputFor(mg, target, 5, conditions)
+    const noGun = calculateTankKillMatrix({
+      table,
+      toHitInput: mgInput,
+      attackerUnit: mg,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 5,
+    })
+    expect(noGun.available).toBe(false)
+    expect(noGun.reasonCode).toBe('weapon-unusable')
+    expect(noGun.reason).toMatch(/machine gun/i)
+    expect(noGun.cells).toEqual([])
+    expect(noGun.facings).toEqual([])
+
+    const heAmmo = calculateTankKillMatrix({
+      table,
+      toHitInput,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'HE',
+      range: 13,
+    })
+    expect(heAmmo.available).toBe(false)
+    expect(heAmmo.reasonCode).toBe('unsupported-ammo')
+    expect(heAmmo.cells).toEqual([])
+
+    const unavailableAmmo = calculateTankKillMatrix({
+      table,
+      toHitInput,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'HEAT',
+      range: 13,
+    })
+    expect(unavailableAmmo.available).toBe(false)
+    expect(unavailableAmmo.reasonCode).toBe('ammo-unavailable')
+
+    const missingArmor = vehicleUnit('empty-armor', {
+      name: 'Empty Armor',
+      nation: 'german',
+      type: 'MT',
+      size: '0',
+      af: '',
+      ta: '',
+      ma: '75L',
+      gt: 'T',
+    })
+    const missingArmorInput = buildToHitInputFor(attacker, missingArmor, 13, conditions)
+    const armorMissing = calculateTankKillMatrix({
+      table,
+      toHitInput: missingArmorInput,
+      attackerUnit: attacker,
+      targetUnit: missingArmor,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(armorMissing.available).toBe(false)
+    expect(armorMissing.reasonCode).toBe('armor-missing')
+
+    const oddArmor = vehicleUnit('odd-armor', {
+      name: 'Moebelwagen',
+      nation: 'german',
+      type: 'SPAA',
+      size: '1',
+      af: '6T/3T',
+      ta: '✱',
+      ma: '75L',
+      gt: 'T',
+    })
+    const oddArmorInput = buildToHitInputFor(attacker, oddArmor, 13, conditions)
+    const armorOdd = calculateTankKillMatrix({
+      table,
+      toHitInput: oddArmorInput,
+      attackerUnit: attacker,
+      targetUnit: oddArmor,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(armorOdd.available).toBe(false)
+    expect(armorOdd.reasonCode).toBe('armor-unsupported')
+    expect(armorOdd.issues.length).toBeGreaterThan(0)
+
+    const ordnance = ordnanceUnit('at-gun', {
+      name: '57mm AT Gun',
+      nation: 'us',
+      csize: '57L',
+      special: 'NT',
+    })
+    const nonVehicleInput: TankToHitInput = {
+      ...toHitInput,
+      targetSize: 0,
+    }
+    const notVehicle = calculateTankKillMatrix({
+      table,
+      toHitInput: nonVehicleInput,
+      attackerUnit: attacker,
+      targetUnit: ordnance,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(notVehicle.available).toBe(false)
+    expect(notVehicle.reasonCode).toBe('target-not-vehicle')
+    expect(notVehicle.reason).toMatch(/vehicle/i)
+
+    const missingTarget = calculateTankKillMatrix({
+      table,
+      toHitInput,
+      attackerUnit: attacker,
+      targetUnit: null,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(missingTarget.available).toBe(false)
+    expect(missingTarget.reasonCode).toBe('target-missing')
+
+    const missingTable = calculateTankKillMatrix({
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+      conditions,
+    })
+    expect(missingTable.available).toBe(false)
+    expect(missingTable.reasonCode).toBe('to-hit-table-missing')
+
+    const brokenTable = makeToHitTable()
+    brokenTable.blocks = brokenTable.blocks.filter((block) => block.id !== 'c3-to-hit')
+    const insufficientTable = calculateTankKillMatrix({
+      table: brokenTable,
+      toHitInput,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(insufficientTable.available).toBe(false)
+    expect(insufficientTable.reasonCode).toBe('to-hit-table-missing')
+
+    const manualColorInput: TankToHitInput = {
+      profile: {
+        attackerId: null,
+        caliberMm: 75,
+        barrel: 'long',
+        gunType: 't',
+        stabilized: false,
+        weaponKind: 'gun',
+        ammo: 'AP',
+        thColor: null,
+      },
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 13,
+      conditions,
+    }
+    const requiresColor = calculateTankKillMatrix({
+      table,
+      toHitInput: manualColorInput,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(requiresColor.available).toBe(false)
+    expect(requiresColor.reasonCode).toBe('to-hit-requires-color')
+  })
+
+  it('marks cells unavailable instead of faking numbers when Case D is NA', () => {
+    const table = makeToHitTable()
+    const attacker = pz4hUnit()
+    const target = t34m43Unit()
+    const conditions = defaultConditions()
+    const toHitInput = buildToHitInputFor(attacker, target, 79, conditions)
+    const result = calculateTankKillMatrix({
+      table,
+      toHitInput,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 79,
+    })
+    expect(result.available).toBe(true)
+    const frontHull = matrixCell(result, 'front', 'hull')
+    expect(frontHull.available).toBe(false)
+    expect(frontHull.unavailableReason).toMatch(/NA/i)
+    expect(frontHull.conditionalKillProbability).toBeNull()
+    expect(frontHull.perShotKillProbability).toBeNull()
+    expect(matrixFacing(result, 'front').anyAspect.available).toBe(false)
+  })
+})
