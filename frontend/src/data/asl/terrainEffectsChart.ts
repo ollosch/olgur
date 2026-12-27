@@ -8,12 +8,15 @@ import type { TerrainEffectsChartDocument } from '@/types/terrainChart'
  * PDFs:
  *
  * - B is extracted from `backend/data/asl/PDF/tec.pdf` (pdftotext/pdftoppm
- *   rendered 2024 chart, page title "DB4_Terrain Chart_2024"). B HTML has 57
- *   row entries vs 49 rule-numbered top-level PDF rows.
+ *   rendered 2024 chart, page title "DB4_Terrain Chart_2024") plus the B32
+ *   Railroad Movement Costs Chart from
+ *   `backend/data/asl/PDF/railroads_smoke_oritinal_DR_kindling.pdf` (page 1).
+ *   B HTML has 57 row entries vs 52 canonical PDF rows; the
+ *   single PDF Railroads row (rule 32.) is replaced by the four B32 rows
+ *   GLRR, EmRR, ElRR, SuRR.
  * - B HTML-only rows not in the PDF: O3. Barb-Wire Fence, FB2. Debris,
  *   FB5.12 Orchard-Dense, Q1. Irrigation Ditch, FB12. Storage Tanks,
- *   FB10. Tennis Courts, 13.8 Woods-Pine, 27. Foxhole; HTML also splits
- *   Railroads into GLRR/EmRR/ElRR/SuRR rows.
+ *   FB10. Tennis Courts, 13.8 Woods-Pine, 27. Foxhole.
  * - B PDF-only rows/values not in HTML include 26. Wire, 32.5 Rail Cars,
  *   32.57 Wrecked Rail Cars, 27. Entrenchment [Trench], 37. Debris
  *   (HTML has FB2. Debris), and 36. Prepared Fire Zone's two printed PFZ
@@ -41,8 +44,13 @@ import type { TerrainEffectsChartDocument } from '@/types/terrainChart'
  *   cell holding its two printed lines separated by `\n`. Its printed terrain
  *   sublabels stay in `cells.terrain`, and `flags.concealment` is true because
  *   PFZ Vineyard is printed red.
- * - Railroads' merged MF/MP cell text is stored in `cells.infantry` (the first
- *   spanned column); the remaining spanned movement columns are `''`.
+ * - B rule 32. Railroads is extracted from the B32 chart as four rows (GLRR,
+ *   EmRR, ElRR, SuRR). `label` carries the row type with its printed marker
+ *   (`EmRR (D)`, `ElRR (D O)`, `SuRR (D S)`); `cells.terrain` keeps the
+ *   printed group header `RR p` followed by the type and marker lines. Each
+ *   movement cell stores the printed primary line and bracketed alternate
+ *   separated by `\n`. The B32 footnotes and crossing-RR-hexside lines are
+ *   added to B `legend`.
  * - Fractions typeset as stacked superscript/subscript are stored as `½`/`1½`
  *   (e.g. Road `½ [BU:1]`, Grain `1½`, Building `1-3½ Levels`, G Seawall
  *   `½-Level`, G In-Season Paddy `1½ c`).
@@ -1003,24 +1011,96 @@ export const terrainEffectsChart: TerrainEffectsChartDocument = {
           },
         },
         {
-          id: 'b-railroads-glrr-emrr-elrr-surr',
+          id: 'b-railroads-glrr',
           rule: '32.',
-          label: 'Railroads (GLRR/EmRR/ElRR/SuRR)',
+          label: 'GLRR',
           flags: { concealment: false, rallyDrm: false },
           cells: {
             rule: '32.',
-            terrain: 'Railroads (GLRR/\nEmRR/ElRR/SuRR)',
+            terrain: 'RR p\nGLRR',
             example: 'Overlays',
             los: '—/Half-Level/\nLevel-One/Depression',
             tem: 'FFMO: -1*',
-            infantry: '(See Railroad Movement Chart on the reverse side of this chart)',
-            cavalry: '',
-            horse_drawn: '',
-            motorcycle: '',
-            armored_car: '',
-            fully_tracked: '',
-            halftrack: '',
-            truck: '',
+            infantry: '1\n[DOT]',
+            cavalry: '1\n[1 + COT]',
+            horse_drawn: '2\n[1 + COT]',
+            motorcycle: '2\n[1 + COT]',
+            armored_car: '3\n[2 + COT]',
+            fully_tracked: '2\n[1 + COT]',
+            halftrack: '2\n[1 + COT]',
+            truck: '5\n[5 + COT]',
+            kindle: '—',
+            fortifiable: 'No Entrench',
+            notes: 'If Height-Advantage/Crest-status are NA',
+          },
+        },
+        {
+          id: 'b-railroads-emrr',
+          rule: '32.',
+          label: 'EmRR (D)',
+          flags: { concealment: false, rallyDrm: false },
+          cells: {
+            rule: '32.',
+            terrain: 'RR p\nEmRR\n(D)',
+            example: 'Overlays',
+            los: '—/Half-Level/\nLevel-One/Depression',
+            tem: 'FFMO: -1*',
+            infantry: '1\n[DOT]',
+            cavalry: '1\n[1 + COT]',
+            horse_drawn: '2\n[1 + COT]',
+            motorcycle: '2L\n[2 + COT]',
+            armored_car: '3L\n[3 + COT]',
+            fully_tracked: '2L\n[2 + COT]',
+            halftrack: '2L\n[2 + COT]',
+            truck: '5L\n[6 + COT]',
+            kindle: '—',
+            fortifiable: 'No Entrench',
+            notes: 'If Height-Advantage/Crest-status are NA',
+          },
+        },
+        {
+          id: 'b-railroads-elrr',
+          rule: '32.',
+          label: 'ElRR (D O)',
+          flags: { concealment: false, rallyDrm: false },
+          cells: {
+            rule: '32.',
+            terrain: 'RR p\nElRR\n(D O)',
+            example: 'Overlays',
+            los: '—/Half-Level/\nLevel-One/Depression',
+            tem: 'FFMO: -1*',
+            infantry: '1\n[h]',
+            cavalry: '1\n[h1]',
+            horse_drawn: '2\n[h1]',
+            motorcycle: '2L\n[NA]',
+            armored_car: '3L\n[NA]',
+            fully_tracked: '2L\n[5 + COT B]',
+            halftrack: '2L\n[5 + COT B1]',
+            truck: '5L\n[NA]',
+            kindle: '—',
+            fortifiable: 'No Entrench',
+            notes: 'If Height-Advantage/Crest-status are NA',
+          },
+        },
+        {
+          id: 'b-railroads-surr',
+          rule: '32.',
+          label: 'SuRR (D S)',
+          flags: { concealment: false, rallyDrm: false },
+          cells: {
+            rule: '32.',
+            terrain: 'RR p\nSuRR\n(D S)',
+            example: 'Overlays',
+            los: '—/Half-Level/\nLevel-One/Depression',
+            tem: 'FFMO: -1*',
+            infantry: '1\n[1 + COT]',
+            cavalry: '1\n[2 + COT]',
+            horse_drawn: '2\n[NA]',
+            motorcycle: '2\n[NA]',
+            armored_car: '3\n[NA]',
+            fully_tracked: '2\n[NA]',
+            halftrack: '2\n[NA]',
+            truck: '5\n[NA]',
             kindle: '—',
             fortifiable: 'No Entrench',
             notes: 'If Height-Advantage/Crest-status are NA',
@@ -1278,6 +1358,7 @@ export const terrainEffectsChart: TerrainEffectsChartDocument = {
         '◆: Deep Stream: Infantry must become CX; Motorcycles may not enter.',
         '©: Not cumulative with terrain in same hex [EXC: LOS Hindrance DRM].',
         'B: Requires Bog DR to enter/change-VCA-within.',
+        'B1: Requires Bog Check with +1 DRM to enter.',
         'BB: Requires Bog DR to exit via non-depression hexside.',
         'C: Cavalry may not charge.',
         'COT: Cost of Terrain.',
@@ -1286,18 +1367,25 @@ export const terrainEffectsChart: TerrainEffectsChartDocument = {
         'f: +2 DRM for Entrenching Attempt on Desert Board (F.1) unless Sand is present; F.1B.',
         'FFMO: -1 DRM vs Moving Infantry in Open Ground.',
         'h: MF cost of each full level higher elevation entered is doubled [EXC: changing levels within a building costs 1 MF].',
+        'h1: 2 × [1 + COT].',
         'H: Add 4 MP for each full level higher elevation entered [EXC: via road add 2 MP].',
+        'L: +1 MP if entering a half-level higher elevation.',
         'M: Minimum Move required.',
         'NA: Not Allowed.',
+        'O: One-Lane Bridge rules (B6.4-.431) apply [EXC: VCA not restricted] when crossing RR hexside.',
         'P: May be Pushed.',
+        'p: Paved Road rules apply unless noted otherwise.',
         'Pv: If Paved.',
         'R: Or per road cost if through Road/Runway, or track cost if through track, hexside.',
+        'S: Sunken Lane rules apply (B4.43).',
         'W: Entry as per wall/hedge.',
         'X: Requires Wreck Check dr.',
         'Y: Crossable only via Minimum Move, Low Crawl, or Advance vs Difficult Terrain.',
         'Z: Half of MP allotment.',
         'z: One-third of MP allotment.',
         'zz: One-quarter of MP allotment.',
+        'Crossing RR hexside and using RR (Infantry/Cavalry crossing GLRR hexside and not using RR pay COT)',
+        '[Crossing non-RR hexside and not using RR Crossing]',
       ],
       notes: [
         '#. rule number referenced in Chapter B for each terrain type unless another rulebook chapter preceeds the #.',

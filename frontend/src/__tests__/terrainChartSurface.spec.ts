@@ -101,7 +101,7 @@ describe('TerrainChartSurface — layout and table', () => {
     expect(wrapper.find('[data-test="terrain-chart-modal"]').exists()).toBe(false)
   })
 
-  it('shows all 16 columns and 49 base-chart rows in one flat alphabetical table', () => {
+  it('shows all 16 columns and 52 base-chart rows in one flat alphabetical table', () => {
     const { wrapper } = mountSurface()
     const surfacePanel = panel(wrapper)
 
@@ -128,8 +128,8 @@ describe('TerrainChartSurface — layout and table', () => {
       'notes',
     ])
     expect(surfacePanel.findAll('thead th[scope="col"]')).toHaveLength(16)
-    expect(surfacePanel.findAll('tbody tr')).toHaveLength(49)
-    expect(surfacePanel.findAll('tbody tr[data-terrain-row-id]')).toHaveLength(49)
+    expect(surfacePanel.findAll('tbody tr')).toHaveLength(52)
+    expect(surfacePanel.findAll('tbody tr[data-terrain-row-id]')).toHaveLength(52)
 
     expect(surfacePanel.find('tbody tr').find('th[scope="row"]').exists()).toBe(true)
     expect(surfacePanel.find('tbody tr').attributes('data-terrain-row-id')).toBe('b-bocage')
@@ -161,7 +161,7 @@ describe('TerrainChartSurface — layout and table', () => {
 
     await dto().trigger('click')
     expect(dto().attributes('aria-pressed')).toBe('true')
-    expect(rows(wrapper)).toHaveLength(66)
+    expect(rows(wrapper)).toHaveLength(69)
     const dtoIds = rowIds(wrapper)
     expect(dtoIds.indexOf('b-open-ground')).toBeLessThan(dtoIds.indexOf('f-open-ground'))
     expect(
@@ -177,7 +177,7 @@ describe('TerrainChartSurface — layout and table', () => {
 
     await pto().trigger('click')
     expect(pto().attributes('aria-pressed')).toBe('true')
-    expect(rows(wrapper)).toHaveLength(88)
+    expect(rows(wrapper)).toHaveLength(91)
     expect(
       panel(wrapper)
         .find('tbody tr[data-terrain-row-id="g-dense-jungle"] [data-test="terrain-chart-badge"]')
@@ -186,7 +186,7 @@ describe('TerrainChartSurface — layout and table', () => {
 
     await dto().trigger('click')
     expect(dto().attributes('aria-pressed')).toBe('false')
-    expect(rows(wrapper)).toHaveLength(71)
+    expect(rows(wrapper)).toHaveLength(74)
     expect(
       panel(wrapper).find('tbody tr[data-terrain-row-id="f-open-ground"]').exists(),
     ).toBe(false)
@@ -239,7 +239,7 @@ describe('TerrainChartSurface — layout and table', () => {
     expect(search.attributes('aria-label')).toBe('Search terrain')
     expect(search.attributes('placeholder')).toMatch(/terrain/i)
     expect(surfacePanel.find('[data-test="terrain-chart-match-count"]').text()).toBe(
-      '49 matches',
+      '52 matches',
     )
     expect(surfacePanel.find('[data-test="terrain-chart-search-clear"]').exists()).toBe(false)
 
@@ -258,9 +258,9 @@ describe('TerrainChartSurface — layout and table', () => {
 
     await surfacePanel.find('[data-test="terrain-chart-search-clear"]').trigger('click')
     expect((search.element as HTMLInputElement).value).toBe('')
-    expect(rows(wrapper)).toHaveLength(49)
+    expect(rows(wrapper)).toHaveLength(52)
     expect(surfacePanel.find('[data-test="terrain-chart-match-count"]').text()).toBe(
-      '49 matches',
+      '52 matches',
     )
   })
 
@@ -321,7 +321,7 @@ describe('TerrainChartSurface — layout and table', () => {
 
     await clear.trigger('click')
     expect((search.element as HTMLInputElement).value).toBe('')
-    expect(rows(wrapper)).toHaveLength(49)
+    expect(rows(wrapper)).toHaveLength(52)
   })
 
   it('resets preference toggles from the no-results empty state', async () => {
@@ -342,7 +342,7 @@ describe('TerrainChartSurface — layout and table', () => {
       'false',
     )
     await surfacePanel.find('[data-test="terrain-chart-empty-clear-search"]').trigger('click')
-    expect(rows(wrapper)).toHaveLength(49)
+    expect(rows(wrapper)).toHaveLength(52)
   })
 })
 

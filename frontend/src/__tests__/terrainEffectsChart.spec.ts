@@ -106,6 +106,9 @@ const sourceRules = [
   '29.',
   '30.',
   '32.',
+  '32.',
+  '32.',
+  '32.',
   '32.5',
   '32.57',
   '33.',
@@ -211,14 +214,20 @@ describe('terrain effects chart schema', () => {
 })
 
 describe('canonical B chart rows', () => {
-  it('contains 49 rows in official PDF rule-number order with unique b-* ids', () => {
+  it('contains 52 rows in official PDF rule-number order with unique b-* ids', () => {
     const rows = chartB().rows
-    expect(rows).toHaveLength(49)
+    expect(rows).toHaveLength(52)
     expect(rows.map((row) => row.rule)).toEqual(sourceRules)
-    expect(new Set(rows.map((row) => row.id)).size).toBe(49)
+    expect(new Set(rows.map((row) => row.id)).size).toBe(52)
     expect(rows.every((row) => row.id.startsWith('b-') && row.id.length > 2)).toBe(true)
     expect(rows[0]?.id).toBe('b-open-ground')
-    expect(rows[48]?.id).toBe('b-wreck')
+    expect(rows[51]?.id).toBe('b-wreck')
+    expect(rows.slice(38, 42).map((row) => row.id)).toEqual([
+      'b-railroads-glrr',
+      'b-railroads-emrr',
+      'b-railroads-elrr',
+      'b-railroads-surr',
+    ])
   })
 
   it('gives every row every canonical cell key and complete required fields', () => {
@@ -301,7 +310,19 @@ describe('canonical B chart rows', () => {
     expect(legend).toContain('◆: Deep Stream: Infantry must become CX; Motorcycles may not enter.')
     expect(legend).toContain('COT: Cost of Terrain.')
     expect(legend).toContain('©: Not cumulative with terrain in same hex [EXC: LOS Hindrance DRM].')
-    expect(legend).toHaveLength(29)
+    expect(legend).toContain('B1: Requires Bog Check with +1 DRM to enter.')
+    expect(legend).toContain('h1: 2 × [1 + COT].')
+    expect(legend).toContain('L: +1 MP if entering a half-level higher elevation.')
+    expect(legend).toContain(
+      'O: One-Lane Bridge rules (B6.4-.431) apply [EXC: VCA not restricted] when crossing RR hexside.',
+    )
+    expect(legend).toContain('p: Paved Road rules apply unless noted otherwise.')
+    expect(legend).toContain('S: Sunken Lane rules apply (B4.43).')
+    expect(legend).toContain(
+      'Crossing RR hexside and using RR (Infantry/Cavalry crossing GLRR hexside and not using RR pay COT)',
+    )
+    expect(legend).toContain('[Crossing non-RR hexside and not using RR Crossing]')
+    expect(legend).toHaveLength(37)
   })
 })
 
@@ -351,27 +372,84 @@ describe('canonical B chart spot checks', () => {
     expect(row.flags).toEqual({ concealment: true, rallyDrm: false })
   })
 
-  it('extracts Railroads with multi-line LOS and merged movement note', () => {
-    const row = findRow('b-railroads-glrr-emrr-elrr-surr')
-    expect(row.rule).toBe('32.')
-    expect(row.label).toBe('Railroads (GLRR/EmRR/ElRR/SuRR)')
-    expectCells(row, {
-      terrain: 'Railroads (GLRR/\nEmRR/ElRR/SuRR)',
+  it('extracts the four B32 Railroad rows with printed markers and shared fields', () => {
+    const expectedShared = {
+      rule: '32.',
       example: 'Overlays',
       los: '—/Half-Level/\nLevel-One/Depression',
       tem: 'FFMO: -1*',
-      infantry: '(See Railroad Movement Chart on the reverse side of this chart)',
-      cavalry: '',
-      horse_drawn: '',
-      motorcycle: '',
-      armored_car: '',
-      fully_tracked: '',
-      halftrack: '',
-      truck: '',
       kindle: '—',
       fortifiable: 'No Entrench',
       notes: 'If Height-Advantage/Crest-status are NA',
-    })
+    }
+
+    const expectedRows = [
+      {
+        id: 'b-railroads-glrr',
+        label: 'GLRR',
+        terrain: 'RR p\nGLRR',
+        infantry: '1\n[DOT]',
+        cavalry: '1\n[1 + COT]',
+        horse_drawn: '2\n[1 + COT]',
+        motorcycle: '2\n[1 + COT]',
+        armored_car: '3\n[2 + COT]',
+        fully_tracked: '2\n[1 + COT]',
+        halftrack: '2\n[1 + COT]',
+        truck: '5\n[5 + COT]',
+      },
+      {
+        id: 'b-railroads-emrr',
+        label: 'EmRR (D)',
+        terrain: 'RR p\nEmRR\n(D)',
+        infantry: '1\n[DOT]',
+        cavalry: '1\n[1 + COT]',
+        horse_drawn: '2\n[1 + COT]',
+        motorcycle: '2L\n[2 + COT]',
+        armored_car: '3L\n[3 + COT]',
+        fully_tracked: '2L\n[2 + COT]',
+        halftrack: '2L\n[2 + COT]',
+        truck: '5L\n[6 + COT]',
+      },
+      {
+        id: 'b-railroads-elrr',
+        label: 'ElRR (D O)',
+        terrain: 'RR p\nElRR\n(D O)',
+        infantry: '1\n[h]',
+        cavalry: '1\n[h1]',
+        horse_drawn: '2\n[h1]',
+        motorcycle: '2L\n[NA]',
+        armored_car: '3L\n[NA]',
+        fully_tracked: '2L\n[5 + COT B]',
+        halftrack: '2L\n[5 + COT B1]',
+        truck: '5L\n[NA]',
+      },
+      {
+        id: 'b-railroads-surr',
+        label: 'SuRR (D S)',
+        terrain: 'RR p\nSuRR\n(D S)',
+        infantry: '1\n[1 + COT]',
+        cavalry: '1\n[2 + COT]',
+        horse_drawn: '2\n[NA]',
+        motorcycle: '2\n[NA]',
+        armored_car: '3\n[NA]',
+        fully_tracked: '2\n[NA]',
+        halftrack: '2\n[NA]',
+        truck: '5\n[NA]',
+      },
+    ]
+
+    for (const expected of expectedRows) {
+      const { id, label, terrain, ...movement } = expected
+      const row = findRow(id)
+      expect(row.rule).toBe('32.')
+      expect(row.label).toBe(label)
+      expect(row.flags).toEqual({ concealment: false, rallyDrm: false })
+      expectCells(row, {
+        ...expectedShared,
+        terrain,
+        ...movement,
+      })
+    }
   })
 
   it('extracts Prepared Fire Zone with both printed PFZ variants', () => {

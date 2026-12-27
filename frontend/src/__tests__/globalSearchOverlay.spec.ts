@@ -902,15 +902,15 @@ describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => 
 
     expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual(['Rules', 'Terrain'])
     expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(10)
-    expect(wrapper.text()).toContain('1 more…')
+    expect(wrapper.text()).toContain('4 more…')
     const firstTerrain = wrapper.find('[data-test="search-tool-entry-result"]')
     expect(firstTerrain.text()).toMatch(/[BFG] · .+ · /)
 
-    const more = wrapper.findAll('button').find((button) => button.text().includes('1 more…'))
+    const more = wrapper.findAll('button').find((button) => button.text().includes('4 more…'))
     await more!.trigger('click')
-    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(11)
-    expect(wrapper.text()).not.toContain('1 more…')
-    expect(wrapper.findAll('[data-test="search-rule-result"], [role="button"]')).toHaveLength(12)
+    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(14)
+    expect(wrapper.text()).not.toContain('4 more…')
+    expect(wrapper.findAll('[data-test="search-rule-result"], [role="button"]')).toHaveLength(15)
 
     await wrapper.find('input').setValue('woods')
     expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(3)

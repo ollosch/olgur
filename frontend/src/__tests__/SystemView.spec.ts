@@ -2049,7 +2049,7 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       'Terrain Effects Chart',
     )
     expect(panel.find('[data-test="terrain-chart-search"]').exists()).toBe(true)
-    expect(panel.findAll('tbody tr[data-terrain-row-id]')).toHaveLength(49)
+    expect(panel.findAll('tbody tr[data-terrain-row-id]')).toHaveLength(52)
     expect(panelStore.terrainChartOpen).toBe(true)
     expect(button().attributes('aria-pressed')).toBe('true')
 

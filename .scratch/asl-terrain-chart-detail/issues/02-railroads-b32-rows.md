@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Using the official PDF (canonical; HTML helper only), replace the single merged B rule 32 Railroads row in `frontend/src/data/asl/terrainEffectsChart.ts` with four rows: GLRR, EmRR, ElRR, SuRR. Keep rule `32.`, chart B, shared fields from the old Railroads row (example `Overlays`, LOS/Hindrance values, TEM `FFMO: -1*`, kindle, fortifiable, notes), and each type's printed primary + bracketed alternate movement values across all eight movement columns (multi-line `\n` preserved exactly).
 - [ ] Preserve printed row markers: `GLRR`, `EmRR (D)`, `ElRR (D O)`, `SuRR (D S)` (or equivalent printed label including markers) and stable `b-railroads-glrr`/`-emrr`/`-elrr`/`-surr` IDs.

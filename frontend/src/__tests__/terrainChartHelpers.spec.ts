@@ -102,7 +102,7 @@ describe('terrain chart visibility', () => {
       defaultTerrainChartPreferences(),
     )
 
-    expect(rows).toHaveLength(49)
+    expect(rows).toHaveLength(52)
     expect(
       rows.every(
         (row) =>
@@ -112,7 +112,7 @@ describe('terrain chart visibility', () => {
       ),
     ).toBe(true)
     expect(rows[0]?.label).toBe('Bocage')
-    expect(rows[48]?.label).toBe('Wrecked Rail Cars')
+    expect(rows[51]?.label).toBe('Wrecked Rail Cars')
 
     const lowercaseLabels = rows.map((row) => row.label.toLowerCase())
     expect(lowercaseLabels).toEqual(
@@ -141,7 +141,7 @@ describe('terrain chart visibility', () => {
       ...base,
       dto: true,
     })
-    expect(dtoRows).toHaveLength(66)
+    expect(dtoRows).toHaveLength(69)
     expect(dtoRows.filter((row) => row.chartId === 'F')).toHaveLength(17)
     expect(dtoRows.some((row) => row.chartId === 'G')).toBe(false)
     expect(
@@ -157,7 +157,7 @@ describe('terrain chart visibility', () => {
       ...base,
       pto: true,
     })
-    expect(ptoRows).toHaveLength(71)
+    expect(ptoRows).toHaveLength(74)
     expect(ptoRows.filter((row) => row.chartId === 'G')).toHaveLength(22)
     expect(ptoRows.some((row) => row.chartId === 'F')).toBe(false)
     expect(ptoRows.find((row) => row.id === 'g-dense-jungle')).toMatchObject({
@@ -172,8 +172,8 @@ describe('terrain chart visibility', () => {
       dto: true,
       pto: true,
     })
-    expect(allRows).toHaveLength(88)
-    expect(allRows.filter((row) => row.chartId === 'B')).toHaveLength(49)
+    expect(allRows).toHaveLength(91)
+    expect(allRows.filter((row) => row.chartId === 'B')).toHaveLength(52)
     expect(allRows.filter((row) => row.chartId === 'F')).toHaveLength(17)
     expect(allRows.filter((row) => row.chartId === 'G')).toHaveLength(22)
   })
@@ -207,7 +207,7 @@ describe('terrain chart visibility', () => {
       bookmarks: ['g-cave', 'f-sand', 'b-woods'],
     })
 
-    expect(rows).toHaveLength(88)
+    expect(rows).toHaveLength(91)
     expect(rows.slice(0, 3).map((row) => row.id)).toEqual([
       'g-cave',
       'f-sand',
@@ -228,17 +228,17 @@ describe('terrain chart visibility', () => {
       bookmarks: ['g-cave', 'b-woods'],
     })
 
-    expect(rows).toHaveLength(49)
+    expect(rows).toHaveLength(52)
     expect(rows[0]?.id).toBe('b-woods')
     expect(rows.some((row) => row.id === 'g-cave')).toBe(false)
-    expect(rows.filter((row) => row.chartId === 'B')).toHaveLength(49)
+    expect(rows.filter((row) => row.chartId === 'B')).toHaveLength(52)
 
     const ptoRows = getVisibleTerrainRows(terrainEffectsChart, {
       pto: true,
       dto: false,
       bookmarks: ['g-cave', 'b-woods'],
     })
-    expect(ptoRows).toHaveLength(71)
+    expect(ptoRows).toHaveLength(74)
     expect(ptoRows.slice(0, 2).map((row) => row.id)).toEqual([
       'g-cave',
       'b-woods',
@@ -317,7 +317,7 @@ describe('terrain chart in-tool search', () => {
       expect(result.matches.map((row) => row.id)).toEqual(
         visible.map((row) => row.id),
       )
-      expect(result.matchCount).toBe(49)
+      expect(result.matchCount).toBe(52)
       expect(result.hiddenChartHints).toEqual([])
     }
     expect(preferences).toEqual(snapshot)
@@ -587,8 +587,8 @@ describe('terrain chart published search entries', () => {
     expect(TERRAIN_CHART_SEARCH_PROVIDER_LABEL).toBe('Terrain')
 
     const entries = getTerrainChartPublishedEntries()
-    expect(entries).toHaveLength(88)
-    expect(new Set(entries.map((entry) => entry.id)).size).toBe(88)
+    expect(entries).toHaveLength(91)
+    expect(new Set(entries.map((entry) => entry.id)).size).toBe(91)
     expect(entries.every((entry) => entry.target.toolId === 'terrain-chart')).toBe(
       true,
     )
@@ -630,7 +630,7 @@ describe('terrain chart published search entries', () => {
       [...lowercaseLabels].sort((a, b) => a.localeCompare(b)),
     )
     expect(entries[0]?.label).toBe('Bamboo dmn')
-    expect(entries[87]?.label).toBe('Wrecked Rail Cars')
+    expect(entries[90]?.label).toBe('Wrecked Rail Cars')
 
     const openGround = entries.filter((entry) => entry.label === 'Open Ground')
     expect(openGround.map((entry) => entry.snippet)).toEqual([
