@@ -20,7 +20,7 @@ The user needs one canonical, lossless vehicle/ordnance schema and structured To
 - Adopt a canonical, rule-shaped vehicle/ordnance schema for identity, dates, target size, armor, weapons, features, machine guns, movement, crew, breakdown, smoke/towing usage, notes, exceptions, TH-colour overrides, and gyrostabilizer capability.
 - Preserve every dropped raw/source value, diagnostic, and curation decision in a separate local report keyed by kind/id, documented for maintainers and LLMs; leave pre-normalization backups untouched.
 - Curate the handful of malformed/ambiguous source records against the PDF (armor cases, odd ordnance target sizes, Moebelwagen simplification) and re-run the normalizer/import.
-- Give the tracked To Hit table source explicit structured engine values and range bounds instead of display prose. Remove display-string parsing and the hardcoded fallback rule-ref map from the frontend To Hit engine while keeping the generic Table surface rendering unchanged.
+- Encode To Hit engine values and range bounds in a tracked TypeScript module instead of display prose, while keeping the tracked YAML table source and compiler for the generic Table display. Remove display-string parsing and the hardcoded fallback rule-ref map from the frontend To Hit engine while keeping the generic Table surface rendering unchanged.
 - Keep the To Hit tab/engine and Kill Matrix integration, defined by this correctness contract: standard direct-fire C3–C6 Gun/Ordnance cases are computed; when a relevant unmodeled unit exception applies, the engine warns/refuses instead of silently guessing. Add a validation report for usable-Gun units.
 - Derive TH colour from nationality/weapon/date defaults plus explicit per-unit overrides; extract gyrostabilizer capability from Note G/counter/prose sources. Update frontend types, parser, Reference detail, To Hit/Kill Matrix consumers, fixtures, docs, and tests for the new schema.
 
@@ -97,9 +97,10 @@ The user needs one canonical, lossless vehicle/ordnance schema and structured To
 ### Structured To Hit table data
 
 - Keep To Hit tab/engine and Kill Matrix integration.
-- Extend the tracked `to-hit` table source/compiler with explicit structured engine values for its blocks: range bounds for C3/C4 columns, typed C4 row values, and typed C5/C6 entry values/case semantics (gun-type values, terrain second tier, Case C/C1/C2 increments, Motion Fire stabilized/special-dice behavior, point-blank one/two-hex values, target-size bounds, etc.), while retaining display labels/notes for the generic Table surface.
-- Remove display-string parsing and the hardcoded fallback rule-ref map from the To Hit engine; rule citations come from structured table data.
-- Keep the existing table compiler validation and generic Table rendering behaviour.
+- Keep the tracked `to-hit` YAML table source, compiler, and generic Table surface as the authoring/rendering path for the reference table display; do not add engine payloads to the YAML table source.
+- Add a tracked TypeScript engine-data module under `frontend/src/data/asl/`, imported directly by the To Hit engine like other immutable ASL tool tables, with explicit structured values: range bounds for C3/C4 columns, typed C4 row values/triggers, and typed C5/C6 entry values/case semantics (gun-type values, terrain second tier, Case C/C1/C2 increments, Motion Fire stabilized/special-dice behavior, point-blank one/two-hex values, target-size bounds, case metadata, rule citations, etc.).
+- Remove display-string parsing and the hardcoded fallback rule-ref map from the To Hit engine; engine values and rule citations come from the static TS data module while generic Table labels/notes remain display-only.
+- Keep the existing table compiler validation and generic Table rendering behaviour unchanged.
 - Add an exception guard: when a unit's structured exceptions/TH-colour/gyrostabilizer data carries a relevant unmodeled exception for the current calculation, warn/refuse rather than silently computing. Keep a validation report measuring usable-Gun units with no unmodeled applicable exception (target >95%).
 - The generic To Hit table reference rendering remains unchanged for players.
 
@@ -113,7 +114,7 @@ The user needs one canonical, lossless vehicle/ordnance schema and structured To
 
 - Tests assert external behaviour and data contracts, not implementation details.
 - Use two existing seams:
-  1. **Data contract seam:** normalized unit records + sidecar report validated over all 547 vehicles and 248 ordnance records, plus the existing `import:game` test seam to verify counts/import; To Hit table source compiled through the existing table compiler seam and fixture.
+  1. **Data contract seam:** normalized unit records + sidecar report validated over all 547 vehicles and 248 ordnance records, plus the existing `import:game` test seam to verify counts/import; generic Table display source compiled through the existing table compiler seam and fixture; To Hit engine structured data imported from its tracked TS module.
   2. **Frontend behaviour seam:** existing parser + engine/component test suites for ASL units, Tank Tool Reference, To Hit, Kill Matrix, and To Kill.
 - Data validation must verify canonical schema shape, absence of forbidden fields, lossless preservation of source facts in typed fields/sidecar, fixed towing/MG/GT/armor/date/target-size values, graph of TH colour/gyrostabilizer overrides, and 547/248 counts.
 - To Hit tests must cover structured range bands/values, absence of prose parsing/fallback refs, unchanged reference table rendering, exception warnings/refusal, TH colour override/derivation, gyrostabilizer gating, and Kill Matrix consistency.

@@ -1,6 +1,6 @@
 # 05: To Hit exception guard and correctness report
 
-**What to build:** Make the retained To Hit engine exception-aware: use the canonical TH-colour/gyrostabilizer/exception data and structured To Hit table to warn or refuse when a relevant unmodeled unit exception applies, keep Kill Matrix consistent, and produce a coverage report targeting >95% of usable-Gun units without unmodeled applicable exceptions.
+**What to build:** Make the retained To Hit engine exception-aware: use the canonical TH-colour/gyrostabilizer/exception data and structured To Hit engine data to warn or refuse when a relevant unmodeled unit exception applies, keep Kill Matrix consistent, and produce a coverage report targeting >95% of usable-Gun units without unmodeled applicable exceptions.
 
 **Blocked by:** 02 (Sparse features, exceptions, TH colour, and gyrostabilizer), 04 (Structured To Hit table data)
 
