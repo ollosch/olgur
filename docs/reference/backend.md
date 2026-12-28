@@ -83,8 +83,9 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Fields: `type`, `slug`, `name`, `content`.
 - `slug` is unique per `module_id + type`.
 - A module has at most one `sop` row, enforced by the shared `App\Rules\UniqueModuleSop` rule used by both create and update validation (`App\Http\Requests\Concerns\ValidatesGameDatum`). Update allows keeping the existing SOP record.
-- Generic Table `content` is a block document `{ title, notes, blocks }` with optional top-level `contexts`; its block schema (`modifier_list` and `grid`), optional context/picker metadata, validation status, and system-specific table source/compiler/import details are documented in [table-data.md](table-data.md).
-- Server-side table-content validation is removed until the generic table schema is settled; the frontend generic Table surface is reference-only and ignores/does not render context or picker metadata.
+- Generic Table `content` is a block document `{ title, notes, blocks }` with optional top-level `contexts`; its block schema (`modifier_list` and `grid`), optional context/picker metadata, validation status, ASL generic table YAML sources (`ambush.yaml`, `ift.yaml`), and the tracked TS To Hit data module (`frontend/src/data/asl/toHitTable.ts`; `to-hit.yaml` removed) are documented in [table-data.md](table-data.md).
+- Server-side table-content validation is removed until the generic table schema is settled; the frontend generic Table surface is reference-only and ignores/does not render context or picker metadata. The Tank Tool owns To Hit/Kill Matrix calculation from its tracked TS data, not from a `to-hit` GameDatum table.
+- `ordnance`/`vehicle` records store the canonical normalized unit schema documented in [frontend/asl-unit-schema.md](frontend/asl-unit-schema.md); raw/dropped/curation provenance lives only in the local sidecar report documented in [frontend/asl-unit-sidecar.md](frontend/asl-unit-sidecar.md).
 
 ### Proofread
 
@@ -389,11 +390,12 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 ## System Data Guides
 
-- [table-data.md](table-data.md) — generic Table content schema, optional contexts/pickers, ASL table YAML sources, `tables:compile`, and table import validation.
+- [table-data.md](table-data.md) — generic Table content schema, optional contexts/pickers, ASL generic table YAML sources (`ambush.yaml`, `ift.yaml`), tracked TS To Hit data, `tables:compile`, and table import contract.
 - [sop-data.md](sop-data.md) — SOP source import contract and membership `sop` preference payload.
 - [bcs-counter-extraction.md](bcs-counter-extraction.md) — BCS raw counter archive, roster manifest, `formations:compile`, and compiled `formation` Game data import.
 - [media-image-extraction.md](media-image-extraction.md) — local ASL/BCS/ZOC-Bond image extraction pipelines, manifests, re-extraction commands, and deployment copy notes.
-- Frontend game-data guides: [formation-manager.md](frontend/formation-manager.md) (roster validation and state persistence), [asl-terrain-chart.md](frontend/asl-terrain-chart.md) (`terrain_chart` preferences/dataset), [asl-tank-tool.md](frontend/asl-tank-tool.md), [asl-unit-schema.md](frontend/asl-unit-schema.md), and [frontend.md](frontend.md) (active surfaces/tools).
+- ASL unit data: [frontend/asl-unit-schema.md](frontend/asl-unit-schema.md) (canonical normalized vehicle/ordnance schema, ammo grammar, source-correction workflow, counts/re-import) and [frontend/asl-unit-sidecar.md](frontend/asl-unit-sidecar.md) (local LLM sidecar report contract, raw/dropped/curation inspection, To Hit validation report).
+- Frontend game-data guides: [formation-manager.md](frontend/formation-manager.md) (roster validation and state persistence), [asl-terrain-chart.md](frontend/asl-terrain-chart.md) (`terrain_chart` preferences/dataset), [asl-tank-tool.md](frontend/asl-tank-tool.md), [asl-unit-schema.md](frontend/asl-unit-schema.md), [asl-unit-sidecar.md](frontend/asl-unit-sidecar.md), and [frontend.md](frontend.md) (active surfaces/tools).
 
 ## Read These Files First
 

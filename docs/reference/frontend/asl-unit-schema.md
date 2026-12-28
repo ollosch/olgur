@@ -1,69 +1,93 @@
 # ASL Unit Data Schema (Normalized)
 
-> **LLM REFERENCE — terse by design.** The authoring JSON is local and gitignored (`backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`); converted records are not committed. The frontend reads normalized fields directly from `GameDatum.content` through `frontend/src/lib/asl/units.ts`; no HTML-span, ammo/date, gun-type, `ta`, or armor parsing happens in the frontend.
+> **LLM REFERENCE — terse by design.** The authoring JSON is local and gitignored (`backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`); converted records are not committed. The frontend reads normalized fields directly from `GameDatum.content` through `frontend/src/lib/asl/units.ts`; no HTML-span, ammo/date, gun-type, `ta`, or armor parsing happens in the frontend. Dropped raw/source values, legacy diagnostics, normalization fixes, curations, and TH-colour/gyro review evidence live in the local sidecar report — see [asl-unit-sidecar.md](asl-unit-sidecar.md).
 
 ## Envelope
 
-Every vehicle/ordnance content record carries `kind: "vehicle" | "ordnance"`, `id`, `nation`, `counters`, `name`, `slug`, `counter_image`, `type`, `bpv`, `rf`, `rf_notes`, `dates`, `note`, `note_refs`, `exceptions`, `weapon`, `ammo`, `features`, `hlink`, and (vehicles) `directory`. There is no `schema_version` and no raw `notes`/`dagger`/`special_text`; listing dagger glyphs (`†`/`‡`/`&dagger`) are stripped from all data strings.
+Every vehicle/ordnance content record starts with `id` (Chapter H listing id as a string) and `kind: "vehicle" | "ordnance"`, followed by the shared base:
 
-Common normalized pieces:
-- `dates`: `{ raw, start, end, nonstandard, issue }`; `start`/`end` are `{ year, month: number | null }`. Two-digit years map to 19xx. Empty dates are `start: null, end: null`; unparseable or end-before-start dates set `nonstandard: true` and `issue`.
-- `note`: unit-specific note prose (safe `RuleContent` markup, e.g. `{{A:…}}`/`{{L:…}}`/`<br>`/`<b>`/`<i>`), or `null` when absent.
-- `note_refs`: ordered list of multi-applicable note references parsed from the source listing's Notes column. Each entry is `{ rule: string | null, letter: string | null, link: string | null, superscripts: string[], dagger: boolean, struck: boolean }`. `link` is the canonical safe rule-link markup (`{{L:H.2.0.14#N}}`) or `null` for a malformed bare-letter source entry; `rule`/`letter` preserve the rule id/number and note letter; `superscripts` preserves source superscripts such as `F`, `T`, `FT` or exception footnote digits; `dagger` records that the source attached a listing dagger to that reference without keeping the glyph; `struck` records a source line-through or overlay artifact.
-- `exceptions`: list of `{ fields: string[], text: string }` entries from the source unit-specific dagger prose, split at dagger-separated paragraphs. `text` preserves the original prose and safe rule/acronym markup with dagger glyphs/entities removed. `fields` names the affected Reference field/section using the allowlist `armor`, `ammo`, `to_kill`, `rf`, `size`, `smoke_dispensers`, `dates`, `movement`, `range`, `features`, `weapon`, or `general` when the prose is ambiguous or multi-topic. Predictable cases are classified automatically; ambiguous targets are never guessed.
-- `weapon`: `{ display, caliber_mm, barrel: "none"|"short"|"long"|"extra_long", kind: "gun"|"mg"|"atr"|"dc"|"other", no_ap, no_he, ft, ft_two_hex, mount, gun_type: "t"|"st"|"nt", stabilized, requires_buttoned_up, usable, unusable_reason, optional, superscripts, unknown_tokens }`. `display` is the plain base value (no `raw` duplicate). Overline HTML on `csize` becomes `no_ap`; underline becomes `no_he` (C.2.2.1). `mount` is `turret | bow | rear | side | non_turreted | null`. Vehicle `gt` codes normalize to T/ST/NT (`RST`/`1MT` are ST with `requires_buttoned_up: true`); ordnance `special` leading `T`/`ST`/`NT` sets turret type. `stabilized` is currently always `false` because the local authoring records do not carry an explicit gyrostabilizer field.
-- `features` (structured known flags): boolean flags `qsu`, `rfnm`, `no_if`, `nm`, `h_d`, `no_gunshield`, `acq_na`, `low_ammo`, `crewed`, `apcr_only`, `uses_apcr_tk_table`, `towing_na`, `towing_risk`, `air_bursts_na`, `oba`, `no_oba`, `has_ife`, `towed`; nullable values `ife_breakdown`, `multiple_tk_dr`, `portage_points`, `portage_points_dismounted`, `limbered_fire` (bracket content for `LF [...]`), `towed_from` (parsed date from `Towed<sup>...</sup>`); arrays `rule_tokens` (e.g. `"12" AP TK#`) and `unknown_tokens`. Any special token not recognized is preserved in `unknown_tokens` with raw `special_raw` still intact (ordnance).
+`slug`, `counter_image`, `name`, `nation`, `counters`, `type`, `bpv`, `rf`, `rf_notes`, `dates`, `note`, `note_refs`, `exceptions`, optional `th_color`, `weapon`, `ammo`, `features`, `ife`, `target_size`.
 
-## Slug And Counter Image
+There is no `schema_version`, `special_text`, raw `notes`/`dagger`, `hlink`, `directory`, `special_raw`, top-level `x`, or raw feature token arrays. Listing dagger glyphs (`†`/`‡`/`&dagger`) are stripped from all runtime strings; provenance, raw source values, and legacy diagnostics live only in the sidecar report.
 
-- `slug`: explicit normalized identifier derived from `(nation, name)` by `backend/data/asl/scripts/normalize_asl_units.py`. The nationality prefix and name are each Unicode NFKD-normalized with combining marks removed, lowercased, whitespace runs replaced with `_`, and punctuation/non-alphanumeric characters other than `_` stripped; they are joined with `_` (an empty base falls back to `<kind>_<id>`). Examples: U.S. `M18 GMC` → `us_m18_gmc`; German `PzKpfw III(Fl)` → `german_pzkpfw_iiifl`. Same-base collisions within vehicles or within ordnance get deterministic `_2`, `_3`, ... suffixes in source order and are logged in `backend/data/asl/logs/slug_collisions.log`.
-- `counter_image`: nullable front counter image filename (`{slug}.png`) under `images/asl/core/units/`; omitted/null when no counter was extracted. It is a filename only, not a path or URL. The back-side `{slug}_back.png` is a local asset convention and is not stored in normalized or Game data. Existing Game data slugs (`vehicle-<id>` / `ordnance-<id>`) are unchanged and separate from the normalized `slug`; the frontend parser maps `counter_image` to `counterImage` and falls back to `datum.slug` if normalized `slug` is absent/empty.
+Shared pieces:
+- `slug`: normalized identifier from `(nation, name)`, NFKD/lowercase/`_`-joined, punctuation stripped; same-base collisions within vehicles or within ordnance get deterministic `_2`, `_3`, … suffixes in source order (logged in `backend/data/asl/logs/slug_collisions.log`). Empty base falls back to `<kind>_<id>`.
+- `counter_image`: nullable front counter filename (`{slug}.png`) under `images/asl/core/units/`; filename only, never a path/URL. The back `{slug}_back.png` asset is a local convention derived in the frontend. Imported `GameDatum.slug` remains `vehicle-<id>`/`ordnance-<id>` and is separate from normalized `slug`.
+- `rf`: `{ "from": number, "to": number | null } | null` (`to: null` = single printed RF value). `rf_notes`: string | null. No inferred dates/schedules; RF scrape artifacts are corrected in the raw source and recorded in `_meta.source_corrections`.
+- `dates`: `{ "start": DatePoint | null, "end": DatePoint | null }`, where `DatePoint = { "year": number, "month": number | null }` (`month` 1–12 or null). Two-digit years map to 19xx. Empty dates are both null. No `raw`, `nonstandard`, or `issue` fields; corrected date typos remain the curated values.
+- `target_size`: plain `number | null` (vehicle `size` and ordnance `tsize` unified). Out-of-range values such as Goliath `3` remain explicit. The frontend derives the size name (`-2` Very Small, `-1` Small, `0` Average, `+1` Large, `+2` Very Large) and nonstandard warning.
+- `note`: unit-specific note prose (safe `RuleContent` markup, e.g. `{{A:…}}`/`{{L:…}}`/`<br>`/`<b>`/`<i>`), or `null`.
+- `note_refs`: ordered list of multi-applicable note references parsed from the listing Notes column. Each entry is `{ "rule": string | null, "letter": string | null, "superscripts": string[], "dagger": boolean, "struck": boolean }`. There is **no** stored `link`: the frontend builds the RuleContent link token from `rule` + readable label (`Note B` / `Rule H.2.0.14`) and renders `struck` as negated/line-through with accessible ARIA. `dagger` preserves listing-dagger association without the glyph; `superscripts` preserves source markers such as `F`, `T`, `FT` or footnote digits.
+- `exceptions`: ordered list of `{ "subjects": string[], "text": string }` entries split from the source unit-specific dagger prose. `text` preserves original prose and safe rule/acronym markup with dagger glyphs/entities removed. `subjects` is the affected-field allowlist:
+  - Auto-classified listing subjects: `armor`, `ammo`, `to_kill`, `rf`, `size`, `smoke_dispensers`, `dates`, `movement`, `range`, `features`, `weapon`; ambiguous prose falls back to `general`.
+  - Refined To Hit-relevance subjects added by curation: `secondary_weapon`, `towing`, `other` (the full frontend union also retains `general`).
+  - `classify_exception_subjects` in the normalizer assigns predictable cases; `curate_to_hit_exceptions.py` refines coarse subjects for To Hit applicability, and those curations are applied when the normalizer runs (recorded per record as `to_hit_exception_curation`).
+- `th_color`: optional per-unit TH-colour override, present only when needed: `"black" | "red" | "red_before_1944"`. Defaults derive in the frontend from nationality/kind/weapon/dates; runtime Area/captured/non-qualified rules still override at calculation time. `red_before_1944` resolves from `dates` (end < 1944 → red, start ≥ 1944 → black, spanning/unknown → black + verify note). Overrides are curated from Chapter H rules/prose and scanned into the sidecar `th_color_review`.
+- `weapon`: `{ "display": string, "caliber_mm": number | null, "barrel": null | "short" | "long" | "extra_long", "kind": "gun" | "mg" | "atr" | "dc" | "other", "no_ap": boolean, "no_he": boolean, "ft": boolean, "ft_two_hex": boolean, "optional": boolean, "gun_type": "t" | "st" | "rst" | "1mt" | "nt", "mount": "turret" | "bow" | "rear" | "side" | "non_turreted" | null, "requires_bu": boolean }`.
+  - `display` is the cleaned base value (dagger glyphs stripped). Overline HTML on `csize` → `no_ap`; underline → `no_he` (C.2.2.1). `optional` marks secondary `Opt…` armament.
+  - `gun_type` preserves the full `T`/`ST`/`RST`/`1MT`/`NT` vocabulary. Vehicle `gt` split codes (`T-NT`, `1MT-NT`) are split across main/secondary weapons (`weapon.gun_type` + `secondary_weapon.gun_type`); `requires_bu` is true for `RST`/`1MT`. Ordnance `special` leading token sets `gun_type`/`mount` (defaults `nt`/`non_turreted`).
+  - Derived/presentation fields (`usable`, `unusable_reason`, `stabilized`, `isGun`/`isMg`/`isLatw`, ammo availability) are computed in the frontend; they are not stored. Gyrostabilizer capability is `features.gyrostabilizer`, not a weapon field.
+- `ammo`: structured entries (grammar below); no `raw`, `display`, `sources`, derived `availability`, or `footnote_markers`.
+- `features`: sparse object; false/null/empty values are omitted and no duplicate/derived keys exist. Known keys:
+  - Boolean flags: `qsu`, `rfnm`, `no_if`, `nm`, `h_d`, `no_gunshield`, `acq_na`, `crewed`, `apcr_only`, `uses_apcr_tk_table`, `towing_na`, `towing_risk`, `air_bursts_na`, `oba`, `no_oba`, `gyrostabilizer`, `towed`.
+  - Values: `multiple_tk_dr` (number; `N TK DR`), `portage_capacity` (vehicle passenger PP capacity from listing `ppt`), `portage_cost` and `portage_cost_dismounted` (ordnance PP cost; `#PP` / `#PP (#PP dm)`), `limbered_fire` (non-empty bracket content for `LF [...]`), `towed_from` (`DatePoint` from `Towed<sup>…</sup>`), `ap_tk` (explicit AP Basic TK# override from `"N" AP TK#`: Cannone-aa da 75/39 = 16, Year-38 Type Field Gun (Improved) = 12).
+  - `gyrostabilizer: true` is extracted from Note G refs (`H.6.0.7`, `H.8.0.7`, `H.14.0.7` letter G, not struck) and positive prose mentions without a negative mention; review evidence is in the sidecar `gyrostabilizer_review`.
+  - Removed from features: `low_ammo` (now `breakdown.low_ammo`), `has_ife`/`ife_breakdown` (now base `ife`), `portage_points`/`portage_points_dismounted` (split `portage_capacity`/`portage_cost`), `rule_tokens`/`unknown_tokens` (replaced by explicit fields/exceptions; source tokens retained in the sidecar).
+- `ife`: `number | null` on the base record (vehicle row `ife`; ordnance extracted from `special`/limbered-fire data). Meaningful zero handling: absent/invalid is `null`; explicit values like `B10` → `10`.
 
-### Vehicle-specific fields
+## Vehicle-Specific Fields
 
-`weight`, `radioless`, `open_topped`, `size` (`{ raw, value, nonstandard }`), `armor`, `secondary_weapon` (same weapon shape or `null`), `machine_guns` (`bmg`/`cmg`/`aamg` factors with `display`, `value`, `optional`, `rear`, `superscripts`, `unknown_tokens`, or `null`), `smoke_dispensers` (`discharger`/`mortar`/`pots`/`close_defense` usage-number objects or `null`), `movement` (`mp`, `gp: "L"|"H"|null`, `red`, `truck`, `amphibious`), `crew` (`survival`, `brew_up`, `passenger`), `breakdown` (`number`, `low_ammo`, `flame`), `x`, `ife`, `rof`, `towing_number`, `portage_points`, `directory`, `hlink`.
+`weight: number | null`, `radioless: boolean`, `open_topped: boolean`, `armor`, `secondary_weapon: Weapon | null`, `machine_guns: { bmg, cmg, aamg }` (each `MgFactor | null`), `smoke_dispensers: { discharger, mortar, pots, close_defense }` (each usage object or `null`), `movement`, `crew`, `breakdown`, `rof: string | null`, `towing_number: { value, from, to } | null`.
 
-Absent optional hardware (`breakdown.number`, `x`, `ife`, `rof`, `secondary_weapon`, `ammo`, `note`, `note_refs`, `exceptions`, `portage_points`, `towing_number`) is `null`/empty and hidden in Reference detail groups. Meaningful zero values (`af: 0`, `size: 0`, derived size name `"Average"`) remain explicit.
+## Ordnance-Specific Fields
 
-### Ordnance-specific fields
-
-`special_raw` (original markup without dagger glyphs), `rof`, `breakdown`, `range`, `manhandling`, `target_size` (same target-size shape). `special` ammo entries are split into `ammo` and `features`; raw markup remains in `special_raw` (there is no derived `special_text`; To Kill matching reads structured features/exceptions/notes).
-
-## Target Size
-
-Vehicle/ordnance `size` / `target_size` stores canonical `{ raw, value, nonstandard }`; `name` is derived in the frontend from `value`:
-
-| Value | Name |
-| --- | --- |
-| `-2` | Very Small |
-| `-1` | Small |
-| `0` | Average |
-| `+1` | Large |
-| `+2` | Very Large |
-
-Out-of-range/nonstandard values (for example Goliath `size: "3"`) keep `value` and `raw`, derive `name: null`, and set `nonstandard: true` rather than being hidden or silently remapped.
+`rof: string | null`, `breakdown`, `range: string | null`, `manhandling: number | null`. Ordnance `special` ammo/features are split into `ammo`/`features`/`breakdown`/`ife`; original special markup lives only in the sidecar `source_raw`/`dropped.special_raw`.
 
 ## Armor
 
-Vehicle `armor` is one representation:
-- `raw: { af, ta }` is kept **only** when `status === "unsupported"` or `issues`/`warnings` are non-empty (source evidence for bad/flagged records); it is omitted for standard supported records.
-- `status: "armored" | "unarmored" | "partial" | "unsupported"`.
-- Six explicit cells `cells.front|side|rear.hull|turret = { af: number|null, unarmored, partial_unarmored }`.
-- `adjustments`: parsed `ta` tokens `{ raw, sign, facings }`.
-- `issues`: `{ code: "armor-missing"|"armor-unsupported", message }[]`; `warnings: string[]` (e.g. lowercase `ta` normalization, ignored `ta` on unarmored/partial rear turret).
+Vehicle `armor` is compact and rule-shaped:
 
-Derived values (`supported`, flat `frontHull`/`frontTurret`/etc., `unarmored`, `partialUnarmored`, `partialTurretUnarmored`, `partialKind`, `unarmoredAspects`) are computed in the frontend from `status`/`cells`/`issues`/`warnings`; they are not stored in normalized JSON.
+```json
+{
+  "front": { "hull": 8, "turret": -1 },
+  "side":  { "hull": 3, "turret": 1 },
+  "rear":  { "turret": 0 },
+  "partial": "u"
+}
+```
 
-Rules (D.1.2.2, D.1.6.3–.4, C.3.9):
-- `X/Y`: upper `X` is front hull; lower `Y` is side/rear hull. Without `ta` box/circle markings, turret AF equals hull AF; `ta` modifiers change turret AFs using `AF_SEQUENCE = [0,1,2,3,4,6,8,11,14,18,26]` (superior `+` = next higher, inferior `-` = next lower) per named facing (`F` front, `S` side, `R` rear).
-- `u` = fully unarmored; all six cells unarmored.
-- `/u` = partially armored (only front and side Target Facings armored); rear hull and rear turret are unarmored.
-- `/uT` = partially armored with only the rear turret/upper-superstructure aspect unarmored; rear hull stays armored.
-- Missing `af` (`""`) records are `unsupported` with `armor-missing`; odd records (`6T/3T` + `✱`, unknown `ta` facings, non-sequence AF values) are `unsupported` with explicit issues, never guessed.
+- `front`/`side` store hull AF plus a turret offset (`-1` inferior, `0` same, `1` superior, integer relative to `AF_SEQUENCE = [0,1,2,3,4,6,8,11,14,18,26]`). `rear` stores only the turret offset; rear hull equals side hull.
+- `partial` is `"u"` (rear hull and rear turret unarmored) or `"uT"` (only rear turret unarmored), omitted when fully armored. `rear.turret` is forced to `0` for partial armor.
+- Unarmored vehicles are `{ "unarmored": true }`.
+- Frontend `units.ts` derives `status` (`armored`/`partial`/`unarmored`), six cells (hull/turret × front/side/rear with `af`, `unarmored`, `partialUnarmored`), `unarmoredAspects`, flat fields, and `adjustments` (`+FSR`/`+SR` style) from the compact shape. To Kill consumes the derived cells through `toParsedTankArmor`; no string parsing.
+- Curated source fixes (recorded in sidecar `_meta.source_corrections` and per-record `curation_notes`): FT-17C/75BS/AMR 33/AMR 35/AMR 35(L) → `1/0` with `+FSR`/`+SR`; Nimbus unarmored with empty portage; Marmon-Herr. IIIv TA `+SR`; AM Dodge(a) unarmored; Moebelwagen simplified to `front: 6, side: 3` (no turret offsets) with its Moving/Firing exception prose kept. Malformed/non-sequence armor fails normalization instead of being guessed; legacy parse issues are preserved in `dropped.armor`/`diagnostics`.
+
+## Machine Guns
+
+Sparse `bmg`/`cmg`/`aamg` objects:
+
+```json
+{ "fp": "2", "optional": true, "rear_fp": 2, "rear_optional": true, "markers": ["2"] }
+```
+
+- `fp`: string (multiplicity expressions preserved verbatim: `2x2`, `4x2`, `6x2`, `4 or 6`, `2 or AAMG`, `2 or CMG`, `Opt 2 or 4` with `Opt` moved to `optional`). Omitted for rear-only factors (`_R#`/bare `R#`).
+- `optional: true` marks leading `Opt`/`Opt2`/`Opt4` (fixes the old `Opt*` word-boundary bug); `rear_fp`/`rear_optional` represent `R#`/`OptR#`; `markers` preserves numeric footnote markers or the literal token `"dagger"` (no glyph).
+- There is no stored `display`, `value`, `rear`, `superscripts`, or `unknown_tokens`; frontend `units.ts` derives display text from the sparse fields.
+
+## Usage Dates, Movement, Crew, Breakdown, Towing
+
+- Smoke dispensers (`discharger`/`mortar`/`pots`/`close_defense`) and towing (`towing_number`) use date-window objects: `{ "usage": number, "from": DatePoint | null, "to": DatePoint | null }` and `{ "value": number, "from": DatePoint | null, "to": DatePoint | null }`.
+  - A plain year superscript (`7<sup>4</sup>`, `5<sup>5</sup>`) closes at end of that year: `from: {year: 1944, month: null}`, `to: {year: 1944, month: 12}`.
+  - A trailing `+` (`5<sup>4+</sup>`) is open-ended: `to: null`. `10<sup>4+</sup>` towing therefore parses as value `10` from 1944 onward (not `104`). Usage/towing fixes are recorded in sidecar `normalization_fixes`; no `raw`, `availability_start`, `onward`, or `unknown_tokens` fields remain.
+- `movement`: `{ "mp": number | null, "ground_pressure": "low" | "normal" | "high", "red_mp": boolean, "as_truck": boolean, "amphibious_mp": number | null }` (`gp` codes `L`/empty/`H`; lowercase scrape artifacts normalized).
+- `crew`: `{ "survival": number | null, "brew_up": boolean, "passenger_only_cs": boolean }` (lower-case `cs#` means crew survival applies to passengers/riders only).
+- `breakdown`: `{ "b": number | null, "x": number | null, "r": number | null, "low_ammo"?: true, "for_flamethrower"?: true }` (`b` = B#, `x` = X# removal; `r` = repair number, e.g. M-35 `R2`; low-ammo/FT flags omitted when false).
+- Absent optional hardware (`breakdown` values, `ife`, `rof`, `secondary_weapon`, `ammo`, `note`, `note_refs`, `exceptions`, `towing_number`, usage entries) is `null`/empty and hidden in Reference detail groups. Meaningful zeros (`af: 0`, `size: 0` / Average, usage `0`, crew survival `0`) remain explicit.
 
 ## Structured Ammunition And Depletion Grammar
 
 `ammo` is a list of entries:
+
 ```json
 {
   "type": "AP|APCR|APDS|HEAT|HE|SMOKE|WP|IR|CANISTER",
@@ -81,29 +105,36 @@ Rules (D.1.2.2, D.1.6.3–.4, C.3.9):
   "unknown_tokens": []
 }
 ```
-Removed duplicates/derived copies: `ammo[].raw`, `ammo[].display`, `ammo[].sources`, derived `ammo[].availability`, `ammo[].depletion[].raw`, `ammo[].depletion[].date_token`, `ammo[].footnote_markers`. Display text and overall availability dates are derived in the frontend from the schedules.
 
-Ammo symbols (Chapter H listing keys, C.8): `A` = APCR, `AP` = AP limited stowage, `D` = APDS, `H` = HEAT, `HE` = HE limited stowage (non-depletable HE has no number), `s` = SMOKE, `WP` = white phosphorus, `IR` = illuminating round, `C` = Canister. The number after the symbol is the Depletion Number (C.8.9); multiple slash-separated numbers are year-dependent schedules (C.8.91). Each schedule carries its own start/end date. End dates are explicit: a schedule ends immediately before the next schedule's start, or at the end of its start year when no later schedule exists; a trailing `+` leaves `end: null` (open-ended). `theater` is set when the theater marker applies to the whole ammo type; per-schedule theater is also retained.
+Removed duplicates/derived copies: `ammo[].raw`, `ammo[].display`, `ammo[].sources`, derived `ammo[].availability`, `ammo[].depletion[].raw`, `ammo[].depletion[].date_token`, `ammo[].footnote_markers`. Display text and overall availability dates are derived in the frontend from schedules.
+
+Ammo symbols (Chapter H listing keys, C.8): `A` = APCR, `AP` = AP limited stowage, `D` = APDS, `H` = HEAT, `HE` = HE limited stowage (non-depletable HE has no number), `s` = SMOKE, `WP` = white phosphorus, `IR` = illuminating round, `C` = Canister. The number after the symbol is the Depletion Number (C.8.9); multiple slash-separated numbers are year-dependent schedules (C.8.91). Each schedule carries its own start/end date. End dates are explicit: a schedule ends immediately before the next schedule's start, or at the end of its start year when no later schedule exists; a trailing `+` leaves `end: null` (open-ended, `onward: true`). `theater` is set when the theater marker applies to the whole ammo type; per-schedule theater is also retained.
 
 Superscript tokens documented from authoritative Chapter H notes in `backend/data/asl/PDF/eASLRB.pdf`:
 - Bare year digit `1..5` = `1941..1945` (e.g. `A4<sup>1</sup>` = APCR 4 in 1941; `4+` = 1944 onward).
-- Leading month letter + year digit: `A` = August (`A2+` = August 1942 onward, H.6.0.3/H.7.0.3; `A4` August 1944 H.6.0.1), `F` = February (`F3+` February 1943 onward, H.8.0.25; `F3` February 1943), `S` = September (`S2+` September 1942 onward, H.10.0.8/H.11.0.8; `S4` September 1944, British Ordnance Note 8). `J` appears for June 1944 (`J4+`, `J4E`; H.8.0.10, H.7 gun note) and for `J3+` on Carrier C where the note says July 1943; the raw token is preserved and the ambiguity is noted, with `J` mapped to June in structured dates.
+- Leading month letter + year digit: `A` = August (`A2+` = August 1942 onward, H.6.0.3/H.7.0.3; `A4` August 1944 H.6.0.1), `F` = February (`F3+` February 1943 onward, H.8.0.25; `F3` February 1943), `S` = September (`S2+` September 1942 onward, H.10.0.8/H.11.0.8; `S4` September 1944, British Ordnance Note 8). `J` appears for June 1944 (`J4+`, `J4E`; H.8.0.10, H.7 gun note) and for `J3+` on Carrier C where the note says July 1943; the raw token is preserved in the sidecar and the ambiguity is noted, with `J` mapped to June in structured dates.
 - `E` = ETO-only / theater restriction (US APCR not available in Italy/PTO per H.6.0.1; British APDS ETO-only per British Ordnance Note 6); `P` = PTO-only (105mm canister `C7<sup>P</sup>`, H.6.0.3/H.7.0.3). Combined tokens: `4+P`, `J4E`, `J4+E`, `A<sup>E</sup>5...`.
 - Listing daggers are removed from data; exception prose lives in structured `exceptions`.
-- Unknown/unparsed tokens are never guessed or dropped: e.g. `AP9<sup>75</sup>` keeps `75`, `H6[9]` keeps `[9]`, `WP6<sup>B</sup>` keeps `B`, `IR2+` keeps `+`, and `R2` in special features is preserved in `features.unknown_tokens`. The source `special_raw` remains for ordnance.
+- Unknown/unparsed tokens are never guessed or dropped: e.g. B1-bis `AP` keeps `75`, ordnance HEAT `[9]`, `WP6<sup>B</sup>` keeps `B`, `IR2+` keeps `+`. They stay in `unknown_tokens` (displayed as `unparsed: …`); original ordnance special markup remains in the sidecar.
 
 Vehicle `am` supplies general ammo; vehicle `s` is parsed as smoke/WP/etc after prefixing bare numeric expressions as `s#`. Identical entries across fields are deduplicated by normalized content; anomalous differing entries (e.g. LVT(A)4 `am: H8` vs `s: H98`) are both retained rather than silently dropped.
 
-Smoke-dispenser usage numbers parse the leading usage digits before any date superscript: `7<sup>4</sup>` is usage `7` with availability start 1944 onward (not usage `74`). The same fix applies to `5<sup>4+</sup>` etc.
+Smoke-dispenser usage numbers parse the leading usage digits before any date superscript: `7<sup>4</sup>` is usage `7` with availability from 1944 through Dec 1944 (not usage `74`). The same split applies to `5<sup>4+</sup>` (usage 5 from 1944, open-ended) and towing.
 
-## Conversion, Backups, And Re-Import
+## Sidecar, Conversion, Backups, And Re-Import
 
-- Local gitignored backups before in-place conversion remain untouched: `backend/data/asl/backups/asl_vehicles.pre-normalization.json` and `asl_ordnance.pre-normalization.json`. Do not commit/remove them with this task.
-- Conversion script kept locally (gitignored data dir): `backend/data/asl/scripts/normalize_asl_units.py` (assigns `slug`/collision suffixes, preserves extracted `counter_image` front filenames, emits cleaned schema and structured `note_refs`/`exceptions`). Local counter extraction script: `backend/data/asl/scripts/extract_unit_counters.py` (manifest `backend/data/asl/manifests/unit_counters_manifest.json`); `{slug}_back.png` assets remain local-only.
-- Re-imported locally via `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction`: imported 547 vehicles and 248 ordnance records successfully.
-- Conversion flags (not hidden):
-  - Goliath (`2101`) has nonstandard `size: 3` (`value: 3`, `nonstandard: true`; derived name null).
-  - JgPz IV (`2054`) dates `"3/44-35"` end before start; Autocann 75/27 (`6033`) dates `"28-11/14"` end before start; both keep `nonstandard: true` + issue text.
-  - Unsupported armor records: Moebelwagen (`2092`, `6T/3T` + `✱`), Marmon-Herr. IIIv (`5072`, `+ASR`), FT-17C (`9002`), FT-17 75BS (`9003`), AMR 33 (`9004`), AMR 35 (`9005`), AMR 35(L) (`9006`) (all `af: ""`), Nimbus (`10028`, `af: ""`).
-  - Unknown ammo/feature tokens listed above (B1-bis `75`; ordnance `[9]`, `B`, `+`, `R2`).
-  - LVT(A)4 (`4050`) retains both `H8` (`am`) and `H98` (`s`) HEAT entries because the source fields disagree.
+- Raw local source backups are treated as the normalizer's input and are not modified by it: `backend/data/asl/backups/asl_vehicles.json`, `backend/data/asl/backups/asl_ordnance.json`. Generated outputs: `backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`, and sidecar `backend/data/asl/unit_schema_report.json`.
+- Run locally: `python3 backend/data/asl/scripts/normalize_asl_units.py` (optional source args / `--dry`). It assigns `slug`/collision suffixes, preserves extracted `counter_image` filenames, emits canonical records + sidecar report, applies To Hit exception-subject curations from `curate_to_hit_exceptions.py`, and writes the slug collision log. Local counter extraction remains `extract_unit_counters.py` (manifest `manifests/unit_counters_manifest.json`; `{slug}_back.png` assets are local-only).
+- Source-correction workflow: correct clear source typos directly in the raw backup source files, add a `_meta.source_corrections` entry (`{kind, id, field, value, note}`) in `normalize_asl_units.py`, re-run the normalizer, inspect the sidecar diff, then re-import. Current corrections cover dates (JgdPz IV `3/44-45`, Autocannone 75/27 `28-11/41`), RF scrape artifacts (`1.4.1-5` → `1.4-1.5`, trailing `;`), lowercase GP/TA, armor/portage curations (FT-17/AMR/Nimbus/Moebelwagen/Marmon-Herr/AM Dodge(a)), Chinese ordnance target sizes (`+1`/`0`), B1-bis bow `75*`, and M-35 `R2`/`X6` into breakdown.
+- Sidecar contract, per-record fields, and inspection instructions: [asl-unit-sidecar.md](asl-unit-sidecar.md). Local report path `backend/data/asl/unit_schema_report.json` (`_meta` + `vehicle`/`ordnance` keyed by id).
+- Re-import locally via `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction`: expected 547 vehicles and 248 ordnance records plus 2 generic tables (`ambush`, `ift`). Generate tables with `docker exec olgur-workspace-1 php artisan tables:compile`.
+- To Hit exception-guard validation report: `backend/data/asl/to_hit_validation_report.json`, regenerated with `bun backend/data/asl/scripts/build_to_hit_validation_report.ts`. It records usable-Gun coverage (`618` units, `591` clean = `95.63%`, `27` flagged, `5` conditional review; target `> 95%`, `meetsTarget: true`), with full per-unit findings and methodology in `_meta`.
+
+## Known Normalized Data Facts
+
+- Goliath (`2101`) is unarmored; its `size: 3` becomes `target_size: 3` (frontend derives nonstandard warning/name null).
+- JgdPz IV (`2054`) dates corrected to `3/44–45`; Autocannone da 75/27 CK (`6033`) dates corrected to `28-11/41`; no raw `issue` fields remain.
+- Moebelwagen (`2092`) armor simplified to `front: 6, side: 3` with no turret offsets; Moving/Firing exception prose preserved in `exceptions`.
+- Nimbus (`10028`) `{ "unarmored": true }`, no portage capacity; FT-17/AMR vehicles curated `1/0`; AM Dodge(a) (`9021`) unarmored with `th_color: "black"`; Marmon-Herrington IIv/IIIv/IIIv MFF (`5069`/`5070`/`5072`) carry `th_color: "red"`.
+- Unknown ammo tokens retained: B1-bis `75` (`AP`), ordnance HEAT `[9]`, `WP` `B`, `IR` `+`. M-35 (`9019`) has `breakdown: { b: 11, x: 6, r: 2 }`, `ife: 10`; explicit AP TK# overrides live in `features.ap_tk` (16 on `5018`, 12 on `6012`).
+- LVT(A)4 (`4050`) retains both `H8` (`am`) and `H98` (`s`) HEAT entries because the source fields disagree.
