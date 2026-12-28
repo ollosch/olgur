@@ -1129,6 +1129,79 @@ export function calculateTankToHit(
     }
   }
 
+  // C5 printed "other" modifiers (after Case I, before Case J in table order).
+  const acquired = conditions.acquired
+  const nSelected = acquired !== 'none'
+  const boreSelected = conditions.boreSighted === true
+  const isNonMortarSw =
+    !profile.isMortar &&
+    (profile.weaponKind === 'mg' || profile.weaponKind === 'latw') &&
+    entryHasNoteRef('case-n-acquired', 'na-non-mortar-sw')
+  const caseNExclusionReason = (): string | null => {
+    if (boreSelected) {
+      return 'Not with Bore-sighted location (choose one; Case M applied)'
+    }
+    if (deliberateSelected) {
+      return 'NA for Deliberate Immobilization (Case G)'
+    }
+    if (isNonMortarSw) {
+      return 'NA to non-mortar SW.'
+    }
+    if (
+      profile.weaponKind === 'gun' &&
+      !profile.isMortar &&
+      profile.caliberMm < data.meta.caseNMinCaliberMm
+    ) {
+      return `Requires a Gun of at least ${data.meta.caseNMinCaliberMm}mm.`
+    }
+    return null
+  }
+  const caseNApplies = nSelected && caseNExclusionReason() === null
+  if (caseNApplies) {
+    disable('bypass-tca-equal', null, 'Not when Acquisition (Case N) applies.')
+  }
+  const applyOtherFixedEntry = (entryId: string, selected: boolean): void => {
+    if (!selected) return
+    markSelected(entryId)
+    if (disabled.has(entryId)) return
+    const ref = readEntry(entryId, 'fixed')
+    if (ref) {
+      drmRows.push(
+        makeRow(entryId, ref, ref.entry.amount, null, 'manual', ref.entry.detail ?? null),
+      )
+    }
+  }
+  applyOtherFixedEntry('overstacked', conditions.overstacked === true)
+  applyOtherFixedEntry('encircled', conditions.encircled === true)
+  applyOtherFixedEntry('cx', conditions.cx === true)
+  applyOtherFixedEntry('spotted-fire', conditions.spottedFire === true)
+  applyOtherFixedEntry('bypass-tca-change', conditions.bypassTcaChange === true)
+  if (conditions.bypassTcaEqual === true) {
+    markSelected('bypass-tca-equal')
+    if (!disabled.has('bypass-tca-equal')) {
+      const ref = readEntry('bypass-tca-equal', 'caseAFirstHexspine')
+      if (ref) {
+        const multiplier = inFirerTerrain ? ref.entry.terrainMultiplier : 1
+        drmRows.push(
+          makeRow(
+            'bypass-tca-equal',
+            ref,
+            ref.entry.gunTypeValues[profile.gunType] * multiplier,
+            null,
+            'manual',
+            inFirerTerrain ? ref.entry.terrainDetail : null,
+          ),
+        )
+      }
+    }
+  }
+  applyOtherFixedEntry('stun', conditions.stun === true)
+  applyOtherFixedEntry(
+    'firer-in-ocean-heavy-surf',
+    conditions.firerInOceanHeavySurf === true,
+  )
+  applyOtherFixedEntry('leadership', conditions.leadership === true)
+
   // Case J/J1/J2
   if (isInfantryTarget) {
     disable('case-j', 'J', 'Case J is NA vs Infantry')
@@ -1275,7 +1348,6 @@ export function calculateTankToHit(
   }
 
   // Case M
-  const boreSelected = conditions.boreSighted === true
   if (eApplied) {
     disable('case-m', 'M', 'Not with fire within hex (Case E)')
   }
@@ -1290,26 +1362,7 @@ export function calculateTankToHit(
   }
 
   // Case N
-  const acquired = conditions.acquired
-  const nSelected = acquired !== 'none'
-  const isNonMortarSw =
-    !profile.isMortar &&
-    (profile.weaponKind === 'mg' || profile.weaponKind === 'latw') &&
-    entryHasNoteRef('case-n-acquired', 'na-non-mortar-sw')
-  let nReason: string | null = null
-  if (boreSelected) {
-    nReason = 'Not with Bore-sighted location (choose one; Case M applied)'
-  } else if (deliberateSelected) {
-    nReason = 'NA for Deliberate Immobilization (Case G)'
-  } else if (isNonMortarSw) {
-    nReason = 'NA to non-mortar SW.'
-  } else if (
-    profile.weaponKind === 'gun' &&
-    !profile.isMortar &&
-    profile.caliberMm < data.meta.caseNMinCaliberMm
-  ) {
-    nReason = `Requires a Gun of at least ${data.meta.caseNMinCaliberMm}mm.`
-  }
+  const nReason = caseNExclusionReason()
   if (nReason !== null) {
     disable('case-n', 'N', nReason)
     if (nSelected) {
@@ -1397,6 +1450,23 @@ export function calculateTankToHit(
       )
     }
   }
+
+  // C6 printed "other" modifiers (after Case R).
+  applyOtherFixedEntry(
+    'vs-overstacked-personnel',
+    conditions.vsOverstackedPersonnel === true,
+  )
+  applyOtherFixedEntry('vs-motorcyclist', conditions.vsMotorcyclist === true)
+  applyOtherFixedEntry('vs-cavalry', conditions.vsCavalry === true)
+  applyOtherFixedEntry(
+    'aerial-upper-cliff-cave',
+    conditions.aerialUpperCliffCave === true,
+  )
+  applyOtherFixedEntry('vs-wading-vehicle', conditions.vsWadingVehicle === true)
+  applyOtherFixedEntry(
+    'target-in-ocean-heavy-surf',
+    conditions.targetInOceanHeavySurf === true,
+  )
 
   for (const key of selectedKeys) {
     const disabledCase = disabled.get(key)

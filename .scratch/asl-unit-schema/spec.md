@@ -1,6 +1,6 @@
 # ASL Unit Schema v2 And Structured To Hit Data
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-28
 Source: Grilling session settling the ASL vehicle/ordnance schema, To Hit helper data, and lossless normalization.

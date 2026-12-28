@@ -977,10 +977,91 @@ describe('Tank Tool To Hit tab', () => {
     expect(note).toContain('Critical Hits')
     expect(note).toContain('Improbable Hits')
     expect(note).toContain('Multiple Hits')
+    expect(note).toContain('same-hex Target Facing')
+    expect(note).toContain('28LL/40LL')
+    expect(note).toContain('pillbox/cave')
     expect(note).toContain('RoF/malfunction')
-    expect(note).toContain('Aerial')
     expect(note).toContain('LATW')
-    expect(note).toContain('Bypass')
+    expect(note).toContain('exception guard')
+    expect(note).not.toContain('Aerial')
+    expect(note).not.toContain('Bypass')
+  })
+
+  it('toggles all C5/C6 other modifiers and enforces the bypass-equal Case N exclusion', async () => {
+    const { wrapper, store } = await setupTab()
+    await selectAttacker(wrapper, 'v-panther')
+    await setTestValue(wrapper, 'tank-to-hit-range', 5)
+
+    const firerButtons: Array<[string, keyof typeof store.toHit.conditions]> = [
+      ['condition-overstacked', 'overstacked'],
+      ['condition-encircled', 'encircled'],
+      ['condition-cx', 'cx'],
+      ['condition-spotted-fire', 'spottedFire'],
+      ['condition-bypass-tca-change', 'bypassTcaChange'],
+      ['condition-bypass-tca-equal', 'bypassTcaEqual'],
+      ['condition-stun', 'stun'],
+      ['condition-firer-in-ocean-heavy-surf', 'firerInOceanHeavySurf'],
+      ['condition-leadership', 'leadership'],
+    ]
+    const targetButtons: Array<[string, keyof typeof store.toHit.conditions]> = [
+      ['condition-vs-overstacked-personnel', 'vsOverstackedPersonnel'],
+      ['condition-vs-motorcyclist', 'vsMotorcyclist'],
+      ['condition-vs-cavalry', 'vsCavalry'],
+      ['condition-aerial-upper-cliff-cave', 'aerialUpperCliffCave'],
+      ['condition-vs-wading-vehicle', 'vsWadingVehicle'],
+      ['condition-target-in-ocean-heavy-surf', 'targetInOceanHeavySurf'],
+    ]
+
+    for (const [test, field] of firerButtons) {
+      const button = byTest(wrapper, test)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.element.closest('[data-test="conditions-firer"]')).not.toBeNull()
+      expect(button.classes()).toContain('min-h-8')
+      await clickTest(wrapper, test)
+      expect(store.toHit.conditions[field]).toBe(true)
+      expect(button.attributes('aria-pressed')).toBe('true')
+      await clickTest(wrapper, test)
+      expect(store.toHit.conditions[field]).toBe(false)
+    }
+    for (const [test, field] of targetButtons) {
+      const button = byTest(wrapper, test)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.element.closest('[data-test="conditions-target"]')).not.toBeNull()
+      expect(button.classes()).toContain('min-h-8')
+      await clickTest(wrapper, test)
+      expect(store.toHit.conditions[field]).toBe(true)
+      expect(button.attributes('aria-pressed')).toBe('true')
+      await clickTest(wrapper, test)
+      expect(store.toHit.conditions[field]).toBe(false)
+    }
+
+    await clickTest(wrapper, 'condition-spotted-fire')
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+2')
+    await clickTest(wrapper, 'tank-to-hit-breakdown-toggle')
+    const spottedRow = tab(wrapper).find(
+      '[data-test="breakdown-row"][data-row-id="spotted-fire"]',
+    )
+    expect(spottedRow.exists()).toBe(true)
+    expect(spottedRow.attributes('data-case-id')).toBeUndefined()
+    expect(spottedRow.text()).toContain('+2')
+    await clickTest(wrapper, 'condition-spotted-fire')
+
+    await clickTest(wrapper, 'condition-bypass-tca-equal')
+    expect(store.toHit.conditions.bypassTcaEqual).toBe(true)
+    await clickTest(wrapper, 'acquired--1')
+    expect(store.toHit.conditions.acquired).toBe('-1')
+    expect(store.toHit.conditions.bypassTcaEqual).toBe(false)
+    expect(byTest(wrapper, 'condition-bypass-tca-equal').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-bypass-tca-equal-reason').text()).toContain('Case N')
+    await clickTest(wrapper, 'condition-bypass-tca-equal')
+    expect(store.toHit.conditions.bypassTcaEqual).toBe(false)
+
+    await clickTest(wrapper, 'acquired-none')
+    await clickTest(wrapper, 'condition-bypass-tca-equal')
+    expect(store.toHit.conditions.bypassTcaEqual).toBe(true)
+    await clickTest(wrapper, 'acquired--2')
+    expect(store.toHit.conditions.acquired).toBe('-2')
+    expect(store.toHit.conditions.bypassTcaEqual).toBe(false)
   })
 
   it('calculates from static TS To Hit data without a to-hit GameDatum table', async () => {
@@ -1042,6 +1123,8 @@ describe('Tank Tool To Hit tab', () => {
     await setTestValue(wrapper, 'tank-to-hit-range', 12)
     await clickTest(wrapper, 'condition-buttoned-up')
     await clickTest(wrapper, 'condition-concealed')
+    await clickTest(wrapper, 'condition-overstacked')
+    await clickTest(wrapper, 'condition-vs-cavalry')
     await clickTest(wrapper, 'tank-to-hit-th-color-red')
     await setTestValue(wrapper, 'tank-to-hit-target-size', '2')
 
@@ -1071,9 +1154,13 @@ describe('Tank Tool To Hit tab', () => {
     expect(byTest(wrapper, 'tank-to-hit-target-size').element).toHaveProperty('value', '2')
     expect(byTest(wrapper, 'condition-buttoned-up').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'condition-concealed').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'condition-overstacked').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'condition-vs-cavalry').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
     expect(store.toHit.conditions.buttonedUp).toBe(true)
     expect(store.toHit.conditions.concealed).toBe(true)
+    expect(store.toHit.conditions.overstacked).toBe(true)
+    expect(store.toHit.conditions.vsCavalry).toBe(true)
     expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
   })
 })

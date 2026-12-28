@@ -974,6 +974,21 @@ function defaultConditions(
     boreSighted: false,
     tem: 0,
     hindrance: 0,
+    overstacked: false,
+    encircled: false,
+    cx: false,
+    spottedFire: false,
+    bypassTcaChange: false,
+    bypassTcaEqual: false,
+    stun: false,
+    firerInOceanHeavySurf: false,
+    leadership: false,
+    vsOverstackedPersonnel: false,
+    vsMotorcyclist: false,
+    vsCavalry: false,
+    aerialUpperCliffCave: false,
+    vsWadingVehicle: false,
+    targetInOceanHeavySurf: false,
     ...overrides,
   }
 }
@@ -1766,5 +1781,78 @@ describe('calculateTankKillMatrix — To Hit exception consistency', () => {
     expect(result.available).toBe(true)
     expect(result.cells).toHaveLength(6)
     expect(result.warnings).toEqual([])
+  })
+
+  it('propagates the C5/C6 other modifiers and bypass/Acquisition conflicts into matrix probabilities', async () => {
+    const attacker = pz4hUnit()
+    const target = t34m43Unit()
+    const range = 13
+    const conditions = defaultConditions({
+      overstacked: true,
+      spottedFire: true,
+    })
+    const input = buildToHitInputFor(attacker, target, range, conditions, 'AP')
+    const result = calculateTankKillMatrix({
+      toHitInput: input,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+    })
+    expect(result.available).toBe(true)
+    expect(result.toHit?.drmTotal).toBe(3)
+    expect(result.toHit?.finalTh).toBe(6)
+    expect(result.toHit?.drmRows.map((row) => row.id)).toEqual([
+      'overstacked',
+      'spotted-fire',
+    ])
+    expect(result.hitProbability).toBe(15 / 36)
+    const frontHull = matrixCell(result, 'front', 'hull')
+    expect(frontHull.breakdown.toHit?.drmTotal).toBe(3)
+    expect(frontHull.breakdown.toHit?.finalTh).toBe(6)
+    expect(frontHull.perShotKillProbability).toBeCloseTo((15 / 36) * (10 / 36), 10)
+
+    const bypass = calculateTankKillMatrix({
+      toHitInput: buildToHitInputFor(
+        attacker,
+        target,
+        range,
+        defaultConditions({ bypassTcaEqual: true }),
+        'AP',
+      ),
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+    })
+    expect(bypass.available).toBe(true)
+    expect(bypass.toHit?.drmRows.map((row) => [row.id, row.amount])).toEqual([
+      ['bypass-tca-equal', 1],
+    ])
+    expect(bypass.hitProbability).toBe(26 / 36)
+    expect(matrixCell(bypass, 'front', 'hull').perShotKillProbability).toBeCloseTo(
+      (26 / 36) * (10 / 36),
+      10,
+    )
+
+    const conflict = calculateTankKillMatrix({
+      toHitInput: buildToHitInputFor(
+        attacker,
+        target,
+        range,
+        defaultConditions({ acquired: '-1', bypassTcaEqual: true }),
+        'AP',
+      ),
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+    })
+    expect(conflict.available).toBe(true)
+    expect(conflict.toHit?.drmRows.map((row) => row.id)).toEqual(['case-n-acquired'])
+    expect(conflict.toHit?.disabledCases).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'bypass-tca-equal' })]),
+    )
+    expect(conflict.hitProbability).toBe(33 / 36)
   })
 })

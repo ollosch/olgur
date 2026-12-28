@@ -1320,9 +1320,12 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
                 data-test="tank-to-hit-unmodeled-note"
                 class="mt-3 border-t border-border/70 pt-2 text-[10px] leading-snug text-muted-foreground"
               >
-                Not modelled: Critical Hits, Improbable Hits, Multiple Hits, hit location,
-                RoF/malfunction/ammo depletion, Aerial attacks, and LATW own To Hit
-                Tables/Bypass.
+                Not modelled: Critical Hits, Improbable Hits, Multiple Hits, same-hex Target
+                Facing via coloured TH dr, full hit-location/CH probability, special C4
+                28LL/40LL always-APCR To Hit, captured/non-qualified effects beyond Case
+                H/red TH#, Case K pillbox/cave exceptions, LATW own To Hit
+                Tables/backblast, RoF/malfunction/ammo depletion, and unit-specific
+                exceptions (withheld via the exception guard).
               </p>
             </div>
           </section>

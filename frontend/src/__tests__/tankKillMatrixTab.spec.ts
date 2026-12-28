@@ -838,6 +838,8 @@ describe('Tank Tool Kill Matrix tab', () => {
     await clickTest(wrapper, 'kill-matrix-conditions-toggle')
     await clickTest(wrapper, 'condition-buttoned-up')
     await clickTest(wrapper, 'condition-concealed')
+    await clickTest(wrapper, 'condition-spotted-fire')
+    await clickTest(wrapper, 'condition-vs-cavalry')
     await clickTest(wrapper, 'conditions-stabilized')
 
     expect(store.killMatrix).toMatchObject({
@@ -849,6 +851,8 @@ describe('Tank Tool Kill Matrix tab', () => {
     })
     expect(store.killMatrix.conditions.buttonedUp).toBe(true)
     expect(store.killMatrix.conditions.concealed).toBe(true)
+    expect(store.killMatrix.conditions.spottedFire).toBe(true)
+    expect(store.killMatrix.conditions.vsCavalry).toBe(true)
 
     await wrapper.find('[data-test="tank-panel-close"]').trigger('click')
     await nextTick()
@@ -875,6 +879,31 @@ describe('Tank Tool Kill Matrix tab', () => {
     await clickTest(wrapper, 'kill-matrix-conditions-toggle')
     expect(byTest(wrapper, 'condition-buttoned-up').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'condition-concealed').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'condition-spotted-fire').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'condition-vs-cavalry').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'conditions-stabilized').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('disables bypass-equal when Acquisition applies and allows it when Acquisition is excluded', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+
+    await clickTest(wrapper, 'kill-matrix-conditions-toggle')
+    await clickTest(wrapper, 'condition-spotted-fire')
+    await clickTest(wrapper, 'condition-vs-cavalry')
+    expect(store.killMatrix.conditions.spottedFire).toBe(true)
+    expect(store.killMatrix.conditions.vsCavalry).toBe(true)
+
+    await clickTest(wrapper, 'condition-bypass-tca-equal')
+    expect(store.killMatrix.conditions.bypassTcaEqual).toBe(true)
+    await clickTest(wrapper, 'acquired--1')
+    expect(store.killMatrix.conditions.bypassTcaEqual).toBe(false)
+    expect(byTest(wrapper, 'condition-bypass-tca-equal').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-bypass-tca-equal-reason').text()).toContain('Case N')
+
+    await clickTest(wrapper, 'acquired-none')
+    await clickTest(wrapper, 'condition-bore-sighted')
+    await clickTest(wrapper, 'condition-bypass-tca-equal')
+    expect(store.killMatrix.conditions.bypassTcaEqual).toBe(true)
+    expect(byTest(wrapper, 'condition-bypass-tca-equal').attributes('disabled')).toBeUndefined()
   })
 })

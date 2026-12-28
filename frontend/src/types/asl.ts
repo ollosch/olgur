@@ -76,6 +76,23 @@ export interface AslAttackConditions {
   boreSighted: boolean
   tem: number
   hindrance: number
+  /** C5 other firer modifiers. */
+  overstacked: boolean
+  encircled: boolean
+  cx: boolean
+  spottedFire: boolean
+  bypassTcaChange: boolean
+  bypassTcaEqual: boolean
+  stun: boolean
+  firerInOceanHeavySurf: boolean
+  leadership: boolean
+  /** C6 other target modifiers. */
+  vsOverstackedPersonnel: boolean
+  vsMotorcyclist: boolean
+  vsCavalry: boolean
+  aerialUpperCliffCave: boolean
+  vsWadingVehicle: boolean
+  targetInOceanHeavySurf: boolean
 }
 
 /** Reference browser list filter. */

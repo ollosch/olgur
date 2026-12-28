@@ -91,6 +91,21 @@ function conditions(overrides: Partial<AslAttackConditions> = {}): AslAttackCond
     boreSighted: false,
     tem: 0,
     hindrance: 0,
+    overstacked: false,
+    encircled: false,
+    cx: false,
+    spottedFire: false,
+    bypassTcaChange: false,
+    bypassTcaEqual: false,
+    stun: false,
+    firerInOceanHeavySurf: false,
+    leadership: false,
+    vsOverstackedPersonnel: false,
+    vsMotorcyclist: false,
+    vsCavalry: false,
+    aerialUpperCliffCave: false,
+    vsWadingVehicle: false,
+    targetInOceanHeavySurf: false,
     ...overrides,
   }
 }
@@ -1037,6 +1052,392 @@ describe('tank To Hit engine — target cases', () => {
   })
 })
 
+describe('tank To Hit engine — C5/C6 other modifiers', () => {
+  const NEW_FIELDS = [
+    'overstacked',
+    'encircled',
+    'cx',
+    'spottedFire',
+    'bypassTcaChange',
+    'bypassTcaEqual',
+    'stun',
+    'firerInOceanHeavySurf',
+    'leadership',
+    'vsOverstackedPersonnel',
+    'vsMotorcyclist',
+    'vsCavalry',
+    'aerialUpperCliffCave',
+    'vsWadingVehicle',
+    'targetInOceanHeavySurf',
+  ] as const
+
+  const ENTRY_SPECS: ReadonlyArray<{
+    field: (typeof NEW_FIELDS)[number]
+    id: string
+    source: 'C5' | 'C6'
+    amount: number
+    ruleRefs: string[]
+    noteRefs: string[]
+  }> = [
+    {
+      field: 'overstacked',
+      id: 'overstacked',
+      source: 'C5',
+      amount: 1,
+      ruleRefs: ['A.5.1.2'],
+      noteRefs: ['latw'],
+    },
+    {
+      field: 'encircled',
+      id: 'encircled',
+      source: 'C5',
+      amount: 1,
+      ruleRefs: ['A.7.7'],
+      noteRefs: ['latw'],
+    },
+    {
+      field: 'cx',
+      id: 'cx',
+      source: 'C5',
+      amount: 1,
+      ruleRefs: ['A.4.5.1'],
+      noteRefs: [],
+    },
+    {
+      field: 'spottedFire',
+      id: 'spotted-fire',
+      source: 'C5',
+      amount: 2,
+      ruleRefs: ['C.9.3.1'],
+      noteRefs: [],
+    },
+    {
+      field: 'bypassTcaChange',
+      id: 'bypass-tca-change',
+      source: 'C5',
+      amount: 1,
+      ruleRefs: ['D.2.3.2.1'],
+      noteRefs: [],
+    },
+    {
+      field: 'stun',
+      id: 'stun',
+      source: 'C5',
+      amount: 1,
+      ruleRefs: ['D.5.3.4', 'G.12.1.1.1', 'G.14.3.3'],
+      noteRefs: [],
+    },
+    {
+      field: 'firerInOceanHeavySurf',
+      id: 'firer-in-ocean-heavy-surf',
+      source: 'C5',
+      amount: 1,
+      ruleRefs: ['G.13.4.4.5'],
+      noteRefs: ['latw'],
+    },
+    {
+      field: 'leadership',
+      id: 'leadership',
+      source: 'C5',
+      amount: -1,
+      ruleRefs: ['A.7.5.3.1'],
+      noteRefs: [],
+    },
+    {
+      field: 'vsOverstackedPersonnel',
+      id: 'vs-overstacked-personnel',
+      source: 'C6',
+      amount: -1,
+      ruleRefs: ['A.5.1.3.1'],
+      noteRefs: ['aerial', 'latw'],
+    },
+    {
+      field: 'vsMotorcyclist',
+      id: 'vs-motorcyclist',
+      source: 'C6',
+      amount: -1,
+      ruleRefs: ['D.15.5'],
+      noteRefs: ['aerial', 'latw'],
+    },
+    {
+      field: 'vsCavalry',
+      id: 'vs-cavalry',
+      source: 'C6',
+      amount: -2,
+      ruleRefs: ['A.13.5'],
+      noteRefs: ['aerial', 'latw'],
+    },
+    {
+      field: 'aerialUpperCliffCave',
+      id: 'aerial-upper-cliff-cave',
+      source: 'C6',
+      amount: 1,
+      ruleRefs: ['G.11.8.6'],
+      noteRefs: ['aerial'],
+    },
+    {
+      field: 'vsWadingVehicle',
+      id: 'vs-wading-vehicle',
+      source: 'C6',
+      amount: 2,
+      ruleRefs: ['G.13.4.2.2'],
+      noteRefs: ['aerial', 'latw'],
+    },
+    {
+      field: 'targetInOceanHeavySurf',
+      id: 'target-in-ocean-heavy-surf',
+      source: 'C6',
+      amount: 1,
+      ruleRefs: ['G.13.4.4.5'],
+      noteRefs: ['latw'],
+    },
+  ]
+
+  it('defaults every C5/C6 boolean modifier to false in the shared condition factory', () => {
+    const base = conditions()
+    for (const field of NEW_FIELDS) {
+      expect(base[field]).toBe(false)
+    }
+  })
+
+  it('applies each C5/C6 fixed modifier from its structured entry', () => {
+    for (const spec of ENTRY_SPECS) {
+      const result = calc({ conditions: { [spec.field]: true } })
+      expect(result.available).toBe(true)
+      expect(result.drmRows).toHaveLength(1)
+      expect(result.drmRows[0]).toMatchObject({
+        id: spec.id,
+        source: spec.source,
+        caseId: null,
+        amount: spec.amount,
+        origin: 'manual',
+        ruleRefs: spec.ruleRefs,
+        tableRefs: spec.noteRefs,
+      })
+      expect(result.drmTotal).toBe(spec.amount)
+      expect(result.finalTh).toBe(10 - spec.amount)
+    }
+
+    const leadership = calc({ conditions: { leadership: true } })
+    expect(leadership.drmRows[0]?.detail).toContain('-1')
+    expect(leadership.drmRows[0]?.detail).toContain('leader')
+
+    const aerial = calc({ conditions: { aerialUpperCliffCave: true } })
+    expect(aerial.drmRows[0]?.detail).toContain('Base/Crest Level')
+
+    const stun = calc({ conditions: { stun: true } })
+    expect(stun.drmRows[0]?.label).toContain('KGP SSR12')
+  })
+
+  it('bypass-tca-equal follows the Case A first-hexspine gun-type values and terrain doubling', () => {
+    const t = calc({ profile: { gunType: 't' }, conditions: { bypassTcaEqual: true } })
+    expect(t.drmRows).toEqual([
+      expect.objectContaining({
+        id: 'bypass-tca-equal',
+        source: 'C5',
+        caseId: null,
+        amount: 1,
+        origin: 'manual',
+        ruleRefs: ['D.2.3.2.1', 'C.5.1'],
+      }),
+    ])
+    expect(t.drmTotal).toBe(1)
+    expect(t.finalTh).toBe(9)
+    expect(t.probability).toBeCloseTo(30 / 36)
+
+    const st = calc({ profile: { gunType: 'st' }, conditions: { bypassTcaEqual: true } })
+    expect(st.drmRows[0]?.amount).toBe(2)
+    expect(st.finalTh).toBe(8)
+    expect(st.probability).toBeCloseTo(26 / 36)
+
+    const nt = calc({ profile: { gunType: 'nt' }, conditions: { bypassTcaEqual: true } })
+    expect(nt.drmRows[0]?.amount).toBe(3)
+    expect(nt.finalTh).toBe(7)
+    expect(nt.probability).toBeCloseTo(21 / 36)
+
+    const terrain = calc({
+      profile: { gunType: 'st' },
+      conditions: { bypassTcaEqual: true, inFirerTerrain: true },
+    })
+    expect(terrain.drmRows[0]?.amount).toBe(4)
+    expect(terrain.drmRows[0]?.detail).toContain('Doubled')
+    expect(terrain.drmTotal).toBe(4)
+    expect(terrain.finalTh).toBe(6)
+  })
+
+  it('bypass-tca-equal is excluded when Case N applies and allowed when Case N is itself excluded', () => {
+    const blocked = calc({ conditions: { acquired: '-1', bypassTcaEqual: true } })
+    expect(blocked.available).toBe(true)
+    expect(rowIds(blocked)).toEqual(['case-n-acquired'])
+    expect(rowIds(blocked)).not.toContain('bypass-tca-equal')
+    expect(blocked.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'bypass-tca-equal',
+          caseId: null,
+          reason: expect.stringContaining('Case N'),
+        }),
+      ]),
+    )
+    expect(blocked.warnings.join(' ')).toContain('Case N')
+
+    const proactive = calc({ conditions: { acquired: '-1' } })
+    expect(proactive.disabledCases).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'bypass-tca-equal' })]),
+    )
+
+    // Bore-sighted excludes Case N (Case M applies), so bypass-tca-equal is allowed.
+    const bore = calc({
+      profile: { gunType: 'st' },
+      conditions: { acquired: '-1', boreSighted: true, bypassTcaEqual: true },
+    })
+    expect(rowIds(bore)).toEqual(['bypass-tca-equal', 'case-m-bore-sighted'])
+    expect(bore.drmRows[0]?.amount).toBe(2)
+    expect(bore.drmTotal).toBe(0)
+    expect(bore.disabledCases).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'case-n' })]),
+    )
+    expect(bore.disabledCases.some((disabled) => disabled.key === 'bypass-tca-equal')).toBe(false)
+
+    // Non-mortar SW excludes Case N to all weapons with MG/LATW kind.
+    const sw = calc({
+      profile: { weaponKind: 'mg' },
+      conditions: { acquired: '-1', bypassTcaEqual: true },
+    })
+    expect(rowIds(sw)).toEqual(['bypass-tca-equal'])
+    expect(sw.disabledCases).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'case-n' })]),
+    )
+
+    // Sub-20mm Guns exclude Case N.
+    const small = calc({
+      profile: { caliberMm: 15, gunType: 't' },
+      conditions: { acquired: '-2', bypassTcaEqual: true },
+    })
+    expect(rowIds(small)).toEqual(['bypass-tca-equal'])
+    expect(small.disabledCases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'case-n', reason: expect.stringContaining('20mm') }),
+      ]),
+    )
+  })
+
+  it('combines C5/C6 modifiers in printed order, totals, and probability', () => {
+    const result = calc({
+      conditions: {
+        buttonedUp: true,
+        overstacked: true,
+        cx: true,
+        leadership: true,
+        targetMoving: true,
+        vsCavalry: true,
+        vsWadingVehicle: true,
+      },
+    })
+    expect(result.drmRows.map((row) => [row.id, row.amount])).toEqual([
+      ['case-i-buttoned-up', 1],
+      ['overstacked', 1],
+      ['cx', 1],
+      ['leadership', -1],
+      ['case-j-moving', 2],
+      ['vs-cavalry', -2],
+      ['vs-wading-vehicle', 2],
+    ])
+    expect(result.drmTotal).toBe(4)
+    expect(result.finalTh).toBe(6)
+    expect(result.probability).toBeCloseTo(15 / 36)
+
+    const withHindrance = calc({ conditions: { hindrance: 1, vsCavalry: true } })
+    expect(rowIds(withHindrance)).toEqual(['case-r-hindrance', 'vs-cavalry'])
+  })
+
+  it('reads new modifier values from structured data and fails unavailable when missing or mistyped', () => {
+    const data = mutableData()
+    const spotted = entryOf(data, 'spotted-fire')
+    if (spotted.kind !== 'fixed') throw new Error('expected fixed entry')
+    spotted.amount = 5
+    const spottedResult = calc({ conditions: { spottedFire: true } }, data)
+    expect(spottedResult.drmTotal).toBe(5)
+    expect(spottedResult.finalTh).toBe(5)
+
+    const bypass = entryOf(data, 'bypass-tca-equal')
+    if (bypass.kind !== 'caseAFirstHexspine') throw new Error('expected case A entry')
+    bypass.gunTypeValues = { t: 4, st: 5, nt: 6 }
+    bypass.terrainMultiplier = 3
+    expect(
+      calc(
+        { profile: { gunType: 't' }, conditions: { bypassTcaEqual: true } },
+        data,
+      ).drmTotal,
+    ).toBe(4)
+    expect(
+      calc(
+        {
+          profile: { gunType: 't' },
+          conditions: { bypassTcaEqual: true, inFirerTerrain: true },
+        },
+        data,
+      ).drmTotal,
+    ).toBe(12)
+
+    const missing = mutableData()
+    missing.entries = missing.entries.filter((entry) => entry.id !== 'encircled')
+    const missingResult = calc({ conditions: { encircled: true } }, missing)
+    expect(missingResult.available).toBe(false)
+    expect(missingResult.status).toBe('unavailable')
+    expect(missingResult.probability).toBeNull()
+    expect(missingResult.warnings.join(' ')).toContain('encircled')
+
+    const wrongKind = mutableData()
+    const cxEntry = entryOf(wrongKind, 'cx')
+    Object.assign(cxEntry, {
+      kind: 'twoTier',
+      values: { first: 1, second: 2 },
+      alternateDetail: null,
+    })
+    const wrongKindResult = calc({ conditions: { cx: true } }, wrongKind)
+    expect(wrongKindResult.available).toBe(false)
+    expect(wrongKindResult.warnings.join(' ')).toContain('fixed')
+  })
+
+  it('ignores display prose for the new modifiers and uses structured values only', () => {
+    const overrides: CalcOverrides = {
+      profile: { gunType: 'st' },
+      conditions: {
+        overstacked: true,
+        encircled: true,
+        cx: true,
+        spottedFire: true,
+        bypassTcaChange: true,
+        bypassTcaEqual: true,
+        stun: true,
+        firerInOceanHeavySurf: true,
+        leadership: true,
+        vsOverstackedPersonnel: true,
+        vsMotorcyclist: true,
+        vsCavalry: true,
+        aerialUpperCliffCave: true,
+        vsWadingVehicle: true,
+        targetInOceanHeavySurf: true,
+      },
+    }
+    const baseline = calc(overrides)
+    const data = mutableData()
+    for (const entry of data.entries) {
+      entry.label = '9999'
+      entry.valueText = '9999'
+    }
+    const mutated = calc(overrides, data)
+    expect(mutated.available).toBe(true)
+    expect(mutated.drmRows.map((row) => [row.id, row.amount])).toEqual(
+      baseline.drmRows.map((row) => [row.id, row.amount]),
+    )
+    expect(mutated.drmTotal).toBe(baseline.drmTotal)
+    expect(mutated.finalTh).toBe(baseline.finalTh)
+    expect(mutated.probability).toBe(baseline.probability)
+  })
+})
+
 describe('tank To Hit engine — Area target rules', () => {
   it('forces red Basic TH#, applies Area C4 rows, and suppresses restricted cases', () => {
     const result = calc({
@@ -1775,6 +2176,15 @@ describe('tank To Hit engine — static structured data contract', () => {
       'case-g-deliberate-immobilization',
       'case-h-captured',
       'case-i-buttoned-up',
+      'overstacked',
+      'encircled',
+      'cx',
+      'spotted-fire',
+      'bypass-tca-change',
+      'bypass-tca-equal',
+      'stun',
+      'firer-in-ocean-heavy-surf',
+      'leadership',
       'case-j-moving',
       'case-j1-restricted-aim',
       'case-j2-limited-aim',
@@ -1788,6 +2198,12 @@ describe('tank To Hit engine — static structured data contract', () => {
       'case-p-target-size',
       'case-q-tem',
       'case-r-hindrance',
+      'vs-overstacked-personnel',
+      'vs-motorcyclist',
+      'vs-cavalry',
+      'aerial-upper-cliff-cave',
+      'vs-wading-vehicle',
+      'target-in-ocean-heavy-surf',
     ]
     for (const id of supportedEntryIds) {
       const found = TO_HIT_TABLE.entries.find((entry) => entry.id === id)

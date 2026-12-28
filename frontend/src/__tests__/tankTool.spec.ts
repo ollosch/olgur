@@ -47,6 +47,28 @@ describe('tank tool session store', () => {
     expect(store.toHit.range).toBe(0)
     expect(store.toHit.conditions.firingStatus).toBe('normal')
     expect(store.toHit.conditions.boundingMpSpent).toBe('gt3')
+
+    const newFields = [
+      'overstacked',
+      'encircled',
+      'cx',
+      'spottedFire',
+      'bypassTcaChange',
+      'bypassTcaEqual',
+      'stun',
+      'firerInOceanHeavySurf',
+      'leadership',
+      'vsOverstackedPersonnel',
+      'vsMotorcyclist',
+      'vsCavalry',
+      'aerialUpperCliffCave',
+      'vsWadingVehicle',
+      'targetInOceanHeavySurf',
+    ] as const
+    for (const field of newFields) {
+      expect(store.killMatrix.conditions[field]).toBe(false)
+      expect(store.toHit.conditions[field]).toBe(false)
+    }
   })
 
   it('tracks the active tab and session state without touching storage', () => {
@@ -88,6 +110,9 @@ describe('tank tool session store', () => {
     store.killMatrix.ammo = 'HEAT'
     store.killMatrix.conditions.targetMoving = true
     store.killMatrix.conditions.tem = 2
+    store.killMatrix.conditions.overstacked = true
+    store.killMatrix.conditions.bypassTcaEqual = true
+    store.killMatrix.conditions.vsCavalry = true
     store.toHit.profile.attackerId = 'core-88'
     store.toHit.profile.caliberMm = 88
     store.toHit.profile.thColor = 'black'
@@ -96,6 +121,10 @@ describe('tank tool session store', () => {
     store.toHit.targetSize = 1
     store.toHit.range = 8
     store.toHit.conditions.concealed = true
+    store.toHit.conditions.spottedFire = true
+    store.toHit.conditions.stun = true
+    store.toHit.conditions.aerialUpperCliffCave = true
+    store.toHit.conditions.targetInOceanHeavySurf = true
 
     store.reset()
 
@@ -127,5 +156,17 @@ describe('tank tool session store', () => {
     expect(store.toHit.targetSize).toBe(0)
     expect(store.toHit.range).toBe(0)
     expect(store.toHit.conditions.concealed).toBe(false)
+    for (const field of [
+      'overstacked',
+      'bypassTcaEqual',
+      'vsCavalry',
+      'spottedFire',
+      'stun',
+      'aerialUpperCliffCave',
+      'targetInOceanHeavySurf',
+    ] as const) {
+      expect(store.killMatrix.conditions[field]).toBe(false)
+      expect(store.toHit.conditions[field]).toBe(false)
+    }
   })
 })

@@ -287,6 +287,30 @@ const boreSightedReason = computed(() => {
   return reasonFor('case-m', null)
 })
 
+const bypassTcaEqualReason = computed(() => reasonFor('bypass-tca-equal', null))
+
+type OtherBooleanCondition =
+  | 'overstacked'
+  | 'encircled'
+  | 'cx'
+  | 'spottedFire'
+  | 'bypassTcaChange'
+  | 'bypassTcaEqual'
+  | 'stun'
+  | 'firerInOceanHeavySurf'
+  | 'leadership'
+  | 'vsOverstackedPersonnel'
+  | 'vsMotorcyclist'
+  | 'vsCavalry'
+  | 'aerialUpperCliffCave'
+  | 'vsWadingVehicle'
+  | 'targetInOceanHeavySurf'
+
+function setOtherCondition(key: OtherBooleanCondition, value: boolean): void {
+  if (key === 'bypassTcaEqual' && value && bypassTcaEqualReason.value !== null) return
+  conditions.value[key] = value
+}
+
 const temReason = computed(() =>
   reasonFor(
     'case-q',
@@ -445,6 +469,7 @@ function setHullDown(value: boolean): void {
 function setAcquired(value: AslAcquiredLevel): void {
   if (value !== conditions.value.acquired && acquiredReason.value !== null) return
   conditions.value.acquired = value
+  if (value !== 'none') conditions.value.bypassTcaEqual = false
 }
 
 function setBoreSighted(value: boolean): void {
@@ -792,6 +817,168 @@ function setStabilized(value: boolean): void {
         >
           {{ caseGReason }}
         </p>
+
+        <div
+          data-test="conditions-firer-other"
+          class="flex flex-col gap-1 border-t border-border/60 pt-2"
+        >
+          <span class="text-[10px] font-medium text-muted-foreground">
+            Other firer modifiers
+          </span>
+          <div class="flex flex-wrap gap-1">
+            <button
+              type="button"
+              data-test="condition-overstacked"
+              :aria-pressed="conditions.overstacked ? 'true' : 'false'"
+              title="Per vehicle/squad overstack, +1 each (A.5.1.2)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.overstacked
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('overstacked', !conditions.overstacked)"
+            >
+              Overstacked
+            </button>
+            <button
+              type="button"
+              data-test="condition-encircled"
+              :aria-pressed="conditions.encircled ? 'true' : 'false'"
+              title="Encircled, +1 (A.7.7)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.encircled
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('encircled', !conditions.encircled)"
+            >
+              Encircled
+            </button>
+            <button
+              type="button"
+              data-test="condition-cx"
+              :aria-pressed="conditions.cx ? 'true' : 'false'"
+              title="CX, +1 (A.4.5.1)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.cx
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('cx', !conditions.cx)"
+            >
+              CX
+            </button>
+            <button
+              type="button"
+              data-test="condition-spotted-fire"
+              :aria-pressed="conditions.spottedFire ? 'true' : 'false'"
+              title="Spotted Fire, +2 (C.9.3.1)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.spottedFire
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('spottedFire', !conditions.spottedFire)"
+            >
+              Spotted Fire
+            </button>
+            <button
+              type="button"
+              data-test="condition-bypass-tca-change"
+              :aria-pressed="conditions.bypassTcaChange ? 'true' : 'false'"
+              title="Bypass TCA change to/through side Target Facing, +1 (D.2.3.2.1)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.bypassTcaChange
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('bypassTcaChange', !conditions.bypassTcaChange)"
+            >
+              Bypass TCA change
+            </button>
+            <button
+              type="button"
+              data-test="condition-bypass-tca-equal"
+              :aria-pressed="conditions.bypassTcaEqual ? 'true' : 'false'"
+              :disabled="toggleDisabled(bypassTcaEqualReason, conditions.bypassTcaEqual)"
+              :title="
+                bypassTcaEqualReason ??
+                'Bypass TCA equals side Target Facing: +TH Case A, unless Case N applies (D.2.3.2.1; C.5.1)'
+              "
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+              :class="
+                conditions.bypassTcaEqual
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('bypassTcaEqual', !conditions.bypassTcaEqual)"
+            >
+              Bypass TCA equals side facing
+            </button>
+            <button
+              type="button"
+              data-test="condition-stun"
+              :aria-pressed="conditions.stun ? 'true' : 'false'"
+              title="Stun: per each Stun result, +1 each (D.5.3.4; G.12.1.1.1; G.14.3.3; KGP SSR12)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.stun
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('stun', !conditions.stun)"
+            >
+              Stun
+            </button>
+            <button
+              type="button"
+              data-test="condition-firer-in-ocean-heavy-surf"
+              :aria-pressed="conditions.firerInOceanHeavySurf ? 'true' : 'false'"
+              title="Firer in Ocean during Heavy Surf if attack resolved on IFT, +1 (G.13.4.4.5)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.firerInOceanHeavySurf
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="
+                setOtherCondition(
+                  'firerInOceanHeavySurf',
+                  !conditions.firerInOceanHeavySurf,
+                )
+              "
+            >
+              Firer in ocean heavy surf
+            </button>
+            <button
+              type="button"
+              data-test="condition-leadership"
+              :aria-pressed="conditions.leadership ? 'true' : 'false'"
+              title="Leadership: base -1 DRM for one leader directing fire (+x; A.7.5.3.1)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.leadership
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('leadership', !conditions.leadership)"
+            >
+              Leadership
+            </button>
+          </div>
+          <p
+            v-if="bypassTcaEqualReason"
+            data-test="condition-bypass-tca-equal-reason"
+            class="text-[10px] leading-snug text-muted-foreground"
+          >
+            {{ bypassTcaEqualReason }}
+          </p>
+        </div>
       </section>
 
       <section
@@ -1158,6 +1345,122 @@ function setStabilized(value: boolean): void {
                 +
               </button>
             </div>
+          </div>
+        </div>
+
+        <div
+          data-test="conditions-target-other"
+          class="flex flex-col gap-1 border-t border-border/60 pt-2"
+        >
+          <span class="text-[10px] font-medium text-muted-foreground">
+            Other target modifiers
+          </span>
+          <div class="flex flex-wrap gap-1">
+            <button
+              type="button"
+              data-test="condition-vs-overstacked-personnel"
+              :aria-pressed="conditions.vsOverstackedPersonnel ? 'true' : 'false'"
+              title="vs Overstacked Personnel: per overstacked squad, -1 each (A.5.1.3.1)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.vsOverstackedPersonnel
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="
+                setOtherCondition(
+                  'vsOverstackedPersonnel',
+                  !conditions.vsOverstackedPersonnel,
+                )
+              "
+            >
+              vs Overstacked personnel
+            </button>
+            <button
+              type="button"
+              data-test="condition-vs-motorcyclist"
+              :aria-pressed="conditions.vsMotorcyclist ? 'true' : 'false'"
+              title="vs Motorcyclist, -1 (D.15.5)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.vsMotorcyclist
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('vsMotorcyclist', !conditions.vsMotorcyclist)"
+            >
+              vs Motorcyclist
+            </button>
+            <button
+              type="button"
+              data-test="condition-vs-cavalry"
+              :aria-pressed="conditions.vsCavalry ? 'true' : 'false'"
+              title="vs Cavalry, -2 (A.13.5)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.vsCavalry
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('vsCavalry', !conditions.vsCavalry)"
+            >
+              vs Cavalry
+            </button>
+            <button
+              type="button"
+              data-test="condition-aerial-upper-cliff-cave"
+              :aria-pressed="conditions.aerialUpperCliffCave ? 'true' : 'false'"
+              title="Aerial attack vs Upper-Cliff-cave/its contents: +1 per level above Base/Crest Level (G.11.8.6)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.aerialUpperCliffCave
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="
+                setOtherCondition(
+                  'aerialUpperCliffCave',
+                  !conditions.aerialUpperCliffCave,
+                )
+              "
+            >
+              Aerial vs upper-cliff cave
+            </button>
+            <button
+              type="button"
+              data-test="condition-vs-wading-vehicle"
+              :aria-pressed="conditions.vsWadingVehicle ? 'true' : 'false'"
+              title="vs Wading Vehicle, +2 (G.13.4.2.2)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.vsWadingVehicle
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setOtherCondition('vsWadingVehicle', !conditions.vsWadingVehicle)"
+            >
+              vs Wading vehicle
+            </button>
+            <button
+              type="button"
+              data-test="condition-target-in-ocean-heavy-surf"
+              :aria-pressed="conditions.targetInOceanHeavySurf ? 'true' : 'false'"
+              title="Target in Ocean during Heavy Surf if attack resolved on IFT, +1 (G.13.4.4.5)"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+              :class="
+                conditions.targetInOceanHeavySurf
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="
+                setOtherCondition(
+                  'targetInOceanHeavySurf',
+                  !conditions.targetInOceanHeavySurf,
+                )
+              "
+            >
+              Target in ocean heavy surf
+            </button>
           </div>
         </div>
       </section>

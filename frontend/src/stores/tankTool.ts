@@ -128,6 +128,21 @@ export function createTankAttackConditions(): TankAttackConditions {
     boreSighted: false,
     tem: 0,
     hindrance: 0,
+    overstacked: false,
+    encircled: false,
+    cx: false,
+    spottedFire: false,
+    bypassTcaChange: false,
+    bypassTcaEqual: false,
+    stun: false,
+    firerInOceanHeavySurf: false,
+    leadership: false,
+    vsOverstackedPersonnel: false,
+    vsMotorcyclist: false,
+    vsCavalry: false,
+    aerialUpperCliffCave: false,
+    vsWadingVehicle: false,
+    targetInOceanHeavySurf: false,
   }
 }
 
