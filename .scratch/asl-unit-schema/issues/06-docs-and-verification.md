@@ -7,6 +7,6 @@
 **Status:** ready-for-agent
 
 - [ ] ASL unit schema reference documents every canonical field, compact armor/weapon/MG/usage/movement/crew/breakdown shapes, TH-colour override behavior, gyrostabilizer capability, exceptions/subjects, note refs, and the LLM sidecar report contract.
-- [ ] Table-data reference documents the YAML/compiler generic Table display contract, the tracked TypeScript To Hit engine-data module, and the unchanged generic Table rendering contract.
+- [ ] Table-data reference documents the YAML/compiler generic Table display contract (`ambush.yaml`, `ift.yaml`), the removed `to-hit.yaml`/tracked TypeScript To Hit table+engine-data module, and the unchanged generic Table rendering contract.
 - [ ] Tank Tool reference documents the exception-aware To Hit contract, TH-colour derivation/overrides, gyrostabilizer gating, and Kill Matrix consistency.
 - [ ] Local normalizer rerun, local game-data re-import (547 vehicles + 248 ordnance), sidecar report existence, frontend unit/type-check/lint suites, and full backend test suite all pass.
