@@ -643,6 +643,29 @@ function nameMatchRank(name: string, query: string): number | null {
 }
 
 /**
+ * Search units by display name only, ignoring metadata. Matching is
+ * case-insensitive and trimmed, ranked exact → prefix → contains, then
+ * alphabetical by name/nation/id. An empty query returns every unit sorted
+ * alphabetically.
+ */
+export function searchUnitsByName(units: readonly AslUnit[], query: string): AslUnit[] {
+  const trimmed = query.trim()
+  if (trimmed === '') return [...units].sort(compareUnits)
+
+  const matches: Array<{ unit: AslUnit; rank: number }> = []
+  for (const unit of units) {
+    const rank = nameMatchRank(unit.name, trimmed)
+    if (rank === null) continue
+    matches.push({ unit, rank })
+  }
+  matches.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return compareUnits(a.unit, b.unit)
+  })
+  return matches.map((match) => match.unit)
+}
+
+/**
  * Filter and order the Reference list. A non-empty name search ignores type and
  * nation filters and ranks exact → prefix → contains, then alphabetical. With
  * an empty query, type/nation filters browse alphabetically; no filters at all
@@ -653,19 +676,7 @@ export function filterReferenceUnits(
   filters: AslReferenceFilters,
 ): AslUnit[] {
   const query = filters.query.trim()
-  if (query !== '') {
-    const matches: Array<{ unit: AslUnit; rank: number }> = []
-    for (const unit of units) {
-      const rank = nameMatchRank(unit.name, query)
-      if (rank === null) continue
-      matches.push({ unit, rank })
-    }
-    matches.sort((a, b) => {
-      if (a.rank !== b.rank) return a.rank - b.rank
-      return compareUnits(a.unit, b.unit)
-    })
-    return matches.map((match) => match.unit)
-  }
+  if (query !== '') return searchUnitsByName(units, query)
 
   if (filters.typeFilter === null && filters.nation === null) return []
 
