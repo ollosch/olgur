@@ -214,7 +214,7 @@ function handleRuleResultClick(e: MouseEvent, rule: Rule): void {
 
 function performToolAction(toolId: string): void {
   if (toolId === 'tables') {
-    gameDataPanel.openTablePicker()
+    gameDataPanel.toggleTable(contentStore.activeTables[0]?.id ?? null)
     return
   }
   if (toolId === 'sop' && contentStore.activeSop) {

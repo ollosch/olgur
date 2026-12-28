@@ -2,21 +2,36 @@
 import { computed } from 'vue'
 import GameTable from '@/components/game-data/GameTable.vue'
 import RuleContent from '@/components/RuleContent.vue'
+import TablePicker from '@/components/game-data/TablePicker.vue'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
 import ToolSurfaceHeader from '@/components/game-data/ToolSurfaceHeader.vue'
 import type { GameDatum } from '@/types/domain'
 import type { TableDocument } from '@/types/table'
 
-const props = defineProps<{
-  table: GameDatum
-  open: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    table: GameDatum
+    open: boolean
+    tables?: readonly GameDatum[]
+  }>(),
+  {
+    tables: () => [],
+  },
+)
 const emit = defineEmits<{
   close: []
+  select: [table: GameDatum]
 }>()
 
 const title = computed((): string => props.table.name)
 const content = computed((): TableDocument => props.table.content as unknown as TableDocument)
+const availableTables = computed((): readonly GameDatum[] =>
+  props.tables.length > 0 ? props.tables : [props.table],
+)
+
+function selectTable(table: GameDatum): void {
+  emit('select', table)
+}
 </script>
 
 <template>
@@ -38,6 +53,12 @@ const content = computed((): TableDocument => props.table.content as unknown as 
           </h2>
           <span data-test="table-panel-title" class="sr-only">{{ title }}</span>
         </template>
+        <TablePicker
+          :model-value="props.table.id"
+          :tables="availableTables"
+          :selected-table="props.table"
+          @select="selectTable"
+        />
       </ToolSurfaceHeader>
 
       <div class="min-h-0 flex-1 overflow-y-auto p-4">

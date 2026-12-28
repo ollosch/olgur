@@ -184,7 +184,8 @@ describe('GlobalSearchOverlay — results', () => {
     expect(result.exists()).toBe(true)
     await result.trigger('click')
 
-    expect(useGameDataPanelStore().openTableId).toBe('table-ambush')
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
     expect(useShortcutStore().overlayOpen).toBe(false)
   })
 
@@ -210,7 +211,8 @@ describe('GlobalSearchOverlay — results', () => {
     await wrapper.find('input').setValue('ift')
     await wrapper.find('[data-test="search-table-result"]').trigger('keydown', { key: 'Enter' })
 
-    expect(useGameDataPanelStore().openTableId).toBe('table-ift')
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ift')
     expect(useShortcutStore().overlayOpen).toBe(false)
   })
 
@@ -249,7 +251,8 @@ describe('GlobalSearchOverlay — results', () => {
     expect(wrapper.text()).toContain('Expansion IFT')
     expect(wrapper.text()).not.toContain('Core IFT')
     await wrapper.find('[data-test="search-table-result"]').trigger('click')
-    expect(useGameDataPanelStore().openTableId).toBe('exp-ift')
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('exp-ift')
   })
 
   it('finds the active SOP and opens the SOP surface, clearing any open Table', async () => {
@@ -279,7 +282,8 @@ describe('GlobalSearchOverlay — results', () => {
     await result.trigger('click')
 
     expect(useGameDataPanelStore().sopOpen).toBe(true)
-    expect(useGameDataPanelStore().openTableId).toBeNull()
+    expect(useGameDataPanelStore().tableOpen).toBe(false)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-prior')
     expect(useShortcutStore().overlayOpen).toBe(false)
   })
 
@@ -301,7 +305,7 @@ describe('GlobalSearchOverlay — results', () => {
     expect(wrapper.text()).toContain('No results')
   })
 
-  it('opens the Tables picker from the Tables tool result', async () => {
+  it('opens the Table surface from the Tables tool result like the toolbar button', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     await seedSearch({
@@ -326,8 +330,9 @@ describe('GlobalSearchOverlay — results', () => {
     expect(result.text()).toContain('Tables')
     await result.trigger('click')
 
-    expect(useGameDataPanelStore().tablePickerOpen).toBe(true)
-    expect(useGameDataPanelStore().openTableId).toBeNull()
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ift')
+    expect('tablePickerOpen' in useGameDataPanelStore()).toBe(false)
     expect(useShortcutStore().overlayOpen).toBe(false)
 
     await wrapper.find('input').setValue('sequence')

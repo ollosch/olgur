@@ -831,7 +831,7 @@ describe('SystemHeader — draft/release switch', () => {
     })
   })
 
-  describe('Tables toolbar button and picker', () => {
+  describe('Tables toolbar button', () => {
     beforeEach(() => {
       setActivePinia(createPinia())
       contentSource.reset()
@@ -845,7 +845,7 @@ describe('SystemHeader — draft/release switch', () => {
       expect(wrapper.find('button[title="Tables"]').exists()).toBe(false)
     })
 
-    it('opens a modal listing active tables with a search filter and selects one', async () => {
+    it('opens the Table surface directly with the first active table and toggles it closed', async () => {
       await seedSystem({ 'content.view_draft': true })
       const tables = [
         makeGameDatum('table-ambush', { name: 'A11.4 Ambush', slug: 'ambush' }),
@@ -853,55 +853,60 @@ describe('SystemHeader — draft/release switch', () => {
       ]
       await seedLoadedGameData(tables)
       const wrapper = mountHeader()
+      const panel = useGameDataPanelStore()
       const button = wrapper.find('[data-test="tables-toolbar-button"]')
 
       expect(button.exists()).toBe(true)
       expect(button.attributes('title')).toBe('Tables')
+      expect(button.attributes('aria-pressed')).toBe('false')
       expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
 
       await button.trigger('click')
 
-      expect(useGameDataPanelStore().tablePickerOpen).toBe(true)
-      expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(true)
-      expect(wrapper.findAll('[data-test="table-picker-item"]')).toHaveLength(2)
-      expect(wrapper.find('[data-test="table-picker-dialog"]').text()).toContain('A11.4 Ambush')
-      expect(wrapper.find('[data-test="table-picker-dialog"]').text()).toContain(
-        'Infantry Fire Table',
-      )
-
-      const search = wrapper.find('[data-test="table-picker-search"]')
-      await search.setValue('inf')
-      expect(wrapper.findAll('[data-test="table-picker-item"]')).toHaveLength(1)
-      expect(wrapper.find('[data-test="table-picker-item"]').text()).toBe('Infantry Fire Table')
-
-      await search.setValue('not-a-table')
-      expect(wrapper.find('[data-test="table-picker-empty"]').exists()).toBe(true)
-
-      await search.setValue('amb')
-      await wrapper.find('[data-test="table-picker-item"]').trigger('click')
-      await flushPromises()
-
-      expect(useGameDataPanelStore().openTableId).toBe('table-ambush')
-      expect(useGameDataPanelStore().tablePickerOpen).toBe(false)
+      expect(panel.tableOpen).toBe(true)
+      expect(panel.selectedTableId).toBe('table-ambush')
+      expect(button.attributes('aria-pressed')).toBe('true')
+      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
       expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
+
+      await button.trigger('click')
+
+      expect(panel.tableOpen).toBe(false)
+      expect(panel.selectedTableId).toBe('table-ambush')
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.classes()).not.toContain('bg-muted')
     })
 
-    it('opens from the shared picker state and resets it when the header unmounts', async () => {
+    it('reopens the remembered table instead of the first active table', async () => {
+      await seedSystem({ 'content.view_draft': true })
+      const tables = [
+        makeGameDatum('table-ambush', { name: 'A11.4 Ambush', slug: 'ambush' }),
+        makeGameDatum('table-ift', { name: 'Infantry Fire Table', slug: 'ift' }),
+      ]
+      await seedLoadedGameData(tables)
+      const panel = useGameDataPanelStore()
+      panel.openTable('table-ift')
+      panel.closeTable()
+      const wrapper = mountHeader()
+      const button = wrapper.find('[data-test="tables-toolbar-button"]')
+
+      await button.trigger('click')
+
+      expect(panel.tableOpen).toBe(true)
+      expect(panel.selectedTableId).toBe('table-ift')
+    })
+
+    it('replaces another open tool when clicked', async () => {
       await seedSystem({ 'content.view_draft': true })
       await seedLoadedGameData([makeGameDatum('table-ambush', { name: 'Ambush', slug: 'ambush' })])
       const wrapper = mountHeader()
       const panel = useGameDataPanelStore()
+      panel.openSop()
 
-      panel.openTablePicker()
-      await wrapper.vm.$nextTick()
+      await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
 
-      expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(true)
-      expect(wrapper.find('[data-test="tables-toolbar-button"]').attributes('aria-pressed')).toBe(
-        'true',
-      )
-
-      wrapper.unmount()
-      expect(panel.tablePickerOpen).toBe(false)
+      expect(panel.tableOpen).toBe(true)
+      expect(panel.sopOpen).toBe(false)
     })
   })
 

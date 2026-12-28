@@ -22,10 +22,10 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const sopOpen = ref(false)
   /** True while the SOP is open as the small-screen full-screen modal. */
   const sopModalOpen = ref(false)
-  /** The session-local id of the Table open in the minimal table surface. */
-  const openTableId = ref<string | null>(null)
-  /** Shared Tables picker modal open state (toolbar button and search result). */
-  const tablePickerOpen = ref(false)
+  /** Session-local open state of the shared Table tool surface. */
+  const tableOpen = ref(false)
+  /** Last selected Table id, remembered while the Table surface is closed. */
+  const selectedTableId = ref<string | null>(null)
   /** Session-local open state of the shared Formation Manager tool surface. */
   const formationManagerOpen = ref(false)
   /** Session-local open state of the Terrain Effects Chart tool surface. */
@@ -43,10 +43,12 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   /**
    * The shared tool surface shows one tool at a time: opening any tool replaces
    * the SOP, Table, Formation Manager, Terrain Effects Chart, or Tank Tool.
+   * Closing a tool remembers its session state; resetTable() clears the Table
+   * selection on System switch, unmount, or data disappearance.
    */
   function clearTools(): void {
     sopOpen.value = false
-    openTableId.value = null
+    tableOpen.value = false
     formationManagerOpen.value = false
     terrainChartOpen.value = false
     tankToolOpen.value = false
@@ -67,11 +69,29 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
 
   function openTable(tableId: string): void {
     clearTools()
-    openTableId.value = tableId
+    selectedTableId.value = tableId
+    tableOpen.value = true
+  }
+
+  function toggleTable(fallbackTableId: string | null = null): void {
+    if (tableOpen.value) {
+      tableOpen.value = false
+      return
+    }
+    const tableId = selectedTableId.value ?? fallbackTableId
+    if (tableId === null) return
+    clearTools()
+    selectedTableId.value = tableId
+    tableOpen.value = true
   }
 
   function closeTable(): void {
-    openTableId.value = null
+    tableOpen.value = false
+  }
+
+  function resetTable(): void {
+    tableOpen.value = false
+    selectedTableId.value = null
   }
 
   function toggleFormationManager(): void {
@@ -125,20 +145,12 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     tankToolOpen.value = false
   }
 
-  function openTablePicker(): void {
-    tablePickerOpen.value = true
-  }
-
-  function closeTablePicker(): void {
-    tablePickerOpen.value = false
-  }
-
   return {
     sopStates,
     sopOpen,
     sopModalOpen,
-    openTableId,
-    tablePickerOpen,
+    tableOpen,
+    selectedTableId,
     formationManagerOpen,
     terrainChartOpen,
     tankToolOpen,
@@ -146,7 +158,9 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     toggleSop,
     openSop,
     openTable,
+    toggleTable,
     closeTable,
+    resetTable,
     toggleFormationManager,
     openFormationManager,
     closeFormationManager,
@@ -156,7 +170,5 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     toggleTankTool,
     openTankTool,
     closeTankTool,
-    openTablePicker,
-    closeTablePicker,
   }
 })

@@ -35,9 +35,7 @@ import { toast } from 'vue-sonner'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
-import TablePickerDialog from '@/components/game-data/TablePickerDialog.vue'
-import type { GameDatum } from '@/types/domain'
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed } from 'vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -54,10 +52,6 @@ const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
 const proofreadOpen = ref(false)
 const retryingConnection = ref(false)
-
-onBeforeUnmount(() => {
-  gameDataPanel.closeTablePicker()
-})
 
 async function retryConnection(): Promise<void> {
   if (retryingConnection.value) return
@@ -99,8 +93,8 @@ function toggleFormationManager(): void {
   gameDataPanel.toggleFormationManager()
 }
 
-function openTable(table: GameDatum): void {
-  gameDataPanel.openTable(table.id)
+function toggleTable(): void {
+  gameDataPanel.toggleTable(contentStore.activeTables[0]?.id ?? null)
 }
 
 const isAslSystem = computed(() =>
@@ -255,14 +249,14 @@ async function logout(): Promise<void> {
         size="icon"
         class="w-8 h-8 shrink-0"
         :class="
-          gameDataPanel.tablePickerOpen
+          gameDataPanel.tableOpen
             ? 'bg-muted text-primary hover:bg-muted hover:text-primary'
             : ''
         "
-        :aria-pressed="gameDataPanel.tablePickerOpen"
+        :aria-pressed="gameDataPanel.tableOpen"
         title="Tables"
         data-test="tables-toolbar-button"
-        @click="gameDataPanel.openTablePicker()"
+        @click="toggleTable"
       >
         <Table2 class="w-4 h-4" />
       </Button>
@@ -421,12 +415,6 @@ async function logout(): Promise<void> {
       </TabsList>
     </Tabs>
   </header>
-
-  <TablePickerDialog
-    v-model:open="gameDataPanel.tablePickerOpen"
-    :tables="contentStore.activeTables"
-    @select="openTable"
-  />
 
   <!-- Manage Members Dialog (lives here so manageMembersOpen state is local) -->
   <ManageMembersDialog

@@ -37,26 +37,30 @@ describe('game data panel store', () => {
     expect(panel.sopOpen).toBe(true)
 
     panel.openTable('table-ambush')
-    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.tableOpen).toBe(true)
+    expect(panel.selectedTableId).toBe('table-ambush')
     expect(panel.sopOpen).toBe(false)
 
     panel.toggleSop()
     expect(panel.sopOpen).toBe(true)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBe('table-ambush')
 
     panel.openTable('table-ambush')
     panel.closeTable()
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBe('table-ambush')
   })
 
-  it('opens the SOP surface and clears any open Table', () => {
+  it('opens the SOP surface and closes any open Table while remembering its selection', () => {
     const panel = useGameDataPanelStore()
 
     panel.openTable('table-ambush')
     panel.openSop()
 
     expect(panel.sopOpen).toBe(true)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBe('table-ambush')
   })
 
   it('keeps one active tool with formation manager as well as SOP and tables', () => {
@@ -72,15 +76,16 @@ describe('game data panel store', () => {
     panel.openFormationManager()
     expect(panel.formationManagerOpen).toBe(true)
     expect(panel.sopOpen).toBe(false)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
 
     panel.openTable('table-ambush')
-    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.tableOpen).toBe(true)
+    expect(panel.selectedTableId).toBe('table-ambush')
     expect(panel.formationManagerOpen).toBe(false)
 
     panel.openFormationManager()
     expect(panel.formationManagerOpen).toBe(true)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
 
     panel.toggleFormationManager()
     expect(panel.formationManagerOpen).toBe(false)
@@ -119,12 +124,12 @@ describe('game data panel store', () => {
     expect(panel.sopOpen).toBe(false)
 
     panel.openTable('table-ambush')
-    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.tableOpen).toBe(true)
     expect(panel.terrainChartOpen).toBe(false)
 
     panel.openTerrainChart()
     expect(panel.terrainChartOpen).toBe(true)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
 
     panel.openFormationManager()
     expect(panel.formationManagerOpen).toBe(true)
@@ -134,7 +139,7 @@ describe('game data panel store', () => {
     expect(panel.terrainChartOpen).toBe(true)
     expect(panel.formationManagerOpen).toBe(false)
     expect(panel.sopOpen).toBe(false)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
   })
 
   it('opens, toggles, and closes the Tank Tool', () => {
@@ -170,12 +175,13 @@ describe('game data panel store', () => {
     expect(panel.sopOpen).toBe(false)
 
     panel.openTable('table-ambush')
-    expect(panel.openTableId).toBe('table-ambush')
+    expect(panel.tableOpen).toBe(true)
+    expect(panel.selectedTableId).toBe('table-ambush')
     expect(panel.tankToolOpen).toBe(false)
 
     panel.openTankTool()
     expect(panel.tankToolOpen).toBe(true)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
 
     panel.openFormationManager()
     expect(panel.formationManagerOpen).toBe(true)
@@ -193,24 +199,41 @@ describe('game data panel store', () => {
     expect(panel.tankToolOpen).toBe(true)
     expect(panel.terrainChartOpen).toBe(false)
     expect(panel.sopOpen).toBe(false)
-    expect(panel.openTableId).toBeNull()
+    expect(panel.tableOpen).toBe(false)
     expect(panel.formationManagerOpen).toBe(false)
   })
 
-  it('shares the Tables picker open state with the toolbar and overlay', () => {
+  it('toggles a Table surface with the remembered or fallback table and resets on request', () => {
     const panel = useGameDataPanelStore()
 
-    expect(panel.tablePickerOpen).toBe(false)
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBeNull()
+    expect('tablePickerOpen' in panel).toBe(false)
 
-    panel.openTablePicker()
-    expect(panel.tablePickerOpen).toBe(true)
+    panel.toggleTable(null)
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBeNull()
 
-    panel.tablePickerOpen = false
-    expect(panel.tablePickerOpen).toBe(false)
+    panel.toggleTable('table-ambush')
+    expect(panel.tableOpen).toBe(true)
+    expect(panel.selectedTableId).toBe('table-ambush')
 
-    panel.openTablePicker()
-    panel.closeTablePicker()
-    expect(panel.tablePickerOpen).toBe(false)
+    panel.toggleTable('table-ift')
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBe('table-ambush')
+
+    panel.openTable('table-ift')
+    panel.closeTable()
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBe('table-ift')
+
+    panel.toggleTable('table-ambush')
+    expect(panel.tableOpen).toBe(true)
+    expect(panel.selectedTableId).toBe('table-ift')
+
+    panel.resetTable()
+    expect(panel.tableOpen).toBe(false)
+    expect(panel.selectedTableId).toBeNull()
   })
 
   it('keeps remembered state per SOP and starts fresh in a new store', () => {

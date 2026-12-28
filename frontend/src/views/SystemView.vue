@@ -101,6 +101,7 @@ onBeforeUnmount(() => {
   // preserved for a same-System reopen.
   readerSession.end()
   contentStore.setLocalReader(false)
+  gameDataPanel.resetTable()
   gameDataPanel.closeFormationManager()
   gameDataPanel.closeTerrainChart()
   gameDataPanel.closeTankTool()
@@ -111,7 +112,7 @@ onBeforeUnmount(() => {
 
 // Handle direct URL navigation between different systems
 watch(systemId, async (newId) => {
-  gameDataPanel.closeTablePicker()
+  gameDataPanel.resetTable()
   gameDataPanel.closeFormationManager()
   gameDataPanel.closeTerrainChart()
   gameDataPanel.closeTankTool()
@@ -253,17 +254,25 @@ function closeTerrainChart(): void {
   gameDataPanel.closeTerrainChart()
   terrainChartStore.clearSelection()
 }
-const activeTable = computed((): GameDatum | null => {
-  if (gameDataPanel.openTableId === null) return null
-  return activeTables.value.find((table) => table.id === gameDataPanel.openTableId) ?? null
+const selectedTable = computed((): GameDatum | null => {
+  if (gameDataPanel.selectedTableId === null) return null
+  return activeTables.value.find((table) => table.id === gameDataPanel.selectedTableId) ?? null
 })
+
+const activeTable = computed((): GameDatum | null =>
+  gameDataPanel.tableOpen ? selectedTable.value : null,
+)
+
+function openTable(table: GameDatum): void {
+  gameDataPanel.openTable(table.id)
+}
 
 watch(activeSop, (sop) => {
   if (!sop) gameDataPanel.sopOpen = false
 })
 
-watch(activeTable, (table) => {
-  if (!table) gameDataPanel.closeTable()
+watch(selectedTable, (table) => {
+  if (gameDataPanel.selectedTableId !== null && !table) gameDataPanel.resetTable()
 })
 
 watch(activeFormationRoster, (roster) => {
@@ -481,8 +490,10 @@ async function saveTerrainChartPreferences(state: TerrainChartPreferences): Prom
         <TableSurface
           v-if="activeTable"
           :table="activeTable"
+          :tables="activeTables"
           :open="true"
           @close="gameDataPanel.closeTable()"
+          @select="openTable"
         />
 
         <FormationManagerSurface

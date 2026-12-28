@@ -319,7 +319,8 @@ describe('TableSurface', () => {
     expect(panel.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(panel.text()).toContain('Cavalry, vehicle, pillbox')
     expect(panel.text()).toContain('+2')
-    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
+    expect(panel.find('[data-test="table-picker-input"]').exists()).toBe(true)
+    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(1)
 
     await panel.find('[data-test="table-panel-close"]').trigger('click')
     expect(open.value).toBe(false)
@@ -338,8 +339,11 @@ describe('TableSurface', () => {
     expect(header.find('[data-test="table-panel-controls"]').exists()).toBe(true)
     expect(header.find('[data-test="table-panel-pin"]').exists()).toBe(true)
     expect(header.find('[data-test="table-panel-close"]').exists()).toBe(true)
+    expect(header.find('[data-test="table-picker"]').exists()).toBe(true)
+    expect(header.find('[data-test="table-picker-input"]').exists()).toBe(true)
     expect(header.classes()).toContain('flex-wrap')
     expect(header.find('[data-table-title]').classes()).toContain('truncate')
+    expect(header.find('[data-test="table-picker"]').classes()).toContain('min-w-0')
     expect(header.find('[data-test="table-panel-controls"]').classes()).toContain('shrink-0')
     expect(panel.findAll('[data-test="table-panel-header"]')).toHaveLength(1)
     expect(panel.findAll('[data-table-title]')).toHaveLength(1)
@@ -354,6 +358,7 @@ describe('TableSurface', () => {
     expect(header.exists()).toBe(true)
     expect(header.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(header.find('[data-table-title]').text()).toBe('A11.4 Ambush')
+    expect(header.find('[data-test="table-picker-input"]').exists()).toBe(true)
     expect(header.find('[data-test="table-panel-controls"]').classes()).toContain('shrink-0')
     for (const control of ['table-panel-pin', 'table-panel-close']) {
       expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
@@ -410,7 +415,7 @@ describe('SystemView minimal table surface', () => {
     vi.unstubAllGlobals()
   })
 
-  it('opens the imported Ambush table from the Tables toolbar picker and closes it', async () => {
+  it('opens the imported Ambush table directly from the Tables toolbar, remembers it, and closes it', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -486,28 +491,49 @@ describe('SystemView minimal table surface', () => {
 
     await button.trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(true)
-    await wrapper.find('[data-test="table-picker-search"]').setValue('amb')
-    await wrapper.find('[data-test="table-picker-item"][data-table-slug="ambush"]').trigger('click')
-    await flushPromises()
 
     expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
-    expect(useGameDataPanelStore().openTableId).toBe('table-ambush')
-    const panel = wrapper.find('[data-test="table-panel"]')
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    let panel = wrapper.find('[data-test="table-panel"]')
     expect(panel.exists()).toBe(true)
     expect(panel.find('[data-table-title]').text()).toBe('A11.4 Ambush')
     expect(panel.text()).toContain('Cavalry, vehicle, pillbox')
     expect(panel.text()).toContain('+x')
+    let pickerInput = panel.find('[data-test="table-picker-input"]')
+    expect((pickerInput.element as HTMLInputElement).value).toBe('A11.4 Ambush')
 
     await panel.find('[data-test="table-panel-close"]').trigger('click')
     await flushPromises()
-    expect(useGameDataPanelStore().openTableId).toBeNull()
+    expect(useGameDataPanelStore().tableOpen).toBe(false)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
     expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
 
+    await button.trigger('click')
+    await flushPromises()
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(button.attributes('aria-pressed')).toBe('true')
+    panel = wrapper.find('[data-test="table-panel"]')
+    expect(panel.exists()).toBe(true)
+    pickerInput = panel.find('[data-test="table-picker-input"]')
+    expect((pickerInput.element as HTMLInputElement).value).toBe('A11.4 Ambush')
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(useGameDataPanelStore().tableOpen).toBe(false)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
+    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
     wrapper.unmount()
+    expect(useGameDataPanelStore().tableOpen).toBe(false)
+    expect(useGameDataPanelStore().selectedTableId).toBeNull()
   })
 
-  it('opens the imported IFT from the Tables picker with its matrix, notes, and separate modifier groups', async () => {
+  it('switches to the imported IFT from the inline Table picker with its matrix, notes, and separate modifier groups', async () => {
     installViewportMatchMedia(1600)
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -584,19 +610,32 @@ describe('SystemView minimal table surface', () => {
 
     await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-test="table-picker-search"]').setValue('inf')
-    const items = wrapper.findAll('[data-test="table-picker-item"]')
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
+
+    const pickerInput = wrapper.find('[data-test="table-picker-input"]')
+    expect((pickerInput.element as HTMLInputElement).value).toBe('A11.4 Ambush')
+    await pickerInput.trigger('focus')
+    await pickerInput.setValue('inf')
+    await nextTick()
+    const items = wrapper.findAll('[data-test="table-picker-option"]')
     expect(items).toHaveLength(1)
     expect(items[0]!.attributes('data-table-slug')).toBe('ift')
     await items[0]!.trigger('click')
     await flushPromises()
 
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ift')
     const panel = wrapper.find('[data-test="table-panel"]')
     expect(panel.exists()).toBe(true)
     expect(panel.find('[data-test="table-panel-title"]').text()).toBe(
       'A7 Infantry Fire Table (IFT)',
     )
     expect(panel.find('[data-table-title]').text()).toBe('A7 INFANTRY FIRE TABLE (IFT)')
+    const closedPickerInput = panel.find('[data-test="table-picker-input"]')
+    expect((closedPickerInput.element as HTMLInputElement).value).toBe(
+      'A7 Infantry Fire Table (IFT)',
+    )
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
 
     const matrix = panel.find('[data-table-block][data-block-id="matrix"]')
     expect(matrix.exists()).toBe(true)
@@ -709,7 +748,18 @@ describe('SystemView minimal table surface', () => {
     expect(row2.attributes('data-grid-row-selected')).toBe('true')
     expect(row2.find('td[data-grid-col="fp6"]').classes()).toContain('bg-primary/10')
 
-    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
+    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(1)
+
+    contentSource.seedDraftKind({
+      moduleId: 'core',
+      kind: 'game-data',
+      items: [makeAmbushDatum()],
+    })
+    await useContentStore().fetchGameData('sys1', 'core')
+    await flushPromises()
+    expect(useGameDataPanelStore().tableOpen).toBe(false)
+    expect(useGameDataPanelStore().selectedTableId).toBeNull()
+    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
 
     wrapper.unmount()
   })
@@ -797,14 +847,13 @@ describe('SystemView minimal table surface', () => {
 
     await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-test="table-picker-item"][data-table-slug="ambush"]').trigger('click')
-    await flushPromises()
 
     expect(wrapper.findAll('[data-tool-surface]')).toHaveLength(1)
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(true)
     expect(useGameDataPanelStore().sopOpen).toBe(false)
-    expect(useGameDataPanelStore().openTableId).toBe('table-ambush')
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
 
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await flushPromises()
@@ -812,8 +861,103 @@ describe('SystemView minimal table surface', () => {
     expect(wrapper.findAll('[data-tool-surface]')).toHaveLength(1)
     expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
-    expect(useGameDataPanelStore().openTableId).toBeNull()
+    expect(useGameDataPanelStore().tableOpen).toBe(false)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
     expect(useGameDataPanelStore().sopOpen).toBe(true)
+
+    await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-tool-surface]')).toHaveLength(1)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(true)
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
+    expect(useGameDataPanelStore().sopOpen).toBe(false)
+
+    wrapper.unmount()
+  })
+
+  it('resets the selected table when switching Systems', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+    const permissions = {
+      'content.view_draft': true,
+      'content.view_released': false,
+    }
+    const systems: Array<[string, GameDatum[]]> = [
+      ['sys1', [makeAmbushDatum(), makeIftDatum()]],
+      ['sys2', [makeAmbushDatum('table-sys2-ambush')]],
+    ]
+    for (const [id, tables] of systems) {
+      useMembershipStore().setMembership(id, makeMembership(id, {}))
+      contentSource.seedServerSystem({
+        id,
+        config: { global_rule_numbers: false },
+        modules: [{ id: 'core', isCore: true, sortOrder: 0, permissions }],
+      })
+      contentSource.seedDraftContent({
+        systemId: id,
+        moduleId: 'core',
+        rules: [
+          makeRule(`${id}-1`, { module_id: 'core', number: '1.1', title: 'Rule 1.1', content: '' }),
+        ],
+        gameData: tables,
+      })
+    }
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: { template: '<div />' } },
+        {
+          path: '/systems/:systemId',
+          name: 'system',
+          component: SystemView,
+          children: [
+            {
+              path: 'rule/:ruleId',
+              name: 'system-rule',
+              component: { template: '<div />' },
+            },
+          ],
+        },
+      ],
+    })
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const wrapper = mount(
+      defineComponent({ template: '<router-view />' }),
+      {
+        global: {
+          plugins: [pinia, router],
+          stubs: {
+            ...dialogStubs(),
+            LeftPanelContent: true,
+            VersionStatusBadge: true,
+          },
+        },
+      },
+    )
+    await flushPromises()
+    await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
+    await flushPromises()
+    expect(useGameDataPanelStore().selectedTableId).toBe('table-ambush')
+    expect(useGameDataPanelStore().tableOpen).toBe(true)
+
+    await router.push('/systems/sys2')
+    await flushPromises()
+    expect(useGameDataPanelStore().tableOpen).toBe(false)
+    expect(useGameDataPanelStore().selectedTableId).toBeNull()
 
     wrapper.unmount()
   })

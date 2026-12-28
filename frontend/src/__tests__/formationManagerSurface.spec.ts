@@ -727,11 +727,8 @@ describe('SystemView Formation Manager workspace integration', () => {
 
     await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
     await flushPromises()
-    await wrapper
-      .find('[data-test="table-picker-item"][data-table-slug="ambush"]')
-      .trigger('click')
-    await flushPromises()
     expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(true)
+    expect(panel.selectedTableId).toBe('table-ambush')
     expect(wrapper.find('[data-test="formation-manager-panel"]').exists()).toBe(false)
     expect(panel.formationManagerOpen).toBe(false)
     expect(wrapper.findAll('[data-tool-surface]')).toHaveLength(1)
