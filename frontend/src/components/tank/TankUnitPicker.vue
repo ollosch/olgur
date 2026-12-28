@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
-import { onClickOutside } from '@vueuse/core'
+import { computed } from 'vue'
 import { X } from '@lucide/vue'
 import TankListCounterThumbnail from '@/components/tank/TankListCounterThumbnail.vue'
 import type {
   TankUnitPickerEmits,
   TankUnitPickerProps,
 } from '@/components/tank/tankUnitPicker'
+import { useSearchableCombobox } from '@/composables/useSearchableCombobox'
 import { formatNation, searchUnitsByName } from '@/lib/asl/units'
 import type { AslUnit } from '@/types/asl'
 
@@ -31,21 +31,7 @@ const props = withDefaults(defineProps<TankUnitPickerProps>(), {
 
 const emit = defineEmits<TankUnitPickerEmits>()
 
-const baseId = useId()
-const inputId = `${baseId}-input`
-const listboxId = `${baseId}-listbox`
-const disabledReasonId = `${baseId}-disabled-reason`
-
-const rootRef = ref<HTMLElement | null>(null)
-const isOpen = ref(false)
-const query = ref('')
-const activeIndex = ref(-1)
-
-const filteredUnits = computed<AslUnit[]>(() =>
-  searchUnitsByName(props.options, query.value),
-)
-
-const pickerOptions = computed<PickerOption[]>(() => {
+function buildPickerOptions(units: readonly AslUnit[]): PickerOption[] {
   const options: PickerOption[] = []
   if (props.allowNull) {
     options.push({
@@ -55,7 +41,7 @@ const pickerOptions = computed<PickerOption[]>(() => {
       label: props.nullOptionLabel,
     })
   }
-  for (const unit of filteredUnits.value) {
+  for (const unit of units) {
     options.push({
       key: unit.id,
       value: unit.id,
@@ -64,7 +50,45 @@ const pickerOptions = computed<PickerOption[]>(() => {
     })
   }
   return options
+}
+
+const {
+  baseId,
+  rootRef,
+  isOpen,
+  query,
+  activeIndex,
+  listboxId,
+  activeOptionId,
+  optionId,
+  openList,
+  closeList,
+  onInput,
+  onKeydown,
+  chooseOption,
+  onRootClick,
+} = useSearchableCombobox<PickerOption>({
+  options: (queryValue) => buildPickerOptions(searchUnitsByName(props.options, queryValue)),
+  optionValue: (option) => option.value,
+  selectedValue: () => props.modelValue,
+  disabled: () => props.disabled,
+  watchSource: () => props.options,
+  onSelect: (option) => {
+    emit('update:modelValue', option.value)
+    emit('select', option.unit)
+  },
 })
+
+const inputId = `${baseId}-input`
+const disabledReasonId = `${baseId}-disabled-reason`
+
+const filteredUnits = computed<AslUnit[]>(() =>
+  searchUnitsByName(props.options, query.value),
+)
+
+const pickerOptions = computed<PickerOption[]>(() =>
+  buildPickerOptions(filteredUnits.value),
+)
 
 const resolvedSelected = computed<AslUnit | null>(() => {
   if (props.modelValue === null) return null
@@ -79,12 +103,6 @@ const closedLabel = computed<string>(() => {
 })
 
 const inputValue = computed<string>(() => (isOpen.value ? query.value : closedLabel.value))
-
-const activeOptionId = computed<string | undefined>(() => {
-  if (!isOpen.value || activeIndex.value < 0) return undefined
-  if (activeIndex.value >= pickerOptions.value.length) return undefined
-  return optionId(activeIndex.value)
-})
 
 const countLabel = computed<string>(() => {
   const count = filteredUnits.value.length
@@ -103,123 +121,14 @@ const showClearButton = computed<boolean>(
   () => !props.disabled && (props.modelValue !== null || query.value !== ''),
 )
 
-function optionId(index: number): string {
-  return `${baseId}-option-${index}`
-}
-
 function unitMetaLabel(unit: AslUnit): string {
   const nation = formatNation(unit.nation)
   const type = unit.type.trim() || (unit.kind === 'vehicle' ? 'Vehicle' : 'Ordnance')
   return [nation, type].filter(Boolean).join(' · ')
 }
 
-function initialActiveIndex(): number {
-  const options = pickerOptions.value
-  if (options.length === 0) return -1
-  const selectedIndex = options.findIndex((option) => option.value === props.modelValue)
-  return selectedIndex >= 0 ? selectedIndex : 0
-}
-
-function scrollActiveIntoView(): void {
-  if (activeIndex.value < 0) return
-  void nextTick(() => {
-    const options = rootRef.value?.querySelectorAll<HTMLElement>('[role="option"]')
-    options?.[activeIndex.value]?.scrollIntoView?.({ block: 'nearest' })
-  })
-}
-
-function openList(): void {
-  if (props.disabled || isOpen.value) return
-  query.value = ''
-  isOpen.value = true
-  activeIndex.value = initialActiveIndex()
-  scrollActiveIntoView()
-}
-
-function closeList(): void {
-  isOpen.value = false
-  query.value = ''
-  activeIndex.value = -1
-}
-
-function onInput(event: Event): void {
-  if (props.disabled) return
-  query.value = (event.target as HTMLInputElement).value
-  isOpen.value = true
-  activeIndex.value = pickerOptions.value.length > 0 ? 0 : -1
-  scrollActiveIntoView()
-}
-
-function moveActive(delta: 1 | -1): void {
-  const count = pickerOptions.value.length
-  if (count === 0) {
-    activeIndex.value = -1
-    return
-  }
-  if (activeIndex.value < 0) {
-    activeIndex.value = delta > 0 ? 0 : count - 1
-  } else {
-    activeIndex.value = (activeIndex.value + delta + count) % count
-  }
-  scrollActiveIntoView()
-}
-
-function onKeydown(event: KeyboardEvent): void {
-  if (props.disabled) return
-  switch (event.key) {
-    case 'ArrowDown': {
-      event.preventDefault()
-      if (!isOpen.value) {
-        openList()
-      } else {
-        moveActive(1)
-      }
-      break
-    }
-    case 'ArrowUp': {
-      event.preventDefault()
-      if (!isOpen.value) {
-        openList()
-        const count = pickerOptions.value.length
-        activeIndex.value = count > 0 ? count - 1 : -1
-        scrollActiveIntoView()
-      } else {
-        moveActive(-1)
-      }
-      break
-    }
-    case 'Enter': {
-      if (!isOpen.value) {
-        event.preventDefault()
-        openList()
-        break
-      }
-      const option = pickerOptions.value[activeIndex.value]
-      if (option) {
-        event.preventDefault()
-        chooseOption(option)
-      }
-      break
-    }
-    case 'Escape': {
-      if (isOpen.value) {
-        event.preventDefault()
-        event.stopPropagation()
-        closeList()
-      }
-      break
-    }
-    case 'Tab': {
-      if (isOpen.value) closeList()
-      break
-    }
-  }
-}
-
-function chooseOption(option: PickerOption): void {
-  closeList()
-  emit('update:modelValue', option.value)
-  emit('select', option.unit)
+function isOptionSelected(option: PickerOption): boolean {
+  return option.value === props.modelValue
 }
 
 function clearSelection(): void {
@@ -232,33 +141,6 @@ function clearSelection(): void {
   }
 }
 
-function onRootClick(): void {
-  if (!isOpen.value) openList()
-}
-
-onClickOutside(rootRef, () => {
-  if (isOpen.value) closeList()
-})
-
-watch(
-  () => props.disabled,
-  (disabled) => {
-    if (disabled) closeList()
-  },
-)
-
-watch(
-  () => props.options,
-  () => {
-    if (!isOpen.value) return
-    const count = pickerOptions.value.length
-    if (count === 0) {
-      activeIndex.value = -1
-    } else if (activeIndex.value >= count || activeIndex.value < 0) {
-      activeIndex.value = 0
-    }
-  },
-)
 </script>
 
 <template>
@@ -331,7 +213,7 @@ watch(
             type="button"
             role="option"
             tabindex="-1"
-            :aria-selected="activeIndex === index ? 'true' : 'false'"
+            :aria-selected="isOptionSelected(option) ? 'true' : 'false'"
             :data-test="`${props.testId}-option`"
             :data-unit-id="option.unit?.id"
             :data-unit-kind="option.unit?.kind"

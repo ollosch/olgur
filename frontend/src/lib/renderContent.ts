@@ -70,6 +70,53 @@ export function mediaImageUrl(
   return `${apiBase}/images/${encodeURIComponent(context.systemSlug)}/${encodeURIComponent(context.moduleSlug)}/${category}/${encodeURIComponent(filename)}`
 }
 
+const PLAIN_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+}
+
+function decodePlainEntities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string): string => {
+      const code = Number.parseInt(hex, 16)
+      return Number.isFinite(code) ? String.fromCodePoint(code) : match
+    })
+    .replace(/&#(\d+);/g, (match, decimal: string): string => {
+      const code = Number.parseInt(decimal, 10)
+      return Number.isFinite(code) ? String.fromCodePoint(code) : match
+    })
+    .replace(
+      /&([a-zA-Z]+);/g,
+      (match, name: string): string => PLAIN_ENTITIES[name.toLowerCase()] ?? match,
+    )
+}
+
+/**
+ * Convert stored Rule/Tool markup into plain display text for labels such as
+ * closed picker inputs: unwrap color/format tokens, strip HTML tags and rule
+ * tokens, and collapse whitespace. Option rows should keep rendering through
+ * the safe RuleContent component.
+ */
+export function plainRuleContentText(content: string): string {
+  if (content === '') return ''
+  const stripped = content
+    .replace(/\{\{A:([^}]*)\}\}/g, '$1')
+    .replace(/\{\{I:[^}]*\}\}/g, ' ')
+    .replace(/\{\{L:[^}]*\}\}?/g, ' ')
+    .replace(/\[\/?color(?::[a-zA-Z]+)?\]/gi, '')
+    .replace(/\[\/?(?:u|o|ex)\]/gi, '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\{\{[A-Z]:[^}]*\}\}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return decodePlainEntities(stripped)
+}
+
 export interface RenderContentOptions {
   acronymPopups?: boolean
   /**

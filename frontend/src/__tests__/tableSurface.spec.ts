@@ -343,6 +343,11 @@ describe('TableSurface', () => {
     expect(header.find('[data-test="table-picker-input"]').exists()).toBe(true)
     expect(header.classes()).toContain('flex-wrap')
     expect(header.find('[data-table-title]').classes()).toContain('truncate')
+    const titleWrapper = header.find('[data-table-title]').element.parentElement
+    expect(titleWrapper?.classList.contains('flex-1')).toBe(false)
+    expect(titleWrapper?.classList.contains('shrink')).toBe(true)
+    const pickerWrapper = header.find('[data-test="table-picker"]').element.parentElement
+    expect(pickerWrapper?.classList.contains('flex-1')).toBe(true)
     expect(header.find('[data-test="table-picker"]').classes()).toContain('min-w-0')
     expect(header.find('[data-test="table-panel-controls"]').classes()).toContain('shrink-0')
     expect(panel.findAll('[data-test="table-panel-header"]')).toHaveLength(1)

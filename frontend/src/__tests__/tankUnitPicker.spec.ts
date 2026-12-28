@@ -300,14 +300,16 @@ describe('TankUnitPicker', () => {
 
     const options = wrapper.findAll('[role="option"]')
     expect(options).toHaveLength(allUnits.length)
-    expect(options[0]!.attributes('aria-selected')).toBe('true')
+    expect(options[0]!.attributes('aria-selected')).toBe('false')
+    expect(options[0]!.classes()).toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(options[0]!.attributes('id'))
 
     await input.trigger('keydown', { key: 'ArrowDown' })
     await nextTick()
     const secondSelections = wrapper.findAll('[role="option"]')
-    expect(secondSelections[1]!.attributes('aria-selected')).toBe('true')
+    expect(secondSelections[1]!.attributes('aria-selected')).toBe('false')
     expect(secondSelections[0]!.attributes('aria-selected')).toBe('false')
+    expect(secondSelections[1]!.classes()).toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(
       secondSelections[1]!.attributes('id'),
     )
@@ -316,13 +318,47 @@ describe('TankUnitPicker', () => {
     await input.trigger('keydown', { key: 'ArrowUp' })
     await nextTick()
     const lastSelection = wrapper.findAll('[role="option"]')
-    expect(lastSelection[allUnits.length - 1]!.attributes('aria-selected')).toBe('true')
+    expect(lastSelection[allUnits.length - 1]!.attributes('aria-selected')).toBe('false')
+    expect(input.attributes('aria-activedescendant')).toBe(
+      lastSelection[allUnits.length - 1]!.attributes('id'),
+    )
 
     await input.trigger('keydown', { key: 'Enter' })
     await nextTick()
     expect(wrapper.emitted('update:modelValue')).toEqual([[pantherII.id]])
     expect(wrapper.emitted('select')).toEqual([[pantherII]])
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
+  })
+
+  it('marks only the selected option aria-selected while keyboard highlight moves independently', async () => {
+    const { wrapper } = mountControlledPicker(panther.id)
+    const input = wrapper.find('[data-test="tank-unit-picker-input"]')
+    await input.trigger('focus')
+    await nextTick()
+
+    const initial = wrapper.findAll('[role="option"]')
+    const selectedIndex = initial.findIndex(
+      (option) => option.attributes('data-unit-id') === panther.id,
+    )
+    expect(selectedIndex).toBeGreaterThanOrEqual(0)
+    expect(initial[selectedIndex]!.attributes('aria-selected')).toBe('true')
+    expect(initial[selectedIndex]!.classes()).toContain('bg-primary/15')
+    expect(input.attributes('aria-activedescendant')).toBe(
+      initial[selectedIndex]!.attributes('id'),
+    )
+    expect(initial.filter((option) => option.attributes('aria-selected') === 'true')).toHaveLength(
+      1,
+    )
+
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    const moved = wrapper.findAll('[role="option"]')
+    const activeIndex = (selectedIndex + 1) % moved.length
+    expect(moved[selectedIndex]!.attributes('aria-selected')).toBe('true')
+    expect(moved[activeIndex]!.attributes('aria-selected')).toBe('false')
+    expect(moved[activeIndex]!.classes()).toContain('bg-primary/15')
+    expect(moved[selectedIndex]!.classes()).not.toContain('bg-primary/15')
+    expect(input.attributes('aria-activedescendant')).toBe(moved[activeIndex]!.attributes('id'))
   })
 
   it('updates the selected unit name while closed and emits selection changes', async () => {
@@ -385,7 +421,9 @@ describe('TankUnitPicker', () => {
     await input.trigger('focus')
     await input.setValue('no-such-unit')
     await nextTick()
-    expect(wrapper.find('[role="option"][data-null-option="true"]').exists()).toBe(true)
+    const nullOptionAfterSearch = wrapper.find('[role="option"][data-null-option="true"]')
+    expect(nullOptionAfterSearch.exists()).toBe(true)
+    expect(nullOptionAfterSearch.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-test="tank-unit-picker-empty"]').text()).toBe(
       'No units match your search.',
     )

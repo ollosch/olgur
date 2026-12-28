@@ -46,6 +46,7 @@ import { formatSigned } from '@/lib/asl/util'
 import { formatProbability } from '@/lib/twoD6'
 import { useContentStore } from '@/stores/content'
 import {
+  applyUnitProfileToCalculator,
   createTankAttackConditions,
   enforceAreaConditions,
   useTankToolStore,
@@ -652,6 +653,11 @@ const caseGReasonForControls = computed<string | null>(() => {
 const engineDisabledCases = computed(() => toHitResult.value?.disabledCases ?? [])
 
 const breakdownOpen = ref(false)
+const legendOpen = ref(false)
+
+function onLegendToggle(event: Event): void {
+  legendOpen.value = (event.target as HTMLDetailsElement).open
+}
 
 const facingViews = computed<MatrixFacingView[]>(() => {
   const result = matrixResult.value
@@ -904,21 +910,11 @@ function onAttackerChange(id: string | null): void {
 function resetProfileToUnit(): void {
   const unit = attackerUnit.value
   if (!unit) return
-  const built = buildAttackerProfileFromUnit(unit, {
+  applyUnitProfileToCalculator(calc.value, unit, {
     targetType: effectiveTargetType.value,
     captured: calc.value.conditions.captured,
     nonQualified: calc.value.conditions.nonQualified,
   })
-  calc.value.profile = {
-    caliberMm: built.profile.caliberMm,
-    barrel: built.profile.barrel,
-    gunType: built.profile.gunType,
-    stabilized: built.profile.stabilized,
-    weaponKind: built.profile.weaponKind,
-    thColor: built.profile.thColor ?? null,
-  }
-  calc.value.ammo = built.profile.ammo
-  calc.value.ammoOverride = false
   lastDerivedColor.value = derivedUnitColor.value
 }
 
@@ -1510,13 +1506,14 @@ function toggleIncludeToHit(): void {
           <details
             data-test="kill-matrix-legend"
             class="rounded-md border border-border/70 bg-background px-2 py-1 text-[10px] leading-snug text-muted-foreground"
+            @toggle="onLegendToggle"
           >
             <summary
               data-test="kill-matrix-legend-toggle"
               class="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-foreground"
             >
               <span>Legend &amp; assumptions</span>
-              <span class="text-muted-foreground">Show</span>
+              <span class="text-muted-foreground">{{ legendOpen ? 'Hide' : 'Show' }}</span>
             </summary>
             <div class="mt-1 flex flex-col gap-1.5">
               <ul class="list-disc space-y-0.5 pl-4">
@@ -1634,7 +1631,7 @@ function toggleIncludeToHit(): void {
               </div>
 
               <dl class="grid grid-cols-2 gap-x-2 gap-y-1">
-                <div class="flex items-baseline justify-between gap-1">
+                <div v-if="calc.includeToHit" class="flex items-baseline justify-between gap-1">
                   <dt class="text-muted-foreground">Per shot</dt>
                   <dd
                     data-test="details-per-shot"
@@ -1652,7 +1649,7 @@ function toggleIncludeToHit(): void {
                     {{ formatProbabilityOrDash(selectedCell.conditionalKillProbability) }}
                   </dd>
                 </div>
-                <div class="flex items-baseline justify-between gap-1">
+                <div v-if="calc.includeToHit" class="flex items-baseline justify-between gap-1">
                   <dt class="text-muted-foreground">Hit probability</dt>
                   <dd
                     data-test="details-hit-probability"
@@ -1672,7 +1669,11 @@ function toggleIncludeToHit(): void {
                 </div>
               </dl>
 
-              <section data-test="details-to-hit" class="border-t border-border/60 pt-2">
+              <section
+                v-if="calc.includeToHit"
+                data-test="details-to-hit"
+                class="border-t border-border/60 pt-2"
+              >
                 <h4
                   class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
                 >
@@ -1895,7 +1896,10 @@ function toggleIncludeToHit(): void {
                 </p>
 
                 <dl class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1">
-                  <div class="flex items-baseline justify-between gap-1">
+                  <div
+                    v-if="calc.includeToHit"
+                    class="flex items-baseline justify-between gap-1"
+                  >
                     <dt class="text-muted-foreground">Per shot</dt>
                     <dd
                       data-test="details-any-per-shot"
@@ -1913,7 +1917,10 @@ function toggleIncludeToHit(): void {
                       {{ formatProbabilityOrDash(selectedAny.conditionalKillProbability) }}
                     </dd>
                   </div>
-                  <div class="flex items-baseline justify-between gap-1">
+                  <div
+                    v-if="calc.includeToHit"
+                    class="flex items-baseline justify-between gap-1"
+                  >
                     <dt class="text-muted-foreground">Hit probability</dt>
                     <dd
                       data-test="details-any-hit-probability"
@@ -1925,6 +1932,7 @@ function toggleIncludeToHit(): void {
                 </dl>
 
                 <p
+                  v-if="calc.includeToHit"
                   data-test="details-any-pairs"
                   class="mt-1 text-[10px] text-muted-foreground"
                 >
@@ -1942,7 +1950,7 @@ function toggleIncludeToHit(): void {
                 </p>
 
                 <section
-                  v-if="selectedAnyToHit"
+                  v-if="calc.includeToHit && selectedAnyToHit"
                   class="mt-2 border-t border-border/60 pt-2"
                 >
                   <h4
@@ -2021,7 +2029,11 @@ function toggleIncludeToHit(): void {
               data-test="kill-matrix-details-empty"
               class="text-xs text-muted-foreground"
             >
-              Select a tile to see To Hit, To Kill, and threshold details.
+              {{
+                calc.includeToHit
+                  ? 'Select a tile to see To Hit, To Kill, and threshold details.'
+                  : 'Select a tile to see To Kill and threshold details.'
+              }}
             </div>
           </aside>
         </div>

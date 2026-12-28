@@ -28,10 +28,6 @@ const content = computed((): TableDocument => props.table.content as unknown as 
 const availableTables = computed((): readonly GameDatum[] =>
   props.tables.length > 0 ? props.tables : [props.table],
 )
-
-function selectTable(table: GameDatum): void {
-  emit('select', table)
-}
 </script>
 
 <template>
@@ -47,7 +43,7 @@ function selectTable(table: GameDatum): void {
         <template #title>
           <h2
             data-table-title
-            class="min-w-0 flex-1 truncate text-base font-semibold text-foreground"
+            class="min-w-0 shrink truncate text-base font-semibold text-foreground"
           >
             <RuleContent :content="content.title" :module-id="props.table.module_id" />
           </h2>
@@ -57,7 +53,7 @@ function selectTable(table: GameDatum): void {
           :model-value="props.table.id"
           :tables="availableTables"
           :selected-table="props.table"
-          @select="selectTable"
+          @select="emit('select', $event)"
         />
       </ToolSurfaceHeader>
 

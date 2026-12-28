@@ -72,6 +72,15 @@ describe('tank tool session store', () => {
     }
   })
 
+  it('does not expose legacy tab, kill-matrix, or to-hit store state or actions', () => {
+    const store = useTankToolStore()
+
+    for (const legacy of ['activeTab', 'killMatrix', 'toHit', 'setActiveTab']) {
+      expect(store).not.toHaveProperty(legacy)
+      expect(store.$state).not.toHaveProperty(legacy)
+    }
+  })
+
   it('tracks the active view and unified calculator state without touching storage', () => {
     const store = useTankToolStore()
 

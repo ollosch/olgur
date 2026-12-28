@@ -543,9 +543,10 @@ describe('Tank Tool unified Calculator', () => {
     const legend = byTest(wrapper, 'kill-matrix-legend')
     expect(legend.element.tagName).toBe('DETAILS')
     expect(legend.attributes('open')).toBeUndefined()
-    expect(legend.find('[data-test="kill-matrix-legend-toggle"]').text()).toContain(
-      'Legend & assumptions',
-    )
+    const legendToggle = legend.find('[data-test="kill-matrix-legend-toggle"]')
+    expect(legendToggle.text()).toContain('Legend & assumptions')
+    expect(legendToggle.text()).toContain('Show')
+    expect(legendToggle.text()).not.toContain('Hide')
     expect(legend.text()).toContain('Burning Wreck')
     expect(legend.text()).toContain('Eliminated')
     expect(legend.text()).toMatch(/Dud/i)
@@ -554,6 +555,15 @@ describe('Tank Tool unified Calculator', () => {
     expect(legend.find('[data-test="kill-matrix-probability-legend"]').exists()).toBe(true)
     expect(legend.find('[data-test="kill-matrix-band-legend"]').exists()).toBe(true)
 
+    const legendElement = legend.element as HTMLDetailsElement
+    legendElement.open = true
+    await legend.trigger('toggle')
+    expect(legendToggle.text()).toContain('Hide')
+    expect(legendToggle.text()).not.toContain('Show')
+    legendElement.open = false
+    await legend.trigger('toggle')
+    expect(legendToggle.text()).toContain('Show')
+
     expect(existsByTest(wrapper, 'kill-matrix-details-empty')).toBe(true)
 
     await clickTest(wrapper, 'kill-matrix-tile-front-hull')
@@ -561,18 +571,19 @@ describe('Tank Tool unified Calculator', () => {
     const details = byTest(wrapper, 'kill-matrix-details')
     expect(details.text().toLowerCase()).toContain('front hull')
     expect(byTest(wrapper, 'details-conditional').text()).toBe('27.8%')
-    expect(byTest(wrapper, 'details-per-shot').text()).toBe('23.1%')
-    expect(byTest(wrapper, 'details-hit-probability').text()).toBe('83.3%')
-    expect(byTest(wrapper, 'details-basic-th').text()).toBe('8')
-    expect(byTest(wrapper, 'details-modified-th').text()).toBe('9')
-    expect(byTest(wrapper, 'details-final-th').text()).toBe('9')
+    expect(existsByTest(wrapper, 'details-per-shot')).toBe(false)
+    expect(existsByTest(wrapper, 'details-hit-probability')).toBe(false)
+    expect(existsByTest(wrapper, 'details-to-hit')).toBe(false)
+    expect(existsByTest(wrapper, 'details-basic-th')).toBe(false)
+    expect(existsByTest(wrapper, 'details-modified-th')).toBe(false)
+    expect(existsByTest(wrapper, 'details-final-th')).toBe(false)
     expect(byTest(wrapper, 'details-basic-tk').text()).toBe('17')
     expect(byTest(wrapper, 'details-modified-tk').text()).toBe('17')
     expect(byTest(wrapper, 'details-final-tk').text()).toBe('6')
     expect(byTest(wrapper, 'details-case-a').text()).toBe('0')
     expect(byTest(wrapper, 'details-case-d').text()).toBe('0')
     expect(byTest(wrapper, 'details-af').text()).toBe('11')
-    expect(details.findAll('[data-test="details-th-row"]').length).toBeGreaterThanOrEqual(2)
+    expect(details.findAll('[data-test="details-th-row"]')).toHaveLength(0)
     expect(details.findAll('[data-test="details-threshold"]').length).toBeGreaterThan(0)
 
     await clickTest(wrapper, 'kill-matrix-any-front')
@@ -581,7 +592,11 @@ describe('Tank Tool unified Calculator', () => {
       'Given hit · standard conditions',
     )
     expect(byTest(wrapper, 'details-any').text()).toContain('27.8%')
-    expect(byTest(wrapper, 'details-any').text()).toContain('Hit pairs')
+    expect(byTest(wrapper, 'details-any').text()).toContain('Given hit')
+    expect(existsByTest(wrapper, 'details-any-per-shot')).toBe(false)
+    expect(existsByTest(wrapper, 'details-any-hit-probability')).toBe(false)
+    expect(existsByTest(wrapper, 'details-any-pairs')).toBe(false)
+    expect(byTest(wrapper, 'details-any').findAll('[data-test="details-th-row"]')).toHaveLength(0)
   })
 
   it('keeps Hull Down available in pure To Kill mode and makes hull cells unavailable', async () => {
@@ -648,6 +663,25 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'kill-matrix-any-rear').text()).toContain('81%')
     expect(byTest(wrapper, 'kill-matrix-any-rear').text()).toContain('Given hit 97.2%')
 
+    await clickTest(wrapper, 'kill-matrix-tile-front-hull')
+    expect(byTest(wrapper, 'details-per-shot').text()).toBe('23.1%')
+    expect(byTest(wrapper, 'details-hit-probability').text()).toBe('83.3%')
+    expect(existsByTest(wrapper, 'details-to-hit')).toBe(true)
+    expect(byTest(wrapper, 'details-basic-th').text()).toBe('8')
+    expect(byTest(wrapper, 'details-modified-th').text()).toBe('9')
+    expect(byTest(wrapper, 'details-final-th').text()).toBe('9')
+    expect(
+      byTest(wrapper, 'kill-matrix-details').findAll('[data-test="details-th-row"]').length,
+    ).toBeGreaterThanOrEqual(2)
+
+    await clickTest(wrapper, 'kill-matrix-any-front')
+    expect(byTest(wrapper, 'details-any-per-shot').text()).toBe('23.1%')
+    expect(byTest(wrapper, 'details-any-hit-probability').text()).toBe('83.3%')
+    expect(byTest(wrapper, 'details-any-pairs').exists()).toBe(true)
+    expect(
+      byTest(wrapper, 'details-any').findAll('[data-test="details-th-row"]').length,
+    ).toBeGreaterThan(0)
+
     await clickTest(wrapper, 'tank-to-hit-breakdown-toggle')
     expect(byTest(wrapper, 'tank-to-hit-breakdown').exists()).toBe(true)
     expect(byTest(wrapper, 'tank-to-hit-breakdown').findAll('[data-test="breakdown-row"]').length)
@@ -658,9 +692,9 @@ describe('Tank Tool unified Calculator', () => {
     const baseline = await setupWorkedExample()
     await setTestValue(baseline.wrapper, 'tank-calculator-range', '5')
     await clickTest(baseline.wrapper, 'kill-matrix-tile-front-hull')
-    const neutralHit = byTest(baseline.wrapper, 'details-hit-probability').text()
-    const neutralTh = byTest(baseline.wrapper, 'details-final-th').text()
-    const neutralModifiedTh = byTest(baseline.wrapper, 'details-modified-th').text()
+    const neutralConditional = byTest(baseline.wrapper, 'details-conditional').text()
+    await clickTest(baseline.wrapper, 'kill-matrix-any-front')
+    const neutralAnyConditional = byTest(baseline.wrapper, 'details-any-conditional').text()
 
     const hidden = await setupWorkedExample()
     await clickTest(hidden.wrapper, 'tank-calculator-include-to-hit')
@@ -676,12 +710,18 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(hidden.wrapper, 'tank-calculator-include-to-hit')
     expect(hidden.store.calculator.includeToHit).toBe(false)
     await clickTest(hidden.wrapper, 'kill-matrix-tile-front-hull')
-    expect(byTest(hidden.wrapper, 'details-hit-probability').text()).toBe(neutralHit)
-    expect(byTest(hidden.wrapper, 'details-final-th').text()).toBe(neutralTh)
-    expect(byTest(hidden.wrapper, 'details-modified-th').text()).toBe(neutralModifiedTh)
-    expect(byTest(hidden.wrapper, 'kill-matrix-any-front').text()).toContain(
+    expect(byTest(hidden.wrapper, 'details-conditional').text()).toBe(neutralConditional)
+    expect(existsByTest(hidden.wrapper, 'details-hit-probability')).toBe(false)
+    expect(existsByTest(hidden.wrapper, 'details-per-shot')).toBe(false)
+    expect(existsByTest(hidden.wrapper, 'details-to-hit')).toBe(false)
+    expect(existsByTest(hidden.wrapper, 'details-final-th')).toBe(false)
+    await clickTest(hidden.wrapper, 'kill-matrix-any-front')
+    expect(byTest(hidden.wrapper, 'details-any-conditional').text()).toBe(neutralAnyConditional)
+    expect(byTest(hidden.wrapper, 'details-any-standard-caption').text()).toContain(
       'Given hit · standard conditions',
     )
+    expect(existsByTest(hidden.wrapper, 'details-any-hit-probability')).toBe(false)
+    expect(existsByTest(hidden.wrapper, 'details-any-pairs')).toBe(false)
     expect(hidden.store.calculator.conditions.buttonedUp).toBe(true)
     expect(hidden.store.calculator.conditions.targetMoving).toBe(true)
     expect(hidden.store.calculator.conditions.tem).toBe(1)

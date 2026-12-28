@@ -15,7 +15,7 @@ const props = defineProps<{
   >
     <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
       <template v-if="props.chrome">
-        <div v-if="$slots.title" class="flex min-w-0 flex-1 items-center gap-2">
+        <div v-if="$slots.title" class="flex min-w-0 shrink items-center gap-2">
           <slot name="title" />
         </div>
         <span

@@ -159,6 +159,50 @@ export function enforceAreaConditions(conditions: TankAttackConditions): void {
   conditions.tem = 0
 }
 
+export interface ApplyUnitProfileOptions {
+  targetType?: TankTargetType
+  captured?: boolean
+  nonQualified?: boolean
+  /** Selecting a mortar attacker forces Area Target Type and clears the target. */
+  forceMortarArea?: boolean
+}
+
+/**
+ * Build and apply a unit's derived weapon profile and ammo to calculator state.
+ * Shared by attacker selection and profile reset so both keep identical field
+ * mapping, ammo fallback, and mortar Area forcing semantics.
+ */
+export function applyUnitProfileToCalculator(
+  calc: TankCalculatorState,
+  unit: AslUnit,
+  options: ApplyUnitProfileOptions = {},
+): void {
+  const buildOptions = {
+    targetType: options.targetType ?? calc.targetType,
+    captured: options.captured ?? calc.conditions.captured,
+    nonQualified: options.nonQualified ?? calc.conditions.nonQualified,
+  }
+  let built = buildAttackerProfileFromUnit(unit, buildOptions)
+  if (options.forceMortarArea && built.profile.isMortar) {
+    built = buildAttackerProfileFromUnit(unit, { ...buildOptions, targetType: 'area' })
+    calc.targetType = 'area'
+    calc.targetId = null
+    enforceAreaConditions(calc.conditions)
+  }
+
+  calc.attackerId = unit.id
+  calc.ammo = built.profile.ammo
+  calc.profile = {
+    caliberMm: built.profile.caliberMm,
+    barrel: built.profile.barrel,
+    gunType: built.profile.gunType,
+    stabilized: built.profile.stabilized,
+    weaponKind: built.profile.weaponKind,
+    thColor: built.profile.thColor ?? null,
+  }
+  calc.ammoOverride = false
+}
+
 function createReferenceState(): TankReferenceState {
   return {
     searchQuery: '',
@@ -218,31 +262,7 @@ export const useTankToolStore = defineStore('tankTool', () => {
       return
     }
 
-    const buildOptions = {
-      targetType: calc.targetType,
-      captured: calc.conditions.captured,
-      nonQualified: calc.conditions.nonQualified,
-    }
-    const first = buildAttackerProfileFromUnit(unit, buildOptions)
-    let built = first
-    if (first.profile.isMortar) {
-      built = buildAttackerProfileFromUnit(unit, { ...buildOptions, targetType: 'area' })
-      calc.targetType = 'area'
-      calc.targetId = null
-      enforceAreaConditions(calc.conditions)
-    }
-
-    calc.attackerId = unit.id
-    calc.ammo = built.profile.ammo
-    calc.profile = {
-      caliberMm: built.profile.caliberMm,
-      barrel: built.profile.barrel,
-      gunType: built.profile.gunType,
-      stabilized: built.profile.stabilized,
-      weaponKind: built.profile.weaponKind,
-      thColor: built.profile.thColor ?? null,
-    }
-    calc.ammoOverride = false
+    applyUnitProfileToCalculator(calc, unit, { forceMortarArea: true })
   }
 
   /** Select a target vehicle (or clear it) and derive its target type and size. */

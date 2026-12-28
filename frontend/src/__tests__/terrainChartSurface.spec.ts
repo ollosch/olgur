@@ -171,6 +171,12 @@ describe('TerrainChartSurface — master/detail layout', () => {
     expect(header.find('[data-test="terrain-chart-panel-title"]').classes()).toContain(
       'truncate',
     )
+    const titleWrapper = title.element.parentElement
+    expect(titleWrapper?.classList.contains('flex-1')).toBe(false)
+    expect(titleWrapper?.classList.contains('shrink')).toBe(true)
+    const controlsWrapper =
+      header.find('[data-test="terrain-chart-controls"]').element.parentElement
+    expect(controlsWrapper?.classList.contains('flex-1')).toBe(true)
     expect(header.find('[data-test="terrain-chart-panel-controls"]').classes()).toContain(
       'shrink-0',
     )

@@ -118,7 +118,7 @@ describe('TablePicker', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows the selected table while closed and opens a combobox/listbox with count and safe option rows', async () => {
+  it('shows a plain-text selected table while closed and opens a combobox/listbox with count and safe option rows', async () => {
     const colorTable = makeTable('t-color', '[color:red]Bright[/color] <b>Table</b>', 'color')
     const wrapper = mountPicker({
       modelValue: 't-color',
@@ -130,9 +130,7 @@ describe('TablePicker', () => {
     expect(input.attributes('role')).toBe('combobox')
     expect(input.attributes('aria-expanded')).toBe('false')
     expect(input.attributes('aria-controls')).toBeDefined()
-    expect((input.element as HTMLInputElement).value).toBe(
-      '[color:red]Bright[/color] <b>Table</b>',
-    )
+    expect((input.element as HTMLInputElement).value).toBe('Bright Table')
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
 
     await input.trigger('focus')
@@ -190,7 +188,7 @@ describe('TablePicker', () => {
     expect(input.attributes('aria-activedescendant')).toBeUndefined()
 
     const clear = wrapper.find('[data-test="table-picker-clear"]')
-    expect(clear.attributes('aria-label')).toBe('Clear table search')
+    expect(clear.attributes('aria-label')).toBe('Clear Tables search')
     await clear.trigger('click')
     await nextTick()
 
@@ -212,14 +210,16 @@ describe('TablePicker', () => {
     expect(input.attributes('aria-expanded')).toBe('true')
     const options = wrapper.findAll('[role="option"]')
     expect(options).toHaveLength(6)
-    expect(options[0]!.attributes('aria-selected')).toBe('true')
+    expect(options[0]!.attributes('aria-selected')).toBe('false')
+    expect(options[0]!.classes()).toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(options[0]!.attributes('id'))
 
     await input.trigger('keydown', { key: 'ArrowDown' })
     await nextTick()
     const secondSelections = wrapper.findAll('[role="option"]')
-    expect(secondSelections[1]!.attributes('aria-selected')).toBe('true')
+    expect(secondSelections[1]!.attributes('aria-selected')).toBe('false')
     expect(secondSelections[0]!.attributes('aria-selected')).toBe('false')
+    expect(secondSelections[1]!.classes()).toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(
       secondSelections[1]!.attributes('id'),
     )
@@ -228,7 +228,10 @@ describe('TablePicker', () => {
     await input.trigger('keydown', { key: 'ArrowUp' })
     await nextTick()
     const lastSelection = wrapper.findAll('[role="option"]')
-    expect(lastSelection[5]!.attributes('aria-selected')).toBe('true')
+    expect(lastSelection[5]!.attributes('aria-selected')).toBe('false')
+    expect(input.attributes('aria-activedescendant')).toBe(
+      lastSelection[5]!.attributes('id'),
+    )
 
     await input.trigger('keydown', { key: 'Enter' })
     await nextTick()
@@ -238,6 +241,37 @@ describe('TablePicker', () => {
     expect(picker.emitted('select')).toEqual([[tables[4]]])
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
     expect((input.element as HTMLInputElement).value).toBe('Slugmatcher')
+  })
+
+  it('marks only the selected table aria-selected while keyboard highlight moves independently', async () => {
+    const { wrapper } = mountControlledPicker('t-fire-table')
+    const input = wrapper.find('[data-test="table-picker-input"]')
+    await input.trigger('focus')
+    await nextTick()
+
+    const initial = wrapper.findAll('[role="option"]')
+    const selectedIndex = initial.findIndex(
+      (option) => option.attributes('data-table-id') === 't-fire-table',
+    )
+    expect(selectedIndex).toBeGreaterThanOrEqual(0)
+    expect(initial[selectedIndex]!.attributes('aria-selected')).toBe('true')
+    expect(initial[selectedIndex]!.classes()).toContain('bg-primary/15')
+    expect(input.attributes('aria-activedescendant')).toBe(
+      initial[selectedIndex]!.attributes('id'),
+    )
+    expect(initial.filter((option) => option.attributes('aria-selected') === 'true')).toHaveLength(
+      1,
+    )
+
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    const moved = wrapper.findAll('[role="option"]')
+    const activeIndex = (selectedIndex + 1) % moved.length
+    expect(moved[selectedIndex]!.attributes('aria-selected')).toBe('true')
+    expect(moved[activeIndex]!.attributes('aria-selected')).toBe('false')
+    expect(moved[activeIndex]!.classes()).toContain('bg-primary/15')
+    expect(moved[selectedIndex]!.classes()).not.toContain('bg-primary/15')
+    expect(input.attributes('aria-activedescendant')).toBe(moved[activeIndex]!.attributes('id'))
   })
 
   it('closes on Escape, Tab, and outside click without changing the selection', async () => {
