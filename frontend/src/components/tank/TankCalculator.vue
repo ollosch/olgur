@@ -45,7 +45,11 @@ import {
 import { formatSigned } from '@/lib/asl/util'
 import { formatProbability } from '@/lib/twoD6'
 import { useContentStore } from '@/stores/content'
-import { createTankAttackConditions, useTankToolStore } from '@/stores/tankTool'
+import {
+  createTankAttackConditions,
+  enforceAreaConditions,
+  useTankToolStore,
+} from '@/stores/tankTool'
 import type {
   AslAmmo,
   AslBarrel,
@@ -242,7 +246,7 @@ watch(
     if (include && mortar && targetType !== 'area') {
       calc.value.targetType = 'area'
       calc.value.targetId = null
-      enforceAreaConditions()
+      enforceAreaConditions(calc.value.conditions)
     }
   },
   { immediate: true },
@@ -257,22 +261,6 @@ watch(
     profileOpen.value = id === null
   },
 )
-
-function enforceAreaConditions(): void {
-  const conditions = calc.value.conditions
-  conditions.firingStatus = 'normal'
-  conditions.boundingMpSpent = 'gt3'
-  conditions.sameHex = false
-  conditions.targetMoving = false
-  conditions.defensiveFirstFire = false
-  conditions.ffnam = false
-  conditions.ffmo = false
-  conditions.targetMpSpent = 'other'
-  conditions.deliberateImmobilization = false
-  conditions.caChanged = false
-  conditions.caHexspines = 0
-  conditions.tem = 0
-}
 
 const effectiveThColor = computed<AslThColor | null>(() => {
   if (effectiveTargetType.value === 'area') return 'red'
@@ -903,49 +891,14 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
 
 function onAttackerChange(id: string | null): void {
   if (id === null) {
-    clearAttackerSelection()
+    store.setCalculatorAttacker(null)
+    lastDerivedColor.value = null
     return
   }
   const unit = units.value.find((candidate) => candidate.id === id)
-  if (unit) selectAttackerUnit(unit)
-}
-
-function selectAttackerUnit(unit: AslUnit): void {
-  const first = buildAttackerProfileFromUnit(unit, {
-    targetType: effectiveTargetType.value,
-    captured: calc.value.conditions.captured,
-    nonQualified: calc.value.conditions.nonQualified,
-  })
-  let built = first
-  if (first.profile.isMortar) {
-    built = buildAttackerProfileFromUnit(unit, {
-      targetType: 'area',
-      captured: calc.value.conditions.captured,
-      nonQualified: calc.value.conditions.nonQualified,
-    })
-    calc.value.targetType = 'area'
-    calc.value.targetId = null
-    enforceAreaConditions()
-  }
-  calc.value.attackerId = unit.id
-  calc.value.ammo = built.profile.ammo
-  calc.value.profile = {
-    caliberMm: built.profile.caliberMm,
-    barrel: built.profile.barrel,
-    gunType: built.profile.gunType,
-    stabilized: built.profile.stabilized,
-    weaponKind: built.profile.weaponKind,
-    thColor: built.profile.thColor ?? null,
-  }
-  calc.value.ammoOverride = false
-  lastDerivedColor.value = built.profile.thColor ?? null
-}
-
-function clearAttackerSelection(): void {
-  calc.value.attackerId = null
-  calc.value.profile.thColor = null
-  calc.value.ammoOverride = false
-  lastDerivedColor.value = null
+  if (!unit) return
+  store.setCalculatorAttacker(unit)
+  lastDerivedColor.value = calc.value.profile.thColor
 }
 
 function resetProfileToUnit(): void {
@@ -1010,23 +963,19 @@ function toggleAmmoOverride(): void {
 
 function onTargetChange(id: string | null): void {
   if (id === null) {
-    calc.value.targetId = null
+    store.setCalculatorTarget(null)
     return
   }
   const unit = units.value.find((candidate) => candidate.id === id)
-  if (!unit) return
-  calc.value.targetId = unit.id
-  if (unit.kind === 'vehicle') {
-    calc.value.targetType = 'vehicle'
-    calc.value.targetSize = parseVehicleTargetSize(unit)
-  }
+  if (unit?.kind !== 'vehicle') return
+  store.setCalculatorTarget(unit)
 }
 
 function setTargetType(type: AslTargetType): void {
   if (isMortarAttacker.value) return
   calc.value.targetType = type
   if (type !== 'vehicle') calc.value.targetId = null
-  if (type === 'area') enforceAreaConditions()
+  if (type === 'area') enforceAreaConditions(calc.value.conditions)
 }
 
 function onTargetSizeInput(event: Event): void {

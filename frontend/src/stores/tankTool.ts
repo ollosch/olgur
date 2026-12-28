@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+import { buildAttackerProfileFromUnit } from '@/lib/asl/tankToHit'
+import { parseVehicleTargetSize } from '@/lib/asl/tankUi'
 import type {
   AslAcquiredLevel,
   AslAmmo,
@@ -13,6 +15,8 @@ import type {
   AslTargetMpSpent,
   AslTargetType,
   AslThColor,
+  AslUnit,
+  AslVehicle,
   AslWeaponKind,
 } from '@/types/asl'
 
@@ -139,6 +143,22 @@ export function createTankAttackConditions(): TankAttackConditions {
   }
 }
 
+/** Enforce Area Target Type conditions shared by mortar selection and Target Type changes. */
+export function enforceAreaConditions(conditions: TankAttackConditions): void {
+  conditions.firingStatus = 'normal'
+  conditions.boundingMpSpent = 'gt3'
+  conditions.sameHex = false
+  conditions.targetMoving = false
+  conditions.defensiveFirstFire = false
+  conditions.ffnam = false
+  conditions.ffmo = false
+  conditions.targetMpSpent = 'other'
+  conditions.deliberateImmobilization = false
+  conditions.caChanged = false
+  conditions.caHexspines = 0
+  conditions.tem = 0
+}
+
 function createReferenceState(): TankReferenceState {
   return {
     searchQuery: '',
@@ -188,6 +208,55 @@ export const useTankToolStore = defineStore('tankTool', () => {
     activeView.value = activeView.value === 'calculator' ? 'reference' : 'calculator'
   }
 
+  /** Select an attacker (or clear it) and derive its editable profile and ammo. */
+  function setCalculatorAttacker(unit: AslUnit | null): void {
+    const calc = calculator.value
+    if (!unit) {
+      calc.attackerId = null
+      calc.profile.thColor = null
+      calc.ammoOverride = false
+      return
+    }
+
+    const buildOptions = {
+      targetType: calc.targetType,
+      captured: calc.conditions.captured,
+      nonQualified: calc.conditions.nonQualified,
+    }
+    const first = buildAttackerProfileFromUnit(unit, buildOptions)
+    let built = first
+    if (first.profile.isMortar) {
+      built = buildAttackerProfileFromUnit(unit, { ...buildOptions, targetType: 'area' })
+      calc.targetType = 'area'
+      calc.targetId = null
+      enforceAreaConditions(calc.conditions)
+    }
+
+    calc.attackerId = unit.id
+    calc.ammo = built.profile.ammo
+    calc.profile = {
+      caliberMm: built.profile.caliberMm,
+      barrel: built.profile.barrel,
+      gunType: built.profile.gunType,
+      stabilized: built.profile.stabilized,
+      weaponKind: built.profile.weaponKind,
+      thColor: built.profile.thColor ?? null,
+    }
+    calc.ammoOverride = false
+  }
+
+  /** Select a target vehicle (or clear it) and derive its target type and size. */
+  function setCalculatorTarget(unit: AslVehicle | null): void {
+    const calc = calculator.value
+    if (!unit) {
+      calc.targetId = null
+      return
+    }
+    calc.targetId = unit.id
+    calc.targetType = 'vehicle'
+    calc.targetSize = parseVehicleTargetSize(unit)
+  }
+
   function reset(): void {
     activeView.value = 'reference'
     reference.value = createReferenceState()
@@ -200,6 +269,8 @@ export const useTankToolStore = defineStore('tankTool', () => {
     calculator,
     setActiveView,
     toggleCalculator,
+    setCalculatorAttacker,
+    setCalculatorTarget,
     reset,
   }
 })

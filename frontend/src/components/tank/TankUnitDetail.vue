@@ -5,6 +5,7 @@ import RuleContent from '@/components/RuleContent.vue'
 import TankAmmoDetail from '@/components/tank/TankAmmoDetail.vue'
 import TankArmorDetail from '@/components/tank/TankArmorDetail.vue'
 import TankFeatureChips from '@/components/tank/TankFeatureChips.vue'
+import TankReferenceQuickActions from '@/components/tank/TankReferenceQuickActions.vue'
 import TankUsageStat from '@/components/tank/TankUsageStat.vue'
 import {
   detailGroupsForUnit,
@@ -104,6 +105,7 @@ function fieldClasses(field: AslDetailField): string {
           </span>
         </div>
       </div>
+      <TankReferenceQuickActions :unit="props.unit" />
       <div
         v-if="showCounters"
         data-test="tank-reference-counters"

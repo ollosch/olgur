@@ -1623,4 +1623,133 @@ describe('Tank Tool Reference tab', () => {
     expect(store.reference.selectedUnitId).toBe('v-stuart')
     expect(wrapper.find('[data-test="tank-reference-detail-name"]').text()).toBe('Stuart III(a)')
   })
+
+  it('sets a unit as firer from a row quick action, opens Calculator, and does not select the row', async () => {
+    const { wrapper } = await setupSurface()
+    const store = useTankToolStore()
+    await clickTypeFilter(wrapper, 'vehicle')
+
+    const item = wrapper.find(
+      '[data-test="tank-reference-row-item"][data-unit-id="v-panther"]',
+    )
+    const firer = item.find('[data-test="tank-reference-set-firer"]')
+    const target = item.find('[data-test="tank-reference-set-target"]')
+    expect(firer.exists()).toBe(true)
+    expect(target.exists()).toBe(true)
+    expect(firer.attributes('aria-label')).toBe('Set Panther as firer')
+    expect(firer.attributes('title')).toBe('Set Panther as firer')
+    expect(firer.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8']))
+    expect(target.attributes('aria-label')).toBe('Set Panther as target')
+    expect(target.attributes('disabled')).toBeUndefined()
+
+    await firer.trigger('click')
+    await nextTick()
+
+    expect(store.reference.selectedUnitId).toBeNull()
+    expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(false)
+    expect(store.calculator.attackerId).toBe('v-panther')
+    expect(store.calculator.profile).toMatchObject({
+      caliberMm: 75,
+      barrel: 'long',
+      gunType: 't',
+      stabilized: false,
+      weaponKind: 'gun',
+      thColor: 'black',
+    })
+    expect(store.calculator.ammo).toBe('AP')
+    expect(store.activeView).toBe('calculator')
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(true)
+    expect(
+      (wrapper.find('[data-test="tank-calculator-attacker-picker-input"]').element as HTMLInputElement)
+        .value,
+    ).toBe('Panther')
+  })
+
+  it('sets a vehicle as target from a row quick action, opens Calculator, and does not select the row', async () => {
+    const { wrapper } = await setupSurface()
+    const store = useTankToolStore()
+    await clickTypeFilter(wrapper, 'vehicle')
+
+    const item = wrapper.find('[data-test="tank-reference-row-item"][data-unit-id="v-m4"]')
+    const target = item.find('[data-test="tank-reference-set-target"]')
+    expect(target.attributes('aria-label')).toBe('Set M4 Sherman as target')
+    expect(target.attributes('title')).toBe('Set M4 Sherman as target')
+
+    await target.trigger('click')
+    await nextTick()
+
+    expect(store.reference.selectedUnitId).toBeNull()
+    expect(store.calculator.targetId).toBe('v-m4')
+    expect(store.calculator.targetType).toBe('vehicle')
+    expect(store.calculator.targetSize).toBe(0)
+    expect(store.activeView).toBe('calculator')
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(true)
+    expect(
+      (wrapper.find('[data-test="tank-calculator-target-picker-input"]').element as HTMLInputElement)
+        .value,
+    ).toBe('M4 Sherman')
+  })
+
+  it('disables the target quick action on ordnance with an accessible reason while keeping firer available', async () => {
+    const { wrapper } = await setupSurface()
+    const store = useTankToolStore()
+    await clickTypeFilter(wrapper, 'ordnance')
+
+    const item = wrapper.find('[data-test="tank-reference-row-item"][data-unit-id="o-bazooka"]')
+    const target = item.find('[data-test="tank-reference-set-target"]')
+    const firer = item.find('[data-test="tank-reference-set-firer"]')
+
+    expect(target.attributes('disabled')).toBeDefined()
+    expect(target.attributes('aria-label')).toContain('Bazooka')
+    expect(target.attributes('aria-label')).toContain('vehicles only')
+    expect(target.attributes('title')).toContain('vehicles only')
+    expect(target.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8']))
+    expect(firer.attributes('disabled')).toBeUndefined()
+    expect(firer.attributes('aria-label')).toBe('Set Bazooka as firer')
+
+    await firer.trigger('click')
+    await nextTick()
+
+    expect(store.reference.selectedUnitId).toBeNull()
+    expect(store.calculator.attackerId).toBe('o-bazooka')
+    expect(store.activeView).toBe('calculator')
+  })
+
+  it('offers the same quick actions in the detail header without back or selection side effects', async () => {
+    const { wrapper } = await setupSurface()
+    const store = useTankToolStore()
+    await clickTypeFilter(wrapper, 'vehicle')
+    await wrapper.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
+    await nextTick()
+
+    const detail = wrapper.find('[data-test="tank-reference-detail"]')
+    const firer = detail.find('[data-test="tank-reference-set-firer"]')
+    const target = detail.find('[data-test="tank-reference-set-target"]')
+    expect(firer.attributes('aria-label')).toBe('Set Panther as firer')
+    expect(target.attributes('aria-label')).toBe('Set Panther as target')
+    expect(firer.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8']))
+    expect(target.attributes('disabled')).toBeUndefined()
+
+    await target.trigger('click')
+    await nextTick()
+
+    expect(store.reference.selectedUnitId).toBe('v-panther')
+    expect(store.calculator.targetId).toBe('v-panther')
+    expect(store.activeView).toBe('calculator')
+  })
+
+  it('disables detail header target action on ordnance with the accessible reason', async () => {
+    const { wrapper } = await setupSurface()
+    await clickTypeFilter(wrapper, 'ordnance')
+    await wrapper
+      .find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]')
+      .trigger('click')
+    await nextTick()
+
+    const detail = wrapper.find('[data-test="tank-reference-detail"]')
+    const target = detail.find('[data-test="tank-reference-set-target"]')
+    expect(target.attributes('disabled')).toBeDefined()
+    expect(target.attributes('aria-label')).toContain('Ordnance')
+    expect(target.attributes('aria-label')).toContain('vehicles only')
+  })
 })

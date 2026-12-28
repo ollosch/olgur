@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { refDebounced } from '@vueuse/core'
 import TankListCounterThumbnail from '@/components/tank/TankListCounterThumbnail.vue'
+import TankReferenceQuickActions from '@/components/tank/TankReferenceQuickActions.vue'
 import TankUnitDetail from '@/components/tank/TankUnitDetail.vue'
 import { filterReferenceUnits, parseAslUnits } from '@/lib/asl/units'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
@@ -110,37 +111,46 @@ onMounted(() => {
             {{ emptyListMessage }}
           </p>
           <div v-else class="flex flex-col gap-0.5">
-            <button
+            <div
               v-for="unit in filteredUnits"
               :key="unit.id"
-              type="button"
-              data-test="tank-reference-row"
+              data-test="tank-reference-row-item"
               :data-unit-id="unit.id"
-              :data-unit-kind="unit.kind"
-              :data-selected="selectedUnit?.id === unit.id ? 'true' : 'false'"
-              :aria-pressed="selectedUnit?.id === unit.id ? 'true' : 'false'"
-              class="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left transition-colors"
-              :class="
-                selectedUnit?.id === unit.id
-                  ? 'bg-primary/15 text-foreground'
-                  : 'text-foreground hover:bg-muted/60'
-              "
-              @click="selectUnit(unit)"
+              class="flex min-w-0 items-center gap-0.5 rounded"
+              :class="selectedUnit?.id === unit.id ? 'bg-primary/15' : ''"
             >
-              <TankListCounterThumbnail :unit="unit" />
-              <span class="min-w-0 flex-1">
-                <span data-test="tank-reference-row-name" class="block truncate text-xs font-medium">
-                  {{ unit.name }}
+              <button
+                type="button"
+                data-test="tank-reference-row"
+                :data-unit-id="unit.id"
+                :data-unit-kind="unit.kind"
+                :data-selected="selectedUnit?.id === unit.id ? 'true' : 'false'"
+                :aria-pressed="selectedUnit?.id === unit.id ? 'true' : 'false'"
+                class="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-foreground transition-colors"
+                :class="
+                  selectedUnit?.id === unit.id ? 'text-foreground' : 'hover:bg-muted/60'
+                "
+                @click="selectUnit(unit)"
+              >
+                <TankListCounterThumbnail :unit="unit" />
+                <span class="min-w-0 flex-1">
+                  <span
+                    data-test="tank-reference-row-name"
+                    class="block truncate text-xs font-medium"
+                  >
+                    {{ unit.name }}
+                  </span>
+                  <span
+                    v-if="unit.type"
+                    data-test="tank-reference-row-type"
+                    class="block truncate text-[10px] text-muted-foreground"
+                  >
+                    {{ unit.type }}
+                  </span>
                 </span>
-                <span
-                  v-if="unit.type"
-                  data-test="tank-reference-row-type"
-                  class="block truncate text-[10px] text-muted-foreground"
-                >
-                  {{ unit.type }}
-                </span>
-              </span>
-            </button>
+              </button>
+              <TankReferenceQuickActions :unit="unit" />
+            </div>
           </div>
         </div>
       </div>
