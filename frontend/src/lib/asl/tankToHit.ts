@@ -1,4 +1,4 @@
-import { deriveUnitThColor, manualThColorChoice } from '@/lib/asl/units'
+import { deriveUnitThColor, featuresHaveIfe, manualThColorChoice } from '@/lib/asl/units'
 import { dedupeStrings, formatSigned } from '@/lib/asl/util'
 import { TWO_D6_TOTAL, twoD6ProbabilityAtMost } from '@/lib/twoD6'
 import type {
@@ -574,7 +574,7 @@ export function buildAttackerProfileFromUnit(
   const hasIfe =
     unit.kind === 'vehicle'
       ? unit.ife !== null && unit.ife > 0
-      : unit.features.hasIfe
+      : featuresHaveIfe(unit.features)
   const requiresButtonedUp = weapon.requiresButtonedUp
 
   let thColorResolution: TankThColorResolution
@@ -619,7 +619,7 @@ export function buildAttackerProfileFromUnit(
     caliberMm: weapon.caliberMm ?? 0,
     barrel: weapon.barrel,
     gunType: toHitGunType(weapon.gunType),
-    stabilized: false,
+    stabilized: unit.features.gyrostabilizer === true,
     weaponKind,
     ammo: preferredAmmo(),
     thColor: thColorResolution.thColor ?? null,

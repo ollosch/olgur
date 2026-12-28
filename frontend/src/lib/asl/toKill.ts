@@ -5,7 +5,6 @@ import type {
   TankToHitResult,
 } from '@/lib/asl/tankToHit'
 import { dedupeStrings } from '@/lib/asl/util'
-import { unitToKillNotesText, unitToKillSourceText } from '@/lib/asl/units'
 import {
   APCR_APDS_BASIC_TK_LISTINGS,
   AP_BASIC_TK_LISTINGS,
@@ -142,17 +141,10 @@ export function armorCellFor(
 function matchesException(match: TkExceptionMatch, context: TkListingContext): boolean {
   const nation = (context.nation ?? '').trim().toLowerCase()
   const name = (context.name ?? '').toLowerCase()
-  const specialText = `${context.special ?? ''} ${context.notes ?? ''}`.toLowerCase()
   if (match.nations && !match.nations.includes(nation)) return false
   if (
     match.nameIncludes &&
     !match.nameIncludes.some((substring) => name.includes(substring.toLowerCase()))
-  ) {
-    return false
-  }
-  if (
-    match.specialIncludes &&
-    !match.specialIncludes.some((substring) => specialText.includes(substring.toLowerCase()))
   ) {
     return false
   }
@@ -180,12 +172,29 @@ function resolveListing(
   return fallback ? { basicTk: fallback.basicTk, listing: fallback } : null
 }
 
-/** Resolve an AP Basic TK# listing using colored/nationality exceptions. */
+/** Resolve an AP Basic TK# listing using colored/nationality exceptions and explicit overrides. */
 export function resolveApBasicTk(
   gunSize: string,
   context: TkListingContext = {},
 ): TkBasicTkMatch | null {
-  return resolveListing(AP_BASIC_TK_LISTINGS, gunSize, context)
+  const match = resolveListing(AP_BASIC_TK_LISTINGS, gunSize, context)
+  const override = context.apTk
+  if (typeof override === 'number' && Number.isInteger(override) && override > 0) {
+    const baseListing = match?.listing
+    return {
+      basicTk: override,
+      listing: {
+        id: 'ap-tk-override',
+        gunSize,
+        basicTk: override,
+        color: baseListing?.color ?? null,
+        colorLabel: baseListing?.colorLabel ?? null,
+        defaultForGunSize: false,
+        sourceNote: `Explicit unit AP TK# override ${override} (features.ap_tk).`,
+      },
+    }
+  }
+  return match
 }
 
 /** Resolve an APCR/APDS Basic TK# listing using colored/nationality exceptions. */
@@ -211,8 +220,8 @@ export interface TankToKillAttacker {
   rawWeapon?: string
   nation?: string
   name?: string
-  special?: string
-  notes?: string
+  /** Explicit AP Basic TK# override from unit features.ap_tk. */
+  apTk?: number | null
   ammoAvailability?: AslAmmoAvailability | null
   usable?: boolean
   unusableReason?: string | null
@@ -357,8 +366,7 @@ function attackerListingContext(attacker: TankToKillAttacker): TkListingContext 
   return {
     nation: attacker.nation,
     name: attacker.name,
-    special: attacker.special,
-    notes: attacker.notes,
+    apTk: attacker.apTk,
   }
 }
 
@@ -384,8 +392,6 @@ export function buildToKillAttackerFromUnit(
     : weapon.isLatw
       ? 'latw'
       : 'gun'
-  const special = unitToKillSourceText(unit)
-  const notes = unitToKillNotesText(unit)
   return {
     unitId: unit.id,
     caliberMm: weapon.caliberMm,
@@ -395,8 +401,7 @@ export function buildToKillAttackerFromUnit(
     rawWeapon: weapon.display,
     nation: unit.nation,
     name: unit.name,
-    special,
-    notes,
+    apTk: unit.features.apTk ?? null,
     ammoAvailability: weapon.ammoAvailability,
     usable: weapon.usable,
     unusableReason: weapon.unusableReason,
@@ -1389,7 +1394,6 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
     })
   } else if (!attacker && profile) {
     const unit = input.attackerUnit
-    const special = unit === null || unit === undefined ? '' : unitToKillSourceText(unit)
     attacker = {
       unitId: profile.attackerId ?? unit?.id ?? null,
       caliberMm: profile.caliberMm,
@@ -1398,8 +1402,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
       ammo: ammoOverride ?? profile.ammo,
       nation: unit?.nation ?? '',
       name: unit?.name ?? '',
-      special,
-      notes: '',
+      apTk: unit?.features.apTk ?? null,
       ammoAvailability: profile.ammoAvailability ?? null,
       usable: true,
       unusableReason: null,
@@ -1415,7 +1418,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
       unitId: attacker.unitId ?? unit.id,
       nation: attacker.nation || unit.nation,
       name: attacker.name || unit.name,
-      special: attacker.special || unitToKillSourceText(unit),
+      apTk: attacker.apTk ?? unit.features.apTk ?? null,
     }
   }
   return attacker

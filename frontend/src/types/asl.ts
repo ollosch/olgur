@@ -27,6 +27,9 @@ export type AslTargetType = 'vehicle' | 'infantry' | 'area'
 /** Explicit TH colour; null means the user has not chosen one (manual profile). */
 export type AslThColor = 'black' | 'red'
 
+/** Normalized per-unit TH-colour override; red_before_1944 depends on scenario year. */
+export type AslThColorOverride = AslThColor | 'red_before_1944'
+
 /** Firing status group (mutually exclusive). */
 export type AslFiringStatus = 'normal' | 'afph-stationary' | 'bounding-fire' | 'motion-fire'
 
@@ -198,7 +201,7 @@ export interface AslArmorDetail {
   adjustments: AslArmorAdjustment[]
 }
 
-export type AslExceptionField =
+export type AslExceptionSubject =
   | 'armor'
   | 'ammo'
   | 'to_kill'
@@ -215,7 +218,6 @@ export type AslExceptionField =
 export interface AslNoteRef {
   rule: string | null
   letter: string | null
-  link: string | null
   superscripts: string[]
   dagger: boolean
   struck: boolean
@@ -233,7 +235,7 @@ export interface AslNoteRefChip {
 }
 
 export interface AslException {
-  fields: AslExceptionField[]
+  subjects: AslExceptionSubject[]
   text: string
 }
 
@@ -309,32 +311,34 @@ export interface AslAmmoDetailEntry {
 }
 
 export interface AslFeatures {
-  qsu: boolean
-  rfnm: boolean
-  noIf: boolean
-  nm: boolean
-  hD: boolean
-  noGunshield: boolean
-  acqNa: boolean
-  lowAmmo: boolean
-  crewed: boolean
-  apcrOnly: boolean
-  usesApcrTkTable: boolean
-  towingNa: boolean
-  towingRisk: boolean
-  airBurstsNa: boolean
-  oba: boolean
-  noOba: boolean
-  hasIfe: boolean
-  ifeBreakdown: number | null
-  multipleTkDr: number | null
-  portagePoints: number | null
-  portagePointsDismounted: number | null
-  limberedFire: string | null
-  towed: boolean
-  towedFrom: AslDatePoint | null
-  ruleTokens: string[]
-  unknownTokens: string[]
+  qsu?: boolean
+  rfnm?: boolean
+  noIf?: boolean
+  nm?: boolean
+  hD?: boolean
+  noGunshield?: boolean
+  acqNa?: boolean
+  crewed?: boolean
+  apcrOnly?: boolean
+  usesApcrTkTable?: boolean
+  towingNa?: boolean
+  towingRisk?: boolean
+  airBurstsNa?: boolean
+  oba?: boolean
+  noOba?: boolean
+  gyrostabilizer?: boolean
+  ifeBreakdown?: number
+  multipleTkDr?: number
+  /** Vehicle passenger PP capacity (raw listing ppt). */
+  portageCapacity?: number
+  /** Ordnance portage cost (raw special #PP). */
+  portageCost?: number
+  portageCostDismounted?: number
+  limberedFire?: string
+  towed?: boolean
+  towedFrom?: AslDatePoint
+  /** Explicit AP Basic TK# override from a unit special note. */
+  apTk?: number
 }
 
 export interface AslMgFactor {
@@ -390,6 +394,7 @@ export interface AslCrew {
 
 export interface AslBreakdown {
   number: number | null
+  r: number | null
   lowAmmo: boolean
   flame: boolean
 }
@@ -427,6 +432,8 @@ export interface AslUnitBase {
   note: string
   noteRefs: AslNoteRef[]
   exceptions: AslException[]
+  /** Normalized per-unit TH-colour override, when present. */
+  thColor: AslThColorOverride | null
   weaponProfile: AslWeaponProfile
   ammo: AslAmmoEntry[]
   features: AslFeatures
@@ -452,12 +459,10 @@ export interface AslVehicle extends AslUnitBase {
   ife: number | null
   rof: string | null
   towingNumber: AslTowingNumber | null
-  portagePoints: number | null
 }
 
 export interface AslOrdnance extends AslUnitBase {
   kind: 'ordnance'
-  specialRaw: string
   rof: string | null
   breakdown: AslBreakdown
   range: string | null
@@ -577,45 +582,43 @@ export interface NormalizedAmmoEntry {
 }
 
 export interface NormalizedFeatures {
-  qsu: boolean
-  rfnm: boolean
-  no_if: boolean
-  nm: boolean
-  h_d: boolean
-  no_gunshield: boolean
-  acq_na: boolean
-  low_ammo: boolean
-  crewed: boolean
-  apcr_only: boolean
-  uses_apcr_tk_table: boolean
-  towing_na: boolean
-  towing_risk: boolean
-  air_bursts_na: boolean
-  oba: boolean
-  no_oba: boolean
-  has_ife: boolean
-  ife_breakdown: number | null
-  multiple_tk_dr: number | null
-  portage_points: number | null
-  portage_points_dismounted: number | null
-  limbered_fire: string | null
-  towed: boolean
-  towed_from: NormalizedDatePoint | null
-  rule_tokens: string[]
-  unknown_tokens: string[]
+  qsu?: boolean
+  rfnm?: boolean
+  no_if?: boolean
+  nm?: boolean
+  h_d?: boolean
+  no_gunshield?: boolean
+  acq_na?: boolean
+  crewed?: boolean
+  apcr_only?: boolean
+  uses_apcr_tk_table?: boolean
+  towing_na?: boolean
+  towing_risk?: boolean
+  air_bursts_na?: boolean
+  oba?: boolean
+  no_oba?: boolean
+  gyrostabilizer?: boolean
+  ife_breakdown?: number
+  multiple_tk_dr?: number
+  portage_capacity?: number
+  portage_cost?: number
+  portage_cost_dismounted?: number
+  limbered_fire?: string
+  towed?: boolean
+  towed_from?: NormalizedDatePoint
+  ap_tk?: number
 }
 
 export interface NormalizedNoteRef {
   rule: string | null
   letter: string | null
-  link: string | null
   superscripts: string[]
   dagger: boolean
   struck: boolean
 }
 
 export interface NormalizedException {
-  fields: AslExceptionField[]
+  subjects: AslExceptionSubject[]
   text: string
 }
 
@@ -635,6 +638,7 @@ export interface NormalizedUnitBase {
   note: string | null
   note_refs: NormalizedNoteRef[]
   exceptions: NormalizedException[]
+  th_color?: AslThColorOverride
   weapon: NormalizedWeapon
   ammo: NormalizedAmmoEntry[]
   features: NormalizedFeatures
@@ -706,6 +710,7 @@ export interface NormalizedVehicle extends NormalizedUnitBase {
   }
   breakdown: {
     number: number | null
+    r: number | null
     low_ammo: boolean
     flame: boolean
   }
@@ -719,15 +724,14 @@ export interface NormalizedVehicle extends NormalizedUnitBase {
     onward: boolean
     unknown_tokens: string[]
   } | null
-  portage_points: number | null
 }
 
 export interface NormalizedOrdnance extends NormalizedUnitBase {
   kind: 'ordnance'
-  special_raw: string | null
   rof: string | null
   breakdown: {
     number: number | null
+    r: number | null
     low_ammo: boolean
     flame: boolean
   }

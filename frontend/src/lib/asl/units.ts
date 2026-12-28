@@ -19,7 +19,7 @@ import type {
   AslDetailGroup,
   AslDetailGroupId,
   AslException,
-  AslExceptionField,
+  AslExceptionSubject,
   AslFeatureChip,
   AslFeatures,
   AslMgFactor,
@@ -224,7 +224,6 @@ function mapNoteRef(ref: NormalizedNoteRef): AslNoteRef {
   return {
     rule: ref.rule,
     letter: ref.letter,
-    link: ref.link,
     superscripts: [...ref.superscripts],
     dagger: ref.dagger,
     struck: ref.struck,
@@ -233,40 +232,62 @@ function mapNoteRef(ref: NormalizedNoteRef): AslNoteRef {
 
 function mapException(exception: NormalizedException): AslException {
   return {
-    fields: [...exception.fields],
+    subjects: [...exception.subjects],
     text: stripDaggerGlyphs(exception.text),
   }
 }
 
 function mapFeatures(features: NormalizedFeatures): AslFeatures {
-  return {
-    qsu: features.qsu,
-    rfnm: features.rfnm,
-    noIf: features.no_if,
-    nm: features.nm,
-    hD: features.h_d,
-    noGunshield: features.no_gunshield,
-    acqNa: features.acq_na,
-    lowAmmo: features.low_ammo,
-    crewed: features.crewed,
-    apcrOnly: features.apcr_only,
-    usesApcrTkTable: features.uses_apcr_tk_table,
-    towingNa: features.towing_na,
-    towingRisk: features.towing_risk,
-    airBurstsNa: features.air_bursts_na,
-    oba: features.oba,
-    noOba: features.no_oba,
-    hasIfe: features.has_ife,
-    ifeBreakdown: features.ife_breakdown,
-    multipleTkDr: features.multiple_tk_dr,
-    portagePoints: features.portage_points,
-    portagePointsDismounted: features.portage_points_dismounted,
-    limberedFire: features.limbered_fire,
-    towed: features.towed,
-    towedFrom: mapDatePoint(features.towed_from),
-    ruleTokens: [...features.rule_tokens],
-    unknownTokens: [...features.unknown_tokens],
+  const mapped: AslFeatures = {}
+  const flag = (key: keyof NormalizedFeatures, target: keyof AslFeatures): void => {
+    if (features[key] === true) {
+      ;(mapped[target] as boolean | undefined) = true
+    }
   }
+  flag('qsu', 'qsu')
+  flag('rfnm', 'rfnm')
+  flag('no_if', 'noIf')
+  flag('nm', 'nm')
+  flag('h_d', 'hD')
+  flag('no_gunshield', 'noGunshield')
+  flag('acq_na', 'acqNa')
+  flag('crewed', 'crewed')
+  flag('apcr_only', 'apcrOnly')
+  flag('uses_apcr_tk_table', 'usesApcrTkTable')
+  flag('towing_na', 'towingNa')
+  flag('towing_risk', 'towingRisk')
+  flag('air_bursts_na', 'airBurstsNa')
+  flag('oba', 'oba')
+  flag('no_oba', 'noOba')
+  flag('gyrostabilizer', 'gyrostabilizer')
+  flag('towed', 'towed')
+  if (features.ife_breakdown !== undefined && features.ife_breakdown !== null) {
+    mapped.ifeBreakdown = features.ife_breakdown
+  }
+  if (features.multiple_tk_dr !== undefined && features.multiple_tk_dr !== null) {
+    mapped.multipleTkDr = features.multiple_tk_dr
+  }
+  if (features.portage_capacity !== undefined && features.portage_capacity !== null) {
+    mapped.portageCapacity = features.portage_capacity
+  }
+  if (features.portage_cost !== undefined && features.portage_cost !== null) {
+    mapped.portageCost = features.portage_cost
+  }
+  if (
+    features.portage_cost_dismounted !== undefined &&
+    features.portage_cost_dismounted !== null
+  ) {
+    mapped.portageCostDismounted = features.portage_cost_dismounted
+  }
+  if (features.limbered_fire !== undefined && features.limbered_fire !== null) {
+    mapped.limberedFire = features.limbered_fire
+  }
+  const towedFrom = mapDatePoint(features.towed_from ?? null)
+  if (towedFrom) mapped.towedFrom = towedFrom
+  if (features.ap_tk !== undefined && features.ap_tk !== null) {
+    mapped.apTk = features.ap_tk
+  }
+  return mapped
 }
 
 const SIZE_NAMES: Record<number, string> = {
@@ -434,9 +455,15 @@ function mapUsageNumber(raw: {
   }
 }
 
-function mapBreakdown(raw: { number: number | null; low_ammo: boolean; flame: boolean }): AslBreakdown {
+function mapBreakdown(raw: {
+  number: number | null
+  r: number | null
+  low_ammo: boolean
+  flame: boolean
+}): AslBreakdown {
   return {
     number: raw.number,
+    r: raw.r,
     lowAmmo: raw.low_ammo,
     flame: raw.flame,
   }
@@ -517,6 +544,7 @@ function parseUnitBase(
     note: stripDaggerGlyphs(stringOrEmpty(content.note)),
     noteRefs: (content.note_refs ?? []).map(mapNoteRef),
     exceptions: (content.exceptions ?? []).map(mapException),
+    thColor: content.th_color ?? null,
     weaponProfile: mapWeapon(content.weapon, content.ammo, content.features, unitKind),
     ammo,
     features: mapFeatures(content.features),
@@ -561,7 +589,6 @@ function parseVehicle(datum: GameDatum): AslVehicle {
     ife: content.ife,
     rof: content.rof,
     towingNumber: mapTowingNumber(content.towing_number),
-    portagePoints: content.portage_points,
   }
 }
 
@@ -571,7 +598,6 @@ function parseOrdnance(datum: GameDatum): AslOrdnance {
   return {
     ...base,
     kind: 'ordnance',
-    specialRaw: stringOrEmpty(content.special_raw),
     rof: content.rof,
     breakdown: mapBreakdown(content.breakdown),
     range: content.range,
@@ -863,60 +889,61 @@ export function buildAmmoDetail(ammo: readonly AslAmmoEntry[]): AslAmmoDetailEnt
   })
 }
 
-/** Build readable feature chips while keeping every structured flag/token. */
+/** True when an ordnance special carries IFE (breakdown value or limbered-fire text). */
+export function featuresHaveIfe(features: AslFeatures): boolean {
+  if (features.ifeBreakdown !== undefined) return true
+  return /\bIFE\b/i.test(features.limberedFire ?? '')
+}
+
+/** Build readable feature chips for the sparse structured feature flags/values. */
 export function buildFeatureChips(features: AslFeatures): AslFeatureChip[] {
   const chips: AslFeatureChip[] = []
   const flag = (key: string, label: string): void => {
     chips.push({ key, label, kind: 'flag' })
   }
-  if (features.qsu) flag('qsu', 'QSU')
-  if (features.rfnm) flag('rfnm', 'RFNM')
-  if (features.noIf) flag('no_if', 'no IF')
-  if (features.nm) flag('nm', 'NM')
-  if (features.hD) flag('h_d', 'h-d')
-  if (features.noGunshield) flag('no_gunshield', 'no Gunshield')
-  if (features.acqNa) flag('acq_na', 'Acq. NA')
-  if (features.lowAmmo) flag('low_ammo', 'Low Ammo')
-  if (features.crewed) flag('crewed', 'crewed')
-  if (features.apcrOnly) flag('apcr_only', 'APCR only')
-  if (features.usesApcrTkTable) flag('uses_apcr_tk_table', 'uses APCR TK Table')
-  if (features.towingNa) flag('towing_na', 'Towing NA')
-  if (features.towingRisk) flag('towing_risk', 'Towing risk')
-  if (features.airBurstsNa) flag('air_bursts_na', 'Air Bursts NA')
-  if (features.oba) flag('oba', 'OBA')
-  if (features.noOba) flag('no_oba', 'no OBA')
-  if (features.hasIfe) {
+  if (features.qsu === true) flag('qsu', 'QSU')
+  if (features.rfnm === true) flag('rfnm', 'RFNM')
+  if (features.noIf === true) flag('no_if', 'no IF')
+  if (features.nm === true) flag('nm', 'NM')
+  if (features.hD === true) flag('h_d', 'h-d')
+  if (features.noGunshield === true) flag('no_gunshield', 'no Gunshield')
+  if (features.acqNa === true) flag('acq_na', 'Acq. NA')
+  if (features.crewed === true) flag('crewed', 'crewed')
+  if (features.apcrOnly === true) flag('apcr_only', 'APCR only')
+  if (features.usesApcrTkTable === true) flag('uses_apcr_tk_table', 'uses APCR TK Table')
+  if (features.towingNa === true) flag('towing_na', 'Towing NA')
+  if (features.towingRisk === true) flag('towing_risk', 'Towing risk')
+  if (features.airBurstsNa === true) flag('air_bursts_na', 'Air Bursts NA')
+  if (features.oba === true) flag('oba', 'OBA')
+  if (features.noOba === true) flag('no_oba', 'no OBA')
+  if (features.gyrostabilizer === true) flag('gyrostabilizer', 'Gyrostabilizer')
+  if (features.apTk !== undefined) flag('ap_tk', `AP TK# ${features.apTk}`)
+  if (featuresHaveIfe(features)) {
     flag(
-      'has_ife',
-      features.ifeBreakdown === null ? 'IFE' : `IFE=B${features.ifeBreakdown}`,
+      'ife',
+      features.ifeBreakdown === undefined ? 'IFE' : `IFE=B${features.ifeBreakdown}`,
     )
   }
-  if (features.multipleTkDr !== null) {
+  if (features.multipleTkDr !== undefined) {
     flag('multiple_tk_dr', `${features.multipleTkDr} TK DR`)
   }
-  if (features.portagePoints !== null) {
+  if (features.portageCost !== undefined) {
     const dm =
-      features.portagePointsDismounted !== null
-        ? ` (${features.portagePointsDismounted}PP dm)`
+      features.portageCostDismounted !== undefined
+        ? ` (${features.portageCostDismounted}PP dm)`
         : ''
-    flag('portage_points', `${features.portagePoints}PP${dm}`)
+    flag('portage_cost', `${features.portageCost}PP${dm}`)
   }
-  if (features.limberedFire !== null) {
+  if (features.limberedFire !== undefined) {
     flag(
       'limbered_fire',
       features.limberedFire === '' ? 'LF' : `LF [${features.limberedFire}]`,
     )
   }
-  if (features.towed) {
+  if (features.towed === true) {
     const from = features.towedFrom ? ` from ${formatDatePoint(features.towedFrom)}` : ''
     flag('towed', `Towed${from}`)
   }
-  features.ruleTokens.forEach((token, index) => {
-    chips.push({ key: `rule-token-${index}`, label: token, kind: 'rule-token' })
-  })
-  features.unknownTokens.forEach((token, index) => {
-    chips.push({ key: `unknown-${index}`, label: `unparsed: ${token}`, kind: 'unknown' })
-  })
   return chips
 }
 
@@ -1025,7 +1052,7 @@ function metadataFields(unit: AslUnit): AslDetailField[] {
   ].filter((field): field is AslDetailField => field !== null)
 }
 
-const EXCEPTION_FIELD_LABELS: Record<AslExceptionField, string> = {
+const EXCEPTION_SUBJECT_LABELS: Record<AslExceptionSubject, string> = {
   armor: 'Armor',
   ammo: 'Ammunition',
   to_kill: 'To Kill',
@@ -1040,19 +1067,19 @@ const EXCEPTION_FIELD_LABELS: Record<AslExceptionField, string> = {
   general: 'General',
 }
 
-/** Human-readable label for a structured exception's affected field/section. */
-export function formatExceptionField(field: AslExceptionField): string {
-  return EXCEPTION_FIELD_LABELS[field] ?? field
+/** Human-readable label for one structured exception subject. */
+export function formatExceptionSubject(subject: AslExceptionSubject): string {
+  return EXCEPTION_SUBJECT_LABELS[subject] ?? subject
 }
 
-/** Human-readable label for all affected fields of one structured exception. */
-export function formatExceptionFields(fields: readonly AslExceptionField[]): string {
-  const specific = fields.filter((field) => field !== 'general')
-  if (specific.length === 0) return formatExceptionField('general')
-  return specific.map(formatExceptionField).join(', ')
+/** Human-readable label for all subjects of one structured exception. */
+export function formatExceptionSubjects(subjects: readonly AslExceptionSubject[]): string {
+  const specific = subjects.filter((subject) => subject !== 'general')
+  if (specific.length === 0) return formatExceptionSubject('general')
+  return specific.map(formatExceptionSubject).join(', ')
 }
 
-const DETAIL_FIELD_EXCEPTION_TARGETS: Record<string, readonly AslExceptionField[]> = {
+const DETAIL_FIELD_EXCEPTION_TARGETS: Record<string, readonly AslExceptionSubject[]> = {
   armor: ['armor'],
   ammo: ['ammo'],
   weapon: ['weapon'],
@@ -1093,7 +1120,7 @@ export function exceptionsForDetailField(unit: AslUnit, fieldKey: string): AslEx
   return unit.exceptions.filter(
     (exception) =>
       exceptionHasText(exception) &&
-      exception.fields.some((field) => targets.includes(field)),
+      exception.subjects.some((subject) => targets.includes(subject)),
   )
 }
 
@@ -1104,23 +1131,19 @@ function noteRefLabel(ref: AslNoteRef): string {
 }
 
 function noteRefLinkToken(ref: AslNoteRef, label: string): string | null {
-  let target: string | null = null
-  if (ref.link) {
-    const match = /^\{\{L:([^}]+)\}\}$/.exec(ref.link.trim())
-    if (match) target = match[1]!.split('#')[0]?.trim() ?? null
-  }
-  if (!target && ref.rule) target = ref.rule.trim()
-  if (!target) return null
-  return `{{L:${target}#${label}}}`
+  const rule = ref.rule?.trim()
+  if (!rule) return null
+  return `{{L:${rule}#${label}}}`
 }
 
 function noteRefChip(ref: AslNoteRef): AslNoteRefChip {
-  const label = noteRefLabel(ref)
+  const baseLabel = noteRefLabel(ref)
+  const label = ref.struck ? `${baseLabel}\u0338` : baseLabel
   const superscripts = [...ref.superscripts]
-  const modifiers: string[] = [label]
+  const modifiers: string[] = [baseLabel]
   if (superscripts.length > 0) modifiers.push(`superscript ${superscripts.join(', ')}`)
   if (ref.dagger) modifiers.push('dagger')
-  if (ref.struck) modifiers.push('struck through')
+  if (ref.struck) modifiers.push('struck through (negated)')
   return {
     label,
     link: noteRefLinkToken(ref, label),
@@ -1229,8 +1252,8 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
   const movementFields = [
     unit.movement.mp !== null ? detailField('mp', 'MP', String(unit.movement.mp)) : null,
     unit.movement.gp ? detailField('gp', 'Ground pressure', unit.movement.gp) : null,
-    unit.portagePoints !== null
-      ? detailField('ppt', 'Portage', `${unit.portagePoints}PP`)
+    unit.features.portageCapacity !== undefined
+      ? detailField('ppt', 'Portage', `${unit.features.portageCapacity}PP`)
       : null,
     unit.towingNumber
       ? detailField(
@@ -1306,36 +1329,37 @@ export function detailGroupsForUnit(unit: AslUnit): AslDetailGroup[] {
   return unit.kind === 'vehicle' ? vehicleGroups(unit) : ordnanceGroups(unit)
 }
 
-/** Structured source text used by the To Kill listing matchers (no raw dagger markup). */
-export function unitToKillSourceText(unit: AslUnit): string {
-  const parts: string[] = [unit.weaponProfile.display]
-  parts.push(...unit.features.ruleTokens, ...unit.features.unknownTokens)
-  for (const entry of unit.ammo) {
-    parts.push(entry.type, ...entry.unknownTokens)
-    for (const schedule of entry.depletion) parts.push(...schedule.unknownTokens)
+function deriveRedBefore1944(
+  unit: AslUnit,
+  reasons: string[],
+  messages: {
+    early: string
+    late: string
+    spanning: string
+    verify: string
+    unknown: string
+  },
+): AslThColorDerivation {
+  const startYear = unit.dates.start?.year ?? null
+  const endYear = unit.dates.end?.year ?? null
+  if (endYear !== null && endYear < 1944) {
+    reasons.push(messages.early)
+    return { color: 'red', reasons, verifyNote: null }
   }
-  if (unit.kind === 'ordnance') parts.push(stripHtml(unit.specialRaw))
-  return parts.filter((part) => part.trim() !== '').join(' ')
+  if (startYear !== null && startYear >= 1944) {
+    reasons.push(messages.late)
+    return { color: 'black', reasons, verifyNote: null }
+  }
+  reasons.push(messages.spanning)
+  const verifyNote =
+    startYear !== null && endYear !== null ? messages.verify : messages.unknown
+  return { color: 'black', reasons, verifyNote }
 }
 
 /**
- * Raw note/dagger/notes-listing text used by the To Kill listing matchers.
- * Mirrors the pre-schema-cleanup `[note, dagger, notes]` input without adding
- * fields beyond those three source equivalents.
- */
-export function unitToKillNotesText(unit: AslUnit): string {
-  const parts: string[] = [unit.note]
-  for (const exception of unit.exceptions) parts.push(exception.text)
-  for (const ref of unit.noteRefs) {
-    const target = ref.link ?? [ref.rule, ref.letter].filter((part): part is string => part !== null && part.trim() !== '').join(' ')
-    parts.push(target, ...ref.superscripts)
-  }
-  return parts.filter((part) => part.trim() !== '').join(' ')
-}
-
-/**
- * Derive the TH colour for a selected unit profile per the simple A.25 rules.
- * Uncertainty is never hidden: ambiguous cases return black plus `verifyNote`.
+ * Derive the TH colour for a selected unit profile per the simple A.25 rules
+ * plus normalized per-unit overrides. Uncertainty is never hidden: ambiguous
+ * cases return black plus `verifyNote`.
  */
 export function deriveUnitThColor(
   unit: AslUnit,
@@ -1356,6 +1380,22 @@ export function deriveUnitThColor(
   if (options.targetType === 'area') {
     reasons.push('Area Target Type always uses the red Basic TH# (C.3.3).')
     return { color: 'red', reasons, verifyNote: null }
+  }
+
+  if (unit.thColor !== null) {
+    if (unit.thColor === 'red' || unit.thColor === 'black') {
+      reasons.push(`Per-unit TH-colour override: ${unit.thColor} TH#.`)
+      return { color: unit.thColor, reasons, verifyNote: null }
+    }
+    return deriveRedBefore1944(unit, reasons, {
+      early: 'Per-unit TH-colour override: red TH# prior to 1944.',
+      late: 'Per-unit TH-colour override: black TH# from 1944.',
+      spanning: 'Per-unit TH-colour override: red TH# prior to 1944 and black from 1944.',
+      verify:
+        'Verify the scenario date: this unit uses red TH# prior to 1944 and black TH# from 1944.',
+      unknown:
+        'Verify the scenario date: this unit uses red TH# prior to 1944 and black TH# from 1944; unit dates were not resolved.',
+    })
   }
 
   if (profile.isMg || profile.isLatw) {
@@ -1389,22 +1429,15 @@ export function deriveUnitThColor(
 
   const isUsBuilt = nation === 'us' || /\(a\)/.test(unit.name)
   if (isUsBuilt) {
-    const startYear = unit.dates.start?.year ?? null
-    const endYear = unit.dates.end?.year ?? null
-    if (endYear !== null && endYear < 1944) {
-      reasons.push('U.S.-built AFV/ordnance uses the red TH# prior to 1944 (A.25.3.2).')
-      return { color: 'red', reasons, verifyNote: null }
-    }
-    if (startYear !== null && startYear >= 1944) {
-      reasons.push('U.S.-built AFV/ordnance uses the black TH# from 1944 (A.25.3.2).')
-      return { color: 'black', reasons, verifyNote: null }
-    }
-    reasons.push('U.S.-built AFV/ordnance colour depends on the scenario year (A.25.3.2).')
-    const verifyNote =
-      startYear !== null && endYear !== null
-        ? 'Verify A.25.3.2 for the scenario date: U.S.-built equipment uses red TH# before 1944 and black thereafter.'
-        : 'Verify A.25.3.2: U.S.-built equipment uses red TH# before 1944 and black thereafter; unit dates were not resolved.'
-    return { color: 'black', reasons, verifyNote }
+    return deriveRedBefore1944(unit, reasons, {
+      early: 'U.S.-built AFV/ordnance uses the red TH# prior to 1944 (A.25.3.2).',
+      late: 'U.S.-built AFV/ordnance uses the black TH# from 1944 (A.25.3.2).',
+      spanning: 'U.S.-built AFV/ordnance colour depends on the scenario year (A.25.3.2).',
+      verify:
+        'Verify A.25.3.2 for the scenario date: U.S.-built equipment uses red TH# before 1944 and black thereafter.',
+      unknown:
+        'Verify A.25.3.2: U.S.-built equipment uses red TH# before 1944 and black thereafter; unit dates were not resolved.',
+    })
   }
 
   reasons.push('No specific nationality/name TH-colour rule was identified.')

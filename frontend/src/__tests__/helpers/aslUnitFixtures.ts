@@ -46,7 +46,6 @@ export function makeNoteRef(overrides: Partial<NormalizedNoteRef> = {}): Normali
   return {
     rule: 'H.2.0.14',
     letter: 'N',
-    link: '{{L:H.2.0.14#N}}',
     superscripts: [],
     dagger: false,
     struck: false,
@@ -56,42 +55,14 @@ export function makeNoteRef(overrides: Partial<NormalizedNoteRef> = {}): Normali
 
 export function makeException(overrides: Partial<NormalizedException> = {}): NormalizedException {
   return {
-    fields: ['general'],
+    subjects: ['general'],
     text: 'Exception text.',
     ...overrides,
   }
 }
 
 export function makeFeatures(overrides: Partial<NormalizedFeatures> = {}): NormalizedFeatures {
-  return {
-    qsu: false,
-    rfnm: false,
-    no_if: false,
-    nm: false,
-    h_d: false,
-    no_gunshield: false,
-    acq_na: false,
-    low_ammo: false,
-    crewed: false,
-    apcr_only: false,
-    uses_apcr_tk_table: false,
-    towing_na: false,
-    towing_risk: false,
-    air_bursts_na: false,
-    oba: false,
-    no_oba: false,
-    has_ife: false,
-    ife_breakdown: null,
-    multiple_tk_dr: null,
-    portage_points: null,
-    portage_points_dismounted: null,
-    limbered_fire: null,
-    towed: false,
-    towed_from: null,
-    rule_tokens: [],
-    unknown_tokens: [],
-    ...overrides,
-  }
+  return { ...overrides }
 }
 
 export function makeWeapon(overrides: Partial<NormalizedWeapon> = {}): NormalizedWeapon {
@@ -234,12 +205,11 @@ export function makeVehicleContent(
     smoke_dispensers: { discharger: null, mortar: null, pots: null, close_defense: null },
     movement: { mp: 15, gp: 'L', red: false, truck: false, amphibious: null },
     crew: { survival: 5, brew_up: false, passenger: false },
-    breakdown: { number: 11, low_ammo: false, flame: false },
+    breakdown: { number: 11, r: null, low_ammo: false, flame: false },
     x: null,
     ife: null,
     rof: '1',
     towing_number: null,
-    portage_points: null,
     ...overrides,
   }
 }
@@ -274,9 +244,8 @@ export function makeOrdnanceContent(
     ammo: [],
     features: makeFeatures({ qsu: true }),
     rf_notes: null,
-    special_raw: 'NT, QSU',
     rof: '2',
-    breakdown: { number: 10, low_ammo: false, flame: false },
+    breakdown: { number: 10, r: null, low_ammo: false, flame: false },
     range: '1-5',
     manhandling: 8,
     ...overrides,

@@ -415,7 +415,7 @@ function manualAttacker(
 }
 
 describe('lookupTankBasicTk', () => {
-  it('consumes structured source/notes fields instead of removed special_text for listing matchers', () => {
+  it('consumes explicit features.ap_tk overrides without token bags or prose matching', () => {
     const year38 = ordnanceUnit('year38-field-gun', {
       name: 'Field Gun (Improved)',
       nation: 'japanese',
@@ -424,25 +424,60 @@ describe('lookupTankBasicTk', () => {
         caliber_mm: 75,
         barrel: 'short',
         kind: 'gun',
-        gun_type: 'nt'
+        gun_type: 'nt',
       }),
-      features: makeFeatures({ rule_tokens: ['"12" AP TK#'] }),
+      features: makeFeatures({ ap_tk: 12 }),
       exceptions: [
-        { fields: ['to_kill'], text: 'Make two To Kill DR; only one is used.' },
+        { subjects: ['to_kill'], text: 'Make two To Kill DR; only one is used.' },
       ],
       note_refs: [
-        { rule: 'H.13.0.1', letter: 'A', link: '{{L:H.13.0.1#A}}', superscripts: [], dagger: false, struck: false },
+        { rule: 'H.13.0.1', letter: 'A', superscripts: [], dagger: false, struck: false },
       ],
     })
     expect('specialText' in year38).toBe(false)
+    expect('specialRaw' in year38).toBe(false)
     const attacker = buildToKillAttackerFromUnit(year38)
-    expect(attacker.special).toContain('"12" AP TK#')
-    expect(attacker.notes).toContain('Make two To Kill DR')
-    expect(attacker.notes).toContain('H.13.0.1')
+    expect(attacker.apTk).toBe(12)
     const lookup = lookupTankBasicTk(attacker)
     expect(lookup.available).toBe(true)
     expect(lookup.lookup?.basicTk).toBe(12)
-    expect(lookup.lookup?.exceptionId).toBe('ap-75s-japanese-year38-special')
+    expect(lookup.lookup?.exceptionId).toBe('ap-tk-override')
+
+    const cannone = ordnanceUnit('cannone-75-39', {
+      name: 'Cannone-aa da 75/39',
+      nation: 'italian',
+      weapon: makeWeapon({
+        display: '75L',
+        caliber_mm: 75,
+        barrel: 'long',
+        kind: 'gun',
+        gun_type: 't',
+      }),
+      features: makeFeatures({ ap_tk: 16 }),
+    })
+    expect(lookupTankBasicTk(buildToKillAttackerFromUnit(cannone)).lookup).toMatchObject({
+      basicTk: 16,
+      exceptionId: 'ap-tk-override',
+    })
+
+    const proseOnly = ordnanceUnit('year38-prose-only', {
+      name: 'Field Gun (Improved)',
+      nation: 'japanese',
+      weapon: makeWeapon({
+        display: '75*',
+        caliber_mm: 75,
+        barrel: 'short',
+        kind: 'gun',
+        gun_type: 'nt',
+      }),
+      features: makeFeatures(),
+      exceptions: [
+        { subjects: ['to_kill'], text: 'Observes the "12" AP TK# special rule.' },
+      ],
+    })
+    const proseLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(proseOnly))
+    expect(proseLookup.lookup?.basicTk).toBe(10)
+    expect(proseLookup.lookup?.exceptionId).toBeNull()
   })
 
   it('resolves AP from unit weapon profiles with nationality exceptions', () => {
@@ -1109,7 +1144,7 @@ describe('calculateTankKillMatrix', () => {
     expect(frontHull.thresholds?.eliminated.probability).toBeCloseTo(10 / 36, 10)
   })
 
-  it('keeps matrix profile-branch notes empty while preserving structured special matching', () => {
+  it('propagates explicit ap_tk overrides through profile and explicit-attacker matrix branches', () => {
     const table = makeToHitTable()
     const target = t34m43Unit()
     const conditions = defaultConditions()
@@ -1124,88 +1159,77 @@ describe('calculateTankKillMatrix', () => {
         gun_type: 'nt',
       }),
     }
-    const notesOnly = ordnanceUnit('year38-notes-only', {
+    const plain = ordnanceUnit('year38-plain', {
       ...baseContent,
       features: makeFeatures(),
-      exceptions: [{ fields: ['to_kill'], text: 'Observes the "12" AP TK# special rule.' }],
+      exceptions: [{ subjects: ['to_kill'], text: 'Observes the "12" AP TK# rule.' }],
     })
-    const specialToken = ordnanceUnit('year38-special-token', {
+    const overridden = ordnanceUnit('year38-override', {
       ...baseContent,
-      features: makeFeatures({ rule_tokens: ['"12" AP TK#'] }),
+      features: makeFeatures({ ap_tk: 12 }),
     })
 
     expect(
-      lookupTankBasicTk(buildToKillAttackerFromUnit(notesOnly)).lookup?.exceptionId,
-    ).toBe('ap-75s-japanese-year38-special')
+      lookupTankBasicTk(buildToKillAttackerFromUnit(plain)).lookup?.basicTk,
+    ).toBe(10)
     expect(
-      lookupTankBasicTk(buildToKillAttackerFromUnit(specialToken)).lookup?.exceptionId,
-    ).toBe('ap-75s-japanese-year38-special')
+      lookupTankBasicTk(buildToKillAttackerFromUnit(overridden)).lookup?.exceptionId,
+    ).toBe('ap-tk-override')
 
-    const notesInput = buildToHitInputFor(notesOnly, target, 13, conditions, 'AP')
-    const fromProfile = calculateTankKillMatrix({
+    const plainInput = buildToHitInputFor(plain, target, 13, conditions, 'AP')
+    const fromPlainProfile = calculateTankKillMatrix({
       table,
-      toHitInput: notesInput,
+      toHitInput: plainInput,
       targetUnit: target,
       ammo: 'AP',
       range: 13,
     })
-    expect(fromProfile.available).toBe(true)
-    expect(matrixCell(fromProfile, 'front', 'hull').toKill?.lookup?.exceptionId).toBeNull()
-    expect(matrixCell(fromProfile, 'front', 'hull').toKill?.lookup?.basicTk).toBe(10)
+    expect(fromPlainProfile.available).toBe(true)
+    expect(matrixCell(fromPlainProfile, 'front', 'hull').toKill?.lookup?.exceptionId).toBeNull()
+    expect(matrixCell(fromPlainProfile, 'front', 'hull').toKill?.lookup?.basicTk).toBe(10)
 
-    const specialInput = buildToHitInputFor(specialToken, target, 13, conditions, 'AP')
-    const fromSpecialProfile = calculateTankKillMatrix({
+    const overrideInput = buildToHitInputFor(overridden, target, 13, conditions, 'AP')
+    const fromProfileWithoutUnit = calculateTankKillMatrix({
       table,
-      toHitInput: specialInput,
+      toHitInput: overrideInput,
       targetUnit: target,
       ammo: 'AP',
       range: 13,
     })
     expect(
-      matrixCell(fromSpecialProfile, 'front', 'hull').toKill?.lookup?.basicTk,
+      matrixCell(fromProfileWithoutUnit, 'front', 'hull').toKill?.lookup?.basicTk,
     ).toBe(10)
 
-    const explicitNotes = calculateTankKillMatrix({
+    const explicitUnitOverride = calculateTankKillMatrix({
       table,
-      toHitInput: notesInput,
+      toHitInput: plainInput,
       attacker: manualAttacker({ caliberMm: 75, barrel: 'short', ammo: 'AP' }),
-      attackerUnit: notesOnly,
+      attackerUnit: overridden,
       targetUnit: target,
       ammo: 'AP',
       range: 13,
     })
-    expect(matrixCell(explicitNotes, 'front', 'hull').toKill?.lookup?.basicTk).toBe(10)
+    expect(
+      matrixCell(explicitUnitOverride, 'front', 'hull').toKill?.lookup,
+    ).toMatchObject({ basicTk: 12, exceptionId: 'ap-tk-override' })
 
-    const explicitOwnNotes = calculateTankKillMatrix({
+    const explicitAttackerOverride = calculateTankKillMatrix({
       table,
-      toHitInput: notesInput,
+      toHitInput: plainInput,
       attacker: manualAttacker({
         caliberMm: 75,
         barrel: 'short',
         ammo: 'AP',
-        notes: 'Own notes cite "12" AP TK#.',
+        apTk: 12,
       }),
-      attackerUnit: notesOnly,
+      attackerUnit: plain,
       targetUnit: target,
       ammo: 'AP',
       range: 13,
     })
     expect(
-      matrixCell(explicitOwnNotes, 'front', 'hull').toKill?.lookup?.exceptionId,
-    ).toBe('ap-75s-japanese-year38-special')
-
-    const explicitSpecial = calculateTankKillMatrix({
-      table,
-      toHitInput: specialInput,
-      attacker: manualAttacker({ caliberMm: 75, barrel: 'short', ammo: 'AP' }),
-      attackerUnit: specialToken,
-      targetUnit: target,
-      ammo: 'AP',
-      range: 13,
-    })
-    expect(
-      matrixCell(explicitSpecial, 'front', 'hull').toKill?.lookup?.exceptionId,
-    ).toBe('ap-75s-japanese-year38-special')
+      matrixCell(explicitAttackerOverride, 'front', 'hull').toKill?.lookup,
+    ).toMatchObject({ basicTk: 12, exceptionId: 'ap-tk-override' })
   })
 
   it('weights any-aspect results by Original coloured/white dice pairs', () => {

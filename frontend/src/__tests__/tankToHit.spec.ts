@@ -1169,7 +1169,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           dates: dateRange(1935, 1943),
           features: makeFeatures(),
           rof: null,
-          breakdown: { number: null, low_ammo: false, flame: false },
+          breakdown: { number: null, r: null, low_ammo: false, flame: false },
         }),
         'Cannone da 47/32',
       ),
@@ -1281,8 +1281,8 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           rof: '3',
           range: '2-13',
           dates: dateRange(1936, 1945),
-          features: makeFeatures({ portage_points: 5 }),
-          breakdown: { number: null, low_ammo: false, flame: false },
+          features: makeFeatures({ portage_cost: 5 }),
+          breakdown: { number: null, r: null, low_ammo: false, flame: false },
         }),
         '5cm leGrW 36',
       ),
@@ -1356,7 +1356,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
             gun_type: 't'
           }),
           ife: 4,
-          features: makeFeatures({ has_ife: true }),
+          features: makeFeatures(),
           rof: '1',
         }),
         'PzKpfw IIA',
@@ -1403,11 +1403,9 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           dates: dateRange(1935, 1943),
           features: makeFeatures({
             qsu: true,
-            has_ife: true,
             ife_breakdown: 10,
-            unknown_tokens: ['R2'],
           }),
-          breakdown: { number: null, low_ammo: false, flame: false },
+          breakdown: { number: null, r: null, low_ammo: false, flame: false },
         }),
         'Machinecannon 20mm M-35',
       ),
@@ -1461,6 +1459,61 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
         expect.objectContaining({ key: 'case-g', reason: 'Not with Indirect Fire.' }),
       ]),
     )
+  })
+
+  it('prefills stabilized and TH colour from unit capabilities/overrides', () => {
+    const gyro = parseAslUnit(
+      vehicleDatum(
+        'v-gyro',
+        makeVehicleContent({
+          id: 'v-gyro',
+          nation: 'us',
+          name: 'M4 Sherman',
+          dates: dateRange(1944, 1945),
+          features: makeFeatures({ gyrostabilizer: true }),
+        }),
+        'M4 Sherman',
+      ),
+    )
+    if (!gyro) throw new Error('expected gyro unit')
+    const gyroProfile = buildAttackerProfileFromUnit(gyro)
+    expect(gyroProfile.profile.stabilized).toBe(true)
+    expect(buildAttackerProfileFromUnit(gyro, { thColor: null }).profile.stabilized).toBe(true)
+
+    const plain = parseAslUnit(
+      vehicleDatum(
+        'v-no-gyro',
+        makeVehicleContent({
+          id: 'v-no-gyro',
+          nation: 'us',
+          name: 'M4 Sherman',
+          dates: dateRange(1944, 1945),
+          features: makeFeatures(),
+        }),
+        'M4 Sherman',
+      ),
+    )
+    if (!plain) throw new Error('expected plain unit')
+    expect(buildAttackerProfileFromUnit(plain).profile.stabilized).toBe(false)
+
+    const overridden = parseAslUnit(
+      vehicleDatum(
+        'v-color-override',
+        makeVehicleContent({
+          id: 'v-color-override',
+          nation: 'french',
+          name: 'AM Dodge(a)',
+          dates: dateRange(1941, 1942, 6),
+          th_color: 'black',
+        }),
+        'AM Dodge(a)',
+      ),
+    )
+    if (!overridden) throw new Error('expected override unit')
+    const built = buildAttackerProfileFromUnit(overridden)
+    expect(built.profile.thColor).toBe('black')
+    expect(built.thColorResolution.derivation?.reasons.join(' ')).toContain('override')
+    expect(buildAttackerProfileFromUnit(overridden, { captured: true }).profile.thColor).toBe('red')
   })
 
   it('propagates unit profile metadata into warnings and preserves manual overrides', () => {

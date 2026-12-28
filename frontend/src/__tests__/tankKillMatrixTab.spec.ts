@@ -185,7 +185,7 @@ const fixtures: GameDatum[] = [
       ],
       features: makeFeatures(),
       rof: null,
-      breakdown: { number: null, low_ammo: false, flame: false },
+      breakdown: { number: null, r: null, low_ammo: false, flame: false },
     },
     '57mm AT Gun',
   ),
@@ -217,7 +217,7 @@ const fixtures: GameDatum[] = [
         gun_type: 'nt'
       }),
       dates: dateRange(1936, 1945),
-      features: makeFeatures({ portage_points: 5 }),
+      features: makeFeatures({ portage_cost: 5 }),
     },
     '5cm leGrW 36',
   ),

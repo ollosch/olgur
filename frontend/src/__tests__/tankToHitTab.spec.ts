@@ -186,7 +186,7 @@ const fixtures: GameDatum[] = [
       }),
       weapon: makeWeapon({  display: '20L', caliber_mm: 20, barrel: 'long', gun_type: 't' }),
       ife: 4,
-      features: makeFeatures({ has_ife: true }),
+      features: makeFeatures(),
     },
     'PzKpfw IIA',
   ),
@@ -218,7 +218,7 @@ const fixtures: GameDatum[] = [
         gun_type: 'nt'
       }),
       dates: dateRange(1936, 1945),
-      features: makeFeatures({ portage_points: 5 }),
+      features: makeFeatures({ portage_cost: 5 }),
     },
     '5cm leGrW 36',
   ),

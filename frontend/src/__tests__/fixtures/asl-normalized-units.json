@@ -30,7 +30,6 @@
         {
           "rule": "H.2.0.2",
           "letter": "B",
-          "link": "{{L:H.2.0.2#B}}",
           "superscripts": [],
           "dagger": true,
           "struck": false
@@ -38,7 +37,6 @@
         {
           "rule": "H.2.0.19",
           "letter": "S",
-          "link": "{{L:H.2.0.19#S}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -115,34 +113,7 @@
           "unknown_tokens": []
         }
       ],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": {
           "display": "3",
@@ -195,14 +166,14 @@
       },
       "breakdown": {
         "number": null,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
       "x": null,
       "ife": null,
       "rof": "1",
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     },
     {
       "id": "2049",
@@ -234,7 +205,6 @@
         {
           "rule": "H.2.0.5",
           "letter": "E",
-          "link": "{{L:H.2.0.5#E}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -242,7 +212,6 @@
         {
           "rule": "H.2.0.7",
           "letter": "G",
-          "link": "{{L:H.2.0.7#G}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -250,7 +219,6 @@
         {
           "rule": "H.2.0.14",
           "letter": "N",
-          "link": "{{L:H.2.0.14#N}}",
           "superscripts": [
             "F"
           ],
@@ -345,34 +313,7 @@
           "unknown_tokens": []
         }
       ],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": true,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": {
           "display": "4",
@@ -411,14 +352,14 @@
       },
       "breakdown": {
         "number": 11,
+        "r": null,
         "low_ammo": true,
         "flame": false
       },
       "x": null,
       "ife": null,
       "rof": "1",
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     },
     {
       "id": "6019",
@@ -450,7 +391,6 @@
         {
           "rule": "H.10.0.4",
           "letter": "D",
-          "link": "{{L:H.10.0.4#D}}",
           "superscripts": [
             "1"
           ],
@@ -460,13 +400,13 @@
       ],
       "exceptions": [
         {
-          "fields": [
+          "subjects": [
             "armor"
           ],
           "text": "Most of the crew actually stood outside and behind the {{A:AFV}} while serving the gun. Therefore, it cannot use {{A:TH}} Case E (i.e., it cannot fire at all if a Known enemy unit occupies its Location), and receives only a +1 {{A:DRM}} for being {{A:CE}} (no {{A:DRM}} if attacked through its unarmored Target Facing; {{L:D.5.3.1.1}}) as signified by \"{{A:CE}}: +1\" on the counter."
         },
         {
-          "fields": [
+          "subjects": [
             "ammo",
             "weapon"
           ],
@@ -523,34 +463,7 @@
           "unknown_tokens": []
         }
       ],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": null,
         "cmg": null,
@@ -576,14 +489,14 @@
       },
       "breakdown": {
         "number": 9,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
       "x": null,
       "ife": null,
       "rof": "1",
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     },
     {
       "id": "2092",
@@ -606,7 +519,6 @@
         {
           "rule": "H.2.0.1",
           "letter": "A",
-          "link": "{{L:H.2.0.1#A}}",
           "superscripts": [],
           "dagger": true,
           "struck": false
@@ -614,7 +526,7 @@
       ],
       "exceptions": [
         {
-          "fields": [
+          "subjects": [
             "armor"
           ],
           "text": "This vehicle had to have its superstructure walls folded down before its gun could be used properly. Therefore, it has two different versions - one on each side of the counter. The \"Moving\" side has the higher {{A:MP}} allotment, but cannot fire at any target at the same level as or at a lower level than itself. The \"Firing\" side permits the {{A:MA}} to fire at all targets normally. Flipping the counter from one side to the other can be accomplished only with its crew {{A:CE}}, and only during a fire phase in which the vehicle does not enter a new hex, and as if the the vehicle were a gun being unlimbered ({{L:C.10.2.1-C.10.2.2}}) [EXC: the crew remains inherent to do so].<br><br>\nWhile in \"Firing\" mode, the crew is always completely exposed to {{A:FP}} from all directions (as is the {{A:MA}}) with no {{A:CE}} {{A:DRM}}, and Random {{A:SW}} Destruction applies to the {{A:MA}}; however, the {{A:AFV}} is not considered to be an unarmored target via its superstructure. In other words, while in \"Firing\" mode, a turret hit is always considered to have struck an armored target, but the crew/{{A:MA}} is always treated as being in an unarmored vehicle."
@@ -653,34 +565,7 @@
       },
       "secondary_weapon": null,
       "ammo": [],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": true,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": null,
         "cmg": null,
@@ -706,14 +591,14 @@
       },
       "breakdown": {
         "number": null,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
       "x": null,
       "ife": 12,
       "rof": "3",
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     },
     {
       "id": "2101",
@@ -745,7 +630,6 @@
         {
           "rule": "H.2.0.12",
           "letter": "L",
-          "link": "{{L:H.2.0.12#L}}",
           "superscripts": [],
           "dagger": true,
           "struck": false
@@ -775,34 +659,7 @@
       },
       "secondary_weapon": null,
       "ammo": [],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": null,
         "cmg": null,
@@ -828,14 +685,14 @@
       },
       "breakdown": {
         "number": null,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
       "x": 11,
       "ife": null,
       "rof": null,
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     },
     {
       "id": "9019",
@@ -867,7 +724,6 @@
         {
           "rule": "H.17.0.1",
           "letter": "A",
-          "link": "{{L:H.17.0.1#A}}",
           "superscripts": [
             "4"
           ],
@@ -877,7 +733,6 @@
         {
           "rule": "H.17.0.2",
           "letter": "B",
-          "link": "{{L:H.17.0.2#B}}",
           "superscripts": [
             "3"
           ],
@@ -887,7 +742,6 @@
         {
           "rule": "H.17.0.3",
           "letter": "C",
-          "link": "{{L:H.17.0.3#C}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -895,7 +749,6 @@
         {
           "rule": "H.17.0.5",
           "letter": "E",
-          "link": "{{L:H.17.0.5#E}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -903,7 +756,6 @@
         {
           "rule": "H.17.0.6",
           "letter": "F",
-          "link": "{{L:H.17.0.6#F}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -911,7 +763,6 @@
         {
           "rule": "H.17.0.9",
           "letter": "I",
-          "link": "{{L:H.17.0.9#I}}",
           "superscripts": [
             "2"
           ],
@@ -921,7 +772,6 @@
         {
           "rule": "H.17.0.18",
           "letter": "R",
-          "link": "{{L:H.17.0.18#R}}",
           "superscripts": [
             "1"
           ],
@@ -931,7 +781,7 @@
       ],
       "exceptions": [
         {
-          "fields": [
+          "subjects": [
             "features",
             "weapon"
           ],
@@ -1005,32 +855,7 @@
         }
       ],
       "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": true,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
+        "no_if": true
       },
       "machine_guns": {
         "bmg": null,
@@ -1057,14 +882,14 @@
       },
       "breakdown": {
         "number": null,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
       "x": null,
       "ife": null,
       "rof": null,
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     },
     {
       "id": "2054",
@@ -1096,7 +921,6 @@
         {
           "rule": "H.2.0.19",
           "letter": "S",
-          "link": "{{L:H.2.0.19#S}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -1188,34 +1012,7 @@
           "unknown_tokens": []
         }
       ],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": {
           "display": "1",
@@ -1257,14 +1054,14 @@
       },
       "breakdown": {
         "number": null,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
       "x": null,
       "ife": null,
       "rof": "1",
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     },
     {
       "id": "5072",
@@ -1296,7 +1093,6 @@
         {
           "rule": "H.8.0.11",
           "letter": "K",
-          "link": "{{L:H.8.0.11#K}}",
           "superscripts": [
             "2"
           ],
@@ -1306,7 +1102,6 @@
         {
           "rule": "H.8.0.12",
           "letter": "L",
-          "link": "{{L:H.8.0.12#L}}",
           "superscripts": [
             "1"
           ],
@@ -1316,7 +1111,6 @@
         {
           "rule": "H.8.0.14",
           "letter": "N",
-          "link": "{{L:H.8.0.14#N}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -1324,7 +1118,6 @@
         {
           "rule": "H.8.0.20",
           "letter": "T",
-          "link": "{{L:H.8.0.20#T}}",
           "superscripts": [
             "2"
           ],
@@ -1366,34 +1159,7 @@
       },
       "secondary_weapon": null,
       "ammo": [],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": null,
         "cmg": null,
@@ -1426,6 +1192,7 @@
       },
       "breakdown": {
         "number": 11,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
@@ -1433,7 +1200,7 @@
       "ife": null,
       "rof": "2",
       "towing_number": null,
-      "portage_points": null
+      "th_color": "red"
     },
     {
       "id": "9002",
@@ -1465,7 +1232,6 @@
         {
           "rule": "H.17.0.3",
           "letter": "C",
-          "link": "{{L:H.17.0.3#C}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -1473,7 +1239,7 @@
       ],
       "exceptions": [
         {
-          "fields": [
+          "subjects": [
             "movement"
           ],
           "text": "Minimum road {{A:MP}} cost is one {{A:MP}}; i.e., no FT-17 may use the ½-{{A:MP}} road rate even if {{A:CE}} - as signified by \"Road Rate {{A:NA}}\" on the counter."
@@ -1528,34 +1294,7 @@
           "unknown_tokens": []
         }
       ],
-      "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
-      },
+      "features": {},
       "machine_guns": {
         "bmg": null,
         "cmg": null,
@@ -1581,14 +1320,14 @@
       },
       "breakdown": {
         "number": null,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
       "x": null,
       "ife": null,
       "rof": null,
-      "towing_number": null,
-      "portage_points": null
+      "towing_number": null
     }
   ],
   "ordnance": [
@@ -1621,13 +1360,13 @@
       "note_refs": [],
       "exceptions": [
         {
-          "fields": [
+          "subjects": [
             "ammo"
           ],
           "text": "{{A:HE}} with a depletion number of \"7\", and {{A:APDS}} with a depletion number of \"4\", are available in the {{A:ETO}} as of June 1944. HE7 becomes available in the {{A:PTO}} in 1945. These restrictions are signified on the counter by the superscripts \"J\" for June and \"E\" for {{A:ETO}}."
         },
         {
-          "fields": [
+          "subjects": [
             "rf",
             "dates"
           ],
@@ -1704,37 +1443,12 @@
         }
       ],
       "features": {
-        "qsu": true,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
+        "qsu": true
       },
-      "special_raw": "NT, QSU, HE7<sup>J4E</sup>/7<sup>5</sup>, D4<sup>J4+E</sup>",
       "rof": "3",
       "breakdown": {
         "number": null,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
@@ -1771,19 +1485,19 @@
       "note_refs": [],
       "exceptions": [
         {
-          "fields": [
+          "subjects": [
             "ammo"
           ],
           "text": "{{A:WP}} is available only in scenarios set in Burma - as signified by the superscript \"<sup>B</sup>\"."
         },
         {
-          "fields": [
+          "subjects": [
             "features"
           ],
           "text": "In scenarios set in China, this gun may be towed only by a Wagon - as signified by \"h-d<sup>C</sup>\"."
         },
         {
-          "fields": [
+          "subjects": [
             "rf",
             "dates"
           ],
@@ -1841,37 +1555,12 @@
         }
       ],
       "features": {
-        "qsu": false,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": true,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": false,
-        "ife_breakdown": null,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": []
+        "h_d": true
       },
-      "special_raw": "NT, s5, WP6<sup>B</sup>, h-d<sup>C</sup>",
       "rof": null,
       "breakdown": {
         "number": 11,
+        "r": null,
         "low_ammo": false,
         "flame": false
       },
@@ -1909,7 +1598,6 @@
         {
           "rule": "H.20.0.27",
           "letter": "De",
-          "link": "{{L:H.20.0.27#De}}",
           "superscripts": [],
           "dagger": false,
           "struck": false
@@ -1917,7 +1605,6 @@
         {
           "rule": "H.20.0.20",
           "letter": "T",
-          "link": "{{L:H.20.0.20#T}}",
           "superscripts": [
             "1"
           ],
@@ -1927,7 +1614,7 @@
       ],
       "exceptions": [
         {
-          "fields": [
+          "subjects": [
             "features"
           ],
           "text": "The {{A:B#}} for the M-35 is decreased by one to B10 when using {{A:IFE}} as signified by \"{{A:IFE}}=B10\" on the counter. The M-35 is repaired on a {{A:dr}} of 1 or 2 and removed on a {{A:dr}} of 6 as signified by \"R2\" and \"X6\" in the corners of the counter."
@@ -1950,44 +1637,177 @@
       "ammo": [],
       "features": {
         "qsu": true,
-        "rfnm": false,
-        "no_if": false,
-        "nm": false,
-        "h_d": false,
-        "no_gunshield": false,
-        "acq_na": false,
-        "low_ammo": false,
-        "crewed": false,
-        "apcr_only": false,
-        "uses_apcr_tk_table": false,
-        "towing_na": false,
-        "towing_risk": false,
-        "air_bursts_na": false,
-        "oba": false,
-        "no_oba": false,
-        "has_ife": true,
-        "ife_breakdown": 10,
-        "multiple_tk_dr": null,
-        "portage_points": null,
-        "portage_points_dismounted": null,
-        "limbered_fire": null,
-        "towed": false,
-        "towed_from": null,
-        "rule_tokens": [],
-        "unknown_tokens": [
-          "R2"
-        ]
+        "ife_breakdown": 10
       },
-      "special_raw": "NT, QSU, R2, IFE=B10",
       "rof": "2 (6)",
       "breakdown": {
         "number": 11,
+        "r": 2,
         "low_ammo": false,
         "flame": false
       },
       "range": "50",
       "manhandling": 12,
       "target_size": 1
+    },
+    {
+      "id": "5018",
+      "kind": "ordnance",
+      "slug": "italian_cannoneaa_da_7539",
+      "counter_image": "italian_cannoneaa_da_7539.png",
+      "name": "Cannone-aa da 75/39",
+      "nation": "italian",
+      "counters": "4",
+      "type": "AA",
+      "bpv": "39",
+      "rf": {
+        "from": 1.3,
+        "to": 1.6
+      },
+      "rf_notes": null,
+      "dates": {
+        "start": {
+          "year": 1942,
+          "month": 8
+        },
+        "end": {
+          "year": 1943,
+          "month": 3
+        }
+      },
+      "note": "This was a pre-war Vickers {{A:AA}} gun captured by the Germans during their 1940 campaign in the West. Later they turned over 54 to the Italians who used them as {{A:AT}} guns in Russia, each division in that theater (except for the \"Vicenza\" occupation division) receiving a battery of six.",
+      "note_refs": [],
+      "exceptions": [
+        {
+          "subjects": [
+            "to_kill"
+          ],
+          "text": "This gun's {{A:AP}} {{A:TK}} number is \"16\" - as signified by \"{{A:AP}} {{A:TK}}#:16\" on the counter."
+        },
+        {
+          "subjects": [
+            "rf",
+            "dates"
+          ],
+          "text": "Dates and {{A:RF}} for use in Russia are 7/42-1/43 (1.3), 1/43 (1.5), and 2-3/43 (1.6)."
+        }
+      ],
+      "weapon": {
+        "display": "75L",
+        "caliber_mm": 75,
+        "barrel": "long",
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "t",
+        "mount": "turret",
+        "requires_bu": false
+      },
+      "ammo": [],
+      "features": {
+        "ap_tk": 16
+      },
+      "rof": "2",
+      "breakdown": {
+        "number": null,
+        "r": null,
+        "low_ammo": false,
+        "flame": false
+      },
+      "range": null,
+      "manhandling": 6,
+      "target_size": -1
+    },
+    {
+      "id": "6012",
+      "kind": "ordnance",
+      "slug": "japanese_year38_type_field_gun_improved",
+      "counter_image": "japanese_year38_type_field_gun_improved.png",
+      "name": "Year-38 Type Field Gun (Improved)",
+      "nation": "japanese",
+      "counters": "4",
+      "type": "ART",
+      "bpv": "33",
+      "rf": {
+        "from": 1.2,
+        "to": null
+      },
+      "rf_notes": null,
+      "dates": {
+        "start": {
+          "year": 1916,
+          "month": null
+        },
+        "end": {
+          "year": 1945,
+          "month": null
+        }
+      },
+      "note": "After the Russo-Japanese War the Japanese imported 400 Krupp Mod. 1905 field guns, them built another 300 as the Year-38 Type. Later the guns were modified, resulting in the Improved Year-38 Type which remained the main divisional artillery piece of the IJA through the end of WW2. It also equipped independent field artillery battalions and was issued to some IMB and IMR. The game piece also represents the Type 95 Field Gun (which was adopted in 1935 to replace the Type 90 Field Gun) and the Year-41 Type Horse (i.e., cavalry) Gun. Two 75mm field guns formed a platoon, and four a company.",
+      "note_refs": [],
+      "exceptions": [
+        {
+          "subjects": [
+            "to_kill"
+          ],
+          "text": "This Gun's {{A:AP}} Basic {{A:TK#}} us \"12\" - as signified by \"{{A:AP}} {{A:TK#}} 12\" on the counter."
+        },
+        {
+          "subjects": [
+            "general"
+          ],
+          "text": "Use vs Russians is {{A:NA}} in 1938."
+        }
+      ],
+      "weapon": {
+        "display": "75*",
+        "caliber_mm": 75,
+        "barrel": "short",
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "nt",
+        "mount": "non_turreted",
+        "requires_bu": false
+      },
+      "ammo": [
+        {
+          "type": "WP",
+          "theater": null,
+          "depletion": [
+            {
+              "number": 6,
+              "start": null,
+              "end": null,
+              "onward": false,
+              "theater": null,
+              "unknown_tokens": []
+            }
+          ],
+          "unknown_tokens": []
+        }
+      ],
+      "features": {
+        "qsu": true,
+        "h_d": true,
+        "ap_tk": 12
+      },
+      "rof": "1",
+      "breakdown": {
+        "number": null,
+        "r": null,
+        "low_ammo": false,
+        "flame": false
+      },
+      "range": "265",
+      "manhandling": 9,
+      "target_size": 0
     }
   ]
 }

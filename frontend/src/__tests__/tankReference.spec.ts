@@ -108,32 +108,28 @@ const fixtures: GameDatum[] = [
         makeNoteRef({
           rule: 'H.2.0.2',
           letter: 'B',
-          link: '{{L:H.2.0.2#B}}',
           superscripts: ['1'],
           dagger: true,
         }),
         makeNoteRef({
           rule: 'H.2.0.19',
           letter: 'S',
-          link: '{{L:H.2.0.19#S}}',
         }),
         makeNoteRef({
           rule: 'H.2.0.14',
           letter: null,
-          link: '{{L:H.2.0.14}}',
           superscripts: ['F'],
         }),
         makeNoteRef({
           rule: 'H.2.0.7',
           letter: 'G',
-          link: '{{L:H.2.0.7#G}}',
           struck: true,
         }),
-        makeNoteRef({ rule: null, letter: 'P', link: null }),
+        makeNoteRef({ rule: null, letter: 'P' }),
       ],
       exceptions: [
-        makeException({ fields: ['armor'], text: 'Exception mentions {{A:AF}}.' }),
-        makeException({ fields: ['general'], text: 'Raw <script>alert(1)</script> stays literal.' }),
+        makeException({ subjects: ['armor'], text: 'Exception mentions {{A:AF}}.' }),
+        makeException({ subjects: ['general'], text: 'Raw <script>alert(1)</script> stays literal.' }),
       ],
     },
     'Panther',
@@ -194,9 +190,9 @@ const fixtures: GameDatum[] = [
       features: makeFeatures({ qsu: true }),
       note: 'Intro note.',
       note_refs: [
-        makeNoteRef({ rule: 'H.2.0.14', letter: null, link: '{{L:H.2.0.14}}' }),
+        makeNoteRef({ rule: 'H.2.0.14', letter: null }),
       ],
-      exceptions: [makeException({ fields: ['smoke_dispensers'], text: 'Smoke note.' })],
+      exceptions: [makeException({ subjects: ['smoke_dispensers'], text: 'Smoke note.' })],
     },
     'Bazooka',
   ),
@@ -657,7 +653,8 @@ describe('Tank Tool Reference tab', () => {
     expect(chips[2]!.find('sup').text()).toBe('F')
     expect(chips[3]!.attributes('data-struck')).toBe('true')
     expect(chips[3]!.classes()).toContain('line-through')
-    expect(chips[3]!.attributes('aria-label')).toContain('struck through')
+    expect(chips[3]!.find('a[data-rule-number="H.2.0.7"]').text()).toBe('Note G\u0338')
+    expect(chips[3]!.attributes('aria-label')).toContain('struck through (negated)')
     expect(chips[4]!.find('a').exists()).toBe(false)
     expect(chips[4]!.text()).toContain('Note P')
     expect(refsSection.find('[data-rule-context]').exists()).toBe(true)
@@ -668,11 +665,11 @@ describe('Tank Tool Reference tab', () => {
     expect(exceptionsSection.find('h4').text()).toBe('Exceptions')
     const exceptionItems = exceptionsSection.findAll('[data-test="tank-reference-exception"]')
     expect(exceptionItems).toHaveLength(2)
-    expect(exceptionItems[0]!.attributes('data-exception-fields')).toBe('armor')
+    expect(exceptionItems[0]!.attributes('data-exception-subjects')).toBe('armor')
     expect(exceptionItems[0]!.text()).toContain('Armor')
     expect(exceptionItems[0]!.text()).toContain('Exception mentions AF.')
     expect(exceptionItems[0]!.find('[data-acronym-term="AF"]').exists()).toBe(true)
-    expect(exceptionItems[1]!.attributes('data-exception-fields')).toBe('general')
+    expect(exceptionItems[1]!.attributes('data-exception-subjects')).toBe('general')
     expect(exceptionItems[1]!.text()).toContain('General')
     expect(exceptionItems[1]!.text()).toContain('<script>alert(1)</script>')
     expect(exceptionsSection.find('script').exists()).toBe(false)
@@ -800,7 +797,7 @@ describe('Tank Tool Reference tab', () => {
         'o-ammo-detail',
         {
           name: 'Ammo Gun',
-          exceptions: [makeException({ fields: ['ammo'], text: 'Ammo exception.' })],
+          exceptions: [makeException({ subjects: ['ammo'], text: 'Ammo exception.' })],
           ammo: [
             makeAmmoEntry('HE', {
               depletion: [
@@ -891,7 +888,7 @@ describe('Tank Tool Reference tab', () => {
           name: 'RF Tank',
           rf: { from: 1.3, to: null },
           rf_notes: 'See {{A:RF}}.',
-          exceptions: [makeException({ fields: ['rf'], text: 'RF exception.' })],
+          exceptions: [makeException({ subjects: ['rf'], text: 'RF exception.' })],
         },
         'RF Tank',
       ),
@@ -935,7 +932,7 @@ describe('Tank Tool Reference tab', () => {
             },
           },
           exceptions: [
-            makeException({ fields: ['smoke_dispensers'], text: 'Smoke exception.' }),
+            makeException({ subjects: ['smoke_dispensers'], text: 'Smoke exception.' }),
           ],
         },
         'Smoke Tank',
@@ -988,16 +985,13 @@ describe('Tank Tool Reference tab', () => {
           },
           features: makeFeatures({
             qsu: true,
-            low_ammo: true,
-            has_ife: true,
+            gyrostabilizer: true,
+            ap_tk: 12,
             ife_breakdown: 10,
             limbered_fire: '20, 2 ROF',
-            portage_points: 5,
-            portage_points_dismounted: 3,
-            rule_tokens: ['"12" AP TK#'],
-            unknown_tokens: ['R2'],
+            portage_capacity: 9,
           }),
-          exceptions: [makeException({ fields: ['features'], text: 'Feature exception.' })],
+          exceptions: [makeException({ subjects: ['features'], text: 'Feature exception.' })],
         },
         'Feature Tank',
       ),
@@ -1008,18 +1002,17 @@ describe('Tank Tool Reference tab', () => {
     const chips = featuresField.findAll('[data-test="tank-reference-feature-chip"]')
     expect(chips.map((chip) => chip.text())).toEqual([
       'QSU',
-      'Low Ammo',
+      'Gyrostabilizer',
+      'AP TK# 12',
       'IFE=B10',
-      '5PP (3PP dm)',
       'LF [20, 2 ROF]',
-      '"12" AP TK#',
-      'unparsed: R2',
     ])
-    const unknown = featuresField.find(
-      '[data-test="tank-reference-feature-chip"][data-feature-kind="unknown"]',
-    )
-    expect(unknown.text()).toBe('unparsed: R2')
-    expect(unknown.classes()).toContain('italic')
+    expect(
+      featuresField.find('[data-test="tank-reference-feature-chip"][data-feature-kind="unknown"]').exists(),
+    ).toBe(false)
+    expect(featuresField.text()).not.toContain('9PP')
+    const portageField = wrapper.find('[data-test="tank-reference-field"][data-field-key="ppt"]')
+    expect(portageField.text()).toContain('9PP')
     expect(featuresField.find('[data-test="tank-reference-field-exception"]').text()).toContain(
       'Feature exception.',
     )
@@ -1031,6 +1024,17 @@ describe('Tank Tool Reference tab', () => {
     expect(bmgField.text()).toContain('optional')
     expect(wrapper.find('[data-test="tank-reference-group-note"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="tank-reference-group-note-refs"]').exists()).toBe(false)
+
+    const ordWrapper = mountDetailDatum(
+      ordnance('o-portage-detail', {
+        name: 'Portage Gun',
+        features: makeFeatures({ portage_cost: 5, portage_cost_dismounted: 3 }),
+      }, 'Portage Gun'),
+    )
+    const ordChips = ordWrapper
+      .find('[data-test="tank-reference-field"][data-field-key="features"]')
+      .findAll('[data-test="tank-reference-feature-chip"]')
+    expect(ordChips.map((chip) => chip.text())).toEqual(['5PP (3PP dm)'])
   })
 
   it('shows zero size and zero armor values while omitting absent optional fields', async () => {
@@ -1056,7 +1060,7 @@ describe('Tank Tool Reference tab', () => {
             pots: null,
             close_defense: null,
           },
-          breakdown: { number: null, low_ammo: false, flame: false },
+          breakdown: { number: null, r: null, low_ammo: false, flame: false },
           rof: null,
           counters: null,
           dates: unitDates(null, null, ''),

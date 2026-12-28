@@ -46,8 +46,7 @@ export type TkResolutionTable = 'AP' | 'APCR/APDS' | 'HEAT'
 export interface TkListingContext {
   nation?: string
   name?: string
-  special?: string
-  notes?: string
+  apTk?: number | null
 }
 
 export interface TkExceptionMatch {
@@ -55,8 +54,6 @@ export interface TkExceptionMatch {
   nations?: readonly string[]
   /** Case-insensitive unit name substrings (any match). */
   nameIncludes?: readonly string[]
-  /** Case-insensitive special/notes substrings (any match). */
-  specialIncludes?: readonly string[]
   /** U.S.-built heuristic: nation "us" or unit name containing "(a)". */
   usBuilt?: boolean
 }
@@ -156,16 +153,7 @@ export const AP_BASIC_TK_LISTINGS: readonly TkBasicListing[] = [
     'teal',
     'Japanese 75* Year-38 Type',
     { nations: ['japanese'], nameIncludes: ['year-38'] },
-    `${RAW} C7.31 teal 75*; Japanese Year-38 Type Field Gun (Improved) also notes "12" AP TK# in special text`,
-  ),
-  exceptionListing(
-    'ap-75s-japanese-year38-special',
-    '75*',
-    12,
-    'teal',
-    'Japanese 75* Year-38 Type',
-    { nations: ['japanese'], specialIncludes: ['12" ap tk#'] },
-    `${RAW} C7.31 teal 75*; identified by special text "12" AP TK#`,
+    `${RAW} C7.31 teal 75*; Japanese Year-38 Type Field Gun (Improved) uses explicit "12" AP TK# override in unit data`,
   ),
   defaultListing('37LL', 11, `${RAW} C7.31`),
   defaultListing('45LL', 11, `${RAW} C7.31`),

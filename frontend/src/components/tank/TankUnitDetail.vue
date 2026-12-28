@@ -9,7 +9,7 @@ import TankUsageStat from '@/components/tank/TankUsageStat.vue'
 import {
   detailGroupsForUnit,
   exceptionsForDetailField,
-  formatExceptionFields,
+  formatExceptionSubjects,
   formatNation,
   noteRefChipsForUnit,
   prepareAslRuleContent,
@@ -44,8 +44,8 @@ const exceptionItems = computed(() =>
   props.unit.exceptions
     .map((exception, index) => ({
       key: `exception_${index}`,
-      fields: exception.fields.join(' '),
-      fieldsLabel: formatExceptionFields(exception.fields),
+      subjects: exception.subjects.join(' '),
+      subjectsLabel: formatExceptionSubjects(exception.subjects),
       content: prepareAslRuleContent(exception.text),
     }))
     .filter((item) => item.content.trim() !== ''),
@@ -272,7 +272,7 @@ function fieldClasses(field: AslDetailField): string {
               {{ chip.superscripts.join(', ') }}
             </sup>
             <span v-if="chip.dagger" class="sr-only"> (dagger)</span>
-            <span v-if="chip.struck" class="sr-only"> (struck)</span>
+            <span v-if="chip.struck" class="sr-only"> (struck through, negated)</span>
           </span>
         </div>
       </section>
@@ -292,13 +292,13 @@ function fieldClasses(field: AslDetailField): string {
             v-for="item in exceptionItems"
             :key="item.key"
             data-test="tank-reference-exception"
-            :data-exception-fields="item.fields"
+            :data-exception-subjects="item.subjects"
             class="rounded border border-border/70 bg-muted/20 px-2 py-1"
           >
             <div
               class="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
             >
-              {{ item.fieldsLabel }}
+              {{ item.subjectsLabel }}
             </div>
             <RuleContent
               :content="item.content"

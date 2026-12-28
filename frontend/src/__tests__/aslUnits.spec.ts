@@ -7,7 +7,7 @@ import {
   filterReferenceUnits,
   formatAmmo,
   formatArmor,
-  formatExceptionField,
+  formatExceptionSubject,
   formatFeatures,
   formatRf,
   formatTargetSize,
@@ -19,7 +19,6 @@ import {
   prepareAslRuleContent,
   referenceNations,
   stripHtml,
-  unitToKillNotesText,
 } from '@/lib/asl/units'
 import {
   datePoint,
@@ -79,6 +78,7 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
   expect(content).not.toHaveProperty('hlink')
   expect(content).not.toHaveProperty('directory')
   expect(content).not.toHaveProperty('size')
+  expect(content).not.toHaveProperty('special_raw')
   expect(typeof content.slug).toBe('string')
   expect(content).toHaveProperty('counter_image')
   expect(['vehicle', 'ordnance']).toContain(content.kind)
@@ -114,13 +114,35 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
     }
   }
   expect(Array.isArray(content.note_refs)).toBe(true)
+  for (const ref of content.note_refs as Array<Record<string, unknown>>) {
+    expect(ref).not.toHaveProperty('link')
+  }
   expect(Array.isArray(content.exceptions)).toBe(true)
-  expect(content.features).toMatchObject({
-    qsu: expect.any(Boolean),
-    rfnm: expect.any(Boolean),
-    no_if: expect.any(Boolean),
-    unknown_tokens: expect.any(Array),
-  })
+  for (const exception of content.exceptions as Array<Record<string, unknown>>) {
+    expect(exception).not.toHaveProperty('fields')
+    expect(Array.isArray(exception.subjects)).toBe(true)
+  }
+  const features = content.features as Record<string, unknown>
+  for (const forbidden of [
+    'low_ammo',
+    'has_ife',
+    'portage_points',
+    'portage_points_dismounted',
+    'rule_tokens',
+    'unknown_tokens',
+  ]) {
+    expect(features).not.toHaveProperty(forbidden)
+  }
+  const emptyFeatureKeys = Object.entries(features)
+    .filter(
+      ([, value]) =>
+        value === false ||
+        value === null ||
+        (Array.isArray(value) && value.length === 0) ||
+        (typeof value === 'string' && value.length === 0),
+    )
+    .map(([key]) => key)
+  expect(emptyFeatureKeys).toEqual([])
   const dates = content.dates as Record<string, unknown>
   expect(dates).toHaveProperty('start')
   expect(dates).toHaveProperty('end')
@@ -158,7 +180,7 @@ describe('ASL unit parsing and normalized schema', () => {
           requires_bu: true,
           mount: null
         }),
-        features: makeFeatures({ portage_points: null }),
+        features: makeFeatures(),
         note: 'First mass produced German tank.',
       },
       'v-ib',
@@ -256,7 +278,7 @@ describe('ASL unit parsing and normalized schema', () => {
           mount: 'non_turreted',
           gun_type: 'nt'
         }),
-        features: makeFeatures({ portage_points: 5 }),
+        features: makeFeatures({ portage_cost: 5 }),
         dates: dateRange(1936, 1945),
         target_size: makeTargetSize(null, ''),
       },
@@ -285,7 +307,7 @@ describe('ASL unit parsing and normalized schema', () => {
       HE: true,
       SMOKE: false,
     })
-    expect(unit.features.portagePoints).toBe(5)
+    expect(unit.features.portageCost).toBe(5)
     expect(stripHtml("<span style='text-decoration:overline'>50*</span>")).toBe('50*')
     expectNormalizedShape(datum.content as Record<string, unknown>)
   })
@@ -475,43 +497,57 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(JSON.stringify(ammo?.ammo)).not.toContain('|')
   })
 
-  it('normalizes features and keeps unrecognized feature tokens explicit', () => {
+  it('normalizes sparse features without duplicate keys or token bags', () => {
     const unit = parseAslUnit(
       ordnance(
         {
           name: 'Machinecannon 20mm M-35',
           features: makeFeatures({
             qsu: true,
-            has_ife: true,
             ife_breakdown: 10,
             limbered_fire: '20, 2 ROF',
-            portage_points: 5,
-            portage_points_dismounted: 3,
-            unknown_tokens: ['R2'],
+            portage_cost: 5,
+            portage_cost_dismounted: 3,
+            gyrostabilizer: true,
+            ap_tk: 12,
           }),
         },
         'o-features',
       ),
     )
     if (!unit || unit.kind !== 'ordnance') throw new Error('expected ordnance')
-    expect(unit.features).toMatchObject({
+    expect(unit.features).toEqual({
       qsu: true,
-      hasIfe: true,
       ifeBreakdown: 10,
       limberedFire: '20, 2 ROF',
-      portagePoints: 5,
-      portagePointsDismounted: 3,
-      unknownTokens: ['R2'],
+      portageCost: 5,
+      portageCostDismounted: 3,
+      gyrostabilizer: true,
+      apTk: 12,
     })
     const display = formatFeatures(unit.features)
     expect(display).toContain('QSU')
     expect(display).toContain('IFE=B10')
     expect(display).toContain('5PP (3PP dm)')
     expect(display).toContain('LF [20, 2 ROF]')
-    expect(display).toContain('unparsed: R2')
+    expect(display).toContain('Gyrostabilizer')
+    expect(display).toContain('AP TK# 12')
+    expect(display).not.toContain('unparsed')
+
+    const vehicleUnit = parseAslUnit(
+      vehicle(
+        {
+          name: 'Gyro Tank',
+          features: makeFeatures({ gyrostabilizer: true, portage_capacity: 9 }),
+        },
+        'v-gyro-features',
+      ),
+    )!
+    expect(vehicleUnit.features).toEqual({ gyrostabilizer: true, portageCapacity: 9 })
+    expect(formatFeatures(vehicleUnit.features)).toBe('Gyrostabilizer')
   })
 
-  it('builds structured feature chips for every flag, rule token, and unknown token', () => {
+  it('builds structured feature chips for sparse features, gyro, AP TK, and portage cost', () => {
     const unit = parseAslUnit(
       ordnance(
         {
@@ -524,7 +560,6 @@ describe('ASL unit parsing and normalized schema', () => {
             h_d: true,
             no_gunshield: true,
             acq_na: true,
-            low_ammo: true,
             crewed: true,
             apcr_only: true,
             uses_apcr_tk_table: true,
@@ -533,16 +568,15 @@ describe('ASL unit parsing and normalized schema', () => {
             air_bursts_na: true,
             oba: true,
             no_oba: true,
-            has_ife: true,
+            gyrostabilizer: true,
+            ap_tk: 12,
             ife_breakdown: 10,
             multiple_tk_dr: 2,
-            portage_points: 5,
-            portage_points_dismounted: 3,
+            portage_cost: 5,
+            portage_cost_dismounted: 3,
             limbered_fire: 'x',
             towed: true,
             towed_from: datePoint(1944, 6),
-            rule_tokens: ['"12" AP TK#'],
-            unknown_tokens: ['R2'],
           }),
         },
         'o-all-features',
@@ -560,7 +594,6 @@ describe('ASL unit parsing and normalized schema', () => {
       'h-d',
       'no Gunshield',
       'Acq. NA',
-      'Low Ammo',
       'crewed',
       'APCR only',
       'uses APCR TK Table',
@@ -569,22 +602,15 @@ describe('ASL unit parsing and normalized schema', () => {
       'Air Bursts NA',
       'OBA',
       'no OBA',
+      'Gyrostabilizer',
+      'AP TK# 12',
       'IFE=B10',
       '2 TK DR',
       '5PP (3PP dm)',
       'LF [x]',
       'Towed from Jun 1944',
-      '"12" AP TK#',
-      'unparsed: R2',
     ])
-    expect(features?.featureChips?.find((chip) => chip.label === 'QSU')?.kind).toBe('flag')
-    expect(features?.featureChips?.find((chip) => chip.label === '"12" AP TK#')?.kind).toBe(
-      'rule-token',
-    )
-    expect(features?.featureChips?.find((chip) => chip.label === 'unparsed: R2')).toMatchObject({
-      key: 'unknown-0',
-      kind: 'unknown',
-    })
+    expect(features?.featureChips?.every((chip) => chip.kind === 'flag')).toBe(true)
     expect(features?.display).toBe(features?.featureChips?.map((chip) => chip.label).join(', '))
   })
 
@@ -1070,6 +1096,89 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(deriveUnitThColor(partisanNation)).toMatchObject({ color: 'red', verifyNote: null })
   })
 
+  it('consumes per-unit th_color overrides and red_before_1944 scenario dates', () => {
+    const amDodge = parseAslUnit(
+      vehicle(
+        {
+          nation: 'french',
+          name: 'AM Dodge(a)',
+          th_color: 'black',
+          dates: dateRange(1941, 1942, 6),
+        },
+        'v-am-dodge',
+      ),
+    )!
+    expect(amDodge.thColor).toBe('black')
+    expect(deriveUnitThColor(amDodge)).toMatchObject({
+      color: 'black',
+      verifyNote: null,
+    })
+    expect(deriveUnitThColor(amDodge).reasons.join(' ')).toContain('override')
+    expect(deriveUnitThColor(amDodge, { captured: true }).color).toBe('red')
+    expect(deriveUnitThColor(amDodge, { targetType: 'area' }).color).toBe('red')
+
+    const marmon = parseAslUnit(
+      vehicle({ nation: 'british', name: 'Marmon-Herr. IIv', th_color: 'red' }, 'v-marmon'),
+    )!
+    expect(deriveUnitThColor(marmon)).toMatchObject({ color: 'red', verifyNote: null })
+
+    const early = parseAslUnit(
+      vehicle(
+        {
+          nation: 'british',
+          name: 'Humber IV',
+          th_color: 'red_before_1944',
+          dates: dateRange(1943, 1943, 7),
+        },
+        'v-note-a-early',
+      ),
+    )!
+    expect(deriveUnitThColor(early)).toMatchObject({ color: 'red', verifyNote: null })
+
+    const late = parseAslUnit(
+      vehicle(
+        {
+          nation: 'british',
+          name: 'Humber IV',
+          th_color: 'red_before_1944',
+          dates: dateRange(1944, 1945, 7),
+        },
+        'v-note-a-late',
+      ),
+    )!
+    expect(deriveUnitThColor(late)).toMatchObject({ color: 'black', verifyNote: null })
+
+    const spanning = parseAslUnit(
+      vehicle(
+        {
+          nation: 'british',
+          name: 'Humber IV',
+          th_color: 'red_before_1944',
+          dates: dateRange(1943, 1945, 7),
+        },
+        'v-note-a-span',
+      ),
+    )!
+    const spanResult = deriveUnitThColor(spanning)
+    expect(spanResult.color).toBe('black')
+    expect(spanResult.verifyNote).toContain('1944')
+
+    const unknown = parseAslUnit(
+      vehicle(
+        {
+          nation: 'british',
+          name: 'Humber IV',
+          th_color: 'red_before_1944',
+          dates: unitDates(null, null, ''),
+        },
+        'v-note-a-unknown',
+      ),
+    )!
+    const unknownResult = deriveUnitThColor(unknown)
+    expect(unknownResult.color).toBe('black')
+    expect(unknownResult.verifyNote).toContain('unit dates were not resolved')
+  })
+
   it('derives U.S. / (a) TH colours from start and end dates and asks for verification when they span 1944', () => {
     const earlyUs = parseAslUnit(
       vehicle({ nation: 'us', name: 'M3', dates: dateRange(1942, 1943, 8) }, 'v-us-early'),
@@ -1264,7 +1373,7 @@ describe('Reference helpers and detail groups', () => {
         ],
         features: makeFeatures({ qsu: true }),
         movement: { mp: 14, gp: null, red: false, truck: false, amphibious: null },
-        breakdown: { number: 11, low_ammo: false, flame: false },
+        breakdown: { number: 11, r: null, low_ammo: false, flame: false },
         rof: '1',
         note: 'A note.',
       },
@@ -1323,7 +1432,7 @@ describe('Reference helpers and detail groups', () => {
             rearHull: 0,
             rearTurret: 0,
           }),
-          breakdown: { number: null, low_ammo: false, flame: false },
+          breakdown: { number: null, r: null, low_ammo: false, flame: false },
           rof: null,
           counters: null,
           bpv: null,
@@ -1365,16 +1474,16 @@ describe('Reference helpers and detail groups', () => {
             gun_type: 'nt'
           }),
           rof: '2',
-          breakdown: { number: 10, low_ammo: false, flame: false },
+          breakdown: { number: 10, r: null, low_ammo: false, flame: false },
           range: '1-4',
           manhandling: 8,
           target_size: makeTargetSize(null, ''),
           features: makeFeatures({ qsu: true }),
           ammo: [makeAmmoEntry('SMOKE')],
           note: 'Intro.',
-          exceptions: [{ fields: ['general'], text: 'Dagger note.' }],
+          exceptions: [{ subjects: ['general'], text: 'Dagger note.' }],
           note_refs: [
-            { rule: 'H.1.0.1', letter: null, link: '{{L:H.1.0.1}}', superscripts: [], dagger: false, struck: false },
+            { rule: 'H.1.0.1', letter: null, superscripts: [], dagger: false, struck: false },
           ],
         },
         'o-baz',
@@ -1412,9 +1521,9 @@ describe('Reference helpers and detail groups', () => {
       struck: false,
       accessibleLabel: 'Rule H.1.0.1',
     })
-    expect(bazooka.exceptions[0]).toEqual({ fields: ['general'], text: 'Dagger note.' })
+    expect(bazooka.exceptions[0]).toEqual({ subjects: ['general'], text: 'Dagger note.' })
     expect(bazooka.exceptions[0]?.text).not.toContain('†')
-    expect(formatExceptionField('general')).toBe('General')
+    expect(formatExceptionSubject('general')).toBe('General')
     expect(exceptionsForDetailField(bazooka, 'sd')).toEqual([])
   })
 
@@ -1428,7 +1537,6 @@ describe('Reference helpers and detail groups', () => {
             {
               rule: 'H.2.0.2',
               letter: 'B',
-              link: '{{L:H.2.0.2#B}}',
               superscripts: ['1'],
               dagger: true,
               struck: false,
@@ -1436,7 +1544,6 @@ describe('Reference helpers and detail groups', () => {
             {
               rule: 'H.2.0.19',
               letter: 'S',
-              link: '{{L:H.2.0.19#S}}',
               superscripts: [],
               dagger: false,
               struck: true,
@@ -1444,25 +1551,24 @@ describe('Reference helpers and detail groups', () => {
             {
               rule: null,
               letter: 'P',
-              link: null,
               superscripts: [],
               dagger: false,
-              struck: false,
+              struck: true,
             },
           ],
           exceptions: [
-            { fields: ['armor'], text: 'Armor exception.' },
-            { fields: ['ammo', 'features'], text: 'Ammo/feature exception.' },
-            { fields: ['smoke_dispensers'], text: 'Smoke exception.' },
-            { fields: ['rf'], text: 'RF exception.' },
-            { fields: ['general'], text: 'General exception.' },
+            { subjects: ['armor'], text: 'Armor exception.' },
+            { subjects: ['ammo', 'features'], text: 'Ammo/feature exception.' },
+            { subjects: ['smoke_dispensers'], text: 'Smoke exception.' },
+            { subjects: ['rf'], text: 'RF exception.' },
+            { subjects: ['general'], text: 'General exception.' },
           ],
         },
         'v-chipped',
       ),
     )!
     const chips = noteRefChipsForUnit(unit)
-    expect(chips.map((chip) => chip.label)).toEqual(['Note B', 'Note S', 'Note P'])
+    expect(chips.map((chip) => chip.label)).toEqual(['Note B', 'Note S\u0338', 'Note P\u0338'])
     expect(chips[0]).toMatchObject({
       link: '{{L:H.2.0.2#Note B}}',
       superscripts: ['1'],
@@ -1471,11 +1577,15 @@ describe('Reference helpers and detail groups', () => {
       accessibleLabel: 'Note B, superscript 1, dagger',
     })
     expect(chips[1]).toMatchObject({
-      link: '{{L:H.2.0.19#Note S}}',
+      link: '{{L:H.2.0.19#Note S\u0338}}',
       struck: true,
-      accessibleLabel: 'Note S, struck through',
+      accessibleLabel: 'Note S, struck through (negated)',
     })
-    expect(chips[2]).toMatchObject({ link: null, accessibleLabel: 'Note P' })
+    expect(chips[2]).toMatchObject({
+      link: null,
+      struck: true,
+      accessibleLabel: 'Note P, struck through (negated)',
+    })
 
     expect(exceptionsForDetailField(unit, 'armor').map((entry) => entry.text)).toEqual([
       'Armor exception.',
@@ -1495,37 +1605,6 @@ describe('Reference helpers and detail groups', () => {
     ])
     expect(exceptionsForDetailField(unit, 'rf_notes')).toEqual([])
     expect(exceptionsForDetailField(unit, 'missing')).toEqual([])
-  })
-
-  it('builds To Kill notes text from raw note prose, exceptions, and note refs only', () => {
-    const unit = parseAslUnit(
-      vehicle(
-        {
-          name: 'Notes Unit',
-          note: 'Note prose with <b>markup</b>.',
-          exceptions: [{ fields: ['armor'], text: 'Exception prose.' }],
-          note_refs: [
-            {
-              rule: 'H.2.0.2',
-              letter: 'B',
-              link: '{{L:H.2.0.2#B}}',
-              superscripts: ['1'],
-              dagger: true,
-              struck: false,
-            },
-          ],
-          weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long' }),
-          features: makeFeatures({ rule_tokens: ['"12" AP TK#'] }),
-        },
-        'v-notes',
-      ),
-    )!
-    expect(unitToKillNotesText(unit)).toBe(
-      'Note prose with <b>markup</b>. Exception prose. {{L:H.2.0.2#B}} 1',
-    )
-    expect(unitToKillNotesText(unit)).not.toContain('75L')
-    expect(unitToKillNotesText(unit)).not.toContain('"12" AP TK#')
-    expect(unitToKillNotesText(unit)).not.toContain('armor')
   })
 
   it('prepares safe rule-content markup for superscripts, line breaks, bold/italic, and raw HTML', () => {
@@ -1719,6 +1798,7 @@ describe('converted normalized unit fixture (sample of locally converted authori
       rearTurret: 1,
     })
 
+    expect(marmon.thColor).toBe('red')
     const goliath = parseAslUnit(datumFromContent(parsedVehicle('2101')))
     if (!goliath || goliath.kind !== 'vehicle') throw new Error('expected Goliath')
     expect(goliath.targetSize).toEqual({ value: 3, name: null, nonstandard: true })
@@ -1752,14 +1832,13 @@ describe('converted normalized unit fixture (sample of locally converted authori
       {
         rule: 'H.10.0.4',
         letter: 'D',
-        link: '{{L:H.10.0.4#D}}',
         superscripts: ['1'],
         dagger: true,
         struck: false,
       },
     ])
     expect(smv.exceptions.length).toBe(2)
-    expect(smv.exceptions[0]).toMatchObject({ fields: ['armor'] })
+    expect(smv.exceptions[0]).toMatchObject({ subjects: ['armor'] })
     expect(smv.exceptions[0]?.text).toContain('{{A:AFV}}')
     expect(smv.exceptions.map((entry) => entry.text).join(' ')).not.toMatch(/[†‡]|&dagger/)
 
@@ -1790,7 +1869,7 @@ describe('converted normalized unit fixture (sample of locally converted authori
     const detailText = [
       ...groups.flatMap((group) => group.fields).map((field) => `${field.display} ${field.raw}`),
       ...chips.map((chip) => `${chip.label} ${chip.link ?? ''} ${chip.accessibleLabel}`),
-      ...smv.exceptions.map((exception) => `${exception.fields.join(' ')} ${exception.text}`),
+      ...smv.exceptions.map((exception) => `${exception.subjects.join(' ')} ${exception.text}`),
     ].join(' ')
     expect(detailText).not.toMatch(/[†‡]|&dagger/)
   })
@@ -1823,8 +1902,17 @@ describe('converted normalized unit fixture (sample of locally converted authori
 
     const m35 = parseAslUnit(datumFromContent(parsedOrdnanceContent('9019')))
     if (!m35 || m35.kind !== 'ordnance') throw new Error('expected M-35')
-    expect(m35.features.unknownTokens).toEqual(['R2'])
-    expect(m35.features.hasIfe).toBe(true)
-    expect(m35.features.ifeBreakdown).toBe(10)
+    expect(m35.features).toEqual({ qsu: true, ifeBreakdown: 10 })
+    expect(m35.breakdown.r).toBe(2)
+    expect('special_raw' in (parsedOrdnanceContent('9019') as unknown as Record<string, unknown>)).toBe(
+      false,
+    )
+
+    const cannone = parseAslUnit(datumFromContent(parsedOrdnanceContent('5018')))
+    if (!cannone || cannone.kind !== 'ordnance') throw new Error('expected Cannone-aa')
+    expect(cannone.features.apTk).toBe(16)
+    const year38 = parseAslUnit(datumFromContent(parsedOrdnanceContent('6012')))
+    if (!year38 || year38.kind !== 'ordnance') throw new Error('expected Year-38')
+    expect(year38.features.apTk).toBe(12)
   })
 })
