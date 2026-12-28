@@ -1,34 +1,20 @@
+<script lang="ts">
+export type { ToolSurfaceKind } from './toolSurface'
+</script>
+
 <script setup lang="ts">
-import {
-  computed,
-  defineComponent,
-  h,
-  onBeforeUnmount,
-  watch,
-  type PropType,
-} from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
-import { Pin, PinOff, X } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { useResizablePanel } from '@/composables/useResizablePanel'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
-
-export type ToolSurfaceKind =
-  | 'sop'
-  | 'table'
-  | 'formation-manager'
-  | 'terrain-chart'
-  | 'tank'
-
-const TOOL_DESCRIPTIONS: Record<ToolSurfaceKind, string> = {
-  sop: 'Sequence of Play',
-  table: 'Table',
-  'formation-manager': 'Formation Manager',
-  'terrain-chart': 'Terrain Effects Chart',
-  tank: 'Tank Tool',
-}
+import {
+  TOOL_DESCRIPTIONS,
+  type ToolSurfaceChrome,
+  type ToolSurfaceKind,
+} from './toolSurface'
 
 const props = defineProps<{
   open: boolean
@@ -112,82 +98,22 @@ function togglePinned(): void {
   appSettings.sopPanelPinned = !appSettings.sopPanelPinned
 }
 
+function closeSurface(): void {
+  emit('close')
+}
+
 function onModalOpenChange(open: boolean): void {
   if (!open) emit('close')
 }
 
-const ToolSurfaceHeader = defineComponent({
-  name: 'ToolSurfaceHeader',
-  props: {
-    title: { type: String, required: true },
-    pinned: { type: Boolean, required: true },
-    compact: { type: Boolean, default: false },
-    tool: { type: String as PropType<ToolSurfaceKind>, required: true },
-  },
-  emits: ['toggle-pinned', 'close'],
-  setup(headerProps, { emit: emitHeader }) {
-    return () => {
-      const buttonSize = headerProps.compact ? 'h-6 w-6' : 'h-8 w-8'
-
-      return h(
-        'div',
-        {
-          'data-test': `${headerProps.tool}-panel-header`,
-          class: headerProps.compact
-            ? 'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-2'
-            : 'flex h-12 shrink-0 items-center justify-between border-b border-border px-4',
-        },
-        [
-          h(
-            'span',
-            {
-              'data-test': `${headerProps.tool}-panel-title`,
-              class: headerProps.compact
-                ? 'min-w-0 truncate text-sm font-semibold text-foreground'
-                : 'text-sm font-semibold text-foreground',
-            },
-            headerProps.title,
-          ),
-          h(
-            'div',
-            {
-              'data-test': `${headerProps.tool}-panel-controls`,
-              class: headerProps.compact
-                ? 'flex shrink-0 items-center gap-1'
-                : 'flex items-center gap-1',
-            },
-            [
-              h(
-                'button',
-                {
-                  'data-test': `${headerProps.tool}-panel-pin`,
-                  class: `flex ${buttonSize} items-center justify-center rounded transition-colors hover:bg-muted/50`,
-                  title: headerProps.pinned ? 'Unpin panel' : 'Pin panel',
-                  onClick: () => emitHeader('toggle-pinned'),
-                },
-                [
-                  headerProps.pinned
-                    ? h(PinOff, { class: 'h-4 w-4 text-primary' })
-                    : h(Pin, { class: 'h-4 w-4 text-muted-foreground' }),
-                ],
-              ),
-              h(
-                'button',
-                {
-                  'data-test': `${headerProps.tool}-panel-close`,
-                  class: `flex ${buttonSize} items-center justify-center rounded transition-colors hover:bg-muted/50`,
-                  title: 'Close',
-                  onClick: () => emitHeader('close'),
-                },
-                [h(X, { class: 'h-4 w-4 text-muted-foreground' })],
-              ),
-            ],
-          ),
-        ],
-      )
-    }
-  },
-})
+const chrome = computed<ToolSurfaceChrome>(() => ({
+  tool: props.tool,
+  title: props.title,
+  pinned: appSettings.sopPanelPinned,
+  compact: surface.value === 'panel',
+  togglePinned,
+  close: closeSurface,
+}))
 </script>
 
 <template>
@@ -210,22 +136,11 @@ const ToolSurfaceHeader = defineComponent({
       @pointerdown="startResize"
     />
 
-    <!-- Compact header so pin/close stay reachable at the narrowest docked
-         width; the title truncates instead of pushing the controls out. -->
-    <ToolSurfaceHeader
-      :title="title"
-      :pinned="appSettings.sopPanelPinned"
-      :tool="props.tool"
-      compact
-      @toggle-pinned="togglePinned"
-      @close="emit('close')"
-    />
-
     <div
       :data-test="`${props.tool}-panel-body`"
       class="min-h-0 flex flex-1 flex-col overflow-hidden"
     >
-      <slot />
+      <slot :chrome="chrome" />
     </div>
   </aside>
 
@@ -247,19 +162,11 @@ const ToolSurfaceHeader = defineComponent({
         {{ TOOL_DESCRIPTIONS[props.tool] }}
       </DialogDescription>
 
-      <ToolSurfaceHeader
-        :title="title"
-        :pinned="appSettings.sopPanelPinned"
-        :tool="props.tool"
-        @toggle-pinned="togglePinned"
-        @close="emit('close')"
-      />
-
       <div
         :data-test="`${props.tool}-panel-body`"
         class="min-h-0 flex flex-1 flex-col overflow-hidden"
       >
-        <slot />
+        <slot :chrome="chrome" />
       </div>
     </DialogContent>
   </Dialog>

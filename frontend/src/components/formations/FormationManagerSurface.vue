@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
+import ToolSurfaceHeader from '@/components/game-data/ToolSurfaceHeader.vue'
 import AddFormationDialog from '@/components/formations/AddFormationDialog.vue'
 import FormationDetail from '@/components/formations/FormationDetail.vue'
 import FormationDisplaySettingsPopover from '@/components/formations/FormationDisplaySettingsPopover.vue'
@@ -406,76 +407,79 @@ function confirmClearDone(): void {
     :open="props.open"
     :title="roster.name"
     @close="emit('close')"
+    v-slot="{ chrome }"
   >
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div
-        data-test="formation-manager-status-bar"
-        class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/70 bg-card/40 px-2.5 py-1.5"
-      >
-        <span
-          data-test="formation-manager-save-status"
-          role="status"
-          aria-live="polite"
-          class="text-[11px] font-semibold text-foreground"
+      <ToolSurfaceHeader :chrome="chrome">
+        <div
+          data-test="formation-manager-status-bar"
+          class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
         >
-          {{ statusLabel }}
-        </span>
-        <span
-          v-if="saveDisabledReason"
-          data-test="formation-manager-save-disabled-reason"
-          class="text-[10px] text-muted-foreground"
-        >
-          {{ saveDisabledReason }}
-        </span>
-        <div ref="displaySettingsRoot" class="relative ml-auto flex shrink-0 items-center">
+          <span
+            data-test="formation-manager-save-status"
+            role="status"
+            aria-live="polite"
+            class="text-[11px] font-semibold text-foreground"
+          >
+            {{ statusLabel }}
+          </span>
+          <span
+            v-if="saveDisabledReason"
+            data-test="formation-manager-save-disabled-reason"
+            class="text-[10px] text-muted-foreground"
+          >
+            {{ saveDisabledReason }}
+          </span>
+          <div ref="displaySettingsRoot" class="relative ml-auto flex shrink-0 items-center">
+            <button
+              type="button"
+              data-test="formation-display-settings-trigger"
+              class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-muted-foreground transition-colors active:bg-muted"
+              :class="displaySettingsOpen ? 'bg-muted text-foreground' : ''"
+              aria-label="Formation Manager display settings"
+              aria-haspopup="dialog"
+              :aria-expanded="displaySettingsOpen"
+              title="Formation Manager display settings"
+              @click="displaySettingsOpen = !displaySettingsOpen"
+            >
+              <Settings class="h-3.5 w-3.5" />
+            </button>
+            <FormationDisplaySettingsPopover
+              v-if="displaySettingsOpen"
+              :preferences="displayPreferences"
+              :artillery-pools="artilleryPools"
+              @toggle="toggleDisplayPreference"
+              @adjust-artillery-pool="
+                (sideId, delta) =>
+                  store.adjustSideUnassignedArtilleryPoints(props.moduleId, sideId, delta)
+              "
+            />
+          </div>
+          <button
+            v-if="displayPreferences.done"
+            type="button"
+            data-test="formation-manager-clear-done"
+            class="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!hasDoneFormations"
+            aria-label="Clear Done"
+            title="Clear all Done markers"
+            @click="clearDoneOpen = true"
+          >
+            <Undo2 class="h-3.5 w-3.5" />
+            Clear Done
+          </button>
           <button
             type="button"
-            data-test="formation-display-settings-trigger"
-            class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-muted-foreground transition-colors active:bg-muted"
-            :class="displaySettingsOpen ? 'bg-muted text-foreground' : ''"
-            aria-label="Formation Manager display settings"
-            aria-haspopup="dialog"
-            :aria-expanded="displaySettingsOpen"
-            title="Formation Manager display settings"
-            @click="displaySettingsOpen = !displaySettingsOpen"
+            data-test="formation-manager-save-button"
+            class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-primary/60 bg-primary/15 px-2.5 text-[11px] font-semibold text-primary transition-colors active:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="saveDisabledReason !== null || saving"
+            :title="saveDisabledReason ?? 'Save formation state'"
+            @click="save"
           >
-            <Settings class="h-3.5 w-3.5" />
+            Save
           </button>
-          <FormationDisplaySettingsPopover
-            v-if="displaySettingsOpen"
-            :preferences="displayPreferences"
-            :artillery-pools="artilleryPools"
-            @toggle="toggleDisplayPreference"
-            @adjust-artillery-pool="
-              (sideId, delta) =>
-                store.adjustSideUnassignedArtilleryPoints(props.moduleId, sideId, delta)
-            "
-          />
         </div>
-        <button
-          v-if="displayPreferences.done"
-          type="button"
-          data-test="formation-manager-clear-done"
-          class="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-          :disabled="!hasDoneFormations"
-          aria-label="Clear Done"
-          title="Clear all Done markers"
-          @click="clearDoneOpen = true"
-        >
-          <Undo2 class="h-3.5 w-3.5" />
-          Clear Done
-        </button>
-        <button
-          type="button"
-          data-test="formation-manager-save-button"
-          class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-primary/60 bg-primary/15 px-2.5 text-[11px] font-semibold text-primary transition-colors active:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-40"
-          :disabled="saveDisabledReason !== null || saving"
-          :title="saveDisabledReason ?? 'Save formation state'"
-          @click="save"
-        >
-          Save
-        </button>
-      </div>
+      </ToolSurfaceHeader>
 
       <div
         v-if="error"

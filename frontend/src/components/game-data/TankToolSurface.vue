@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
+import ToolSurfaceHeader from '@/components/game-data/ToolSurfaceHeader.vue'
 import TankKillMatrixTab from '@/components/tank/TankKillMatrixTab.vue'
 import TankReferenceTab from '@/components/tank/TankReferenceTab.vue'
 import TankToHitTab from '@/components/tank/TankToHitTab.vue'
@@ -23,11 +24,19 @@ const TABS: ReadonlyArray<{ id: TankToolTab; label: string }> = [
 </script>
 
 <template>
-  <ToolSurface tool="tank" :open="props.open" title="Tank Tool" @close="emit('close')">
+  <ToolSurface
+    tool="tank"
+    :open="props.open"
+    title="Tank Tool"
+    @close="emit('close')"
+    v-slot="{ chrome }"
+  >
     <div
       data-test="tank-surface"
       class="@container/tank-tool flex min-h-0 flex-1 flex-col overflow-hidden"
     >
+      <ToolSurfaceHeader :chrome="chrome" />
+
       <div
         role="tablist"
         aria-label="Tank Tool sections"

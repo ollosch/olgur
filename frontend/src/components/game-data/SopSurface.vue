@@ -51,7 +51,13 @@ watch(
 </script>
 
 <template>
-  <ToolSurface tool="sop" :open="props.open" :title="title" @close="emit('close')">
+  <ToolSurface
+    tool="sop"
+    :open="props.open"
+    :title="title"
+    @close="emit('close')"
+    v-slot="{ chrome }"
+  >
     <div ref="bodyRoot" class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <SequenceOfPlay
         :content="content"
@@ -61,6 +67,7 @@ watch(
         :saved-preferences="props.savedPreferences"
         :save-preferences="props.savePreferences"
         :update-preferences="props.updatePreferences"
+        :chrome="chrome"
       />
     </div>
   </ToolSurface>

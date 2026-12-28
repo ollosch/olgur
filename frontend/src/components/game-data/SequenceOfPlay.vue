@@ -6,6 +6,8 @@ import { toast } from 'vue-sonner'
 import SopNodes from '@/components/game-data/SopNodes.vue'
 import SopSettingsPopover from '@/components/game-data/SopSettingsPopover.vue'
 import SopStepItem from '@/components/game-data/SopStepItem.vue'
+import ToolSurfaceHeader from '@/components/game-data/ToolSurfaceHeader.vue'
+import type { ToolSurfaceChrome } from '@/components/game-data/toolSurface'
 import {
   createSopVisibility,
   filterSopLines,
@@ -27,6 +29,7 @@ const props = withDefaults(
     viewerState?: SopViewerState | null
     savePreferences?: SaveSopPreferences | null
     updatePreferences?: UpdateSopPreferences | null
+    chrome?: ToolSurfaceChrome | null
   }>(),
   {
     moduleId: null,
@@ -35,6 +38,7 @@ const props = withDefaults(
     viewerState: null,
     savePreferences: null,
     updatePreferences: null,
+    chrome: null,
   },
 )
 
@@ -214,10 +218,7 @@ function markerVisible(phase: SopPhase): boolean {
 
 <template>
   <div data-sop-viewer class="flex min-h-0 flex-1 flex-col">
-    <div
-      data-sop-toolbar
-      class="flex shrink-0 items-center gap-2 border-b border-border bg-background px-4 py-3"
-    >
+    <ToolSurfaceHeader :chrome="props.chrome" data-sop-toolbar>
       <input
         v-model="searchQuery"
         type="search"
@@ -254,7 +255,7 @@ function markerVisible(phase: SopPhase): boolean {
           @reset="resetTopics"
         />
       </div>
-    </div>
+    </ToolSurfaceHeader>
 
     <div ref="scrollRef" data-sop-scroll class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
       @scroll="saveScrollPosition">

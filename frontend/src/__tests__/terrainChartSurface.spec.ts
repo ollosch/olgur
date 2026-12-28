@@ -140,6 +140,60 @@ describe('TerrainChartSurface — master/detail layout', () => {
     ).toEqual(expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto']))
   })
 
+  it('merges the title, search, filters, actions, and pin/close into one TEC toolbar', () => {
+    const { wrapper } = mountSurface()
+    const surfacePanel = panel(wrapper)
+    const header = surfacePanel.find('[data-test="terrain-chart-panel-header"]')
+
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="terrain-chart-panel-title"]').text()).toBe(
+      'Terrain Effects Chart',
+    )
+    expect(header.find('[data-test="terrain-chart-controls"]').exists()).toBe(true)
+    expect(header.find('[data-test="terrain-chart-search"]').exists()).toBe(true)
+    for (const hook of [
+      'terrain-chart-pto-toggle',
+      'terrain-chart-dto-toggle',
+      'terrain-chart-reset',
+      'terrain-chart-save',
+      'terrain-chart-panel-pin',
+      'terrain-chart-panel-close',
+    ]) {
+      expect(header.find(`[data-test="${hook}"]`).exists()).toBe(true)
+    }
+    expect(header.classes()).toContain('flex-wrap')
+    expect(header.find('[data-test="terrain-chart-panel-title"]').classes()).toContain(
+      'truncate',
+    )
+    expect(header.find('[data-test="terrain-chart-panel-controls"]').classes()).toContain(
+      'shrink-0',
+    )
+    expect(surfacePanel.findAll('[data-test="terrain-chart-panel-header"]')).toHaveLength(1)
+  })
+
+  it('keeps the TEC title accessible and pin/close reachable at a narrow docked width', () => {
+    installViewportMatchMedia(280)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    const { wrapper } = mountSurface()
+    const header = panel(wrapper).find('[data-test="terrain-chart-panel-header"]')
+
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="terrain-chart-panel-title"]').text()).toBe(
+      'Terrain Effects Chart',
+    )
+    expect(header.find('[data-test="terrain-chart-panel-title"]').classes()).toContain(
+      'truncate',
+    )
+    expect(header.find('[data-test="terrain-chart-panel-controls"]').classes()).toContain(
+      'shrink-0',
+    )
+    for (const control of ['terrain-chart-panel-pin', 'terrain-chart-panel-close']) {
+      expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
+        expect.arrayContaining(['h-6', 'w-6']),
+      )
+    }
+  })
+
   it('removes the table surface and column selector remnants', () => {
     const { wrapper } = mountSurface()
     const surfacePanel = panel(wrapper)

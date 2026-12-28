@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight, Star, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import RuleContent from '@/components/RuleContent.vue'
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
+import ToolSurfaceHeader from '@/components/game-data/ToolSurfaceHeader.vue'
 import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
 import {
   getTerrainChartRuleReference,
@@ -420,100 +421,103 @@ watch(
     :open="props.open"
     title="Terrain Effects Chart"
     @close="emit('close')"
+    v-slot="{ chrome }"
   >
     <div
       data-test="terrain-chart-surface"
       class="@container/terrain-chart flex min-h-0 flex-1 flex-col overflow-hidden"
     >
-      <div
-        data-test="terrain-chart-controls"
-        class="flex shrink-0 flex-col gap-2 border-b border-border bg-background p-2 @min-[560px]/terrain-chart:flex-row @min-[560px]/terrain-chart:items-center @min-[560px]/terrain-chart:px-3"
-      >
+      <ToolSurfaceHeader :chrome="chrome">
         <div
-          class="relative flex w-full min-w-0 items-center @min-[560px]/terrain-chart:flex-1"
+          data-test="terrain-chart-controls"
+          class="flex w-full shrink-0 flex-col gap-2 @min-[560px]/terrain-chart:flex-row @min-[560px]/terrain-chart:items-center"
         >
-          <input
-            type="search"
-            :value="store.searchQuery"
-            placeholder="Search terrain…"
-            aria-label="Search terrain"
-            data-test="terrain-chart-search"
-            class="h-8 w-full min-w-0 rounded-md border border-input bg-background pr-20 pl-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring @min-[560px]/terrain-chart:text-sm"
-            @input="onSearchInput"
-          />
-          <div class="absolute right-1 flex items-center gap-1">
-            <span
-              data-test="terrain-chart-match-count"
-              aria-live="polite"
-              class="text-[10px] tabular-nums text-muted-foreground"
-            >
-              {{ matchCountLabel }}
-            </span>
+          <div
+            class="relative flex w-full min-w-0 items-center @min-[560px]/terrain-chart:flex-1"
+          >
+            <input
+              type="search"
+              :value="store.searchQuery"
+              placeholder="Search terrain…"
+              aria-label="Search terrain"
+              data-test="terrain-chart-search"
+              class="h-8 w-full min-w-0 rounded-md border border-input bg-background pr-20 pl-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring @min-[560px]/terrain-chart:text-sm"
+              @input="onSearchInput"
+            />
+            <div class="absolute right-1 flex items-center gap-1">
+              <span
+                data-test="terrain-chart-match-count"
+                aria-live="polite"
+                class="text-[10px] tabular-nums text-muted-foreground"
+              >
+                {{ matchCountLabel }}
+              </span>
+              <button
+                v-if="store.searchQuery"
+                type="button"
+                data-test="terrain-chart-search-clear"
+                aria-label="Clear terrain search"
+                title="Clear search"
+                class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                @click="clearSearch"
+              >
+                <X class="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="flex flex-wrap items-center gap-1 @min-[560px]/terrain-chart:shrink-0 @min-[560px]/terrain-chart:flex-nowrap"
+          >
             <button
-              v-if="store.searchQuery"
               type="button"
-              data-test="terrain-chart-search-clear"
-              aria-label="Clear terrain search"
-              title="Clear search"
-              class="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              @click="clearSearch"
+              data-test="terrain-chart-pto-toggle"
+              :aria-pressed="workingPreferences.pto"
+              aria-label="Toggle PTO terrain"
+              title="Show or hide PTO terrain (G chart)"
+              class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted"
+              :class="workingPreferences.pto ? 'bg-muted text-primary' : ''"
+              @click="togglePto"
             >
-              <X class="h-3.5 w-3.5" />
+              PTO
+            </button>
+            <button
+              type="button"
+              data-test="terrain-chart-dto-toggle"
+              :aria-pressed="workingPreferences.dto"
+              aria-label="Toggle DTO terrain"
+              title="Show or hide DTO/Desert terrain (F chart)"
+              class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted"
+              :class="workingPreferences.dto ? 'bg-muted text-primary' : ''"
+              @click="toggleDto"
+            >
+              DTO
+            </button>
+            <button
+              type="button"
+              data-test="terrain-chart-reset"
+              aria-label="Reset terrain preferences to defaults"
+              title="Reset to defaults"
+              class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
+              @click="resetPreferences"
+            >
+              Reset to defaults
+            </button>
+            <button
+              type="button"
+              data-test="terrain-chart-save"
+              :disabled="savingPreferences || !canPersistPreferences"
+              :title="
+                canPersistPreferences ? undefined : 'Available when signed in and online'
+              "
+              class="inline-flex h-7 shrink-0 items-center justify-center rounded bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 disabled:hover:opacity-100"
+              @click="savePreferencesState"
+            >
+              {{ savingPreferences ? 'Saving…' : 'Save' }}
             </button>
           </div>
         </div>
-
-        <div
-          class="flex flex-wrap items-center gap-1 @min-[560px]/terrain-chart:shrink-0 @min-[560px]/terrain-chart:flex-nowrap"
-        >
-          <button
-            type="button"
-            data-test="terrain-chart-pto-toggle"
-            :aria-pressed="workingPreferences.pto"
-            aria-label="Toggle PTO terrain"
-            title="Show or hide PTO terrain (G chart)"
-            class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted"
-            :class="workingPreferences.pto ? 'bg-muted text-primary' : ''"
-            @click="togglePto"
-          >
-            PTO
-          </button>
-          <button
-            type="button"
-            data-test="terrain-chart-dto-toggle"
-            :aria-pressed="workingPreferences.dto"
-            aria-label="Toggle DTO terrain"
-            title="Show or hide DTO/Desert terrain (F chart)"
-            class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors active:bg-muted"
-            :class="workingPreferences.dto ? 'bg-muted text-primary' : ''"
-            @click="toggleDto"
-          >
-            DTO
-          </button>
-          <button
-            type="button"
-            data-test="terrain-chart-reset"
-            aria-label="Reset terrain preferences to defaults"
-            title="Reset to defaults"
-            class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
-            @click="resetPreferences"
-          >
-            Reset to defaults
-          </button>
-          <button
-            type="button"
-            data-test="terrain-chart-save"
-            :disabled="savingPreferences || !canPersistPreferences"
-            :title="
-              canPersistPreferences ? undefined : 'Available when signed in and online'
-            "
-            class="inline-flex h-7 shrink-0 items-center justify-center rounded bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 disabled:hover:opacity-100"
-            @click="savePreferencesState"
-          >
-            {{ savingPreferences ? 'Saving…' : 'Save' }}
-          </button>
-        </div>
-      </div>
+      </ToolSurfaceHeader>
 
       <div
         data-test="terrain-chart-layout"

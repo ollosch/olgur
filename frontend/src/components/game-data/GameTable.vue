@@ -12,9 +12,11 @@ const props = withDefaults(
   defineProps<{
     content: TableDocument
     moduleId?: string | null
+    showTitle?: boolean
   }>(),
   {
     moduleId: null,
+    showTitle: true,
   },
 )
 
@@ -27,7 +29,7 @@ const notesById = computed((): Map<string, TableNote> => {
 
 <template>
   <article data-table-document class="space-y-4">
-    <header>
+    <header v-if="showTitle">
       <h2 data-table-title class="text-base font-semibold text-foreground">
         <RuleContent :content="content.title" :module-id="moduleId" />
       </h2>

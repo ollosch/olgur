@@ -326,6 +326,42 @@ describe('TableSurface', () => {
     expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
   })
 
+  it('merges the title and pin/close controls into the document title row', () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+
+    const panel = wrapper.find('[data-test="table-panel"]')
+    const header = panel.find('[data-test="table-panel-header"]')
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
+    expect(header.find('[data-table-title]').text()).toBe('A11.4 Ambush')
+    expect(header.find('[data-test="table-panel-controls"]').exists()).toBe(true)
+    expect(header.find('[data-test="table-panel-pin"]').exists()).toBe(true)
+    expect(header.find('[data-test="table-panel-close"]').exists()).toBe(true)
+    expect(header.classes()).toContain('flex-wrap')
+    expect(header.find('[data-table-title]').classes()).toContain('truncate')
+    expect(header.find('[data-test="table-panel-controls"]').classes()).toContain('shrink-0')
+    expect(panel.findAll('[data-test="table-panel-header"]')).toHaveLength(1)
+    expect(panel.findAll('[data-table-title]')).toHaveLength(1)
+  })
+
+  it('keeps the title accessible and pin/close reachable at a narrow docked width', () => {
+    installViewportMatchMedia(280)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    const { wrapper } = mountSurface()
+    const header = wrapper.find('[data-test="table-panel-header"]')
+
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
+    expect(header.find('[data-table-title]').text()).toBe('A11.4 Ambush')
+    expect(header.find('[data-test="table-panel-controls"]').classes()).toContain('shrink-0')
+    for (const control of ['table-panel-pin', 'table-panel-close']) {
+      expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
+        expect.arrayContaining(['h-6', 'w-6']),
+      )
+    }
+  })
+
   it('opens as a full-screen modal at 1500px or narrower and reports dialog close', async () => {
     installViewportMatchMedia(1200)
     const { wrapper, open } = mountSurface()

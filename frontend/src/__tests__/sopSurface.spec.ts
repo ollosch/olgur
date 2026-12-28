@@ -148,6 +148,27 @@ describe('SopSurface — responsive surfaces', () => {
     expect(scroll.find('[data-sop-search]').exists()).toBe(false)
   })
 
+  it('merges the title, search, settings, and pin/close controls into one SOP toolbar', () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+
+    const header = wrapper.find('[data-test="sop-panel-header"]')
+    expect(header.exists()).toBe(true)
+    expect(header.attributes('data-sop-toolbar')).toBeDefined()
+    expect(header.find('[data-test="sop-panel-title"]').text()).toBe(
+      'Portable Sequence of Play',
+    )
+    expect(header.find('[data-sop-search]').exists()).toBe(true)
+    expect(header.find('[data-sop-settings-trigger]').exists()).toBe(true)
+    expect(header.find('[data-test="sop-panel-controls"]').exists()).toBe(true)
+    expect(header.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
+    expect(header.find('[data-test="sop-panel-close"]').exists()).toBe(true)
+    expect(header.classes()).toContain('flex-wrap')
+    expect(header.find('[data-test="sop-panel-title"]').classes()).toContain('truncate')
+    expect(header.find('[data-test="sop-panel-controls"]').classes()).toContain('shrink-0')
+    expect(wrapper.findAll('[data-test="sop-panel-header"]')).toHaveLength(1)
+  })
+
   it.each([
     [1500, 'sop-modal'],
     [1500.5, 'sop-panel'],

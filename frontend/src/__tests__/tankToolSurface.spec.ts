@@ -29,6 +29,7 @@ function mountSurface(options: { open?: boolean } = {}) {
 
 describe('TankToolSurface — shared shell and placeholder tabs', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
     installViewportMatchMedia(1600)
   })
@@ -66,6 +67,41 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
     const panel = surface.find('[data-test="tank-tab-panel"]')
     expect(panel.attributes('data-tab')).toBe('reference')
     expect(panel.text()).toContain('Reference')
+  })
+
+  it('merges the title and pin/close controls into one toolbar while keeping the tab row', () => {
+    const { wrapper } = mountSurface()
+    const surface = wrapper.find('[data-test="tank-surface"]')
+    const header = wrapper.find('[data-test="tank-panel-header"]')
+
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
+    expect(header.find('[data-test="tank-panel-pin"]').exists()).toBe(true)
+    expect(header.find('[data-test="tank-panel-close"]').exists()).toBe(true)
+    expect(header.find('[data-test="tank-panel-controls"]').exists()).toBe(true)
+    expect(header.find('[data-test="tank-tabs"]').exists()).toBe(false)
+    expect(surface.find('[data-test="tank-tabs"]').exists()).toBe(true)
+    expect(header.classes()).toContain('flex-wrap')
+    expect(header.find('[data-test="tank-panel-title"]').classes()).toContain('truncate')
+    expect(header.find('[data-test="tank-panel-controls"]').classes()).toContain('shrink-0')
+    expect(wrapper.findAll('[data-test="tank-panel-header"]')).toHaveLength(1)
+  })
+
+  it('keeps the title accessible and pin/close reachable at a narrow docked width', () => {
+    installViewportMatchMedia(280)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    const { wrapper } = mountSurface()
+    const header = wrapper.find('[data-test="tank-panel-header"]')
+
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
+    expect(header.find('[data-test="tank-panel-title"]').classes()).toContain('truncate')
+    expect(header.find('[data-test="tank-panel-controls"]').classes()).toContain('shrink-0')
+    for (const control of ['tank-panel-pin', 'tank-panel-close']) {
+      expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
+        expect.arrayContaining(['h-6', 'w-6']),
+      )
+    }
   })
 
   it('switches the active tab through the tank tool session store', async () => {

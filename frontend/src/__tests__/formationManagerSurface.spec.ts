@@ -160,6 +160,54 @@ describe('FormationManagerSurface — split panels and in-memory roster', () => 
     expect(panel.findAll('input, select, textarea')).toHaveLength(0)
   })
 
+  it('merges the roster title, status controls, and pin/close into one toolbar', () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+    const header = wrapper.find('[data-test="formation-manager-panel-header"]')
+
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="formation-manager-panel-title"]').text()).toBe('Arracourt')
+    expect(header.find('[data-test="formation-manager-status-bar"]').exists()).toBe(true)
+    for (const hook of [
+      'formation-manager-save-status',
+      'formation-display-settings-trigger',
+      'formation-manager-clear-done',
+      'formation-manager-save-button',
+      'formation-manager-panel-pin',
+      'formation-manager-panel-close',
+    ]) {
+      expect(header.find(`[data-test="${hook}"]`).exists()).toBe(true)
+    }
+    expect(header.classes()).toContain('flex-wrap')
+    expect(header.find('[data-test="formation-manager-panel-title"]').classes()).toContain(
+      'truncate',
+    )
+    expect(header.find('[data-test="formation-manager-panel-controls"]').classes()).toContain(
+      'shrink-0',
+    )
+    expect(wrapper.findAll('[data-test="formation-manager-panel-header"]')).toHaveLength(1)
+  })
+
+  it('keeps the roster title accessible and pin/close reachable at a narrow docked width', () => {
+    installViewportMatchMedia(280)
+    localStorage.setItem('settings.sopPanelPinned', 'true')
+    const { wrapper } = mountSurface()
+    const header = wrapper.find('[data-test="formation-manager-panel-header"]')
+
+    expect(header.exists()).toBe(true)
+    expect(header.find('[data-test="formation-manager-panel-title"]').text()).toBe(
+      'Arracourt',
+    )
+    expect(header.find('[data-test="formation-manager-panel-controls"]').classes()).toContain(
+      'shrink-0',
+    )
+    for (const control of ['formation-manager-panel-pin', 'formation-manager-panel-close']) {
+      expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
+        expect.arrayContaining(['h-6', 'w-6']),
+      )
+    }
+  })
+
   it('adds a roster formation with its intrinsic units seeded at roster steps and removes it', async () => {
     installViewportMatchMedia(1600)
     const { wrapper } = mountSurface()
