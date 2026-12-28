@@ -133,4 +133,4 @@ The user needs one canonical, lossless vehicle/ordnance schema and structured To
 
 - All prior grilling decisions (Q1–Q24) are settled; no user interview is needed during implementation. Bring data anomalies to the user only if they cannot be resolved from the PDF/counters.
 - The sidecar report is especially for LLM maintainers: it must explain dropped source fields, curation, and any remaining unmodeled exceptions.
-- Existing old scratch note `.scratch/tank-tool-data-cleanup.md` is superseded by this spec.
+- The former scratch note `.scratch/tank-tool-data-cleanup.md` was superseded by this spec and removed.
