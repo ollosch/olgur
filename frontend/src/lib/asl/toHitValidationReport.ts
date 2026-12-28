@@ -80,13 +80,6 @@ function weaponKindOf(unit: AslUnit): AslWeaponKind {
       : 'gun'
 }
 
-function isMortarUnit(unit: AslUnit): boolean {
-  return (
-    unit.kind === 'ordnance' &&
-    (/\bMTR\b/i.test(unit.type) || /mortar/i.test(unit.name))
-  )
-}
-
 /**
  * Build the local validation report over usable-Gun units using the same
  * exception applicability/modeled classifier as the runtime To Hit engine.
@@ -111,7 +104,6 @@ export function buildToHitValidationReport(
       weaponKind,
       ammo: preferredAmmo(unit),
       range: 7,
-      isMortar: isMortarUnit(unit),
       features: unit.features,
       thColorOverride: unit.thColor,
       effectiveThColor: effectiveColor,

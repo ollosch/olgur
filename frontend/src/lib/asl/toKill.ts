@@ -1653,7 +1653,6 @@ export function calculateTankKillMatrix(
     ammo: attacker.ammo,
     range,
     conditions: conditions ?? undefined,
-    isMortar: profileContext?.isMortar,
     features: profileContext?.unitFeatures,
     thColorOverride: profileContext?.thColorOverride ?? null,
     effectiveThColor:

@@ -611,7 +611,6 @@ export function calculateTankToHit(
     ammo: profile.ammo,
     range,
     conditions,
-    isMortar: profile.isMortar,
     features: profile.unitFeatures,
     thColorOverride: profile.thColorOverride ?? null,
     effectiveThColor: effectiveColor,

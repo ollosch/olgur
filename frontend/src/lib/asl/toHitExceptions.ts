@@ -46,7 +46,6 @@ export interface ToHitExceptionContext {
   ammo?: AslAmmo
   range?: number
   conditions?: Partial<AslAttackConditions>
-  isMortar?: boolean
   /** Canonical sparse features from the unit record, when available. */
   features?: AslFeatures
   /** Explicit per-unit TH-colour override from the unit record. */
