@@ -185,7 +185,7 @@ const fixtures: GameDatum[] = [
       ],
       features: makeFeatures(),
       rof: null,
-      breakdown: { number: null, r: null, low_ammo: false, flame: false },
+      breakdown: { b: null, x: null, r: null },
     },
     '57mm AT Gun',
   ),

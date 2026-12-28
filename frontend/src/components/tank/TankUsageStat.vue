@@ -25,11 +25,5 @@ const props = defineProps<{
       data-test="tank-reference-usage-availability"
       class="text-[11px] text-muted-foreground"
     >{{ ' ' }}{{ props.usage.availabilityLabel }}</span>
-    <span
-      v-for="(unknown, unknownIndex) in props.usage.unknownTokens"
-      :key="unknownIndex"
-      data-test="tank-reference-usage-unknown"
-      class="rounded border border-dashed border-border/70 px-1 py-0.5 text-[10px] italic text-muted-foreground"
-    >{{ ' ' }}unparsed: {{ unknown }}</span>
   </div>
 </template>

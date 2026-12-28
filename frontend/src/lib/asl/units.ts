@@ -23,6 +23,7 @@ import type {
   AslFeatureChip,
   AslFeatures,
   AslMgFactor,
+  AslMovement,
   AslNoteRef,
   AslNoteRefChip,
   AslOrdnance,
@@ -261,9 +262,6 @@ function mapFeatures(features: NormalizedFeatures): AslFeatures {
   flag('no_oba', 'noOba')
   flag('gyrostabilizer', 'gyrostabilizer')
   flag('towed', 'towed')
-  if (features.ife_breakdown !== undefined && features.ife_breakdown !== null) {
-    mapped.ifeBreakdown = features.ife_breakdown
-  }
   if (features.multiple_tk_dr !== undefined && features.multiple_tk_dr !== null) {
     mapped.multipleTkDr = features.multiple_tk_dr
   }
@@ -429,62 +427,41 @@ function mapTargetSize(value: number | null): AslTargetSize {
 function mapMgFactor(raw: NormalizedMgFactor | null): AslMgFactor | null {
   if (raw === null) return null
   return {
-    display: raw.display,
-    value: raw.value,
-    optional: raw.optional,
-    rear: raw.rear,
-    superscripts: [...raw.superscripts],
-    unknownTokens: [...raw.unknown_tokens],
+    fp: raw.fp ?? null,
+    optional: raw.optional === true,
+    rearFp: raw.rear_fp ?? null,
+    rearOptional: raw.rear_optional === true,
+    markers: [...(raw.markers ?? [])],
   }
 }
 
-function mapUsageNumber(raw: {
-  raw: string
-  usage: number | null
-  availability_start: NormalizedDatePoint | null
-  onward: boolean
-  unknown_tokens: string[]
-} | null): AslUsageNumber | null {
+function mapUsageNumber(raw: NormalizedVehicle['smoke_dispensers']['discharger']): AslUsageNumber | null {
   if (raw === null) return null
   return {
-    raw: raw.raw,
     usage: raw.usage,
-    availabilityStart: mapDatePoint(raw.availability_start),
-    onward: raw.onward,
-    unknownTokens: [...raw.unknown_tokens],
+    from: mapDatePoint(raw.from),
+    to: mapDatePoint(raw.to),
   }
 }
 
-function mapBreakdown(raw: {
-  number: number | null
-  r: number | null
-  low_ammo: boolean
-  flame: boolean
-}): AslBreakdown {
+function mapBreakdown(raw: NormalizedVehicle['breakdown']): AslBreakdown {
   return {
-    number: raw.number,
+    b: raw.b,
+    x: raw.x,
     r: raw.r,
-    lowAmmo: raw.low_ammo,
-    flame: raw.flame,
+    lowAmmo: raw.low_ammo === true,
+    forFlamethrower: raw.for_flamethrower === true,
   }
 }
 
 function mapTowingNumber(
-  raw: {
-    raw: string
-    value: number
-    availability_start: NormalizedDatePoint | null
-    onward: boolean
-    unknown_tokens: string[]
-  } | null,
+  raw: NormalizedVehicle['towing_number'],
 ): AslTowingNumber | null {
   if (raw === null) return null
   return {
-    raw: raw.raw,
     value: raw.value,
-    availabilityStart: mapDatePoint(raw.availability_start),
-    onward: raw.onward,
-    unknownTokens: [...raw.unknown_tokens],
+    from: mapDatePoint(raw.from),
+    to: mapDatePoint(raw.to),
   }
 }
 
@@ -548,6 +525,7 @@ function parseUnitBase(
     weaponProfile: mapWeapon(content.weapon, content.ammo, content.features, unitKind),
     ammo,
     features: mapFeatures(content.features),
+    ife: content.ife ?? null,
   }
 }
 
@@ -574,19 +552,17 @@ function parseVehicle(datum: GameDatum): AslVehicle {
     smokeDispensers: mapSmokeDispensers(content.smoke_dispensers),
     movement: {
       mp: content.movement.mp,
-      gp: content.movement.gp,
-      red: content.movement.red,
-      truck: content.movement.truck,
-      amphibious: content.movement.amphibious,
+      groundPressure: content.movement.ground_pressure,
+      redMp: content.movement.red_mp,
+      asTruck: content.movement.as_truck,
+      amphibiousMp: content.movement.amphibious_mp,
     },
     crew: {
       survival: content.crew.survival,
       brewUp: content.crew.brew_up,
-      passenger: content.crew.passenger,
+      passengerOnlyCs: content.crew.passenger_only_cs,
     },
     breakdown: mapBreakdown(content.breakdown),
-    x: content.x,
-    ife: content.ife,
     rof: content.rof,
     towingNumber: mapTowingNumber(content.towing_number),
   }
@@ -889,12 +865,6 @@ export function buildAmmoDetail(ammo: readonly AslAmmoEntry[]): AslAmmoDetailEnt
   })
 }
 
-/** True when an ordnance special carries IFE (breakdown value or limbered-fire text). */
-export function featuresHaveIfe(features: AslFeatures): boolean {
-  if (features.ifeBreakdown !== undefined) return true
-  return /\bIFE\b/i.test(features.limberedFire ?? '')
-}
-
 /** Build readable feature chips for the sparse structured feature flags/values. */
 export function buildFeatureChips(features: AslFeatures): AslFeatureChip[] {
   const chips: AslFeatureChip[] = []
@@ -918,12 +888,6 @@ export function buildFeatureChips(features: AslFeatures): AslFeatureChip[] {
   if (features.noOba === true) flag('no_oba', 'no OBA')
   if (features.gyrostabilizer === true) flag('gyrostabilizer', 'Gyrostabilizer')
   if (features.apTk !== undefined) flag('ap_tk', `AP TK# ${features.apTk}`)
-  if (featuresHaveIfe(features)) {
-    flag(
-      'ife',
-      features.ifeBreakdown === undefined ? 'IFE' : `IFE=B${features.ifeBreakdown}`,
-    )
-  }
   if (features.multipleTkDr !== undefined) {
     flag('multiple_tk_dr', `${features.multipleTkDr} TK DR`)
   }
@@ -969,36 +933,60 @@ function weaponDisplay(weapon: AslWeaponProfile): string {
 }
 
 function mgDisplay(factor: AslMgFactor): string {
+  const primaryParts: string[] = []
+  if (factor.fp !== null) primaryParts.push(factor.fp)
+  if (factor.rearFp !== null) {
+    primaryParts.push(`${factor.rearOptional ? 'Opt' : ''}R${factor.rearFp}`)
+  }
   const extras: string[] = []
   if (factor.optional) extras.push('optional')
-  if (factor.rear) extras.push('rear')
-  if (factor.superscripts.length > 0) {
-    extras.push(`superscripts: ${factor.superscripts.join(', ')}`)
-  }
-  if (factor.unknownTokens.length > 0) {
-    extras.push(`unparsed: ${factor.unknownTokens.join(', ')}`)
-  }
+  if (factor.markers.length > 0) extras.push(`markers: ${factor.markers.join(', ')}`)
   const suffix = extras.length > 0 ? ` (${extras.join(', ')})` : ''
-  return `${factor.display}${suffix}`
+  return `${primaryParts.join(' ')}${suffix}`
+}
+
+function formatDateWindow(from: AslDatePoint | null, to: AslDatePoint | null): string | null {
+  if (!from && !to) return null
+  if (from && !to) return `from ${formatDatePoint(from)}`
+  if (from && to) {
+    return `from ${formatDatePoint(from)} to ${formatDatePoint(to)}`
+  }
+  return `to ${formatDatePoint(to)}`
 }
 
 function usageDisplay(label: string, usage: AslUsageNumber): string {
-  const start = usage.availabilityStart ? ` from ${formatDatePoint(usage.availabilityStart)}` : ''
-  const unknown =
-    usage.unknownTokens.length > 0 ? ` [unparsed: ${usage.unknownTokens.join(', ')}]` : ''
-  return `${label} ${usage.usage ?? usage.raw}${start}${unknown}`
+  const window = formatDateWindow(usage.from, usage.to)
+  return `${label} ${usage.usage}${window ? ` ${window}` : ''}`
 }
 
 /** Structured usage stat (smoke discharger/mortar/pots/close defense). */
 export function buildUsageDetail(code: string, usage: AslUsageNumber): AslUsageDetail {
   return {
     code,
-    usageDisplay: usage.usage === null ? usage.raw : String(usage.usage),
-    availabilityLabel: usage.availabilityStart
-      ? `from ${formatDatePoint(usage.availabilityStart)}`
-      : null,
-    unknownTokens: [...usage.unknownTokens],
+    usageDisplay: String(usage.usage),
+    availabilityLabel: formatDateWindow(usage.from, usage.to),
   }
+}
+
+function formatTowingNumber(towing: AslTowingNumber): string {
+  const window = formatDateWindow(towing.from, towing.to)
+  return `${towing.value}${window ? ` ${window}` : ''}`
+}
+
+function breakdownDisplay(breakdown: AslBreakdown): string | null {
+  const flags: string[] = []
+  if (breakdown.lowAmmo) flags.push('Low Ammo')
+  if (breakdown.forFlamethrower) flags.push('Flamethrower')
+  if (breakdown.b !== null) {
+    return flags.length > 0 ? `${breakdown.b} (${flags.join(', ')})` : String(breakdown.b)
+  }
+  return flags.length > 0 ? flags.join(', ') : null
+}
+
+const GROUND_PRESSURE_LABELS: Record<AslMovement['groundPressure'], string> = {
+  low: 'Low',
+  normal: 'Normal',
+  high: 'High',
 }
 
 function detailField(
@@ -1096,6 +1084,12 @@ const DETAIL_FIELD_EXCEPTION_TARGETS: Record<string, readonly AslExceptionSubjec
   dates: ['dates'],
   mp: ['movement'],
   gp: ['movement'],
+  red_mp: ['movement'],
+  as_truck: ['movement'],
+  amphibious_mp: ['movement'],
+  cs: ['movement'],
+  brew_up: ['movement'],
+  passenger_only_cs: ['movement'],
   ppt: ['movement'],
   t: ['movement'],
   range: ['range'],
@@ -1185,14 +1179,15 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
           featureChips: buildFeatureChips(unit.features),
         })
       : null,
-    unit.breakdown.number !== null
-      ? detailField(
-          'b',
-          'Breakdown',
-          `${unit.breakdown.number}${unit.breakdown.lowAmmo ? ' (Low Ammo)' : ''}`,
-        )
+    breakdownDisplay(unit.breakdown) !== null
+      ? detailField('b', 'Breakdown', breakdownDisplay(unit.breakdown)!)
       : null,
-    unit.x !== null ? detailField('x', 'X#', String(unit.x)) : null,
+    unit.breakdown.x !== null
+      ? detailField('x', 'X#', String(unit.breakdown.x))
+      : null,
+    unit.breakdown.r !== null
+      ? detailField('r', 'Repair', `R${unit.breakdown.r}`)
+      : null,
     unit.ife !== null ? detailField('ife', 'IFE', String(unit.ife)) : null,
     unit.rof !== null ? detailField('rof', 'ROF', unit.rof) : null,
     unit.machineGuns.bmg
@@ -1251,16 +1246,24 @@ function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
   ].filter((field): field is AslDetailField => field !== null)
   const movementFields = [
     unit.movement.mp !== null ? detailField('mp', 'MP', String(unit.movement.mp)) : null,
-    unit.movement.gp ? detailField('gp', 'Ground pressure', unit.movement.gp) : null,
+    detailField('gp', 'Ground pressure', GROUND_PRESSURE_LABELS[unit.movement.groundPressure]),
+    unit.movement.redMp ? detailField('red_mp', 'Red MP', 'Yes') : null,
+    unit.movement.asTruck ? detailField('as_truck', 'As truck', 'Yes') : null,
+    unit.movement.amphibiousMp !== null
+      ? detailField('amphibious_mp', 'Amphibious MP', String(unit.movement.amphibiousMp))
+      : null,
+    unit.crew.survival !== null
+      ? detailField('cs', 'Crew survival', String(unit.crew.survival))
+      : null,
+    unit.crew.brewUp ? detailField('brew_up', 'Brew-up', 'Yes') : null,
+    unit.crew.passengerOnlyCs
+      ? detailField('passenger_only_cs', 'Passenger-only CS', 'Yes')
+      : null,
     unit.features.portageCapacity !== undefined
       ? detailField('ppt', 'Portage', `${unit.features.portageCapacity}PP`)
       : null,
     unit.towingNumber
-      ? detailField(
-          't',
-          'Towing',
-          `${unit.towingNumber.value}${unit.towingNumber.availabilityStart ? ` from ${formatDatePoint(unit.towingNumber.availabilityStart)}` : ''}${unit.towingNumber.unknownTokens.length > 0 ? ` [unparsed: ${unit.towingNumber.unknownTokens.join(', ')}]` : ''}`,
-        )
+      ? detailField('t', 'Towing', formatTowingNumber(unit.towingNumber))
       : null,
   ].filter((field): field is AslDetailField => field !== null)
   const fieldsByGroup: Record<AslDetailGroupId, AslDetailField[]> = {
@@ -1282,13 +1285,16 @@ function ordnanceGroups(unit: AslOrdnance): AslDetailGroup[] {
   const weaponFields = [
     detailField('csize', 'Caliber size', weaponDisplay(unit.weaponProfile)),
     unit.rof !== null ? detailField('rof', 'ROF', unit.rof) : null,
-    unit.breakdown.number !== null
-      ? detailField(
-          'b',
-          'Breakdown',
-          `${unit.breakdown.number}${unit.breakdown.lowAmmo ? ' (Low Ammo)' : ''}`,
-        )
+    breakdownDisplay(unit.breakdown) !== null
+      ? detailField('b', 'Breakdown', breakdownDisplay(unit.breakdown)!)
       : null,
+    unit.breakdown.x !== null
+      ? detailField('x', 'X#', String(unit.breakdown.x))
+      : null,
+    unit.breakdown.r !== null
+      ? detailField('r', 'Repair', `R${unit.breakdown.r}`)
+      : null,
+    unit.ife !== null ? detailField('ife', 'IFE', String(unit.ife)) : null,
     unit.range !== null ? detailField('range', 'Range', unit.range) : null,
     unit.manhandling !== null
       ? detailField('m', 'Manhandling', String(unit.manhandling))

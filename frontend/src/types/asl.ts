@@ -327,7 +327,6 @@ export interface AslFeatures {
   oba?: boolean
   noOba?: boolean
   gyrostabilizer?: boolean
-  ifeBreakdown?: number
   multipleTkDr?: number
   /** Vehicle passenger PP capacity (raw listing ppt). */
   portageCapacity?: number
@@ -342,27 +341,24 @@ export interface AslFeatures {
 }
 
 export interface AslMgFactor {
-  display: string
-  value: string
+  fp: string | null
   optional: boolean
-  rear: boolean
-  superscripts: string[]
-  unknownTokens: string[]
+  rearFp: number | null
+  rearOptional: boolean
+  /** Numeric footnote markers or the token "dagger". */
+  markers: string[]
 }
 
 export interface AslUsageNumber {
-  raw: string
-  usage: number | null
-  availabilityStart: AslDatePoint | null
-  onward: boolean
-  unknownTokens: string[]
+  usage: number
+  from: AslDatePoint | null
+  to: AslDatePoint | null
 }
 
 export interface AslUsageDetail {
   code: string
   usageDisplay: string
   availabilityLabel: string | null
-  unknownTokens: string[]
 }
 
 export interface AslFeatureChip {
@@ -380,31 +376,30 @@ export interface AslSmokeDispensers {
 
 export interface AslMovement {
   mp: number | null
-  gp: 'L' | 'H' | null
-  red: boolean
-  truck: boolean
-  amphibious: number | null
+  groundPressure: 'low' | 'normal' | 'high'
+  redMp: boolean
+  asTruck: boolean
+  amphibiousMp: number | null
 }
 
 export interface AslCrew {
   survival: number | null
   brewUp: boolean
-  passenger: boolean
+  passengerOnlyCs: boolean
 }
 
 export interface AslBreakdown {
-  number: number | null
+  b: number | null
+  x: number | null
   r: number | null
   lowAmmo: boolean
-  flame: boolean
+  forFlamethrower: boolean
 }
 
 export interface AslTowingNumber {
-  raw: string
   value: number
-  availabilityStart: AslDatePoint | null
-  onward: boolean
-  unknownTokens: string[]
+  from: AslDatePoint | null
+  to: AslDatePoint | null
 }
 
 /** Shared normalized fields for a vehicle or ordnance Game data record. */
@@ -437,6 +432,7 @@ export interface AslUnitBase {
   weaponProfile: AslWeaponProfile
   ammo: AslAmmoEntry[]
   features: AslFeatures
+  ife: number | null
 }
 
 export interface AslVehicle extends AslUnitBase {
@@ -455,8 +451,6 @@ export interface AslVehicle extends AslUnitBase {
   movement: AslMovement
   crew: AslCrew
   breakdown: AslBreakdown
-  x: number | null
-  ife: number | null
   rof: string | null
   towingNumber: AslTowingNumber | null
 }
@@ -598,7 +592,6 @@ export interface NormalizedFeatures {
   oba?: boolean
   no_oba?: boolean
   gyrostabilizer?: boolean
-  ife_breakdown?: number
   multiple_tk_dr?: number
   portage_capacity?: number
   portage_cost?: number
@@ -642,16 +635,51 @@ export interface NormalizedUnitBase {
   weapon: NormalizedWeapon
   ammo: NormalizedAmmoEntry[]
   features: NormalizedFeatures
+  ife: number | null
   target_size: number | null
 }
 
 export interface NormalizedMgFactor {
-  display: string
-  value: string
-  optional: boolean
-  rear: boolean
-  superscripts: string[]
-  unknown_tokens: string[]
+  fp?: string
+  optional?: boolean
+  rear_fp?: number
+  rear_optional?: boolean
+  /** Numeric footnote markers or the token "dagger". */
+  markers?: string[]
+}
+
+export interface NormalizedUsageNumber {
+  usage: number
+  from: NormalizedDatePoint | null
+  to: NormalizedDatePoint | null
+}
+
+export interface NormalizedTowingNumber {
+  value: number
+  from: NormalizedDatePoint | null
+  to: NormalizedDatePoint | null
+}
+
+export interface NormalizedBreakdown {
+  b: number | null
+  x: number | null
+  r: number | null
+  low_ammo?: boolean
+  for_flamethrower?: boolean
+}
+
+export interface NormalizedMovement {
+  mp: number | null
+  ground_pressure: 'low' | 'normal' | 'high'
+  red_mp: boolean
+  as_truck: boolean
+  amphibious_mp: number | null
+}
+
+export interface NormalizedCrew {
+  survival: number | null
+  brew_up: boolean
+  passenger_only_cs: boolean
 }
 
 export interface NormalizedVehicle extends NormalizedUnitBase {
@@ -667,74 +695,22 @@ export interface NormalizedVehicle extends NormalizedUnitBase {
     aamg: NormalizedMgFactor | null
   }
   smoke_dispensers: {
-    discharger: {
-      raw: string
-      usage: number | null
-      availability_start: NormalizedDatePoint | null
-      onward: boolean
-      unknown_tokens: string[]
-    } | null
-    mortar: {
-      raw: string
-      usage: number | null
-      availability_start: NormalizedDatePoint | null
-      onward: boolean
-      unknown_tokens: string[]
-    } | null
-    pots: {
-      raw: string
-      usage: number | null
-      availability_start: NormalizedDatePoint | null
-      onward: boolean
-      unknown_tokens: string[]
-    } | null
-    close_defense: {
-      raw: string
-      usage: number | null
-      availability_start: NormalizedDatePoint | null
-      onward: boolean
-      unknown_tokens: string[]
-    } | null
+    discharger: NormalizedUsageNumber | null
+    mortar: NormalizedUsageNumber | null
+    pots: NormalizedUsageNumber | null
+    close_defense: NormalizedUsageNumber | null
   }
-  movement: {
-    mp: number | null
-    gp: 'L' | 'H' | null
-    red: boolean
-    truck: boolean
-    amphibious: number | null
-  }
-  crew: {
-    survival: number | null
-    brew_up: boolean
-    passenger: boolean
-  }
-  breakdown: {
-    number: number | null
-    r: number | null
-    low_ammo: boolean
-    flame: boolean
-  }
-  x: number | null
-  ife: number | null
+  movement: NormalizedMovement
+  crew: NormalizedCrew
+  breakdown: NormalizedBreakdown
   rof: string | null
-  towing_number: {
-    raw: string
-    value: number
-    availability_start: NormalizedDatePoint | null
-    onward: boolean
-    unknown_tokens: string[]
-  } | null
+  towing_number: NormalizedTowingNumber | null
 }
 
 export interface NormalizedOrdnance extends NormalizedUnitBase {
   kind: 'ordnance'
   rof: string | null
-  breakdown: {
-    number: number | null
-    r: number | null
-    low_ammo: boolean
-    flame: boolean
-  }
+  breakdown: NormalizedBreakdown
   range: string | null
   manhandling: number | null
 }

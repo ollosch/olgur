@@ -43,6 +43,7 @@
         }
       ],
       "exceptions": [],
+      "ife": null,
       "weight": 25,
       "radioless": false,
       "open_topped": false,
@@ -116,37 +117,21 @@
       "features": {},
       "machine_guns": {
         "bmg": {
-          "display": "3",
-          "value": "3",
-          "optional": false,
-          "rear": false,
-          "superscripts": [],
-          "unknown_tokens": []
+          "fp": "3"
         },
         "cmg": {
-          "display": "5",
-          "value": "5",
-          "optional": false,
-          "rear": false,
-          "superscripts": [],
-          "unknown_tokens": []
+          "fp": "5"
         },
         "aamg": {
-          "display": "Opt2",
-          "value": "2",
-          "optional": false,
-          "rear": false,
-          "superscripts": [],
-          "unknown_tokens": []
+          "fp": "2",
+          "optional": true
         }
       },
       "smoke_dispensers": {
         "discharger": {
-          "raw": "5",
           "usage": 5,
-          "availability_start": null,
-          "onward": false,
-          "unknown_tokens": []
+          "from": null,
+          "to": null
         },
         "mortar": null,
         "pots": null,
@@ -154,24 +139,21 @@
       },
       "movement": {
         "mp": 13,
-        "gp": null,
-        "red": false,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "normal",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 6,
         "brew_up": false,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
-      "x": null,
-      "ife": null,
       "rof": "1",
       "towing_number": null
     },
@@ -227,6 +209,7 @@
         }
       ],
       "exceptions": [],
+      "ife": null,
       "weight": 11,
       "radioless": false,
       "open_topped": true,
@@ -316,23 +299,16 @@
       "features": {},
       "machine_guns": {
         "bmg": {
-          "display": "4",
-          "value": "4",
-          "optional": false,
-          "rear": false,
-          "superscripts": [],
-          "unknown_tokens": []
+          "fp": "4"
         },
         "cmg": null,
         "aamg": null
       },
       "smoke_dispensers": {
         "discharger": {
-          "raw": "6",
           "usage": 6,
-          "availability_start": null,
-          "onward": false,
-          "unknown_tokens": []
+          "from": null,
+          "to": null
         },
         "mortar": null,
         "pots": null,
@@ -340,24 +316,22 @@
       },
       "movement": {
         "mp": 14,
-        "gp": "L",
-        "red": false,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "low",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 4,
         "brew_up": true,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": 11,
+        "b": 11,
+        "x": null,
         "r": null,
-        "low_ammo": true,
-        "flame": false
+        "low_ammo": true
       },
-      "x": null,
-      "ife": null,
       "rof": "1",
       "towing_number": null
     },
@@ -413,6 +387,7 @@
           "text": "When an Ammo Vehicle ({{L:E.10}}) is called for by {{A:SSR}} or {{A:DYO}} purchase, use an SMV 47/32. This ammo vehicle has no gun (pace a gun disabled counter on it); instead its {{A:MA}} is a 2 {{A:FP}} AMMG (1 {{A:ROF}}; B11) which may fire only at a target that lies within its {{A:VCA}}. (Place an {{A:AA}} counter on it to signify the {{A:AAMG}}.) It also has a <i>red</i> {{A:CS#}}."
         }
       ],
+      "ife": null,
       "weight": 16,
       "radioless": false,
       "open_topped": true,
@@ -477,24 +452,21 @@
       },
       "movement": {
         "mp": 10,
-        "gp": null,
-        "red": true,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "normal",
+        "red_mp": true,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 5,
         "brew_up": false,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": 9,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": 9,
+        "x": null,
+        "r": null
       },
-      "x": null,
-      "ife": null,
       "rof": "1",
       "towing_number": null
     },
@@ -532,6 +504,7 @@
           "text": "This vehicle had to have its superstructure walls folded down before its gun could be used properly. Therefore, it has two different versions - one on each side of the counter. The \"Moving\" side has the higher {{A:MP}} allotment, but cannot fire at any target at the same level as or at a lower level than itself. The \"Firing\" side permits the {{A:MA}} to fire at all targets normally. Flipping the counter from one side to the other can be accomplished only with its crew {{A:CE}}, and only during a fire phase in which the vehicle does not enter a new hex, and as if the the vehicle were a gun being unlimbered ({{L:C.10.2.1-C.10.2.2}}) [EXC: the crew remains inherent to do so].<br><br>\nWhile in \"Firing\" mode, the crew is always completely exposed to {{A:FP}} from all directions (as is the {{A:MA}}) with no {{A:CE}} {{A:DRM}}, and Random {{A:SW}} Destruction applies to the {{A:MA}}; however, the {{A:AFV}} is not considered to be an unarmored target via its superstructure. In other words, while in \"Firing\" mode, a turret hit is always considered to have struck an armored target, but the crew/{{A:MA}} is always treated as being in an unarmored vehicle."
         }
       ],
+      "ife": 12,
       "weight": 0,
       "radioless": false,
       "open_topped": true,
@@ -579,24 +552,21 @@
       },
       "movement": {
         "mp": 6,
-        "gp": null,
-        "red": false,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "normal",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 6,
         "brew_up": false,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
-      "x": null,
-      "ife": 12,
       "rof": "3",
       "towing_number": null
     },
@@ -636,6 +606,7 @@
         }
       ],
       "exceptions": [],
+      "ife": null,
       "weight": 0.5,
       "radioless": false,
       "open_topped": false,
@@ -673,24 +644,21 @@
       },
       "movement": {
         "mp": 6,
-        "gp": "L",
-        "red": false,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "low",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 0,
         "brew_up": false,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": 11,
+        "r": null
       },
-      "x": 11,
-      "ife": null,
       "rof": null,
       "towing_number": null
     },
@@ -788,6 +756,7 @@
           "text": "The 47 is a {{A:1MT}} gun, while the 75* {{A:SA}} is a bow-mounted {{A:NT}} gun. Either the {{A:MA}} or {{A:SA}} can claim the possibility of armor-leader direction, but only the one that fires <i>first</i> in a phase (treating the Defensive First and Final Fire as one phase) can actually use it.<br><br>\nThe 75* {{A:SA}} cannot use Intensive Fire - as signified by \"No IF\" on the counter.<br><br>\nAP9 applies only the 75* {{A:SA}} - as signified by the superscript \"<sup>75</sup>\".<br><br>\nThe 75* {{A:SA}} receives an extra +1 {{A:TH}} {{A:DRM}} when firing at a moving/Motion target - as signified by a white dot beside the {{A:SA}} designation on the counter. Whenever the 75* {{A:SA}} fires at a moving/Motion target and/or without using an Acquired-Target {{A:DRM}}, and whenever the {{A:BMG}} fires at a target that is <i>not</i> currently acquired by the 75* {{A:SA}}, all Acquisition currently held by the 47 {{A:MA}} is immediately lost.<br><br>\nIn addition to normal {{A:CH}} possibilities, a hit on the <i>port-side hull</i> of a B1-bis achieved by a weapon using the Vehicle Target Type (or a {{A:LATW}} {{A:TH}} Table) is a {{A:CH}} if its Original {{A:TH}} {{A:DR}} was a \"3\"."
         }
       ],
+      "ife": null,
       "weight": 32,
       "radioless": true,
       "open_topped": false,
@@ -870,24 +839,21 @@
       },
       "movement": {
         "mp": 11,
-        "gp": null,
-        "red": true,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "normal",
+        "red_mp": true,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 5,
         "brew_up": true,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
-      "x": null,
-      "ife": null,
       "rof": null,
       "towing_number": null
     },
@@ -927,6 +893,7 @@
         }
       ],
       "exceptions": [],
+      "ife": null,
       "weight": 24,
       "radioless": false,
       "open_topped": false,
@@ -1015,12 +982,7 @@
       "features": {},
       "machine_guns": {
         "bmg": {
-          "display": "1",
-          "value": "1",
-          "optional": false,
-          "rear": false,
-          "superscripts": [],
-          "unknown_tokens": []
+          "fp": "1"
         },
         "cmg": null,
         "aamg": null
@@ -1030,36 +992,34 @@
         "mortar": null,
         "pots": null,
         "close_defense": {
-          "raw": "7<sup>4</sup>",
           "usage": 7,
-          "availability_start": {
+          "from": {
             "year": 1944,
             "month": null
           },
-          "onward": true,
-          "unknown_tokens": []
+          "to": {
+            "year": 1944,
+            "month": 12
+          }
         }
       },
       "movement": {
         "mp": 13,
-        "gp": null,
-        "red": false,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "normal",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 4,
         "brew_up": false,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
-      "x": null,
-      "ife": null,
       "rof": "1",
       "towing_number": null
     },
@@ -1126,6 +1086,7 @@
         }
       ],
       "exceptions": [],
+      "ife": null,
       "weight": 5,
       "radioless": false,
       "open_topped": true,
@@ -1164,12 +1125,8 @@
         "bmg": null,
         "cmg": null,
         "aamg": {
-          "display": "Opt4",
-          "value": "4",
-          "optional": false,
-          "rear": false,
-          "superscripts": [],
-          "unknown_tokens": []
+          "fp": "4",
+          "optional": true
         }
       },
       "smoke_dispensers": {
@@ -1180,24 +1137,21 @@
       },
       "movement": {
         "mp": 26,
-        "gp": null,
-        "red": false,
-        "truck": true,
-        "amphibious": null
+        "ground_pressure": "normal",
+        "red_mp": false,
+        "as_truck": true,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 4,
         "brew_up": false,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": 11,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": 11,
+        "x": null,
+        "r": null
       },
-      "x": null,
-      "ife": null,
       "rof": "2",
       "towing_number": null,
       "th_color": "red"
@@ -1245,6 +1199,7 @@
           "text": "Minimum road {{A:MP}} cost is one {{A:MP}}; i.e., no FT-17 may use the ½-{{A:MP}} road rate even if {{A:CE}} - as signified by \"Road Rate {{A:NA}}\" on the counter."
         }
       ],
+      "ife": null,
       "weight": 7,
       "radioless": true,
       "open_topped": false,
@@ -1308,24 +1263,1062 @@
       },
       "movement": {
         "mp": 6,
-        "gp": "L",
-        "red": true,
-        "truck": false,
-        "amphibious": null
+        "ground_pressure": "low",
+        "red_mp": true,
+        "as_truck": false,
+        "amphibious_mp": null
       },
       "crew": {
         "survival": 2,
         "brew_up": false,
-        "passenger": false
+        "passenger_only_cs": false
       },
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
-      "x": null,
+      "rof": null,
+      "towing_number": null
+    },
+    {
+      "id": "5095",
+      "kind": "vehicle",
+      "slug": "british_carrier_a",
+      "counter_image": "british_carrier_a.png",
+      "name": "Carrier A",
+      "nation": "british",
+      "counters": "5",
+      "type": "APC",
+      "bpv": "21",
+      "rf": {
+        "from": 0.9,
+        "to": 1.4
+      },
+      "rf_notes": "{{A:RF}} is .9 [EXC: 1.4 for 4-5/40 use in Norway and 5/51 use on Crete].",
+      "dates": {
+        "start": {
+          "year": 1939,
+          "month": null
+        },
+        "end": {
+          "year": 1945,
+          "month": null
+        }
+      },
+      "note": "The tracked armored carrier was by far the most common \"{{A:AFV}}\" in British service. Originally designated to transport the Vickers {{A:MG}}, by late 1939 three different types had evolved: the Bren, Cavalry, and Scout Carrier. Their primary function was to increase the mobility and protection of {{A:LMG}} and {{A:ATR}} crews in infantry, cavalry light tank, and divisional cavalry units respectively. A fourth type, the Armoured OP Carrier, was in development for artillery forward observers. Then in 1940 the Universal Carrier (often generically - but erroneously - referred to as the Bren Carrier) appeared, featuring one basic design which with minor modifications could fill any of these roles. This is the version the Carrier A-C pieces represent, though in some cases their initial Dates actually reflect combat use of the earlier models. (The Universal Carrier was first used in North Africa.) Carriers A and B were most commonly found in the carrier platoon of the infantry battalion and in the scout platoon of the motor infantry company. Both platoons had the same general functions: reconnaissance, direct support, flank protection and mobile reserve. The carrier platoon had 10 Carriers in 1939-40, increased to 13 around 1943. The Scout Platoon comprised 10-11 Carriers. In both, a section officially comprised one Carrier A (or C), one Carrier B and one 2-in. mortar Carrier. Carriers were also used in the scout troops of the infantry division's recce regiment; see British Vehicle Note 51. They were also employed as command, liaison and artillery observer vehicles. In 1943 a towing attachment was added so that in emergencies they could tow 6pdrs a short distance; however, it seems their use as towing vehicles became a fairly common practice. The Carrier C piece represents a Carrier A uparmed with a \"privately obtained\" {{A:MG}}. About 100,000 Universal Carriers and related types (Bren, Scout, etc.) were built inclusive of all variants, coming from (in descending order of overall production totals) Britain, Canada, the U.S., Australia and New Zealand. 57 Carriers were used by U.S. forces during the defense of the Philippines in 1941-42. They arrived at Manila on 12 Dec. 1941 en route from Vancouver to Hong Kong, and were released by the Canadian government a few days later. They had no armament, but were quickly provided with .30/.50 cal. {{A:MG}}. 40 were allotted to the Provisional Tank Group while the remainder went to the scout car section of the 26th Cavalry Regiment (Horse) (Philippine Scouts).",
+      "note_refs": [
+        {
+          "rule": "H.8.0.14",
+          "letter": "N",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        },
+        {
+          "rule": "H.8.0.16",
+          "letter": "P",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        },
+        {
+          "rule": "H.8.0.21",
+          "letter": "U",
+          "superscripts": [
+            "1"
+          ],
+          "dagger": true,
+          "struck": false
+        }
+      ],
+      "exceptions": [
+        {
+          "subjects": [
+            "weapon"
+          ],
+          "text": "The <i>Carrier A's</i> 2 {{A:FP}} {{A:MG}} may be repositioned as a normal {{A:MA}} {{A:AAMG}}. This can be done only by placing an {{A:AA}} counter on the Carrier at the end of any friendly fire phase (not {{A:MPh}}) in which the {{A:BMG}} has not fired and the Inherent {{A:MMC}} is not stunned, shocked, broken or in Melee. As long as the {{A:AA}} counter remains on the Carrier, its {{A:FP}} is assumed to be \"-/-/2\" with a <i>zero</i> multiple {{A:ROF}}. The {{A:AAMG}} may be repositioned as the {{A:BMG}} {{A:MA}} by using the same principles to remove the {{A:AA}} counter."
+        }
+      ],
       "ife": null,
+      "weight": 4,
+      "radioless": false,
+      "open_topped": true,
+      "target_size": 2,
+      "armor": {
+        "front": {
+          "hull": 0,
+          "turret": 0
+        },
+        "side": {
+          "hull": 0,
+          "turret": 0
+        },
+        "rear": {
+          "turret": 0
+        }
+      },
+      "weapon": {
+        "display": "BMG",
+        "caliber_mm": null,
+        "barrel": null,
+        "kind": "mg",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "nt",
+        "mount": null,
+        "requires_bu": false
+      },
+      "secondary_weapon": null,
+      "ammo": [],
+      "features": {
+        "portage_capacity": 4
+      },
+      "machine_guns": {
+        "bmg": {
+          "fp": "2"
+        },
+        "cmg": null,
+        "aamg": null
+      },
+      "smoke_dispensers": {
+        "discharger": {
+          "usage": 5,
+          "from": {
+            "year": 1944,
+            "month": null
+          },
+          "to": null
+        },
+        "mortar": null,
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 16,
+        "ground_pressure": "low",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
+      },
+      "crew": {
+        "survival": 3,
+        "brew_up": false,
+        "passenger_only_cs": false
+      },
+      "breakdown": {
+        "b": null,
+        "x": null,
+        "r": null
+      },
+      "rof": "1",
+      "towing_number": {
+        "value": 10,
+        "from": {
+          "year": 1944,
+          "month": null
+        },
+        "to": null
+      }
+    },
+    {
+      "id": "4050",
+      "kind": "vehicle",
+      "slug": "us_lvta4",
+      "counter_image": "us_lvta4.png",
+      "name": "LVT(A)4",
+      "nation": "us",
+      "counters": "6",
+      "type": "aLT",
+      "bpv": "53",
+      "rf": {
+        "from": 1.4,
+        "to": 1.2
+      },
+      "rf_notes": "{{A:RF}} is 1.4 prior to 1945.",
+      "dates": {
+        "start": {
+          "year": 1944,
+          "month": 6
+        },
+        "end": {
+          "year": 1945,
+          "month": null
+        }
+      },
+      "note": "The inability of the LVT(A)1 to deal with heavily fortified positions led to the development of another amphibious tank based on the LVT(A)2 but having greater {{A:HE}} firepower. The LVT(A)4 differed from the (A)1 by carrying the turret of the M8 HMC and not having scarf-mounted {{A:MG}} positions. Unfortunately, its {{A:OT}} turret and weaker {{A:MG}} {{A:FP}} made it more vulnerable to Japanese close assault tactics, so extra {{A:MG}} began to appear on it almost immediately after its introduction. 1,890 LVT(A)4 were built, and their first combat use was at Saipan. Despite its \"Tank\" designation, the LVT(A)4 was intended to be used as an assault gun and {{A:SP}} artillery piece, and had been armed with a howitzer specifically for such a dual direct/indirect fire role.",
+      "note_refs": [
+        {
+          "rule": "H.6.0.3",
+          "letter": "C",
+          "superscripts": [
+            "3"
+          ],
+          "dagger": true,
+          "struck": false
+        },
+        {
+          "rule": "H.6.0.16",
+          "letter": "P",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        },
+        {
+          "rule": "H.6.0.20",
+          "letter": "T",
+          "superscripts": [],
+          "dagger": true,
+          "struck": false
+        },
+        {
+          "rule": "H.6.0.24",
+          "letter": "X",
+          "superscripts": [
+            "2"
+          ],
+          "dagger": true,
+          "struck": false
+        }
+      ],
+      "exceptions": [],
+      "ife": null,
+      "weight": 18,
+      "radioless": false,
+      "open_topped": true,
+      "target_size": -2,
+      "armor": {
+        "front": {
+          "hull": 2,
+          "turret": 1
+        },
+        "side": {
+          "hull": 0,
+          "turret": 1
+        },
+        "rear": {
+          "turret": 1
+        }
+      },
+      "weapon": {
+        "display": "75*",
+        "caliber_mm": 75,
+        "barrel": "short",
+        "kind": "gun",
+        "no_ap": true,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "t",
+        "mount": "turret",
+        "requires_bu": false
+      },
+      "secondary_weapon": null,
+      "ammo": [
+        {
+          "type": "HEAT",
+          "theater": null,
+          "depletion": [
+            {
+              "number": 8,
+              "start": null,
+              "end": null,
+              "onward": false,
+              "theater": null,
+              "unknown_tokens": []
+            }
+          ],
+          "unknown_tokens": []
+        },
+        {
+          "type": "CANISTER",
+          "theater": "PTO",
+          "depletion": [
+            {
+              "number": 7,
+              "start": null,
+              "end": null,
+              "onward": false,
+              "theater": "PTO",
+              "unknown_tokens": []
+            }
+          ],
+          "unknown_tokens": []
+        },
+        {
+          "type": "HEAT",
+          "theater": null,
+          "depletion": [
+            {
+              "number": 98,
+              "start": null,
+              "end": null,
+              "onward": false,
+              "theater": null,
+              "unknown_tokens": []
+            }
+          ],
+          "unknown_tokens": []
+        }
+      ],
+      "features": {},
+      "machine_guns": {
+        "bmg": {
+          "fp": "2",
+          "optional": true,
+          "markers": [
+            "dagger",
+            "2"
+          ]
+        },
+        "cmg": null,
+        "aamg": {
+          "fp": "4"
+        }
+      },
+      "smoke_dispensers": {
+        "discharger": null,
+        "mortar": null,
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 11,
+        "ground_pressure": "normal",
+        "red_mp": true,
+        "as_truck": false,
+        "amphibious_mp": 3
+      },
+      "crew": {
+        "survival": 6,
+        "brew_up": false,
+        "passenger_only_cs": false
+      },
+      "breakdown": {
+        "b": null,
+        "x": null,
+        "r": null
+      },
+      "rof": "2",
+      "towing_number": null
+    },
+    {
+      "id": "4057",
+      "kind": "vehicle",
+      "slug": "us_14ton_jeep",
+      "counter_image": "us_14ton_jeep.png",
+      "name": "¼-Ton Jeep",
+      "nation": "us",
+      "counters": "6",
+      "type": "tr",
+      "bpv": "15",
+      "rf": {
+        "from": 1.5,
+        "to": 0.9
+      },
+      "rf_notes": "{{A:RF}} is 1.5 prior to 8/42, 1.3 for 8-10/42, 1.1 from 11/42 through 6/43, and .9 thereafter.",
+      "dates": {
+        "start": {
+          "year": 1941,
+          "month": null
+        },
+        "end": {
+          "year": 1945,
+          "month": null
+        }
+      },
+      "note": "By the end of the war 361,349 Willys MB had been built, as well as 277896 Ford GPW, for a total of 639,245 standardized Jeeps. The name \"Jeep\" is said to have derived from the \"GP\" (General Purpose) designation used by Ford; however, the vehicles official name was \"Truck, ¼-Ton, 4x4, Utility\". During the early war years it was often also referred to as the \"Peep\" (while \"Jeep\" was used for the ½-ton Dodge truck). Aside from its many command, liaison, etc., roles the Jeep was also the standard equipment in the mechanized cavalry recon platoon from mid 1943 on. Each such platoon consisted of an armored car section, and a scout section that contained six Jeeps (three with a mounted {{A:MG}} and three with a 60mm mortar apiece). In addition, a 1944-45 {{A:TD}} battalion included one (if towed) or three (if {{A:SP}}) recon platoons, each of which contained five Jeeps (four with {{A:MG}}) as well as two M8 Armored Cars.",
+      "note_refs": [
+        {
+          "rule": "H.6.0.12",
+          "letter": "L",
+          "superscripts": [
+            "2"
+          ],
+          "dagger": true,
+          "struck": false
+        },
+        {
+          "rule": "H.6.0.14",
+          "letter": "N",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        },
+        {
+          "rule": "H.6.0.15",
+          "letter": "O",
+          "superscripts": [
+            "3"
+          ],
+          "dagger": true,
+          "struck": false
+        },
+        {
+          "rule": "H.6.0.29",
+          "letter": "CC",
+          "superscripts": [
+            "1"
+          ],
+          "dagger": true,
+          "struck": false
+        }
+      ],
+      "exceptions": [],
+      "ife": null,
+      "weight": 1.5,
+      "radioless": false,
+      "open_topped": false,
+      "target_size": 2,
+      "armor": {
+        "unarmored": true
+      },
+      "weapon": {
+        "display": "AAMG",
+        "caliber_mm": null,
+        "barrel": null,
+        "kind": "mg",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "nt",
+        "mount": null,
+        "requires_bu": false
+      },
+      "secondary_weapon": null,
+      "ammo": [],
+      "features": {
+        "portage_capacity": 9
+      },
+      "machine_guns": {
+        "bmg": null,
+        "cmg": null,
+        "aamg": {
+          "fp": "2 or 4",
+          "optional": true
+        }
+      },
+      "smoke_dispensers": {
+        "discharger": null,
+        "mortar": null,
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 37,
+        "ground_pressure": "low",
+        "red_mp": false,
+        "as_truck": true,
+        "amphibious_mp": null
+      },
+      "crew": {
+        "survival": 2,
+        "brew_up": false,
+        "passenger_only_cs": true
+      },
+      "breakdown": {
+        "b": null,
+        "x": null,
+        "r": null
+      },
+      "rof": "1 or 2",
+      "towing_number": {
+        "value": 10,
+        "from": null,
+        "to": null
+      }
+    },
+    {
+      "id": "3007",
+      "kind": "vehicle",
+      "slug": "russian_t26_m33",
+      "counter_image": "russian_t26_m33.png",
+      "name": "T-26 M33",
+      "nation": "russian",
+      "counters": "6",
+      "type": "Tt",
+      "bpv": "28",
+      "rf": {
+        "from": 0.9,
+        "to": 1.4
+      },
+      "rf_notes": "Optional {{A:CMG}} {{A:RF}} is 1.1.",
+      "dates": {
+        "start": {
+          "year": 1933,
+          "month": null
+        },
+        "end": {
+          "year": 1941,
+          "month": null
+        }
+      },
+      "note": "The T-26 tanks were originally developed from the British Vickers 6-ton models, and for the most part equipped the tank battalions (22 T-26 and 16 recon tanks) of rifle divisions. Prior to the German invasion of Russia they were used in the Spanish Civil War (9/36 - 38), Manchuria (1939), and the Russo-Finnish War (1939-40). 88 were also sold to China around 1937. In 1941, T-26 and BT tanks formed 75% of the Soviet tank force. Over 12,000 T-26 were built, of which about 5,500 were Model 1933. The Models 1937 and 1939 had a more sloping turret and thicker armor.",
+      "note_refs": [
+        {
+          "rule": "H.4.0.4",
+          "letter": "D",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        },
+        {
+          "rule": "H.4.0.9",
+          "letter": "I",
+          "superscripts": [],
+          "dagger": true,
+          "struck": false
+        },
+        {
+          "rule": "H.4.0.13",
+          "letter": "M",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        }
+      ],
+      "exceptions": [],
+      "ife": null,
+      "weight": 9.5,
+      "radioless": true,
+      "open_topped": false,
+      "target_size": 0,
+      "armor": {
+        "front": {
+          "hull": 1,
+          "turret": 1
+        },
+        "side": {
+          "hull": 1,
+          "turret": 0
+        },
+        "rear": {
+          "turret": 0
+        }
+      },
+      "weapon": {
+        "display": "45L",
+        "caliber_mm": 45,
+        "barrel": "long",
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "rst",
+        "mount": "turret",
+        "requires_bu": true
+      },
+      "secondary_weapon": null,
+      "ammo": [],
+      "features": {},
+      "machine_guns": {
+        "bmg": null,
+        "cmg": {
+          "fp": "4",
+          "optional": true,
+          "rear_fp": 2,
+          "rear_optional": true
+        },
+        "aamg": {
+          "fp": "2",
+          "optional": true
+        }
+      },
+      "smoke_dispensers": {
+        "discharger": null,
+        "mortar": null,
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 12,
+        "ground_pressure": "normal",
+        "red_mp": true,
+        "as_truck": false,
+        "amphibious_mp": null
+      },
+      "crew": {
+        "survival": 3,
+        "brew_up": false,
+        "passenger_only_cs": false
+      },
+      "breakdown": {
+        "b": 11,
+        "x": null,
+        "r": null
+      },
+      "rof": "1",
+      "towing_number": null
+    },
+    {
+      "id": "5016",
+      "kind": "vehicle",
+      "slug": "british_crusader_i",
+      "counter_image": "british_crusader_i.png",
+      "name": "Crusader I",
+      "nation": "british",
+      "counters": "6",
+      "type": "MT",
+      "bpv": "45",
+      "rf": {
+        "from": 1.0,
+        "to": 1.5
+      },
+      "rf_notes": "{{A:RF}} is 1.0 for 6-12/41, 1.1 for 1-5/42, 1.2 for 6/42, 1.3 for 7-8/42, 1.4 for 9-12/42, and 1.5 in 1943.",
+      "dates": {
+        "start": {
+          "year": 1941,
+          "month": 6
+        },
+        "end": {
+          "year": 1943,
+          "month": 5
+        }
+      },
+      "note": "The next Cruiser tank to see action was the Crusader, which was loosely based on the A13 Mk II and the unsuccessful A13 Mk III Covenanter (Cruiser Tank Mk V). It was fast, low-slung, and better armored than its predecessors, but was notoriously unreliable due to having been ordered directly into production in August 1939 without sufficient testing. The Crusader II featured a slight increase in armor thickness, but retained the 2pdr gun which was now obsolete vs. the newest PzKpfw III and IV. The Crusader CS carried a 3-in. howitzer. Both the Crusader I and the early Crusader II carried a {{A:BMG}} mounted in a sub-turret that was disliked due to being cramped, poorly ventilated, and often impossible to exit in an emergency; hence it was often removed. For simplicity, all Crusader I counters have this {{A:BMG}} while the Crusader II do not. The Crusader first saw action with the 6th RTR of the 7th Armored Brigade in Operation Battleaxe - the abortive attempt to relieve Tobruk in June 1941 - during which more Crusaders were lost to breakdowns than to combat. Thereafter it became the most numerous Allied tank in the desert until the arrival of Grants and Shermans.\nIMAGE XXXXX",
+      "note_refs": [
+        {
+          "rule": "H.8.0.11",
+          "letter": "K",
+          "superscripts": [
+            "1"
+          ],
+          "dagger": true,
+          "struck": false
+        },
+        {
+          "rule": "H.8.0.14",
+          "letter": "N",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        }
+      ],
+      "exceptions": [
+        {
+          "subjects": [
+            "weapon"
+          ],
+          "text": "The {{A:BMG}}, if present, can fire in the normal manner at a target that lies within the Crusaders {{A:VCA}}; in addition, it can fire at a target that lies within the area from the \"centerline\" of its port side Target Facing to its {{A:VCA}}. See the accompanying diagram. No {{A:CA}}-change {{A:DRM}} apply to such fire [EXC: {{A:VCA}}-change {{A:DRM}}]. XXXXX"
+        }
+      ],
+      "ife": null,
+      "weight": 19.5,
+      "radioless": false,
+      "open_topped": false,
+      "target_size": 1,
+      "armor": {
+        "front": {
+          "hull": 4,
+          "turret": 0
+        },
+        "side": {
+          "hull": 3,
+          "turret": 1
+        },
+        "rear": {
+          "turret": 1
+        }
+      },
+      "weapon": {
+        "display": "40L",
+        "caliber_mm": 40,
+        "barrel": "long",
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": true,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "t",
+        "mount": "turret",
+        "requires_bu": false
+      },
+      "secondary_weapon": null,
+      "ammo": [],
+      "features": {},
+      "machine_guns": {
+        "bmg": {
+          "fp": "2",
+          "markers": [
+            "dagger"
+          ]
+        },
+        "cmg": {
+          "fp": "4"
+        },
+        "aamg": {
+          "fp": "2",
+          "optional": true
+        }
+      },
+      "smoke_dispensers": {
+        "discharger": null,
+        "mortar": {
+          "usage": 8,
+          "from": null,
+          "to": null
+        },
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 15,
+        "ground_pressure": "normal",
+        "red_mp": true,
+        "as_truck": false,
+        "amphibious_mp": null
+      },
+      "crew": {
+        "survival": 5,
+        "brew_up": true,
+        "passenger_only_cs": false
+      },
+      "breakdown": {
+        "b": null,
+        "x": null,
+        "r": null
+      },
+      "rof": "2",
+      "towing_number": null
+    },
+    {
+      "id": "2004",
+      "kind": "vehicle",
+      "slug": "german_pzkpfw_iifl",
+      "counter_image": "german_pzkpfw_iifl.png",
+      "name": "PzKpfw II(Fl)",
+      "nation": "german",
+      "counters": "3",
+      "type": "LTv",
+      "bpv": "51",
+      "rf": {
+        "from": 1.4,
+        "to": null
+      },
+      "rf_notes": null,
+      "dates": {
+        "start": {
+          "year": 1941,
+          "month": 6
+        },
+        "end": {
+          "year": 1942,
+          "month": 3
+        }
+      },
+      "note": "First and (probably only) use of the Flamingo was in Russia. 155 were built. Survivors were withdrawn in early 1942 for conversion to tank destroyers. Flammpanzer II platoons were attached to several Pz. regiments, while others were used in Flammpanzer companies or battalions attached at corps or army level.",
+      "note_refs": [],
+      "exceptions": [
+        {
+          "subjects": [
+            "smoke_dispensers"
+          ],
+          "text": "The smoke discharger, if successfully fired, allows the placing of a smoke counter at three (only) hex range within the tank's {{A:VCA}}. Any {{A:VCA}} change pertinent to using the {{A:sD}} is treated as per {{L:D.13.3.2}}."
+        }
+      ],
+      "ife": null,
+      "weight": 12,
+      "radioless": false,
+      "open_topped": false,
+      "target_size": 1,
+      "armor": {
+        "front": {
+          "hull": 3,
+          "turret": 0
+        },
+        "side": {
+          "hull": 1,
+          "turret": 1
+        },
+        "rear": {
+          "turret": 1
+        }
+      },
+      "weapon": {
+        "display": "24",
+        "caliber_mm": 24,
+        "barrel": null,
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": true,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "1mt",
+        "mount": "bow",
+        "requires_bu": true
+      },
+      "secondary_weapon": null,
+      "ammo": [],
+      "features": {},
+      "machine_guns": {
+        "bmg": null,
+        "cmg": {
+          "fp": "2"
+        },
+        "aamg": null
+      },
+      "smoke_dispensers": {
+        "discharger": {
+          "usage": 7,
+          "from": null,
+          "to": null
+        },
+        "mortar": null,
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 16,
+        "ground_pressure": "normal",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
+      },
+      "crew": {
+        "survival": 2,
+        "brew_up": true,
+        "passenger_only_cs": false
+      },
+      "breakdown": {
+        "b": null,
+        "x": 11,
+        "r": null,
+        "for_flamethrower": true
+      },
+      "rof": null,
+      "towing_number": null
+    },
+    {
+      "id": "10009",
+      "kind": "vehicle",
+      "slug": "polish_wz29_ursus",
+      "counter_image": "polish_wz29_ursus.png",
+      "name": "wz.29 \"Ursus\"",
+      "nation": "polish",
+      "counters": "2",
+      "type": "AC",
+      "bpv": "20",
+      "rf": {
+        "from": 1.6,
+        "to": null
+      },
+      "rf_notes": null,
+      "dates": {
+        "start": {
+          "year": 1929,
+          "month": null
+        },
+        "end": {
+          "year": 1939,
+          "month": 10
+        }
+      },
+      "note": "Only eight of these ancient vehicles existed by September 1939, all in the 11th <i>DPny</i> of the <i>Mazowska BK</i>. They proved durable until taken off-road where they quickly earned a reputation as \"incredibly unreliable\" vehicles.",
+      "note_refs": [],
+      "exceptions": [
+        {
+          "subjects": [
+            "weapon"
+          ],
+          "text": "The wz.29 \"<i>Ursus\"</i> has two {{A:MG}}: one rear {{A:BMG}} that fires through the vehicles RCA (as signified by \"{{A:BMG}}=RVCA only\" on the counter) and a rear {{A:CMG}} that fires through the vehicles left rear {{A:TCA}} (as signified by \"{{A:CMG}}=LRTCA only\" on the counter). See diagram below: XXXXX IMAGE"
+        }
+      ],
+      "ife": null,
+      "weight": 20,
+      "radioless": true,
+      "open_topped": false,
+      "target_size": 0,
+      "armor": {
+        "front": {
+          "hull": 1,
+          "turret": -1
+        },
+        "side": {
+          "hull": 0,
+          "turret": 0
+        },
+        "rear": {
+          "turret": 0
+        }
+      },
+      "weapon": {
+        "display": "37*",
+        "caliber_mm": 37,
+        "barrel": "short",
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "1mt",
+        "mount": "turret",
+        "requires_bu": true
+      },
+      "secondary_weapon": null,
+      "ammo": [],
+      "features": {},
+      "machine_guns": {
+        "bmg": {
+          "rear_fp": 2
+        },
+        "cmg": {
+          "rear_fp": 2
+        },
+        "aamg": null
+      },
+      "smoke_dispensers": {
+        "discharger": null,
+        "mortar": null,
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 15,
+        "ground_pressure": "normal",
+        "red_mp": true,
+        "as_truck": false,
+        "amphibious_mp": null
+      },
+      "crew": {
+        "survival": 5,
+        "brew_up": false,
+        "passenger_only_cs": false
+      },
+      "breakdown": {
+        "b": 11,
+        "x": null,
+        "r": null
+      },
+      "rof": "1",
+      "towing_number": null
+    },
+    {
+      "id": "6006",
+      "kind": "vehicle",
+      "slug": "italian_l3_lf",
+      "counter_image": "italian_l3_lf.png",
+      "name": "L3 Lf",
+      "nation": "italian",
+      "counters": "4",
+      "type": "Ttv",
+      "bpv": "48",
+      "rf": {
+        "from": 1.2,
+        "to": 1.6
+      },
+      "rf_notes": "Dates and {{A:RF}} for use in North Africa are 6-12/40 (1.2), 1/41 (1.4), 2/41 (1.5), 3/41 (1.6), 4-11/41 (1.5), 12/41 (1.6), 1/42 (1.5), and 2/42 (1.6). For East Africa they are 7/40-1/41 (1.6), 2-3/41 (1.6), and 4-6/41 (1.6). For Russia they are 9-10/41 (1.2), 11/41 (1.3), 12/41 (1.4), and 1/42 (1.5). For Sicily they are 7-8/43 (1.4). For Italy they are 9/43 (1.2), and 44-5/45 (1.3; Fascist use only). For the Balkans they are 10/40-4/41 (1.2), 5/41-9/43 (1.4), and 44-5/45 (1.6; Fascist use only).",
+      "dates": {
+        "start": {
+          "year": 1936,
+          "month": null
+        },
+        "end": {
+          "year": 1941,
+          "month": null
+        }
+      },
+      "note": "Development of a flamethrower (Lanciafiamme) variant of the L3 began in 1935. The flame nozzle replaced one of the {{A:AFV}}'s {{A:MG}}, and the {{A:FT}} fuel was carried in a lightly armored trailer. The design of the trailer was less than satisfactory however, and before long new versions of the L3 lf appeared with the {{A:FT}} fuel carried in a shallow, box-shaped tank above the engine compartment (but apparently not many of the new types saw action). The L3 lf first saw combat during April 1936, in Ethiopia. It was used in the Spanish Civil War, and later in France, the Balkans, North Africa and Italian East Africa. Examples of the L3 lf remained in service after 1941 but apparently did not see significant combat again. Each L3 battalion was authorized one flamethrower platoon (of four L3 lf) per L3 company; however, the cavalry's squadron groups did not use the {{A:FT}} version. It is not known how many L3 lf were built, but it was the most numerous L3 variant. One example of the trailered version captured by the British was sent to England for evaluation, and probably was the inspiration for the Churchill Crocodile.",
+      "note_refs": [
+        {
+          "rule": "H.10.0.5",
+          "letter": "E",
+          "superscripts": [
+            "1"
+          ],
+          "dagger": true,
+          "struck": false
+        },
+        {
+          "rule": "H.10.0.14",
+          "letter": "N",
+          "superscripts": [],
+          "dagger": false,
+          "struck": false
+        }
+      ],
+      "exceptions": [
+        {
+          "subjects": [
+            "weapon"
+          ],
+          "text": "B11 applies to the {{A:BMG}}; X11 applies to the {{A:FT}}.<br><br>\nThe trailers {{A:AF}} is \"0\". It may be voluntarily disconnected (unhooked) only at the start of its {{A:MPh}} - but only if the {{A:AFV}} is neither in Motion nor Melee, has not fired in the preceding {{A:PFPh}}, and its inherent crew is/becomes {{A:CE}}. Under these conditions, unhooking is accomplished by declaring such, expending six {{A:MP}} in Delay, then exchanging the L3 Lf counter for an L3 aa marked with an {{A:AAMG}} disabled counter; the {{A:AFV}} may then complete its {{A:MPh}}."
+        }
+      ],
+      "ife": null,
+      "weight": 5,
+      "radioless": true,
+      "open_topped": false,
+      "target_size": 2,
+      "armor": {
+        "front": {
+          "hull": 1,
+          "turret": 0
+        },
+        "side": {
+          "hull": 0,
+          "turret": 0
+        },
+        "rear": {
+          "turret": 0
+        }
+      },
+      "weapon": {
+        "display": "32",
+        "caliber_mm": 32,
+        "barrel": null,
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "nt",
+        "mount": "bow",
+        "requires_bu": false
+      },
+      "secondary_weapon": null,
+      "ammo": [],
+      "features": {},
+      "machine_guns": {
+        "bmg": null,
+        "cmg": null,
+        "aamg": null
+      },
+      "smoke_dispensers": {
+        "discharger": null,
+        "mortar": null,
+        "pots": null,
+        "close_defense": null
+      },
+      "movement": {
+        "mp": 12,
+        "ground_pressure": "low",
+        "red_mp": false,
+        "as_truck": false,
+        "amphibious_mp": null
+      },
+      "crew": {
+        "survival": 2,
+        "brew_up": false,
+        "passenger_only_cs": false
+      },
+      "breakdown": {
+        "b": 11,
+        "x": 11,
+        "r": null,
+        "for_flamethrower": true
+      },
       "rof": null,
       "towing_number": null
     }
@@ -1373,6 +2366,7 @@
           "text": "Dates for use in the {{A:ETO}} and {{A:PTO}} are 7/43-5/45 and 44-45 respectively. Decrease {{A:ETO}} {{A:RF}} by .1 for each two-month period after 8/43, until 1.0 is reached in 1/44. {{A:PTO}} {{A:RF}} is 1.2."
         }
       ],
+      "ife": null,
       "weapon": {
         "display": "57L",
         "caliber_mm": 57,
@@ -1447,10 +2441,9 @@
       },
       "rof": "3",
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
       "range": "247",
       "manhandling": 10,
@@ -1504,6 +2497,7 @@
           "text": "{{A:RF}} for use in China is 1.6. Dates and {{A:RF}} for use in Burma are 6/44-3/45 and 1.5."
         }
       ],
+      "ife": null,
       "weapon": {
         "display": "150*",
         "caliber_mm": 150,
@@ -1559,10 +2553,9 @@
       },
       "rof": null,
       "breakdown": {
-        "number": 11,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": 11,
+        "x": null,
+        "r": null
       },
       "range": "220",
       "manhandling": 5,
@@ -1620,6 +2613,7 @@
           "text": "The {{A:B#}} for the M-35 is decreased by one to B10 when using {{A:IFE}} as signified by \"{{A:IFE}}=B10\" on the counter. The M-35 is repaired on a {{A:dr}} of 1 or 2 and removed on a {{A:dr}} of 6 as signified by \"R2\" and \"X6\" in the corners of the counter."
         }
       ],
+      "ife": 10,
       "weapon": {
         "display": "20L",
         "caliber_mm": 20,
@@ -1636,15 +2630,13 @@
       },
       "ammo": [],
       "features": {
-        "qsu": true,
-        "ife_breakdown": 10
+        "qsu": true
       },
       "rof": "2 (6)",
       "breakdown": {
-        "number": 11,
-        "r": 2,
-        "low_ammo": false,
-        "flame": false
+        "b": 11,
+        "x": 6,
+        "r": 2
       },
       "range": "50",
       "manhandling": 12,
@@ -1692,6 +2684,7 @@
           "text": "Dates and {{A:RF}} for use in Russia are 7/42-1/43 (1.3), 1/43 (1.5), and 2-3/43 (1.6)."
         }
       ],
+      "ife": null,
       "weapon": {
         "display": "75L",
         "caliber_mm": 75,
@@ -1712,10 +2705,9 @@
       },
       "rof": "2",
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
       "range": null,
       "manhandling": 6,
@@ -1762,6 +2754,7 @@
           "text": "Use vs Russians is {{A:NA}} in 1938."
         }
       ],
+      "ife": null,
       "weapon": {
         "display": "75*",
         "caliber_mm": 75,
@@ -1800,12 +2793,77 @@
       },
       "rof": "1",
       "breakdown": {
-        "number": null,
-        "r": null,
-        "low_ammo": false,
-        "flame": false
+        "b": null,
+        "x": null,
+        "r": null
       },
       "range": "265",
+      "manhandling": 9,
+      "target_size": 0
+    },
+    {
+      "id": "3022",
+      "kind": "ordnance",
+      "slug": "us_m51_multiple_50cal_mg_carriage",
+      "counter_image": "us_m51_multiple_50cal_mg_carriage.png",
+      "name": "M51 Multiple .50-cal. MG Carriage",
+      "nation": "us",
+      "counters": "2",
+      "type": "AA",
+      "bpv": "51",
+      "rf": {
+        "from": 1.4,
+        "to": null
+      },
+      "rf_notes": null,
+      "dates": {
+        "start": {
+          "year": 1943,
+          "month": 9
+        },
+        "end": {
+          "year": 1945,
+          "month": null
+        }
+      },
+      "note": "This weapon was the same as that on the M16 MGMC halftrack (see {{L:H.6.38#U.S. Vehicle Note 38}}), but here was mounted on a four-wheel trailer. In both cases, the weapons system was usually referred to as the Maxson, after its manufacturer. A lighter air-transportable version was also developed; designated the M55, it could be towed by a Jeep.",
+      "note_refs": [],
+      "exceptions": [
+        {
+          "subjects": [
+            "to_kill",
+            "range"
+          ],
+          "text": "Make four {{A:TK}} {{A:DR}} when using 12.7 column of the {{A:AP}} {{A:TK}} table, only one {{A:DR}} (firer's choice) is used. Maximum range for TH purposes ({{L:A.9.6.1}}) is 16 hexes."
+        }
+      ],
+      "ife": 20,
+      "weapon": {
+        "display": "12.7",
+        "caliber_mm": 12.7,
+        "barrel": null,
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "t",
+        "mount": "turret",
+        "requires_bu": false
+      },
+      "ammo": [],
+      "features": {
+        "limbered_fire": "2 ROF, 20 IFE, B11",
+        "multiple_tk_dr": 4
+      },
+      "rof": "3 (24)",
+      "breakdown": {
+        "b": null,
+        "x": null,
+        "r": null
+      },
+      "range": null,
       "manhandling": 9,
       "target_size": 0
     }

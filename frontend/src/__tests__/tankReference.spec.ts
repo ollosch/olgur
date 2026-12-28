@@ -31,6 +31,7 @@ import { useTankToolStore } from '@/stores/tankTool'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeGameDatum, makeRule } from './helpers/fakeContentSource'
 import {
+  datePoint,
   dateRange,
   makeAmmoEntry,
   makeArmor,
@@ -907,7 +908,7 @@ describe('Tank Tool Reference tab', () => {
     )
   })
 
-  it('renders smoke dispensers and close defense as structured usage stats with corrected dates and unknown tokens', async () => {
+  it('renders smoke dispensers and close defense as structured usage stats with date windows', async () => {
     const wrapper = mountDetailDatum(
       vehicle(
         'v-usage-detail',
@@ -915,20 +916,16 @@ describe('Tank Tool Reference tab', () => {
           name: 'Smoke Tank',
           smoke_dispensers: {
             discharger: {
-              raw: '5<sup>?</sup>',
               usage: 5,
-              availability_start: null,
-              onward: false,
-              unknown_tokens: ['?'],
+              from: null,
+              to: null,
             },
             mortar: null,
             pots: null,
             close_defense: {
-              raw: '7<sup>4</sup>',
               usage: 7,
-              availability_start: { year: 1944, month: null },
-              onward: true,
-              unknown_tokens: [],
+              from: { year: 1944, month: null },
+              to: { year: 1944, month: 12 },
             },
           },
           exceptions: [
@@ -944,8 +941,10 @@ describe('Tank Tool Reference tab', () => {
     expect(sn.attributes('data-usage-code')).toBe('sN')
     expect(sn.find('[data-test="tank-reference-usage-code"]').text()).toBe('sN')
     expect(sn.find('[data-test="tank-reference-usage-value"]').text()).toBe('7')
-    expect(sn.find('[data-test="tank-reference-usage-availability"]').text()).toBe('from 1944')
-    expect(sn.text()).toContain('sN 7 from 1944')
+    expect(sn.find('[data-test="tank-reference-usage-availability"]').text()).toBe(
+      'from 1944 to Dec 1944',
+    )
+    expect(sn.text()).toContain('sN 7 from 1944 to Dec 1944')
     expect(snField.text()).not.toContain('74')
     expect(snField.find('[data-test="tank-reference-field-exception"]').text()).toContain(
       'Smoke exception.',
@@ -955,7 +954,7 @@ describe('Tank Tool Reference tab', () => {
     expect(sdField.exists()).toBe(true)
     expect(sdField.find('[data-test="tank-reference-usage-code"]').text()).toBe('sD')
     expect(sdField.find('[data-test="tank-reference-usage-value"]').text()).toBe('5')
-    expect(sdField.find('[data-test="tank-reference-usage-unknown"]').text()).toBe('unparsed: ?')
+    expect(sdField.find('[data-test="tank-reference-usage-availability"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="tank-reference-field"][data-field-key="sm"]').exists()).toBe(
       false,
     )
@@ -971,23 +970,27 @@ describe('Tank Tool Reference tab', () => {
         {
           name: 'Feature Tank',
           weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+          ife: 10,
           machine_guns: {
             bmg: {
-              display: 'BMG',
-              value: '2',
+              fp: '2',
               optional: true,
-              rear: false,
-              superscripts: ['F'],
-              unknown_tokens: ['?'],
+              markers: ['dagger'],
             },
-            cmg: null,
-            aamg: null,
+            cmg: {
+              fp: '4',
+              optional: true,
+              rear_fp: 2,
+              rear_optional: true,
+            },
+            aamg: {
+              rear_fp: 2,
+            },
           },
           features: makeFeatures({
             qsu: true,
             gyrostabilizer: true,
             ap_tk: 12,
-            ife_breakdown: 10,
             limbered_fire: '20, 2 ROF',
             portage_capacity: 9,
           }),
@@ -1004,7 +1007,6 @@ describe('Tank Tool Reference tab', () => {
       'QSU',
       'Gyrostabilizer',
       'AP TK# 12',
-      'IFE=B10',
       'LF [20, 2 ROF]',
     ])
     expect(
@@ -1019,9 +1021,15 @@ describe('Tank Tool Reference tab', () => {
 
     const weaponField = wrapper.find('[data-test="tank-reference-field"][data-field-key="weapon"]')
     expect(weaponField.text()).toContain('75L')
+    const ifeField = wrapper.find('[data-test="tank-reference-field"][data-field-key="ife"]')
+    expect(ifeField.text()).toContain('10')
     const bmgField = wrapper.find('[data-test="tank-reference-field"][data-field-key="bmg"]')
     expect(bmgField.text()).toContain('BMG')
-    expect(bmgField.text()).toContain('optional')
+    expect(bmgField.text()).toContain('2 (optional, markers: dagger)')
+    const cmgField = wrapper.find('[data-test="tank-reference-field"][data-field-key="cmg"]')
+    expect(cmgField.text()).toContain('4 OptR2 (optional)')
+    const aamgField = wrapper.find('[data-test="tank-reference-field"][data-field-key="aamg"]')
+    expect(aamgField.text()).toContain('R2')
     expect(wrapper.find('[data-test="tank-reference-group-note"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="tank-reference-group-note-refs"]').exists()).toBe(false)
 
@@ -1035,6 +1043,108 @@ describe('Tank Tool Reference tab', () => {
       .find('[data-test="tank-reference-field"][data-field-key="features"]')
       .findAll('[data-test="tank-reference-feature-chip"]')
     expect(ordChips.map((chip) => chip.text())).toEqual(['5PP (3PP dm)'])
+  })
+
+  it('renders movement, crew, breakdown, IFE, and towing structures with zeros visible and absent fields hidden', async () => {
+    const wrapper = mountDetailDatum(
+      vehicle(
+        'v-hardware-detail',
+        {
+          name: 'Hardware Tank',
+          ife: 12,
+          machine_guns: { bmg: null, cmg: null, aamg: null },
+          smoke_dispensers: {
+            discharger: null,
+            mortar: null,
+            pots: null,
+            close_defense: null,
+          },
+          movement: {
+            mp: 12,
+            ground_pressure: 'high',
+            red_mp: true,
+            as_truck: true,
+            amphibious_mp: 3,
+          },
+          crew: { survival: 0, brew_up: true, passenger_only_cs: true },
+          breakdown: { b: 11, x: 12, r: 2, low_ammo: true, for_flamethrower: true },
+          towing_number: { value: 10, from: datePoint(1944), to: null },
+          ammo: [],
+          features: makeFeatures(),
+          secondary_weapon: null,
+          rof: null,
+          note: null,
+        },
+        'Hardware Tank',
+      ),
+    )
+    const field = (key: string) =>
+      wrapper.find(`[data-test="tank-reference-field"][data-field-key="${key}"]`)
+    expect(field('mp').text()).toContain('12')
+    expect(field('gp').text()).toContain('High')
+    expect(field('red_mp').text()).toContain('Yes')
+    expect(field('as_truck').text()).toContain('Yes')
+    expect(field('amphibious_mp').text()).toContain('3')
+    expect(field('cs').text()).toContain('0')
+    expect(field('brew_up').text()).toContain('Yes')
+    expect(field('passenger_only_cs').text()).toContain('Yes')
+    expect(field('b').text()).toContain('11 (Low Ammo, Flamethrower)')
+    expect(field('x').text()).toContain('12')
+    expect(field('r').text()).toContain('R2')
+    expect(field('ife').text()).toContain('12')
+    expect(field('t').text()).toContain('10 from 1944')
+
+    const leanWrapper = mountDetailDatum(
+      vehicle(
+        'v-lean-detail',
+        {
+          name: 'Lean Tank',
+          ife: null,
+          machine_guns: { bmg: null, cmg: null, aamg: null },
+          smoke_dispensers: {
+            discharger: null,
+            mortar: null,
+            pots: null,
+            close_defense: null,
+          },
+          movement: {
+            mp: null,
+            ground_pressure: 'normal',
+            red_mp: false,
+            as_truck: false,
+            amphibious_mp: null,
+          },
+          crew: { survival: null, brew_up: false, passenger_only_cs: false },
+          breakdown: { b: null, x: null, r: null },
+          towing_number: null,
+          ammo: [],
+          features: makeFeatures(),
+          secondary_weapon: null,
+          rof: null,
+          note: null,
+        },
+        'Lean Tank',
+      ),
+    )
+    const leanField = (key: string) =>
+      leanWrapper.find(`[data-test="tank-reference-field"][data-field-key="${key}"]`)
+    expect(leanField('gp').text()).toContain('Normal')
+    for (const key of [
+      'mp',
+      'red_mp',
+      'as_truck',
+      'amphibious_mp',
+      'cs',
+      'brew_up',
+      'passenger_only_cs',
+      'b',
+      'x',
+      'r',
+      'ife',
+      't',
+    ]) {
+      expect(leanField(key).exists()).toBe(false)
+    }
   })
 
   it('shows zero size and zero armor values while omitting absent optional fields', async () => {
@@ -1060,7 +1170,7 @@ describe('Tank Tool Reference tab', () => {
             pots: null,
             close_defense: null,
           },
-          breakdown: { number: null, r: null, low_ammo: false, flame: false },
+          breakdown: { b: null, x: null, r: null },
           rof: null,
           counters: null,
           dates: unitDates(null, null, ''),
@@ -1079,7 +1189,7 @@ describe('Tank Tool Reference tab', () => {
     expect(armorCells).toHaveLength(6)
     expect(armorCells.every((cell) => cell.text().includes('0'))).toBe(true)
     expect(armorCells.every((cell) => cell.attributes('data-af') === '0')).toBe(true)
-    for (const key of ['ammo', 'features', 'sd', 'sm', 'sp', 'sn', 'sa', 'b', 'x', 'ife', 'rof']) {
+    for (const key of ['ammo', 'features', 'sd', 'sm', 'sp', 'sn', 'sa', 'b', 'x', 'r', 'ife', 'rof']) {
       expect(
         wrapper.find(`[data-test="tank-reference-field"][data-field-key="${key}"]`).exists(),
       ).toBe(false)
