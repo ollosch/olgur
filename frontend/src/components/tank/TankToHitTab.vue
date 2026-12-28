@@ -43,7 +43,6 @@ import type {
   AslVehicle,
   AslWeaponKind,
 } from '@/types/asl'
-import type { TableDocument } from '@/types/table'
 
 const contentStore = useContentStore()
 const store = useTankToolStore()
@@ -103,13 +102,7 @@ const isMortarAttacker = computed(
   () => selectedUnitBase.value?.profile.isMortar === true,
 )
 
-const tableDatum = computed(
-  () => contentStore.activeTables.find((datum) => datum.slug === 'to-hit') ?? null,
-)
-const tableDoc = computed<TableDocument | null>(() =>
-  tableDatum.value ? (tableDatum.value.content as unknown as TableDocument) : null,
-)
-const tableModuleId = computed<string | null>(() => tableDatum.value?.module_id ?? null)
+const ruleModuleId = computed<string | null>(() => contentStore.coreModule?.id ?? null)
 
 const effectiveTargetType = computed<AslTargetType>(() =>
   isMortarAttacker.value ? 'area' : store.toHit.targetType,
@@ -421,10 +414,8 @@ function buildGValidationAttacker(
   }
 }
 
-const result = computed<TankToHitResult | null>(() => {
-  const table = tableDoc.value
-  if (!table) return null
-  return calculateTankToHit(table, {
+const result = computed<TankToHitResult>(() =>
+  calculateTankToHit({
     profile: effectiveProfile.value,
     targetType: effectiveTargetType.value,
     targetSize: store.toHit.targetSize,
@@ -432,8 +423,8 @@ const result = computed<TankToHitResult | null>(() => {
     conditions: store.toHit.conditions,
     validation: caseGState.value.validation,
     thColorDerivation: thColorDerivation.value,
-  })
-})
+  }),
+)
 
 const caseGReasonForControls = computed<string | null>(() => {
   if (caseGState.value.unavailableReason) return caseGState.value.unavailableReason
@@ -1111,19 +1102,7 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
         data-test="tank-to-hit-output"
         class="flex min-w-0 flex-col gap-3 @min-[720px]/tank-to-hit:w-80 @min-[720px]/tank-to-hit:shrink-0"
       >
-        <div
-          v-if="!tableDoc"
-          data-test="tank-to-hit-table-unavailable"
-          class="rounded-md border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground"
-        >
-          <h3 class="mb-1 text-sm font-semibold text-foreground">To Hit table unavailable</h3>
-          <p>
-            The active To Hit table is unavailable, so no Basic, Modified, or Final TH#
-            can be derived. Load a System with the To Hit table content and try again.
-          </p>
-        </div>
-
-        <template v-else-if="result">
+        <template v-if="result">
           <div
             v-if="requiresManualColour || result.status === 'requires-color'"
             data-test="tank-to-hit-requires-color"
@@ -1305,7 +1284,7 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
                     <RuleContent
                       v-if="hasRuleLinks(row)"
                       :content="ruleLinkContent(row)"
-                      :module-id="tableModuleId"
+                      :module-id="ruleModuleId"
                       as="span"
                       data-test="breakdown-rule-link"
                     />

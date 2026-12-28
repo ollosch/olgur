@@ -196,138 +196,6 @@ test('committed IFT YAML compiles to canonical table JSON with grid and separate
         ->and($drmEntries['thrown-dc']['value'])->toBe('(+3 vs Thrower) +2');
 });
 
-test('committed To Hit YAML compiles one plain reference document with C3-C6 blocks and no interactive metadata', function (): void {
-    $tables = (new TableSourceCompiler())->compilePath(base_path('resources/tables/asl/to-hit.yaml'));
-
-    expect($tables)->toHaveCount(1);
-
-    $table = $tables[0];
-    expect($table['slug'])->toBe('to-hit')
-        ->and($table['name'])->toBe('C3–C6 To Hit Table')
-        ->and(array_keys($table['content']))->toBe(['title', 'notes', 'blocks'])
-        ->and($table['content'])->not->toHaveKey('contexts')
-        ->and($table['content']['title'])->toBe('C3–C6 To Hit Table');
-
-    $notes = collect($table['content']['notes'])->keyBy('id');
-    expect($notes)->toHaveCount(8)
-        ->and($notes['na-area'])->toBe(['id' => 'na-area', 'marker' => '†', 'text' => 'NA when using Area Target Type.', 'style' => 'red'])
-        ->and($notes['aerial'])->toMatchArray(['marker' => '@', 'style' => 'indigo'])
-        ->and($notes['latw'])->toMatchArray(['marker' => 'l', 'style' => 'green'])
-        ->and($notes['atr-mg-black'])->toMatchArray(['marker' => '•', 'style' => 'red'])
-        ->and($notes['hull-hit'])->toMatchArray(['marker' => 'HH', 'style' => 'red'])
-        ->and($notes['na-non-mortar-sw'])->toMatchArray(['marker' => 'g', 'style' => 'indigo'])
-        ->and($notes['na-sw'])->toMatchArray(['marker' => 's', 'style' => 'fuchsia'])
-        ->and($notes['area-red-only']['text'])->toContain('{{L:C.3.3#C3.3}}');
-
-    $blocks = $table['content']['blocks'];
-    expect(array_column($blocks, 'id'))->toBe(['c3-to-hit', 'c4-gun-ammo', 'c5-firer-drm', 'c6-target-drm'])
-        ->and(array_column($blocks, 'kind'))->toBe(['grid', 'grid', 'modifier_list', 'modifier_list'])
-        ->and($blocks[0]['title'])->toBe('[color:red]C3[/color] TO HIT TABLE')
-        ->and($blocks[1]['title'])->toBe('[color:red]C4[/color] GUN & AMMO BASIC TO HIT NUMBER MODIFICATIONS')
-        ->and($blocks[2]['title'])->toBe('[color:red]C5[/color] FIRER-BASED HIT DETERMINATION DRM')
-        ->and($blocks[3]['title'])->toBe('[color:red]C6[/color] TARGET-BASED HIT DETERMINATION DRM');
-
-    $c3 = $blocks[0];
-    expect($c3['columns'])->toBe([
-        'range-0-6',
-        'range-7-12',
-        'range-13-18',
-        'range-19-24',
-        'range-25-30',
-        'range-31-36',
-        'range-37-42',
-        'range-43-48',
-        'range-49-54',
-        'range-over-54',
-    ])
-        ->and($c3['header'][0]['label'])->toBe('TARGET TYPE/RANGE')
-        ->and(array_column($c3['rows'], 'id'))->toBe(['vehicle', 'infantry', 'area']);
-    $c3Rows = collect($c3['rows'])->keyBy('id');
-    expect($c3Rows['vehicle']['refs'])->toBe(['atr-mg-black'])
-        ->and($c3Rows['vehicle']['cells'][0])->toBe(['parts' => [
-            ['key' => 'black', 'value' => 10],
-            ['key' => 'red', 'value' => 10, 'style' => 'red'],
-        ]])
-        ->and($c3Rows['vehicle']['cells'][9])->toBe(['parts' => [
-            ['key' => 'black', 'value' => 2],
-            ['key' => 'red', 'value' => 0, 'style' => 'red'],
-        ]])
-        ->and($c3Rows['infantry']['cells'][0])->toBe(['parts' => [
-            ['key' => 'black', 'value' => 8],
-            ['key' => 'red', 'value' => 8, 'style' => 'red'],
-        ]])
-        ->and($c3Rows['infantry']['cells'][9])->toBe(['parts' => [
-            ['key' => 'black', 'value' => -1],
-            ['key' => 'red', 'value' => -2, 'style' => 'red'],
-        ]])
-        ->and($c3Rows['area']['cells'][2])->toBe(['parts' => [
-            ['key' => 'red', 'value' => 8, 'style' => 'red'],
-        ]])
-        ->and($c3Rows['area']['cells'][9])->toBe(['parts' => [
-            ['key' => 'red', 'value' => 5, 'style' => 'red'],
-        ]]);
-
-    $c4 = $blocks[1];
-    expect(array_column($c4['rows'], 'id'))->toBe([
-        'barrel-short',
-        'barrel-long',
-        'barrel-extra-long',
-        'ammo-apds-apcr',
-        'smoke',
-        'caliber-57mm',
-        'caliber-40mm',
-    ]);
-    $c4Rows = collect($c4['rows'])->keyBy('id');
-    foreach ($c4['rows'] as $row) {
-        expect($row)->not->toHaveKey('picker');
-    }
-
-    expect($c4Rows['barrel-extra-long']['cells'])->toBe([0, 0, 1, 1, 2, 2, 2, 2, 2, 2])
-        ->and($c4Rows['smoke']['cells'])->toBe([2, 2, 0, 0, 0, 0, 0, 0, 0, 0])
-        ->and($c4Rows['caliber-57mm']['cells'])->toBe([0, 0, -1, -1, -2, -2, -3, -3, -4, -4])
-        ->and($c4Rows['caliber-40mm']['cells'])->toBe([0, 0, -1, -1, -1, -1, -1, -1, -1, -1]);
-
-    $c5 = collect($blocks[2]['entries'])->keyBy('id');
-    expect($blocks[2]['entries'])->toHaveCount(23)
-        ->and($c5['case-a-first-hexspine']['refs'])->toBe(['na-sw'])
-        ->and($c5['case-a-first-hexspine']['value'])->toBe('T +1 / ST +2 / NT +3')
-        ->and($c5['case-d-pinned']['value'])->toBe('+2')
-        ->and($c5['case-g-deliberate-immobilization']['refs'])->toBe(['latw', 'hull-hit']);
-    foreach ($blocks[2]['entries'] as $entry) {
-        expect($entry)->not->toHaveKey('picker');
-    }
-
-    $c6 = collect($blocks[3]['entries'])->keyBy('id');
-    expect($blocks[3]['entries'])->toHaveCount(19)
-        ->and($c6['case-j-moving']['refs'])->toBe(['aerial', 'latw'])
-        ->and($c6['case-j-moving']['value'])->toBe('+2')
-        ->and($c6['case-n-acquired']['refs'])->toBe(['na-non-mortar-sw'])
-        ->and($c6['case-p-target-size']['value'])->toBe('-2 to +2 (per Vehicle/Gun Target Counter)')
-        ->and($c6['case-q-tem']['value'])->toBe('Per TEM');
-    foreach ($blocks[3]['entries'] as $entry) {
-        expect($entry)->not->toHaveKey('picker');
-    }
-});
-
-test('committed To Hit YAML compiles canonically to the committed frontend fixture', function (): void {
-    $compiler = new TableSourceCompiler();
-    $tables = $compiler->compilePath(base_path('resources/tables/asl/to-hit.yaml'));
-
-    expect($tables)->toHaveCount(1);
-
-    $fixturePath = base_path('../frontend/src/__tests__/fixtures/to-hit-table.json');
-    expect(is_file($fixturePath))->toBeTrue();
-
-    $fixtureJson = (string) file_get_contents($fixturePath);
-    $expectedJson = json_encode(
-        $tables[0],
-        JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-    )."\n";
-
-    expect($fixtureJson)->toBe($expectedJson)
-        ->and(json_decode($fixtureJson, true))->toBe($tables[0]);
-});
-
 test('compiles a directory of YAML sources sorted by slug with canonical key order', function (): void {
     $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
     mkdir($dir, 0o755, true);
@@ -688,14 +556,14 @@ test('rejects invalid table sources with clear errors', function (): void {
 test('tables:compile defaults to committed ASL sources and the ignored tables artifact', function (): void {
     artisan('tables:compile')
         ->assertSuccessful()
-        ->expectsOutputToContain('Compiled 3 table(s)');
+        ->expectsOutputToContain('Compiled 2 table(s)');
 
     $output = base_path('data/asl/asl_tables.json');
     expect(is_file($output))->toBeTrue();
 
     $decoded = json_decode((string) file_get_contents($output), true);
-    expect($decoded)->toHaveCount(3)
-        ->and(array_column($decoded, 'slug'))->toBe(['ambush', 'ift', 'to-hit']);
+    expect($decoded)->toHaveCount(2)
+        ->and(array_column($decoded, 'slug'))->toBe(['ambush', 'ift']);
 });
 
 test('tables:compile writes canonical JSON and fails clearly on invalid input', function (): void {

@@ -1,3 +1,10 @@
+import {
+  TO_HIT_TABLE,
+  type ToHitC4Trigger,
+  type ToHitRangeBand,
+  type ToHitTableData,
+  type ToHitTableEntry,
+} from '@/data/asl/toHitTable'
 import { deriveUnitThColor, manualThColorChoice } from '@/lib/asl/units'
 import { dedupeStrings, formatSigned } from '@/lib/asl/util'
 import { TWO_D6_TOTAL, twoD6ProbabilityAtMost } from '@/lib/twoD6'
@@ -14,13 +21,6 @@ import type {
   AslWeaponKind,
   AslWeaponProfile,
 } from '@/types/asl'
-import type {
-  TableDocument,
-  TableGridBlock,
-  TableGridCell,
-  TableModifierEntry,
-  TableModifierListBlock,
-} from '@/types/table'
 
 /** Effective TH colour outcome for the selected unit or manual profile. */
 export interface TankThColorResolution {
@@ -91,7 +91,7 @@ export interface TankToHitAppliedRow {
   ruleLinkTokens: string[]
   /** Table note references attached to the source row/entry (for example na-area). */
   tableRefs: string[]
-  /** Resolved text of those table notes from the passed TableDocument. */
+  /** Resolved text of those table notes from the structured table data. */
   tableNotes: string[]
   origin: 'auto' | 'manual'
   detail: string | null
@@ -157,6 +157,8 @@ export interface CaseGPreconditionInput {
   >
   conditions: Pick<AslAttackConditions, 'acquired' | 'hullDown' | 'targetImmobilized'>
   range: number
+  /** Optional Case G maximum range override from structured table data. */
+  maxRange?: number
 }
 
 /**
@@ -175,7 +177,8 @@ export function caseGPreconditionReason(input: CaseGPreconditionInput): string |
   if (conditions.acquired !== 'none') return 'Not with Acquisition (Case N).'
   if (conditions.hullDown) return 'Not against a Hull Down target.'
   if (conditions.targetImmobilized) return 'Not against an immobilized target.'
-  if (range > 6) return 'Range must be 6 hexes or less.'
+  const maxRange = input.maxRange ?? TO_HIT_TABLE.meta.caseGMaxRange
+  if (range > maxRange) return `Range must be ${maxRange} hexes or less.`
   return null
 }
 
@@ -193,13 +196,9 @@ export interface AttackerProfileFromUnit {
   thColorDerivation: AslThColorDerivation | null
 }
 
-interface ParsedRangeColumn extends TankRangeBand {
-  index: number
-}
-
-interface EntryRef {
+interface EntryRef<Entry extends ToHitTableEntry = ToHitTableEntry> {
   source: 'C5' | 'C6'
-  entry: TableModifierEntry
+  entry: Entry
   valueText: string
   label: string
   refs: string[]
@@ -208,279 +207,42 @@ interface EntryRef {
   tableNotes: string[]
 }
 
-const FALLBACK_RULE_REFS: Readonly<Record<string, string>> = {
-  'case-a-first-hexspine': 'C.5.1',
-  'case-a-additional-hexspine': 'C.5.1',
-  'case-b-afph': 'C.5.2',
-  'case-c-bounding-firer': 'C.5.3',
-  'case-c1-restricted-aim': 'C.5.3.1',
-  'case-c2-limited-aim': 'C.5.3.2',
-  'case-c3-latw-afph-backblast': 'C.5.3.4',
-  'case-c4-motion-firer': 'C.5.3.5',
-  'case-d-pinned': 'C.5.4',
-  'case-e-within-hex': 'C.5.5',
-  'case-f-intensive-fire': 'C.5.6',
-  'case-g-deliberate-immobilization': 'C.5.7',
-  'case-h-captured': 'C.5.8',
-  'case-i-buttoned-up': 'C.5.9',
-  'case-j-moving': 'C.6.1',
-  'case-j1-restricted-aim': 'C.6.1.1',
-  'case-j2-limited-aim': 'C.6.1.2',
-  'case-j3-ffnam': 'C.6.1.3',
-  'case-j4-ffmo': 'C.6.1.4',
-  'case-k-concealed': 'C.6.2',
-  'case-l-point-blank': 'C.6.3',
-  'case-m-bore-sighted': 'C.6.4',
-  'case-n-acquired': 'C.6.5',
-  'case-o-hazardous-movement': 'C.6.6',
-  'case-p-target-size': 'C.6.7',
-  'case-q-tem': 'C.6.8',
-  'case-r-hindrance': 'C.6.9',
-  'barrel-short': 'C.4.1.1',
-  'barrel-long': 'C.4.1.2',
-  'barrel-extra-long': 'C.4.1.3',
-  'ammo-apds-apcr': 'C.4.3',
-  smoke: 'C.4.4',
-  'caliber-57mm': 'C.4.2',
-  'caliber-40mm': 'C.4.2',
+interface IndexedRangeBand {
+  band: ToHitRangeBand
+  index: number
 }
 
-function textValue(value: string | number): string {
-  return typeof value === 'string' ? value : String(value)
+function findIndexedRangeBand(
+  bands: readonly ToHitRangeBand[],
+  predicate: (band: ToHitRangeBand) => boolean,
+): IndexedRangeBand | null {
+  const index = bands.findIndex(predicate)
+  if (index < 0) return null
+  const band = bands[index]
+  return band ? { band, index } : null
 }
 
-function parseNumericScalar(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  if (typeof value === 'string') {
-    const trimmed = value.trim()
-    if (trimmed === '') return null
-    const parsed = Number(trimmed)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-  return null
+function rangeCoveredBy(band: ToHitRangeBand, range: number): boolean {
+  return range >= band.min && (band.max === null || range <= band.max)
 }
 
-function parseSignedNumbers(text: string): number[] {
-  const normalized = text.replace(/[−–—]/g, '-')
-  const numbers: number[] = []
-  const pattern = /([+-])\s*(\d+(?:\.\d+)?)/g
-  let match: RegExpExecArray | null = pattern.exec(normalized)
-  while (match !== null) {
-    numbers.push(Number(`${match[1] ?? ''}${match[2] ?? ''}`))
-    match = pattern.exec(normalized)
-  }
-  if (numbers.length === 0) {
-    const unsigned = normalized.match(/\d+(?:\.\d+)?/)
-    if (unsigned) numbers.push(Number(unsigned[0]))
-  }
-  return numbers
-}
-
-function parseRuleCitations(label: string): { refs: string[]; tokens: string[] } {
-  const refs: string[] = []
-  const tokens: string[] = []
-  const pattern = /\{\{L:([^}#]+)(?:#[^}]*)?\}\}/g
-  let match: RegExpExecArray | null = pattern.exec(label)
-  while (match !== null) {
-    tokens.push(match[0])
-    const ref = (match[1] ?? '').trim()
-    if (ref !== '') refs.push(ref)
-    match = pattern.exec(label)
-  }
-  return { refs, tokens }
-}
-
-function cleanLabel(label: string): string {
-  return label
-    .replace(/\{\{L:[^}]*\}\}/g, '')
-    .replace(/\(\s*\)/g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s+([,.;:])/g, '$1')
-    .trim()
-}
-
-function parseRangeLabel(label: string): { min: number; max: number | null } | null {
-  const trimmed = label.trim()
-  const closed = trimmed.match(/^(\d+)\s*[-–—]\s*(\d+)$/)
-  if (closed) {
-    return { min: Number(closed[1]), max: Number(closed[2]) }
-  }
-  const open = trimmed.match(/^>\s*(\d+)$/)
-  if (open) {
-    return { min: Number(open[1]) + 1, max: null }
-  }
-  return null
-}
-
-function parseRangeColumnId(columnId: string): { min: number; max: number | null } | null {
-  const closed = columnId.match(/^range-(\d+)-(\d+)$/i)
-  if (closed) {
-    return { min: Number(closed[1]), max: Number(closed[2]) }
-  }
-  const open = columnId.match(/^range-over-(\d+)$/i)
-  if (open) {
-    return { min: Number(open[1]) + 1, max: null }
-  }
-  return null
-}
-
-function parseRangeColumns(block: TableGridBlock): ParsedRangeColumn[] {
-  const headerLabels = new Map<string, string>()
-  for (const headerRow of block.header) {
-    for (const cell of headerRow.cells) {
-      if (!headerLabels.has(cell.col)) {
-        headerLabels.set(cell.col, textValue(cell.value))
-      }
-    }
-  }
-
-  const columns: ParsedRangeColumn[] = []
-  block.columns.forEach((columnId, index) => {
-    const headerLabel = headerLabels.get(columnId)?.trim() ?? ''
-    const parsed = parseRangeLabel(headerLabel) ?? parseRangeColumnId(columnId)
-    if (!parsed) return
-    const fallbackLabel =
-      parsed.max === null ? `> ${parsed.min - 1}` : `${parsed.min}-${parsed.max}`
-    columns.push({
-      columnId,
-      label: headerLabel !== '' ? headerLabel : fallbackLabel,
-      min: parsed.min,
-      max: parsed.max,
-      index,
-    })
-  })
-  return columns
-}
-
-function findRangeColumn(
-  columns: readonly ParsedRangeColumn[],
+function c4TriggerMatches(
+  trigger: ToHitC4Trigger,
+  profile: TankToHitAttackerProfile,
   range: number,
-): ParsedRangeColumn | null {
-  for (const column of columns) {
-    if (range >= column.min && (column.max === null || range <= column.max)) {
-      return column
-    }
+): boolean {
+  switch (trigger.kind) {
+    case 'barrel':
+      return (
+        profile.weaponKind === trigger.weaponKind &&
+        profile.barrel === trigger.barrel &&
+        range > trigger.minRangeExclusive
+      )
+    case 'ammo':
+      return trigger.ammo.includes(profile.ammo)
+    case 'maxCaliber':
+      return profile.caliberMm <= trigger.maxCaliberMm
   }
-  return null
-}
-
-function cellPartValue(cell: TableGridCell | undefined, color: AslThColor): number | null {
-  if (cell === undefined) return null
-  if (typeof cell === 'number' || typeof cell === 'string') {
-    return parseNumericScalar(cell)
-  }
-  if ('parts' in cell) {
-    const part = cell.parts.find((candidate) => candidate.key.toLowerCase() === color)
-    return part ? parseNumericScalar(part.value) : null
-  }
-  if ('value' in cell) {
-    return parseNumericScalar(cell.value)
-  }
-  return null
-}
-
-function gridCellNumber(cell: TableGridCell | undefined): number | null {
-  if (cell === undefined) return null
-  if (typeof cell === 'number' || typeof cell === 'string') {
-    return parseNumericScalar(cell)
-  }
-  if ('value' in cell) return parseNumericScalar(cell.value)
-  if ('parts' in cell) {
-    if (cell.parts.length === 1) return parseNumericScalar(cell.parts[0]?.value)
-    return null
-  }
-  return null
-}
-
-function findGridBlock(document: TableDocument, id: string): TableGridBlock | undefined {
-  return document.blocks.find(
-    (block): block is TableGridBlock => block.kind === 'grid' && block.id === id,
-  )
-}
-
-function findModifierBlock(
-  document: TableDocument,
-  id: string,
-): TableModifierListBlock | undefined {
-  return document.blocks.find(
-    (block): block is TableModifierListBlock =>
-      block.kind === 'modifier_list' && block.id === id,
-  )
-}
-
-function parseTwoTierValues(text: string): { first: number; second: number } | null {
-  const numbers = parseSignedNumbers(text)
-  if (numbers.length === 0 || numbers[0] === undefined) return null
-  return {
-    first: numbers[0],
-    second: numbers[1] ?? numbers[0],
-  }
-}
-
-function parseCaseAWeaponValues(text: string): Record<AslToHitGunType, number> | null {
-  const values: Partial<Record<AslToHitGunType, number>> = {}
-  for (const segment of text.split('/')) {
-    const match = segment.trim().match(/^(T|ST|NT)\b\s*([+-]?\s*\d+(?:\.\d+)?)/i)
-    if (!match) continue
-    const rawToken = (match[1] ?? '').toUpperCase()
-    const token: AslToHitGunType = rawToken === 'T' ? 't' : rawToken === 'ST' ? 'st' : 'nt'
-    const value = Number((match[2] ?? '').replace(/\s+/g, ''))
-    if (Number.isFinite(value)) values[token] = value
-  }
-  return values.t !== undefined && values.st !== undefined && values.nt !== undefined
-    ? { t: values.t, st: values.st, nt: values.nt }
-    : null
-}
-
-function parseCaseCValues(
-  text: string,
-): { stabilized: number | null; turret: number | null; nt: number | null } {
-  const result = {
-    stabilized: null as number | null,
-    turret: null as number | null,
-    nt: null as number | null,
-  }
-  const bracket = text.match(/\[([^\]]*)\]/)
-  const body = bracket?.[1] ?? text
-  for (const segment of body.split(/\s+\/\s+/)) {
-    const colon = segment.indexOf(':')
-    if (colon < 0) continue
-    const key = segment.slice(0, colon).trim().toUpperCase()
-    const numbers = parseSignedNumbers(segment.slice(colon + 1))
-    const value = numbers[0]
-    if (value === undefined) continue
-    if (key === 'STABILIZED') result.stabilized = value
-    else if (key === 'T/ST' || key === 'TURRET') result.turret = value
-    else if (key === 'NT' || key === 'NON-TURRETED') result.nt = value
-  }
-  return result
-}
-
-function parseCaseSubcaseTotal(text: string, baseTotal: number, basePattern: RegExp): number | null {
-  const numbers = parseSignedNumbers(text)
-  const increment = numbers[0]
-  if (increment === undefined) return null
-  return basePattern.test(text) ? baseTotal + increment : increment
-}
-
-function parseCaseLValues(text: string): { oneHex: number; twoHex: number } | null {
-  const numbers = parseSignedNumbers(text)
-  const oneHex = numbers[0]
-  if (oneHex === undefined) return null
-  const twoHexMatch = text.match(/(\d+)\s*-\s*hex\s*range\s*:\s*([+-]?\s*\d+(?:\.\d+)?)/i)
-  const twoHex = twoHexMatch
-    ? Number((twoHexMatch[2] ?? '').replace(/\s+/g, ''))
-    : (numbers[1] ?? oneHex)
-  return { oneHex, twoHex }
-}
-
-function parseSizeBounds(text: string): { min: number; max: number } | null {
-  const match = text.match(/([+-]?\s*\d+)\s*(?:to|–|—|-)\s*([+-]?\s*\d+)/i)
-  if (!match) return null
-  const min = Number((match[1] ?? '').replace(/\s+/g, ''))
-  const max = Number((match[2] ?? '').replace(/\s+/g, ''))
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return null
-  return { min, max }
 }
 
 function emptyResult(): TankToHitResult {
@@ -638,10 +400,10 @@ export function buildAttackerProfileFromUnit(
   }
 }
 
-/** Pure C.3–C.6 To Hit calculation over the active `to-hit` Table content. */
+/** Pure C.3–C.6 To Hit calculation over the tracked structured TS table data. */
 export function calculateTankToHit(
-  table: TableDocument,
   input: TankToHitInput,
+  data: ToHitTableData = TO_HIT_TABLE,
 ): TankToHitResult {
   const base = emptyResult()
   const warnings: string[] = []
@@ -661,22 +423,6 @@ export function calculateTankToHit(
   }
   const markSelected = (key: string): void => {
     selectedKeys.add(key)
-  }
-
-  const c3 = findGridBlock(table, 'c3-to-hit')
-  const c4 = findGridBlock(table, 'c4-gun-ammo')
-  const c5 = findModifierBlock(table, 'c5-firer-drm')
-  const c6 = findModifierBlock(table, 'c6-target-drm')
-  const missingBlocks: string[] = []
-  if (!c3) missingBlocks.push('c3-to-hit')
-  if (!c4) missingBlocks.push('c4-gun-ammo')
-  if (!c5) missingBlocks.push('c5-firer-drm')
-  if (!c6) missingBlocks.push('c6-target-drm')
-  if (!c3 || !c4 || !c5 || !c6) {
-    return {
-      ...base,
-      warnings: missingBlocks.map((id) => `To Hit table is missing block "${id}".`),
-    }
   }
 
   const profile = input.profile
@@ -704,24 +450,26 @@ export function calculateTankToHit(
     return { ...base, warnings: dedupeStrings(fatal) }
   }
 
-  const c3Columns = parseRangeColumns(c3)
-  const c4Columns = parseRangeColumns(c4)
-  const c3Band = findRangeColumn(c3Columns, range)
-  if (!c3Band) {
+  const c3BandResult = findIndexedRangeBand(data.c3.rangeBands, (band) =>
+    rangeCoveredBy(band, range),
+  )
+  if (!c3BandResult) {
     return {
       ...base,
       warnings: [`No range band in the To Hit table covers range ${range}.`],
     }
   }
-  const c4Band =
-    c4Columns.find((column) => column.columnId === c3Band.columnId) ??
-    findRangeColumn(c4Columns, range)
-  if (!c4Band) {
+  const c3Band = c3BandResult.band
+  const c4BandResult =
+    findIndexedRangeBand(data.c4.rangeBands, (band) => band.columnId === c3Band.columnId) ??
+    findIndexedRangeBand(data.c4.rangeBands, (band) => rangeCoveredBy(band, range))
+  if (!c4BandResult) {
     return {
       ...base,
       warnings: [`No C4 range column in the To Hit table covers range ${range}.`],
     }
   }
+  const c4Band = c4BandResult.band
   const rangeBand: TankRangeBand = {
     columnId: c3Band.columnId,
     label: c3Band.label,
@@ -755,21 +503,23 @@ export function calculateTankToHit(
   if (isArea) {
     effectiveColor = 'red'
     colorSource = 'area'
-    colorReasons.push('Area Target Type always uses the red Basic TH# (C.3.3).')
+    const areaRule = data.meta.areaTargetTypeRuleRef
+    colorReasons.push(`Area Target Type always uses the red Basic TH# (${areaRule}).`)
     if (inputColor === 'black') {
-      warn('Area Target Type always uses the red Basic TH# (C.3.3).')
+      warn(`Area Target Type always uses the red Basic TH# (${areaRule}).`)
     }
   } else if (captured || nonQualified) {
     effectiveColor = 'red'
     colorSource = captured ? 'captured' : 'non-qualified'
+    const capturedRule = data.meta.capturedRuleRef
     if (captured) {
-      colorReasons.push('Captured weapon uses the red TH# (C.5.8).')
+      colorReasons.push(`Captured weapon uses the red TH# (${capturedRule}).`)
     }
     if (nonQualified) {
-      colorReasons.push('Non-qualified unit uses the red TH# (C.5.8).')
+      colorReasons.push(`Non-qualified unit uses the red TH# (${capturedRule}).`)
     }
     if (inputColor === 'black') {
-      warn('Captured or non-qualified weapons must use the red TH# (C.5.8).')
+      warn(`Captured or non-qualified weapons must use the red TH# (${capturedRule}).`)
     }
   } else if (inputDerivation === null) {
     colorReasons.push(
@@ -783,7 +533,7 @@ export function calculateTankToHit(
   }
   const thColorVerifyNote = inputDerivation?.verifyNote ?? null
 
-  const c3Row = c3.rows.find((row) => row.id === targetType)
+  const c3Row = data.c3.rows.find((row) => row.id === targetType)
   if (!c3Row) {
     return {
       ...base,
@@ -795,7 +545,8 @@ export function calculateTankToHit(
       warnings: [`To Hit table is missing C3 row "${targetType}".`],
     }
   }
-  const basicTh = cellPartValue(c3Row.cells[c3Band.index], effectiveColor)
+  const c3Cell = c3Row.cells[c3BandResult.index]
+  const basicTh = c3Cell ? (effectiveColor === 'black' ? c3Cell.black : c3Cell.red) : null
   if (basicTh === null) {
     return {
       ...base,
@@ -823,53 +574,43 @@ export function calculateTankToHit(
     warn('HE ammunition is not listed as available for this weapon.')
   }
   if (profile.requiresButtonedUp && !conditions.buttonedUp) {
-    warn('RST/1MT vehicles must be Buttoned Up to fire the MA (C.5.9).')
+    warn(
+      `RST/1MT vehicles must be Buttoned Up to fire the MA (${data.meta.buttonedUpRuleRef}).`,
+    )
   }
 
-  const noteTexts = new Map<string, string>()
-  for (const note of table.notes ?? []) {
-    if (note.text) noteTexts.set(note.id, cleanLabel(note.text))
-  }
-  const entries = new Map<string, { source: 'C5' | 'C6'; entry: TableModifierEntry }>()
-  for (const entry of c5.entries) {
-    entries.set(entry.id, { source: 'C5', entry })
-  }
-  for (const entry of c6.entries) {
-    entries.set(entry.id, { source: 'C6', entry })
-  }
   const entryHasNoteRef = (entryId: string, noteId: string): boolean => {
-    const entry = entries.get(entryId)?.entry
-    return entry?.refs?.includes(noteId) ?? false
+    const entry = data.entries.find((candidate) => candidate.id === entryId)
+    return entry?.noteRefs.includes(noteId) ?? false
   }
-  const resolveTableNotes = (refs: readonly string[]): string[] =>
+  const resolveNotes = (refs: readonly string[]): string[] =>
     refs
-      .map((ref) => noteTexts.get(ref))
+      .map((ref) => data.notes[ref])
       .filter((text): text is string => text !== undefined && text !== '')
 
-  const readEntry = (entryId: string): EntryRef | null => {
-    const found = entries.get(entryId)
+  const readEntry = <Kind extends ToHitTableEntry['kind']>(
+    entryId: string,
+    expectedKind: Kind,
+  ): EntryRef<Extract<ToHitTableEntry, { kind: Kind }>> | null => {
+    const found = data.entries.find((candidate) => candidate.id === entryId)
     if (!found) {
       fatalTable(`To Hit table is missing entry "${entryId}".`)
       return null
     }
-    const valueText = textValue(found.entry.value)
-    const label = cleanLabel(textValue(found.entry.label))
-    const parsed = parseRuleCitations(textValue(found.entry.label))
-    const refs = parsed.refs.length > 0 ? parsed.refs : []
-    if (refs.length === 0) {
-      const fallback = FALLBACK_RULE_REFS[entryId]
-      if (fallback) refs.push(fallback)
+    if (found.kind !== expectedKind) {
+      fatalTable(`To Hit table entry "${entryId}" is missing structured ${expectedKind} data.`)
+      return null
     }
-    const tableRefs = [...(found.entry.refs ?? [])]
+    const entry = found as Extract<ToHitTableEntry, { kind: Kind }>
     return {
-      source: found.source,
-      entry: found.entry,
-      valueText,
-      label,
-      refs,
-      tokens: parsed.tokens,
-      tableRefs,
-      tableNotes: resolveTableNotes(tableRefs),
+      source: entry.source,
+      entry,
+      valueText: entry.valueText,
+      label: entry.label,
+      refs: [...entry.ruleRefs],
+      tokens: [],
+      tableRefs: [...entry.noteRefs],
+      tableNotes: resolveNotes(entry.noteRefs),
     }
   }
 
@@ -899,13 +640,13 @@ export function calculateTankToHit(
     id: `c3-${targetType}`,
     caseId: null,
     source: 'C3',
-    label: `Basic TH# — ${cleanLabel(textValue(c3Row.label))} (${rangeBand.label}, ${effectiveColor})`,
+    label: `Basic TH# — ${c3Row.label} (${rangeBand.label}, ${effectiveColor})`,
     amount: basicTh,
     valueText: String(basicTh),
-    ruleRefs: ['C.3.3'],
+    ruleRefs: [...c3Row.ruleRefs],
     ruleLinkTokens: [],
-    tableRefs: [...(c3Row.refs ?? [])],
-    tableNotes: resolveTableNotes(c3Row.refs ?? []),
+    tableRefs: [...c3Row.noteRefs],
+    tableNotes: resolveNotes(c3Row.noteRefs),
     origin: 'auto',
     detail: null,
   }
@@ -914,57 +655,44 @@ export function calculateTankToHit(
   const drmRows: TankToHitAppliedRow[] = []
   let motionFireSpecialDice = false
 
-  const applyC4Row = (rowId: string, condition: boolean): void => {
-    if (!condition) return
-    const row = c4.rows.find((candidate) => candidate.id === rowId)
+  const applyC4Row = (rowId: string): void => {
+    const row = data.c4.rows.find((candidate) => candidate.id === rowId)
     if (!row) {
       fatalTable(`To Hit table is missing C4 row "${rowId}".`)
       return
     }
-    const cell = row.cells[c4Band.index]
-    if (cell === undefined) {
+    const value = row.values[c4BandResult.index]
+    if (value === undefined) {
       fatalTable(`To Hit table C4 row "${rowId}" has no cell for ${c4Band.label}.`)
       return
     }
-    const value = gridCellNumber(cell)
-    if (value === null) {
+    if (!Number.isFinite(value)) {
       fatalTable(`To Hit table C4 row "${rowId}" has a non-numeric value at ${c4Band.label}.`)
       return
     }
     if (value === 0) return
-    const refs: string[] = []
-    const fallback = FALLBACK_RULE_REFS[rowId]
-    if (fallback) refs.push(fallback)
-    const tableRefs = [...(row.refs ?? [])]
+    const tableRefs = [...row.noteRefs]
     c4Rows.push({
       id: rowId,
       caseId: null,
       source: 'C4',
-      label: cleanLabel(textValue(row.label)),
+      label: row.label,
       amount: value,
       valueText: String(value),
-      ruleRefs: refs,
+      ruleRefs: [...row.ruleRefs],
       ruleLinkTokens: [],
       tableRefs,
-      tableNotes: resolveTableNotes(tableRefs),
+      tableNotes: resolveNotes(tableRefs),
       origin: 'auto',
       detail: null,
     })
   }
 
-  const barrelRowId =
-    profile.barrel === 'short'
-      ? 'barrel-short'
-      : profile.barrel === 'long'
-        ? 'barrel-long'
-        : profile.barrel === 'extraLong'
-          ? 'barrel-extra-long'
-          : null
-  applyC4Row(barrelRowId ?? '', profile.weaponKind === 'gun' && range > 12 && barrelRowId !== null)
-  applyC4Row('ammo-apds-apcr', profile.ammo === 'APCR' || profile.ammo === 'APDS')
-  applyC4Row('smoke', profile.ammo === 'SMOKE')
-  applyC4Row('caliber-57mm', profile.caliberMm <= 57)
-  applyC4Row('caliber-40mm', profile.caliberMm <= 40)
+  for (const rule of data.c4.triggers) {
+    if (c4TriggerMatches(rule.trigger, profile, range)) {
+      applyC4Row(rule.rowId)
+    }
+  }
 
   const firingStatus = conditions.firingStatus
   const isBff = firingStatus === 'bounding-fire' || firingStatus === 'motion-fire'
@@ -1014,49 +742,35 @@ export function calculateTankToHit(
   if (caseASelected) {
     markSelected('case-a')
     if (!disabled.has('case-a')) {
-      const terrainMultiplier = inFirerTerrain ? 2 : 1
-      const firstRef = readEntry('case-a-first-hexspine')
+      const firstRef = readEntry('case-a-first-hexspine', 'caseAFirstHexspine')
       if (firstRef) {
-        const values = parseCaseAWeaponValues(firstRef.valueText)
-        const firstValue = values?.[profile.gunType]
-        if (firstValue === undefined) {
-          fatalTable(
-            'Unable to parse Case A gun-type values from entry "case-a-first-hexspine".',
-          )
-        } else {
-          drmRows.push(
-            makeRow(
-              'case-a-first-hexspine',
-              firstRef,
-              firstValue * terrainMultiplier,
-              'A',
-              'manual',
-              inFirerTerrain ? 'Doubled for firer in woods/building/rubble.' : null,
-            ),
-          )
-        }
+        const firstValue = firstRef.entry.gunTypeValues[profile.gunType]
+        const multiplier = inFirerTerrain ? firstRef.entry.terrainMultiplier : 1
+        drmRows.push(
+          makeRow(
+            'case-a-first-hexspine',
+            firstRef,
+            firstValue * multiplier,
+            'A',
+            'manual',
+            inFirerTerrain ? firstRef.entry.terrainDetail : null,
+          ),
+        )
       }
       if (caChangeCount > 1) {
-        const additionalRef = readEntry('case-a-additional-hexspine')
+        const additionalRef = readEntry('case-a-additional-hexspine', 'caseAAdditionalHexspine')
         if (additionalRef) {
-          const numbers = parseSignedNumbers(additionalRef.valueText)
-          const perUnit = numbers[0]
-          if (perUnit === undefined) {
-            fatalTable(
-              'Unable to parse Case A additional-hexspine value from entry "case-a-additional-hexspine".',
-            )
-          } else {
-            drmRows.push(
-              makeRow(
-                'case-a-additional-hexspine',
-                additionalRef,
-                (caChangeCount - 1) * perUnit * terrainMultiplier,
-                'A',
-                'manual',
-                inFirerTerrain ? 'Doubled for firer in woods/building/rubble.' : null,
-              ),
-            )
-          }
+          const multiplier = inFirerTerrain ? additionalRef.entry.terrainMultiplier : 1
+          drmRows.push(
+            makeRow(
+              'case-a-additional-hexspine',
+              additionalRef,
+              (caChangeCount - 1) * additionalRef.entry.perHexspine * multiplier,
+              'A',
+              'manual',
+              inFirerTerrain ? additionalRef.entry.terrainDetail : null,
+            ),
+          )
         }
       }
     }
@@ -1066,24 +780,19 @@ export function calculateTankToHit(
   const caseBSelected = isAfph
   if (caseBSelected) {
     markSelected('case-b')
-    const bRef = readEntry('case-b-afph')
+    const bRef = readEntry('case-b-afph', 'twoTier')
     if (bRef) {
-      const values = parseTwoTierValues(bRef.valueText)
-      if (!values) {
-        fatalTable('Unable to parse Case B values from entry "case-b-afph".')
-      } else {
-        const amount = inFirerTerrain ? values.second : values.first
-        drmRows.push(
-          makeRow(
-            'case-b-afph',
-            bRef,
-            amount,
-            'B',
-            'auto',
-            inFirerTerrain ? 'Woods/building/rubble value used.' : null,
-          ),
-        )
-      }
+      const amount = inFirerTerrain ? bRef.entry.values.second : bRef.entry.values.first
+      drmRows.push(
+        makeRow(
+          'case-b-afph',
+          bRef,
+          amount,
+          'B',
+          'auto',
+          inFirerTerrain ? bRef.entry.alternateDetail : null,
+        ),
+      )
     }
   }
 
@@ -1106,103 +815,81 @@ export function calculateTankToHit(
     markSelected(variantKey)
     if (isMotionFire) markSelected('case-c4')
     if (!disabled.has(variantKey)) {
-      const bRef = readEntry('case-b-afph')
-      const bNumbers = bRef ? parseSignedNumbers(bRef.valueText) : []
-      const baseB = bNumbers[0]
-      if (bRef && baseB === undefined) {
-        fatalTable('Unable to parse Case B value for Case C derivation.')
-      }
-      const cRef = readEntry('case-c-bounding-firer')
+      const bRef = readEntry('case-b-afph', 'twoTier')
+      const baseB = bRef?.entry.values.first
+      const cRef = readEntry('case-c-bounding-firer', 'caseCBoundingFirer')
       let cTotal: number | null = null
       if (cRef && baseB !== undefined) {
-        const cValues = parseCaseCValues(cRef.valueText)
         const increment = profile.stabilized
-          ? cValues.stabilized
-          : profile.gunType === 'nt'
-            ? cValues.nt
-            : cValues.turret
-        if (increment === null) {
-          fatalTable('Unable to parse Case C gun-type values from entry "case-c-bounding-firer".')
-        } else {
-          cTotal = baseB + increment
-        }
+          ? cRef.entry.stabilizedIncrement
+          : cRef.entry.gunTypeIncrements[profile.gunType]
+        cTotal = baseB + increment
       }
       if (variant === 'c' && cRef && cTotal !== null) {
         drmRows.push(makeRow('case-c-bounding-firer', cRef, cTotal, 'C', 'auto'))
       } else if (variant === 'c1') {
-        const c1Ref = readEntry('case-c1-restricted-aim')
+        const c1Ref = readEntry('case-c1-restricted-aim', 'subcase')
         if (c1Ref && cTotal !== null) {
-          const total = parseCaseSubcaseTotal(c1Ref.valueText, cTotal, /Case\s*C\b/i)
-          if (total === null) {
-            fatalTable(
-              'Unable to parse Case C1 values from entry "case-c1-restricted-aim".',
-            )
-          } else {
-            drmRows.push(makeRow('case-c1-restricted-aim', c1Ref, total, 'C1', 'auto'))
-          }
+          drmRows.push(
+            makeRow(
+              'case-c1-restricted-aim',
+              c1Ref,
+              cTotal + c1Ref.entry.increment,
+              'C1',
+              'auto',
+            ),
+          )
         }
       } else if (variant === 'c2') {
-        const c2Ref = readEntry('case-c2-limited-aim')
+        const c2Ref = readEntry('case-c2-limited-aim', 'subcase')
         if (c2Ref && cTotal !== null) {
-          const total = parseCaseSubcaseTotal(c2Ref.valueText, cTotal, /Case\s*C\b/i)
-          if (total === null) {
-            fatalTable(
-              'Unable to parse Case C2 values from entry "case-c2-limited-aim".',
-            )
-          } else {
-            drmRows.push(makeRow('case-c2-limited-aim', c2Ref, total, 'C2', 'auto'))
-          }
+          drmRows.push(
+            makeRow(
+              'case-c2-limited-aim',
+              c2Ref,
+              cTotal + c2Ref.entry.increment,
+              'C2',
+              'auto',
+            ),
+          )
         }
       }
     }
     if (isMotionFire && !disabled.has('case-c4')) {
-      const c4Ref = readEntry('case-c4-motion-firer')
+      const c4Ref = readEntry('case-c4-motion-firer', 'caseC4MotionFire')
       if (c4Ref) {
-        const stabilizedMatch = c4Ref.valueText.match(
-          /Stabilized[^;]*?([+-]\s*\d+(?:\.\d+)?)/i,
-        )
-        const stabilizedIncrement = stabilizedMatch
-          ? Number((stabilizedMatch[1] ?? '').replace(/\s+/g, ''))
-          : null
-        const lowerDrDouble =
-          /lower\s*dr\s*[×x*]?\s*2/i.test(c4Ref.valueText) ||
-          /double[^.]*lower\s*dr/i.test(c4Ref.valueText)
         if (profile.stabilized) {
-          if (stabilizedIncrement === null || !Number.isFinite(stabilizedIncrement)) {
-            fatalTable(
-              'Unable to parse the stabilized Case C4 value from entry "case-c4-motion-firer".',
-            )
-          } else {
-            drmRows.push(
-              makeRow(
-                'case-c4-motion-firer',
-                c4Ref,
-                stabilizedIncrement,
-                'C4',
-                'auto',
-                'Stabilized Motion Fire.',
-              ),
-            )
-          }
-        } else if (!lowerDrDouble) {
-          fatalTable(
-            'Case C4 non-stabilized Motion Fire special dice mode could not be read from entry "case-c4-motion-firer".',
-          )
-        } else {
-          motionFireSpecialDice = true
           drmRows.push(
             makeRow(
               'case-c4-motion-firer',
               c4Ref,
-              0,
+              c4Ref.entry.stabilizedIncrement,
               'C4',
               'auto',
-              'Double the lower dr of the To Hit DR (special dice mode).',
+              c4Ref.entry.stabilizedDetail,
             ),
           )
-          warn(
-            'Non-stabilized Motion Fire doubles the lower dr of the To Hit DR (C.5.3.5); hit probability uses the special roll.',
-          )
+        } else {
+          const special: typeof c4Ref.entry.unstabilized | undefined =
+            c4Ref.entry.unstabilized
+          if (!special || (special.mode as string) !== 'doubleLowerDr') {
+            fatalTable(
+              'Case C4 non-stabilized Motion Fire special dice mode could not be read from entry "case-c4-motion-firer".',
+            )
+          } else {
+            motionFireSpecialDice = true
+            drmRows.push(
+              makeRow(
+                'case-c4-motion-firer',
+                c4Ref,
+                special.drm,
+                'C4',
+                'auto',
+                special.detail,
+              ),
+            )
+            warn(special.warning)
+          }
         }
       }
     }
@@ -1212,15 +899,9 @@ export function calculateTankToHit(
   const pinned = conditions.pinned === true
   if (pinned) {
     markSelected('case-d')
-    const dRef = readEntry('case-d-pinned')
+    const dRef = readEntry('case-d-pinned', 'fixed')
     if (dRef) {
-      const numbers = parseSignedNumbers(dRef.valueText)
-      const value = numbers[0]
-      if (value === undefined) {
-        fatalTable('Unable to parse Case D value from entry "case-d-pinned".')
-      } else {
-        drmRows.push(makeRow('case-d-pinned', dRef, value, 'D', 'manual'))
-      }
+      drmRows.push(makeRow('case-d-pinned', dRef, dRef.entry.amount, 'D', 'manual'))
     }
   }
 
@@ -1237,23 +918,18 @@ export function calculateTankToHit(
   if (eSelected) {
     markSelected('case-e')
     if (!disabled.has('case-e')) {
-      const eRef = readEntry('case-e-within-hex')
+      const eRef = readEntry('case-e-within-hex', 'twoTier')
       if (eRef) {
-        const values = parseTwoTierValues(eRef.valueText)
-        if (!values) {
-          fatalTable('Unable to parse Case E values from entry "case-e-within-hex".')
-        } else {
-          drmRows.push(
-            makeRow(
-              'case-e-within-hex',
-              eRef,
-              inFirerTerrain ? values.second : values.first,
-              'E',
-              'manual',
-              inFirerTerrain ? 'Woods/building/rubble value used.' : null,
-            ),
-          )
-        }
+        drmRows.push(
+          makeRow(
+            'case-e-within-hex',
+            eRef,
+            inFirerTerrain ? eRef.entry.values.second : eRef.entry.values.first,
+            'E',
+            'manual',
+            inFirerTerrain ? eRef.entry.alternateDetail : null,
+          ),
+        )
       }
     }
   }
@@ -1274,15 +950,9 @@ export function calculateTankToHit(
       warn('Intensive Fire is not available with a Pinned firer (Case D).')
     }
     if (!disabled.has('case-f')) {
-      const fRef = readEntry('case-f-intensive-fire')
+      const fRef = readEntry('case-f-intensive-fire', 'fixed')
       if (fRef) {
-        const numbers = parseSignedNumbers(fRef.valueText)
-        const value = numbers[0]
-        if (value === undefined) {
-          fatalTable('Unable to parse Case F value from entry "case-f-intensive-fire".')
-        } else {
-          drmRows.push(makeRow('case-f-intensive-fire', fRef, value, 'F', 'manual'))
-        }
+        drmRows.push(makeRow('case-f-intensive-fire', fRef, fRef.entry.amount, 'F', 'manual'))
       }
     }
   }
@@ -1294,6 +964,7 @@ export function calculateTankToHit(
     profile,
     conditions,
     range,
+    maxRange: data.meta.caseGMaxRange,
   })
   if (gReason === null) {
     const basicTk = input.validation?.basicTk
@@ -1316,30 +987,24 @@ export function calculateTankToHit(
   if (deliberateSelected) {
     markSelected('case-g')
     if (gReason === null) {
-      const gRef = readEntry('case-g-deliberate-immobilization')
+      const gRef = readEntry('case-g-deliberate-immobilization', 'fixed')
       if (gRef) {
-        const numbers = parseSignedNumbers(gRef.valueText)
-        const value = numbers[0]
-        if (value === undefined) {
-          fatalTable(
-            'Unable to parse Case G value from entry "case-g-deliberate-immobilization".',
-          )
-        } else {
-          drmRows.push(
-            makeRow(
-              'case-g-deliberate-immobilization',
-              gRef,
-              value,
-              'G',
-              'manual',
-              'Hull hit only; automatic Immobilization, no To Kill DR and no Critical Hit (C.5.7.2).',
-            ),
-          )
-          notes.push(
-            'Hull hit only: Deliberate Immobilization causes automatic Immobilization with no To Kill DR and no Critical Hit (C.5.7.2).',
-            ...gRef.tableNotes,
-          )
-        }
+        const ruleRef =
+          gRef.entry.detailRuleRef ?? data.meta.deliberateImmobilizationNoteRuleRef
+        drmRows.push(
+          makeRow(
+            'case-g-deliberate-immobilization',
+            gRef,
+            gRef.entry.amount,
+            'G',
+            'manual',
+            `Hull hit only; automatic Immobilization, no To Kill DR and no Critical Hit (${ruleRef}).`,
+          ),
+        )
+        notes.push(
+          `Hull hit only: Deliberate Immobilization causes automatic Immobilization with no To Kill DR and no Critical Hit (${ruleRef}).`,
+          ...gRef.tableNotes,
+        )
       }
     }
   }
@@ -1348,39 +1013,28 @@ export function calculateTankToHit(
   // Case H
   if (captured || nonQualified) {
     markSelected('case-h')
-    const hRef = readEntry('case-h-captured')
+    const hRef = readEntry('case-h-captured', 'twoTier')
     if (hRef) {
-      const values = parseTwoTierValues(hRef.valueText)
-      if (!values) {
-        fatalTable('Unable to parse Case H values from entry "case-h-captured".')
-      } else {
-        const amount = captured && nonQualified ? values.second : values.first
-        drmRows.push(
-          makeRow(
-            'case-h-captured',
-            hRef,
-            amount,
-            'H',
-            'manual',
-            captured && nonQualified ? 'Captured and non-qualified both apply.' : null,
-          ),
-        )
-      }
+      const both = captured && nonQualified
+      drmRows.push(
+        makeRow(
+          'case-h-captured',
+          hRef,
+          both ? hRef.entry.values.second : hRef.entry.values.first,
+          'H',
+          'manual',
+          both ? hRef.entry.alternateDetail : null,
+        ),
+      )
     }
   }
 
   // Case I
   if (conditions.buttonedUp) {
     markSelected('case-i')
-    const iRef = readEntry('case-i-buttoned-up')
+    const iRef = readEntry('case-i-buttoned-up', 'fixed')
     if (iRef) {
-      const numbers = parseSignedNumbers(iRef.valueText)
-      const value = numbers[0]
-      if (value === undefined) {
-        fatalTable('Unable to parse Case I value from entry "case-i-buttoned-up".')
-      } else {
-        drmRows.push(makeRow('case-i-buttoned-up', iRef, value, 'I', 'manual'))
-      }
+      drmRows.push(makeRow('case-i-buttoned-up', iRef, iRef.entry.amount, 'I', 'manual'))
     }
   }
 
@@ -1401,32 +1055,35 @@ export function calculateTankToHit(
 
   if (isVehicleTarget && targetMoving && !oActive) {
     markSelected('case-j')
-    const jRef = readEntry('case-j-moving')
+    const jRef = readEntry('case-j-moving', 'fixed')
     if (jRef) {
-      const jNumbers = parseSignedNumbers(jRef.valueText)
-      const jBase = jNumbers[0]
-      if (jBase === undefined) {
-        fatalTable('Unable to parse Case J value from entry "case-j-moving".')
-      } else if (isDff && conditions.targetMpSpent === 'lte1') {
-        const j2Ref = readEntry('case-j2-limited-aim')
+      const jBase = jRef.entry.amount
+      if (isDff && conditions.targetMpSpent === 'lte1') {
+        const j2Ref = readEntry('case-j2-limited-aim', 'subcase')
         if (j2Ref) {
-          const total = parseCaseSubcaseTotal(j2Ref.valueText, jBase, /Case\s*J\b/i)
-          if (total === null) {
-            fatalTable('Unable to parse Case J2 value from entry "case-j2-limited-aim".')
-          } else {
-            drmRows.push(makeRow('case-j2-limited-aim', j2Ref, total, 'J2', 'auto'))
-          }
+          drmRows.push(
+            makeRow(
+              'case-j2-limited-aim',
+              j2Ref,
+              jBase + j2Ref.entry.increment,
+              'J2',
+              'auto',
+            ),
+          )
         }
       } else if (isDff && conditions.targetMpSpent === 'lte3') {
         markSelected('case-j1')
-        const j1Ref = readEntry('case-j1-restricted-aim')
+        const j1Ref = readEntry('case-j1-restricted-aim', 'subcase')
         if (j1Ref) {
-          const total = parseCaseSubcaseTotal(j1Ref.valueText, jBase, /Case\s*J\b/i)
-          if (total === null) {
-            fatalTable('Unable to parse Case J1 value from entry "case-j1-restricted-aim".')
-          } else {
-            drmRows.push(makeRow('case-j1-restricted-aim', j1Ref, total, 'J1', 'auto'))
-          }
+          drmRows.push(
+            makeRow(
+              'case-j1-restricted-aim',
+              j1Ref,
+              jBase + j1Ref.entry.increment,
+              'J1',
+              'auto',
+            ),
+          )
         }
       } else {
         drmRows.push(makeRow('case-j-moving', jRef, jBase, 'J', 'auto'))
@@ -1470,15 +1127,9 @@ export function calculateTankToHit(
     }
     if (selected) {
       markSelected(key)
-      const ref = readEntry(id)
+      const ref = readEntry(id, 'fixed')
       if (ref) {
-        const numbers = parseSignedNumbers(ref.valueText)
-        const value = numbers[0]
-        if (value === undefined) {
-          fatalTable(`Unable to parse ${caseId} value from entry "${id}".`)
-        } else {
-          drmRows.push(makeRow(id, ref, value, caseId, 'manual'))
-        }
+        drmRows.push(makeRow(id, ref, ref.entry.amount, caseId, 'manual'))
       }
     }
   }
@@ -1498,20 +1149,15 @@ export function calculateTankToHit(
   // Case K
   if (conditions.concealed) {
     markSelected('case-k')
-    const kRef = readEntry('case-k-concealed')
+    const kRef = readEntry('case-k-concealed', 'fixed')
     if (kRef) {
-      const numbers = parseSignedNumbers(kRef.valueText)
-      const value = numbers[0]
-      if (value === undefined) {
-        fatalTable('Unable to parse Case K value from entry "case-k-concealed".')
-      } else {
-        drmRows.push(makeRow('case-k-concealed', kRef, value, 'K', 'manual'))
-      }
+      drmRows.push(makeRow('case-k-concealed', kRef, kRef.entry.amount, 'K', 'manual'))
     }
   }
 
   // Case L
-  const lRange = range === 1 || range === 2
+  const lRange =
+    range === data.meta.pointBlankOneHexRange || range === data.meta.pointBlankTwoHexRange
   let lReason: string | null = null
   if (isArea) {
     lReason = 'Not applicable to Area Target Type'
@@ -1527,23 +1173,13 @@ export function calculateTankToHit(
     if (lRange) markSelected('case-l')
   } else if (lRange) {
     markSelected('case-l')
-    const lRef = readEntry('case-l-point-blank')
+    const lRef = readEntry('case-l-point-blank', 'caseLPointBlank')
     if (lRef) {
-      const values = parseCaseLValues(lRef.valueText)
-      if (!values) {
-        fatalTable('Unable to parse Case L values from entry "case-l-point-blank".')
-      } else {
-        drmRows.push(
-          makeRow(
-            'case-l-point-blank',
-            lRef,
-            range === 1 ? values.oneHex : values.twoHex,
-            'L',
-            'auto',
-            range === 1 ? 'One-hex range.' : 'Two-hex range.',
-          ),
-        )
-      }
+      const option =
+        range === data.meta.pointBlankOneHexRange ? lRef.entry.oneHex : lRef.entry.twoHex
+      drmRows.push(
+        makeRow('case-l-point-blank', lRef, option.amount, 'L', 'auto', option.detail),
+      )
     }
   }
 
@@ -1555,23 +1191,16 @@ export function calculateTankToHit(
   if (boreSelected) {
     markSelected('case-m')
     if (!disabled.has('case-m')) {
-      const mRef = readEntry('case-m-bore-sighted')
+      const mRef = readEntry('case-m-bore-sighted', 'fixed')
       if (mRef) {
-        const numbers = parseSignedNumbers(mRef.valueText)
-        const value = numbers[0]
-        if (value === undefined) {
-          fatalTable('Unable to parse Case M value from entry "case-m-bore-sighted".')
-        } else {
-          drmRows.push(makeRow('case-m-bore-sighted', mRef, value, 'M', 'manual'))
-        }
+        drmRows.push(makeRow('case-m-bore-sighted', mRef, mRef.entry.amount, 'M', 'manual'))
       }
     }
   }
 
   // Case N
-  const acquiredLevel =
-    conditions.acquired === '-1' ? -1 : conditions.acquired === '-2' ? -2 : 0
-  const nSelected = acquiredLevel !== 0
+  const acquired = conditions.acquired
+  const nSelected = acquired !== 'none'
   const isNonMortarSw =
     !profile.isMortar &&
     (profile.weaponKind === 'mg' || profile.weaponKind === 'latw') &&
@@ -1586,9 +1215,9 @@ export function calculateTankToHit(
   } else if (
     profile.weaponKind === 'gun' &&
     !profile.isMortar &&
-    profile.caliberMm < 20
+    profile.caliberMm < data.meta.caseNMinCaliberMm
   ) {
-    nReason = 'Requires a Gun of at least 20mm.'
+    nReason = `Requires a Gun of at least ${data.meta.caseNMinCaliberMm}mm.`
   }
   if (nReason !== null) {
     disable('case-n', 'N', nReason)
@@ -1602,16 +1231,17 @@ export function calculateTankToHit(
     }
   } else if (nSelected) {
     markSelected('case-n')
-    const nRef = readEntry('case-n-acquired')
+    const nRef = readEntry('case-n-acquired', 'caseNAcquired')
     if (nRef) {
+      const amount = acquired === '-1' ? nRef.entry.levels['-1'] : nRef.entry.levels['-2']
       drmRows.push(
         makeRow(
           'case-n-acquired',
           nRef,
-          acquiredLevel,
+          amount,
           'N',
           'manual',
-          `Acquisition ${conditions.acquired}.`,
+          `Acquisition ${acquired}.`,
         ),
       )
     }
@@ -1620,30 +1250,24 @@ export function calculateTankToHit(
   // Case O
   if (oActive) {
     markSelected('case-o')
-    const oRef = readEntry('case-o-hazardous-movement')
+    const oRef = readEntry('case-o-hazardous-movement', 'fixed')
     if (oRef) {
-      const numbers = parseSignedNumbers(oRef.valueText)
-      const value = numbers[0]
-      if (value === undefined) {
-        fatalTable('Unable to parse Case O value from entry "case-o-hazardous-movement".')
-      } else {
-        drmRows.push(makeRow('case-o-hazardous-movement', oRef, value, 'O', 'manual'))
-      }
+      drmRows.push(
+        makeRow('case-o-hazardous-movement', oRef, oRef.entry.amount, 'O', 'manual'),
+      )
     }
   }
 
   // Case P
   if (targetSize !== 0) {
     markSelected('case-p')
-    const pRef = readEntry('case-p-target-size')
+    const pRef = readEntry('case-p-target-size', 'casePTargetSize')
     if (pRef) {
-      const bounds = parseSizeBounds(pRef.valueText)
-      if (bounds) {
-        if (targetSize < bounds.min || targetSize > bounds.max) {
-          warn(
-            `Non-standard target size ${formatSigned(targetSize)}; the table target size modifier range is ${formatSigned(bounds.min)} to ${formatSigned(bounds.max)}.`,
-          )
-        }
+      const bounds = pRef.entry.bounds
+      if (targetSize < bounds.min || targetSize > bounds.max) {
+        warn(
+          `Non-standard target size ${formatSigned(targetSize)}; the table target size modifier range is ${formatSigned(bounds.min)} to ${formatSigned(bounds.max)}.`,
+        )
       }
       drmRows.push(makeRow('case-p-target-size', pRef, targetSize, 'P', 'auto'))
     }
@@ -1663,7 +1287,7 @@ export function calculateTankToHit(
     if (qSelected) markSelected('case-q')
   } else if (qSelected) {
     markSelected('case-q')
-    const qRef = readEntry('case-q-tem')
+    const qRef = readEntry('case-q-tem', 'inputDriven')
     if (qRef) {
       drmRows.push(
         makeRow('case-q-tem', qRef, tem, 'Q', 'manual', `TEM ${formatSigned(tem)}.`),
@@ -1675,7 +1299,7 @@ export function calculateTankToHit(
   const hindrance = conditions.hindrance
   if (hindrance !== 0) {
     markSelected('case-r')
-    const rRef = readEntry('case-r-hindrance')
+    const rRef = readEntry('case-r-hindrance', 'inputDriven')
     if (rRef) {
       drmRows.push(
         makeRow('case-r-hindrance', rRef, hindrance, 'R', 'manual', `Hindrance ${formatSigned(hindrance)}.`),

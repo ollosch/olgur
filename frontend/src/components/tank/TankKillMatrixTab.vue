@@ -35,7 +35,6 @@ import { formatProbability } from '@/lib/twoD6'
 import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
 import type { AslAmmo, AslUnit, AslVehicle } from '@/types/asl'
-import type { TableDocument } from '@/types/table'
 
 const contentStore = useContentStore()
 const store = useTankToolStore()
@@ -111,13 +110,6 @@ const attackerUnit = computed<AslUnit | null>(
 )
 const targetUnit = computed<AslUnit | null>(
   () => units.value.find((unit) => unit.id === store.killMatrix.targetId) ?? null,
-)
-
-const tableDatum = computed(
-  () => contentStore.activeTables.find((datum) => datum.slug === 'to-hit') ?? null,
-)
-const tableDoc = computed<TableDocument | null>(() =>
-  tableDatum.value ? (tableDatum.value.content as unknown as TableDocument) : null,
 )
 
 const attackerDerived = computed(() =>
@@ -240,7 +232,6 @@ const toHitInput = computed<TankToHitInput | null>(() => {
 const matrixResult = computed<TankKillMatrixResult | null>(() => {
   if (!hasSelections.value) return null
   return calculateTankKillMatrix({
-    table: tableDoc.value,
     toHitInput: toHitInput.value,
     attacker: attackerToKill.value,
     attackerUnit: attackerUnit.value,
@@ -254,10 +245,9 @@ const matrixResult = computed<TankKillMatrixResult | null>(() => {
 
 const controlsToHit = computed(() => {
   if (matrixResult.value?.toHit) return matrixResult.value.toHit
-  const table = tableDoc.value
   const input = toHitInput.value
-  if (!table || !input) return null
-  return calculateTankToHit(table, input)
+  if (!input) return null
+  return calculateTankToHit(input)
 })
 
 const facingViews = computed<MatrixFacingView[]>(() => {
@@ -625,19 +615,7 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
       </section>
 
       <section
-        v-if="!tableDoc"
-        data-test="kill-matrix-table-unavailable"
-        class="rounded-md border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground"
-      >
-        <h3 class="mb-1 text-sm font-semibold text-foreground">To Hit table unavailable</h3>
-        <p>
-          The active To Hit table is unavailable, so per-shot kill probabilities cannot be
-          calculated. Load a System with the To Hit table content and try again.
-        </p>
-      </section>
-
-      <section
-        v-else-if="!hasSelections"
+        v-if="!hasSelections"
         data-test="kill-matrix-empty"
         class="rounded-md border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground"
       >

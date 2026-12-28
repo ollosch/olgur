@@ -1,4 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import {
+  TO_HIT_RULE_META,
+  TO_HIT_TABLE,
+  type ToHitTableData,
+  type ToHitTableEntry,
+} from '@/data/asl/toHitTable'
 import {
   buildAttackerProfileFromUnit,
   calculateTankToHit,
@@ -21,38 +29,22 @@ import {
 } from './helpers/aslUnitFixtures'
 import type { AslAttackConditions, AslUnit } from '@/types/asl'
 import type { GameDatum } from '@/types/domain'
-import type {
-  TableDocument,
-  TableGridBlock,
-  TableModifierEntry,
-  TableModifierListBlock,
-} from '@/types/table'
-import toHitTableFixture from './fixtures/to-hit-table.json'
 
-function makeTable(): TableDocument {
-  return JSON.parse(JSON.stringify(toHitTableFixture.content)) as TableDocument
+type Mutable<T> = T extends readonly (infer Item)[]
+  ? Mutable<Item>[]
+  : T extends object
+    ? { -readonly [Key in keyof T]: Mutable<T[Key]> }
+    : T
+
+type MutableToHitTableData = Mutable<ToHitTableData>
+
+function mutableData(): MutableToHitTableData {
+  return structuredClone(TO_HIT_TABLE) as unknown as MutableToHitTableData
 }
 
-function gridBlock(document: TableDocument, id: string): TableGridBlock {
-  const block = document.blocks.find(
-    (candidate): candidate is TableGridBlock => candidate.kind === 'grid' && candidate.id === id,
-  )
-  if (!block) throw new Error(`missing grid block ${id}`)
-  return block
-}
-
-function modifierBlock(document: TableDocument, id: string): TableModifierListBlock {
-  const block = document.blocks.find(
-    (candidate): candidate is TableModifierListBlock =>
-      candidate.kind === 'modifier_list' && candidate.id === id,
-  )
-  if (!block) throw new Error(`missing modifier block ${id}`)
-  return block
-}
-
-function entry(document: TableDocument, blockId: string, id: string): TableModifierEntry {
-  const found = modifierBlock(document, blockId).entries.find((candidate) => candidate.id === id)
-  if (!found) throw new Error(`missing entry ${blockId}/${id}`)
+function entryOf(data: MutableToHitTableData, id: string): Mutable<ToHitTableEntry> {
+  const found = data.entries.find((candidate) => candidate.id === id)
+  if (!found) throw new Error(`missing entry ${id}`)
   return found
 }
 
@@ -113,16 +105,19 @@ interface CalcOverrides {
   thColorDerivation?: TankToHitInput['thColorDerivation']
 }
 
-function calc(overrides: CalcOverrides = {}, table: TableDocument = makeTable()) {
-  return calculateTankToHit(table, {
-    profile: profile(overrides.profile),
-    targetType: overrides.targetType ?? 'vehicle',
-    targetSize: overrides.targetSize ?? 0,
-    range: overrides.range ?? 5,
-    conditions: conditions(overrides.conditions),
-    validation: overrides.validation,
-    thColorDerivation: overrides.thColorDerivation,
-  })
+function calc(overrides: CalcOverrides = {}, data: ToHitTableData = TO_HIT_TABLE) {
+  return calculateTankToHit(
+    {
+      profile: profile(overrides.profile),
+      targetType: overrides.targetType ?? 'vehicle',
+      targetSize: overrides.targetSize ?? 0,
+      range: overrides.range ?? 5,
+      conditions: conditions(overrides.conditions),
+      validation: overrides.validation,
+      thColorDerivation: overrides.thColorDerivation,
+    },
+    data,
+  )
 }
 
 function rowIds(result: ReturnType<typeof calculateTankToHit>): string[] {
@@ -306,30 +301,28 @@ describe('tank To Hit engine — C4 gun and ammo modifications', () => {
     expect(latw.warnings.join(' ')).toContain('LATW')
   })
 
-  it('reflects changes made to the passed table values', () => {
-    const table = makeTable()
-    const vehicleRow = gridBlock(table, 'c3-to-hit').rows.find((row) => row.id === 'vehicle')
+  it('reflects structured data changes when supplied for testing', () => {
+    const data = mutableData()
+    const vehicleRow = data.c3.rows.find((row) => row.id === 'vehicle')
     if (!vehicleRow) throw new Error('missing vehicle row')
     const firstCell = vehicleRow.cells[0]
-    if (typeof firstCell !== 'object' || !('parts' in firstCell)) {
-      throw new Error('expected parts cell')
-    }
-    const blackPart = firstCell.parts.find((part) => part.key === 'black')
-    if (!blackPart) throw new Error('missing black part')
-    blackPart.value = 11
+    if (!firstCell) throw new Error('missing first cell')
+    firstCell.black = 11
 
-    const smokeRow = gridBlock(table, 'c4-gun-ammo').rows.find((row) => row.id === 'smoke')
+    const smokeRow = data.c4.rows.find((row) => row.id === 'smoke')
     if (!smokeRow) throw new Error('missing smoke row')
-    smokeRow.cells[0] = 3
+    smokeRow.values[0] = 3
 
-    entry(table, 'c5-firer-drm', 'case-f-intensive-fire').value = '+1'
+    const fEntry = entryOf(data, 'case-f-intensive-fire')
+    if (fEntry.kind !== 'fixed') throw new Error('expected fixed entry')
+    fEntry.amount = 1
 
     const changed = calc(
       {
         profile: { ammo: 'SMOKE' },
         conditions: { intensiveFire: true },
       },
-      table,
+      data,
     )
 
     expect(changed.basicTh).toBe(11)
@@ -339,24 +332,33 @@ describe('tank To Hit engine — C4 gun and ammo modifications', () => {
     expect(changed.finalTh).toBe(13)
   })
 
-  it('reflects changed C5/C6 entry values for case C, L, H and P', () => {
-    const table = makeTable()
-    entry(table, 'c5-firer-drm', 'case-c-bounding-firer').value =
-      'Case B + [Stabilized: +2 / T/ST: +3 / NT: +4]'
-    entry(table, 'c6-target-drm', 'case-l-point-blank').value = '-3 (2-hex range: -2)'
-    entry(table, 'c5-firer-drm', 'case-h-captured').value = '+3 (+6 if both apply)'
-    entry(table, 'c6-target-drm', 'case-p-target-size').value = '-3 to +3'
+  it('reflects structured data changes for case C, L, H and P', () => {
+    const data = mutableData()
+    const cEntry = entryOf(data, 'case-c-bounding-firer')
+    if (cEntry.kind !== 'caseCBoundingFirer') throw new Error('expected case C entry')
+    cEntry.stabilizedIncrement = 2
+    cEntry.gunTypeIncrements = { t: 3, st: 3, nt: 4 }
+    const lEntry = entryOf(data, 'case-l-point-blank')
+    if (lEntry.kind !== 'caseLPointBlank') throw new Error('expected case L entry')
+    lEntry.oneHex.amount = -3
+    lEntry.twoHex.amount = -2
+    const hEntry = entryOf(data, 'case-h-captured')
+    if (hEntry.kind !== 'twoTier') throw new Error('expected case H entry')
+    hEntry.values = { first: 3, second: 6 }
+    const pEntry = entryOf(data, 'case-p-target-size')
+    if (pEntry.kind !== 'casePTargetSize') throw new Error('expected case P entry')
+    pEntry.bounds = { min: -3, max: 3 }
 
-    const c = calc({ conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt3' } }, table)
+    const c = calc({ conditions: { firingStatus: 'bounding-fire', boundingMpSpent: 'gt3' } }, data)
     expect(c.drmTotal).toBe(5)
 
-    expect(calc({ range: 1 }, table).drmTotal).toBe(-3)
-    expect(calc({ range: 2 }, table).drmTotal).toBe(-2)
+    expect(calc({ range: 1 }, data).drmTotal).toBe(-3)
+    expect(calc({ range: 2 }, data).drmTotal).toBe(-2)
 
-    expect(calc({ conditions: { captured: true } }, table).drmTotal).toBe(3)
-    expect(calc({ conditions: { captured: true, nonQualified: true } }, table).drmTotal).toBe(6)
+    expect(calc({ conditions: { captured: true } }, data).drmTotal).toBe(3)
+    expect(calc({ conditions: { captured: true, nonQualified: true } }, data).drmTotal).toBe(6)
 
-    const size3 = calc({ targetSize: 3 }, table)
+    const size3 = calc({ targetSize: 3 }, data)
     expect(size3.drmRows.find((row) => row.id === 'case-p-target-size')?.amount).toBe(3)
     expect(size3.warnings.join(' ')).not.toContain('Non-standard target size')
   })
@@ -1242,7 +1244,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(built.thColorResolution.requiresColorChoice).toBe(false)
     expect(built.thColorResolution.derivation?.verifyNote).toContain('A.25')
 
-    const result = calculateTankToHit(makeTable(), {
+    const result = calculateTankToHit({
       profile: built.profile,
       targetType: 'vehicle',
       targetSize: 1,
@@ -1304,7 +1306,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(built.profile.ammoAvailability?.AP).toBe(false)
     expect(built.profile.ammoAvailability?.HE).toBe(true)
 
-    const areaResult = calculateTankToHit(makeTable(), {
+    const areaResult = calculateTankToHit({
       profile: built.profile,
       targetType: 'area',
       targetSize: 0,
@@ -1318,7 +1320,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(areaResult.c4Total).toBe(-2)
     expect(areaResult.modifiedTh).toBe(6)
 
-    const acquired = calculateTankToHit(makeTable(), {
+    const acquired = calculateTankToHit({
       profile: built.profile,
       targetType: 'vehicle',
       targetSize: 0,
@@ -1368,7 +1370,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(vehicleProfile.profile.isIfe).toBe(true)
     expect(vehicleProfile.profile.isIndirectFire).toBe(false)
 
-    const ifeEngine = calculateTankToHit(makeTable(), {
+    const ifeEngine = calculateTankToHit({
       profile: vehicleProfile.profile,
       targetType: 'vehicle',
       targetSize: 0,
@@ -1445,7 +1447,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(mortarProfile.profile.isIndirectFire).toBe(true)
     expect(mortarProfile.profile.usesIfe).toBe(false)
 
-    const mortarEngine = calculateTankToHit(makeTable(), {
+    const mortarEngine = calculateTankToHit({
       profile: mortarProfile.profile,
       targetType: 'vehicle',
       targetSize: 0,
@@ -1554,7 +1556,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(built.profile.requiresButtonedUp).toBe(true)
     expect(built.thColorResolution.thColor).toBe('red')
 
-    const result = calculateTankToHit(makeTable(), {
+    const result = calculateTankToHit({
       profile: { ...built.profile, ammo: 'APCR' },
       targetType: 'vehicle',
       targetSize: 0,
@@ -1568,48 +1570,200 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
   })
 })
 
-describe('tank To Hit engine — unavailable and invalid states', () => {
-  it('returns an unavailable result when expected blocks are missing', () => {
-    const table = makeTable()
-    table.blocks = table.blocks.filter((block) => block.id !== 'c3-to-hit')
-    const result = calc({}, table)
-    expect(result.available).toBe(false)
-    expect(result.status).toBe('unavailable')
-    expect(result.probability).toBeNull()
-    expect(result.warnings.join(' ')).toContain('c3-to-hit')
+describe('tank To Hit engine — static structured data contract', () => {
+  it('carries complete rule citation metadata and no fallback ref map or prose parsers', () => {
+    expect(TO_HIT_RULE_META).toMatchObject({
+      basicThRuleRef: 'C.3.3',
+      areaTargetTypeRuleRef: 'C.3.3',
+      capturedRuleRef: 'C.5.8',
+      buttonedUpRuleRef: 'C.5.9',
+      deliberateImmobilizationNoteRuleRef: 'C.5.7.2',
+      caseGMaxRange: 6,
+      caseNMinCaliberMm: 20,
+      pointBlankOneHexRange: 1,
+      pointBlankTwoHexRange: 2,
+    })
+    for (const row of TO_HIT_TABLE.c3.rows) {
+      expect(row.ruleRefs.length).toBeGreaterThan(0)
+    }
+    for (const row of TO_HIT_TABLE.c4.rows) {
+      expect(row.ruleRefs.length).toBeGreaterThan(0)
+    }
+    const supportedEntryIds = [
+      'case-a-first-hexspine',
+      'case-a-additional-hexspine',
+      'case-b-afph',
+      'case-c-bounding-firer',
+      'case-c1-restricted-aim',
+      'case-c2-limited-aim',
+      'case-c4-motion-firer',
+      'case-d-pinned',
+      'case-e-within-hex',
+      'case-f-intensive-fire',
+      'case-g-deliberate-immobilization',
+      'case-h-captured',
+      'case-i-buttoned-up',
+      'case-j-moving',
+      'case-j1-restricted-aim',
+      'case-j2-limited-aim',
+      'case-j3-ffnam',
+      'case-j4-ffmo',
+      'case-k-concealed',
+      'case-l-point-blank',
+      'case-m-bore-sighted',
+      'case-n-acquired',
+      'case-o-hazardous-movement',
+      'case-p-target-size',
+      'case-q-tem',
+      'case-r-hindrance',
+    ]
+    for (const id of supportedEntryIds) {
+      const found = TO_HIT_TABLE.entries.find((entry) => entry.id === id)
+      expect(found).toBeDefined()
+      expect(found?.ruleRefs.length).toBeGreaterThan(0)
+    }
+
+    const engineSource = readFileSync(resolve(process.cwd(), 'src/lib/asl/tankToHit.ts'), 'utf8')
+    expect(engineSource).not.toContain('FALLBACK_RULE_REFS')
+    expect(engineSource).not.toMatch(
+      /parseSignedNumbers|parseRuleCitations|parseRangeLabel|parseRangeColumnId|parseTwoTierValues|parseCaseAWeaponValues|parseCaseCValues|parseCaseSubcaseTotal|parseCaseLValues|parseSizeBounds/,
+    )
   })
 
-  it('returns unavailable when a needed entry or row is missing instead of using a fallback', () => {
-    const missingEntryTable = makeTable()
-    const c5 = modifierBlock(missingEntryTable, 'c5-firer-drm')
-    c5.entries = c5.entries.filter((candidate) => candidate.id !== 'case-f-intensive-fire')
-    const missingEntry = calc({ conditions: { intensiveFire: true } }, missingEntryTable)
+  it('emits structured rule citations even when all display labels/value text are mutated', () => {
+    const data = mutableData()
+    for (const row of data.c3.rows) row.label = '999 bogus label'
+    for (const row of data.c4.rows) row.label = '999 bogus label'
+    for (const entry of data.entries) {
+      entry.label = '999 bogus label ({{L:X.9}})'
+      entry.valueText = '99 + 99 bogus'
+    }
+
+    const barrel = calc({ profile: { barrel: 'short' }, range: 13 }, data)
+    expect(barrel.c4Rows).toEqual([
+      expect.objectContaining({
+        id: 'barrel-short',
+        amount: -1,
+        ruleRefs: ['C.4.1.1'],
+        label: '999 bogus label',
+      }),
+    ])
+    const buttoned = calc({ conditions: { buttonedUp: true } }, data)
+    expect(buttoned.drmRows).toEqual([
+      expect.objectContaining({
+        id: 'case-i-buttoned-up',
+        amount: 1,
+        ruleRefs: ['C.5.9'],
+        label: '999 bogus label ({{L:X.9}})',
+      }),
+    ])
+    const captured = calc({ conditions: { captured: true } }, data)
+    expect(captured.drmRows).toEqual([
+      expect.objectContaining({
+        id: 'case-h-captured',
+        amount: 2,
+        ruleRefs: ['C.5.8'],
+      }),
+    ])
+  })
+
+  it('ignores display prose mutations for every calculation value', () => {
+    const overrides: CalcOverrides = {
+      profile: { gunType: 'st' },
+      conditions: {
+        caChanged: true,
+        caHexspines: 2,
+        intensiveFire: true,
+        buttonedUp: true,
+        concealed: true,
+        acquired: '-1',
+        tem: 2,
+        hindrance: 1,
+      },
+      targetSize: 1,
+    }
+    const baseline = calc(overrides)
+    const data = mutableData()
+    for (const row of data.c3.rows) row.label = '9999'
+    for (const row of data.c4.rows) row.label = '9999'
+    for (const entry of data.entries) {
+      entry.label = '9999'
+      entry.valueText = '9999'
+    }
+
+    const mutated = calc(overrides, data)
+
+    expect(mutated.available).toBe(true)
+    expect(mutated.basicTh).toBe(baseline.basicTh)
+    expect(mutated.c4Rows.map((row) => [row.id, row.amount])).toEqual(
+      baseline.c4Rows.map((row) => [row.id, row.amount]),
+    )
+    expect(mutated.drmRows.map((row) => [row.id, row.amount])).toEqual(
+      baseline.drmRows.map((row) => [row.id, row.amount]),
+    )
+    expect(mutated.modifiedTh).toBe(baseline.modifiedTh)
+    expect(mutated.drmTotal).toBe(baseline.drmTotal)
+    expect(mutated.finalTh).toBe(baseline.finalTh)
+    expect(mutated.probability).toBe(baseline.probability)
+    expect(mutated.rangeBand).toEqual(baseline.rangeBand)
+  })
+})
+
+describe('tank To Hit engine — unavailable and invalid states', () => {
+  it('returns clear unavailable results when structured range, row, or entry data is missing', () => {
+    const noBands = mutableData()
+    noBands.c3.rangeBands = []
+    const noBand = calc({ range: 5 }, noBands)
+    expect(noBand.available).toBe(false)
+    expect(noBand.status).toBe('unavailable')
+    expect(noBand.probability).toBeNull()
+    expect(noBand.warnings.join(' ')).toContain('No range band')
+
+    const noC4Bands = mutableData()
+    noC4Bands.c4.rangeBands = []
+    const noC4 = calc({ range: 5 }, noC4Bands)
+    expect(noC4.available).toBe(false)
+    expect(noC4.warnings.join(' ')).toContain('No C4 range column')
+
+    const noC3Row = mutableData()
+    noC3Row.c3.rows = noC3Row.c3.rows.filter((row) => row.id !== 'vehicle')
+    const missingC3 = calc({}, noC3Row)
+    expect(missingC3.available).toBe(false)
+    expect(missingC3.warnings.join(' ')).toContain('missing C3 row "vehicle"')
+
+    const noC4Row = mutableData()
+    noC4Row.c4.rows = noC4Row.c4.rows.filter((row) => row.id !== 'barrel-short')
+    const missingRow = calc({ profile: { barrel: 'short' }, range: 13 }, noC4Row)
+    expect(missingRow.available).toBe(false)
+    expect(missingRow.warnings.join(' ')).toContain('missing C4 row "barrel-short"')
+
+    const missingCell = mutableData()
+    const smokeRow = missingCell.c4.rows.find((row) => row.id === 'smoke')
+    if (!smokeRow) throw new Error('missing smoke row')
+    smokeRow.values = []
+    const noCell = calc({ profile: { ammo: 'SMOKE' }, range: 5 }, missingCell)
+    expect(noCell.available).toBe(false)
+    expect(noCell.warnings.join(' ')).toContain('has no cell')
+
+    const noEntry = mutableData()
+    noEntry.entries = noEntry.entries.filter((entry) => entry.id !== 'case-f-intensive-fire')
+    const missingEntry = calc({ conditions: { intensiveFire: true } }, noEntry)
     expect(missingEntry.available).toBe(false)
-    expect(missingEntry.status).toBe('unavailable')
     expect(missingEntry.warnings.join(' ')).toContain('case-f-intensive-fire')
 
-    const missingRowTable = makeTable()
-    const c4 = gridBlock(missingRowTable, 'c4-gun-ammo')
-    c4.rows = c4.rows.filter((row) => row.id !== 'barrel-short')
-    const missingRow = calc({ profile: { barrel: 'short' }, range: 13 }, missingRowTable)
-    expect(missingRow.available).toBe(false)
-    expect(missingRow.warnings.join(' ')).toContain('barrel-short')
-
-    const missingPTable = makeTable()
-    const c6 = modifierBlock(missingPTable, 'c6-target-drm')
-    c6.entries = c6.entries.filter((candidate) => candidate.id !== 'case-p-target-size')
-    const missingP = calc({ targetSize: 1 }, missingPTable)
+    const noP = mutableData()
+    noP.entries = noP.entries.filter((entry) => entry.id !== 'case-p-target-size')
+    const missingP = calc({ targetSize: 1 }, noP)
     expect(missingP.available).toBe(false)
     expect(missingP.warnings.join(' ')).toContain('case-p-target-size')
   })
 
   it('returns unavailable for missing range coverage and invalid numeric inputs', () => {
-    const table = makeTable()
-    const c3 = gridBlock(table, 'c3-to-hit')
-    const rangeHeader = c3.header[0]
-    if (!rangeHeader) throw new Error('missing header')
-    rangeHeader.cells[0] = { col: 'range-0-6', value: '0-5' }
-    const gap = calc({ range: 6 }, table)
+    const data = mutableData()
+    const firstBand = data.c3.rangeBands[0]
+    if (!firstBand) throw new Error('missing first range band')
+    firstBand.max = 5
+    const gap = calc({ range: 6 }, data)
     expect(gap.available).toBe(false)
     expect(gap.warnings.join(' ')).toContain('6')
 
@@ -1628,25 +1782,29 @@ describe('tank To Hit engine — unavailable and invalid states', () => {
     expect(fractionalSize.available).toBe(false)
   })
 
-  it('reads range columns from the table headers rather than a hardcoded range map', () => {
-    const table = makeTable()
-    const c3 = gridBlock(table, 'c3-to-hit')
-    const rangeHeader = c3.header[0]
-    if (!rangeHeader) throw new Error('missing header')
-    rangeHeader.cells[0] = { col: 'range-0-6', value: '0-10' }
-    const widened = calc({ range: 8 }, table)
+  it('uses structured range bounds and labels rather than a hardcoded range map', () => {
+    const data = mutableData()
+    const c3Band = data.c3.rangeBands[0]
+    const c4Band = data.c4.rangeBands[0]
+    if (!c3Band || !c4Band) throw new Error('missing first range band')
+    c3Band.max = 10
+    c3Band.label = '0-10'
+    c4Band.max = 10
+    c4Band.label = '0-10'
+    const widened = calc({ range: 8 }, data)
     expect(widened.available).toBe(true)
     expect(widened.basicTh).toBe(10)
     expect(widened.rangeBand?.label).toBe('0-10')
   })
 
-  it('returns unavailable rather than a misleading number when C4 special dice text is missing', () => {
-    const table = makeTable()
-    entry(table, 'c5-firer-drm', 'case-c4-motion-firer').value =
-      'Stabilized: Case C/C1/C2 +1; Other: Case C/C1/C2'
+  it('returns unavailable rather than a misleading number when C4 special dice data is missing', () => {
+    const data = mutableData()
+    const c4Entry = entryOf(data, 'case-c4-motion-firer')
+    if (c4Entry.kind !== 'caseC4MotionFire') throw new Error('expected case C4 entry')
+    Object.assign(c4Entry, { unstabilized: undefined })
     const result = calc(
       { conditions: { firingStatus: 'motion-fire', boundingMpSpent: 'gt3' } },
-      table,
+      data,
     )
     expect(result.available).toBe(false)
     expect(result.status).toBe('unavailable')

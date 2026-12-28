@@ -38,8 +38,6 @@ import type {
   NormalizedVehicle,
 } from '@/types/asl'
 import type { GameDatum } from '@/types/domain'
-import type { TableDocument } from '@/types/table'
-import toHitTableFixture from './fixtures/to-hit-table.json'
 import {
   AF_SEQUENCE,
   AP_BASIC_TK,
@@ -947,10 +945,6 @@ describe('calculateTankToKill single-cell math', () => {
   })
 })
 
-function makeToHitTable(): TableDocument {
-  return JSON.parse(JSON.stringify(toHitTableFixture.content)) as TableDocument
-}
-
 function defaultConditions(
   overrides: Partial<AslAttackConditions> = {},
 ): AslAttackConditions {
@@ -1064,19 +1058,17 @@ function matrixFacing(
 
 describe('calculateTankKillMatrix', () => {
   it('matches the PzKpfw IVH vs T-34 M43 worked example at 13-18 hexes', () => {
-    const table = makeToHitTable()
     const attacker = pz4hUnit()
     const target = t34m43Unit()
     const conditions = defaultConditions()
     const toHitInput = buildToHitInputFor(attacker, target, 13, conditions)
-    const toHit = calculateTankToHit(table, toHitInput)
+    const toHit = calculateTankToHit(toHitInput)
     expect(toHit.available).toBe(true)
     expect(toHit.finalTh).toBe(9)
     expect(toHit.probability).toBe(30 / 36)
     expect(toHit.hitPairCounts).toEqual({ total: 30, hull: 17, turret: 13 })
 
     const result = calculateTankKillMatrix({
-      table,
       toHitInput,
       attackerUnit: attacker,
       targetUnit: target,
@@ -1145,7 +1137,6 @@ describe('calculateTankKillMatrix', () => {
   })
 
   it('propagates explicit ap_tk overrides through profile and explicit-attacker matrix branches', () => {
-    const table = makeToHitTable()
     const target = t34m43Unit()
     const conditions = defaultConditions()
     const baseContent = {
@@ -1178,7 +1169,6 @@ describe('calculateTankKillMatrix', () => {
 
     const plainInput = buildToHitInputFor(plain, target, 13, conditions, 'AP')
     const fromPlainProfile = calculateTankKillMatrix({
-      table,
       toHitInput: plainInput,
       targetUnit: target,
       ammo: 'AP',
@@ -1190,7 +1180,6 @@ describe('calculateTankKillMatrix', () => {
 
     const overrideInput = buildToHitInputFor(overridden, target, 13, conditions, 'AP')
     const fromProfileWithoutUnit = calculateTankKillMatrix({
-      table,
       toHitInput: overrideInput,
       targetUnit: target,
       ammo: 'AP',
@@ -1201,7 +1190,6 @@ describe('calculateTankKillMatrix', () => {
     ).toBe(10)
 
     const explicitUnitOverride = calculateTankKillMatrix({
-      table,
       toHitInput: plainInput,
       attacker: manualAttacker({ caliberMm: 75, barrel: 'short', ammo: 'AP' }),
       attackerUnit: overridden,
@@ -1214,7 +1202,6 @@ describe('calculateTankKillMatrix', () => {
     ).toMatchObject({ basicTk: 12, exceptionId: 'ap-tk-override' })
 
     const explicitAttackerOverride = calculateTankKillMatrix({
-      table,
       toHitInput: plainInput,
       attacker: manualAttacker({
         caliberMm: 75,
@@ -1233,7 +1220,6 @@ describe('calculateTankKillMatrix', () => {
   })
 
   it('weights any-aspect results by Original coloured/white dice pairs', () => {
-    const table = makeToHitTable()
     const target = pz4hUnit()
     const conditions = defaultConditions()
     const range = 13
@@ -1255,7 +1241,6 @@ describe('calculateTankKillMatrix', () => {
       conditions,
     }
     const result = calculateTankKillMatrix({
-      table,
       toHitInput,
       targetUnit: target,
       ammo: 'AP',
@@ -1291,17 +1276,15 @@ describe('calculateTankKillMatrix', () => {
   })
 
   it('handles Hull Down by making hull cells unavailable and using turret pairs only', () => {
-    const table = makeToHitTable()
     const attacker = pz4hUnit()
     const target = t34m43Unit()
     const conditions = defaultConditions({ hullDown: true })
     const toHitInput = buildToHitInputFor(attacker, target, 13, conditions)
-    const toHit = calculateTankToHit(table, toHitInput)
+    const toHit = calculateTankToHit(toHitInput)
     expect(toHit.available).toBe(true)
     expect(toHit.hitPairCounts).toEqual({ total: 30, hull: 17, turret: 13 })
 
     const result = calculateTankKillMatrix({
-      table,
       toHitInput,
       attackerUnit: attacker,
       targetUnit: target,
@@ -1345,12 +1328,11 @@ describe('calculateTankKillMatrix', () => {
   })
 
   it('accepts a precomputed To Hit result and explicit hullDown conditions', () => {
-    const table = makeToHitTable()
     const attacker = pz4hUnit()
     const target = t34m43Unit()
     const conditions = defaultConditions({ hullDown: true })
     const toHitInput = buildToHitInputFor(attacker, target, 13, conditions)
-    const toHit = calculateTankToHit(table, toHitInput)
+    const toHit = calculateTankToHit(toHitInput)
 
     const result = calculateTankKillMatrix({
       toHitResult: toHit,
@@ -1371,7 +1353,6 @@ describe('calculateTankKillMatrix', () => {
   })
 
   it('returns structured unsupported states instead of fake matrix numbers', () => {
-    const table = makeToHitTable()
     const attacker = pz4hUnit()
     const target = t34m43Unit()
     const conditions = defaultConditions()
@@ -1399,7 +1380,6 @@ describe('calculateTankKillMatrix', () => {
     })
     const mgInput = buildToHitInputFor(mg, target, 5, conditions)
     const noGun = calculateTankKillMatrix({
-      table,
       toHitInput: mgInput,
       attackerUnit: mg,
       targetUnit: target,
@@ -1413,7 +1393,6 @@ describe('calculateTankKillMatrix', () => {
     expect(noGun.facings).toEqual([])
 
     const heAmmo = calculateTankKillMatrix({
-      table,
       toHitInput,
       attackerUnit: attacker,
       targetUnit: target,
@@ -1425,7 +1404,6 @@ describe('calculateTankKillMatrix', () => {
     expect(heAmmo.cells).toEqual([])
 
     const unavailableAmmo = calculateTankKillMatrix({
-      table,
       toHitInput,
       attackerUnit: attacker,
       targetUnit: target,
@@ -1452,7 +1430,6 @@ describe('calculateTankKillMatrix', () => {
       targetSize: 0,
     }
     const notVehicle = calculateTankKillMatrix({
-      table,
       toHitInput: nonVehicleInput,
       attackerUnit: attacker,
       targetUnit: ordnance,
@@ -1464,7 +1441,6 @@ describe('calculateTankKillMatrix', () => {
     expect(notVehicle.reason).toMatch(/vehicle/i)
 
     const missingTarget = calculateTankKillMatrix({
-      table,
       toHitInput,
       attackerUnit: attacker,
       targetUnit: null,
@@ -1474,28 +1450,15 @@ describe('calculateTankKillMatrix', () => {
     expect(missingTarget.available).toBe(false)
     expect(missingTarget.reasonCode).toBe('target-missing')
 
-    const missingTable = calculateTankKillMatrix({
+    const missingToHitInput = calculateTankKillMatrix({
       attackerUnit: attacker,
       targetUnit: target,
       ammo: 'AP',
       range: 13,
       conditions,
     })
-    expect(missingTable.available).toBe(false)
-    expect(missingTable.reasonCode).toBe('to-hit-table-missing')
-
-    const brokenTable = makeToHitTable()
-    brokenTable.blocks = brokenTable.blocks.filter((block) => block.id !== 'c3-to-hit')
-    const insufficientTable = calculateTankKillMatrix({
-      table: brokenTable,
-      toHitInput,
-      attackerUnit: attacker,
-      targetUnit: target,
-      ammo: 'AP',
-      range: 13,
-    })
-    expect(insufficientTable.available).toBe(false)
-    expect(insufficientTable.reasonCode).toBe('to-hit-table-missing')
+    expect(missingToHitInput.available).toBe(false)
+    expect(missingToHitInput.reasonCode).toBe('to-hit-input-missing')
 
     const manualColorInput: TankToHitInput = {
       profile: {
@@ -1514,7 +1477,6 @@ describe('calculateTankKillMatrix', () => {
       conditions,
     }
     const requiresColor = calculateTankKillMatrix({
-      table,
       toHitInput: manualColorInput,
       targetUnit: target,
       ammo: 'AP',
@@ -1525,13 +1487,11 @@ describe('calculateTankKillMatrix', () => {
   })
 
   it('marks cells unavailable instead of faking numbers when Case D is NA', () => {
-    const table = makeToHitTable()
     const attacker = pz4hUnit()
     const target = t34m43Unit()
     const conditions = defaultConditions()
     const toHitInput = buildToHitInputFor(attacker, target, 79, conditions)
     const result = calculateTankKillMatrix({
-      table,
       toHitInput,
       attackerUnit: attacker,
       targetUnit: target,

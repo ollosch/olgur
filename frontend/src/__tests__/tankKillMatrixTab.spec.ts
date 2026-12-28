@@ -26,7 +26,6 @@ import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeGameDatum } from './helpers/fakeContentSource'
-import toHitTableFixture from './fixtures/to-hit-table.json'
 import {
   dateRange,
   makeAmmoEntry,
@@ -238,17 +237,7 @@ const fixtures: GameDatum[] = [
   ),
 ]
 
-function toHitTableDatum(): GameDatum {
-  return makeGameDatum('table-to-hit', {
-    module_id: 'core',
-    type: 'table',
-    slug: 'to-hit',
-    name: toHitTableFixture.name,
-    content: toHitTableFixture.content as unknown as Record<string, unknown>,
-  })
-}
-
-async function setupTab(options: { includeTable?: boolean } = {}) {
+async function setupTab() {
   const pinia = createPinia()
   setActivePinia(pinia)
   contentSource.reset()
@@ -270,7 +259,7 @@ async function setupTab(options: { includeTable?: boolean } = {}) {
     source: 'draft',
     kind: 'game-data',
     moduleId: 'core',
-    items: [...fixtures, ...(options.includeTable === false ? [] : [toHitTableDatum()])],
+    items: fixtures,
   })
   const contentStore = useContentStore()
   await contentStore.fetchGameData('sys1', 'core')
@@ -329,8 +318,8 @@ async function selectTarget(wrapper: ReturnType<typeof mount>, id: string) {
   await setTestValue(wrapper, 'kill-matrix-target-select', id)
 }
 
-async function setupWorkedExample(options: { includeTable?: boolean } = {}) {
-  const setup = await setupTab(options)
+async function setupWorkedExample() {
+  const setup = await setupTab()
   await selectAttacker(setup.wrapper, 'v-pz4h')
   await selectTarget(setup.wrapper, 'v-t34')
   await setTestValue(setup.wrapper, 'kill-matrix-range', '13')
@@ -632,6 +621,14 @@ describe('Tank Tool Kill Matrix tab', () => {
     expect(anyDetails.text()).toContain('36.1%')
   })
 
+  it('calculates from static To Hit data without a to-hit GameDatum table', async () => {
+    const { wrapper, contentStore } = await setupWorkedExample()
+
+    expect(contentStore.activeTables.some((datum) => datum.slug === 'to-hit')).toBe(false)
+    expect(existsByTest(wrapper, 'kill-matrix-table-unavailable')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(true)
+  })
+
   it('shows clear unsupported, empty, and warning states without fake matrix numbers', async () => {
     const empty = await setupTab()
     expect(existsByTest(empty.wrapper, 'kill-matrix-empty')).toBe(true)
@@ -643,17 +640,6 @@ describe('Tank Tool Kill Matrix tab', () => {
     )
     await selectTarget(empty.wrapper, 'v-t34')
     expect(existsByTest(empty.wrapper, 'tank-kill-diagram')).toBe(true)
-
-    const missingTable = await setupTab({ includeTable: false })
-    expect(existsByTest(missingTable.wrapper, 'kill-matrix-table-unavailable')).toBe(true)
-    expect(existsByTest(missingTable.wrapper, 'tank-kill-diagram')).toBe(false)
-    expect(
-      byTest(missingTable.wrapper, 'kill-matrix-table-unavailable').text().toLowerCase(),
-    ).toContain('to hit table')
-    await selectAttacker(missingTable.wrapper, 'v-pz4h')
-    await selectTarget(missingTable.wrapper, 'v-t34')
-    expect(existsByTest(missingTable.wrapper, 'kill-matrix-table-unavailable')).toBe(true)
-    expect(existsByTest(missingTable.wrapper, 'tank-kill-diagram')).toBe(false)
 
     const nonVehicle = await setupTab()
     nonVehicle.store.killMatrix.attackerId = 'v-pz4h'

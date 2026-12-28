@@ -42,12 +42,6 @@ import {
 } from './helpers/fakeContentSource'
 import type { GameDatum } from '@/types/domain'
 import type { TableDocument } from '@/types/table'
-import toHitFixture from './fixtures/to-hit-table.json'
-
-const toHitContent: TableDocument = (
-  toHitFixture as unknown as { content: TableDocument }
-).content
-
 const ambushContent: TableDocument = {
   title: 'A11.4 Ambush',
   notes: [],
@@ -283,16 +277,6 @@ function makeIftDatum(id = 'table-ift'): GameDatum {
   })
 }
 
-function makeToHitDatum(id = 'table-to-hit'): GameDatum {
-  return makeGameDatum(id, {
-    module_id: 'core',
-    type: 'table',
-    slug: 'to-hit',
-    name: 'C3–C6 To Hit Table',
-    content: toHitContent as unknown as Record<string, unknown>,
-  })
-}
-
 function mountSurface(options: { pinia?: Pinia; open?: boolean; table?: GameDatum } = {}) {
   const pinia = options.pinia ?? createPinia()
   setActivePinia(pinia)
@@ -357,44 +341,25 @@ describe('TableSurface', () => {
     expect(wrapper.find('[data-test="table-modal"]').exists()).toBe(false)
   })
 
-  it('renders the To Hit table as a plain reference table and updates when switching records', async () => {
+  it('updates when switching generic table records', async () => {
     installViewportMatchMedia(1600)
-    const { wrapper, open, table } = mountSurface({ table: makeToHitDatum() })
+    const { wrapper, table } = mountSurface({ table: makeAmbushDatum() })
 
     let panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
+    expect(panel.find('[data-table-title]').text()).toBe('A11.4 Ambush')
     expect(panel.findAll('[data-table-block]').map((block) => block.attributes('data-block-id'))).toEqual([
-      'c3-to-hit',
-      'c4-gun-ammo',
-      'c5-firer-drm',
-      'c6-target-drm',
+      'drm',
     ])
-    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
-    const c3 = panel.find('[data-table-block][data-block-id="c3-to-hit"]')
-    const vehicle = c3.find('tr[data-grid-row-id="vehicle"]')
-    await vehicle.find('[data-grid-row-label]').trigger('click')
-    expect(vehicle.attributes('data-grid-row-selected')).toBe('true')
-    expect(vehicle.find('td[data-grid-col="range-0-6"]').classes()).toContain('bg-primary/10')
-
-    expect(panel.find('[data-table-notes]').exists()).toBe(true)
-    expect(panel.find('[data-table-notes] [data-note-id="na-area"]').text()).toContain(
-      'NA when using Area Target Type.',
-    )
-
-    table.value = makeToHitDatum('table-to-hit-2')
+    table.value = makeIftDatum()
     await nextTick()
     panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
-    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
-    expect(panel.find('tr[data-grid-row-id="vehicle"]').attributes('data-grid-row-selected')).toBeUndefined()
-
-    await panel.find('[data-test="table-panel-close"]').trigger('click')
-    expect(open.value).toBe(false)
-    open.value = true
-    await nextTick()
-    expect(wrapper.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
-    expect(wrapper.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
+    expect(panel.find('[data-table-title]').text()).toBe('A7 INFANTRY FIRE TABLE (IFT)')
+    expect(panel.findAll('[data-table-block]').map((block) => block.attributes('data-block-id'))).toEqual([
+      'matrix',
+      'fp-modifiers',
+      'drm',
+    ])
   })
 })
 
@@ -709,193 +674,6 @@ describe('SystemView minimal table surface', () => {
     expect(row2.find('td[data-grid-col="fp6"]').classes()).toContain('bg-primary/10')
 
     expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
-
-    wrapper.unmount()
-  })
-
-  it('opens the imported To Hit table from the Tables picker as a plain reference table', async () => {
-    installViewportMatchMedia(1600)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    useAuthStore().user = {
-      id: 'user1',
-      name: 'Test User',
-      email: 'test@example.com',
-      super_admin: false,
-      created_at: '2024-01-01T00:00:00Z',
-      updated_at: '2024-01-01T00:00:00Z',
-    }
-    useMembershipStore().setMembership('sys1', makeMembership('sys1', {}))
-    const permissions = {
-      'content.view_draft': true,
-      'content.view_released': false,
-    }
-    contentSource.seedServerSystem({
-      id: 'sys1',
-      config: { global_rule_numbers: false },
-      modules: [{ id: 'core', isCore: true, sortOrder: 0, permissions }],
-    })
-    contentSource.seedDraftContent({
-      moduleId: 'core',
-      rules: [
-        makeRule('core-c5', { module_id: 'core', number: 'C.5.1', title: 'Case A', content: '' }),
-        makeRule('core-c517', { module_id: 'core', number: 'C.5.7', title: 'Case G', content: '' }),
-      ],
-      gameData: [makeAmbushDatum(), makeIftDatum(), makeToHitDatum()],
-    })
-
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: '/', name: 'home', component: { template: '<div />' } },
-        {
-          path: '/systems/:systemId',
-          name: 'system',
-          component: SystemView,
-          children: [
-            {
-              path: 'rule/:ruleId',
-              name: 'system-rule',
-              component: { template: '<div />' },
-            },
-          ],
-        },
-      ],
-    })
-    await router.push('/systems/sys1')
-    await router.isReady()
-
-    const wrapper = mount(
-      defineComponent({
-        template: '<router-view />',
-      }),
-      {
-        global: {
-          plugins: [pinia, router],
-          stubs: {
-            ...dialogStubs(),
-            LeftPanelContent: true,
-            VersionStatusBadge: true,
-          },
-        },
-      },
-    )
-    await flushPromises()
-
-    expect(useContentStore().activeTables.map((table) => table.slug)).toEqual([
-      'ambush',
-      'ift',
-      'to-hit',
-    ])
-
-    await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-test="table-picker-search"]').setValue('to hit')
-    const items = wrapper.findAll('[data-test="table-picker-item"]')
-    expect(items).toHaveLength(1)
-    expect(items[0]!.attributes('data-table-slug')).toBe('to-hit')
-    await items[0]!.trigger('click')
-    await flushPromises()
-
-    const panel = wrapper.find('[data-test="table-panel"]')
-    expect(panel.exists()).toBe(true)
-    expect(panel.find('[data-test="table-panel-title"]').text()).toBe('C3–C6 To Hit Table')
-    expect(panel.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
-
-    const blocks = panel.findAll('[data-table-block]')
-    expect(blocks.map((block) => block.attributes('data-block-id'))).toEqual([
-      'c3-to-hit',
-      'c4-gun-ammo',
-      'c5-firer-drm',
-      'c6-target-drm',
-    ])
-    expect(blocks.map((block) => block.find('[data-table-block-title]').text())).toEqual([
-      'C3 TO HIT TABLE',
-      'C4 GUN & AMMO BASIC TO HIT NUMBER MODIFICATIONS',
-      'C5 FIRER-BASED HIT DETERMINATION DRM',
-      'C6 TARGET-BASED HIT DETERMINATION DRM',
-    ])
-
-    const c3 = panel.find('[data-table-block][data-block-id="c3-to-hit"]')
-    const vehicle = c3.find('tr[data-grid-row-id="vehicle"]')
-    expect(vehicle.find('[data-grid-row-label]').text()).toContain('Vehicle')
-    expect(vehicle.find('[data-grid-row-label] [data-table-note-ref="atr-mg-black"]').text()).toBe(
-      '•',
-    )
-    const vehicleFirst = vehicle.find('td[data-grid-col="range-0-6"]')
-    expect(
-      vehicleFirst
-        .findAll('[data-grid-cell-part]')
-        .map((part) => part.attributes('data-grid-cell-part-key')),
-    ).toEqual(['black', 'red'])
-    expect(vehicleFirst.find('[data-grid-cell-part-key="black"]').text()).toBe('10')
-    expect(vehicleFirst.find('[data-grid-cell-part-key="red"]').text()).toBe('10')
-    expect(
-      vehicleFirst.find('[data-grid-cell-part-key="red"] [data-grid-cell-value]').classes(),
-    ).toContain('text-red-400')
-    const vehicleLast = vehicle.find('td[data-grid-col="range-over-54"]')
-    expect(vehicleLast.find('[data-grid-cell-part-key="black"]').text()).toBe('2')
-    expect(vehicleLast.find('[data-grid-cell-part-key="red"]').text()).toBe('0')
-
-    const area = c3.find('tr[data-grid-row-id="area"]')
-    const areaCell = area.find('td[data-grid-col="range-13-18"]')
-    expect(areaCell.findAll('[data-grid-cell-part]').map((part) => part.attributes('data-grid-cell-part-key'))).toEqual(['red'])
-    expect(areaCell.find('[data-grid-cell-value]').text()).toBe('8')
-    expect(areaCell.find('[data-grid-cell-value]').classes()).toContain('text-red-400')
-
-    const c4 = panel.find('[data-table-block][data-block-id="c4-gun-ammo"]')
-    const shortBarrel = c4.find('tr[data-grid-row-id="barrel-short"]')
-    expect(shortBarrel.find('[data-grid-row-label]').text()).toBe('* Weapon')
-    expect(shortBarrel.find('td[data-grid-col="range-13-18"]').text()).toBe('-1')
-    expect(shortBarrel.find('td[data-grid-col="range-0-6"]').text()).toBe('0')
-
-    const c5 = panel.find('[data-table-block][data-block-id="c5-firer-drm"]')
-    const caseA = c5.find('[data-entry-id="case-a-first-hexspine"]')
-    expect(caseA.find('[data-entry-label]').text()).toContain('Firer outside CA')
-    expect(caseA.find('[data-entry-value]').text()).toBe('T +1 / ST +2 / NT +3')
-    expect(caseA.find('[data-table-note-ref="na-sw"]').text()).toBe('s')
-    expect(caseA.find('[data-table-note-ref="na-sw"]').classes()).toContain('text-fuchsia-400')
-    expect(caseA.find('a[data-rule-number="C.5.1"]').attributes('data-rule-state')).toBe('active')
-    expect(c5.find('[data-entry-id="case-g-deliberate-immobilization"] [data-table-note-ref="hull-hit"]').text()).toBe('HH')
-
-    const c6 = panel.find('[data-table-block][data-block-id="c6-target-drm"]')
-    const caseJ = c6.find('[data-entry-id="case-j-moving"]')
-    expect(caseJ.find('[data-entry-label]').text()).toContain('Moving/Motion Vehicle')
-    expect(caseJ.find('[data-entry-value]').text()).toBe('+2')
-    expect(caseJ.find('[data-table-note-ref="aerial"]').text()).toBe('@')
-    expect(caseJ.find('[data-table-note-ref="aerial"]').classes()).toContain('text-indigo-400')
-    expect(caseJ.find('[data-table-note-ref="latw"]').text()).toBe('l')
-
-    const notes = panel.find('[data-table-notes]')
-    expect(notes.find('[data-note-id="na-area"] [data-table-note-marker]').text()).toBe('†')
-    expect(notes.find('[data-note-id="na-area"] [data-table-note-text]').text()).toContain(
-      'NA when using Area Target Type.',
-    )
-
-    expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
-
-    const vehicleRow = c3.find('tr[data-grid-row-id="vehicle"]')
-    await vehicleRow.find('[data-grid-row-label]').trigger('click')
-    expect(vehicleRow.attributes('data-grid-row-selected')).toBe('true')
-    expect(vehicleRow.find('td[data-grid-col="range-0-6"]').classes()).toContain('bg-primary/10')
-    await vehicleRow.find('[data-grid-row-label]').trigger('click')
-    expect(vehicleRow.attributes('data-grid-row-selected')).toBeUndefined()
-
-    await panel.find('[data-test="table-panel-close"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(false)
-
-    await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-test="table-picker-search"]').setValue('to hit')
-    await wrapper
-      .find('[data-test="table-picker-item"][data-table-slug="to-hit"]')
-      .trigger('click')
-    await flushPromises()
-    const reopened = wrapper.find('[data-test="table-panel"]')
-    expect(reopened.find('[data-table-title]').text()).toBe('C3–C6 To Hit Table')
-    expect(reopened.findAll('[data-table-block]')).toHaveLength(4)
-    expect(reopened.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(0)
 
     wrapper.unmount()
   })

@@ -34,14 +34,14 @@ Context lookups reference a choice context. Modifier entries supply `values` map
 - The backend compiler retains support for the optional context and picker fields (used by synthetic fixtures/tests and available for future tables), but the committed ASL table sources are plain reference tables.
 - Server-side table-content validation is removed until the generic table schema is settled.
 - The frontend generic Table surface is reference-only and ignores/does not render any context or picker metadata.
-- The ASL Tank Tool owns To Hit calculation from the `to-hit` table content (see [frontend/asl-tank-tool.md](frontend/asl-tank-tool.md)).
+- The ASL Tank Tool owns To Hit calculation from its tracked TypeScript module (`frontend/src/data/asl/toHitTable.ts`), not from a generic Table (see [frontend/asl-tank-tool.md](frontend/asl-tank-tool.md)).
 - ASL systems use system-wide rule numbering (`global_rule_numbers: true`), which also applies to their rule/table links and rulespace.
 
 ## ASL Table Sources And Compilation
 
-- Tracked table source YAML lives in `backend/resources/tables/asl/*.yaml`: `ambush.yaml`, `ift.yaml`, and `to-hit.yaml`, all verified against the authoritative PDFs.
+- Tracked table source YAML lives in `backend/resources/tables/asl/*.yaml`: `ambush.yaml` and `ift.yaml`, both verified against the authoritative PDFs.
 - IFT includes the grid matrix, notes, and separate IFT FP Modifiers / IFT DRM modifier lists.
-- `to-hit.yaml` is a plain reference Table document with C3/C4 grids, C5/C6 modifier lists, legend notes/styles, and multi-part C3 cells, with no contexts or picker metadata; the compiler still supports optional contexts/picker metadata.
+- The C3–C6 To Hit table lives in tracked TypeScript (`frontend/src/data/asl/toHitTable.ts`) with structured engine values, display labels/notes, and rule citations; `to-hit.yaml` and its imported GameDatum table were removed. The compiler still supports optional contexts/picker metadata.
 - `App\Services\TableSourceCompiler` and `php artisan tables:compile [source] [--output=data/asl/asl_tables.json]` check only the YAML source envelope (mapping, allowed top-level keys, required `slug`/`name`/`title`/`blocks`, kebab-case slug, non-empty name).
 - The compiler compiles source files/directories into canonical table JSON rows (`{ slug, name, content }` sorted by slug, stable key order, pretty-printed with trailing newline) at the ignored import artifact `backend/data/asl/asl_tables.json`.
 - `backend/data/asl/index.json` points its `tables` key there. The generated JSON is not hand-edited.
@@ -55,6 +55,7 @@ Context lookups reference a choice context. Modifier entries supply `values` map
 ## Key Files
 
 - Schema/compiler: `backend/app/Services/TableSourceCompiler.php`, `backend/app/Console/Commands/CompileTables.php`, `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`
-- ASL sources: `backend/resources/tables/asl/ambush.yaml`, `backend/resources/tables/asl/ift.yaml`, `backend/resources/tables/asl/to-hit.yaml`
+- ASL sources: `backend/resources/tables/asl/ambush.yaml`, `backend/resources/tables/asl/ift.yaml`
+- To Hit static data: `frontend/src/data/asl/toHitTable.ts`
 - Import artifact: `backend/data/asl/asl_tables.json`, `backend/data/asl/index.json`
 - Frontend table surface/types: `frontend/src/types/table.ts`, `frontend/src/components/game-data/GameTable.vue`, `frontend/src/components/game-data/ModifierListBlock.vue`, `frontend/src/components/game-data/GridBlock.vue`, `frontend/src/lib/tableStyles.ts`

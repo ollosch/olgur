@@ -26,7 +26,6 @@ import { useContentStore } from '@/stores/content'
 import { useTankToolStore } from '@/stores/tankTool'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeGameDatum, makeRule } from './helpers/fakeContentSource'
-import toHitTableFixture from './fixtures/to-hit-table.json'
 import {
   dateRange,
   makeAmmoEntry,
@@ -239,17 +238,7 @@ const fixtures: GameDatum[] = [
   ),
 ]
 
-function toHitTableDatum(): GameDatum {
-  return makeGameDatum('table-to-hit', {
-    module_id: 'core',
-    type: 'table',
-    slug: 'to-hit',
-    name: toHitTableFixture.name,
-    content: toHitTableFixture.content as unknown as Record<string, unknown>,
-  })
-}
-
-async function setupTab(options: { includeTable?: boolean } = {}) {
+async function setupTab() {
   const pinia = createPinia()
   setActivePinia(pinia)
   contentSource.reset()
@@ -282,7 +271,7 @@ async function setupTab(options: { includeTable?: boolean } = {}) {
     source: 'draft',
     kind: 'game-data',
     moduleId: 'core',
-    items: [...fixtures, ...(options.includeTable === false ? [] : [toHitTableDatum()])],
+    items: fixtures,
   })
   const contentStore = useContentStore()
   await Promise.all([
@@ -883,20 +872,21 @@ describe('Tank Tool To Hit tab', () => {
     expect(note).toContain('Bypass')
   })
 
-  it('shows a clear unavailable state when the active to-hit table is missing', async () => {
-    const { wrapper } = await setupTab({ includeTable: false })
+  it('calculates from static TS To Hit data without a to-hit GameDatum table', async () => {
+    const { wrapper, contentStore } = await setupTab()
 
-    expect(existsByTest(wrapper, 'tank-to-hit-table-unavailable')).toBe(true)
-    expect(byTest(wrapper, 'tank-to-hit-table-unavailable').text().toLowerCase()).toContain(
-      'to hit table',
-    )
-    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
-    expect(existsByTest(wrapper, 'tank-to-hit-breakdown-toggle')).toBe(false)
+    expect(contentStore.activeTables.some((datum) => datum.slug === 'to-hit')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-table-unavailable')).toBe(false)
 
     await selectAttacker(wrapper, 'v-panther')
-    expect(existsByTest(wrapper, 'tank-to-hit-table-unavailable')).toBe(true)
-    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
-    expect(existsByTest(wrapper, 'result-final-th')).toBe(false)
+    await setTestValue(wrapper, 'tank-to-hit-range', 5)
+
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+    expect(byTest(wrapper, 'result-basic-th').text()).toBe('10')
+    expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 10')
+    await clickTest(wrapper, 'tank-to-hit-breakdown-toggle')
+    expect(existsByTest(wrapper, 'tank-to-hit-breakdown')).toBe(true)
+    expect(existsByTest(wrapper, 'tank-to-hit-table-unavailable')).toBe(false)
   })
 
   it('uses container-query hooks, touch-sized controls, aria-pressed chips, and labelled steppers', async () => {

@@ -36,7 +36,6 @@ import type {
   AslUnit,
   AslWeaponKind,
 } from '@/types/asl'
-import type { TableDocument } from '@/types/table'
 
 export type TankTargetFacing = 'front' | 'side' | 'rear'
 export type TankHitAspect = 'hull' | 'turret'
@@ -55,7 +54,6 @@ export type TankKillIssueCode =
   | 'armor-unsupported'
   | 'target-missing'
   | 'target-not-vehicle'
-  | 'to-hit-table-missing'
   | 'to-hit-input-missing'
   | 'to-hit-requires-color'
   | 'to-hit-unavailable'
@@ -1303,9 +1301,7 @@ export interface TankKillMatrixResult {
 }
 
 export interface TankKillMatrixInput {
-  /** Active `to-hit` table, used when no precomputed result is supplied. */
-  table?: TableDocument | null
-  /** To Hit input, used with `table` when no precomputed result is supplied. */
+  /** To Hit input, used with the static structured To Hit data when no precomputed result is supplied. */
   toHitInput?: TankToHitInput | null
   /** Precomputed To Hit result; when supplied, skips To Hit calculation. */
   toHitResult?: TankToHitResult | null
@@ -1602,18 +1598,6 @@ export function calculateTankKillMatrix(
   if (input.toHitResult) {
     toHit = input.toHitResult
   } else if (input.toHitInput) {
-    if (!input.table) {
-      return matrixUnavailable({
-        reason: 'To Hit table is required to calculate per-shot kill probabilities.',
-        reasonCode: 'to-hit-table-missing',
-        warnings: armor.warnings,
-        attacker: attackerSummary,
-        target: targetSummary,
-        armor,
-        range,
-        hullDown,
-      })
-    }
     const syncedInput: TankToHitInput =
       input.ammo && input.toHitInput.profile.ammo !== input.ammo
         ? {
@@ -1621,19 +1605,7 @@ export function calculateTankKillMatrix(
             profile: { ...input.toHitInput.profile, ammo: input.ammo },
           }
         : input.toHitInput
-    toHit = calculateTankToHit(input.table, syncedInput)
-  } else if (!input.table) {
-    return matrixUnavailable({
-      reason:
-        'To Hit table is unavailable; provide the active to-hit table or a precomputed To Hit result.',
-      reasonCode: 'to-hit-table-missing',
-      warnings: armor.warnings,
-      attacker: attackerSummary,
-      target: targetSummary,
-      armor,
-      range,
-      hullDown,
-    })
+    toHit = calculateTankToHit(syncedInput)
   } else {
     return matrixUnavailable({
       reason: 'To Hit input is required when no precomputed To Hit result is supplied.',
@@ -1651,11 +1623,7 @@ export function calculateTankKillMatrix(
     const reasonCode: TankKillIssueCode =
       toHit.status === 'requires-color'
         ? 'to-hit-requires-color'
-        : toHit.warnings.some((warning) =>
-              /missing block|No range band|To Hit table/i.test(warning),
-            )
-          ? 'to-hit-table-missing'
-          : 'to-hit-unavailable'
+        : 'to-hit-unavailable'
     const reason =
       toHit.warnings[0] ??
       (toHit.status === 'requires-color'
