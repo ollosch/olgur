@@ -2047,9 +2047,10 @@ describe('SystemView — Terrain Effects Chart tool', () => {
 
     const panel = wrapper.find('[data-test="terrain-chart-panel"]')
     expect(panel.exists()).toBe(true)
-    expect(panel.find('[data-test="terrain-chart-panel-title"]').text()).toBe(
-      'Terrain Effects Chart',
-    )
+    const title = panel.find('[data-test="terrain-chart-panel-title"]')
+    expect(title.text()).toBe('TEC')
+    expect(title.attributes('title')).toBe('Terrain Effects Chart')
+    expect(title.attributes('aria-label')).toBe('Terrain Effects Chart')
     expect(panel.find('[data-test="terrain-chart-search"]').exists()).toBe(true)
     expect(panel.findAll('[data-test="terrain-chart-row"]')).toHaveLength(52)
     expect(panel.find('table').exists()).toBe(false)

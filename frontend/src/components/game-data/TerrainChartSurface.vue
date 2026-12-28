@@ -428,6 +428,16 @@ watch(
       class="@container/terrain-chart flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <ToolSurfaceHeader :chrome="chrome">
+        <template #title>
+          <span
+            data-test="terrain-chart-panel-title"
+            aria-label="Terrain Effects Chart"
+            title="Terrain Effects Chart"
+            class="min-w-0 shrink truncate text-sm font-semibold text-foreground"
+          >
+            TEC
+          </span>
+        </template>
         <div
           data-test="terrain-chart-controls"
           class="flex w-full shrink-0 flex-col gap-2 @min-[560px]/terrain-chart:flex-row @min-[560px]/terrain-chart:items-center"
@@ -497,11 +507,11 @@ watch(
               type="button"
               data-test="terrain-chart-reset"
               aria-label="Reset terrain preferences to defaults"
-              title="Reset to defaults"
+              title="Reset"
               class="inline-flex h-7 shrink-0 items-center justify-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
               @click="resetPreferences"
             >
-              Reset to defaults
+              Reset
             </button>
             <button
               type="button"
@@ -578,10 +588,12 @@ watch(
                 <button
                   type="button"
                   data-test="terrain-chart-empty-reset"
+                  aria-label="Reset terrain preferences to defaults"
+                  title="Reset"
                   class="inline-flex h-7 items-center rounded border border-border bg-secondary px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:bg-muted"
                   @click="resetPreferences"
                 >
-                  Reset to defaults
+                  Reset
                 </button>
               </div>
             </div>

@@ -108,9 +108,10 @@ describe('TerrainChartSurface — master/detail layout', () => {
 
     expect(surfacePanel.exists()).toBe(true)
     expect(surfacePanel.attributes('data-tool')).toBe('terrain-chart')
-    expect(surfacePanel.find('[data-test="terrain-chart-panel-title"]').text()).toBe(
-      'Terrain Effects Chart',
-    )
+    const title = surfacePanel.find('[data-test="terrain-chart-panel-title"]')
+    expect(title.text()).toBe('TEC')
+    expect(title.attributes('title')).toBe('Terrain Effects Chart')
+    expect(title.attributes('aria-label')).toBe('Terrain Effects Chart')
 
     const surface = surfacePanel.find('[data-test="terrain-chart-surface"]')
     expect(surface.exists()).toBe(true)
@@ -146,9 +147,14 @@ describe('TerrainChartSurface — master/detail layout', () => {
     const header = surfacePanel.find('[data-test="terrain-chart-panel-header"]')
 
     expect(header.exists()).toBe(true)
-    expect(header.find('[data-test="terrain-chart-panel-title"]').text()).toBe(
-      'Terrain Effects Chart',
-    )
+    const title = header.find('[data-test="terrain-chart-panel-title"]')
+    expect(title.text()).toBe('TEC')
+    expect(title.attributes('title')).toBe('Terrain Effects Chart')
+    expect(title.attributes('aria-label')).toBe('Terrain Effects Chart')
+    const reset = header.find('[data-test="terrain-chart-reset"]')
+    expect(reset.text()).toBe('Reset')
+    expect(reset.attributes('title')).toBe('Reset')
+    expect(reset.attributes('aria-label')).toBe('Reset terrain preferences to defaults')
     expect(header.find('[data-test="terrain-chart-controls"]').exists()).toBe(true)
     expect(header.find('[data-test="terrain-chart-search"]').exists()).toBe(true)
     for (const hook of [
@@ -178,12 +184,11 @@ describe('TerrainChartSurface — master/detail layout', () => {
     const header = panel(wrapper).find('[data-test="terrain-chart-panel-header"]')
 
     expect(header.exists()).toBe(true)
-    expect(header.find('[data-test="terrain-chart-panel-title"]').text()).toBe(
-      'Terrain Effects Chart',
-    )
-    expect(header.find('[data-test="terrain-chart-panel-title"]').classes()).toContain(
-      'truncate',
-    )
+    const title = header.find('[data-test="terrain-chart-panel-title"]')
+    expect(title.text()).toBe('TEC')
+    expect(title.attributes('title')).toBe('Terrain Effects Chart')
+    expect(title.attributes('aria-label')).toBe('Terrain Effects Chart')
+    expect(title.classes()).toContain('truncate')
     expect(header.find('[data-test="terrain-chart-panel-controls"]').classes()).toContain(
       'shrink-0',
     )
@@ -501,9 +506,13 @@ describe('TerrainChartSurface — terrain list, bookmarks, filters, and search',
     await surface.find('[data-test="terrain-chart-pto-toggle"]').trigger('click')
     await surface.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
     await search.setValue('not-a-terrain')
-    await surface
-      .find('[data-test="terrain-chart-empty"] [data-test="terrain-chart-empty-reset"]')
-      .trigger('click')
+    const emptyReset = surface.find(
+      '[data-test="terrain-chart-empty"] [data-test="terrain-chart-empty-reset"]',
+    )
+    expect(emptyReset.text()).toBe('Reset')
+    expect(emptyReset.attributes('title')).toBe('Reset')
+    expect(emptyReset.attributes('aria-label')).toBe('Reset terrain preferences to defaults')
+    await emptyReset.trigger('click')
 
     expect(updatePreferences).toHaveBeenLastCalledWith({
       pto: false,
