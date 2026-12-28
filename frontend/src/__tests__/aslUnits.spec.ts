@@ -9,7 +9,9 @@ import {
   formatArmor,
   formatExceptionField,
   formatFeatures,
+  formatRf,
   formatTargetSize,
+  formatUnitDates,
   manualThColorChoice,
   noteRefChipsForUnit,
   parseAslUnit,
@@ -74,21 +76,31 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
   expect(content).not.toHaveProperty('special_text')
   expect(content).not.toHaveProperty('notes')
   expect(content).not.toHaveProperty('dagger')
+  expect(content).not.toHaveProperty('hlink')
+  expect(content).not.toHaveProperty('directory')
+  expect(content).not.toHaveProperty('size')
   expect(typeof content.slug).toBe('string')
   expect(content).toHaveProperty('counter_image')
   expect(['vehicle', 'ordnance']).toContain(content.kind)
-  expect(content.weapon).toMatchObject({
-    // caliber_mm may be null for non-gun weapons
-
-    barrel: expect.any(String),
-    kind: expect.any(String),
-    no_ap: expect.any(Boolean),
-    no_he: expect.any(Boolean),
-    gun_type: expect.any(String),
-    stabilized: expect.any(Boolean),
-    requires_buttoned_up: expect.any(Boolean),
-  })
-  expect(content.weapon).not.toHaveProperty('raw')
+  expect(['vehicle', 'ordnance'].indexOf(content.kind as string)).toBeGreaterThanOrEqual(0)
+  expect(Object.keys(content).slice(0, 2)).toEqual(['id', 'kind'])
+  const weapon = content.weapon as Record<string, unknown>
+  expect(typeof weapon.display).toBe('string')
+  expect(weapon.caliber_mm === null || typeof weapon.caliber_mm === 'number').toBe(true)
+  expect(weapon.barrel === null || ['short', 'long', 'extra_long'].includes(weapon.barrel as string)).toBe(true)
+  expect(typeof weapon.kind).toBe('string')
+  expect(typeof weapon.no_ap).toBe('boolean')
+  expect(typeof weapon.no_he).toBe('boolean')
+  expect(typeof weapon.ft).toBe('boolean')
+  expect(typeof weapon.ft_two_hex).toBe('boolean')
+  expect(typeof weapon.optional).toBe('boolean')
+  expect(typeof weapon.gun_type).toBe('string')
+  expect(['t', 'st', 'rst', '1mt', 'nt']).toContain(weapon.gun_type)
+  expect(weapon.mount === null || typeof weapon.mount === 'string').toBe(true)
+  expect(typeof weapon.requires_bu).toBe('boolean')
+  for (const forbidden of ['raw', 'usable', 'unusable_reason', 'stabilized', 'superscripts', 'unknown_tokens', 'requires_buttoned_up']) {
+    expect(weapon).not.toHaveProperty(forbidden)
+  }
   expect(Array.isArray(content.ammo)).toBe(true)
   for (const entry of content.ammo as Array<Record<string, unknown>>) {
     expect(entry).not.toHaveProperty('raw')
@@ -109,12 +121,19 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
     no_if: expect.any(Boolean),
     unknown_tokens: expect.any(Array),
   })
-  const dates = content.dates as { raw: string; nonstandard: boolean; issue: string | null }
-  expect(typeof dates.raw).toBe('string')
-  expect(typeof dates.nonstandard).toBe('boolean')
+  const dates = content.dates as Record<string, unknown>
   expect(dates).toHaveProperty('start')
   expect(dates).toHaveProperty('end')
-  expect(dates).toHaveProperty('issue')
+  for (const forbidden of ['raw', 'nonstandard', 'issue']) {
+    expect(dates).not.toHaveProperty(forbidden)
+  }
+  const rf = content.rf as Record<string, unknown> | null
+  const rfValid =
+    rf === null ||
+    (typeof rf.from === 'number' && (rf.to === null || typeof rf.to === 'number'))
+  expect(rfValid).toBe(true)
+  expect(content).toHaveProperty('rf_notes')
+  expect(typeof content.target_size === 'number' || content.target_size === null).toBe(true)
 }
 
 describe('ASL unit parsing and normalized schema', () => {
@@ -125,7 +144,7 @@ describe('ASL unit parsing and normalized schema', () => {
         type: 'Tt',
         counters: '6',
         dates: dateRange(1934, 1941),
-        size: makeTargetSize(1),
+        target_size: makeTargetSize(1),
         armor: makeArmor(
           { frontHull: 1, frontTurret: 1, sideHull: 1, sideTurret: 1, rearHull: 1, rearTurret: 1 },
           { rawAf: '1' },
@@ -133,12 +152,10 @@ describe('ASL unit parsing and normalized schema', () => {
         weapon: makeWeapon({
           display: 'CMG',
           caliber_mm: null,
-          barrel: 'none',
+          barrel: null,
           kind: 'mg',
-          usable: false,
-          unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.',
           gun_type: 'st',
-          requires_buttoned_up: true,
+          requires_bu: true,
           mount: null
         }),
         features: makeFeatures({ portage_points: null }),
@@ -156,12 +173,13 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(unit.type).toBe('Tt')
     expect(unit.dates.start).toEqual(datePoint(1934))
     expect(unit.dates.end).toEqual(datePoint(1941))
-    expect(unit.size).toMatchObject({ value: 1, name: 'Large', nonstandard: false })
+    expect(unit.targetSize).toMatchObject({ value: 1, name: 'Large', nonstandard: false })
     expect(unit.weaponProfile).toMatchObject({
       kind: 'mg',
       usable: false,
       isMg: true,
       isGun: false,
+      barrel: null,
       gunType: 'st',
       requiresButtonedUp: true,
     })
@@ -636,10 +654,8 @@ describe('ASL unit parsing and normalized schema', () => {
             weapon: makeWeapon({
               display: ma,
               caliber_mm: null,
-              barrel: 'none',
+              barrel: null,
               kind: kind as NormalizedVehicle['weapon']['kind'],
-              usable: false,
-              unusable_reason: 'not usable'
             }),
           },
           `v-${ma || 'blank'}`,
@@ -861,20 +877,13 @@ describe('ASL unit parsing and normalized schema', () => {
             armor: makeArmor(
               {
                 frontHull: 8,
-                frontTurret: 0,
+                frontTurret: 8,
                 sideHull: 3,
                 sideTurret: 4,
                 rearHull: 3,
                 rearTurret: 4,
               },
-              {
-                rawAf: '8/3',
-                rawTa: '-F/+SR',
-                adjustments: [
-                  { raw: '-F', sign: '-', facings: ['front'] },
-                  { raw: '+SR', sign: '+', facings: ['side', 'rear'] },
-                ],
-              },
+              { rawAf: '8/3', rawTa: '-F/+SR' },
             ),
           },
           'v-grid-armored',
@@ -896,14 +905,14 @@ describe('ASL unit parsing and normalized schema', () => {
         { facing: 'rear', state: 'armored', display: '3' },
       ],
       [
-        { facing: 'front', state: 'armored', display: '0' },
+        { facing: 'front', state: 'armored', display: '8' },
         { facing: 'side', state: 'armored', display: '4' },
         { facing: 'rear', state: 'armored', display: '4' },
       ],
     ])
     expect(armored.armor?.rows[0]?.cells[0]?.accessibleLabel).toContain('Front hull')
-    expect(armored.armor?.rows[1]?.cells[0]?.accessibleLabel).toContain('0')
-    expect(armored.armor?.adjustments.map((adjustment) => adjustment.raw)).toEqual(['-F', '+SR'])
+    expect(armored.armor?.rows[1]?.cells[0]?.accessibleLabel).toContain('8')
+    expect(armored.armor?.adjustments.map((adjustment) => adjustment.raw)).toEqual(['+SR'])
 
     const unarmored = armorField(
       parseAslUnit(
@@ -965,118 +974,32 @@ describe('ASL unit parsing and normalized schema', () => {
     })
     expect(partial.armor?.rows[1]?.cells[2]?.accessibleLabel).toContain('partially unarmored')
 
-    const unsupported = armorField(
-      parseAslUnit(
-        vehicle(
-          {
-            name: 'Moebelwagen',
-            armor: makeArmor(
-              {
-                frontHull: null,
-                frontTurret: null,
-                sideHull: null,
-                sideTurret: null,
-                rearHull: null,
-                rearTurret: null,
-              },
-              {
-                status: 'unsupported',
-                rawAf: '6T/3T',
-                rawTa: '✱',
-                issues: [
-                  { code: 'armor-unsupported', message: 'Armor factor "6T/3T" is unsupported.' },
-                ],
-                warnings: ['Target armor adjustment could not be normalized.'],
-              },
-            ),
-          },
-          'v-grid-unsupported',
-        ),
-      ),
-    )!
-    expect(unsupported.armor).toMatchObject({
-      status: 'unsupported',
-      statusLabel: 'Unsupported',
-      raw: { af: '6T/3T', ta: '✱' },
-      issues: [{ code: 'armor-unsupported', message: 'Armor factor "6T/3T" is unsupported.' }],
-      warnings: ['Target armor adjustment could not be normalized.'],
-    })
-    expect(
-      unsupported.armor?.rows.every((row) =>
-        row.cells.every((cell) => cell.state === 'unsupported' && cell.display === '—'),
-      ),
-    ).toBe(true)
+
   })
 
-  it('flags missing/unsupported armor and nonstandard sizes without guessing', () => {
-    const empty = parseAslUnit(
-      vehicle(
-        {
-          name: 'Empty',
-          armor: makeArmor(
-            {
-              frontHull: null,
-              frontTurret: null,
-              sideHull: null,
-              sideTurret: null,
-              rearHull: null,
-              rearTurret: null,
-            },
-            {
-              status: 'unsupported',
-              issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
-            },
-          ),
-        },
-        'v-empty',
-      ),
-    )
-    if (!empty || empty.kind !== 'vehicle') throw new Error('expected vehicle')
-    expect(empty.armor.supported).toBe(false)
-    expect(empty.armor.issues.map((issue) => issue.code)).toContain('armor-missing')
-
+  it('keeps target size as a plain number and flags nonstandard values without guessing', () => {
     const odd = parseAslUnit(
       vehicle(
         {
-          name: 'Moebelwagen',
-          armor: makeArmor(
-            {
-              frontHull: null,
-              frontTurret: null,
-              sideHull: null,
-              sideTurret: null,
-              rearHull: null,
-              rearTurret: null,
-            },
-            {
-              status: 'unsupported',
-              rawAf: '6T/3T',
-              rawTa: '✱',
-              issues: [
-                { code: 'armor-unsupported', message: 'Armor factor "6T/3T" contains an unsupported T code.' },
-              ],
-              warnings: [],
-            },
-          ),
-          size: makeTargetSize(3, '3'),
+          name: 'Goliath',
+          target_size: makeTargetSize(3, '3'),
         },
         'v-odd',
       ),
     )
     if (!odd || odd.kind !== 'vehicle') throw new Error('expected vehicle')
-    expect(odd.armor.supported).toBe(false)
-    expect(odd.armor.issues.map((issue) => issue.code)).toContain('armor-unsupported')
-    expect(odd.size).toEqual({ raw: '3', value: 3, name: null, nonstandard: true })
-    expect(formatTargetSize(odd.size)).toBe('+3 (non-standard)')
+    expect(odd.targetSize).toEqual({ value: 3, name: null, nonstandard: true })
+    expect(formatTargetSize(odd.targetSize)).toBe('+3 (non-standard)')
+    expect(vehicleTargetSizeWarning(odd)).toContain('non-standard')
+    expect(formatTargetSize({ value: null, name: null, nonstandard: false })).toBe('Not listed')
   })
 
   it('derives target size names -2..+2 from canonical values and preserves zero values', () => {
-    const derived = [makeTargetSize(-2), makeTargetSize(-1), makeTargetSize(0), makeTargetSize(1), makeTargetSize(2)]
-    expect(derived.every((size) => !('name' in size))).toBe(true)
-    const parsed = derived.map((size) => {
-      const unit = parseAslUnit(vehicle({ size }))
+    const derived = [-2, -1, 0, 1, 2]
+    const parsed = derived.map((value) => {
+      const unit = parseAslUnit(vehicle({ target_size: makeTargetSize(value) }))
       if (!unit || unit.kind !== 'vehicle') throw new Error('expected vehicle')
-      return unit.size
+      return unit.targetSize
     })
     expect(parsed.map((size) => size.name)).toEqual([
       'Very Small',
@@ -1085,14 +1008,15 @@ describe('ASL unit parsing and normalized schema', () => {
       'Large',
       'Very Large',
     ])
+    expect(parsed.map((size) => size.value)).toEqual(derived)
     expect(parsed.every((size) => size.nonstandard === false)).toBe(true)
-    expect(formatTargetSize(parsed[2]!)).toBe('Average (0)')
-    expect(formatTargetSize(parsed[1]!)).toBe('Small (-1)')
-    expect(formatTargetSize(parsed[4]!)).toBe('Very Large (+2)')
-    const nonstandardUnit = parseAslUnit(vehicle({ size: makeTargetSize(3, '3') }))
+
+    const nonstandardUnit = parseAslUnit(
+      vehicle({ target_size: makeTargetSize(3, '3') }),
+    )
     if (!nonstandardUnit || nonstandardUnit.kind !== 'vehicle') throw new Error('expected vehicle')
-    const nonstandard = nonstandardUnit.size
-    expect(nonstandard).toMatchObject({ raw: '3', value: 3, name: null, nonstandard: true })
+    const nonstandard = nonstandardUnit.targetSize
+    expect(nonstandard).toMatchObject({ value: 3, name: null, nonstandard: true })
     expect(formatTargetSize(nonstandard)).toBe('+3 (non-standard)')
   })
 
@@ -1184,6 +1108,73 @@ describe('ASL unit parsing and normalized schema', () => {
     expect(deriveUnitThColor(unknownDates).verifyNote).toContain('unit dates were not resolved')
   })
 
+  it('consumes canonical barrel null, full gun types/requires_bu, unified target size, rf, and dates', () => {
+    const fullGun = parseAslUnit(
+      vehicle(
+        {
+          name: 'Full Gun Type',
+          weapon: makeWeapon({
+            display: '47',
+            caliber_mm: 47,
+            barrel: null,
+            gun_type: '1mt',
+            requires_bu: true,
+          }),
+          target_size: makeTargetSize(2),
+          rf: { from: 1.4, to: 1.6 },
+          dates: { start: datePoint(1941, 5), end: datePoint(1943, 11) },
+        },
+        'v-full-gun',
+      ),
+    )!
+    expect(fullGun.weaponProfile).toMatchObject({
+      barrel: null,
+      gunType: '1mt',
+      requiresButtonedUp: true,
+      usable: true,
+    })
+    expect(fullGun.targetSize).toEqual({ value: 2, name: 'Very Large', nonstandard: false })
+    expect(fullGun.rf).toEqual({ from: 1.4, to: 1.6 })
+    expect(formatRf(fullGun.rf)).toBe('1.4-1.6')
+    expect(formatRf({ from: 1.3, to: null })).toBe('1.3')
+    expect(formatRf(null)).toBe('')
+    expect(formatUnitDates(fullGun.dates)).toBe('May 1941 – Nov 1943')
+
+    const ordnanceUnit = parseAslUnit(
+      ordnance(
+        {
+          name: 'Target Size Gun',
+          target_size: 1,
+          weapon: makeWeapon({
+            display: '57L',
+            caliber_mm: 57,
+            barrel: 'long',
+            gun_type: 'nt',
+          }),
+        },
+        'o-target-size',
+      ),
+    )!
+    expect(ordnanceUnit.targetSize).toEqual({ value: 1, name: 'Large', nonstandard: false })
+    expect(ordnanceUnit.weaponProfile.barrel).toBe('long')
+
+    const rst = parseAslUnit(
+      vehicle({
+        name: 'RST',
+        weapon: makeWeapon({ gun_type: 'rst', requires_bu: true }),
+      }),
+    )!
+    expect(rst.weaponProfile.gunType).toBe('rst')
+    expect(rst.weaponProfile.requiresButtonedUp).toBe(true)
+
+    const noArmor = parseAslUnit(
+      vehicle({ name: 'Unarmored', armor: { unarmored: true } }),
+    )!
+    if (noArmor.kind !== 'vehicle') throw new Error('expected vehicle')
+    expect(noArmor.armor.status).toBe('unarmored')
+    expect(formatArmor(noArmor.armor)).toBe('Unarmored')
+  })
+
   it('requires an explicit colour for manual profiles', () => {
     expect(manualThColorChoice(null)).toEqual({ color: null, requiresChoice: true })
     expect(manualThColorChoice('black')).toEqual({ color: 'black', requiresChoice: false })
@@ -1244,7 +1235,7 @@ describe('Reference helpers and detail groups', () => {
         type: 'MT',
         counters: '4',
         dates: dateRange(1942, 1945),
-        size: makeTargetSize(2),
+        target_size: makeTargetSize(2),
         armor: makeArmor(
           {
             frontHull: 11,
@@ -1323,7 +1314,7 @@ describe('Reference helpers and detail groups', () => {
       vehicle(
         {
           name: 'Zero armor',
-          size: makeTargetSize(0),
+          target_size: makeTargetSize(0),
           armor: makeArmor({
             frontHull: 0,
             frontTurret: 0,
@@ -1588,25 +1579,21 @@ describe('converted normalized unit fixture (sample of locally converted authori
       expect(content).toHaveProperty('dates.start')
       expect(content).toHaveProperty('dates.end')
       expect(content).not.toHaveProperty('special_text')
-      expect(content.armor).toMatchObject({
-        status: expect.any(String),
-        cells: {
-          front: { hull: expect.any(Object), turret: expect.any(Object) },
-          side: { hull: expect.any(Object), turret: expect.any(Object) },
-          rear: { hull: expect.any(Object), turret: expect.any(Object) },
-        },
-        issues: expect.any(Array),
-        warnings: expect.any(Array),
-      })
-      expect(content.armor).not.toHaveProperty('supported')
-      expect(content.armor).not.toHaveProperty('partial_kind')
-      expect(content.armor).not.toHaveProperty('unarmored_aspects')
-      expect(content.armor).not.toHaveProperty('front_hull')
-      expect(content.size).toMatchObject({
-        raw: expect.any(String),
-        nonstandard: expect.any(Boolean),
-      })
-      expect(content.size).not.toHaveProperty('name')
+      const armor = content.armor as unknown as Record<string, unknown>
+      const unarmoredShape = 'unarmored' in armor
+      const compactShape = unarmoredShape
+        ? Object.keys(armor).length === 1 && armor.unarmored === true
+        : ['front', 'side', 'rear'].every((facing) => typeof armor[facing] === 'object') &&
+          ['raw', 'status', 'cells', 'adjustments', 'issues', 'warnings'].every(
+            (forbidden) => !(forbidden in armor),
+          ) &&
+          [
+            (armor.front as { turret?: number }).turret,
+            (armor.side as { turret?: number }).turret,
+            (armor.rear as { turret?: number }).turret,
+          ].every((offset) => offset !== undefined && [-1, 0, 1].includes(offset))
+      expect(compactShape).toBe(true)
+      expect(content.target_size === null || typeof content.target_size === 'number').toBe(true)
     }
     for (const content of fixture.ordnance) {
       expectNormalizedShape(content as unknown as Record<string, unknown>)
@@ -1614,11 +1601,7 @@ describe('converted normalized unit fixture (sample of locally converted authori
       expect(content).toHaveProperty('dates.start')
       expect(content).toHaveProperty('dates.end')
       expect(content).not.toHaveProperty('special_text')
-      expect(content).toMatchObject({
-        special_raw: expect.anything(),
-        target_size: { raw: expect.any(String), nonstandard: expect.any(Boolean) },
-      })
-      expect(content.target_size).not.toHaveProperty('name')
+      expect(content.target_size === null || typeof content.target_size === 'number').toBe(true)
     }
     expect(JSON.stringify(fixture)).not.toMatch(/[†‡]|&dagger/)
   })
@@ -1647,7 +1630,6 @@ describe('converted normalized unit fixture (sample of locally converted authori
     if (!pz || pz.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
     expect(pz.armor).toMatchObject({
       status: 'armored',
-      raw: null,
       supported: true,
       frontHull: 8,
       frontTurret: 6,
@@ -1695,36 +1677,72 @@ describe('converted normalized unit fixture (sample of locally converted authori
     expect(smv.armor.cells.rear.turret.unarmored).toBe(true)
   })
 
-  it('keeps explicit issues/unknowns for odd converted records', () => {
+  it('applies curated armor/dates/target-size/GT fixes on converted records', () => {
     const moebel = parseAslUnit(datumFromContent(parsedVehicle('2092')))
     if (!moebel || moebel.kind !== 'vehicle') throw new Error('expected Moebelwagen')
-    expect(moebel.armor.supported).toBe(false)
-    expect(moebel.armor.status).toBe('unsupported')
-    expect(moebel.armor.raw).toEqual({ af: '6T/3T', ta: '✱' })
-    expect(moebel.armor.issues.map((issue) => issue.code)).toContain('armor-unsupported')
+    expect(moebel.armor).toMatchObject({
+      status: 'armored',
+      supported: true,
+      frontHull: 6,
+      frontTurret: 6,
+      sideHull: 3,
+      sideTurret: 3,
+      rearHull: 3,
+      rearTurret: 3,
+    })
+    expect(moebel.exceptions.map((entry) => entry.text).join(' ')).toContain('"Firing" side')
+    expect(moebel.exceptions.map((entry) => entry.text).join(' ')).toContain('"Moving" side')
 
     const ft17 = parseAslUnit(datumFromContent(parsedVehicle('9002')))
     if (!ft17 || ft17.kind !== 'vehicle') throw new Error('expected FT-17C')
-    expect(ft17.armor.supported).toBe(false)
-    expect(ft17.armor.issues.map((issue) => issue.code)).toContain('armor-missing')
+    expect(ft17.armor).toMatchObject({
+      status: 'armored',
+      frontHull: 1,
+      frontTurret: 2,
+      sideHull: 0,
+      sideTurret: 1,
+      rearHull: 0,
+      rearTurret: 1,
+    })
+    expect(ft17.weaponProfile.gunType).toBe('1mt')
+    expect(ft17.weaponProfile.requiresButtonedUp).toBe(true)
 
     const marmon = parseAslUnit(datumFromContent(parsedVehicle('5072')))
     if (!marmon || marmon.kind !== 'vehicle') throw new Error('expected Marmon')
-    expect(marmon.armor.issues[0]?.message).toContain('"A"')
+    expect(marmon.armor).toMatchObject({
+      status: 'armored',
+      frontHull: 1,
+      frontTurret: 1,
+      sideHull: 0,
+      sideTurret: 1,
+      rearHull: 0,
+      rearTurret: 1,
+    })
 
     const goliath = parseAslUnit(datumFromContent(parsedVehicle('2101')))
     if (!goliath || goliath.kind !== 'vehicle') throw new Error('expected Goliath')
-    expect(goliath.size).toMatchObject({ raw: '3', value: 3, nonstandard: true })
+    expect(goliath.targetSize).toEqual({ value: 3, name: null, nonstandard: true })
+    expect(goliath.weaponProfile.barrel).toBeNull()
     expect(vehicleTargetSizeWarning(goliath)).toContain('non-standard')
 
     const jpgz = parseAslUnit(datumFromContent(parsedVehicle('2054')))
     if (!jpgz || jpgz.kind !== 'vehicle') throw new Error('expected JgPz IV')
-    expect(jpgz.dates.nonstandard).toBe(true)
-    expect(jpgz.dates.issue).toContain('end before they start')
+    expect(jpgz.dates).toEqual({ start: datePoint(1944, 3), end: datePoint(1945) })
+    expect(jpgz.rf).toEqual({ from: 1.3, to: null })
 
     const b1 = parseAslUnit(datumFromContent(parsedVehicle('9019')))
     if (!b1 || b1.kind !== 'vehicle') throw new Error('expected B1-bis')
     expect(b1.ammo.find((entry) => entry.type === 'AP')?.unknownTokens).toEqual(['75'])
+    expect(b1.weaponProfile.gunType).toBe('1mt')
+    expect(b1.weaponProfile.requiresButtonedUp).toBe(true)
+    expect(b1.secondaryWeapon).toMatchObject({
+      display: '75*',
+      caliberMm: 75,
+      barrel: 'short',
+      mount: 'bow',
+      gunType: 'nt',
+      requiresButtonedUp: false,
+    })
   })
 
   it('parses ordered structured note refs and field-targeted exceptions without dagger glyphs', () => {

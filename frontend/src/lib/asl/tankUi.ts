@@ -4,19 +4,18 @@ import type { TankToHitAppliedRow } from '@/lib/asl/tankToHit'
 
 /** Read a vehicle's normalized target-size value, falling back to 0 when absent. */
 export function parseVehicleTargetSize(unit: AslVehicle): number {
-  return unit.size.value ?? 0
+  return unit.targetSize.value ?? 0
 }
 
-/** Plain warning when a vehicle's target-size field cannot be read exactly. */
+/** Plain warning when a vehicle's target-size field is absent or non-standard. */
 export function vehicleTargetSizeWarning(unit: AslVehicle | null): string | null {
   if (!unit) return null
-  const raw = unit.size.raw.trim()
-  if (unit.size.value !== null && !unit.size.nonstandard) return null
-  if (unit.size.nonstandard) {
-    return `Target size "${raw}" is non-standard; using ${unit.size.value ?? 0}.`
+  const { value, nonstandard } = unit.targetSize
+  if (value !== null && !nonstandard) return null
+  if (value !== null && nonstandard) {
+    return `Target size ${formatSigned(value)} is non-standard; using ${value}.`
   }
-  if (raw === '') return 'Target size is not listed for this vehicle; using 0.'
-  return `Target size "${raw}" could not be read; using 0.`
+  return 'Target size is not listed for this vehicle; using 0.'
 }
 
 /** Normalize a range text input to a non-negative whole number of hexes. */

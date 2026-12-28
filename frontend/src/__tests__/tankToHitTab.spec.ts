@@ -80,7 +80,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'Panther',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(1),
+      target_size: makeTargetSize(1),
       armor: makeArmor(
         { frontHull: 8, frontTurret: 11, sideHull: 4, sideTurret: 6, rearHull: 4, rearTurret: 6 },
         { rawAf: '8/4', rawTa: '+FSR' },
@@ -109,7 +109,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'Panzer IV',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(0),
+      target_size: makeTargetSize(0),
       weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     },
     'Panzer IV',
@@ -120,7 +120,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'Big Target',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(3, '3'),
+      target_size: makeTargetSize(3, '3'),
       weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
     },
     'Big Target',
@@ -131,7 +131,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'Super Heavy',
       dates: dateRange(1944, 1945),
-      size: makeTargetSize(2),
+      target_size: makeTargetSize(2),
       armor: makeArmor({
         frontHull: 18,
         frontTurret: 18,
@@ -150,7 +150,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'Halftrack',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(0),
+      target_size: makeTargetSize(0),
       armor: makeArmor({
         frontHull: 2,
         frontTurret: 2,
@@ -162,11 +162,9 @@ const fixtures: GameDatum[] = [
       weapon: makeWeapon({
         display: 'CMG',
         caliber_mm: null,
-        barrel: 'none',
+        barrel: null,
         kind: 'mg',
         gun_type: 't',
-        usable: false,
-        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.'
       }),
     },
     'Halftrack',
@@ -177,7 +175,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'PzKpfw IIA',
       dates: dateRange(1939, 1942),
-      size: makeTargetSize(-1),
+      target_size: makeTargetSize(-1),
       armor: makeArmor({
         frontHull: 1,
         frontTurret: 1,
@@ -232,10 +230,8 @@ const fixtures: GameDatum[] = [
       weapon: makeWeapon({
         display: 'ATR',
         caliber_mm: null,
-        barrel: 'none',
+        barrel: null,
         kind: 'atr',
-        usable: false,
-        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.'
       }),
       features: makeFeatures(),
     },

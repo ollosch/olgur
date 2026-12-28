@@ -3,11 +3,20 @@ import type { GameDatum } from '@/types/domain'
 /** Ammunition choices shared by the To Hit and Kill Matrix calculators. */
 export type AslAmmo = 'AP' | 'APCR' | 'APDS' | 'HEAT' | 'HE' | 'SMOKE'
 
-/** Barrel length class used by the To Hit calculator. */
-export type AslBarrel = 'none' | 'short' | 'long' | 'extraLong'
+/** Barrel length class used by the To Hit calculator; null means no barrel suffix. */
+export type AslBarrel = null | 'short' | 'long' | 'extraLong'
 
-/** Normalized gun/turret type; never exposes data-only codes such as T-NT. */
-export type AslGunType = 't' | 'st' | 'nt'
+/** Full normalized gun/turret type vocabulary stored on weapons. */
+export type AslGunType = 't' | 'st' | 'rst' | '1mt' | 'nt'
+
+/** Gun-type values used by the To Hit table engine (RST/1MT behave as ST). */
+export type AslToHitGunType = 't' | 'st' | 'nt'
+
+/** Normalized rarity-factor range; `to: null` is a single printed RF value. */
+export interface AslRf {
+  from: number
+  to: number | null
+}
 
 /** Weapon kind used to derive To Hit rules. */
 export type AslWeaponKind = 'gun' | 'mg' | 'latw'
@@ -109,18 +118,15 @@ export interface AslDatePoint {
 }
 
 export interface AslUnitDates {
-  raw: string
   start: AslDatePoint | null
   end: AslDatePoint | null
-  nonstandard: boolean
-  issue: string | null
 }
 
 export interface AslTargetSize {
-  raw: string
   value: number | null
   /** Derived from `value` in the frontend (the normalized schema drops `name`). */
   name: string | null
+  /** Derived from `value`: outside -2..+2 is explicit but non-standard. */
   nonstandard: boolean
 }
 
@@ -136,22 +142,17 @@ export interface AslArmorCells {
   rear: { hull: AslArmorCell; turret: AslArmorCell }
 }
 
+export type ArmorTurretOffset = -1 | 0 | 1
+
 export interface AslArmorAdjustment {
   raw: string
   sign: '+' | '-'
   facings: Array<'front' | 'side' | 'rear'>
 }
 
-export interface AslArmorIssue {
-  code: 'armor-missing' | 'armor-unsupported'
-  message: string
-}
-
 export interface AslArmor {
-  /** Raw evidence is kept only for unsupported or flagged records. */
-  raw: { af: string; ta: string } | null
-  status: 'armored' | 'unarmored' | 'partial' | 'unsupported'
-  /** Derived from `status`, `cells`, `issues`, and `warnings` in the frontend. */
+  status: 'armored' | 'unarmored' | 'partial'
+  /** Always true for the canonical compact armor shape; kept for engine adapters. */
   supported: boolean
   unarmored: boolean
   partialUnarmored: boolean
@@ -165,14 +166,13 @@ export interface AslArmor {
   rearHull: number | null
   rearTurret: number | null
   cells: AslArmorCells
+  /** Derived from compact turret offsets for Reference presentation. */
   adjustments: AslArmorAdjustment[]
-  issues: AslArmorIssue[]
-  warnings: string[]
 }
 
 export type AslArmorFacing = 'front' | 'side' | 'rear'
 export type AslArmorAspect = 'hull' | 'turret'
-export type AslArmorCellState = 'armored' | 'unarmored' | 'partial-unarmored' | 'unsupported'
+export type AslArmorCellState = 'armored' | 'unarmored' | 'partial-unarmored'
 
 export interface AslArmorGridCell {
   facing: AslArmorFacing
@@ -196,9 +196,6 @@ export interface AslArmorDetail {
   columns: Array<{ facing: AslArmorFacing; label: string }>
   rows: AslArmorGridRow[]
   adjustments: AslArmorAdjustment[]
-  issues: AslArmorIssue[]
-  warnings: string[]
-  raw: { af: string; ta: string } | null
 }
 
 export type AslExceptionField =
@@ -265,13 +262,12 @@ export interface AslWeaponProfile {
   ftTwoHex: boolean
   mount: AslWeaponMount | null
   gunType: AslGunType
-  stabilized: boolean
   requiresButtonedUp: boolean
+  /** Derived in the frontend from `kind`/`caliberMm`. */
   usable: boolean
+  /** Derived in the frontend from `kind`/`display`/`caliberMm`. */
   unusableReason: string | null
   optional: boolean
-  superscripts: string[]
-  unknownTokens: string[]
   ammoAvailability: AslAmmoAvailability
   /** Convenience booleans derived from `kind` for existing engine checks. */
   isGun: boolean
@@ -423,9 +419,10 @@ export interface AslUnitBase {
   type: string
   counters: string
   bpv: string
-  rf: string
+  rf: AslRf | null
   rfNotes: string
   dates: AslUnitDates
+  targetSize: AslTargetSize
   /** Unit-specific note prose kept raw for the safe renderer. */
   note: string
   noteRefs: AslNoteRef[]
@@ -440,7 +437,6 @@ export interface AslVehicle extends AslUnitBase {
   weight: number | null
   radioless: boolean
   openTopped: boolean
-  size: AslTargetSize
   armor: AslArmor
   secondaryWeapon: AslWeaponProfile | null
   machineGuns: {
@@ -466,7 +462,6 @@ export interface AslOrdnance extends AslUnitBase {
   breakdown: AslBreakdown
   range: string | null
   manhandling: number | null
-  targetSize: AslTargetSize
 }
 
 export type AslUnit = AslVehicle | AslOrdnance
@@ -528,61 +523,41 @@ export interface NormalizedDatePoint {
 }
 
 export interface NormalizedDates {
-  raw: string
   start: NormalizedDatePoint | null
   end: NormalizedDatePoint | null
-  nonstandard: boolean
-  issue: string | null
 }
 
-export interface NormalizedTargetSize {
-  raw: string
-  value: number | null
-  nonstandard: boolean
+export interface NormalizedRf {
+  from: number
+  to: number | null
 }
 
-export interface NormalizedArmorCell {
-  af: number | null
-  unarmored: boolean
-  partial_unarmored: boolean
+export interface NormalizedArmorSloped {
+  front: { hull: number; turret: ArmorTurretOffset }
+  side: { hull: number; turret: ArmorTurretOffset }
+  rear: { turret: ArmorTurretOffset }
+  partial?: 'u' | 'uT'
 }
 
-export interface NormalizedArmor {
-  /** Present only for unsupported or flagged records. */
-  raw?: { af: string; ta: string } | null
-  status: 'armored' | 'unarmored' | 'partial' | 'unsupported'
-  cells: {
-    front: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
-    side: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
-    rear: { hull: NormalizedArmorCell; turret: NormalizedArmorCell }
-  }
-  adjustments: Array<{
-    raw: string
-    sign: '+' | '-'
-    facings: Array<'front' | 'side' | 'rear'>
-  }>
-  issues: AslArmorIssue[]
-  warnings: string[]
+export interface NormalizedArmorUnarmored {
+  unarmored: true
 }
+
+export type NormalizedArmor = NormalizedArmorSloped | NormalizedArmorUnarmored
 
 export interface NormalizedWeapon {
   display: string
   caliber_mm: number | null
-  barrel: 'none' | 'short' | 'long' | 'extra_long'
+  barrel: null | 'short' | 'long' | 'extra_long'
   kind: AslWeaponSchemaKind
   no_ap: boolean
   no_he: boolean
   ft: boolean
   ft_two_hex: boolean
-  mount: AslWeaponMount | null
-  gun_type: AslGunType
-  stabilized: boolean
-  requires_buttoned_up: boolean
-  usable: boolean
-  unusable_reason: string | null
   optional: boolean
-  superscripts: string[]
-  unknown_tokens: string[]
+  gun_type: AslGunType
+  mount: AslWeaponMount | null
+  requires_bu: boolean
 }
 
 export interface NormalizedAmmoDepletion {
@@ -646,24 +621,24 @@ export interface NormalizedException {
 
 export interface NormalizedUnitBase {
   id: string
+  kind: AslUnitKind
   slug: string
   counter_image: string | null
+  name: string
   nation: string
   counters: string | null
-  name: string
   type: string | null
   bpv: string | null
-  rf: string | null
+  rf: NormalizedRf | null
+  rf_notes: string | null
   dates: NormalizedDates
   note: string | null
   note_refs: NormalizedNoteRef[]
   exceptions: NormalizedException[]
-  kind: AslUnitKind
   weapon: NormalizedWeapon
   ammo: NormalizedAmmoEntry[]
   features: NormalizedFeatures
-  rf_notes?: string | null
-  hlink?: string | null
+  target_size: number | null
 }
 
 export interface NormalizedMgFactor {
@@ -680,7 +655,6 @@ export interface NormalizedVehicle extends NormalizedUnitBase {
   weight: number | null
   radioless: boolean
   open_topped: boolean
-  size: NormalizedTargetSize
   armor: NormalizedArmor
   secondary_weapon: NormalizedWeapon | null
   machine_guns: {
@@ -746,7 +720,6 @@ export interface NormalizedVehicle extends NormalizedUnitBase {
     unknown_tokens: string[]
   } | null
   portage_points: number | null
-  directory?: string | null
 }
 
 export interface NormalizedOrdnance extends NormalizedUnitBase {
@@ -760,7 +733,6 @@ export interface NormalizedOrdnance extends NormalizedUnitBase {
   }
   range: string | null
   manhandling: number | null
-  target_size: NormalizedTargetSize
 }
 
 export type NormalizedUnitContent = NormalizedVehicle | NormalizedOrdnance

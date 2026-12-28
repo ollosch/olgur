@@ -35,7 +35,7 @@ import { useTankToolStore } from '@/stores/tankTool'
 import type {
   AslAmmo,
   AslBarrel,
-  AslGunType,
+  AslToHitGunType,
   AslThColor,
   AslThColorDerivation,
   AslTargetType,
@@ -57,14 +57,14 @@ const AMMO_OPTIONS: ReadonlyArray<{ id: AslAmmo; label: string }> = [
   { id: 'SMOKE', label: 'SMOKE' },
 ]
 
-const BARREL_OPTIONS: ReadonlyArray<{ id: AslBarrel; label: string }> = [
-  { id: 'none', label: 'None' },
-  { id: 'short', label: 'Short (*)' },
-  { id: 'long', label: 'Long (L)' },
-  { id: 'extraLong', label: 'Extra long (LL)' },
+const BARREL_OPTIONS: ReadonlyArray<{ id: string; value: AslBarrel; label: string }> = [
+  { id: 'none', value: null, label: 'None' },
+  { id: 'short', value: 'short', label: 'Short (*)' },
+  { id: 'long', value: 'long', label: 'Long (L)' },
+  { id: 'extraLong', value: 'extraLong', label: 'Extra long (LL)' },
 ]
 
-const GUN_TYPE_OPTIONS: ReadonlyArray<{ id: AslGunType; label: string }> = [
+const GUN_TYPE_OPTIONS: ReadonlyArray<{ id: AslToHitGunType; label: string }> = [
   { id: 't', label: 'T' },
   { id: 'st', label: 'ST' },
   { id: 'nt', label: 'NT' },
@@ -530,7 +530,7 @@ function setBarrel(barrel: AslBarrel): void {
   store.toHit.profile.barrel = barrel
 }
 
-function setGunType(gunType: AslGunType): void {
+function setGunType(gunType: AslToHitGunType): void {
   store.toHit.profile.gunType = gunType
 }
 
@@ -794,14 +794,14 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
                   :key="option.id"
                   type="button"
                   :data-test="`tank-to-hit-barrel-${option.id}`"
-                  :aria-pressed="store.toHit.profile.barrel === option.id ? 'true' : 'false'"
+                  :aria-pressed="store.toHit.profile.barrel === option.value ? 'true' : 'false'"
                   class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
                   :class="
-                    store.toHit.profile.barrel === option.id
+                    store.toHit.profile.barrel === option.value
                       ? 'border-primary bg-primary/15 text-foreground'
                       : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
                   "
-                  @click="setBarrel(option.id)"
+                  @click="setBarrel(option.value)"
                 >
                   {{ option.label }}
                 </button>

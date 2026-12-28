@@ -12,8 +12,6 @@ function armorCellClasses(state: AslArmorCellState): string {
       return 'border-dashed bg-muted/30 text-muted-foreground'
     case 'partial-unarmored':
       return 'border-dashed border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-    case 'unsupported':
-      return 'border-dashed border-destructive/50 bg-destructive/10 text-destructive'
     case 'armored':
       return 'border-border bg-primary/10 text-foreground'
     default: {
@@ -21,11 +19,6 @@ function armorCellClasses(state: AslArmorCellState): string {
       return exhaustive
     }
   }
-}
-
-function armorRawDisplay(raw: { af: string; ta: string }): string {
-  const parts = [raw.af.trim(), raw.ta.trim()].filter((part) => part !== '')
-  return parts.length > 0 ? parts.join(' / ') : 'not listed'
 }
 </script>
 
@@ -37,13 +30,11 @@ function armorRawDisplay(raw: { af: string; ta: string }): string {
         :data-armor-status="props.armor.status"
         class="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
         :class="
-          props.armor.status === 'unsupported'
-            ? 'bg-destructive/10 text-destructive'
-            : props.armor.status === 'unarmored'
-              ? 'border border-dashed border-border bg-muted/30 text-muted-foreground'
-              : props.armor.status === 'partial'
-                ? 'border border-dashed border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                : 'bg-primary/15 text-primary'
+          props.armor.status === 'unarmored'
+            ? 'border border-dashed border-border bg-muted/30 text-muted-foreground'
+            : props.armor.status === 'partial'
+              ? 'border border-dashed border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+              : 'bg-primary/15 text-primary'
         "
       >
         {{ props.armor.statusLabel }}
@@ -117,42 +108,5 @@ function armorRawDisplay(raw: { af: string; ta: string }): string {
         {{ adjustment.raw }}
       </span>
     </div>
-
-    <p
-      v-if="props.armor.raw"
-      data-test="tank-reference-armor-raw"
-      class="text-[10px] text-muted-foreground"
-    >
-      Raw: {{ armorRawDisplay(props.armor.raw) }}
-    </p>
-
-    <ul
-      v-if="props.armor.issues.length > 0"
-      data-test="tank-reference-armor-issues"
-      class="space-y-0.5"
-    >
-      <li
-        v-for="(issue, issueIndex) in props.armor.issues"
-        :key="issueIndex"
-        data-test="tank-reference-armor-issue"
-        class="rounded border-l-2 border-destructive/60 bg-destructive/5 py-0.5 pl-1.5 text-[10px] leading-relaxed text-destructive"
-      >
-        {{ issue.message }}
-      </li>
-    </ul>
-    <ul
-      v-if="props.armor.warnings.length > 0"
-      data-test="tank-reference-armor-warnings"
-      class="space-y-0.5"
-    >
-      <li
-        v-for="(warning, warningIndex) in props.armor.warnings"
-        :key="warningIndex"
-        data-test="tank-reference-armor-warning"
-        class="rounded border-l-2 border-amber-500/60 bg-amber-500/5 py-0.5 pl-1.5 text-[10px] leading-relaxed text-amber-700 dark:text-amber-400"
-      >
-        {{ warning }}
-      </li>
-    </ul>
   </div>
 </template>

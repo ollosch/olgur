@@ -62,7 +62,7 @@ function profile(
   return {
     attackerId: null,
     caliberMm: 75,
-    barrel: 'none',
+    barrel: null,
     gunType: 't',
     stabilized: false,
     weaponKind: 'gun',
@@ -1162,7 +1162,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           weapon: makeWeapon({
             display: '47',
             caliber_mm: 47,
-            barrel: 'none',
+            barrel: null,
             mount: 'non_turreted',
             gun_type: 'nt'
           }),
@@ -1206,7 +1206,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           name: 'Panther',
           type: 'MT',
           dates: dateRange(1943, 1945),
-          size: makeTargetSize(1),
+          target_size: makeTargetSize(1),
           armor: makeArmor(
             { frontHull: 8, frontTurret: 11, sideHull: 4, sideTurret: 6, rearHull: 4, rearTurret: 6 },
             { rawAf: '8/4', rawTa: '+FSR' },
@@ -1340,7 +1340,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           name: 'PzKpfw IIA',
           type: 'LT',
           dates: dateRange(1939, 1942),
-          size: makeTargetSize(-1),
+          target_size: makeTargetSize(-1),
           armor: makeArmor({
             frontHull: 1,
             frontTurret: 1,
@@ -1473,7 +1473,7 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           name: 'RST Tank',
           type: 'MT',
           dates: dateRange(1943, 1945),
-          size: makeTargetSize(1),
+          target_size: makeTargetSize(1),
           armor: makeArmor({
             frontHull: 6,
             frontTurret: 6,
@@ -1485,9 +1485,9 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
           weapon: makeWeapon({
             display: '75',
             caliber_mm: 75,
-            barrel: 'none',
-            gun_type: 'st',
-            requires_buttoned_up: true
+            barrel: null,
+            gun_type: 'rst',
+            requires_bu: true
           }),
           rof: '1',
         }),

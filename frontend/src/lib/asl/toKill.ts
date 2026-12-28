@@ -113,8 +113,8 @@ export interface TkBasicTkMatch {
  */
 export function toParsedTankArmor(armor: AslArmor): ParsedTankArmor {
   return {
-    rawAf: armor.raw?.af ?? '',
-    rawTa: armor.raw?.ta ?? '',
+    rawAf: '',
+    rawTa: '',
     supported: armor.supported,
     unarmored: armor.unarmored,
     partialUnarmored: armor.partialUnarmored,
@@ -126,12 +126,8 @@ export function toParsedTankArmor(armor: AslArmor): ParsedTankArmor {
     rearHull: armor.rearHull,
     rearTurret: armor.rearTurret,
     cells: armor.cells,
-    issues: armor.issues.map((issue) => ({
-      code: issue.code,
-      message: issue.message,
-      severity: 'error',
-    })),
-    warnings: [...armor.warnings],
+    issues: [],
+    warnings: [],
   }
 }
 
@@ -539,7 +535,7 @@ export function lookupTankBasicTk(
   })
 
   if (attacker.ammo === 'HEAT') {
-    const heatKey = deriveGunSizeKey(attacker.caliberMm, 'none') ?? key
+    const heatKey = deriveGunSizeKey(attacker.caliberMm, null) ?? key
     const match = resolveHeatBasicTk(heatKey)
     if (!match) {
       return unavailable(
@@ -1146,7 +1142,7 @@ export function calculateTankToKill(input: TankToKillInput): TankToKillResult {
   if (attacker.ammo === 'HEAT') {
     basicTk = UNARMORED_HEAT_FINAL_TK
     result.table = 'HEAT'
-    result.gunSizeKey = deriveGunSizeKey(attacker.caliberMm, 'none') ?? baseKey
+    result.gunSizeKey = deriveGunSizeKey(attacker.caliberMm, null) ?? baseKey
     result.warnings.push(
       `Unarmored target: HEAT has Final TK# ${UNARMORED_HEAT_FINAL_TK}; Case D and AF do not apply (C.7.3.3.1).`,
     )

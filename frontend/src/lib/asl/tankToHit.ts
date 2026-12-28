@@ -6,12 +6,13 @@ import type {
   AslAmmoAvailability,
   AslAttackConditions,
   AslBarrel,
-  AslGunType,
   AslTargetType,
+  AslToHitGunType,
   AslThColor,
   AslThColorDerivation,
   AslUnit,
   AslWeaponKind,
+  AslWeaponProfile,
 } from '@/types/asl'
 import type {
   TableDocument,
@@ -33,7 +34,7 @@ export interface TankToHitAttackerProfile {
   attackerId?: string | null
   caliberMm: number
   barrel: AslBarrel
-  gunType: AslGunType
+  gunType: AslToHitGunType
   stabilized: boolean
   weaponKind: AslWeaponKind
   ammo: AslAmmo
@@ -416,13 +417,13 @@ function parseTwoTierValues(text: string): { first: number; second: number } | n
   }
 }
 
-function parseCaseAWeaponValues(text: string): Record<AslGunType, number> | null {
-  const values: Partial<Record<AslGunType, number>> = {}
+function parseCaseAWeaponValues(text: string): Record<AslToHitGunType, number> | null {
+  const values: Partial<Record<AslToHitGunType, number>> = {}
   for (const segment of text.split('/')) {
     const match = segment.trim().match(/^(T|ST|NT)\b\s*([+-]?\s*\d+(?:\.\d+)?)/i)
     if (!match) continue
     const rawToken = (match[1] ?? '').toUpperCase()
-    const token: AslGunType = rawToken === 'T' ? 't' : rawToken === 'ST' ? 'st' : 'nt'
+    const token: AslToHitGunType = rawToken === 'T' ? 't' : rawToken === 'ST' ? 'st' : 'nt'
     const value = Number((match[2] ?? '').replace(/\s+/g, ''))
     if (Number.isFinite(value)) values[token] = value
   }
@@ -543,6 +544,11 @@ export function resolveToHitThColor(
   }
 }
 
+/** Map full canonical gun types to the To Hit table vocabulary (RST/1MT behave as ST). */
+export function toHitGunType(gunType: AslWeaponProfile['gunType']): AslToHitGunType {
+  return gunType === 'rst' || gunType === '1mt' ? 'st' : gunType
+}
+
 /** Build the editable To Hit attacker profile from a parsed vehicle or ordnance. */
 export function buildAttackerProfileFromUnit(
   unit: AslUnit,
@@ -569,8 +575,7 @@ export function buildAttackerProfileFromUnit(
     unit.kind === 'vehicle'
       ? unit.ife !== null && unit.ife > 0
       : unit.features.hasIfe
-  const requiresButtonedUp =
-    unit.kind === 'vehicle' && unit.weaponProfile.requiresButtonedUp
+  const requiresButtonedUp = weapon.requiresButtonedUp
 
   let thColorResolution: TankThColorResolution
   if (options.thColor !== undefined) {
@@ -613,8 +618,8 @@ export function buildAttackerProfileFromUnit(
     attackerId: unit.id,
     caliberMm: weapon.caliberMm ?? 0,
     barrel: weapon.barrel,
-    gunType: weapon.gunType,
-    stabilized: weapon.stabilized,
+    gunType: toHitGunType(weapon.gunType),
+    stabilized: false,
     weaponKind,
     ammo: preferredAmmo(),
     thColor: thColorResolution.thColor ?? null,

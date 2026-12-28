@@ -8,7 +8,7 @@ import type {
   AslBarrel,
   AslBoundingMpSpent,
   AslFiringStatus,
-  AslGunType,
+  AslToHitGunType,
   AslReferenceTypeFilter,
   AslTargetMpSpent,
   AslTargetType,
@@ -28,8 +28,8 @@ export type TankAmmo = AslAmmo
 /** Barrel length class used by the To Hit calculator. */
 export type TankBarrel = AslBarrel
 
-/** Normalized gun/turret type; never exposes data-only codes such as T-NT. */
-export type TankGunType = AslGunType
+/** To Hit table gun/turret type; RST/1MT normal data map to ST with buttons-up. */
+export type TankGunType = AslToHitGunType
 
 /** Weapon kind used to derive To Hit rules. */
 export type TankWeaponKind = AslWeaponKind
@@ -156,7 +156,7 @@ function createToHitState(): TankToHitState {
     profile: {
       attackerId: null,
       caliberMm: 0,
-      barrel: 'none',
+      barrel: null,
       gunType: 'nt',
       stabilized: false,
       weaponKind: 'gun',

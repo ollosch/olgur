@@ -80,7 +80,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'PzKpfw IVH',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(0),
+      target_size: makeTargetSize(0),
       armor: makeArmor(
         { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
         { rawAf: '8/3', rawTa: '-F/+SR' },
@@ -109,7 +109,7 @@ const fixtures: GameDatum[] = [
       nation: 'russian',
       name: 'T-34 M43',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(0),
+      target_size: makeTargetSize(0),
       armor: makeArmor({
         frontHull: 11,
         frontTurret: 11,
@@ -123,7 +123,7 @@ const fixtures: GameDatum[] = [
         caliber_mm: 76,
         barrel: 'long',
         gun_type: 'st',
-        requires_buttoned_up: true
+        requires_bu: true
       }),
       ammo: [
         makeAmmoEntry('APCR', {
@@ -148,7 +148,7 @@ const fixtures: GameDatum[] = [
       nation: 'german',
       name: 'Halftrack',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(0),
+      target_size: makeTargetSize(0),
       armor: makeArmor({
         frontHull: 2,
         frontTurret: 2,
@@ -160,53 +160,11 @@ const fixtures: GameDatum[] = [
       weapon: makeWeapon({
         display: 'CMG',
         caliber_mm: null,
-        barrel: 'none',
+        barrel: null,
         kind: 'mg',
-        usable: false,
-        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.'
       }),
     },
     'Halftrack',
-  ),
-  vehicle(
-    'v-bad-armor',
-    {
-      nation: 'german',
-      name: 'Moebelwagen',
-      dates: dateRange(1944, 1945),
-      size: makeTargetSize(1),
-      armor: makeArmor(
-        { frontHull: null, frontTurret: null, sideHull: null, sideTurret: null, rearHull: null, rearTurret: null },
-        {
-          status: 'unsupported',
-          rawAf: '6T/3T',
-          rawTa: '✱',
-          issues: [
-            { code: 'armor-unsupported', message: 'Armor factor "6T/3T" contains an unsupported T code.' },
-          ],
-        },
-      ),
-      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
-    },
-    'Moebelwagen',
-  ),
-  vehicle(
-    'v-empty-armor',
-    {
-      nation: 'german',
-      name: 'Empty Armor',
-      dates: dateRange(1944, 1945),
-      size: makeTargetSize(0),
-      armor: makeArmor(
-        { frontHull: null, frontTurret: null, sideHull: null, sideTurret: null, rearHull: null, rearTurret: null },
-        {
-          status: 'unsupported',
-          issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
-        },
-      ),
-      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
-    },
-    'Empty Armor',
   ),
   ordnance(
     'o-at',
@@ -271,10 +229,8 @@ const fixtures: GameDatum[] = [
       weapon: makeWeapon({
         display: 'ATR',
         caliber_mm: null,
-        barrel: 'none',
+        barrel: null,
         kind: 'atr',
-        usable: false,
-        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.'
       }),
       features: makeFeatures(),
     },
@@ -698,18 +654,6 @@ describe('Tank Tool Kill Matrix tab', () => {
     await selectTarget(missingTable.wrapper, 'v-t34')
     expect(existsByTest(missingTable.wrapper, 'kill-matrix-table-unavailable')).toBe(true)
     expect(existsByTest(missingTable.wrapper, 'tank-kill-diagram')).toBe(false)
-
-    const badArmor = await setupTab()
-    await selectAttacker(badArmor.wrapper, 'v-pz4h')
-    await selectTarget(badArmor.wrapper, 'v-bad-armor')
-    await setTestValue(badArmor.wrapper, 'kill-matrix-range', '13')
-    expect(existsByTest(badArmor.wrapper, 'kill-matrix-unavailable')).toBe(true)
-    expect(byTest(badArmor.wrapper, 'kill-matrix-reason').text()).toMatch(/armor|T code/i)
-    expect(existsByTest(badArmor.wrapper, 'tank-kill-diagram')).toBe(false)
-
-    await selectTarget(badArmor.wrapper, 'v-empty-armor')
-    expect(existsByTest(badArmor.wrapper, 'kill-matrix-unavailable')).toBe(true)
-    expect(byTest(badArmor.wrapper, 'kill-matrix-reason').text()).toMatch(/armor factor/i)
 
     const nonVehicle = await setupTab()
     nonVehicle.store.killMatrix.attackerId = 'v-pz4h'

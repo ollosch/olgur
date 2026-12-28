@@ -2,16 +2,20 @@
   "vehicles": [
     {
       "id": "2024",
-      "nation": "german",
-      "counters": "6",
-      "name": "PzKpfw IVH",
+      "kind": "vehicle",
       "slug": "german_pzkpfw_ivh",
       "counter_image": "german_pzkpfw_ivh.png",
+      "name": "PzKpfw IVH",
+      "nation": "german",
+      "counters": "6",
       "type": "MT",
       "bpv": "73",
-      "rf": "1.5-0.9",
+      "rf": {
+        "from": 1.5,
+        "to": 0.9
+      },
+      "rf_notes": "{{A:RF}} is as follows: 1.5: 8/42-12/42; 1.3: 1/43-6/43; .9: 7/43 on.",
       "dates": {
-        "raw": "8/42-45",
         "start": {
           "year": 1942,
           "month": 8
@@ -19,9 +23,7 @@
         "end": {
           "year": 1945,
           "month": null
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "With 3,774 produced, this was numerically the most important PzKpfw IV and formed the mainstay of the Pz. divisions during the latter years of the war. The Date and game piece also represent about 700 Ausf G which had extra armor bolted onto the hull and superstructure front (the Ausf H itself actually became available during the spring of 1943).<br>\nAn interesting gunnery aid found on the Pz IV, Panther D and Tiger E, was a rotating ring around the inside circumference of the commander's cupola. This cupola was marked from 1 to 12 like a clock, with further subdivisions also indicated. When the turret was traversed, the ring rotated at the same speed but in the opposite direction, thus allowing the commander to tell at a glance the turret's position relative to the vehicle's axis (something easily forgotten in the heat of battle). In addition, he used it to quickly bring the gun to bear on a target; for this purpose the gunner had a clock scale indicator which he had only to align according to the bearing given by the commander and the target would appear in his gunsight.<br>\nA full strength Pz IV platoon was officially comprised of five such {{A:AFV}}, but the ever-present tank shortage in reality reduced this to four in all but certain favoured Pz. divisions.",
       "note_refs": [
@@ -43,74 +45,22 @@
         }
       ],
       "exceptions": [],
-      "kind": "vehicle",
       "weight": 25,
       "radioless": false,
       "open_topped": false,
-      "size": {
-        "raw": "0",
-        "value": 0,
-        "nonstandard": false
-      },
+      "target_size": 0,
       "armor": {
-        "status": "armored",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": 8,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 6,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "side": {
-            "hull": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 4,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 4,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          }
+        "front": {
+          "hull": 8,
+          "turret": -1
         },
-        "adjustments": [
-          {
-            "raw": "-F",
-            "sign": "-",
-            "facings": [
-              "front"
-            ]
-          },
-          {
-            "raw": "+SR",
-            "sign": "+",
-            "facings": [
-              "side",
-              "rear"
-            ]
-          }
-        ],
-        "issues": [],
-        "warnings": []
+        "side": {
+          "hull": 3,
+          "turret": 1
+        },
+        "rear": {
+          "turret": 1
+        }
       },
       "weapon": {
         "display": "75L",
@@ -121,15 +71,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "turret",
-        "gun_type": "t",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "t",
+        "mount": "turret",
+        "requires_bu": false
       },
       "secondary_weapon": null,
       "ammo": [
@@ -257,23 +202,24 @@
       "ife": null,
       "rof": "1",
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": "{{A:RF}} is as follows: 1.5: 8/42-12/42; 1.3: 1/43-6/43; .9: 7/43 on.",
-      "directory": "pzivh",
-      "hlink": "24"
+      "portage_points": null
     },
     {
       "id": "2049",
-      "nation": "german",
-      "counters": "4",
-      "name": "Marder III(t)H",
+      "kind": "vehicle",
       "slug": "german_marder_iiith",
       "counter_image": "german_marder_iiith.png",
+      "name": "Marder III(t)H",
+      "nation": "german",
+      "counters": "4",
       "type": "TD",
       "bpv": "46",
-      "rf": "1.2",
+      "rf": {
+        "from": 1.2,
+        "to": null
+      },
+      "rf_notes": null,
       "dates": {
-        "raw": "5/42-45",
         "start": {
           "year": 1942,
           "month": 5
@@ -281,9 +227,7 @@
         "end": {
           "year": 1945,
           "month": null
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "This was converted from the late model PzKpfw 38(t). The game piece also represents the earlier (and cruder) SdKfz 139 Marder III, of which 47 were used by the Afrika Korps (with the first six arriving 5/42). 417 III H and 463 SdKfz 139 were built.",
       "note_refs": [
@@ -315,66 +259,23 @@
         }
       ],
       "exceptions": [],
-      "kind": "vehicle",
       "weight": 11,
       "radioless": false,
       "open_topped": true,
-      "size": {
-        "raw": "0",
-        "value": 0,
-        "nonstandard": false
-      },
+      "target_size": 0,
       "armor": {
-        "status": "partial",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": 4,
-              "unarmored": false,
-              "partial_unarmored": true
-            },
-            "turret": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": true
-            }
-          },
-          "side": {
-            "hull": {
-              "af": 1,
-              "unarmored": false,
-              "partial_unarmored": true
-            },
-            "turret": {
-              "af": 1,
-              "unarmored": false,
-              "partial_unarmored": true
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": 1,
-              "unarmored": false,
-              "partial_unarmored": true
-            },
-            "turret": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": true
-            }
-          }
+        "front": {
+          "hull": 4,
+          "turret": -1
         },
-        "adjustments": [
-          {
-            "raw": "-F",
-            "sign": "-",
-            "facings": [
-              "front"
-            ]
-          }
-        ],
-        "issues": [],
-        "warnings": []
+        "side": {
+          "hull": 1,
+          "turret": 0
+        },
+        "rear": {
+          "turret": 0
+        },
+        "partial": "uT"
       },
       "weapon": {
         "display": "75L",
@@ -385,15 +286,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "bow",
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": "bow",
+        "requires_bu": false
       },
       "secondary_weapon": null,
       "ammo": [
@@ -522,23 +418,24 @@
       "ife": null,
       "rof": "1",
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": null,
-      "directory": "marderiiith",
-      "hlink": "47"
+      "portage_points": null
     },
     {
       "id": "6019",
-      "nation": "italian",
-      "counters": "4",
-      "name": "SMV M41M 90/53",
+      "kind": "vehicle",
       "slug": "italian_smv_m41m_9053",
       "counter_image": "italian_smv_m41m_9053.png",
+      "name": "SMV M41M 90/53",
+      "nation": "italian",
+      "counters": "4",
       "type": "TD",
       "bpv": "32",
-      "rf": "1.3-1.6",
+      "rf": {
+        "from": 1.3,
+        "to": 1.6
+      },
+      "rf_notes": "Dates and {{A:RF}} for use in Sicily is 1.3 for 7/43 and 1.6 for 8/43.",
       "dates": {
-        "raw": "7-8/43",
         "start": {
           "year": 1943,
           "month": 7
@@ -546,9 +443,7 @@
         "end": {
           "year": 1943,
           "month": 8
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "This {{A:AFV}} consisted of the 90mm {{A:AA}} gun mounted on the rear of a lengthened M14/41 hull and chassis, with the engine moved forward from the rear of the vehicle to a central position. It was hurriedly designed and put into production in early 1942 but, due to the large gun's overstressing the chassis and engine, its manufacture was halted after only 30 of the vehicles ordered had been completed. Another drawback was its lack of space for ammo stowage, only six rounds being carried on the SMV; consequently it was accompanied into action by a turretless L6/40 ammunition carrier. Despite having been conceived and built specifically for {{A:A-T}} use on the Eastern Front, due to their unreliability non were ever sent there. Instead, 24 were formed into the 10th Raggruppamento Semoventi (comprising the CLXI, CLXII and CLXIII Gruppi) which remained in Italy until June 1943 when it was sent to Sicily. There it fought against the U.S. 7th Army in Licata area, where all but two of its SMV 90/53 were lost. The two survivors were ultimately abandoned in Messina. The few left behind in Italy were later seized and used by the Germans. A SMV 90/53 battery contained four such {{A:AFV}} plus four ammo vehicles.",
       "note_refs": [
@@ -578,66 +473,23 @@
           "text": "When an Ammo Vehicle ({{L:E.10}}) is called for by {{A:SSR}} or {{A:DYO}} purchase, use an SMV 47/32. This ammo vehicle has no gun (pace a gun disabled counter on it); instead its {{A:MA}} is a 2 {{A:FP}} AMMG (1 {{A:ROF}}; B11) which may fire only at a target that lies within its {{A:VCA}}. (Place an {{A:AA}} counter on it to signify the {{A:AAMG}}.) It also has a <i>red</i> {{A:CS#}}."
         }
       ],
-      "kind": "vehicle",
       "weight": 16,
       "radioless": false,
       "open_topped": true,
-      "size": {
-        "raw": "1",
-        "value": 1,
-        "nonstandard": false
-      },
+      "target_size": 1,
       "armor": {
-        "status": "partial",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": true
-            },
-            "turret": {
-              "af": 4,
-              "unarmored": false,
-              "partial_unarmored": true
-            }
-          },
-          "side": {
-            "hull": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": true
-            },
-            "turret": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": true
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": true
-            },
-            "turret": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": true
-            }
-          }
+        "front": {
+          "hull": 3,
+          "turret": 1
         },
-        "adjustments": [
-          {
-            "raw": "+F",
-            "sign": "+",
-            "facings": [
-              "front"
-            ]
-          }
-        ],
-        "issues": [],
-        "warnings": []
+        "side": {
+          "hull": 3,
+          "turret": 0
+        },
+        "rear": {
+          "turret": 0
+        },
+        "partial": "u"
       },
       "weapon": {
         "display": "90L",
@@ -648,15 +500,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "bow",
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": "bow",
+        "requires_bu": false
       },
       "secondary_weapon": null,
       "ammo": [
@@ -736,27 +583,23 @@
       "ife": null,
       "rof": "1",
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": "Dates and {{A:RF}} for use in Sicily is 1.3 for 7/43 and 1.6 for 8/43.",
-      "directory": null,
-      "hlink": "16"
+      "portage_points": null
     },
     {
       "id": "2092",
-      "nation": "german",
-      "counters": "0",
-      "name": "Moebelwagen",
+      "kind": "vehicle",
       "slug": "german_moebelwagen",
       "counter_image": "german_moebelwagen.png",
+      "name": "Moebelwagen",
+      "nation": "german",
+      "counters": "0",
       "type": null,
       "bpv": "0",
       "rf": null,
+      "rf_notes": null,
       "dates": {
-        "raw": "",
         "start": null,
-        "end": null,
-        "nonstandard": false,
-        "issue": null
+        "end": null
       },
       "note": "The Moebelwagen (Furniture Van) receives its nickname because of its box-like shape. Over 200 were built. 8-12 full-tracked {{A:AA}} {{A:AFV}} were generally assigned to the HQ company {{A:AA}} platoon of each Pz. regiment, although in some cases {{A:AA}} halftracks were used instead.",
       "note_refs": [
@@ -777,71 +620,22 @@
           "text": "This vehicle had to have its superstructure walls folded down before its gun could be used properly. Therefore, it has two different versions - one on each side of the counter. The \"Moving\" side has the higher {{A:MP}} allotment, but cannot fire at any target at the same level as or at a lower level than itself. The \"Firing\" side permits the {{A:MA}} to fire at all targets normally. Flipping the counter from one side to the other can be accomplished only with its crew {{A:CE}}, and only during a fire phase in which the vehicle does not enter a new hex, and as if the the vehicle were a gun being unlimbered ({{L:C.10.2.1-C.10.2.2}}) [EXC: the crew remains inherent to do so].<br><br>\nWhile in \"Firing\" mode, the crew is always completely exposed to {{A:FP}} from all directions (as is the {{A:MA}}) with no {{A:CE}} {{A:DRM}}, and Random {{A:SW}} Destruction applies to the {{A:MA}}; however, the {{A:AFV}} is not considered to be an unarmored target via its superstructure. In other words, while in \"Firing\" mode, a turret hit is always considered to have struck an armored target, but the crew/{{A:MA}} is always treated as being in an unarmored vehicle."
         }
       ],
-      "kind": "vehicle",
       "weight": 0,
       "radioless": false,
       "open_topped": true,
-      "size": {
-        "raw": "1",
-        "value": 1,
-        "nonstandard": false
-      },
+      "target_size": 1,
       "armor": {
-        "raw": {
-          "af": "6T/3T",
-          "ta": "✱"
+        "front": {
+          "hull": 6,
+          "turret": 0
         },
-        "status": "unsupported",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "side": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          }
+        "side": {
+          "hull": 3,
+          "turret": 0
         },
-        "adjustments": [],
-        "issues": [
-          {
-            "code": "armor-unsupported",
-            "message": "Armor factor \"6T/3T\" contains an unsupported T code."
-          },
-          {
-            "code": "armor-unsupported",
-            "message": "Target armor adjustment \"✱\" contains unsupported token \"✱\"."
-          }
-        ],
-        "warnings": []
+        "rear": {
+          "turret": 0
+        }
       },
       "weapon": {
         "display": "37L",
@@ -852,15 +646,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "turret",
-        "gun_type": "t",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "t",
+        "mount": "turret",
+        "requires_bu": false
       },
       "secondary_weapon": null,
       "ammo": [],
@@ -924,23 +713,24 @@
       "ife": 12,
       "rof": "3",
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": null,
-      "directory": "moebelwagen",
-      "hlink": "85"
+      "portage_points": null
     },
     {
       "id": "2101",
-      "nation": "german",
-      "counters": "4",
-      "name": "Goliath",
+      "kind": "vehicle",
       "slug": "german_goliath",
       "counter_image": "german_goliath.png",
+      "name": "Goliath",
+      "nation": "german",
+      "counters": "4",
       "type": "SPDC",
       "bpv": "40",
-      "rf": "1.5",
+      "rf": {
+        "from": 1.5,
+        "to": null
+      },
+      "rf_notes": null,
       "dates": {
-        "raw": "7/43-45",
         "start": {
           "year": 1943,
           "month": 7
@@ -948,9 +738,7 @@
         "end": {
           "year": 1945,
           "month": null
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "This was a remotely controlled (via wire) full-tracked {{A:SP}} demolition device that was guided to its target and then detonated. Several different models were built, with different motors (electric or gasoline) and he payloads, so the game piece is generic. Depending on the model, it carried 132 - 165 lbs. of high explosive (a rare late model carried 220 lbs.) and was used primarily by special Pioneer units for the destruction of strongpoints and the clearance of minefields. Initially its use met with success - but as Allied troops came to recognize it learned of its vulnerability to even small arms fire, they were more often than not able to destroy it long before it could reach his target. 7,600 of all models were built.<br>\nA Goliath, since its {{A:M#}} is 11 can be towed by any vehicle having a {{A:T#}} ≤ 11; to be (un)hooked it must be (un)limbered as if a non-{{A:QSU}} Gun. A Goliath can also, when unlimbered, move under its own power via remote control; the controller can only be its unpinned, good order, purchase-associated {{A:HS}} (the Goliath's {{A:BPV}} includes the purchase of a 3-3-8 {{A:HS}}). Control/detonation of a Goliath is considered use of a {{A:SW}}. Remote control itself does not cause loss of concealment/{{A:HIP}}, but if the controller becomes pinned/broken/{{A:BU}} the Goliath must immediately stop and cannot be detonated until the controller is free of this condition (if the controller becomes berserk/captured/eliminated the Goliath is immediately eliminated). To be remotely controlled, the Goliath must start its {{A:MPh}} in the {{A:LOS}} of its controller and is treated as a fully-tracked {{A:BU}} {{A:AFV}} for movement purposes [EXC: it does not pay {{A:MP}} for {{A:VCA}} change; it is immediately eliminated if it enters a non-dry stream; it can enter a wire/rubble hex or cross a wall/roadblock/hedge/bocage hexside but is immobilized though not eliminated when it does so; it cannot carry any {{A:PRC}}/{{A:PP}} or make an {{A:OVR}}]. The Goliath has a range of 16 hexes; i.e. it may not be farther than 16 hexes from its controller while unlimbered. If for any reason the range becomes greater than this (e.g. the controller breaks and routs away), the Goliath is immediately eliminated. When a Goliath enters a hex to which the {{A:LOS}} from its controller is hindered, it must undergo a Bog {{A:DR}} using all applicable modifiers (including Nationality {{A:DRM}}). A bogged Goliath is treated like any other bogged vehicle. If the Goliath moves out of the controller's {{A:LOS}} it is immediately eliminated. A controller cannot move in the same {{A:MPh}} as his Goliath moves; nor vice versa; he can, however, advance in the same Player turn in which his Goliath moves.<br>\nA Goliath attacks (and may attack the same targets) as a Placed {{A:DC}}, but with 36 {{A:FP}}. A Goliath can be detonated (i.e., attack) in a friendly {{A:AFPh}} - but only if its controller can use a {{A:SW}} and is unpinned, non-{{A:BU}}, in good order and has a {{A:LOS}} to both the Goliath and at least one enemy unit or bridge that can be effected by its attack. If a Goliath becomes a Burning Wreck or is detonated, it explodes in the same manner as 36 {{A:FP}} Placed {{A:DC}} attack [EXC: The Goliath has a X11, used as per {{L:A.23.4}}] vs. all unarmored units in its hex and a 16 {{A:FP}} {{A:DC}} attack vs. such units in each hex adjacent to it. The same effects {{A:DR}} is used to resolve all attacks. Placement is considered to be at the level occupied by the Goliath; treat as Successfully Positioned ({{L:C.7.3.4.6}}) vs the weakest rear {{A:AF}} of each {{A:AFV}} in the Goliath's hex [EXC: if the designated target in the Goliath's hex is a single stopped {{A:AFV}}, the Goliath is treated as Optimally Positioned; {{L:C.7.3.4.6}}]; and as Poorly Positioned vs any {{A:AFV}} in the adjacent hexes (using the Target Facing the {{A:AFV}} presents to the Goliath's hex). An exploding Goliath can effect a fortification counter (or minefield; use {{L:B.28.6.2}}) only if in the same hex with it. Alternatively, a Goliath can be detonated at any time during another friendly fire phase, provided the above-mentioned controller conditions are met; such use incurs a +2 effects {{A:DRM}} (regardless of whether or not the Goliath/target are in moving/in Motion).<br>\nFor defensive fire purposes a Goliath is always treated as an unarmored vehicle. {{A:CC}} vs. a Goliath is always sequential; moreover, the Goliath can attack in the {{A:CCPh}} (in its sequential order) by its controller detonating it (the above-mentioned +2 {{A:DRM}} does not apply). A Goliath cannot be captured in {{A:CC}}. The Goliath counter is removed whenever it attacks or is destroyed - and if destroyed such that it would have become a Burning Wreck if it had wreck capability, it instead automatically detonates.<br>\nA Goliath detonated by Defensive First Fire does not leave Residual {{A:FP}}.<br>\nFor stacking purposes a Goliath is considered a {{A:SW}} ({{L:A.5.4}}). When used in connection with the Goliath, the term \"immediately\" eliminated) implies removal from play before any chance to detonate it.<br>\n<b>Errata</b>: The counter should have three white stars on the Limbered side.",
       "note_refs": [
@@ -964,77 +752,26 @@
         }
       ],
       "exceptions": [],
-      "kind": "vehicle",
       "weight": 0.5,
       "radioless": false,
       "open_topped": false,
-      "size": {
-        "raw": "3",
-        "value": 3,
-        "nonstandard": true
-      },
+      "target_size": 3,
       "armor": {
-        "status": "unarmored",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": false
-            }
-          },
-          "side": {
-            "hull": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": false
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": true,
-              "partial_unarmored": false
-            }
-          }
-        },
-        "adjustments": [],
-        "issues": [],
-        "warnings": []
+        "unarmored": true
       },
       "weapon": {
         "display": "DC[16]",
         "caliber_mm": null,
-        "barrel": "none",
+        "barrel": null,
         "kind": "dc",
         "no_ap": false,
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": null,
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": false,
-        "unusable_reason": "Main armament is a Demo Charge (DC), not a direct-fire gun.",
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": null,
+        "requires_bu": false
       },
       "secondary_weapon": null,
       "ammo": [],
@@ -1098,23 +835,24 @@
       "ife": null,
       "rof": null,
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": null,
-      "directory": "goliath",
-      "hlink": "93"
+      "portage_points": null
     },
     {
       "id": "9019",
-      "nation": "french",
-      "counters": "10",
-      "name": "B1-bis",
+      "kind": "vehicle",
       "slug": "french_b1bis",
       "counter_image": "french_b1bis.png",
+      "name": "B1-bis",
+      "nation": "french",
+      "counters": "10",
       "type": "HT",
       "bpv": "52",
-      "rf": "1.2-1.5",
+      "rf": {
+        "from": 1.2,
+        "to": 1.5
+      },
+      "rf_notes": "Dates and {{A:RF}} are 5/40 (1.2), 6/40 (1.4), and 3-4/45 (Free French only; 1.5).",
       "dates": {
-        "raw": "38-4/45",
         "start": {
           "year": 1938,
           "month": null
@@ -1122,9 +860,7 @@
         "end": {
           "year": 1945,
           "month": 4
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "Intended originally as a heavy infantry support tank, the first prototype of the Char B appeared in January 1929. Testing and altered design requirements resulted in the Char B1, which entered service at the end of 1935. 35 of this model were built (but in 1940 were being used as training vehicles and consequently saw little or no combat). Further modifications led to the <i>Char de Bataille B1 bis</i> which, compared to its predecessor, featured heavier armor, a bigger engine, and a more powerful gun in a new turret. The B1-bis was a sophisticated and powerful weapon for its time, but suffered from a number of drawbacks, among which were its one-man turret, poor communication equipment, relatively slow speed and short radius of action, and a complexity that hampered mass production. The turret and gun were the same as used on the S35. The bow-mounted 75mm howitzer and {{A:MG}} wre aimed and fired by the driver. They could be elevated, but had no lateral traverse; i.e., the tank itself had to be turned in order to aim them horizontally. For this purpose a hydrostatically controlled auxiliary differential allowed infinitely fine variations in steering. This system was quite complex, however, and prone to breakdowns. By May 10th 1940, some 243 were deployed in combat units. They formed the main striking force of the DCR, equipping the 28th and 37th BCC of the 1st DCR, the 8th and 15th BCC of the 2nd DCR, the 41st and 49th BCC of the 3rd DCR, and the 46th and 47th BCC of the 4th DCR. They were also used to form the 347th-349th, 352nd and 343rd CACC. In late June a few were issued to the 10th BCC as well. A B1-bis <i>section</i> normally comprised three, and a <i>compagnie</i> ten, such {{A:AFV}}. A total of 368 were built. In action the armor of the B1-bis proved nearly impervious to all but the German 88, aside from a vulnerable engine grille on the port-side hull (very few German units actually discovered this Achilles' heel during the fighting). Many B1-bis, however, were lost prematurely through breakdown or fuel shortage.<br><br>\nOf the 161 B1-bis captured by the Wehrmacht, 60 were converted to flamethrower tanks in 1941-42 by substituting a flame gun for the 75mm and adding an armored fuel container at the rear of the vehicle; these saw action in France, Holland (some being used against British paratroopers around Arnhem), the Balkans and the Crimea. 16 more were converted to {{A:SP}} 105mm howitzers. The Free French used 17 recaptured B1-bis to form the 2nd squadron of the 13th Dragoons, which fought along the Gironde river in 1945.",
       "note_refs": [
@@ -1202,87 +938,51 @@
           "text": "The 47 is a {{A:1MT}} gun, while the 75* {{A:SA}} is a bow-mounted {{A:NT}} gun. Either the {{A:MA}} or {{A:SA}} can claim the possibility of armor-leader direction, but only the one that fires <i>first</i> in a phase (treating the Defensive First and Final Fire as one phase) can actually use it.<br><br>\nThe 75* {{A:SA}} cannot use Intensive Fire - as signified by \"No IF\" on the counter.<br><br>\nAP9 applies only the 75* {{A:SA}} - as signified by the superscript \"<sup>75</sup>\".<br><br>\nThe 75* {{A:SA}} receives an extra +1 {{A:TH}} {{A:DRM}} when firing at a moving/Motion target - as signified by a white dot beside the {{A:SA}} designation on the counter. Whenever the 75* {{A:SA}} fires at a moving/Motion target and/or without using an Acquired-Target {{A:DRM}}, and whenever the {{A:BMG}} fires at a target that is <i>not</i> currently acquired by the 75* {{A:SA}}, all Acquisition currently held by the 47 {{A:MA}} is immediately lost.<br><br>\nIn addition to normal {{A:CH}} possibilities, a hit on the <i>port-side hull</i> of a B1-bis achieved by a weapon using the Vehicle Target Type (or a {{A:LATW}} {{A:TH}} Table) is a {{A:CH}} if its Original {{A:TH}} {{A:DR}} was a \"3\"."
         }
       ],
-      "kind": "vehicle",
       "weight": 32,
       "radioless": true,
       "open_topped": false,
-      "size": {
-        "raw": "-1",
-        "value": -1,
-        "nonstandard": false
-      },
+      "target_size": -1,
       "armor": {
-        "status": "armored",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": 8,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 6,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "side": {
-            "hull": {
-              "af": 6,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 6,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": 6,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 6,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          }
+        "front": {
+          "hull": 8,
+          "turret": -1
         },
-        "adjustments": [
-          {
-            "raw": "-F",
-            "sign": "-",
-            "facings": [
-              "front"
-            ]
-          }
-        ],
-        "issues": [],
-        "warnings": []
+        "side": {
+          "hull": 6,
+          "turret": 0
+        },
+        "rear": {
+          "turret": 0
+        }
       },
       "weapon": {
         "display": "47",
         "caliber_mm": 47,
-        "barrel": "none",
+        "barrel": null,
         "kind": "gun",
         "no_ap": false,
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "turret",
-        "gun_type": "st",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "1mt",
+        "mount": "turret",
+        "requires_bu": true
       },
-      "secondary_weapon": null,
+      "secondary_weapon": {
+        "display": "75*",
+        "caliber_mm": 75,
+        "barrel": "short",
+        "kind": "gun",
+        "no_ap": false,
+        "no_he": false,
+        "ft": false,
+        "ft_two_hex": false,
+        "optional": false,
+        "gun_type": "nt",
+        "mount": "bow",
+        "requires_bu": false
+      },
       "ammo": [
         {
           "type": "AP",
@@ -1364,33 +1064,32 @@
       "ife": null,
       "rof": null,
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": "Dates and {{A:RF}} are 5/40 (1.2), 6/40 (1.4), and 3-4/45 (Free French only; 1.5).",
-      "directory": null,
-      "hlink": "13"
+      "portage_points": null
     },
     {
       "id": "2054",
-      "nation": "german",
-      "counters": "4",
-      "name": "JgPz IV",
+      "kind": "vehicle",
       "slug": "german_jgpz_iv",
       "counter_image": "german_jgpz_iv.png",
+      "name": "JgPz IV",
+      "nation": "german",
+      "counters": "4",
       "type": "TD",
       "bpv": "58",
-      "rf": "1.3",
+      "rf": {
+        "from": 1.3,
+        "to": null
+      },
+      "rf_notes": null,
       "dates": {
-        "raw": "3/44-35",
         "start": {
           "year": 1944,
           "month": 3
         },
         "end": {
-          "year": 1935,
+          "year": 1945,
           "month": null
-        },
-        "nonstandard": true,
-        "issue": "Dates \"3/44-35\" end before they start."
+        }
       },
       "note": "This was the intended replacement for the StuG III. Designed specifically as a TD, it used the PzKpfw IV chassis and had well-sloped armor. A 1944 TD battalion often contained a mixture of StuG III and JgPz IV.<br>\nA total of 769 were built. The \"(L)\" in the piece name indicates \"late model\".",
       "note_refs": [
@@ -1404,67 +1103,22 @@
         }
       ],
       "exceptions": [],
-      "kind": "vehicle",
       "weight": 24,
       "radioless": false,
       "open_topped": false,
-      "size": {
-        "raw": "1",
-        "value": 1,
-        "nonstandard": false
-      },
+      "target_size": 1,
       "armor": {
-        "status": "armored",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": 11,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 11,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "side": {
-            "hull": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 4,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": 3,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": 4,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          }
+        "front": {
+          "hull": 11,
+          "turret": 0
         },
-        "adjustments": [
-          {
-            "raw": "+SR",
-            "sign": "+",
-            "facings": [
-              "side",
-              "rear"
-            ]
-          }
-        ],
-        "issues": [],
-        "warnings": []
+        "side": {
+          "hull": 3,
+          "turret": 1
+        },
+        "rear": {
+          "turret": 1
+        }
       },
       "weapon": {
         "display": "75L",
@@ -1475,15 +1129,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "bow",
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": "bow",
+        "requires_bu": false
       },
       "secondary_weapon": null,
       "ammo": [
@@ -1615,23 +1264,24 @@
       "ife": null,
       "rof": "1",
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": null,
-      "directory": "jgpziv",
-      "hlink": "52"
+      "portage_points": null
     },
     {
       "id": "5072",
-      "nation": "british",
-      "counters": "2",
-      "name": "Marmon-Herr. IIIv",
+      "kind": "vehicle",
       "slug": "british_marmonherr_iiiv",
       "counter_image": "british_marmonherr_iiiv.png",
+      "name": "Marmon-Herr. IIIv",
+      "nation": "british",
+      "counters": "2",
       "type": "AC",
       "bpv": "30",
-      "rf": "1.6-1.3",
+      "rf": {
+        "from": 1.6,
+        "to": 1.3
+      },
+      "rf_notes": "Dates and {{A:RF}} for use in North Africa are 9-10/41 (1.6), 11/41-4/42 (1.5), 5-7/42 (1.4), 8-12/42 (1.3), and 1-5/43 (1.4).",
       "dates": {
-        "raw": "9/41-5/43",
         "start": {
           "year": 1941,
           "month": 9
@@ -1639,9 +1289,7 @@
         "end": {
           "year": 1943,
           "month": 5
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "From their very first clash with German armored cars it was apparent, that Marmon-Herringtons needed heavier armament. Though the Mks II and III never had better weapons installed at the factory, authorization was soon granted in North Africa to replace the turret of some vehicles with captured Italian 20mm {{A:AA}} guns. Later, various {{A:AT}} weapons such as the German 37mm, Italian 47mm and British 2pdr were also fitted - but these modifications were not officially authorized. In late 1941 such variants averaged about one per Marmon-Herrington squadron; by late 1942 they averaged about one per troop. The game pieces generically represent two of the more common types; \"v\" in th name stands for \"variant\".",
       "note_refs": [
@@ -1685,86 +1333,36 @@
         }
       ],
       "exceptions": [],
-      "kind": "vehicle",
       "weight": 5,
       "radioless": false,
       "open_topped": true,
-      "size": {
-        "raw": "0",
-        "value": 0,
-        "nonstandard": false
-      },
+      "target_size": 0,
       "armor": {
-        "raw": {
-          "af": "1/0",
-          "ta": "+ASR"
+        "front": {
+          "hull": 1,
+          "turret": 0
         },
-        "status": "unsupported",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "side": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          }
+        "side": {
+          "hull": 0,
+          "turret": 1
         },
-        "adjustments": [],
-        "issues": [
-          {
-            "code": "armor-unsupported",
-            "message": "Target armor adjustment \"+ASR\" contains unsupported facing \"A\"."
-          }
-        ],
-        "warnings": []
+        "rear": {
+          "turret": 1
+        }
       },
       "weapon": {
         "display": "47",
         "caliber_mm": 47,
-        "barrel": "none",
+        "barrel": null,
         "kind": "gun",
         "no_ap": false,
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "bow",
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": "bow",
+        "requires_bu": false
       },
       "secondary_weapon": null,
       "ammo": [],
@@ -1835,23 +1433,24 @@
       "ife": null,
       "rof": "2",
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": "Dates and {{A:RF}} for use in North Africa are 9-10/41 (1.6), 11/41-4/42 (1.5), 5-7/42 (1.4), 8-12/42 (1.3), and 1-5/43 (1.4).",
-      "directory": null,
-      "hlink": "49"
+      "portage_points": null
     },
     {
       "id": "9002",
-      "nation": "french",
-      "counters": "2",
-      "name": "FT-17C",
+      "kind": "vehicle",
       "slug": "french_ft17c",
       "counter_image": "french_ft17c.png",
+      "name": "FT-17C",
+      "nation": "french",
+      "counters": "2",
       "type": "Tt",
       "bpv": "16",
-      "rf": "1.5",
+      "rf": {
+        "from": 1.5,
+        "to": null
+      },
+      "rf_notes": "Dates are 5-6/40 [EXC: {{A:NA}} in Norway], 6-7/41, 11/42 ({{A:NA}} vs Axis), and 3/45",
       "dates": {
-        "raw": "18-3/45",
         "start": {
           "year": 1918,
           "month": null
@@ -1859,9 +1458,7 @@
         "end": {
           "year": 1945,
           "month": 3
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "With its revolutionary combination of 360° traverse armament, rear-mounted engine and fully tracked chassis, the FT-17 was the direct ancestor of the modern tank. Designed and developed by Col. (later Gen.) Jean-Baptiste Estienne and the industrialist Louis Renault, and known officially as the <i>Char Leger Renault FT mle 1917</i> (\"FT\" being the production code assigned by Renault), almost 3,200 of various models had been manufactured by the end of WW1, with the number rising postwar to some 3,800. First to be built was the {{A:MG}}-armed FT17 <i>Mitrailleuse</i>, followed by the FT-17 <i>Cannon</i> with a 37mm gun derived from the Infantry support weapon, and the the FT-17 75BS with a Blockhaus Schneider 75mm howitzer. (A fourth type, not included in the game, was an unarmed radio vehicle designated the FT-17 TSF.) Due to its slow speed, short range of 12-21 miles and general fragility, the FT-17 was usually transported by truck for journeys of any length. FT-17 were exported to a large number of foreign countries after WW1, and saw more action between the wars (including use by both sides in the Spanish Civil War) than any other tank type. In the 1930s the FT-17M received a newer type of {{A:MG}}; this version is referred to in some sources as the FT-31. Modified versions of the FT-17 were built in the U.S.A. (the 6-Ton Tank), Italy (the Fiat 3000; Italian Vehicle Note 1) and the U.S.S.R. (the KS and MS series). In May 1940 the French still possessed almost 1,600, of which some 536 were on active duty in France, equipping nine BCC (most of which were behind the Maginot Line), three CACC, and about a hundred independent <i>sections</i> used primarily for the defense of certain cities, airfields and military installations. In addition, 244 were stationed in French North Africa, 54 in the Levant, and one company in Indo-China. A <i>section</i> (i.e., platoon) theoretically comprised a mixture of five FT-17M and FT-17C plus one FT-17 75BS; independent <i>sections</i>, however, contained five FT-17M. The Germans captured hundreds of FT-17, and used them in action on a few occasions; e.g., one FT-17C at Dieppe in 1942 (which allegedly managed to immobilize a Churchill), and seventeen FT-17 that operated against the Paris Resistance in August 1944.",
       "note_refs": [
@@ -1882,71 +1479,22 @@
           "text": "Minimum road {{A:MP}} cost is one {{A:MP}}; i.e., no FT-17 may use the ½-{{A:MP}} road rate even if {{A:CE}} - as signified by \"Road Rate {{A:NA}}\" on the counter."
         }
       ],
-      "kind": "vehicle",
       "weight": 7,
       "radioless": true,
       "open_topped": false,
-      "size": {
-        "raw": "1",
-        "value": 1,
-        "nonstandard": false
-      },
+      "target_size": 1,
       "armor": {
-        "raw": {
-          "af": "",
-          "ta": "+FSR"
+        "front": {
+          "hull": 1,
+          "turret": 1
         },
-        "status": "unsupported",
-        "cells": {
-          "front": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "side": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          },
-          "rear": {
-            "hull": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            },
-            "turret": {
-              "af": null,
-              "unarmored": false,
-              "partial_unarmored": false
-            }
-          }
+        "side": {
+          "hull": 0,
+          "turret": 1
         },
-        "adjustments": [],
-        "issues": [
-          {
-            "code": "armor-missing",
-            "message": "Armor factor is empty."
-          },
-          {
-            "code": "armor-unsupported",
-            "message": "Target armor adjustment \"+FSR\" cannot be applied without an armor factor."
-          }
-        ],
-        "warnings": []
+        "rear": {
+          "turret": 1
+        }
       },
       "weapon": {
         "display": "37*",
@@ -1957,15 +1505,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "turret",
-        "gun_type": "st",
-        "stabilized": false,
-        "requires_buttoned_up": true,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "1mt",
+        "mount": "turret",
+        "requires_bu": true
       },
       "secondary_weapon": null,
       "ammo": [
@@ -2045,25 +1588,26 @@
       "ife": null,
       "rof": null,
       "towing_number": null,
-      "portage_points": null,
-      "rf_notes": "Dates are 5-6/40 [EXC: {{A:NA}} in Norway], 6-7/41, 11/42 ({{A:NA}} vs Axis), and 3/45",
-      "directory": null,
-      "hlink": "1"
+      "portage_points": null
     }
   ],
   "ordnance": [
     {
       "id": "3007",
-      "nation": "us",
-      "counters": "4",
-      "name": "M1 57mm AT Gun",
+      "kind": "ordnance",
       "slug": "us_m1_57mm_at_gun",
       "counter_image": "us_m1_57mm_at_gun.png",
+      "name": "M1 57mm AT Gun",
+      "nation": "us",
+      "counters": "4",
       "type": "AT",
       "bpv": "33",
-      "rf": "1.3-1.0",
+      "rf": {
+        "from": 1.3,
+        "to": 1.0
+      },
+      "rf_notes": null,
       "dates": {
-        "raw": "7/43-45",
         "start": {
           "year": 1943,
           "month": 7
@@ -2071,9 +1615,7 @@
         "end": {
           "year": 1945,
           "month": null
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "By 1941 the Army had realized that its 37mm {{A:AT}} gun was rapidly becoming obsolete. Since it might take several years to design and develop a new gun, the British 6-pounder was copied, with minor alterations made for American preferences and production methods. Some 16,000 of the M1 were built, and from mid 1943 it gradually replaced the 37mm M3A1 in the {{A:ETO}}. In mid 1943 tha Army also reorganized its infantry divisions; subsequently the 57mm could be found in the division's HQ company, as well as in the infantry battalion HQ company's {{A:AT}} platoon and the infantry regiment's {{A:AT}} company (first appearing in the latter company, and only later in the battalion {{A:AT}} platoon). Each armored infantry company had one platoon (towed by M2 halftracks), as did the armored division's HQ company. In an airborne division {{A:AT}} guns were found in the gilder infantry regiment, the glider infantry battalions (in 1945), the airborne {{A:AA}} battalion, and the artillery battalions which were often towed by Jeeps. Unlike most British, Soviet, and German divisions, a U.S. Army division had no organic {{A:AT}} battalion - divisional {{A:AT}} assets being in the form of one or more attached {{A:TD}} battalions. Exceptions to this were the 10th Mountain Division in Italy with its {{A:AT}} battalion of 18 57mm guns, and the airborne divisions which had a combined {{A:AA}}/{{A:AT}} battalion.",
       "note_refs": [],
@@ -2092,7 +1634,6 @@
           "text": "Dates for use in the {{A:ETO}} and {{A:PTO}} are 7/43-5/45 and 44-45 respectively. Decrease {{A:ETO}} {{A:RF}} by .1 for each two-month period after 8/43, until 1.0 is reached in 1/44. {{A:PTO}} {{A:RF}} is 1.2."
         }
       ],
-      "kind": "ordnance",
       "weapon": {
         "display": "57L",
         "caliber_mm": 57,
@@ -2102,15 +1643,10 @@
         "no_he": true,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "non_turreted",
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": "non_turreted",
+        "requires_bu": false
       },
       "ammo": [
         {
@@ -2204,25 +1740,24 @@
       },
       "range": "247",
       "manhandling": 10,
-      "target_size": {
-        "raw": "+1",
-        "value": 1,
-        "nonstandard": false
-      },
-      "hlink": "7"
+      "target_size": 1
     },
     {
       "id": "7029",
-      "nation": "chinese",
-      "counters": "2",
-      "name": "Obice da 149/13",
+      "kind": "ordnance",
       "slug": "chinese_obice_da_14913",
       "counter_image": "chinese_obice_da_14913.png",
+      "name": "Obice da 149/13",
+      "nation": "chinese",
+      "counters": "2",
       "type": "ART",
       "bpv": "34",
-      "rf": "1.5-1.6",
+      "rf": {
+        "from": 1.5,
+        "to": 1.6
+      },
+      "rf_notes": null,
       "dates": {
-        "raw": "28-45",
         "start": {
           "year": 1928,
           "month": null
@@ -2230,9 +1765,7 @@
         "end": {
           "year": 1945,
           "month": null
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "The Chinese government purchased a number of these howitzers (Italian Ordnance Note 14). The game piece also represents various other WW1-era heavy howitzers such as the Krupp sFH 13 and the M1918 155mm (U.S. Ordnance Note 17). The latter was supplied in small numbers to X-Force in Burma, where it was used by elements of the Chinese 12th Field Artillery Battalion. In China the Nationalists also employed some Japanese Year-4 Type 150mm howitzers, some imported and others captured, plus a few Soviet 152mm guns/howitzers. One source states that the first use of 150mm artillery by the Chinese during the War of Resistance (i.e., the 1937-45 Sino-Japanese conflict) occurred in the fighting around Taierzhuang (Tai-erh-chuang) in early 1938. China's Chief or Ordnance stated in mid 1942 that Nationalist forces possessed 60 howitzers of \"6-in.\" caliber.",
       "note_refs": [],
@@ -2257,7 +1790,6 @@
           "text": "{{A:RF}} for use in China is 1.6. Dates and {{A:RF}} for use in Burma are 6/44-3/45 and 1.5."
         }
       ],
-      "kind": "ordnance",
       "weapon": {
         "display": "150*",
         "caliber_mm": 150,
@@ -2267,15 +1799,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "non_turreted",
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": "non_turreted",
+        "requires_bu": false
       },
       "ammo": [
         {
@@ -2350,25 +1877,24 @@
       },
       "range": "220",
       "manhandling": 5,
-      "target_size": {
-        "raw": "-1",
-        "value": -1,
-        "nonstandard": false
-      },
-      "hlink": "14"
+      "target_size": -1
     },
     {
       "id": "9019",
-      "nation": "allied",
-      "counters": "4",
-      "name": "Machinecannon 20mm M-35",
+      "kind": "ordnance",
       "slug": "allied_machinecannon_20mm_m35",
       "counter_image": "allied_machinecannon_20mm_m35.png",
+      "name": "Machinecannon 20mm M-35",
+      "nation": "allied",
+      "counters": "4",
       "type": "AT",
       "bpv": "25",
-      "rf": "1.2",
+      "rf": {
+        "from": 1.2,
+        "to": null
+      },
+      "rf_notes": null,
       "dates": {
-        "raw": "40",
         "start": {
           "year": 1940,
           "month": null
@@ -2376,9 +1902,7 @@
         "end": {
           "year": 1940,
           "month": null
-        },
-        "nonstandard": false,
-        "issue": null
+        }
       },
       "note": "The Danes foresaw the use of armor in the upcoming conflict, but were almost powerless to defend against it. A limited pre-war defense budget forced the use of weapons initially designed for one role to serve dual-purpose roles once the war broke out. One such weapon was the Madsen 20mm Autocannon. Initially designed for Denmarks airforce, the Autocannon was converted to use on the sidecar of the Nimbus motorcycle (see Allied Minor Vehicle Note 24) and pressed into both anti-personnel and anti-tank use.",
       "note_refs": [
@@ -2409,7 +1933,6 @@
           "text": "The {{A:B#}} for the M-35 is decreased by one to B10 when using {{A:IFE}} as signified by \"{{A:IFE}}=B10\" on the counter. The M-35 is repaired on a {{A:dr}} of 1 or 2 and removed on a {{A:dr}} of 6 as signified by \"R2\" and \"X6\" in the corners of the counter."
         }
       ],
-      "kind": "ordnance",
       "weapon": {
         "display": "20L",
         "caliber_mm": 20,
@@ -2419,15 +1942,10 @@
         "no_he": false,
         "ft": false,
         "ft_two_hex": false,
-        "mount": "non_turreted",
-        "gun_type": "nt",
-        "stabilized": false,
-        "requires_buttoned_up": false,
-        "usable": true,
-        "unusable_reason": null,
         "optional": false,
-        "superscripts": [],
-        "unknown_tokens": []
+        "gun_type": "nt",
+        "mount": "non_turreted",
+        "requires_bu": false
       },
       "ammo": [],
       "features": {
@@ -2469,12 +1987,7 @@
       },
       "range": "50",
       "manhandling": 12,
-      "target_size": {
-        "raw": "+1",
-        "value": 1,
-        "nonstandard": false
-      },
-      "hlink": "19"
+      "target_size": 1
     }
   ]
 }

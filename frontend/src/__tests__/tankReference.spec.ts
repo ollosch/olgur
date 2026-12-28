@@ -82,7 +82,7 @@ const fixtures: GameDatum[] = [
       slug: 'german_panther',
       counter_image: 'german_panther.png',
       dates: dateRange(1943, 1945),
-      size: makeTargetSize(1),
+      target_size: makeTargetSize(1),
       armor: makeArmor(
         { frontHull: 8, frontTurret: 11, sideHull: 4, sideTurret: 6, rearHull: 4, rearTurret: 6 },
         { rawAf: '8/4', rawTa: '+FSR' },
@@ -149,7 +149,7 @@ const fixtures: GameDatum[] = [
       bpv: null,
       rf: null,
       rf_notes: null,
-      weapon: makeWeapon({  display: '75', caliber_mm: 75, barrel: 'none', gun_type: 't' }),
+      weapon: makeWeapon({  display: '75', caliber_mm: 75, barrel: null, gun_type: 't' }),
     },
     'M4 Sherman',
   ),
@@ -594,7 +594,7 @@ describe('Tank Tool Reference tab', () => {
         .map((field) => field.attributes('data-field-key')),
     ).toEqual(['counters', 'dates', 'bpv', 'rf', 'rf_notes'])
     expect(metadata.find('[data-field-key="counters"]').text()).toContain('4')
-    expect(metadata.find('[data-field-key="dates"]').text()).toContain('43-45')
+    expect(metadata.find('[data-field-key="dates"]').text()).toContain('1943 – 1945')
     expect(metadata.find('[data-field-key="bpv"]').text()).toContain('40')
     expect(metadata.find('[data-field-key="rf"]').text()).toContain('1.3')
     expect(
@@ -684,7 +684,7 @@ describe('Tank Tool Reference tab', () => {
     expect(detail.text()).not.toMatch(/[†‡]|&dagger/)
   })
 
-  it('renders armor as a 3x2 grid with armored, zero, unarmored, partial, and unsupported states', async () => {
+  it('renders armor as a 3x2 grid with armored, zero, unarmored, and partial states', async () => {
     const armored = mountDetailDatum(
       vehicle(
         'v-armor-grid',
@@ -693,20 +693,13 @@ describe('Tank Tool Reference tab', () => {
           armor: makeArmor(
             {
               frontHull: 8,
-              frontTurret: 0,
+              frontTurret: 8,
               sideHull: 3,
               sideTurret: 4,
               rearHull: 3,
               rearTurret: 4,
             },
-            {
-              rawAf: '8/3',
-              rawTa: '-F/+SR',
-              adjustments: [
-                { raw: '-F', sign: '-', facings: ['front'] },
-                { raw: '+SR', sign: '+', facings: ['side', 'rear'] },
-              ],
-            },
+            { rawAf: '8/3', rawTa: '-F/+SR' },
           ),
         },
         'Grid Tank',
@@ -730,13 +723,14 @@ describe('Tank Tool Reference tab', () => {
     expect(cells[0]!.attributes('data-aspect')).toBe('hull')
     expect(cells[0]!.attributes('data-armor-state')).toBe('armored')
     expect(cells[0]!.attributes('aria-label')).toContain('Front hull')
-    // AF 0 is a meaningful value and stays visible.
-    expect(cells[3]!.text()).toContain('0')
-    expect(cells[3]!.attributes('aria-label')).toContain('0')
+    expect(cells[3]!.text()).toContain('8')
+    expect(cells[3]!.attributes('aria-label')).toContain('8')
     const adjustments = armorField
       .findAll('[data-test="tank-reference-armor-adjustment"]')
       .map((chip) => chip.text())
-    expect(adjustments).toEqual(['-F', '+SR'])
+    expect(adjustments).toEqual(['+SR'])
+    expect(armorField.find('[data-test="tank-reference-armor-raw"]').exists()).toBe(false)
+    expect(armorField.find('[data-test="tank-reference-armor-issues"]').exists()).toBe(false)
 
     const unarmored = mountDetailDatum(
       vehicle(
@@ -797,49 +791,7 @@ describe('Tank Tool Reference tab', () => {
     expect(partialCells[5]!.attributes('data-armor-state')).toBe('partial-unarmored')
     expect(partialCells[5]!.attributes('aria-label')).toContain('partially unarmored')
 
-    const unsupported = mountDetailDatum(
-      vehicle(
-        'v-armor-unsupported',
-        {
-          name: 'Moebelwagen',
-          armor: makeArmor(
-            {
-              frontHull: null,
-              frontTurret: null,
-              sideHull: null,
-              sideTurret: null,
-              rearHull: null,
-              rearTurret: null,
-            },
-            {
-              status: 'unsupported',
-              rawAf: '6T/3T',
-              rawTa: '✱',
-              issues: [
-                { code: 'armor-unsupported', message: 'Armor factor "6T/3T" is unsupported.' },
-              ],
-              warnings: ['Target armor adjustment could not be normalized.'],
-            },
-          ),
-        },
-        'Moebelwagen',
-      ),
-    )
-    expect(
-      unsupported.find('[data-test="tank-reference-armor-status"]').text(),
-    ).toBe('Unsupported')
-    expect(
-      unsupported
-        .findAll('[data-test="tank-reference-armor-cell"]')
-        .every((cell) => cell.attributes('data-armor-state') === 'unsupported'),
-    ).toBe(true)
-    expect(unsupported.find('[data-test="tank-reference-armor-issue"]').text()).toContain(
-      'Armor factor "6T/3T" is unsupported.',
-    )
-    expect(unsupported.find('[data-test="tank-reference-armor-warning"]').text()).toContain(
-      'Target armor adjustment could not be normalized.',
-    )
-    expect(unsupported.find('[data-test="tank-reference-armor-raw"]').text()).toContain('6T/3T')
+
   })
 
   it('renders structured ammunition rows with prominent depletion, availability dates, theater, and subtle unknown tokens', async () => {
@@ -937,7 +889,7 @@ describe('Tank Tool Reference tab', () => {
         'v-rf-exception',
         {
           name: 'RF Tank',
-          rf: '1.3',
+          rf: { from: 1.3, to: null },
           rf_notes: 'See {{A:RF}}.',
           exceptions: [makeException({ fields: ['rf'], text: 'RF exception.' })],
         },
@@ -1087,7 +1039,7 @@ describe('Tank Tool Reference tab', () => {
         'v-zero-detail',
         {
           name: 'Zero Tank',
-          size: makeTargetSize(0),
+          target_size: makeTargetSize(0),
           armor: makeArmor({
             frontHull: 0,
             frontTurret: 0,

@@ -1,10 +1,13 @@
 import type { GameDatum } from '@/types/domain'
 import { formatSigned as formatSignedNumber } from '@/lib/asl/util'
+import { AF_SEQUENCE } from '@/lib/asl/toKillTables'
 import type {
+  ArmorTurretOffset,
   AslAmmoAvailability,
   AslAmmoDetailEntry,
   AslAmmoEntry,
   AslArmor,
+  AslArmorAdjustment,
   AslArmorAspect,
   AslArmorCells,
   AslArmorDetail,
@@ -24,6 +27,7 @@ import type {
   AslNoteRefChip,
   AslOrdnance,
   AslReferenceFilters,
+  AslRf,
   AslSmokeDispensers,
   AslTargetSize,
   AslThColor,
@@ -44,7 +48,7 @@ import type {
   NormalizedFeatures,
   NormalizedMgFactor,
   NormalizedNoteRef,
-  NormalizedTargetSize,
+  NormalizedRf,
   NormalizedUnitContent,
   NormalizedVehicle,
   NormalizedWeapon,
@@ -130,12 +134,34 @@ function emptyAmmoAvailability(): AslAmmoAvailability {
   return { AP: false, APCR: false, APDS: false, HEAT: false, HE: false, SMOKE: false }
 }
 
+function deriveWeaponUsability(
+  raw: NormalizedWeapon,
+  unitKind: 'vehicle' | 'ordnance',
+): { usable: boolean; reason: string | null } {
+  const usable = raw.kind === 'gun' && raw.caliber_mm !== null && raw.caliber_mm > 0
+  if (usable) return { usable: true, reason: null }
+  let reason: string
+  if (raw.kind === 'mg') {
+    reason = 'Main armament is a machine gun (MG), not a gun with a caliber.'
+  } else if (raw.kind === 'atr') {
+    reason = 'Main armament is an ATR/LATW with no gun caliber.'
+  } else if (raw.kind === 'dc') {
+    reason = 'Main armament is a Demo Charge (DC), not a direct-fire gun.'
+  } else if (raw.display.trim() === '') {
+    reason = unitKind === 'vehicle' ? 'No main armament value.' : 'No caliber size value.'
+  } else {
+    reason = `Unable to parse a gun caliber from "${raw.display}".`
+  }
+  return { usable: false, reason }
+}
+
 function deriveAmmoAvailability(
+  usable: boolean,
   weapon: NormalizedWeapon,
   ammo: readonly NormalizedAmmoEntry[],
   features: NormalizedFeatures,
 ): AslAmmoAvailability {
-  if (!weapon.usable) return emptyAmmoAvailability()
+  if (!usable) return emptyAmmoAvailability()
   const availability = emptyAmmoAvailability()
   availability.AP = !weapon.no_ap && !features.apcr_only
   availability.HE = !weapon.no_he
@@ -151,9 +177,11 @@ function mapWeapon(
   raw: NormalizedWeapon,
   ammo: readonly NormalizedAmmoEntry[],
   features: NormalizedFeatures,
+  unitKind: 'vehicle' | 'ordnance',
 ): AslWeaponProfile {
   const barrel: AslBarrel =
     raw.barrel === 'extra_long' ? 'extraLong' : raw.barrel
+  const { usable, reason } = deriveWeaponUsability(raw, unitKind)
   return {
     kind: raw.kind,
     display: raw.display,
@@ -165,14 +193,11 @@ function mapWeapon(
     ftTwoHex: raw.ft_two_hex,
     mount: raw.mount,
     gunType: raw.gun_type,
-    stabilized: raw.stabilized,
-    requiresButtonedUp: raw.requires_buttoned_up,
-    usable: raw.usable,
-    unusableReason: raw.unusable_reason,
+    requiresButtonedUp: raw.requires_bu,
+    usable,
+    unusableReason: reason,
     optional: raw.optional,
-    superscripts: [...raw.superscripts],
-    unknownTokens: [...raw.unknown_tokens],
-    ammoAvailability: deriveAmmoAvailability(raw, ammo, features),
+    ammoAvailability: deriveAmmoAvailability(usable, raw, ammo, features),
     isGun: raw.kind === 'gun',
     isMg: raw.kind === 'mg',
     isLatw: raw.kind === 'atr',
@@ -252,20 +277,93 @@ const SIZE_NAMES: Record<number, string> = {
   2: 'Very Large',
 }
 
+function deriveArmorAdjustments(
+  offsets: Record<'front' | 'side' | 'rear', ArmorTurretOffset>,
+): AslArmorAdjustment[] {
+  const order: Array<'front' | 'side' | 'rear'> = ['front', 'side', 'rear']
+  const letters = { front: 'F', side: 'S', rear: 'R' } as const
+  const groups: Array<{ sign: '+' | '-'; facings: Array<'front' | 'side' | 'rear'> }> = []
+  for (const facing of order) {
+    const offset = offsets[facing]
+    if (offset === 0) continue
+    const sign: '+' | '-' = offset > 0 ? '+' : '-'
+    let group = groups.find((candidate) => candidate.sign === sign)
+    if (!group) {
+      group = { sign, facings: [] }
+      groups.push(group)
+    }
+    group.facings.push(facing)
+  }
+  return groups.map((group) => ({
+    raw: `${group.sign}${group.facings.map((facing) => letters[facing]).join('')}`,
+    sign: group.sign,
+    facings: [...group.facings],
+  }))
+}
+
 function normalizeRawArmor(value: NormalizedArmor): AslArmor {
-  const toCell = (cell: {
-    af: number | null
-    unarmored: boolean
-    partial_unarmored: boolean
-  }): AslArmorCells['front']['hull'] => ({
-    af: cell.af,
-    unarmored: cell.unarmored,
-    partialUnarmored: cell.partial_unarmored,
+  const allAspects = ['front.hull', 'front.turret', 'side.hull', 'side.turret', 'rear.hull', 'rear.turret']
+  if ('unarmored' in value) {
+    const cell = (): AslArmorCells['front']['hull'] => ({
+      af: null,
+      unarmored: true,
+      partialUnarmored: false,
+    })
+    const cells: AslArmorCells = {
+      front: { hull: cell(), turret: cell() },
+      side: { hull: cell(), turret: cell() },
+      rear: { hull: cell(), turret: cell() },
+    }
+    return {
+      status: 'unarmored',
+      supported: true,
+      unarmored: true,
+      partialUnarmored: false,
+      partialTurretUnarmored: false,
+      partialKind: null,
+      unarmoredAspects: allAspects,
+      frontHull: null,
+      frontTurret: null,
+      sideHull: null,
+      sideTurret: null,
+      rearHull: null,
+      rearTurret: null,
+      cells,
+      adjustments: [],
+    }
+  }
+  const partialKind = value.partial ?? null
+  const partial = partialKind !== null
+  const partialTurretUnarmored = partialKind === 'uT'
+  const turretAf = (hull: number, offset: ArmorTurretOffset): number | null => {
+    const index = AF_SEQUENCE.indexOf(hull as (typeof AF_SEQUENCE)[number])
+    if (index < 0) return null
+    return AF_SEQUENCE[index + offset] ?? null
+  }
+  const frontHull = value.front.hull
+  const frontTurret = turretAf(value.front.hull, value.front.turret)
+  const sideHull = value.side.hull
+  const sideTurret = turretAf(value.side.hull, value.side.turret)
+  const rearHull = partialKind === 'u' ? null : sideHull
+  const rearTurret = partial ? null : turretAf(value.side.hull, value.rear.turret)
+  const toCell = (af: number | null, unarmored: boolean) => ({
+    af,
+    unarmored,
+    partialUnarmored: partial,
   })
   const cells: AslArmorCells = {
-    front: { hull: toCell(value.cells.front.hull), turret: toCell(value.cells.front.turret) },
-    side: { hull: toCell(value.cells.side.hull), turret: toCell(value.cells.side.turret) },
-    rear: { hull: toCell(value.cells.rear.hull), turret: toCell(value.cells.rear.turret) },
+    front: {
+      hull: toCell(frontHull, false),
+      turret: toCell(frontTurret, false),
+    },
+    side: {
+      hull: toCell(sideHull, false),
+      turret: toCell(sideTurret, false),
+    },
+    rear: {
+      hull: toCell(rearHull, rearHull === null),
+      turret: toCell(rearTurret, rearTurret === null),
+    },
   }
   const unarmoredAspects: string[] = []
   const facings = ['front', 'side', 'rear'] as const
@@ -275,42 +373,35 @@ function normalizeRawArmor(value: NormalizedArmor): AslArmor {
       if (cells[facing][aspect].unarmored) unarmoredAspects.push(`${facing}.${aspect}`)
     }
   }
-  const partial = value.status === 'partial'
-  const partialTurretUnarmored =
-    partial && cells.rear.turret.unarmored && !cells.rear.hull.unarmored
   return {
-    raw: value.raw ? { ...value.raw } : null,
-    status: value.status,
-    supported: value.status !== 'unsupported',
-    unarmored: value.status === 'unarmored',
+    status: partial ? 'partial' : 'armored',
+    supported: true,
+    unarmored: false,
     partialUnarmored: partial,
     partialTurretUnarmored,
-    partialKind: partial ? (partialTurretUnarmored ? 'uT' : 'u') : null,
+    partialKind,
     unarmoredAspects,
-    frontHull: cells.front.hull.af,
-    frontTurret: cells.front.turret.af,
-    sideHull: cells.side.hull.af,
-    sideTurret: cells.side.turret.af,
-    rearHull: cells.rear.hull.af,
-    rearTurret: cells.rear.turret.af,
+    frontHull,
+    frontTurret,
+    sideHull,
+    sideTurret,
+    rearHull,
+    rearTurret,
     cells,
-    adjustments: value.adjustments.map((adjustment) => ({
-      raw: adjustment.raw,
-      sign: adjustment.sign,
-      facings: [...adjustment.facings],
-    })),
-    issues: value.issues.map((issue) => ({ ...issue })),
-    warnings: [...value.warnings],
+    adjustments: deriveArmorAdjustments({
+      front: value.front.turret,
+      side: value.side.turret,
+      rear: partial ? 0 : value.rear.turret,
+    }),
   }
 }
 
-function mapTargetSize(size: NormalizedTargetSize): AslTargetSize {
-  const name = size.value === null ? null : (SIZE_NAMES[size.value] ?? null)
+function mapTargetSize(value: number | null): AslTargetSize {
+  const name = value === null ? null : (SIZE_NAMES[value] ?? null)
   return {
-    raw: size.raw,
-    value: size.value,
+    value,
     name,
-    nonstandard: size.nonstandard,
+    nonstandard: value !== null && !(value in SIZE_NAMES),
   }
 }
 
@@ -380,19 +471,17 @@ function mapSmokeDispensers(raw: NormalizedVehicle['smoke_dispensers']): AslSmok
 }
 
 function mapDates(raw: {
-  raw: string
   start: NormalizedDatePoint | null
   end: NormalizedDatePoint | null
-  nonstandard: boolean
-  issue: string | null
 }): AslUnitDates {
   return {
-    raw: raw.raw,
     start: mapDatePoint(raw.start),
     end: mapDatePoint(raw.end),
-    nonstandard: raw.nonstandard,
-    issue: raw.issue,
   }
+}
+
+function mapRf(raw: NormalizedRf | null): AslRf | null {
+  return raw === null ? null : { from: raw.from, to: raw.to }
 }
 
 function stringOrEmpty(value: string | null | undefined): string {
@@ -404,7 +493,10 @@ function nonEmptyString(value: unknown): string | null {
   return value.trim() === '' ? null : value
 }
 
-function parseUnitBase(datum: GameDatum): Omit<AslUnitBase, 'kind'> {
+function parseUnitBase(
+  datum: GameDatum,
+  unitKind: 'vehicle' | 'ordnance',
+): Omit<AslUnitBase, 'kind'> {
   const content = datum.content as unknown as NormalizedUnitContent
   const ammo = content.ammo.map(mapAmmoEntry)
   return {
@@ -418,13 +510,14 @@ function parseUnitBase(datum: GameDatum): Omit<AslUnitBase, 'kind'> {
     type: stringOrEmpty(content.type),
     counters: stringOrEmpty(content.counters),
     bpv: stringOrEmpty(content.bpv),
-    rf: stringOrEmpty(content.rf),
+    rf: mapRf(content.rf),
     rfNotes: stringOrEmpty(content.rf_notes),
     dates: mapDates(content.dates),
+    targetSize: mapTargetSize(content.target_size),
     note: stripDaggerGlyphs(stringOrEmpty(content.note)),
     noteRefs: (content.note_refs ?? []).map(mapNoteRef),
     exceptions: (content.exceptions ?? []).map(mapException),
-    weaponProfile: mapWeapon(content.weapon, content.ammo, content.features),
+    weaponProfile: mapWeapon(content.weapon, content.ammo, content.features, unitKind),
     ammo,
     features: mapFeatures(content.features),
   }
@@ -432,7 +525,7 @@ function parseUnitBase(datum: GameDatum): Omit<AslUnitBase, 'kind'> {
 
 function parseVehicle(datum: GameDatum): AslVehicle {
   const content = datum.content as unknown as Extract<NormalizedUnitContent, { kind: 'vehicle' }>
-  const base = parseUnitBase(datum)
+  const base = parseUnitBase(datum, 'vehicle')
   const armor = normalizeRawArmor(content.armor)
   return {
     ...base,
@@ -440,12 +533,11 @@ function parseVehicle(datum: GameDatum): AslVehicle {
     weight: content.weight,
     radioless: content.radioless,
     openTopped: content.open_topped,
-    size: mapTargetSize(content.size),
     armor,
     secondaryWeapon:
       content.secondary_weapon === null
         ? null
-        : mapWeapon(content.secondary_weapon, content.ammo, content.features),
+        : mapWeapon(content.secondary_weapon, content.ammo, content.features, 'vehicle'),
     machineGuns: {
       bmg: mapMgFactor(content.machine_guns.bmg),
       cmg: mapMgFactor(content.machine_guns.cmg),
@@ -475,7 +567,7 @@ function parseVehicle(datum: GameDatum): AslVehicle {
 
 function parseOrdnance(datum: GameDatum): AslOrdnance {
   const content = datum.content as unknown as Extract<NormalizedUnitContent, { kind: 'ordnance' }>
-  const base = parseUnitBase(datum)
+  const base = parseUnitBase(datum, 'ordnance')
   return {
     ...base,
     kind: 'ordnance',
@@ -484,7 +576,6 @@ function parseOrdnance(datum: GameDatum): AslOrdnance {
     breakdown: mapBreakdown(content.breakdown),
     range: content.range,
     manhandling: content.manhandling,
-    targetSize: mapTargetSize(content.target_size),
   }
 }
 
@@ -574,13 +665,26 @@ export function filterReferenceUnits(
 }
 
 export function formatTargetSize(size: AslTargetSize): string {
-  if (size.value === null) {
-    return size.raw.trim() !== '' ? `${size.raw.trim()} (non-standard)` : 'Not listed'
-  }
+  if (size.value === null) return 'Not listed'
   if (size.nonstandard || size.name === null) {
     return `${formatSignedNumber(size.value)} (non-standard)`
   }
   return `${size.name} (${formatSignedNumber(size.value)})`
+}
+
+export function formatRf(rf: AslRf | null): string {
+  if (rf === null) return ''
+  return rf.to === null ? String(rf.from) : `${rf.from}-${rf.to}`
+}
+
+export function formatUnitDates(dates: AslUnitDates): string {
+  if (!dates.start && !dates.end) return ''
+  if (dates.start && dates.end && dates.start.year === dates.end.year && dates.start.month === dates.end.month) {
+    return formatDatePoint(dates.start)
+  }
+  if (!dates.start) return `– ${formatDatePoint(dates.end)}`
+  if (!dates.end) return `${formatDatePoint(dates.start)} –`
+  return `${formatDatePoint(dates.start)} – ${formatDatePoint(dates.end)}`
 }
 
 function formatDatePoint(point: AslDatePoint | null): string {
@@ -628,7 +732,7 @@ function armorAspectLabel(aspectKey: string): string {
   return `${facingLabel} ${aspectLabel.toLowerCase()}`.trim()
 }
 
-/** Build a game-like 3×2 armor grid from canonical cells and derived flags. */
+/** Build a game-like 3×2 armor grid from derived compact armor cells. */
 export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
   const rows = ARMOR_ASPECTS.map(({ aspect, label }) => ({
     aspect,
@@ -637,16 +741,6 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
       const cell = armor.cells[facing][aspect]
       const facingLabel = ARMOR_FACINGS.find((entry) => entry.facing === facing)!.label
       const aspectLabel = label.toLowerCase()
-      if (armor.status === 'unsupported') {
-        return {
-          facing,
-          aspect,
-          af: cell.af,
-          state: 'unsupported' as const,
-          display: '—',
-          accessibleLabel: `${facingLabel} ${aspectLabel}: unsupported`,
-        }
-      }
       if (cell.unarmored) {
         const partial = cell.partialUnarmored
         return {
@@ -674,9 +768,7 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
       ? `Partial (${armor.partialKind ?? 'u'})`
       : armor.status === 'armored'
         ? 'Armored'
-        : armor.status === 'unarmored'
-          ? 'Unarmored'
-          : 'Unsupported'
+        : 'Unarmored'
 
   let partialSummary: string | null = null
   if (armor.status === 'unarmored') {
@@ -700,18 +792,10 @@ export function buildArmorDetail(armor: AslArmor): AslArmorDetail {
       sign: adjustment.sign,
       facings: [...adjustment.facings],
     })),
-    issues: armor.issues.map((issue) => ({ ...issue })),
-    warnings: [...armor.warnings],
-    raw: armor.raw ? { ...armor.raw } : null,
   }
 }
 
 export function formatArmor(armor: AslArmor): string {
-  if (armor.status === 'unsupported') {
-    const rawAf = armor.raw?.af.trim() ?? ''
-    const raw = rawAf === '' ? 'missing AF' : `AF ${rawAf}`
-    return `Unsupported (${raw})`
-  }
   if (armor.unarmored) return 'Unarmored'
   const cell = (facing: 'front' | 'side' | 'rear'): string => {
     const h = armor.cells[facing].hull.af
@@ -853,12 +937,6 @@ function weaponDisplay(weapon: AslWeaponProfile): string {
   if (weapon.noAp) extras.push('no AP')
   if (weapon.noHe) extras.push('no HE')
   if (weapon.optional) extras.push('optional')
-  if (weapon.superscripts.length > 0) {
-    extras.push(`superscripts: ${weapon.superscripts.join(', ')}`)
-  }
-  if (weapon.unknownTokens.length > 0) {
-    extras.push(`unparsed: ${weapon.unknownTokens.join(', ')}`)
-  }
   const suffix = extras.length > 0 ? ` (${extras.join(', ')})` : ''
   return `${weapon.display}${suffix}`
 }
@@ -937,9 +1015,9 @@ function metadataFields(unit: AslUnit): AslDetailField[] {
   const rfNotesMarkup = unit.rfNotes.includes('{{') || /<[a-z!/][^>]*>/i.test(unit.rfNotes)
   return [
     detailField('counters', 'Counters', unit.counters),
-    detailField('dates', 'Dates', unit.dates.raw),
+    detailField('dates', 'Dates', formatUnitDates(unit.dates)),
     detailField('bpv', 'BPV', unit.bpv),
-    detailField('rf', 'RF', unit.rf),
+    detailField('rf', 'RF', formatRf(unit.rf)),
     detailField('rf_notes', 'RF notes', unit.rfNotes, {
       raw: unit.rfNotes,
       kind: rfNotesMarkup ? 'markup' : 'text',
@@ -1060,11 +1138,8 @@ export function noteRefChipsForUnit(unit: AslUnit): AslNoteRefChip[] {
 
 function vehicleGroups(unit: AslVehicle): AslDetailGroup[] {
   const armorFields = [
-    detailField('size', 'Size', formatTargetSize(unit.size)),
+    detailField('size', 'Size', formatTargetSize(unit.targetSize)),
     detailField('armor', 'Armor', formatArmor(unit.armor), {
-      raw: unit.armor.raw
-        ? `${unit.armor.raw.af}${unit.armor.raw.ta ? ` / ${unit.armor.raw.ta}` : ''}`
-        : unit.armor.status,
       kind: 'armor',
       armor: buildArmorDetail(unit.armor),
     }),
@@ -1195,7 +1270,7 @@ function ordnanceGroups(unit: AslOrdnance): AslDetailGroup[] {
     unit.manhandling !== null
       ? detailField('m', 'Manhandling', String(unit.manhandling))
       : null,
-    unit.targetSize.value !== null || unit.targetSize.raw.trim() !== ''
+    unit.targetSize.value !== null
       ? detailField('tsize', 'Target size', formatTargetSize(unit.targetSize))
       : null,
     unit.ammo.length > 0

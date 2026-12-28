@@ -1,6 +1,8 @@
 import { parseAslUnit } from '@/lib/asl/units'
 import type { GameDatum } from '@/types/domain'
+import { AF_SEQUENCE } from '@/lib/asl/toKillTables'
 import type {
+  ArmorTurretOffset,
   AslArmor,
   AslTheater,
   NormalizedAmmoEntry,
@@ -11,7 +13,6 @@ import type {
   NormalizedFeatures,
   NormalizedNoteRef,
   NormalizedOrdnance,
-  NormalizedTargetSize,
   NormalizedVehicle,
   NormalizedWeapon,
 } from '@/types/asl'
@@ -23,9 +24,9 @@ export function datePoint(year: number, month: number | null = null): Normalized
 export function unitDates(
   start: NormalizedDatePoint | null,
   end: NormalizedDatePoint | null,
-  raw = '',
+  _raw = '',
 ): NormalizedDates {
-  return { raw, start, end, nonstandard: false, issue: null }
+  return { start, end }
 }
 
 export function dateRange(
@@ -34,21 +35,11 @@ export function dateRange(
   startMonth: number | null = null,
   endMonth: number | null = null,
 ): NormalizedDates {
-  const raw = `${startMonth ? `${startMonth}/` : ''}${String(startYear).slice(-2)}-${endMonth ? `${endMonth}/` : ''}${String(endYear).slice(-2)}`
-  return unitDates(datePoint(startYear, startMonth), datePoint(endYear, endMonth), raw)
+  return unitDates(datePoint(startYear, startMonth), datePoint(endYear, endMonth))
 }
 
-const SIZE_VALUES = new Set([-2, -1, 0, 1, 2])
-
-export function makeTargetSize(value: number | null, raw?: string): NormalizedTargetSize {
-  if (value === null) {
-    return { raw: raw ?? '', value: null, nonstandard: false }
-  }
-  return {
-    raw: raw ?? (value > 0 ? `+${value}` : String(value)),
-    value,
-    nonstandard: !SIZE_VALUES.has(value),
-  }
+export function makeTargetSize(value: number | null, _raw?: string): number | null {
+  return value
 }
 
 export function makeNoteRef(overrides: Partial<NormalizedNoteRef> = {}): NormalizedNoteRef {
@@ -113,15 +104,10 @@ export function makeWeapon(overrides: Partial<NormalizedWeapon> = {}): Normalize
     no_he: false,
     ft: false,
     ft_two_hex: false,
-    mount: 'turret',
-    gun_type: 't',
-    stabilized: false,
-    requires_buttoned_up: false,
-    usable: true,
-    unusable_reason: null,
     optional: false,
-    superscripts: [],
-    unknown_tokens: [],
+    gun_type: 't',
+    mount: 'turret',
+    requires_bu: false,
     ...overrides,
   }
 }
@@ -164,58 +150,48 @@ export interface ArmorCellValues {
   frontTurret: number | null
   sideHull: number | null
   sideTurret: number | null
-  rearHull: number | null
+  rearHull?: number | null
   rearTurret: number | null
+}
+
+function offsetFor(hull: number, turret: number): ArmorTurretOffset {
+  const hullIndex = AF_SEQUENCE.indexOf(hull as (typeof AF_SEQUENCE)[number])
+  const turretIndex = AF_SEQUENCE.indexOf(turret as (typeof AF_SEQUENCE)[number])
+  if (hullIndex < 0 || turretIndex < 0) {
+    throw new Error(`Armor values ${hull}/${turret} are not in AF_SEQUENCE`)
+  }
+  const offset = turretIndex - hullIndex
+  if (offset < -1 || offset > 1) {
+    throw new Error(`Armor turret offset ${offset} for ${hull}/${turret} is out of range`)
+  }
+  return offset as ArmorTurretOffset
 }
 
 export function makeArmor(
   values: ArmorCellValues,
   options: {
-    status?: NormalizedArmor['status']
+    status?: 'armored' | 'partial' | 'unarmored'
     partialKind?: 'u' | 'uT' | null
     rawAf?: string
     rawTa?: string
-    adjustments?: NormalizedArmor['adjustments']
-    issues?: NormalizedArmor['issues']
-    warnings?: string[]
+    adjustments?: unknown
+    issues?: unknown
+    warnings?: unknown
   } = {},
 ): NormalizedArmor {
-  const status = options.status ?? 'armored'
-  const partial = status === 'partial'
-  const partialKind = options.partialKind ?? null
-  const unarmored = status === 'unarmored'
-  const toCell = (af: number | null) => {
-    if (unarmored) return { af: null, unarmored: true, partial_unarmored: false }
-    if (status === 'unsupported') return { af: null, unarmored: false, partial_unarmored: false }
-    if (partial) {
-      return { af, unarmored: af === null, partial_unarmored: true }
-    }
-    return { af, unarmored: false, partial_unarmored: false }
-  }
-  const hullValues =
-    partial && partialKind === 'uT'
-      ? { ...values, rearTurret: null }
-      : partial
-        ? { ...values, rearHull: null, rearTurret: null }
-        : values
-  const cells = {
-    front: { hull: toCell(hullValues.frontHull), turret: toCell(hullValues.frontTurret) },
-    side: { hull: toCell(hullValues.sideHull), turret: toCell(hullValues.sideTurret) },
-    rear: { hull: toCell(hullValues.rearHull), turret: toCell(hullValues.rearTurret) },
-  }
-  const issues = options.issues ?? []
-  const warnings = options.warnings ?? []
-  const keepRaw = status === 'unsupported' || issues.length > 0 || warnings.length > 0
+  if (options.status === 'unarmored') return { unarmored: true }
+  const partial = options.status === 'partial' ? (options.partialKind ?? 'u') : options.partialKind ?? undefined
+  const frontHull = values.frontHull ?? 0
+  const frontTurret = values.frontTurret ?? frontHull
+  const sideHull = values.sideHull ?? 0
+  const sideTurret = values.sideTurret ?? sideHull
+  const rearTurret = values.rearTurret ?? sideHull
   const armor: NormalizedArmor = {
-    status,
-    cells,
-    adjustments: options.adjustments ?? [],
-    issues,
-    warnings,
+    front: { hull: frontHull, turret: offsetFor(frontHull, frontTurret) },
+    side: { hull: sideHull, turret: offsetFor(sideHull, sideTurret) },
+    rear: { turret: partial ? 0 : offsetFor(sideHull, rearTurret) },
   }
-  if (keepRaw) {
-    armor.raw = { af: options.rawAf ?? '', ta: options.rawTa ?? '' }
-  }
+  if (partial) armor.partial = partial
   return armor
 }
 
@@ -224,16 +200,17 @@ export function makeVehicleContent(
 ): NormalizedVehicle {
   return {
     id: 'v-default',
+    kind: 'vehicle',
     slug: 'test_vehicle',
     counter_image: null,
-    kind: 'vehicle',
     nation: 'german',
     counters: '4',
     name: 'Test Vehicle',
     type: 'MT',
     bpv: '40',
-    rf: '1.3',
+    rf: { from: 1.3, to: null },
     dates: dateRange(1943, 1945),
+    target_size: 0,
     note: null,
     note_refs: [],
     exceptions: [],
@@ -241,11 +218,9 @@ export function makeVehicleContent(
     ammo: [],
     features: makeFeatures(),
     rf_notes: null,
-    hlink: null,
     weight: 30,
     radioless: false,
     open_topped: false,
-    size: makeTargetSize(0),
     armor: makeArmor({
       frontHull: 6,
       frontTurret: 6,
@@ -265,7 +240,6 @@ export function makeVehicleContent(
     rof: '1',
     towing_number: null,
     portage_points: null,
-    directory: null,
     ...overrides,
   }
 }
@@ -275,16 +249,17 @@ export function makeOrdnanceContent(
 ): NormalizedOrdnance {
   return {
     id: 'o-default',
+    kind: 'ordnance',
     slug: 'test_ordnance',
     counter_image: null,
-    kind: 'ordnance',
     nation: 'us',
     counters: '2',
     name: 'Test Ordnance',
     type: 'AT',
     bpv: '20',
-    rf: '1.2',
+    rf: { from: 1.2, to: null },
     dates: dateRange(1943, 1945),
+    target_size: null,
     note: null,
     note_refs: [],
     exceptions: [],
@@ -299,13 +274,11 @@ export function makeOrdnanceContent(
     ammo: [],
     features: makeFeatures({ qsu: true }),
     rf_notes: null,
-    hlink: null,
     special_raw: 'NT, QSU',
     rof: '2',
     breakdown: { number: 10, low_ammo: false, flame: false },
     range: '1-5',
     manhandling: 8,
-    target_size: makeTargetSize(null, ''),
     ...overrides,
   }
 }

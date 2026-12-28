@@ -369,45 +369,6 @@ describe('normalized armor adapter', () => {
     expect(smv.cells.rear.turret.unarmored).toBe(true)
   })
 
-  it('maps normalized unsupported armor issues to engine issues', () => {
-    const empty = armorOf(
-        {
-          frontHull: null,
-          frontTurret: null,
-          sideHull: null,
-          sideTurret: null,
-          rearHull: null,
-          rearTurret: null,
-        },
-        {
-          status: 'unsupported',
-          issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
-        },
-      )
-    expect(empty.supported).toBe(false)
-    expect(empty.issues.map((issue) => issue.code)).toContain('armor-missing')
-
-    const moebel = armorOf(
-        {
-          frontHull: null,
-          frontTurret: null,
-          sideHull: null,
-          sideTurret: null,
-          rearHull: null,
-          rearTurret: null,
-        },
-        {
-          status: 'unsupported',
-          rawAf: '6T/3T',
-          rawTa: '✱',
-          issues: [
-            { code: 'armor-unsupported', message: 'Armor factor "6T/3T" contains an unsupported T code.' },
-          ],
-        },
-      )
-    expect(moebel.supported).toBe(false)
-    expect(moebel.issues.map((issue) => issue.code)).toContain('armor-unsupported')
-  })
 })
 
 function datum(
@@ -508,7 +469,7 @@ describe('lookupTankBasicTk', () => {
         caliber_mm: 76,
         barrel: 'long',
         gun_type: 'st',
-        requires_buttoned_up: true
+        requires_bu: true
       }),
       ammo: [makeAmmoEntry('APCR', { })],
     })
@@ -600,10 +561,8 @@ describe('lookupTankBasicTk', () => {
       weapon: makeWeapon({
         display: 'CMG',
         caliber_mm: null,
-        barrel: 'none',
+        barrel: null,
         kind: 'mg',
-        usable: false,
-        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.'
       }),
     })
     const mgLookup = lookupTankBasicTk(buildToKillAttackerFromUnit(mg))
@@ -616,10 +575,8 @@ describe('lookupTankBasicTk', () => {
       weapon: makeWeapon({
         display: 'ATR',
         caliber_mm: null,
-        barrel: 'none',
+        barrel: null,
         kind: 'atr',
-        usable: false,
-        unusable_reason: 'Main armament is an ATR/LATW with no gun caliber.'
       }),
       features: makeFeatures(),
     })
@@ -944,7 +901,7 @@ describe('calculateTankToKill single-cell math', () => {
 
   it('returns a structured unsupported result for unarmored IFE/MG-15mm', () => {
     const result = calculateTankToKill({
-      attacker: manualAttacker({ caliberMm: 15, barrel: 'none' }),
+      attacker: manualAttacker({ caliberMm: 15, barrel: null }),
       armor: unarmoredArmor(),
       facing: 'front',
       aspect: 'hull',
@@ -997,7 +954,7 @@ function pz4hUnit(): AslUnit {
     name: 'PzKpfw IVH',
     nation: 'german',
     type: 'MT',
-    size: makeTargetSize(0),
+    target_size: makeTargetSize(0),
     armor: makeArmor(
       { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
       { rawAf: '8/3', rawTa: '-F/+SR' },
@@ -1012,7 +969,7 @@ function t34m43Unit(): AslUnit {
     name: 'T-34 M43',
     nation: 'russian',
     type: 'MT',
-    size: makeTargetSize(0),
+    target_size: makeTargetSize(0),
     armor: makeArmor({
       frontHull: 11,
       frontTurret: 11,
@@ -1026,7 +983,7 @@ function t34m43Unit(): AslUnit {
       caliber_mm: 76,
       barrel: 'long',
       gun_type: 'st',
-      requires_buttoned_up: true
+      requires_bu: true
     }),
     ammo: [makeAmmoEntry('APCR', { })],
   })
@@ -1400,7 +1357,7 @@ describe('calculateTankKillMatrix', () => {
       name: 'MG Tank',
       nation: 'us',
       type: 'LT',
-      size: makeTargetSize(0),
+      target_size: makeTargetSize(0),
       armor: makeArmor({
         frontHull: 2,
         frontTurret: 2,
@@ -1412,10 +1369,8 @@ describe('calculateTankKillMatrix', () => {
       weapon: makeWeapon({
         display: 'CMG',
         caliber_mm: null,
-        barrel: 'none',
+        barrel: null,
         kind: 'mg',
-        usable: false,
-        unusable_reason: 'Main armament is a machine gun (MG), not a gun with a caliber.'
       }),
     })
     const mgInput = buildToHitInputFor(mg, target, 5, conditions)
@@ -1455,77 +1410,6 @@ describe('calculateTankKillMatrix', () => {
     })
     expect(unavailableAmmo.available).toBe(false)
     expect(unavailableAmmo.reasonCode).toBe('ammo-unavailable')
-
-    const missingArmor = vehicleUnit('empty-armor', {
-      name: 'Empty Armor',
-      nation: 'german',
-      type: 'MT',
-      size: makeTargetSize(0),
-      armor: makeArmor(
-        {
-          frontHull: null,
-          frontTurret: null,
-          sideHull: null,
-          sideTurret: null,
-          rearHull: null,
-          rearTurret: null,
-        },
-        {
-          status: 'unsupported',
-          issues: [{ code: 'armor-missing', message: 'Armor factor is empty.' }],
-        },
-      ),
-      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
-    })
-    const missingArmorInput = buildToHitInputFor(attacker, missingArmor, 13, conditions)
-    const armorMissing = calculateTankKillMatrix({
-      table,
-      toHitInput: missingArmorInput,
-      attackerUnit: attacker,
-      targetUnit: missingArmor,
-      ammo: 'AP',
-      range: 13,
-    })
-    expect(armorMissing.available).toBe(false)
-    expect(armorMissing.reasonCode).toBe('armor-missing')
-
-    const oddArmor = vehicleUnit('odd-armor', {
-      name: 'Moebelwagen',
-      nation: 'german',
-      type: 'SPAA',
-      size: makeTargetSize(1),
-      armor: makeArmor(
-        {
-          frontHull: null,
-          frontTurret: null,
-          sideHull: null,
-          sideTurret: null,
-          rearHull: null,
-          rearTurret: null,
-        },
-        {
-          status: 'unsupported',
-          rawAf: '6T/3T',
-          rawTa: '✱',
-          issues: [
-            { code: 'armor-unsupported', message: 'Armor factor "6T/3T" contains an unsupported T code.' },
-          ],
-        },
-      ),
-      weapon: makeWeapon({  display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
-    })
-    const oddArmorInput = buildToHitInputFor(attacker, oddArmor, 13, conditions)
-    const armorOdd = calculateTankKillMatrix({
-      table,
-      toHitInput: oddArmorInput,
-      attackerUnit: attacker,
-      targetUnit: oddArmor,
-      ammo: 'AP',
-      range: 13,
-    })
-    expect(armorOdd.available).toBe(false)
-    expect(armorOdd.reasonCode).toBe('armor-unsupported')
-    expect(armorOdd.issues.length).toBeGreaterThan(0)
 
     const ordnance = ordnanceUnit('at-gun', {
       name: '57mm AT Gun',

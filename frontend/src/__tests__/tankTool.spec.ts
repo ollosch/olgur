@@ -34,7 +34,7 @@ describe('tank tool session store', () => {
     expect(store.toHit.profile).toEqual({
       attackerId: null,
       caliberMm: 0,
-      barrel: 'none',
+      barrel: null,
       gunType: 'nt',
       stabilized: false,
       weaponKind: 'gun',
@@ -115,7 +115,7 @@ describe('tank tool session store', () => {
     expect(store.toHit.profile).toEqual({
       attackerId: null,
       caliberMm: 0,
-      barrel: 'none',
+      barrel: null,
       gunType: 'nt',
       stabilized: false,
       weaponKind: 'gun',
