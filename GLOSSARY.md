@@ -114,6 +114,22 @@ A table or **Tool** a player can open in a **System**. Different **Modules** can
 A capability for working with a **System** or its **Modules**, such as the Formation Manager or Sequence of Play viewer. A **Tool** may live in **Olgur core** or a **Module**.
 _Avoid_: Widget, plugin
 
+**Tank Tool**:
+The ASL **Tool** for looking up vehicles and ordnance and calculating a shot's To Hit and To Kill results.
+_Avoid_: Tank calculator, vehicle browser
+
+**Given hit**:
+A To Kill probability conditioned on the shot having hit.
+_Avoid_: Conditional kill, kill probability
+
+**Per shot**:
+The combined probability that a shot hits and then achieves its To Kill result, equal to the To Hit probability multiplied by the **Given hit** probability.
+_Avoid_: Overall kill, total kill
+
+**Any aspect**:
+A facing result weighted across all possible hull and turret hit locations instead of a single named aspect.
+_Avoid_: All aspects, average facing
+
 **Module override**:
 A **Module**'s replacement for a corresponding **System resource** from its **System** or **Core module** while that **Module** is active; both use the same slug.
 

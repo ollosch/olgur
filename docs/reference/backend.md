@@ -84,7 +84,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - `slug` is unique per `module_id + type`.
 - A module has at most one `sop` row, enforced by the shared `App\Rules\UniqueModuleSop` rule used by both create and update validation (`App\Http\Requests\Concerns\ValidatesGameDatum`). Update allows keeping the existing SOP record.
 - Generic Table `content` is a block document `{ title, notes, blocks }` with optional top-level `contexts`; its block schema (`modifier_list` and `grid`), optional context/picker metadata, validation status, ASL generic table YAML sources (`ambush.yaml`, `ift.yaml`), and the tracked TS To Hit data module (`frontend/src/data/asl/toHitTable.ts`; `to-hit.yaml` removed) are documented in [table-data.md](table-data.md).
-- Server-side table-content validation is removed until the generic table schema is settled; the frontend generic Table surface is reference-only and ignores/does not render context or picker metadata. The Tank Tool owns To Hit/Kill Matrix calculation from its tracked TS data, not from a `to-hit` GameDatum table.
+- Server-side table-content validation is removed until the generic table schema is settled; the frontend generic Table surface is reference-only and ignores/does not render context or picker metadata. The Tank Tool owns unified To Hit/To Kill calculation from its tracked TS data, not from a `to-hit` GameDatum table.
 - `ordnance`/`vehicle` records store the canonical normalized unit schema documented in [frontend/asl-unit-schema.md](frontend/asl-unit-schema.md); raw/dropped/curation provenance lives only in the local sidecar report documented in [frontend/asl-unit-sidecar.md](frontend/asl-unit-sidecar.md).
 
 ### Proofread
