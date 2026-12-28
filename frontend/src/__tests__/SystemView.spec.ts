@@ -2587,7 +2587,7 @@ describe('SystemView — Tank Tool', () => {
     const panel = wrapper.find('[data-test="tank-panel"]')
     expect(panel.exists()).toBe(true)
     expect(panel.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
-    expect(panel.find('[data-test="tank-tabs"]').exists()).toBe(true)
+    expect(panel.find('[data-test="tank-calculator-toggle"]').exists()).toBe(true)
     expect(panelStore.tankToolOpen).toBe(true)
     expect(button().attributes('aria-pressed')).toBe('true')
 
@@ -2639,12 +2639,12 @@ describe('SystemView — Tank Tool', () => {
     await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
     await nextTick()
     const store = useTankToolStore()
-    store.setActiveTab('to-hit')
+    store.setActiveView('calculator')
     store.reference.searchQuery = 'panther'
-    store.killMatrix.attackerId = 'vehicle-panther'
-    store.toHit.profile.caliberMm = 75
+    store.calculator.attackerId = 'vehicle-panther'
+    store.calculator.profile.caliberMm = 75
     await nextTick()
-    expect(store.activeTab).toBe('to-hit')
+    expect(store.activeView).toBe('calculator')
 
     const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
     await router.push('/systems/sys2')
@@ -2653,10 +2653,10 @@ describe('SystemView — Tank Tool', () => {
 
     expect(useSystemStore().currentSystem?.slug).toBe('other')
     expect(useGameDataPanelStore().tankToolOpen).toBe(false)
-    expect(store.activeTab).toBe('reference')
+    expect(store.activeView).toBe('reference')
     expect(store.reference.searchQuery).toBe('')
-    expect(store.killMatrix.attackerId).toBeNull()
-    expect(store.toHit.profile.caliberMm).toBe(0)
+    expect(store.calculator.attackerId).toBeNull()
+    expect(store.calculator.profile.caliberMm).toBe(0)
     expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
   })
@@ -2675,19 +2675,19 @@ describe('SystemView — Tank Tool', () => {
     await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
     await nextTick()
     const store = useTankToolStore()
-    store.setActiveTab('to-hit')
+    store.setActiveView('calculator')
     store.reference.searchQuery = 'panther'
-    store.toHit.profile.caliberMm = 75
+    store.calculator.profile.caliberMm = 75
     await nextTick()
-    expect(store.activeTab).toBe('to-hit')
+    expect(store.activeView).toBe('calculator')
 
     wrapper.unmount()
     mountedWrappers.splice(0)
 
     expect(useGameDataPanelStore().tankToolOpen).toBe(false)
-    expect(store.activeTab).toBe('reference')
+    expect(store.activeView).toBe('reference')
     expect(store.reference.searchQuery).toBe('')
-    expect(store.toHit.profile.caliberMm).toBe(0)
+    expect(store.calculator.profile.caliberMm).toBe(0)
   })
 
   it('closes the Tank Tool and resets its session state when vehicles and ordnance disappear', async () => {
@@ -2705,7 +2705,7 @@ describe('SystemView — Tank Tool', () => {
     await nextTick()
     const contentStore = useContentStore()
     const store = useTankToolStore()
-    store.setActiveTab('to-hit')
+    store.setActiveView('calculator')
     store.reference.searchQuery = 'panther'
     await nextTick()
 
@@ -2728,7 +2728,7 @@ describe('SystemView — Tank Tool', () => {
     expect(contentStore.activeVehicles).toHaveLength(0)
     expect(contentStore.activeOrdnance).toHaveLength(0)
     expect(useGameDataPanelStore().tankToolOpen).toBe(false)
-    expect(store.activeTab).toBe('reference')
+    expect(store.activeView).toBe('reference')
     expect(store.reference.searchQuery).toBe('')
     expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
   })

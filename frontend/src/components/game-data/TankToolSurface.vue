@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import ToolSurface from '@/components/game-data/ToolSurface.vue'
 import ToolSurfaceHeader from '@/components/game-data/ToolSurfaceHeader.vue'
-import TankKillMatrixTab from '@/components/tank/TankKillMatrixTab.vue'
+import TankCalculator from '@/components/tank/TankCalculator.vue'
+import TankReferenceControls from '@/components/tank/TankReferenceControls.vue'
 import TankReferenceTab from '@/components/tank/TankReferenceTab.vue'
-import TankToHitTab from '@/components/tank/TankToHitTab.vue'
-import { useTankToolStore, type TankToolTab } from '@/stores/tankTool'
+import { useTankToolStore } from '@/stores/tankTool'
 
 const props = defineProps<{
   open: boolean
@@ -15,12 +15,6 @@ const emit = defineEmits<{
 }>()
 
 const store = useTankToolStore()
-
-const TABS: ReadonlyArray<{ id: TankToolTab; label: string }> = [
-  { id: 'reference', label: 'Reference' },
-  { id: 'kill-matrix', label: 'Kill Matrix' },
-  { id: 'to-hit', label: 'To Hit' },
-]
 </script>
 
 <template>
@@ -35,41 +29,32 @@ const TABS: ReadonlyArray<{ id: TankToolTab; label: string }> = [
       data-test="tank-surface"
       class="@container/tank-tool flex min-h-0 flex-1 flex-col overflow-hidden"
     >
-      <ToolSurfaceHeader :chrome="chrome" />
-
-      <div
-        role="tablist"
-        aria-label="Tank Tool sections"
-        data-test="tank-tabs"
-        class="flex shrink-0 items-center gap-1 border-b border-border bg-background px-2 py-1.5"
-      >
+      <ToolSurfaceHeader :chrome="chrome">
+        <TankReferenceControls v-if="store.activeView === 'reference'" />
         <button
-          v-for="tab in TABS"
-          :key="tab.id"
           type="button"
-          role="tab"
-          :aria-selected="store.activeTab === tab.id"
-          :data-test="`tank-tab-${tab.id}`"
-          class="inline-flex h-8 items-center justify-center rounded px-3 text-xs font-semibold transition-colors"
+          data-test="tank-calculator-toggle"
+          :aria-pressed="store.activeView === 'calculator' ? 'true' : 'false'"
+          title="Show or hide the Calculator"
+          class="inline-flex h-8 shrink-0 items-center justify-center rounded border px-2.5 text-xs font-semibold transition-colors"
           :class="
-            store.activeTab === tab.id
-              ? 'bg-muted text-primary'
-              : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+            store.activeView === 'calculator'
+              ? 'border-primary bg-primary/15 text-foreground'
+              : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
           "
-          @click="store.setActiveTab(tab.id)"
+          @click="store.toggleCalculator()"
         >
-          {{ tab.label }}
+          Calculator
         </button>
-      </div>
+      </ToolSurfaceHeader>
 
       <div
-        data-test="tank-tab-panel"
-        :data-tab="store.activeTab"
+        data-test="tank-view-panel"
+        :data-view="store.activeView"
         class="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
-        <TankReferenceTab v-if="store.activeTab === 'reference'" />
-        <TankKillMatrixTab v-else-if="store.activeTab === 'kill-matrix'" />
-        <TankToHitTab v-else />
+        <TankReferenceTab v-if="store.activeView === 'reference'" />
+        <TankCalculator v-else />
       </div>
     </div>
   </ToolSurface>

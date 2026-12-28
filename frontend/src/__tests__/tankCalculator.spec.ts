@@ -1,0 +1,1450 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, nextTick, ref } from 'vue'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { dialogStubs } from './helpers/dialogStubs'
+import { installViewportMatchMedia } from './helpers/responsiveMedia'
+
+vi.mock('@/composables/useApi', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useApi: vi.fn(() => contentSource.api()) }
+})
+
+vi.mock('@/lib/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/http')>()
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { ...actual, request: contentSource.request }
+})
+
+vi.mock('@/stores/cacheStore', async () => {
+  const { contentSource } = await import('./helpers/fakeContentSource')
+  return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
+})
+
+import TankToolSurface from '@/components/game-data/TankToolSurface.vue'
+import { useContentStore } from '@/stores/content'
+import { useTankToolStore } from '@/stores/tankTool'
+import { useOnline } from '@/composables/useOnline'
+import { contentSource, makeGameDatum, makeRule } from './helpers/fakeContentSource'
+import {
+  dateRange,
+  makeAmmoEntry,
+  makeArmor,
+  makeFeatures,
+  makeOrdnanceContent,
+  makeTargetSize,
+  makeVehicleContent,
+  makeWeapon,
+} from './helpers/aslUnitFixtures'
+import type { GameDatum } from '@/types/domain'
+
+function vehicle(
+  id: string,
+  content: Partial<import('@/types/asl').NormalizedVehicle>,
+  name: string,
+): GameDatum {
+  return makeGameDatum(id, {
+    module_id: 'core',
+    type: 'vehicle',
+    slug: id,
+    name,
+    content: makeVehicleContent({
+      id,
+      name,
+      dates: dateRange(1944, 1945),
+      weight: 30,
+      ...content,
+    }) as unknown as Record<string, unknown>,
+  })
+}
+
+function ordnance(
+  id: string,
+  content: Partial<import('@/types/asl').NormalizedOrdnance>,
+  name: string,
+): GameDatum {
+  return makeGameDatum(id, {
+    module_id: 'core',
+    type: 'ordnance',
+    slug: id,
+    name,
+    content: makeOrdnanceContent({ id, name, ...content }) as unknown as Record<string, unknown>,
+  })
+}
+
+const fixtures: GameDatum[] = [
+  vehicle(
+    'v-pz4h',
+    {
+      nation: 'german',
+      name: 'PzKpfw IVH',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor(
+        { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
+        { rawAf: '8/3', rawTa: '-F/+SR' },
+      ),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR')],
+    },
+    'PzKpfw IVH',
+  ),
+  vehicle(
+    'v-t34',
+    {
+      nation: 'russian',
+      name: 'T-34 M43',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 11,
+        frontTurret: 11,
+        sideHull: 6,
+        sideTurret: 6,
+        rearHull: 6,
+        rearTurret: 6,
+      }),
+      weapon: makeWeapon({
+        display: '76L',
+        caliber_mm: 76,
+        barrel: 'long',
+        gun_type: 'st',
+        requires_bu: true,
+      }),
+      ammo: [makeAmmoEntry('APCR')],
+    },
+    'T-34 M43',
+  ),
+  vehicle(
+    'v-panther',
+    {
+      nation: 'german',
+      name: 'Panther',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(1),
+      armor: makeArmor({
+        frontHull: 8,
+        frontTurret: 11,
+        sideHull: 4,
+        sideTurret: 6,
+        rearHull: 4,
+        rearTurret: 6,
+      }),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR')],
+    },
+    'Panther',
+  ),
+  vehicle(
+    'v-big',
+    {
+      nation: 'german',
+      name: 'Big Target',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(3),
+      armor: makeArmor({
+        frontHull: 6,
+        frontTurret: 6,
+        sideHull: 3,
+        sideTurret: 3,
+        rearHull: 3,
+        rearTurret: 3,
+      }),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+    },
+    'Big Target',
+  ),
+  vehicle(
+    'v-override-gyro',
+    {
+      nation: 'french',
+      name: 'AM Dodge(a)',
+      dates: dateRange(1941, 1942, 6),
+      target_size: makeTargetSize(0),
+      th_color: 'black',
+      armor: makeArmor({
+        frontHull: 1,
+        frontTurret: 1,
+        sideHull: 1,
+        sideTurret: 1,
+        rearHull: 1,
+        rearTurret: 1,
+      }),
+      weapon: makeWeapon({ display: '37', caliber_mm: 37, barrel: null, gun_type: 't' }),
+      features: makeFeatures({ gyrostabilizer: true }),
+      exceptions: [
+        {
+          subjects: ['weapon'],
+          text: 'The MA uses black TH# unless captured.',
+        },
+      ],
+    },
+    'AM Dodge(a)',
+  ),
+  vehicle(
+    'v-range-exception',
+    {
+      nation: 'german',
+      name: 'Long-Range Tank',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 6,
+        frontTurret: 6,
+        sideHull: 3,
+        sideTurret: 3,
+        rearHull: 3,
+        rearTurret: 3,
+      }),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR', {})],
+      exceptions: [
+        {
+          subjects: ['weapon'],
+          text: 'The MA may fire only at a target within its rear VCA.',
+        },
+      ],
+    },
+    'Long-Range Tank',
+  ),
+  vehicle(
+    'v-armor-exception',
+    {
+      nation: 'russian',
+      name: 'Special Armor Target',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 11,
+        frontTurret: 11,
+        sideHull: 6,
+        sideTurret: 6,
+        rearHull: 6,
+        rearTurret: 6,
+      }),
+      weapon: makeWeapon({ display: '76L', caliber_mm: 76, barrel: 'long', gun_type: 'st' }),
+      ammo: [makeAmmoEntry('APCR')],
+      exceptions: [
+        {
+          subjects: ['armor'],
+          text: 'A TK DR on a turret hit is resolved as if against an unarmored target.',
+        },
+      ],
+    },
+    'Special Armor Target',
+  ),
+  vehicle(
+    'v-unusable',
+    {
+      nation: 'german',
+      name: 'Halftrack',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 2,
+        frontTurret: 2,
+        sideHull: 1,
+        sideTurret: 1,
+        rearHull: 1,
+        rearTurret: 1,
+      }),
+      weapon: makeWeapon({
+        display: 'CMG',
+        caliber_mm: null,
+        barrel: null,
+        kind: 'mg',
+        gun_type: 't',
+      }),
+    },
+    'Halftrack',
+  ),
+  ordnance(
+    'o-bazooka',
+    {
+      nation: 'us',
+      name: 'Bazooka',
+      ammo: [makeAmmoEntry('HEAT', {}), makeAmmoEntry('SMOKE', {})],
+      features: makeFeatures({ qsu: true }),
+    },
+    'Bazooka',
+  ),
+  ordnance(
+    'o-mtr',
+    {
+      nation: 'german',
+      name: '5cm leGrW 36',
+      type: 'MTR',
+      weapon: makeWeapon({
+        display: '50*',
+        caliber_mm: 50,
+        barrel: 'short',
+        no_ap: true,
+        mount: 'non_turreted',
+        gun_type: 'nt',
+      }),
+      dates: dateRange(1936, 1945),
+      features: makeFeatures({ portage_cost: 5 }),
+    },
+    '5cm leGrW 36',
+  ),
+  ordnance(
+    'o-atr',
+    {
+      nation: 'german',
+      name: 'Panzerfaust',
+      weapon: makeWeapon({
+        display: 'ATR',
+        caliber_mm: null,
+        barrel: null,
+        kind: 'atr',
+      }),
+      features: makeFeatures(),
+    },
+    'Panzerfaust',
+  ),
+]
+
+async function setupCalculator() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  contentSource.reset()
+  useOnline().online.value = true
+  installViewportMatchMedia(1600)
+  localStorage.clear()
+
+  await contentSource.seedSystem({
+    modules: [
+      {
+        id: 'core',
+        isCore: true,
+        sortOrder: 0,
+        permissions: { 'content.view_draft': true, 'content.view_released': false },
+      } as unknown as Record<string, unknown>,
+    ],
+  })
+  contentSource.seedSavedCopy({
+    source: 'draft',
+    kind: 'rules',
+    moduleId: 'core',
+    items: [
+      makeRule('rule-c33', { module_id: 'core', number: 'C.3.3', title: 'C.3.3', content: 'Rule.' }),
+      makeRule('rule-c51', { module_id: 'core', number: 'C.5.1', title: 'C.5.1', content: 'Rule.' }),
+      makeRule('rule-c59', { module_id: 'core', number: 'C.5.9', title: 'C.5.9', content: 'Rule.' }),
+      makeRule('rule-c62', { module_id: 'core', number: 'C.6.2', title: 'C.6.2', content: 'Rule.' }),
+    ],
+  })
+  contentSource.seedSavedCopy({
+    source: 'draft',
+    kind: 'game-data',
+    moduleId: 'core',
+    items: fixtures,
+  })
+  const contentStore = useContentStore()
+  await Promise.all([
+    contentStore.fetchRules('sys1', 'core'),
+    contentStore.fetchGameData('sys1', 'core'),
+  ])
+
+  const store = useTankToolStore()
+  store.setActiveView('calculator')
+  const open = ref(true)
+  const wrapper = mount(
+    defineComponent({
+      components: { TankToolSurface },
+      setup: () => ({ open }),
+      template: `<TankToolSurface :open="open" @close="open = false" />`,
+    }),
+    {
+      global: {
+        plugins: [pinia],
+        stubs: { ...dialogStubs() },
+      },
+    },
+  )
+  await nextTick()
+  return { wrapper, open, pinia, store, contentStore }
+}
+
+function calc(wrapper: ReturnType<typeof mount>) {
+  return wrapper.find('[data-test="tank-calculator"]')
+}
+
+function byTest(wrapper: ReturnType<typeof mount>, test: string) {
+  return calc(wrapper).find(`[data-test="${test}"]`)
+}
+
+function existsByTest(wrapper: ReturnType<typeof mount>, test: string): boolean {
+  return byTest(wrapper, test).exists()
+}
+
+async function clickTest(wrapper: ReturnType<typeof mount>, test: string) {
+  await byTest(wrapper, test).trigger('click')
+  await nextTick()
+}
+
+async function setTestValue(
+  wrapper: ReturnType<typeof mount>,
+  test: string,
+  value: string | number,
+) {
+  await byTest(wrapper, test).setValue(String(value))
+  await nextTick()
+}
+
+async function selectPicker(
+  wrapper: ReturnType<typeof mount>,
+  testId: string,
+  unitId: string | null,
+) {
+  const picker = byTest(wrapper, testId)
+  const input = picker.find(`[data-test="${testId}-input"]`)
+  await input.trigger('focus')
+  await nextTick()
+  const option =
+    unitId === null
+      ? picker.find('[role="option"][data-null-option="true"]')
+      : picker.find(`[role="option"][data-unit-id="${unitId}"]`)
+  expect(option.exists()).toBe(true)
+  await option.trigger('click')
+  await nextTick()
+}
+
+async function selectAttacker(wrapper: ReturnType<typeof mount>, id: string | null) {
+  await selectPicker(wrapper, 'tank-calculator-attacker-picker', id)
+}
+
+async function selectTarget(wrapper: ReturnType<typeof mount>, id: string | null) {
+  await selectPicker(wrapper, 'tank-calculator-target-picker', id)
+}
+
+async function setupWorkedExample() {
+  const setup = await setupCalculator()
+  await selectAttacker(setup.wrapper, 'v-pz4h')
+  await selectTarget(setup.wrapper, 'v-t34')
+  await setTestValue(setup.wrapper, 'tank-calculator-range', '13')
+  return setup
+}
+
+describe('Tank Tool unified Calculator', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('defaults to pure To Kill mode with picker eligibility and no To Hit controls', async () => {
+    const { wrapper, store } = await setupCalculator()
+
+    expect(calc(wrapper).exists()).toBe(true)
+    expect(store.calculator.includeToHit).toBe(false)
+    expect(byTest(wrapper, 'tank-calculator-include-to-hit').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    expect(existsByTest(wrapper, 'tank-to-hit-profile')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-calculator-profile-section')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-attack-conditions')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
+    expect(byTest(wrapper, 'condition-hull-down').attributes('aria-pressed')).toBe('false')
+    expect(existsByTest(wrapper, 'tank-calculator-empty')).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-empty').text()).toContain('attacker')
+    expect(byTest(wrapper, 'tank-calculator-empty').text()).toContain('target vehicle')
+
+    const attackerPicker = byTest(wrapper, 'tank-calculator-attacker-picker')
+    const targetPicker = byTest(wrapper, 'tank-calculator-target-picker')
+    await attackerPicker.find('[data-test="tank-calculator-attacker-picker-input"]').trigger('focus')
+    await nextTick()
+    const attackerNames = attackerPicker
+      .findAll('[role="option"] [data-test="tank-calculator-attacker-picker-option-name"]')
+      .map((name) => name.text())
+    expect(attackerNames.join(' ')).toContain('PzKpfw IVH')
+    expect(attackerNames.join(' ')).toContain('Bazooka')
+    expect(attackerNames.join(' ')).toContain('T-34 M43')
+    expect(attackerNames.join(' ')).not.toContain('Halftrack')
+    expect(attackerNames.join(' ')).not.toContain('5cm leGrW 36')
+    expect(attackerNames.join(' ')).not.toContain('Panzerfaust')
+    expect(attackerPicker.find('[role="option"][data-null-option="true"]').exists()).toBe(false)
+
+    await targetPicker.find('[data-test="tank-calculator-target-picker-input"]').trigger('focus')
+    await nextTick()
+    const targetNames = targetPicker
+      .findAll('[role="option"] [data-test="tank-calculator-target-picker-option-name"]')
+      .map((name) => name.text())
+    expect(targetNames.join(' ')).toContain('T-34 M43')
+    expect(targetNames.join(' ')).toContain('PzKpfw IVH')
+    expect(targetNames.join(' ')).not.toContain('Bazooka')
+    expect(targetNames.join(' ')).not.toContain('Panzerfaust')
+    expect(targetPicker.find('[role="option"][data-null-option="true"]').exists()).toBe(false)
+  })
+
+  it('renders pure To Kill facing cards, neutral Any-aspect weighting caption, details, and collapsed legend', async () => {
+    const { wrapper } = await setupWorkedExample()
+
+    expect(existsByTest(wrapper, 'tank-calculator-empty')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(true)
+
+    const frontHull = byTest(wrapper, 'kill-matrix-tile-front-hull')
+    const frontTurret = byTest(wrapper, 'kill-matrix-tile-front-turret')
+    const sideHull = byTest(wrapper, 'kill-matrix-tile-side-hull')
+    const rearHull = byTest(wrapper, 'kill-matrix-tile-rear-hull')
+
+    expect(frontHull.text().toLowerCase()).toContain('hull')
+    expect(frontHull.text()).toContain('27.8%')
+    expect(frontHull.text()).toContain('TK# 6 (27.8%)')
+    expect(frontHull.text().toLowerCase()).not.toContain('per shot')
+    expect(frontHull.text().toLowerCase()).not.toContain('given hit')
+    expect(frontHull.attributes('data-available')).toBe('true')
+    expect(frontHull.attributes('data-probability-band')).toBe('low')
+    expect(frontHull.find('[data-test="kill-matrix-tile-headline"]').text()).toBe('27.8%')
+    expect(frontHull.find('[data-test="kill-matrix-tile-tk-line"]').text()).toBe(
+      'TK# 6 (27.8%)',
+    )
+    expect(frontHull.find('[data-test="kill-matrix-tile-final-tk"]').exists()).toBe(false)
+    expect(frontHull.find('[data-test="kill-matrix-tile-per-shot"]').exists()).toBe(false)
+    expect(frontHull.find('[data-test="kill-matrix-tile-conditional"]').exists()).toBe(false)
+
+    expect(sideHull.text()).toContain('91.7%')
+    expect(sideHull.text()).toContain('TK# 11 (91.7%)')
+    expect(rearHull.text()).toContain('97.2%')
+    expect(rearHull.text()).toContain('TK# 12 (97.2%)')
+    expect(frontTurret.text()).toContain('27.8%')
+
+    const bands = frontHull.findAll('[data-test="kill-matrix-tile-band"]')
+    const bandColors = bands.map((band) => band.attributes('data-band-color'))
+    expect(bandColors).toContain('burning')
+    expect(bandColors).toContain('eliminated')
+    expect(bandColors).toContain('immobilize')
+    expect(bandColors).toContain('dud')
+    expect(
+      bands.some((band) => band.classes().some((name) => name.startsWith('kill-band-pattern-'))),
+    ).toBe(true)
+
+    const frontAny = byTest(wrapper, 'kill-matrix-any-front')
+    expect(frontAny.text()).toContain('Any aspect')
+    expect(frontAny.text()).toContain('27.8%')
+    expect(frontAny.find('[data-test="kill-matrix-any-headline"]').text()).toBe('27.8%')
+    expect(frontAny.find('[data-test="kill-matrix-any-given-hit"]').exists()).toBe(false)
+    expect(frontAny.find('[data-test="kill-matrix-any-standard-caption"]').text()).toBe(
+      'Given hit · standard conditions',
+    )
+    expect(byTest(wrapper, 'kill-matrix-any-side').text()).toContain('91.7%')
+    expect(byTest(wrapper, 'kill-matrix-any-rear').text()).toContain('97.2%')
+
+    const frontHullLabel = frontHull.attributes('aria-label') ?? ''
+    expect(frontHullLabel).toContain('PzKpfw IVH')
+    expect(frontHullLabel).toContain('T-34 M43')
+    expect(frontHullLabel.toLowerCase()).toContain('front hull')
+    expect(frontHullLabel).toContain('27.8%')
+    expect(frontHullLabel.toLowerCase()).toContain('given hit')
+    expect((frontAny.attributes('aria-label') ?? '').toLowerCase()).toContain('any aspect')
+
+    expect(existsByTest(wrapper, 'tank-to-hit-ammo-note')).toBe(false)
+    expect(existsByTest(wrapper, 'kill-matrix-ammo-note')).toBe(false)
+    expect(calc(wrapper).text()).not.toContain('Some ammunition is not listed')
+
+    const legend = byTest(wrapper, 'kill-matrix-legend')
+    expect(legend.element.tagName).toBe('DETAILS')
+    expect(legend.attributes('open')).toBeUndefined()
+    expect(legend.find('[data-test="kill-matrix-legend-toggle"]').text()).toContain(
+      'Legend & assumptions',
+    )
+    expect(legend.text()).toContain('Burning Wreck')
+    expect(legend.text()).toContain('Eliminated')
+    expect(legend.text()).toMatch(/Dud/i)
+    expect(legend.text()).toMatch(/Critical Hit/i)
+    expect(legend.text()).toMatch(/Hull Down/i)
+    expect(legend.find('[data-test="kill-matrix-probability-legend"]').exists()).toBe(true)
+    expect(legend.find('[data-test="kill-matrix-band-legend"]').exists()).toBe(true)
+
+    expect(existsByTest(wrapper, 'kill-matrix-details-empty')).toBe(true)
+
+    await clickTest(wrapper, 'kill-matrix-tile-front-hull')
+    expect(byTest(wrapper, 'kill-matrix-tile-front-hull').attributes('aria-pressed')).toBe('true')
+    const details = byTest(wrapper, 'kill-matrix-details')
+    expect(details.text().toLowerCase()).toContain('front hull')
+    expect(byTest(wrapper, 'details-conditional').text()).toBe('27.8%')
+    expect(byTest(wrapper, 'details-per-shot').text()).toBe('23.1%')
+    expect(byTest(wrapper, 'details-hit-probability').text()).toBe('83.3%')
+    expect(byTest(wrapper, 'details-basic-th').text()).toBe('8')
+    expect(byTest(wrapper, 'details-modified-th').text()).toBe('9')
+    expect(byTest(wrapper, 'details-final-th').text()).toBe('9')
+    expect(byTest(wrapper, 'details-basic-tk').text()).toBe('17')
+    expect(byTest(wrapper, 'details-modified-tk').text()).toBe('17')
+    expect(byTest(wrapper, 'details-final-tk').text()).toBe('6')
+    expect(byTest(wrapper, 'details-case-a').text()).toBe('0')
+    expect(byTest(wrapper, 'details-case-d').text()).toBe('0')
+    expect(byTest(wrapper, 'details-af').text()).toBe('11')
+    expect(details.findAll('[data-test="details-th-row"]').length).toBeGreaterThanOrEqual(2)
+    expect(details.findAll('[data-test="details-threshold"]').length).toBeGreaterThan(0)
+
+    await clickTest(wrapper, 'kill-matrix-any-front')
+    expect(byTest(wrapper, 'details-any').exists()).toBe(true)
+    expect(byTest(wrapper, 'details-any-standard-caption').text()).toContain(
+      'Given hit · standard conditions',
+    )
+    expect(byTest(wrapper, 'details-any').text()).toContain('27.8%')
+    expect(byTest(wrapper, 'details-any').text()).toContain('Hit pairs')
+  })
+
+  it('keeps Hull Down available in pure To Kill mode and makes hull cells unavailable', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+
+    await clickTest(wrapper, 'condition-hull-down')
+    expect(store.calculator.conditions.hullDown).toBe(true)
+    expect(byTest(wrapper, 'condition-hull-down').attributes('aria-pressed')).toBe('true')
+
+    for (const facing of ['front', 'side', 'rear']) {
+      const hull = byTest(wrapper, `kill-matrix-tile-${facing}-hull`)
+      const turret = byTest(wrapper, `kill-matrix-tile-${facing}-turret`)
+      expect(hull.attributes('data-available')).toBe('false')
+      expect(hull.text()).toContain('Unavailable')
+      expect(hull.text()).toMatch(/Hull Down/i)
+      expect(turret.attributes('data-available')).toBe('true')
+    }
+    expect(byTest(wrapper, 'kill-matrix-tile-front-turret').text()).toContain('27.8%')
+    expect(byTest(wrapper, 'kill-matrix-any-front').text()).toContain('27.8%')
+    expect(byTest(wrapper, 'kill-matrix-any-front').text()).toContain(
+      'Given hit · standard conditions',
+    )
+  })
+
+  it('reveals Weapon profile, Attack conditions, To Hit output, and combined per-shot cards when Include To Hit is on', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    expect(store.calculator.includeToHit).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-include-to-hit').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(existsByTest(wrapper, 'tank-calculator-profile-section')).toBe(true)
+    expect(existsByTest(wrapper, 'tank-to-hit-profile')).toBe(false)
+    expect(byTest(wrapper, 'tank-calculator-profile-toggle').attributes('aria-expanded')).toBe(
+      'false',
+    )
+    expect(byTest(wrapper, 'tank-calculator-profile-summary').text()).toBe(
+      '75L · T/Gun · Black TH',
+    )
+    expect(existsByTest(wrapper, 'tank-attack-conditions')).toBe(true)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+    expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 9')
+    expect(byTest(wrapper, 'result-probability').text()).toBe('83.3%')
+    expect(byTest(wrapper, 'tank-calculator-summary').text()).toContain('Hit 83.3%')
+
+    const frontHull = byTest(wrapper, 'kill-matrix-tile-front-hull')
+    expect(frontHull.find('[data-test="kill-matrix-tile-headline"]').text()).toBe('23.1%')
+    expect(frontHull.find('[data-test="kill-matrix-tile-tk-line"]').text()).toBe(
+      'TK# 6 (27.8%)',
+    )
+    expect(frontHull.text().toLowerCase()).not.toContain('per shot')
+    expect(frontHull.text().toLowerCase()).not.toContain('given hit')
+    expect(frontHull.attributes('data-probability-band')).toBe('low')
+
+    const frontAny = byTest(wrapper, 'kill-matrix-any-front')
+    expect(frontAny.find('[data-test="kill-matrix-any-headline"]').text()).toBe('23.1%')
+    expect(frontAny.find('[data-test="kill-matrix-any-given-hit"]').text()).toBe(
+      'Given hit 27.8%',
+    )
+    expect(frontAny.find('[data-test="kill-matrix-any-standard-caption"]').exists()).toBe(false)
+    expect(byTest(wrapper, 'kill-matrix-any-side').text()).toContain('76.4%')
+    expect(byTest(wrapper, 'kill-matrix-any-side').text()).toContain('Given hit 91.7%')
+    expect(byTest(wrapper, 'kill-matrix-any-rear').text()).toContain('81%')
+    expect(byTest(wrapper, 'kill-matrix-any-rear').text()).toContain('Given hit 97.2%')
+
+    await clickTest(wrapper, 'tank-to-hit-breakdown-toggle')
+    expect(byTest(wrapper, 'tank-to-hit-breakdown').exists()).toBe(true)
+    expect(byTest(wrapper, 'tank-to-hit-breakdown').findAll('[data-test="breakdown-row"]').length)
+      .toBeGreaterThanOrEqual(2)
+  })
+
+  it('uses the neutral default To Hit only for pure Any-aspect weighting while preserving hidden conditions', async () => {
+    const baseline = await setupWorkedExample()
+    await setTestValue(baseline.wrapper, 'tank-calculator-range', '5')
+    await clickTest(baseline.wrapper, 'kill-matrix-tile-front-hull')
+    const neutralHit = byTest(baseline.wrapper, 'details-hit-probability').text()
+    const neutralTh = byTest(baseline.wrapper, 'details-final-th').text()
+    const neutralModifiedTh = byTest(baseline.wrapper, 'details-modified-th').text()
+
+    const hidden = await setupWorkedExample()
+    await clickTest(hidden.wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(hidden.wrapper, 'tank-calculator-range', '5')
+    await clickTest(hidden.wrapper, 'condition-buttoned-up')
+    await clickTest(hidden.wrapper, 'condition-target-moving')
+    await clickTest(hidden.wrapper, 'tem-increment')
+    expect(hidden.store.calculator.conditions.buttonedUp).toBe(true)
+    expect(hidden.store.calculator.conditions.targetMoving).toBe(true)
+    expect(hidden.store.calculator.conditions.defensiveFirstFire).toBe(true)
+    expect(hidden.store.calculator.conditions.tem).toBe(1)
+
+    await clickTest(hidden.wrapper, 'tank-calculator-include-to-hit')
+    expect(hidden.store.calculator.includeToHit).toBe(false)
+    await clickTest(hidden.wrapper, 'kill-matrix-tile-front-hull')
+    expect(byTest(hidden.wrapper, 'details-hit-probability').text()).toBe(neutralHit)
+    expect(byTest(hidden.wrapper, 'details-final-th').text()).toBe(neutralTh)
+    expect(byTest(hidden.wrapper, 'details-modified-th').text()).toBe(neutralModifiedTh)
+    expect(byTest(hidden.wrapper, 'kill-matrix-any-front').text()).toContain(
+      'Given hit · standard conditions',
+    )
+    expect(hidden.store.calculator.conditions.buttonedUp).toBe(true)
+    expect(hidden.store.calculator.conditions.targetMoving).toBe(true)
+    expect(hidden.store.calculator.conditions.tem).toBe(1)
+  })
+
+  it('preserves calculator state across Include To Hit toggles and Reference/Calculator switches', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+    await clickTest(wrapper, 'tank-calculator-ammo-APCR')
+    await clickTest(wrapper, 'condition-buttoned-up')
+    expect(store.calculator.ammo).toBe('APCR')
+    expect(store.calculator.conditions.buttonedUp).toBe(true)
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+1')
+
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    expect(store.calculator.includeToHit).toBe(false)
+    expect(existsByTest(wrapper, 'tank-calculator-profile-section')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-attack-conditions')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
+    expect(store.calculator.attackerId).toBe('v-pz4h')
+    expect(store.calculator.targetId).toBe('v-t34')
+    expect(store.calculator.range).toBe(5)
+    expect(store.calculator.ammo).toBe('APCR')
+    expect(store.calculator.conditions.buttonedUp).toBe(true)
+    expect(byTest(wrapper, 'kill-matrix-tile-front-hull').text()).not.toContain('per shot')
+
+    // Hidden To Hit condition is preserved for when Include To Hit is enabled.
+    expect(byTest(wrapper, 'kill-matrix-tile-front-hull').text()).toContain('83.3%')
+
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    expect(store.calculator.includeToHit).toBe(true)
+    expect(store.calculator.ammo).toBe('APCR')
+    expect(store.calculator.conditions.buttonedUp).toBe(true)
+    expect(byTest(wrapper, 'condition-buttoned-up').attributes('aria-pressed')).toBe('true')
+    expect(existsByTest(wrapper, 'tank-to-hit-profile')).toBe(false)
+    expect(byTest(wrapper, 'tank-calculator-profile-summary').text()).toContain('75L')
+    expect(byTest(wrapper, 'tank-calculator-profile-toggle').attributes('aria-expanded')).toBe(
+      'false',
+    )
+
+    await wrapper.find('[data-test="tank-calculator-toggle"]').trigger('click')
+    await nextTick()
+    expect(store.activeView).toBe('reference')
+    await wrapper.find('[data-test="tank-calculator-toggle"]').trigger('click')
+    await nextTick()
+    expect(store.activeView).toBe('calculator')
+    expect(store.calculator.includeToHit).toBe(true)
+    expect(store.calculator.conditions.buttonedUp).toBe(true)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+    expect(byTest(wrapper, 'condition-buttoned-up').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('offers manual profile and all units only when Include To Hit is on, with manual profile expanded and collapsible unit profile', async () => {
+    const { wrapper, store } = await setupCalculator()
+
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    const attackerPicker = byTest(wrapper, 'tank-calculator-attacker-picker')
+    await attackerPicker.find('[data-test="tank-calculator-attacker-picker-input"]').trigger('focus')
+    await nextTick()
+    const allNames = attackerPicker
+      .findAll('[role="option"] [data-test="tank-calculator-attacker-picker-option-name"]')
+      .map((name) => name.text())
+    expect(allNames.join(' ')).toContain('Halftrack')
+    expect(allNames.join(' ')).toContain('5cm leGrW 36')
+    expect(allNames.join(' ')).toContain('Panzerfaust')
+    expect(attackerPicker.find('[role="option"][data-null-option="true"]').text()).toBe(
+      'Manual profile',
+    )
+
+    const targetPicker = byTest(wrapper, 'tank-calculator-target-picker')
+    await targetPicker.find('[data-test="tank-calculator-target-picker-input"]').trigger('focus')
+    await nextTick()
+    expect(targetPicker.find('[role="option"][data-null-option="true"]').text()).toBe(
+      'Manual target',
+    )
+    expect(
+      targetPicker
+        .findAll('[role="option"] [data-test="tank-calculator-target-picker-option-name"]')
+        .map((name) => name.text())
+        .join(' '),
+    ).not.toContain('Bazooka')
+
+    // Initial manual profile starts expanded and requires a TH colour.
+    expect(store.calculator.attackerId).toBeNull()
+    expect(byTest(wrapper, 'tank-calculator-profile-toggle').attributes('aria-expanded')).toBe(
+      'true',
+    )
+    expect(existsByTest(wrapper, 'tank-to-hit-profile')).toBe(true)
+    expect(existsByTest(wrapper, 'tank-to-hit-requires-color')).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-profile-summary').text()).toContain('No TH colour')
+
+    // Selecting a unit collapses the profile and shows a derived summary.
+    await selectAttacker(wrapper, 'v-override-gyro')
+    expect(store.calculator.profile).toMatchObject({
+      caliberMm: 37,
+      barrel: null,
+      gunType: 't',
+      stabilized: true,
+      weaponKind: 'gun',
+      thColor: 'black',
+    })
+    expect(byTest(wrapper, 'tank-calculator-profile-toggle').attributes('aria-expanded')).toBe(
+      'false',
+    )
+    expect(existsByTest(wrapper, 'tank-to-hit-profile')).toBe(false)
+    expect(byTest(wrapper, 'tank-calculator-profile-summary').text()).toBe(
+      '37 · T/Gun · Stabilized · Black TH',
+    )
+    expect(existsByTest(wrapper, 'th-color-derivation')).toBe(false)
+
+    await clickTest(wrapper, 'tank-calculator-profile-toggle')
+    expect(byTest(wrapper, 'tank-calculator-profile-toggle').attributes('aria-expanded')).toBe(
+      'true',
+    )
+    expect(existsByTest(wrapper, 'tank-to-hit-profile')).toBe(true)
+    expect(byTest(wrapper, 'th-color-derivation').text()).toContain('override')
+    expect(byTest(wrapper, 'tank-to-hit-stabilized').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-black').attributes('aria-pressed')).toBe('true')
+
+    // Captured/non-qualified runtime rules override the per-unit black override to red.
+    await clickTest(wrapper, 'condition-captured')
+    expect(store.calculator.profile.thColor).toBe('red')
+    expect(byTest(wrapper, 'result-th-color').text().toLowerCase()).toContain('red')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
+    await clickTest(wrapper, 'condition-captured')
+    await clickTest(wrapper, 'condition-non-qualified')
+    expect(store.calculator.profile.thColor).toBe('red')
+    await clickTest(wrapper, 'condition-non-qualified')
+    expect(store.calculator.conditions).toMatchObject({
+      captured: false,
+      nonQualified: false,
+    })
+
+    // Selecting another unit collapses the profile again.
+    await selectAttacker(wrapper, 'v-pz4h')
+    expect(byTest(wrapper, 'tank-calculator-profile-toggle').attributes('aria-expanded')).toBe(
+      'false',
+    )
+    expect(store.calculator.profile.thColor).toBe('black')
+    await clickTest(wrapper, 'tank-calculator-profile-toggle')
+    expect(byTest(wrapper, 'th-color-verify').text()).toContain('A.25')
+
+    // Manual profile choice expands and requires a colour choice.
+    await selectAttacker(wrapper, null)
+    expect(store.calculator.attackerId).toBeNull()
+    expect(store.calculator.profile.thColor).toBeNull()
+    expect(byTest(wrapper, 'tank-calculator-profile-toggle').attributes('aria-expanded')).toBe(
+      'true',
+    )
+    expect(existsByTest(wrapper, 'tank-to-hit-requires-color')).toBe(true)
+  })
+
+  it('supports manual profile overrides, reset, TH colour choice, and Area forcing', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+
+    // Selecting a unit collapses; expand and override.
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+    await clickTest(wrapper, 'tank-calculator-ammo-APCR')
+    await clickTest(wrapper, 'tank-calculator-profile-toggle')
+    expect(byTest(wrapper, 'tank-to-hit-override-state').text()).toContain('Ammo')
+    await clickTest(wrapper, 'tank-to-hit-th-color-red')
+    expect(store.calculator.profile.thColor).toBe('red')
+    expect(byTest(wrapper, 'tank-to-hit-override-state').text()).toContain('TH colour')
+    await setTestValue(wrapper, 'tank-to-hit-caliber', 88)
+    expect(byTest(wrapper, 'tank-to-hit-override-state').text()).toContain('Caliber')
+
+    await clickTest(wrapper, 'tank-to-hit-reset-profile')
+    expect(store.calculator.profile).toMatchObject({
+      caliberMm: 75,
+      thColor: 'black',
+    })
+    expect(store.calculator.ammo).toBe('AP')
+    expect(existsByTest(wrapper, 'tank-to-hit-override-state')).toBe(false)
+
+    // Manual profile with no target vehicle: Area target type forces red TH and disables black.
+    await selectAttacker(wrapper, null)
+    await selectTarget(wrapper, null)
+    await clickTest(wrapper, 'tank-to-hit-caliber-increment')
+    await setTestValue(wrapper, 'tank-to-hit-caliber', 75)
+    await clickTest(wrapper, 'tank-to-hit-barrel-long')
+    await clickTest(wrapper, 'tank-to-hit-gun-type-t')
+    await clickTest(wrapper, 'tank-calculator-ammo-HE')
+    expect(byTest(wrapper, 'tank-to-hit-requires-color').exists()).toBe(true)
+    await clickTest(wrapper, 'tank-to-hit-th-color-black')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+    expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 10')
+    expect(byTest(wrapper, 'result-probability').text()).toBe('91.7%')
+
+    await clickTest(wrapper, 'tank-to-hit-target-type-area')
+    expect(store.calculator.targetType).toBe('area')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-black').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'th-color-area-note').text()).toContain('red')
+  })
+
+  it('calculates To Hit-only without a target vehicle and hides manual target controls when a vehicle is selected', async () => {
+    const { wrapper, store } = await setupCalculator()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+
+    // Manual profile, no target vehicle: To Hit works, To Kill prompt is shown.
+    await clickTest(wrapper, 'tank-to-hit-caliber-increment')
+    await setTestValue(wrapper, 'tank-to-hit-caliber', 75)
+    await clickTest(wrapper, 'tank-to-hit-barrel-long')
+    await clickTest(wrapper, 'tank-to-hit-gun-type-t')
+    await clickTest(wrapper, 'tank-to-hit-th-color-black')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-target-required').text()).toBe(
+      'Choose a target vehicle for To Kill',
+    )
+    expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-calculator-manual-target')).toBe(true)
+
+    // Manual target type and size are editable without a target vehicle.
+    await clickTest(wrapper, 'tank-to-hit-target-type-infantry')
+    await setTestValue(wrapper, 'tank-to-hit-target-size', '2')
+    expect(store.calculator.targetType).toBe('infantry')
+    expect(store.calculator.targetSize).toBe(2)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+
+    // Selecting a target vehicle derives and hides manual target type/size.
+    await selectTarget(wrapper, 'v-panther')
+    expect(store.calculator.targetId).toBe('v-panther')
+    expect(store.calculator.targetType).toBe('vehicle')
+    expect(store.calculator.targetSize).toBe(1)
+    expect(existsByTest(wrapper, 'tank-calculator-manual-target')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-target-type-infantry')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-target-size')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(true)
+    expect(byTest(wrapper, 'kill-matrix-tile-front-hull').exists()).toBe(true)
+    expect(byTest(wrapper, 'details-any').exists()).toBe(false)
+
+    // Clearing the target restores manual target controls and To Hit-only mode.
+    await selectTarget(wrapper, null)
+    expect(store.calculator.targetId).toBeNull()
+    expect(existsByTest(wrapper, 'tank-calculator-manual-target')).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-target-required').exists()).toBe(true)
+    expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(false)
+  })
+
+  it('derives unfiltered target warnings and mortar Area forcing with a disabled target picker', async () => {
+    const { wrapper, store } = await setupCalculator()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+
+    // Non-standard target size warning inline and in result warnings.
+    await selectAttacker(wrapper, 'v-pz4h')
+    await selectTarget(wrapper, 'v-big')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+    expect(store.calculator.targetSize).toBe(3)
+    expect(byTest(wrapper, 'tank-to-hit-target-size-warning').text()).toContain('-2')
+    expect(byTest(wrapper, 'tank-to-hit-target-size-warning').text()).toContain('+2')
+    expect(byTest(wrapper, 'tank-calculator-warnings').text()).toContain(
+      'Non-standard target size +3',
+    )
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+3')
+    expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 7')
+
+    // Mortar attacker forces Area, clears target, and disables the vehicle picker.
+    await selectAttacker(wrapper, 'o-mtr')
+    expect(store.calculator.profile).toMatchObject({
+      caliberMm: 50,
+      barrel: 'short',
+      weaponKind: 'gun',
+      thColor: 'red',
+    })
+    expect(store.calculator.ammo).toBe('HE')
+    expect(store.calculator.targetType).toBe('area')
+    expect(store.calculator.targetId).toBeNull()
+    expect(existsByTest(wrapper, 'target-type-mortar-note')).toBe(true)
+    expect(byTest(wrapper, 'target-type-mortar-note').text()).toContain('Area Target Type')
+    expect(byTest(wrapper, 'tank-to-hit-target-type-area').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(byTest(wrapper, 'tank-to-hit-target-type-vehicle').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'tank-to-hit-target-type-infantry').attributes('disabled')).toBeDefined()
+    const targetInput = byTest(wrapper, 'tank-calculator-target-picker-input')
+    expect(targetInput.attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'tank-calculator-target-picker-disabled-reason').text()).toContain(
+      'Area Target Type',
+    )
+    await setTestValue(wrapper, 'tank-calculator-range', '0')
+    expect(existsByTest(wrapper, 'tank-to-hit-result-unavailable')).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-warnings').text()).toContain(
+      "Area Target Type cannot be used within the firer's own hex",
+    )
+    expect(byTest(wrapper, 'target-type-area-range-warning').text()).toContain(
+      'choose a range of at least 1 hex',
+    )
+
+    await setTestValue(wrapper, 'tank-calculator-range', '1')
+    expect(existsByTest(wrapper, 'tank-to-hit-result-unavailable')).toBe(false)
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+    await clickTest(wrapper, 'tank-calculator-profile-toggle')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('simplifies Moving into ≤1/≤3 chips, moving-infantry FFNAM/FFMO, and internal DFF semantics', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+
+    expect(existsByTest(wrapper, 'condition-defensive-first-fire')).toBe(false)
+    await clickTest(wrapper, 'condition-target-moving')
+    expect(store.calculator.conditions.targetMoving).toBe(true)
+    expect(store.calculator.conditions.defensiveFirstFire).toBe(true)
+    expect(existsByTest(wrapper, 'condition-defensive-first-fire')).toBe(false)
+    expect(existsByTest(wrapper, 'target-mp-other')).toBe(false)
+    expect(byTest(wrapper, 'target-mp-lte1').text()).toBe('≤1')
+    expect(byTest(wrapper, 'target-mp-lte3').text()).toBe('≤3')
+    expect(existsByTest(wrapper, 'condition-ffnam')).toBe(false)
+    expect(existsByTest(wrapper, 'condition-ffmo')).toBe(false)
+
+    // None of the chips selected: base Case J with DFF set internally.
+    expect(store.calculator.conditions.targetMpSpent).toBe('other')
+    expect(byTest(wrapper, 'result-drm-total').text()).not.toBe('0')
+
+    await clickTest(wrapper, 'target-mp-lte3')
+    expect(store.calculator.conditions.targetMpSpent).toBe('lte3')
+    expect(byTest(wrapper, 'target-mp-lte3').attributes('aria-pressed')).toBe('true')
+    await clickTest(wrapper, 'target-mp-lte1')
+    expect(store.calculator.conditions.targetMpSpent).toBe('lte1')
+    expect(byTest(wrapper, 'target-mp-lte1').attributes('aria-pressed')).toBe('true')
+    await clickTest(wrapper, 'target-mp-lte1')
+    expect(store.calculator.conditions.targetMpSpent).toBe('other')
+    expect(store.calculator.conditions.defensiveFirstFire).toBe(true)
+
+    // Moving infantry shows FFNAM/FFMO next to Moving.
+    await selectTarget(wrapper, null)
+    await clickTest(wrapper, 'tank-to-hit-target-type-infantry')
+    expect(existsByTest(wrapper, 'condition-ffnam')).toBe(true)
+    expect(existsByTest(wrapper, 'condition-ffmo')).toBe(true)
+    expect(byTest(wrapper, 'condition-ffnam').attributes('disabled')).toBeUndefined()
+    expect(byTest(wrapper, 'condition-ffmo').attributes('disabled')).toBeUndefined()
+    await clickTest(wrapper, 'condition-ffnam')
+    await clickTest(wrapper, 'condition-ffmo')
+    expect(store.calculator.conditions.ffnam).toBe(true)
+    expect(store.calculator.conditions.ffmo).toBe(true)
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('-2')
+
+    await clickTest(wrapper, 'condition-hazardous-movement')
+    expect(store.calculator.conditions.hazardousMovement).toBe(true)
+    expect(store.calculator.conditions.targetMoving).toBe(false)
+    expect(store.calculator.conditions.defensiveFirstFire).toBe(false)
+    expect(store.calculator.conditions.ffnam).toBe(false)
+    expect(store.calculator.conditions.ffmo).toBe(false)
+    expect(byTest(wrapper, 'condition-target-moving').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-target-moving-reason').text()).toContain(
+      'Hazardous Movement',
+    )
+  })
+
+  it('collapses Other firer/target modifier groups with active-count badges and preserves exclusions', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+
+    expect(byTest(wrapper, 'conditions-firer-other-toggle').attributes('aria-expanded')).toBe(
+      'false',
+    )
+    expect(byTest(wrapper, 'conditions-target-other-toggle').attributes('aria-expanded')).toBe(
+      'false',
+    )
+    expect(existsByTest(wrapper, 'conditions-firer-other-panel')).toBe(false)
+    expect(existsByTest(wrapper, 'conditions-target-other-panel')).toBe(false)
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
+    expect(byTest(wrapper, 'conditions-target-other-count').text()).toBe('0 active')
+
+    await clickTest(wrapper, 'conditions-firer-other-toggle')
+    await clickTest(wrapper, 'conditions-target-other-toggle')
+    expect(byTest(wrapper, 'conditions-firer-other-panel').exists()).toBe(true)
+    expect(byTest(wrapper, 'conditions-target-other-panel').exists()).toBe(true)
+
+    const firerButtons: Array<[string, keyof typeof store.calculator.conditions]> = [
+      ['condition-overstacked', 'overstacked'],
+      ['condition-encircled', 'encircled'],
+      ['condition-cx', 'cx'],
+      ['condition-spotted-fire', 'spottedFire'],
+      ['condition-bypass-tca-change', 'bypassTcaChange'],
+      ['condition-bypass-tca-equal', 'bypassTcaEqual'],
+      ['condition-stun', 'stun'],
+      ['condition-firer-in-ocean-heavy-surf', 'firerInOceanHeavySurf'],
+      ['condition-leadership', 'leadership'],
+    ]
+    const targetButtons: Array<[string, keyof typeof store.calculator.conditions]> = [
+      ['condition-vs-overstacked-personnel', 'vsOverstackedPersonnel'],
+      ['condition-vs-motorcyclist', 'vsMotorcyclist'],
+      ['condition-vs-cavalry', 'vsCavalry'],
+      ['condition-aerial-upper-cliff-cave', 'aerialUpperCliffCave'],
+      ['condition-vs-wading-vehicle', 'vsWadingVehicle'],
+      ['condition-target-in-ocean-heavy-surf', 'targetInOceanHeavySurf'],
+    ]
+
+    for (const [test, field] of firerButtons) {
+      const button = byTest(wrapper, test)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.classes()).toContain('min-h-8')
+      await clickTest(wrapper, test)
+      expect(store.calculator.conditions[field]).toBe(true)
+      expect(button.attributes('aria-pressed')).toBe('true')
+      await clickTest(wrapper, test)
+      expect(store.calculator.conditions[field]).toBe(false)
+    }
+    for (const [test, field] of targetButtons) {
+      const button = byTest(wrapper, test)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.classes()).toContain('min-h-8')
+      await clickTest(wrapper, test)
+      expect(store.calculator.conditions[field]).toBe(true)
+      expect(button.attributes('aria-pressed')).toBe('true')
+      await clickTest(wrapper, test)
+      expect(store.calculator.conditions[field]).toBe(false)
+    }
+
+    await clickTest(wrapper, 'condition-spotted-fire')
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+2')
+    await clickTest(wrapper, 'condition-vs-cavalry')
+    expect(byTest(wrapper, 'conditions-target-other-count').text()).toBe('1 active')
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('0')
+
+    await clickTest(wrapper, 'conditions-firer-other-toggle')
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
+    await clickTest(wrapper, 'conditions-firer-other-toggle')
+    await clickTest(wrapper, 'condition-spotted-fire')
+
+    await clickTest(wrapper, 'condition-bypass-tca-equal')
+    expect(store.calculator.conditions.bypassTcaEqual).toBe(true)
+    await clickTest(wrapper, 'acquired--1')
+    expect(store.calculator.conditions.acquired).toBe('-1')
+    expect(store.calculator.conditions.bypassTcaEqual).toBe(false)
+    expect(byTest(wrapper, 'condition-bypass-tca-equal').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-bypass-tca-equal-reason').text()).toContain('Case N')
+    await clickTest(wrapper, 'acquired-none')
+    await clickTest(wrapper, 'condition-bypass-tca-equal')
+    expect(store.calculator.conditions.bypassTcaEqual).toBe(true)
+    await clickTest(wrapper, 'acquired--2')
+    expect(store.calculator.conditions.acquired).toBe('-2')
+    expect(store.calculator.conditions.bypassTcaEqual).toBe(false)
+  })
+
+  it('preserves disabled reasons, Case G validation, Hull Down/TEM and other core condition conflicts', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+
+    // Core firing status + disabled reasons.
+    await clickTest(wrapper, 'firing-status-bounding-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('bounding-fire')
+    expect(byTest(wrapper, 'bounding-mp').exists()).toBe(true)
+    expect(byTest(wrapper, 'condition-ca-changed').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'conditions-firer').text()).toContain('Not with Bounding First Fire')
+    await clickTest(wrapper, 'firing-status-normal')
+
+    // Hull Down in core conflicts with TEM only while To Hit conditions are active.
+    await clickTest(wrapper, 'tem-increment')
+    expect(store.calculator.conditions.tem).toBe(1)
+    expect(byTest(wrapper, 'condition-hull-down').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-hull-down-reason').text()).toContain('Not with TEM')
+    await clickTest(wrapper, 'tem-decrement')
+    await clickTest(wrapper, 'condition-hull-down')
+    expect(store.calculator.conditions.hullDown).toBe(true)
+    expect(byTest(wrapper, 'tem-input').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'tem-reason').text()).toContain('Hull Down')
+    await clickTest(wrapper, 'condition-hull-down')
+
+    // Deliberate Immobilization Case G validation.
+    expect(
+      byTest(wrapper, 'condition-deliberate-immobilization').attributes('disabled'),
+    ).toBeUndefined()
+    await clickTest(wrapper, 'condition-deliberate-immobilization')
+    expect(store.calculator.conditions.deliberateImmobilization).toBe(true)
+    expect(byTest(wrapper, 'tank-to-hit-result-notes').text()).toContain('Hull hit only')
+    await setTestValue(wrapper, 'tank-calculator-range', '7')
+    expect(existsByTest(wrapper, 'tank-to-hit-result-unavailable')).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-warnings').text()).toContain('6 hexes or less')
+    await clickTest(wrapper, 'condition-deliberate-immobilization')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+    await setTestValue(wrapper, 'tank-calculator-range', '7')
+    expect(byTest(wrapper, 'condition-deliberate-immobilization').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-deliberate-immobilization-reason').text()).toContain(
+      '6 hexes or less',
+    )
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+
+    // Bore-sighted / Acquired / Same-hex conflicts.
+    await clickTest(wrapper, 'condition-bore-sighted')
+    expect(byTest(wrapper, 'acquired--1').attributes('disabled')).toBeDefined()
+    await clickTest(wrapper, 'condition-bore-sighted')
+    await clickTest(wrapper, 'condition-same-hex')
+    expect(byTest(wrapper, 'condition-bore-sighted').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'conditions-target').text()).toContain('fire within hex')
+    await clickTest(wrapper, 'condition-same-hex')
+
+    // Pinned / Intensive Fire conflict and AFPh restriction.
+    await clickTest(wrapper, 'condition-pinned')
+    expect(byTest(wrapper, 'condition-intensive-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'conditions-firer').text()).toContain('Not with Pinned firer')
+    await clickTest(wrapper, 'condition-pinned')
+    await clickTest(wrapper, 'firing-status-afph-stationary')
+    expect(byTest(wrapper, 'condition-intensive-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'conditions-firer').text()).toContain(
+      'Not in the Advance Fire Phase',
+    )
+  })
+
+  it('keeps disabled ammo chips with reasons, supports the unavailable-ammo override, and preserves engine warnings', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+
+    expect(byTest(wrapper, 'tank-calculator-ammo-AP').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-calculator-ammo-APCR').attributes('disabled')).toBeUndefined()
+    expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'tank-calculator-ammo-HEAT').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'tank-calculator-ammo-SMOKE').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('title')).toContain(
+      'APDS is not listed',
+    )
+    expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('aria-label')).toContain(
+      'APDS is not listed',
+    )
+    expect(existsByTest(wrapper, 'tank-calculator-ammo-override')).toBe(true)
+    expect(existsByTest(wrapper, 'tank-to-hit-ammo-note')).toBe(false)
+
+    await clickTest(wrapper, 'tank-calculator-ammo-APDS')
+    expect(store.calculator.ammo).toBe('AP')
+
+    await clickTest(wrapper, 'tank-calculator-ammo-override')
+    expect(byTest(wrapper, 'tank-calculator-ammo-override').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('disabled')).toBeUndefined()
+    await clickTest(wrapper, 'tank-calculator-ammo-APDS')
+    expect(store.calculator.ammo).toBe('APDS')
+    expect(byTest(wrapper, 'tank-calculator-warnings').text()).toContain('APDS ammunition')
+
+    await selectAttacker(wrapper, 'o-bazooka')
+    expect(store.calculator.ammo).toBe('HEAT')
+    expect(byTest(wrapper, 'tank-calculator-ammo-HEAT').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-calculator-ammo-AP').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'tank-calculator-ammo-SMOKE').attributes('disabled')).toBeUndefined()
+    expect(
+      byTest(wrapper, 'tank-calculator-ammo-override').attributes('aria-pressed'),
+    ).toBe('false')
+  })
+
+  it('handles empty, unavailable, unsupported, exception refusal, and long-range states without fake numbers', async () => {
+    const empty = await setupCalculator()
+    expect(existsByTest(empty.wrapper, 'tank-calculator-empty')).toBe(true)
+    expect(existsByTest(empty.wrapper, 'tank-kill-diagram')).toBe(false)
+    await selectAttacker(empty.wrapper, 'v-pz4h')
+    expect(existsByTest(empty.wrapper, 'tank-calculator-empty')).toBe(true)
+    await selectTarget(empty.wrapper, 'v-t34')
+    expect(existsByTest(empty.wrapper, 'tank-kill-diagram')).toBe(true)
+
+    const nonVehicle = await setupCalculator()
+    nonVehicle.store.calculator.attackerId = 'v-pz4h'
+    nonVehicle.store.calculator.targetId = 'o-bazooka'
+    nonVehicle.store.calculator.range = 13
+    await nextTick()
+    expect(existsByTest(nonVehicle.wrapper, 'tank-calculator-unavailable')).toBe(true)
+    expect(byTest(nonVehicle.wrapper, 'kill-matrix-reason').text()).toMatch(/Ordnance|vehicle/i)
+    expect(existsByTest(nonVehicle.wrapper, 'tank-kill-diagram')).toBe(false)
+
+    const unusable = await setupCalculator()
+    unusable.store.calculator.attackerId = 'v-unusable'
+    unusable.store.calculator.targetId = 'v-t34'
+    unusable.store.calculator.range = 13
+    await nextTick()
+    expect(existsByTest(unusable.wrapper, 'tank-calculator-unavailable')).toBe(true)
+    expect(byTest(unusable.wrapper, 'kill-matrix-reason').text()).toMatch(/machine gun/i)
+
+    const badAmmo = await setupWorkedExample()
+    badAmmo.store.calculator.ammo = 'HE'
+    await nextTick()
+    expect(existsByTest(badAmmo.wrapper, 'tank-calculator-unavailable')).toBe(true)
+    expect(byTest(badAmmo.wrapper, 'kill-matrix-reason').text()).toMatch(/HE|out of scope/i)
+
+    const unavailableAmmo = await setupWorkedExample()
+    unavailableAmmo.store.calculator.ammo = 'HEAT'
+    await nextTick()
+    expect(existsByTest(unavailableAmmo.wrapper, 'tank-calculator-unavailable')).toBe(true)
+    expect(byTest(unavailableAmmo.wrapper, 'kill-matrix-reason').text()).toMatch(
+      /HEAT ammunition/i,
+    )
+
+    const longRange = await setupWorkedExample()
+    await setTestValue(longRange.wrapper, 'tank-calculator-range', '79')
+    expect(existsByTest(longRange.wrapper, 'tank-kill-diagram')).toBe(true)
+    expect(
+      byTest(longRange.wrapper, 'kill-matrix-tile-front-hull').attributes('data-available'),
+    ).toBe('false')
+    expect(byTest(longRange.wrapper, 'kill-matrix-tile-front-hull').text()).toMatch(/NA/i)
+
+    const attackerException = await setupWorkedExample()
+    await selectAttacker(attackerException.wrapper, 'v-range-exception')
+    await setTestValue(attackerException.wrapper, 'tank-calculator-range', '13')
+    expect(existsByTest(attackerException.wrapper, 'tank-calculator-unavailable')).toBe(true)
+    expect(
+      byTest(attackerException.wrapper, 'tank-calculator-unavailable').attributes(
+        'data-exception-refusal',
+      ),
+    ).toBe('true')
+    expect(byTest(attackerException.wrapper, 'kill-matrix-exception-note').text()).toContain(
+      'withheld',
+    )
+    expect(byTest(attackerException.wrapper, 'kill-matrix-reason').text()).toContain(
+      'The MA may fire only at a target within its rear VCA.',
+    )
+    expect(byTest(attackerException.wrapper, 'tank-calculator-warnings').text()).toContain(
+      'The MA may fire only at a target within its rear VCA.',
+    )
+    expect(existsByTest(attackerException.wrapper, 'tank-kill-diagram')).toBe(false)
+
+    await clickTest(attackerException.wrapper, 'tank-calculator-include-to-hit')
+    expect(byTest(attackerException.wrapper, 'tank-to-hit-result-unavailable').exists()).toBe(
+      true,
+    )
+    expect(
+      byTest(attackerException.wrapper, 'tank-to-hit-result-unavailable').attributes(
+        'data-exception-refusal',
+      ),
+    ).toBe('true')
+
+    const targetException = await setupWorkedExample()
+    await selectTarget(targetException.wrapper, 'v-armor-exception')
+    await setTestValue(targetException.wrapper, 'tank-calculator-range', '13')
+    expect(existsByTest(targetException.wrapper, 'tank-calculator-unavailable')).toBe(true)
+    expect(
+      byTest(targetException.wrapper, 'tank-calculator-unavailable').attributes(
+        'data-exception-refusal',
+      ),
+    ).toBe('true')
+    expect(byTest(targetException.wrapper, 'kill-matrix-reason').text()).toContain(
+      'resolved as if against an unarmored target',
+    )
+    expect(existsByTest(targetException.wrapper, 'tank-kill-diagram')).toBe(false)
+  })
+
+  it('uses responsive container-query layout, output above controls below 720px, accessibility, and touch targets', async () => {
+    const { wrapper } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+
+    const root = calc(wrapper)
+    expect(root.classes()).toContain('@container/tank-calculator')
+    const layout = byTest(wrapper, 'tank-calculator-layout')
+    expect(layout.classes()).toEqual(
+      expect.arrayContaining([
+        'flex',
+        'flex-col',
+        '@min-[720px]/tank-calculator:flex-row',
+      ]),
+    )
+    const output = byTest(wrapper, 'tank-calculator-output')
+    const controls = byTest(wrapper, 'tank-calculator-controls')
+    expect(output.classes()).toEqual(
+      expect.arrayContaining([
+        'order-1',
+        '@min-[720px]/tank-calculator:order-2',
+        '@min-[720px]/tank-calculator:w-80',
+        '@min-[720px]/tank-calculator:shrink-0',
+      ]),
+    )
+    expect(controls.classes()).toEqual(
+      expect.arrayContaining([
+        'order-2',
+        'min-w-0',
+        '@min-[720px]/tank-calculator:order-1',
+      ]),
+    )
+    const occurrences = [
+      ...layout.element.className.split(/\s+/),
+      ...output.element.className.split(/\s+/),
+      ...controls.element.className.split(/\s+/),
+    ]
+    expect(occurrences).toContain('order-1')
+    expect(occurrences).toContain('order-2')
+    expect(byTest(wrapper, 'tank-attack-conditions').classes()).toContain(
+      '@container/tank-conditions',
+    )
+
+    for (const element of root.findAll('*')) {
+      for (const className of element.classes()) {
+        expect(className).not.toMatch(/^(sm|md|lg|xl|2xl):/)
+      }
+    }
+
+    expect(byTest(wrapper, 'tank-calculator-attacker-picker-input').classes()).toContain('h-8')
+    expect(byTest(wrapper, 'tank-calculator-target-picker-input').classes()).toContain('h-8')
+    expect(byTest(wrapper, 'tank-calculator-ammo-HE').classes()).toContain('min-h-8')
+    expect(byTest(wrapper, 'condition-hull-down').classes()).toContain('min-h-8')
+    expect(byTest(wrapper, 'tank-calculator-include-to-hit').classes()).toContain('min-h-8')
+    expect(byTest(wrapper, 'conditions-firer-other-toggle').classes()).toContain('min-h-8')
+    expect(byTest(wrapper, 'condition-pinned').attributes('aria-pressed')).toBe('false')
+    expect(byTest(wrapper, 'firing-status-bounding-fire').classes()).toContain('min-h-8')
+    await clickTest(wrapper, 'tank-calculator-profile-toggle')
+    expect(byTest(wrapper, 'tank-to-hit-barrel-long').classes()).toContain('min-h-8')
+    expect(byTest(wrapper, 'tank-calculator-range').attributes('aria-label')).toBe(
+      'Range in hexes',
+    )
+    expect(byTest(wrapper, 'tank-calculator-range-decrement').attributes('aria-label')).toBe(
+      'Decrease range',
+    )
+    expect(byTest(wrapper, 'tank-to-hit-caliber').attributes('aria-label')).toBe(
+      'Caliber in millimetres',
+    )
+    expect(byTest(wrapper, 'kill-matrix-tile-front-hull').element.tagName).toBe('BUTTON')
+  })
+
+  it('keeps session state across close/reopen and resets through the store', async () => {
+    const { wrapper, open, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await clickTest(wrapper, 'tank-calculator-ammo-APCR')
+    await clickTest(wrapper, 'conditions-target-other-toggle')
+    await clickTest(wrapper, 'conditions-firer-other-toggle')
+    await clickTest(wrapper, 'condition-spotted-fire')
+    await clickTest(wrapper, 'condition-vs-cavalry')
+    await setTestValue(wrapper, 'tank-calculator-range', '12')
+
+    expect(store.calculator).toMatchObject({
+      attackerId: 'v-pz4h',
+      targetId: 'v-t34',
+      range: 12,
+      ammo: 'APCR',
+      includeToHit: true,
+    })
+    expect(store.calculator.conditions.spottedFire).toBe(true)
+    expect(store.calculator.conditions.vsCavalry).toBe(true)
+
+    await wrapper.find('[data-test="tank-panel-close"]').trigger('click')
+    await nextTick()
+    expect(open.value).toBe(false)
+    expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
+
+    open.value = true
+    await nextTick()
+
+    expect(store.activeView).toBe('calculator')
+    expect(byTest(wrapper, 'tank-calculator-attacker-picker-input').element).toHaveProperty(
+      'value',
+      'PzKpfw IVH',
+    )
+    expect(byTest(wrapper, 'tank-calculator-target-picker-input').element).toHaveProperty(
+      'value',
+      'T-34 M43',
+    )
+    expect(byTest(wrapper, 'tank-calculator-range').element).toHaveProperty('value', '12')
+    expect(byTest(wrapper, 'tank-calculator-ammo-APCR').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-calculator-include-to-hit').attributes('aria-pressed')).toBe(
+      'true',
+    )
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
+    expect(byTest(wrapper, 'conditions-target-other-count').text()).toBe('1 active')
+    expect(existsByTest(wrapper, 'tank-kill-diagram')).toBe(true)
+
+    store.reset()
+    await nextTick()
+    expect(store.activeView).toBe('reference')
+    expect(store.calculator.includeToHit).toBe(false)
+    expect(store.calculator.attackerId).toBeNull()
+    expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
+  })
+})

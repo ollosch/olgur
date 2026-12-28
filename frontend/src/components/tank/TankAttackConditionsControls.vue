@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { caseGPreconditionReason } from '@/lib/asl/tankToHit'
 import type { TankToHitDisabledCase } from '@/lib/asl/tankToHit'
 import type {
@@ -7,7 +7,6 @@ import type {
   AslAttackConditions,
   AslBoundingMpSpent,
   AslFiringStatus,
-  AslTargetMpSpent,
   AslTargetType,
   AslWeaponKind,
 } from '@/types/asl'
@@ -62,10 +61,9 @@ const BOUNDING_MP_OPTIONS: ReadonlyArray<{ id: AslBoundingMpSpent; label: string
   { id: 'lte2', label: '≤ 2 MP' },
 ]
 
-const TARGET_MP_OPTIONS: ReadonlyArray<{ id: AslTargetMpSpent; label: string }> = [
-  { id: 'lte1', label: '≤ 1 MP' },
-  { id: 'lte3', label: '≤ 3 MP' },
-  { id: 'other', label: 'Other' },
+const TARGET_MP_OPTIONS: ReadonlyArray<{ id: 'lte1' | 'lte3'; label: string }> = [
+  { id: 'lte1', label: '≤1' },
+  { id: 'lte3', label: '≤3' },
 ]
 
 const ACQUIRED_OPTIONS: ReadonlyArray<{ id: AslAcquiredLevel; label: string }> = [
@@ -197,15 +195,9 @@ const targetMovingReason = computed(() =>
       : null,
 )
 
-const dffReason = computed(() => {
-  if (!targetMoving.value) return 'Requires a moving target'
-  if (hazardous.value) return 'Not with Hazardous Movement (Case O)'
-  return null
-})
-
 const targetMpReason = computed(() => {
   if (hazardous.value) return 'Not with Hazardous Movement (Case O)'
-  if (!defensiveFirstFire.value) return 'Requires Defensive First Fire'
+  if (!targetMoving.value) return 'Requires a moving target'
   return null
 })
 
@@ -241,14 +233,6 @@ const ffmoReason = computed(() =>
               ? 'Requires Defensive First Fire.'
               : null,
   ),
-)
-
-const hullDownReason = computed(() =>
-  tem.value !== 0
-    ? 'Not with TEM (choose one)'
-    : deliberate.value
-      ? 'Not with Deliberate Immobilization'
-      : null,
 )
 
 const targetImmobilizedReason = computed(() =>
@@ -289,22 +273,48 @@ const boreSightedReason = computed(() => {
 
 const bypassTcaEqualReason = computed(() => reasonFor('bypass-tca-equal', null))
 
+const FIRER_OTHER_CONDITIONS = [
+  'overstacked',
+  'encircled',
+  'cx',
+  'spottedFire',
+  'bypassTcaChange',
+  'bypassTcaEqual',
+  'stun',
+  'firerInOceanHeavySurf',
+  'leadership',
+] as const
+
+const TARGET_OTHER_CONDITIONS = [
+  'vsOverstackedPersonnel',
+  'vsMotorcyclist',
+  'vsCavalry',
+  'aerialUpperCliffCave',
+  'vsWadingVehicle',
+  'targetInOceanHeavySurf',
+] as const
+
 type OtherBooleanCondition =
-  | 'overstacked'
-  | 'encircled'
-  | 'cx'
-  | 'spottedFire'
-  | 'bypassTcaChange'
-  | 'bypassTcaEqual'
-  | 'stun'
-  | 'firerInOceanHeavySurf'
-  | 'leadership'
-  | 'vsOverstackedPersonnel'
-  | 'vsMotorcyclist'
-  | 'vsCavalry'
-  | 'aerialUpperCliffCave'
-  | 'vsWadingVehicle'
-  | 'targetInOceanHeavySurf'
+  | (typeof FIRER_OTHER_CONDITIONS)[number]
+  | (typeof TARGET_OTHER_CONDITIONS)[number]
+
+const firerOtherOpen = ref(false)
+const targetOtherOpen = ref(false)
+
+const firerOtherActiveCount = computed(
+  () => FIRER_OTHER_CONDITIONS.filter((key) => conditions.value[key]).length,
+)
+const targetOtherActiveCount = computed(
+  () => TARGET_OTHER_CONDITIONS.filter((key) => conditions.value[key]).length,
+)
+
+function toggleFirerOther(): void {
+  firerOtherOpen.value = !firerOtherOpen.value
+}
+
+function toggleTargetOther(): void {
+  targetOtherOpen.value = !targetOtherOpen.value
+}
 
 function setOtherCondition(key: OtherBooleanCondition, value: boolean): void {
   if (key === 'bypassTcaEqual' && value && bypassTcaEqualReason.value !== null) return
@@ -409,7 +419,9 @@ function setDeliberate(value: boolean): void {
 function setTargetMoving(value: boolean): void {
   if (value && targetMovingReason.value !== null) return
   conditions.value.targetMoving = value
-  if (!value) {
+  if (value) {
+    conditions.value.defensiveFirstFire = true
+  } else {
     conditions.value.defensiveFirstFire = false
     conditions.value.ffnam = false
     conditions.value.ffmo = false
@@ -417,19 +429,14 @@ function setTargetMoving(value: boolean): void {
   }
 }
 
-function setDefensiveFirstFire(value: boolean): void {
-  if (value && dffReason.value !== null) return
-  conditions.value.defensiveFirstFire = value
-  if (!value) {
-    conditions.value.ffnam = false
-    conditions.value.ffmo = false
-    conditions.value.targetMpSpent = 'other'
-  }
-}
-
-function setTargetMpSpent(value: AslTargetMpSpent): void {
+function setTargetMpSpent(value: 'lte1' | 'lte3'): void {
   if (targetMpReason.value !== null) return
+  if (conditions.value.targetMpSpent === value) {
+    conditions.value.targetMpSpent = 'other'
+    return
+  }
   conditions.value.targetMpSpent = value
+  conditions.value.defensiveFirstFire = true
 }
 
 function setFfnam(value: boolean): void {
@@ -459,11 +466,6 @@ function setHazardous(value: boolean): void {
     conditions.value.ffmo = false
     conditions.value.targetMpSpent = 'other'
   }
-}
-
-function setHullDown(value: boolean): void {
-  if (value && hullDownReason.value !== null) return
-  conditions.value.hullDown = value
 }
 
 function setAcquired(value: AslAcquiredLevel): void {
@@ -822,9 +824,29 @@ function setStabilized(value: boolean): void {
           data-test="conditions-firer-other"
           class="flex flex-col gap-1 border-t border-border/60 pt-2"
         >
-          <span class="text-[10px] font-medium text-muted-foreground">
-            Other firer modifiers
-          </span>
+          <button
+            type="button"
+            data-test="conditions-firer-other-toggle"
+            :aria-expanded="firerOtherOpen ? 'true' : 'false'"
+            aria-controls="conditions-firer-other-panel"
+            class="flex min-h-8 w-full items-center justify-between gap-2 rounded border border-border bg-secondary px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+            @click="toggleFirerOther"
+          >
+            <span>Other firer modifiers</span>
+            <span
+              data-test="conditions-firer-other-count"
+              :aria-label="`${firerOtherActiveCount} active`"
+              class="rounded bg-background px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground"
+            >
+              {{ firerOtherActiveCount }} active
+            </span>
+          </button>
+          <div
+            v-if="firerOtherOpen"
+            id="conditions-firer-other-panel"
+            data-test="conditions-firer-other-panel"
+            class="flex flex-col gap-1"
+          >
           <div class="flex flex-wrap gap-1">
             <button
               type="button"
@@ -978,6 +1000,7 @@ function setStabilized(value: boolean): void {
           >
             {{ bypassTcaEqualReason }}
           </p>
+          </div>
         </div>
       </section>
 
@@ -1006,6 +1029,73 @@ function setStabilized(value: boolean): void {
           >
             Moving
           </button>
+          <div
+            v-if="conditions.targetMoving && targetType === 'vehicle'"
+            data-test="target-mp-group"
+            class="inline-flex items-center gap-1"
+          >
+            <button
+              v-for="option in TARGET_MP_OPTIONS"
+              :key="option.id"
+              type="button"
+              :data-test="`target-mp-${option.id}`"
+              :aria-pressed="conditions.targetMpSpent === option.id ? 'true' : 'false'"
+              :disabled="
+                toggleDisabled(
+                  targetMpReason,
+                  conditions.targetMpSpent === option.id,
+                )
+              "
+              :title="targetMpReason ? targetMpReason : `≤${option.id === 'lte1' ? '1' : '3'} MP spent in continuous LOS`"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+              :class="
+                conditions.targetMpSpent === option.id
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setTargetMpSpent(option.id)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+          <div
+            v-if="conditions.targetMoving && isInfantry"
+            data-test="infantry-movement-options"
+            class="inline-flex flex-wrap items-center gap-1"
+          >
+            <button
+              type="button"
+              data-test="condition-ffnam"
+              :aria-pressed="conditions.ffnam ? 'true' : 'false'"
+              :disabled="toggleDisabled(ffnamReason, conditions.ffnam)"
+              :title="ffnamReason ?? undefined"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+              :class="
+                conditions.ffnam
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setFfnam(!conditions.ffnam)"
+            >
+              FFNAM
+            </button>
+            <button
+              type="button"
+              data-test="condition-ffmo"
+              :aria-pressed="conditions.ffmo ? 'true' : 'false'"
+              :disabled="toggleDisabled(ffmoReason, conditions.ffmo)"
+              :title="ffmoReason ?? undefined"
+              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+              :class="
+                conditions.ffmo
+                  ? 'border-primary bg-primary/15 text-foreground'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+              "
+              @click="setFfmo(!conditions.ffmo)"
+            >
+              FFMO
+            </button>
+          </div>
           <button
             type="button"
             data-test="condition-concealed"
@@ -1033,22 +1123,6 @@ function setStabilized(value: boolean): void {
             @click="setHazardous(!conditions.hazardousMovement)"
           >
             Hazardous Movement
-          </button>
-          <button
-            type="button"
-            data-test="condition-hull-down"
-            :aria-pressed="conditions.hullDown ? 'true' : 'false'"
-            :disabled="toggleDisabled(hullDownReason, hullDown)"
-            :title="hullDownReason ?? undefined"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-            :class="
-              conditions.hullDown
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setHullDown(!conditions.hullDown)"
-          >
-            Hull Down
           </button>
           <button
             type="button"
@@ -1098,11 +1172,18 @@ function setStabilized(value: boolean): void {
           {{ targetMovingReason }}
         </p>
         <p
-          v-if="hullDownReason && !hullDown"
-          data-test="condition-hull-down-reason"
+          v-if="conditions.targetMoving && isInfantry && ffnamReason && !conditions.ffnam"
+          data-test="condition-ffnam-reason"
           class="text-[10px] leading-snug text-muted-foreground"
         >
-          {{ hullDownReason }}
+          {{ ffnamReason }}
+        </p>
+        <p
+          v-if="conditions.targetMoving && isInfantry && ffmoReason && !conditions.ffmo"
+          data-test="condition-ffmo-reason"
+          class="text-[10px] leading-snug text-muted-foreground"
+        >
+          {{ ffmoReason }}
         </p>
         <p
           v-if="boreSightedReason && !boreSighted"
@@ -1118,120 +1199,6 @@ function setStabilized(value: boolean): void {
         >
           {{ targetImmobilizedReason }}
         </p>
-
-        <div
-          v-if="conditions.targetMoving"
-          class="flex flex-col gap-2 rounded border border-border/60 p-2"
-        >
-          <div class="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              data-test="condition-defensive-first-fire"
-              :aria-pressed="conditions.defensiveFirstFire ? 'true' : 'false'"
-              :disabled="toggleDisabled(dffReason, defensiveFirstFire)"
-              :title="dffReason ?? undefined"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-              :class="
-                conditions.defensiveFirstFire
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setDefensiveFirstFire(!conditions.defensiveFirstFire)"
-            >
-              Defensive First Fire
-            </button>
-          </div>
-
-          <div
-            v-if="targetType === 'vehicle'"
-            data-test="target-mp-group"
-            class="flex flex-col gap-1"
-          >
-            <span class="text-[10px] font-medium text-muted-foreground">
-              MP spent in continuous LOS
-            </span>
-            <div class="flex flex-wrap gap-1">
-              <button
-                v-for="option in TARGET_MP_OPTIONS"
-                :key="option.id"
-                type="button"
-                :data-test="`target-mp-${option.id}`"
-                :aria-pressed="conditions.targetMpSpent === option.id ? 'true' : 'false'"
-                :disabled="
-                  toggleDisabled(
-                    targetMpReason,
-                    conditions.targetMpSpent === option.id,
-                  )
-                "
-                :title="targetMpReason ?? undefined"
-                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                :class="
-                  conditions.targetMpSpent === option.id
-                    ? 'border-primary bg-primary/15 text-foreground'
-                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                "
-                @click="setTargetMpSpent(option.id)"
-              >
-                {{ option.label }}
-              </button>
-            </div>
-            <p
-              v-if="targetMpReason && !defensiveFirstFire"
-              data-test="target-mp-reason"
-              class="text-[10px] leading-snug text-muted-foreground"
-            >
-              {{ targetMpReason }}
-            </p>
-          </div>
-
-          <div
-            v-if="isInfantry"
-            data-test="infantry-movement-options"
-            class="flex flex-col gap-1"
-          >
-            <div class="flex flex-wrap gap-1">
-              <button
-                type="button"
-                data-test="condition-ffnam"
-                :aria-pressed="conditions.ffnam ? 'true' : 'false'"
-                :disabled="toggleDisabled(ffnamReason, conditions.ffnam)"
-                :title="ffnamReason ?? undefined"
-                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                :class="
-                  conditions.ffnam
-                    ? 'border-primary bg-primary/15 text-foreground'
-                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                "
-                @click="setFfnam(!conditions.ffnam)"
-              >
-                FFNAM (non-assault movement)
-              </button>
-              <button
-                type="button"
-                data-test="condition-ffmo"
-                :aria-pressed="conditions.ffmo ? 'true' : 'false'"
-                :disabled="toggleDisabled(ffmoReason, conditions.ffmo)"
-                :title="ffmoReason ?? undefined"
-                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                :class="
-                  conditions.ffmo
-                    ? 'border-primary bg-primary/15 text-foreground'
-                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                "
-                @click="setFfmo(!conditions.ffmo)"
-              >
-                FFMO (open ground)
-              </button>
-            </div>
-            <p
-              v-if="ffnamReason && !conditions.ffnam"
-              data-test="condition-ffnam-reason"
-              class="text-[10px] leading-snug text-muted-foreground"
-            >
-              {{ ffnamReason }}
-            </p>
-          </div>
-        </div>
 
         <div class="flex flex-col gap-1">
           <span class="text-[10px] font-medium text-muted-foreground">Acquired</span>
@@ -1352,9 +1319,29 @@ function setStabilized(value: boolean): void {
           data-test="conditions-target-other"
           class="flex flex-col gap-1 border-t border-border/60 pt-2"
         >
-          <span class="text-[10px] font-medium text-muted-foreground">
-            Other target modifiers
-          </span>
+          <button
+            type="button"
+            data-test="conditions-target-other-toggle"
+            :aria-expanded="targetOtherOpen ? 'true' : 'false'"
+            aria-controls="conditions-target-other-panel"
+            class="flex min-h-8 w-full items-center justify-between gap-2 rounded border border-border bg-secondary px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+            @click="toggleTargetOther"
+          >
+            <span>Other target modifiers</span>
+            <span
+              data-test="conditions-target-other-count"
+              :aria-label="`${targetOtherActiveCount} active`"
+              class="rounded bg-background px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground"
+            >
+              {{ targetOtherActiveCount }} active
+            </span>
+          </button>
+          <div
+            v-if="targetOtherOpen"
+            id="conditions-target-other-panel"
+            data-test="conditions-target-other-panel"
+            class="flex flex-col gap-1"
+          >
           <div class="flex flex-wrap gap-1">
             <button
               type="button"
@@ -1461,6 +1448,7 @@ function setStabilized(value: boolean): void {
             >
               Target in ocean heavy surf
             </button>
+          </div>
           </div>
         </div>
       </section>

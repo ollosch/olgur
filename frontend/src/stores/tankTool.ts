@@ -16,16 +16,16 @@ import type {
   AslWeaponKind,
 } from '@/types/asl'
 
-/** The three Tank Tool tabs. */
-export type TankToolTab = 'reference' | 'kill-matrix' | 'to-hit'
+/** Tank Tool top-level views. */
+export type TankToolView = 'reference' | 'calculator'
 
 /** Reference browser list filter. */
 export type TankReferenceTypeFilter = AslReferenceTypeFilter
 
-/** Ammunition choices shared by the To Hit and Kill Matrix calculators. */
+/** Ammunition choices shared by the unified calculator. */
 export type TankAmmo = AslAmmo
 
-/** Barrel length class used by the To Hit calculator. */
+/** Barrel length class used by the calculator profile. */
 export type TankBarrel = AslBarrel
 
 /** To Hit table gun/turret type; RST/1MT normal data map to ST with buttons-up. */
@@ -34,7 +34,7 @@ export type TankGunType = AslToHitGunType
 /** Weapon kind used to derive To Hit rules. */
 export type TankWeaponKind = AslWeaponKind
 
-/** Target classification used by the To Hit calculator. */
+/** Target classification used by the calculator. */
 export type TankTargetType = AslTargetType
 
 /** Explicit TH colour; null means the user has not chosen one (manual profile). */
@@ -53,9 +53,9 @@ export type TankTargetMpSpent = AslTargetMpSpent
 export type TankAcquiredLevel = AslAcquiredLevel
 
 /**
- * Plain-language attack conditions shared by the To Hit controls and the Kill
- * Matrix's collapsible Attack conditions section. Defaults are CE/stationary
- * with no TEM, hindrance, or other modifiers.
+ * Plain-language attack conditions shared by the unified calculator's To Hit
+ * options and To Kill Hull Down toggle. Defaults are CE/stationary with no
+ * TEM, hindrance, or other modifiers.
  */
 export type TankAttackConditions = AslAttackConditions
 
@@ -67,38 +67,31 @@ export interface TankReferenceState {
   selectedUnitId: string | null
 }
 
-/** Kill Matrix tab attacker/target/range/ammo/conditions selections. */
-export interface TankKillMatrixState {
-  attackerId: string | null
-  targetId: string | null
-  range: number
-  ammo: TankAmmo
-  conditions: TankAttackConditions
-  /** Stabilized firing toggle for the Attack conditions section. */
-  stabilized: boolean
-}
-
-/** To Hit tab weapon profile; unit selection pre-fills these editable fields. */
-export interface TankToHitProfile {
-  attackerId: string | null
+/** Editable weapon profile fields; selecting a unit pre-fills these. */
+export interface TankCalculatorProfile {
   caliberMm: number
   barrel: TankBarrel
   gunType: TankGunType
   stabilized: boolean
   weaponKind: TankWeaponKind
-  ammo: TankAmmo
   /** Null until the user chooses; a manual profile never gets a silent colour. */
   thColor: TankThColor | null
 }
 
-/** To Hit tab target, range, and attack conditions. */
-export interface TankToHitState {
-  profile: TankToHitProfile
+/** One unified session-only calculator state shared by pure To Kill and To Hit. */
+export interface TankCalculatorState {
+  attackerId: string | null
   targetId: string | null
   targetType: TankTargetType
   targetSize: number
   range: number
+  ammo: TankAmmo
+  profile: TankCalculatorProfile
   conditions: TankAttackConditions
+  /** Reveals To Hit controls/output and enables combined per-shot results. */
+  includeToHit: boolean
+  /** Allows selecting ammo not listed for the selected unit. */
+  ammoOverride: boolean
 }
 
 export function createTankAttackConditions(): TankAttackConditions {
@@ -155,65 +148,58 @@ function createReferenceState(): TankReferenceState {
   }
 }
 
-function createKillMatrixState(): TankKillMatrixState {
+function createCalculatorState(): TankCalculatorState {
   return {
     attackerId: null,
     targetId: null,
+    targetType: 'vehicle',
+    targetSize: 0,
     range: 0,
     ammo: 'AP',
-    conditions: createTankAttackConditions(),
-    stabilized: false,
-  }
-}
-
-function createToHitState(): TankToHitState {
-  return {
     profile: {
-      attackerId: null,
       caliberMm: 0,
       barrel: null,
       gunType: 'nt',
       stabilized: false,
       weaponKind: 'gun',
-      ammo: 'AP',
       thColor: null,
     },
-    targetId: null,
-    targetType: 'vehicle',
-    targetSize: 0,
-    range: 0,
     conditions: createTankAttackConditions(),
+    includeToHit: false,
+    ammoOverride: false,
   }
 }
 
 /**
  * Session-only UI state for the Tank Tool. Closing the tool keeps this state
- * so reopening resumes the same tab and selections; System changes and exits
+ * so reopening resumes the same view and selections; System changes and exits
  * call `reset()`. Nothing is persisted to localStorage, IndexedDB, or the API.
  */
 export const useTankToolStore = defineStore('tankTool', () => {
-  const activeTab = ref<TankToolTab>('reference')
+  const activeView = ref<TankToolView>('reference')
   const reference = ref<TankReferenceState>(createReferenceState())
-  const killMatrix = ref<TankKillMatrixState>(createKillMatrixState())
-  const toHit = ref<TankToHitState>(createToHitState())
+  const calculator = ref<TankCalculatorState>(createCalculatorState())
 
-  function setActiveTab(tab: TankToolTab): void {
-    activeTab.value = tab
+  function setActiveView(view: TankToolView): void {
+    activeView.value = view
+  }
+
+  function toggleCalculator(): void {
+    activeView.value = activeView.value === 'calculator' ? 'reference' : 'calculator'
   }
 
   function reset(): void {
-    activeTab.value = 'reference'
+    activeView.value = 'reference'
     reference.value = createReferenceState()
-    killMatrix.value = createKillMatrixState()
-    toHit.value = createToHitState()
+    calculator.value = createCalculatorState()
   }
 
   return {
-    activeTab,
+    activeView,
     reference,
-    killMatrix,
-    toHit,
-    setActiveTab,
+    calculator,
+    setActiveView,
+    toggleCalculator,
     reset,
   }
 })

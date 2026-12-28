@@ -8,10 +8,10 @@ describe('tank tool session store', () => {
     setActivePinia(createPinia())
   })
 
-  it('starts on the reference tab with empty reference, kill matrix, and To Hit state', () => {
+  it('starts on the reference view with empty unified calculator state', () => {
     const store = useTankToolStore()
 
-    expect(store.activeTab).toBe('reference')
+    expect(store.activeView).toBe('reference')
     expect(store.reference).toEqual({
       searchQuery: '',
       typeFilter: null,
@@ -19,36 +19,38 @@ describe('tank tool session store', () => {
       selectedUnitId: null,
     })
 
-    expect(store.killMatrix.attackerId).toBeNull()
-    expect(store.killMatrix.targetId).toBeNull()
-    expect(store.killMatrix.range).toBe(0)
-    expect(store.killMatrix.ammo).toBe('AP')
-    expect(store.killMatrix.conditions.firingStatus).toBe('normal')
-    expect(store.killMatrix.conditions.boundingMpSpent).toBe('gt3')
-    expect(store.killMatrix.conditions.buttonedUp).toBe(false)
-    expect(store.killMatrix.conditions.targetMoving).toBe(false)
-    expect(store.killMatrix.conditions.hullDown).toBe(false)
-    expect(store.killMatrix.conditions.tem).toBe(0)
-    expect(store.killMatrix.conditions.hindrance).toBe(0)
-
-    expect(store.toHit.profile).toEqual({
+    expect(store.calculator).toEqual({
       attackerId: null,
-      caliberMm: 0,
-      barrel: null,
-      gunType: 'nt',
-      stabilized: false,
-      weaponKind: 'gun',
+      targetId: null,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 0,
       ammo: 'AP',
-      thColor: null,
+      profile: {
+        caliberMm: 0,
+        barrel: null,
+        gunType: 'nt',
+        stabilized: false,
+        weaponKind: 'gun',
+        thColor: null,
+      },
+      conditions: expect.objectContaining({
+        firingStatus: 'normal',
+        boundingMpSpent: 'gt3',
+        buttonedUp: false,
+        targetMoving: false,
+        defensiveFirstFire: false,
+        targetMpSpent: 'other',
+        hullDown: false,
+        tem: 0,
+        hindrance: 0,
+      }),
+      includeToHit: false,
+      ammoOverride: false,
     })
-    expect(store.toHit.targetId).toBeNull()
-    expect(store.toHit.targetType).toBe('vehicle')
-    expect(store.toHit.targetSize).toBe(0)
-    expect(store.toHit.range).toBe(0)
-    expect(store.toHit.conditions.firingStatus).toBe('normal')
-    expect(store.toHit.conditions.boundingMpSpent).toBe('gt3')
+    expect(store.calculator.includeToHit).toBe(false)
 
-    const newFields = [
+    const conditionFields = [
       'overstacked',
       'encircled',
       'cx',
@@ -65,97 +67,143 @@ describe('tank tool session store', () => {
       'vsWadingVehicle',
       'targetInOceanHeavySurf',
     ] as const
-    for (const field of newFields) {
-      expect(store.killMatrix.conditions[field]).toBe(false)
-      expect(store.toHit.conditions[field]).toBe(false)
+    for (const field of conditionFields) {
+      expect(store.calculator.conditions[field]).toBe(false)
     }
   })
 
-  it('tracks the active tab and session state without touching storage', () => {
+  it('tracks the active view and unified calculator state without touching storage', () => {
     const store = useTankToolStore()
 
-    store.setActiveTab('kill-matrix')
+    store.setActiveView('calculator')
+    store.calculator.includeToHit = true
     store.reference.searchQuery = 'panther'
     store.reference.typeFilter = 'vehicle'
     store.reference.nation = 'German'
     store.reference.selectedUnitId = 'core-panther'
-    store.killMatrix.attackerId = 'core-panther'
-    store.killMatrix.targetId = 'core-t34'
-    store.killMatrix.range = 12
-    store.killMatrix.ammo = 'APCR'
-    store.killMatrix.conditions.hullDown = true
-    store.toHit.profile.attackerId = 'core-88'
-    store.toHit.profile.ammo = 'HEAT'
-    store.toHit.profile.thColor = 'red'
-    store.toHit.range = 6
-    store.toHit.conditions.buttonedUp = true
+    store.calculator.attackerId = 'core-panther'
+    store.calculator.targetId = 'core-t34'
+    store.calculator.range = 12
+    store.calculator.ammo = 'APCR'
+    store.calculator.profile.caliberMm = 75
+    store.calculator.profile.thColor = 'red'
+    store.calculator.conditions.hullDown = true
+    store.calculator.conditions.buttonedUp = true
+    store.calculator.ammoOverride = true
 
-    expect(store.activeTab).toBe('kill-matrix')
+    expect(store.activeView).toBe('calculator')
     expect(store.reference.searchQuery).toBe('panther')
-    expect(store.killMatrix.ammo).toBe('APCR')
-    expect(store.toHit.profile.thColor).toBe('red')
+    expect(store.calculator.ammo).toBe('APCR')
+    expect(store.calculator.profile.thColor).toBe('red')
+    expect(store.calculator.includeToHit).toBe(true)
     expect(localStorage.length).toBe(0)
+
+    store.toggleCalculator()
+    expect(store.activeView).toBe('reference')
+    store.toggleCalculator()
+    expect(store.activeView).toBe('calculator')
+  })
+
+  it('preserves calculator inputs when toggling Reference and Calculator views', () => {
+    const store = useTankToolStore()
+    store.calculator.attackerId = 'v-panther'
+    store.calculator.targetId = 'v-t34'
+    store.calculator.range = 13
+    store.calculator.ammo = 'APCR'
+    store.calculator.profile.caliberMm = 75
+    store.calculator.profile.barrel = 'long'
+    store.calculator.profile.thColor = 'black'
+    store.calculator.conditions.targetMoving = true
+    store.calculator.conditions.defensiveFirstFire = true
+    store.calculator.includeToHit = true
+
+    store.setActiveView('reference')
+    expect(store.calculator).toMatchObject({
+      attackerId: 'v-panther',
+      targetId: 'v-t34',
+      range: 13,
+      ammo: 'APCR',
+      includeToHit: true,
+    })
+    expect(store.calculator.conditions.targetMoving).toBe(true)
+    expect(store.calculator.profile.caliberMm).toBe(75)
+
+    store.setActiveView('calculator')
+    expect(store.calculator.includeToHit).toBe(true)
+    expect(store.calculator.conditions.defensiveFirstFire).toBe(true)
   })
 
   it('resets every section back to its defaults', () => {
     const store = useTankToolStore()
-    store.setActiveTab('to-hit')
+    store.setActiveView('calculator')
     store.reference.searchQuery = 'panther'
     store.reference.typeFilter = 'ordnance'
     store.reference.nation = 'German'
     store.reference.selectedUnitId = 'core-panther'
-    store.killMatrix.attackerId = 'core-panther'
-    store.killMatrix.targetId = 'core-t34'
-    store.killMatrix.range = 12
-    store.killMatrix.ammo = 'HEAT'
-    store.killMatrix.conditions.targetMoving = true
-    store.killMatrix.conditions.tem = 2
-    store.killMatrix.conditions.overstacked = true
-    store.killMatrix.conditions.bypassTcaEqual = true
-    store.killMatrix.conditions.vsCavalry = true
-    store.toHit.profile.attackerId = 'core-88'
-    store.toHit.profile.caliberMm = 88
-    store.toHit.profile.thColor = 'black'
-    store.toHit.targetId = 'core-t34'
-    store.toHit.targetType = 'area'
-    store.toHit.targetSize = 1
-    store.toHit.range = 8
-    store.toHit.conditions.concealed = true
-    store.toHit.conditions.spottedFire = true
-    store.toHit.conditions.stun = true
-    store.toHit.conditions.aerialUpperCliffCave = true
-    store.toHit.conditions.targetInOceanHeavySurf = true
+    store.calculator.attackerId = 'core-panther'
+    store.calculator.targetId = 'core-t34'
+    store.calculator.range = 12
+    store.calculator.ammo = 'HEAT'
+    store.calculator.includeToHit = true
+    store.calculator.ammoOverride = true
+    store.calculator.profile.caliberMm = 88
+    store.calculator.profile.barrel = 'long'
+    store.calculator.profile.gunType = 't'
+    store.calculator.profile.stabilized = true
+    store.calculator.profile.weaponKind = 'mg'
+    store.calculator.profile.thColor = 'black'
+    store.calculator.targetType = 'area'
+    store.calculator.targetSize = 1
+    store.calculator.conditions.targetMoving = true
+    store.calculator.conditions.defensiveFirstFire = true
+    store.calculator.conditions.tem = 2
+    store.calculator.conditions.overstacked = true
+    store.calculator.conditions.bypassTcaEqual = true
+    store.calculator.conditions.vsCavalry = true
+    store.calculator.conditions.concealed = true
+    store.calculator.conditions.spottedFire = true
+    store.calculator.conditions.stun = true
+    store.calculator.conditions.aerialUpperCliffCave = true
+    store.calculator.conditions.targetInOceanHeavySurf = true
 
     store.reset()
 
-    expect(store.activeTab).toBe('reference')
+    expect(store.activeView).toBe('reference')
     expect(store.reference).toEqual({
       searchQuery: '',
       typeFilter: null,
       nation: null,
       selectedUnitId: null,
     })
-    expect(store.killMatrix.attackerId).toBeNull()
-    expect(store.killMatrix.targetId).toBeNull()
-    expect(store.killMatrix.range).toBe(0)
-    expect(store.killMatrix.ammo).toBe('AP')
-    expect(store.killMatrix.conditions.targetMoving).toBe(false)
-    expect(store.killMatrix.conditions.tem).toBe(0)
-    expect(store.toHit.profile).toEqual({
+    expect(store.calculator).toMatchObject({
       attackerId: null,
-      caliberMm: 0,
-      barrel: null,
-      gunType: 'nt',
-      stabilized: false,
-      weaponKind: 'gun',
+      targetId: null,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 0,
       ammo: 'AP',
-      thColor: null,
+      includeToHit: false,
+      ammoOverride: false,
+      profile: {
+        caliberMm: 0,
+        barrel: null,
+        gunType: 'nt',
+        stabilized: false,
+        weaponKind: 'gun',
+        thColor: null,
+      },
     })
-    expect(store.toHit.targetId).toBeNull()
-    expect(store.toHit.targetType).toBe('vehicle')
-    expect(store.toHit.targetSize).toBe(0)
-    expect(store.toHit.range).toBe(0)
-    expect(store.toHit.conditions.concealed).toBe(false)
+    expect(store.calculator.conditions).toMatchObject({
+      firingStatus: 'normal',
+      boundingMpSpent: 'gt3',
+      targetMoving: false,
+      defensiveFirstFire: false,
+      targetMpSpent: 'other',
+      tem: 0,
+      hindrance: 0,
+      hullDown: false,
+      concealed: false,
+    })
     for (const field of [
       'overstacked',
       'bypassTcaEqual',
@@ -165,8 +213,7 @@ describe('tank tool session store', () => {
       'aerialUpperCliffCave',
       'targetInOceanHeavySurf',
     ] as const) {
-      expect(store.killMatrix.conditions[field]).toBe(false)
-      expect(store.toHit.conditions[field]).toBe(false)
+      expect(store.calculator.conditions[field]).toBe(false)
     }
   })
 })

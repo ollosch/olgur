@@ -27,7 +27,7 @@ function mountSurface(options: { open?: boolean } = {}) {
   return { wrapper, open, pinia }
 }
 
-describe('TankToolSurface — shared shell and placeholder tabs', () => {
+describe('TankToolSurface — shared shell and Reference/Calculator views', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
@@ -38,7 +38,7 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders inside the shared tool panel with tank hooks and placeholder tabs', () => {
+  it('renders inside the shared tool panel with default Reference view and no legacy tab row', () => {
     const { wrapper } = mountSurface()
     const surfacePanel = wrapper.find('[data-test="tank-panel"]')
 
@@ -52,24 +52,20 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
     expect(surface.classes()).toEqual(
       expect.arrayContaining(['flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden']),
     )
-    expect(surface.find('[data-test="tank-tabs"]').attributes('role')).toBe('tablist')
+    expect(surface.find('[data-test="tank-tabs"]').exists()).toBe(false)
+    expect(surface.find('[role="tablist"]').exists()).toBe(false)
+    expect(surface.find('[data-test="tank-tab-reference"]').exists()).toBe(false)
+    expect(surface.find('[data-test="tank-tab-kill-matrix"]').exists()).toBe(false)
+    expect(surface.find('[data-test="tank-tab-to-hit"]').exists()).toBe(false)
 
-    const tabs = surface.findAll('[role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['Reference', 'Kill Matrix', 'To Hit'])
-    expect(tabs.map((tab) => tab.attributes('data-test'))).toEqual([
-      'tank-tab-reference',
-      'tank-tab-kill-matrix',
-      'tank-tab-to-hit',
-    ])
-    expect(tabs[0]?.attributes('aria-selected')).toBe('true')
-    expect(tabs[1]?.attributes('aria-selected')).toBe('false')
-
-    const panel = surface.find('[data-test="tank-tab-panel"]')
-    expect(panel.attributes('data-tab')).toBe('reference')
-    expect(panel.text()).toContain('Reference')
+    const panel = surface.find('[data-test="tank-view-panel"]')
+    expect(panel.attributes('data-view')).toBe('reference')
+    expect(surface.find('[data-test="tank-reference"]').exists()).toBe(true)
+    expect(surface.find('[data-test="tank-calculator"]').exists()).toBe(false)
+    expect(surface.find('[data-test="tank-reference-controls"]').exists()).toBe(true)
   })
 
-  it('merges the title and pin/close controls into one toolbar while keeping the tab row', () => {
+  it('integrates title, Reference controls, Calculator toggle, and pin/close in one toolbar row', () => {
     const { wrapper } = mountSurface()
     const surface = wrapper.find('[data-test="tank-surface"]')
     const header = wrapper.find('[data-test="tank-panel-header"]')
@@ -79,8 +75,14 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
     expect(header.find('[data-test="tank-panel-pin"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-panel-close"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-panel-controls"]').exists()).toBe(true)
+    expect(header.find('[data-test="tank-calculator-toggle"]').exists()).toBe(true)
+    expect(header.find('[data-test="tank-calculator-toggle"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    expect(header.find('[data-test="tank-reference-controls"]').exists()).toBe(true)
+    expect(header.find('[data-test="tank-reference-search"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-tabs"]').exists()).toBe(false)
-    expect(surface.find('[data-test="tank-tabs"]').exists()).toBe(true)
+    expect(surface.find('[data-test="tank-tabs"]').exists()).toBe(false)
     expect(header.classes()).toContain('flex-wrap')
     expect(header.find('[data-test="tank-panel-title"]').classes()).toContain('truncate')
     expect(header.find('[data-test="tank-panel-controls"]').classes()).toContain('shrink-0')
@@ -104,39 +106,49 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
     }
   })
 
-  it('switches the active tab through the tank tool session store', async () => {
+  it('toggles Calculator and Reference views with one toolbar toggle and preserves both states', async () => {
     const { wrapper } = mountSurface()
     const store = useTankToolStore()
+    const surface = wrapper.find('[data-test="tank-surface"]')
+    const toggle = () => surface.find('[data-test="tank-calculator-toggle"]')
 
-    await wrapper.find('[data-test="tank-tab-kill-matrix"]').trigger('click')
+    store.reference.searchQuery = 'panther'
+    store.reference.typeFilter = 'vehicle'
+    store.calculator.attackerId = 'v-panther'
+    store.calculator.range = 7
 
-    expect(store.activeTab).toBe('kill-matrix')
-    expect(
-      wrapper.find('[data-test="tank-tab-kill-matrix"]').attributes('aria-selected'),
-    ).toBe('true')
-    expect(
-      wrapper.find('[data-test="tank-tab-reference"]').attributes('aria-selected'),
-    ).toBe('false')
-    expect(wrapper.find('[data-test="tank-tab-panel"]').attributes('data-tab')).toBe(
-      'kill-matrix',
+    await toggle().trigger('click')
+    await nextTick()
+
+    expect(store.activeView).toBe('calculator')
+    expect(toggle().attributes('aria-pressed')).toBe('true')
+    expect(surface.find('[data-test="tank-view-panel"]').attributes('data-view')).toBe(
+      'calculator',
     )
-    expect(wrapper.find('[data-test="tank-tab-panel"]').text()).toContain('Kill Matrix')
-    expect(wrapper.find('[data-test="tank-kill-matrix"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="tank-tab-placeholder"]').exists()).toBe(false)
+    expect(surface.find('[data-test="tank-calculator"]').exists()).toBe(true)
+    expect(surface.find('[data-test="tank-reference"]').exists()).toBe(false)
+    expect(surface.find('[data-test="tank-reference-controls"]').exists()).toBe(false)
 
-    await wrapper.find('[data-test="tank-tab-to-hit"]').trigger('click')
-    expect(store.activeTab).toBe('to-hit')
-    expect(wrapper.find('[data-test="tank-tab-panel"]').text()).toContain('To Hit')
-    expect(wrapper.find('[data-test="tank-to-hit"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="tank-tab-placeholder"]').exists()).toBe(false)
+    await toggle().trigger('click')
+    await nextTick()
+    expect(store.activeView).toBe('reference')
+    expect(toggle().attributes('aria-pressed')).toBe('false')
+    expect(surface.find('[data-test="tank-reference"]').exists()).toBe(true)
+    expect(surface.find('[data-test="tank-reference-controls"]').exists()).toBe(true)
+    expect(surface.find('[data-test="tank-calculator"]').exists()).toBe(false)
+    expect(store.reference.searchQuery).toBe('panther')
+    expect(store.reference.typeFilter).toBe('vehicle')
+    expect(store.calculator.attackerId).toBe('v-panther')
+    expect(store.calculator.range).toBe(7)
   })
 
-  it('keeps its active tab across closing and reopening the surface', async () => {
+  it('keeps its active view across closing and reopening the surface', async () => {
     const { wrapper, open } = mountSurface()
     const store = useTankToolStore()
 
-    await wrapper.find('[data-test="tank-tab-to-hit"]').trigger('click')
-    expect(store.activeTab).toBe('to-hit')
+    await wrapper.find('[data-test="tank-calculator-toggle"]').trigger('click')
+    await nextTick()
+    expect(store.activeView).toBe('calculator')
 
     await wrapper.find('[data-test="tank-panel-close"]').trigger('click')
     await nextTick()
@@ -145,8 +157,26 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
 
     open.value = true
     await nextTick()
-    expect(store.activeTab).toBe('to-hit')
-    expect(wrapper.find('[data-test="tank-tab-to-hit"]').attributes('aria-selected')).toBe('true')
+    expect(store.activeView).toBe('calculator')
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(true)
+    expect(
+      wrapper.find('[data-test="tank-calculator-toggle"]').attributes('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('returns to Reference when the store resets while Calculator is active', async () => {
+    const { wrapper } = mountSurface()
+    const store = useTankToolStore()
+
+    await wrapper.find('[data-test="tank-calculator-toggle"]').trigger('click')
+    await nextTick()
+    expect(store.activeView).toBe('calculator')
+
+    store.reset()
+    await nextTick()
+    expect(store.activeView).toBe('reference')
+    expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(false)
   })
 
   it('renders inside the shared tool modal on narrow viewports and emits close', async () => {
@@ -160,6 +190,7 @@ describe('TankToolSurface — shared shell and placeholder tabs', () => {
     expect(modal.attributes('data-tool-surface')).toBe('modal')
     expect(modal.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
     expect(wrapper.findComponent({ name: 'DialogDescription' }).text()).toBe('Tank Tool')
+    expect(modal.find('[data-test="tank-calculator-toggle"]').exists()).toBe(true)
 
     await modal.find('[data-test="tank-panel-close"]').trigger('click')
     expect(open.value).toBe(false)
