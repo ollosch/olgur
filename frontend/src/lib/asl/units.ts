@@ -1052,6 +1052,9 @@ const EXCEPTION_SUBJECT_LABELS: Record<AslExceptionSubject, string> = {
   range: 'Range',
   features: 'Features',
   weapon: 'Weapon',
+  secondary_weapon: 'Secondary weapon',
+  towing: 'Towing',
+  other: 'Other',
   general: 'General',
 }
 

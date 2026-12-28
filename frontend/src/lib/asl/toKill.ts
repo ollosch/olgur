@@ -1,9 +1,17 @@
-import { calculateTankToHit } from '@/lib/asl/tankToHit'
+import {
+  buildAttackerProfileFromUnit,
+  calculateTankToHit,
+} from '@/lib/asl/tankToHit'
 import type {
   TankHitPairCounts,
   TankToHitInput,
   TankToHitResult,
 } from '@/lib/asl/tankToHit'
+import {
+  classifyExceptionsForToHit,
+  unmodeledExceptionWarning,
+} from '@/lib/asl/toHitExceptions'
+import type { ToHitExceptionFinding } from '@/lib/asl/toHitExceptions'
 import { dedupeStrings } from '@/lib/asl/util'
 import {
   APCR_APDS_BASIC_TK_LISTINGS,
@@ -33,6 +41,7 @@ import type {
   AslArmor,
   AslAttackConditions,
   AslBarrel,
+  AslException,
   AslUnit,
   AslWeaponKind,
 } from '@/types/asl'
@@ -223,6 +232,8 @@ export interface TankToKillAttacker {
   ammoAvailability?: AslAmmoAvailability | null
   usable?: boolean
   unusableReason?: string | null
+  /** Structured unit exceptions for the attacker (when built from a unit). */
+  exceptions?: AslException[]
 }
 
 export interface TankBasicTkLookup {
@@ -403,6 +414,7 @@ export function buildToKillAttackerFromUnit(
     ammoAvailability: weapon.ammoAvailability,
     usable: weapon.usable,
     unusableReason: weapon.unusableReason,
+    exceptions: [...unit.exceptions],
   }
 }
 
@@ -1217,6 +1229,8 @@ export interface TankKillToHitBreakdown {
   warnings: string[]
   disabledCases: TankToHitResult['disabledCases']
   notes: string[]
+  exceptionFindings: ToHitExceptionFinding[]
+  unmodeledExceptions: ToHitExceptionFinding[]
 }
 
 export interface TankKillCellBreakdown {
@@ -1375,6 +1389,8 @@ function makeToHitBreakdown(result: TankToHitResult): TankKillToHitBreakdown {
     warnings: [...result.warnings],
     disabledCases: result.disabledCases,
     notes: [...result.notes],
+    exceptionFindings: [...result.exceptionFindings],
+    unmodeledExceptions: [...result.unmodeledExceptions],
   }
 }
 
@@ -1457,6 +1473,22 @@ function matrixUnavailable(params: {
     facings: [],
     cells: [],
   }
+}
+
+function mergeExceptions(
+  ...lists: ReadonlyArray<readonly AslException[] | null | undefined>
+): AslException[] {
+  const seen = new Set<string>()
+  const merged: AslException[] = []
+  for (const list of lists) {
+    for (const exception of list ?? []) {
+      const key = `${exception.subjects.join('|')}:${exception.text}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      merged.push(exception)
+    }
+  }
+  return merged
 }
 
 /**
@@ -1594,18 +1626,184 @@ export function calculateTankKillMatrix(
     }
   }
 
+  const conditions = input.conditions ?? input.toHitInput?.conditions ?? null
+  const targetType = input.toHitInput?.targetType ?? 'vehicle'
+  const attackerExceptions = mergeExceptions(
+    input.toHitInput?.profile.exceptions,
+    input.toHitInput?.exceptions,
+    input.attackerUnit?.exceptions,
+    attacker.exceptions,
+  )
+  const targetExceptions = mergeExceptions(
+    targetUnit.exceptions,
+    input.toHitInput?.targetExceptions,
+  )
+  const attackerUnitProfile = input.attackerUnit
+    ? buildAttackerProfileFromUnit(input.attackerUnit, {
+        targetType,
+        captured: conditions?.captured,
+        nonQualified: conditions?.nonQualified,
+        ammo: attacker.ammo,
+      }).profile
+    : null
+  const profileContext = input.toHitInput?.profile ?? attackerUnitProfile
+  const exceptionContext = {
+    targetType,
+    weaponKind: profileContext?.weaponKind ?? attacker.weaponKind,
+    ammo: attacker.ammo,
+    range,
+    conditions: conditions ?? undefined,
+    isMortar: profileContext?.isMortar,
+    features: profileContext?.unitFeatures,
+    thColorOverride: profileContext?.thColorOverride ?? null,
+    effectiveThColor:
+      input.toHitResult?.thColor ?? profileContext?.thColor ?? null,
+    ammoTypes: profileContext?.ammoTypes,
+    ammoAvailability:
+      profileContext?.ammoAvailability ?? attacker.ammoAvailability,
+    lowAmmo: profileContext?.lowAmmo,
+    gyrostabilizer:
+      profileContext?.stabilized === true ||
+      profileContext?.unitFeatures?.gyrostabilizer === true ||
+      input.attackerUnit?.features.gyrostabilizer === true,
+    gunType: profileContext?.unitGunType ?? input.attackerUnit?.weaponProfile.gunType,
+  }
+  const attackerFindings = classifyExceptionsForToHit(
+    attackerExceptions,
+    exceptionContext,
+  )
+  const targetFindings = classifyExceptionsForToHit(targetExceptions, {
+    ...exceptionContext,
+    role: 'target',
+  })
+  const exceptionFindings = [...attackerFindings, ...targetFindings]
+  const unmodeledExceptions = exceptionFindings.filter(
+    (finding) => finding.disposition === 'unmodeled',
+  )
+  const exceptionWarnings = unmodeledExceptions.map(unmodeledExceptionWarning)
+  const defaultMatrixConditions: AslAttackConditions = {
+    firingStatus: 'normal',
+    boundingMpSpent: 'gt3',
+    pinned: false,
+    buttonedUp: false,
+    intensiveFire: false,
+    inFirerTerrain: false,
+    caChanged: false,
+    caHexspines: 0,
+    captured: false,
+    nonQualified: false,
+    sameHex: false,
+    deliberateImmobilization: false,
+    targetMoving: false,
+    targetMpSpent: 'other',
+    defensiveFirstFire: false,
+    ffnam: false,
+    ffmo: false,
+    targetImmobilized: false,
+    concealed: false,
+    hazardousMovement: false,
+    hullDown,
+    acquired: 'none',
+    boreSighted: false,
+    tem: 0,
+    hindrance: 0,
+  }
+  const calculateFromAttackerUnit = (
+    preferredColor: TankToHitResult['thColor'] | null,
+  ): TankToHitResult | null => {
+    if (!input.attackerUnit) return null
+    const derived = buildAttackerProfileFromUnit(input.attackerUnit, {
+      targetType,
+      captured: conditions?.captured,
+      nonQualified: conditions?.nonQualified,
+      ammo: attacker.ammo,
+    })
+    return calculateTankToHit({
+      profile: {
+        ...derived.profile,
+        thColor: preferredColor ?? derived.profile.thColor ?? null,
+      },
+      targetType,
+      targetSize:
+        targetUnit.kind === 'vehicle' ? (targetUnit.targetSize.value ?? 0) : 0,
+      range,
+      conditions: conditions ?? defaultMatrixConditions,
+      thColorDerivation: derived.thColorDerivation,
+      targetExceptions,
+    })
+  }
+  const mergedToHitInput = (base: TankToHitInput): TankToHitInput => {
+    const profile = base.profile
+    return {
+      ...base,
+      profile: {
+        ...profile,
+        ...(input.ammo && profile.ammo !== input.ammo ? { ammo: input.ammo } : {}),
+        exceptions: attackerExceptions,
+        ...(profile.thColorOverride === undefined && attackerUnitProfile?.thColorOverride !== undefined
+          ? { thColorOverride: attackerUnitProfile.thColorOverride }
+          : {}),
+        ...(profile.unitFeatures === undefined && attackerUnitProfile?.unitFeatures !== undefined
+          ? { unitFeatures: attackerUnitProfile.unitFeatures }
+          : {}),
+        ...(profile.unitGunType === undefined && attackerUnitProfile?.unitGunType !== undefined
+          ? { unitGunType: attackerUnitProfile.unitGunType }
+          : {}),
+        ...(profile.ammoTypes === undefined && attackerUnitProfile?.ammoTypes !== undefined
+          ? { ammoTypes: attackerUnitProfile.ammoTypes }
+          : {}),
+        ...(profile.lowAmmo === undefined && attackerUnitProfile?.lowAmmo !== undefined
+          ? { lowAmmo: attackerUnitProfile.lowAmmo }
+          : {}),
+      },
+      exceptions: attackerExceptions,
+      targetExceptions,
+    }
+  }
+
   let toHit: TankToHitResult | null
   if (input.toHitResult) {
     toHit = input.toHitResult
+    if (toHit.available && exceptionWarnings.length > 0) {
+      if (input.toHitInput) {
+        toHit = calculateTankToHit(mergedToHitInput(input.toHitInput))
+      } else {
+        const fromUnit = calculateFromAttackerUnit(toHit.thColor)
+        if (fromUnit) {
+          toHit = fromUnit
+        } else {
+          return matrixUnavailable({
+            reason: exceptionWarnings[0] ?? 'Unmodeled unit exception applies.',
+            reasonCode: 'to-hit-unavailable',
+            warnings: [...armor.warnings, ...exceptionWarnings],
+            toHit,
+            attacker: attackerSummary,
+            target: targetSummary,
+            armor,
+            range,
+            hullDown,
+          })
+        }
+      }
+    }
   } else if (input.toHitInput) {
-    const syncedInput: TankToHitInput =
-      input.ammo && input.toHitInput.profile.ammo !== input.ammo
-        ? {
-            ...input.toHitInput,
-            profile: { ...input.toHitInput.profile, ammo: input.ammo },
-          }
-        : input.toHitInput
-    toHit = calculateTankToHit(syncedInput)
+    toHit = calculateTankToHit(mergedToHitInput(input.toHitInput))
+  } else if (exceptionWarnings.length > 0) {
+    const fromUnit = calculateFromAttackerUnit(null)
+    if (fromUnit) {
+      toHit = fromUnit
+    } else {
+      return matrixUnavailable({
+        reason: exceptionWarnings[0] ?? 'Unmodeled unit exception applies.',
+        reasonCode: 'to-hit-unavailable',
+        warnings: [...armor.warnings, ...exceptionWarnings],
+        attacker: attackerSummary,
+        target: targetSummary,
+        armor,
+        range,
+        hullDown,
+      })
+    }
   } else {
     return matrixUnavailable({
       reason: 'To Hit input is required when no precomputed To Hit result is supplied.',

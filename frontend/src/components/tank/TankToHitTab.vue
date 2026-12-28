@@ -228,6 +228,12 @@ const effectiveProfile = computed<TankToHitAttackerProfile>(() => {
         hasNoHe: baseMetadata.hasNoHe,
         requiresButtonedUp: baseMetadata.requiresButtonedUp,
         ammoAvailability: baseMetadata.ammoAvailability,
+        exceptions: baseMetadata.exceptions,
+        thColorOverride: baseMetadata.thColorOverride,
+        unitFeatures: baseMetadata.unitFeatures,
+        unitGunType: baseMetadata.unitGunType,
+        ammoTypes: baseMetadata.ammoTypes,
+        lowAmmo: baseMetadata.lowAmmo,
       }
     : {}
   return {
@@ -423,6 +429,7 @@ const result = computed<TankToHitResult>(() =>
     conditions: store.toHit.conditions,
     validation: caseGState.value.validation,
     thColorDerivation: thColorDerivation.value,
+    targetExceptions: targetUnit.value?.exceptions ?? [],
   }),
 )
 
@@ -1115,12 +1122,26 @@ function hasRuleLinks(row: TankToHitAppliedRow): boolean {
           <div
             v-else-if="!result.available"
             data-test="tank-to-hit-result-unavailable"
+            :data-exception-refusal="
+              result.unmodeledExceptions.length > 0 ? 'true' : undefined
+            "
             class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground"
           >
             <h3 class="mb-1 text-sm font-semibold">Result unavailable</h3>
-            <p>
+            <p v-if="result.unmodeledExceptions.length > 0">
+              This unit has an unmodeled exception that may change this shot. The result is
+              withheld rather than guessed; review the exception warning below.
+            </p>
+            <p v-else>
               The current inputs do not produce a complete To Hit result. Review the
               warnings below; your inputs are unchanged.
+            </p>
+            <p
+              v-if="result.unmodeledExceptions.length > 0 && result.warnings.length > 0"
+              data-test="tank-to-hit-unavailable-reason"
+              class="mt-1 font-medium"
+            >
+              {{ result.warnings[0] }}
             </p>
           </div>
 

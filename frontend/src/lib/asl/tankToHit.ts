@@ -5,6 +5,11 @@ import {
   type ToHitTableData,
   type ToHitTableEntry,
 } from '@/data/asl/toHitTable'
+import {
+  classifyExceptionsForToHit,
+  unmodeledExceptionWarning,
+} from '@/lib/asl/toHitExceptions'
+import type { ToHitExceptionFinding } from '@/lib/asl/toHitExceptions'
 import { deriveUnitThColor, manualThColorChoice } from '@/lib/asl/units'
 import { dedupeStrings, formatSigned } from '@/lib/asl/util'
 import { TWO_D6_TOTAL, twoD6ProbabilityAtMost } from '@/lib/twoD6'
@@ -13,10 +18,14 @@ import type {
   AslAmmoAvailability,
   AslAttackConditions,
   AslBarrel,
+  AslException,
+  AslFeatures,
+  AslGunType,
   AslTargetType,
   AslToHitGunType,
   AslThColor,
   AslThColorDerivation,
+  AslThColorOverride,
   AslUnit,
   AslWeaponKind,
   AslWeaponProfile,
@@ -50,6 +59,17 @@ export interface TankToHitAttackerProfile {
   hasNoHe?: boolean
   requiresButtonedUp?: boolean
   ammoAvailability?: AslAmmoAvailability | null
+  /** Structured unit exceptions inspected for the active calculation. */
+  exceptions?: AslException[]
+  /** Explicit per-unit TH-colour override (for modeled-exception detection). */
+  thColorOverride?: AslThColorOverride | null
+  /** Canonical sparse features retained for modeled-exception detection. */
+  unitFeatures?: AslFeatures
+  /** Full normalized unit gun type retained for modeled-exception detection. */
+  unitGunType?: AslGunType
+  /** Structured ammo types on the unit record. */
+  ammoTypes?: string[]
+  lowAmmo?: boolean
 }
 
 /** Optional Case G validation seam supplied by the To Kill/armor helpers later. */
@@ -68,6 +88,10 @@ export interface TankToHitInput {
   validation?: TankToHitValidation
   /** Reasons/verify note from the unit TH-colour helper, when a unit is selected. */
   thColorDerivation?: AslThColorDerivation | null
+  /** Optional top-level attacker exceptions (merged with profile.exceptions). */
+  exceptions?: AslException[]
+  /** Optional target exceptions (inspected by the Kill Matrix). */
+  targetExceptions?: AslException[]
 }
 
 export type TankToHitStatus = 'available' | 'requires-color' | 'unavailable'
@@ -147,6 +171,10 @@ export interface TankToHitResult {
   warnings: string[]
   disabledCases: TankToHitDisabledCase[]
   notes: string[]
+  /** Structured disposition of each unit exception for this calculation. */
+  exceptionFindings: ToHitExceptionFinding[]
+  /** Applicable unmodeled unit exceptions that caused refusal/warning. */
+  unmodeledExceptions: ToHitExceptionFinding[]
 }
 
 export interface CaseGPreconditionInput {
@@ -270,6 +298,8 @@ function emptyResult(): TankToHitResult {
     warnings: [],
     disabledCases: [],
     notes: [],
+    exceptionFindings: [],
+    unmodeledExceptions: [],
   }
 }
 
@@ -391,6 +421,12 @@ export function buildAttackerProfileFromUnit(
     hasNoHe: weapon.noHe,
     requiresButtonedUp,
     ammoAvailability,
+    exceptions: [...unit.exceptions],
+    thColorOverride: unit.thColor,
+    unitFeatures: unit.features,
+    unitGunType: unit.weaponProfile.gunType,
+    ammoTypes: unit.ammo.map((entry) => entry.type),
+    lowAmmo: unit.breakdown.lowAmmo,
   }
 
   return {
@@ -558,6 +594,61 @@ export function calculateTankToHit(
       warnings: [
         `To Hit table has no ${effectiveColor} Basic TH# for target type "${targetType}" at ${rangeBand.label}.`,
       ],
+    }
+  }
+
+  const exceptionSource = [...(profile.exceptions ?? []), ...(input.exceptions ?? [])]
+  const seenExceptions = new Set<string>()
+  const uniqueExceptions = exceptionSource.filter((exception) => {
+    const key = `${exception.subjects.join('|')}:${exception.text}`
+    if (seenExceptions.has(key)) return false
+    seenExceptions.add(key)
+    return true
+  })
+  const attackerExceptionFindings = classifyExceptionsForToHit(uniqueExceptions, {
+    targetType,
+    weaponKind: profile.weaponKind,
+    ammo: profile.ammo,
+    range,
+    conditions,
+    isMortar: profile.isMortar,
+    features: profile.unitFeatures,
+    thColorOverride: profile.thColorOverride ?? null,
+    effectiveThColor: effectiveColor,
+    ammoTypes: profile.ammoTypes,
+    ammoAvailability: profile.ammoAvailability,
+    lowAmmo: profile.lowAmmo,
+    gyrostabilizer: profile.stabilized || profile.unitFeatures?.gyrostabilizer === true,
+    gunType: profile.unitGunType,
+  })
+  const targetExceptionFindings = classifyExceptionsForToHit(
+    input.targetExceptions ?? [],
+    {
+      targetType,
+      range,
+      conditions,
+      role: 'target',
+    },
+  )
+  const exceptionFindings = [
+    ...attackerExceptionFindings,
+    ...targetExceptionFindings,
+  ]
+  const unmodeledExceptions = exceptionFindings.filter(
+    (finding) => finding.disposition === 'unmodeled',
+  )
+  if (unmodeledExceptions.length > 0) {
+    const exceptionWarnings = unmodeledExceptions.map(unmodeledExceptionWarning)
+    return {
+      ...base,
+      thColor: effectiveColor,
+      thColorSource: colorSource,
+      thColorReasons: colorReasons,
+      thColorVerifyNote,
+      rangeBand,
+      warnings: dedupeStrings([...warnings, ...exceptionWarnings]),
+      exceptionFindings,
+      unmodeledExceptions,
     }
   }
 
@@ -1325,6 +1416,8 @@ export function calculateTankToHit(
       warnings: dedupeStrings([...warnings, ...fatal, ...areaIllegalReasons]),
       disabledCases,
       notes: dedupeStrings(notes),
+      exceptionFindings,
+      unmodeledExceptions,
     }
   }
 
@@ -1387,5 +1480,7 @@ export function calculateTankToHit(
     warnings: dedupeStrings(warnings),
     disabledCases,
     notes: dedupeStrings(notes),
+    exceptionFindings,
+    unmodeledExceptions,
   }
 }

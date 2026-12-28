@@ -1507,3 +1507,264 @@ describe('calculateTankKillMatrix', () => {
     expect(matrixFacing(result, 'front').anyAspect.available).toBe(false)
   })
 })
+
+describe('calculateTankKillMatrix — To Hit exception consistency', () => {
+  function exceptionAttacker(): AslUnit {
+    return vehicleUnit('exception-attacker', {
+      name: 'Long-Range Exponent Tank',
+      nation: 'german',
+      type: 'MT',
+      target_size: makeTargetSize(0),
+      armor: makeArmor(
+        { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
+        { rawAf: '8/3', rawTa: '-F/+SR' },
+      ),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR', {})],
+      exceptions: [
+        {
+          subjects: ['range'],
+          text: 'Special range rule applies to all attacks at this target.',
+        },
+      ],
+    })
+  }
+
+  it('refuses matching exceptions through toHitInput and attacker/attackerUnit paths', () => {
+    const attacker = exceptionAttacker()
+    const target = t34m43Unit()
+    const range = 13
+    const conditions = defaultConditions()
+    const unitProfile = buildAttackerProfileFromUnit(attacker, { ammo: 'AP' })
+    const expectedWarning = calculateTankToHit({
+      profile: unitProfile.profile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range,
+      conditions,
+      thColorDerivation: unitProfile.thColorDerivation,
+    }).warnings[0]
+    expect(expectedWarning).toContain('Special range rule applies to all attacks at this target.')
+
+    const unitInput = buildToHitInputFor(attacker, target, range, conditions, 'AP')
+    const fromUnitInput = calculateTankKillMatrix({
+      toHitInput: unitInput,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+    })
+    expect(fromUnitInput.available).toBe(false)
+    expect(fromUnitInput.reasonCode).toBe('to-hit-unavailable')
+    expect(fromUnitInput.reason).toBe(expectedWarning)
+    expect(fromUnitInput.toHit?.available).toBe(false)
+    expect(fromUnitInput.warnings).toContain(expectedWarning)
+    expect(fromUnitInput.toHit?.warnings).toContain(expectedWarning)
+    expect(fromUnitInput.cells).toEqual([])
+    expect(fromUnitInput.facings).toEqual([])
+
+    const manualInput = buildToHitInputFor(attacker, target, range, conditions, 'AP')
+    const plainInput: TankToHitInput = {
+      ...manualInput,
+      profile: {
+        ...manualInput.profile,
+        attackerId: null,
+        exceptions: [],
+        thColorOverride: null,
+        unitFeatures: undefined,
+        ammoTypes: undefined,
+        lowAmmo: undefined,
+      },
+    }
+    const fromAttackerUnit = calculateTankKillMatrix({
+      toHitInput: plainInput,
+      attacker: manualAttacker({ caliberMm: 75, barrel: 'long', ammo: 'AP' }),
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+    })
+    expect(fromAttackerUnit.available).toBe(false)
+    expect(fromAttackerUnit.reasonCode).toBe('to-hit-unavailable')
+    expect(fromAttackerUnit.reason).toBe(expectedWarning)
+    expect(fromAttackerUnit.toHit?.warnings).toContain(expectedWarning)
+
+    const explicitAttacker = calculateTankKillMatrix({
+      toHitInput: plainInput,
+      attacker: {
+        ...manualAttacker({ caliberMm: 75, barrel: 'long', ammo: 'AP' }),
+        exceptions: attacker.exceptions,
+      },
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+    })
+    expect(explicitAttacker.available).toBe(false)
+    expect(explicitAttacker.reason).toBe(expectedWarning)
+
+    const noToHitInput = calculateTankKillMatrix({
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+      conditions,
+    })
+    expect(noToHitInput.available).toBe(false)
+    expect(noToHitInput.reasonCode).toBe('to-hit-unavailable')
+    expect(noToHitInput.reason).toBe(expectedWarning)
+    expect(noToHitInput.warnings).toContain(expectedWarning)
+  })
+
+  it('refuses matching exceptions when a precomputed available To Hit result is supplied', () => {
+    const attacker = exceptionAttacker()
+    const target = t34m43Unit()
+    const range = 13
+    const conditions = defaultConditions()
+    const unitInput = buildToHitInputFor(attacker, target, range, conditions, 'AP')
+    const plainInput: TankToHitInput = {
+      ...unitInput,
+      profile: {
+        ...unitInput.profile,
+        attackerId: null,
+        exceptions: [],
+        thColorOverride: null,
+        unitFeatures: undefined,
+        ammoTypes: undefined,
+        lowAmmo: undefined,
+      },
+    }
+    const precomputed = calculateTankToHit(plainInput)
+    expect(precomputed.available).toBe(true)
+
+    const expectedWarning = calculateTankToHit({
+      ...unitInput,
+      profile: buildAttackerProfileFromUnit(attacker, { ammo: 'AP' }).profile,
+    }).warnings[0]
+
+    const result = calculateTankKillMatrix({
+      toHitResult: precomputed,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+      conditions,
+    })
+    expect(result.available).toBe(false)
+    expect(result.reasonCode).toBe('to-hit-unavailable')
+    expect(result.reason).toBe(expectedWarning)
+    expect(result.toHit?.available).toBe(false)
+    expect(result.warnings).toContain(expectedWarning)
+
+    const fromRefusedResult = calculateTankKillMatrix({
+      toHitResult: calculateTankToHit({
+        profile: buildAttackerProfileFromUnit(attacker, { ammo: 'AP' }).profile,
+        targetType: 'vehicle',
+        targetSize: 0,
+        range,
+        conditions,
+      }),
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+      conditions,
+    })
+    expect(fromRefusedResult.available).toBe(false)
+    expect(fromRefusedResult.reasonCode).toBe('to-hit-unavailable')
+    expect(fromRefusedResult.reason).toBe(expectedWarning)
+    expect(fromRefusedResult.warnings).toContain(expectedWarning)
+  })
+
+  it('refuses matching target armor exceptions consistently with the To Hit engine', () => {
+    const attacker = pz4hUnit()
+    const target = vehicleUnit('armored-target-exception', {
+      name: 'Special Armor Target',
+      nation: 'russian',
+      type: 'MT',
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 11,
+        frontTurret: 11,
+        sideHull: 6,
+        sideTurret: 6,
+        rearHull: 6,
+        rearTurret: 6,
+      }),
+      weapon: makeWeapon({ display: '76L', caliber_mm: 76, barrel: 'long', gun_type: 'st' }),
+      exceptions: [
+        {
+          subjects: ['armor'],
+          text: 'A TK DR on a turret hit is resolved as if against an unarmored target.',
+        },
+      ],
+    })
+    const range = 13
+    const conditions = defaultConditions()
+    const input = buildToHitInputFor(attacker, target, range, conditions, 'AP')
+    const toHitWithTarget = calculateTankToHit({
+      ...input,
+      targetExceptions: target.exceptions,
+    })
+    expect(toHitWithTarget.available).toBe(false)
+    const expectedWarning = toHitWithTarget.warnings[0]
+    expect(expectedWarning).toContain('resolved as if against an unarmored target')
+
+    const fromInput = calculateTankKillMatrix({
+      toHitInput: input,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+      conditions,
+    })
+    expect(fromInput.available).toBe(false)
+    expect(fromInput.reasonCode).toBe('to-hit-unavailable')
+    expect(fromInput.reason).toBe(expectedWarning)
+    expect(fromInput.warnings).toContain(expectedWarning)
+
+    const precomputed = calculateTankToHit(input)
+    expect(precomputed.available).toBe(true)
+    const fromPrecomputed = calculateTankKillMatrix({
+      toHitResult: precomputed,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range,
+      conditions,
+    })
+    expect(fromPrecomputed.available).toBe(false)
+    expect(fromPrecomputed.reason).toBe(expectedWarning)
+  })
+
+  it('keeps unsupported standard matrices unchanged for unrelated exceptions', () => {
+    const attacker = vehicleUnit('unrelated-matrix-attacker', {
+      name: 'Normal Tank',
+      nation: 'german',
+      type: 'MT',
+      target_size: makeTargetSize(0),
+      armor: makeArmor(
+        { frontHull: 8, frontTurret: 6, sideHull: 3, sideTurret: 4, rearHull: 3, rearTurret: 4 },
+        { rawAf: '8/3', rawTa: '-F/+SR' },
+      ),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR', {})],
+      exceptions: [
+        { subjects: ['rf'], text: 'RF is 1.4.' },
+        { subjects: ['to_kill'], text: 'Make two TK DR.' },
+      ],
+    })
+    const target = t34m43Unit()
+    const conditions = defaultConditions()
+    const input = buildToHitInputFor(attacker, target, 13, conditions, 'AP')
+    const result = calculateTankKillMatrix({
+      toHitInput: input,
+      attackerUnit: attacker,
+      targetUnit: target,
+      ammo: 'AP',
+      range: 13,
+    })
+    expect(result.available).toBe(true)
+    expect(result.cells).toHaveLength(6)
+    expect(result.warnings).toEqual([])
+  })
+})

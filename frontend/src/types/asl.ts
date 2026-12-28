@@ -213,6 +213,9 @@ export type AslExceptionSubject =
   | 'range'
   | 'features'
   | 'weapon'
+  | 'secondary_weapon'
+  | 'towing'
+  | 'other'
   | 'general'
 
 export interface AslNoteRef {

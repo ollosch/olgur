@@ -1518,6 +1518,178 @@ describe('tank To Hit engine — TH colour and unit profile helpers', () => {
     expect(buildAttackerProfileFromUnit(overridden, { captured: true }).profile.thColor).toBe('red')
   })
 
+  it('refuses an unmodeled applicable unit exception instead of returning a silent result', () => {
+    const unit = parseAslUnit(
+      vehicleDatum(
+        'v-exception-range',
+        makeVehicleContent({
+          id: 'v-exception-range',
+          name: 'Long-Range Tank',
+          exceptions: [
+            {
+              subjects: ['range'],
+              text: 'Special range rule applies to all attacks at this target.',
+            },
+          ],
+        }),
+        'Long-Range Tank',
+      ),
+    )
+    if (!unit) throw new Error('expected unit')
+    const built = buildAttackerProfileFromUnit(unit)
+    expect(built.profile.exceptions).toEqual(unit.exceptions)
+
+    const result = calculateTankToHit({
+      profile: built.profile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions(),
+      thColorDerivation: built.thColorDerivation,
+    })
+    expect(result.available).toBe(false)
+    expect(result.status).toBe('unavailable')
+    expect(result.finalTh).toBeNull()
+    expect(result.probability).toBeNull()
+    expect(result.warnings.join(' ')).toContain('Special range rule applies to all attacks at this target.')
+    expect(result.unmodeledExceptions).toHaveLength(1)
+    expect(result.unmodeledExceptions[0]).toMatchObject({
+      subjects: ['range'],
+      disposition: 'unmodeled',
+    })
+    expect(result.exceptionFindings[0]).toMatchObject({
+      disposition: 'unmodeled',
+      relevantSubjects: ['range'],
+    })
+
+    // The same exception can also be supplied at the input level.
+    const fromInput = calculateTankToHit({
+      profile: { ...built.profile, exceptions: [] },
+      exceptions: unit.exceptions,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions(),
+    })
+    expect(fromInput.available).toBe(false)
+    expect(fromInput.warnings.join(' ')).toContain('Special range rule')
+  })
+
+  it('ignores unrelated exceptions and does not block modeled exceptions', () => {
+    const unrelated = parseAslUnit(
+      vehicleDatum(
+        'v-unrelated-exception',
+        makeVehicleContent({
+          id: 'v-unrelated-exception',
+          name: 'Unrelated Notes Tank',
+          exceptions: [
+            { subjects: ['rf'], text: 'RF is 1.4 in 1941.' },
+            { subjects: ['dates'], text: 'Dates are 7/43-5/45.' },
+            { subjects: ['to_kill'], text: 'Make two TK DR.' },
+            { subjects: ['size'], text: 'Target size note.' },
+            { subjects: ['armor'], text: 'Turret treated as unarmored.' },
+            { subjects: ['secondary_weapon'], text: 'BMG fires in VCA.' },
+            { subjects: ['other'], text: 'Radio fitted after 11/41.' },
+          ],
+        }),
+        'Unrelated Notes Tank',
+      ),
+    )
+    if (!unrelated) throw new Error('expected unrelated unit')
+    const unrelatedResult = calculateTankToHit({
+      profile: buildAttackerProfileFromUnit(unrelated).profile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions(),
+    })
+    expect(unrelatedResult.available).toBe(true)
+    expect(unrelatedResult.warnings).toEqual([])
+    expect(
+      unrelatedResult.exceptionFindings.every(
+        (finding) => finding.disposition === 'not-applicable',
+      ),
+    ).toBe(true)
+
+    const modeled = parseAslUnit(
+      vehicleDatum(
+        'v-modeled-exception',
+        makeVehicleContent({
+          id: 'v-modeled-exception',
+          nation: 'british',
+          name: 'Marmon-Herringtons',
+          th_color: 'red',
+          features: makeFeatures({ gyrostabilizer: true }),
+          exceptions: [
+            {
+              subjects: ['general'],
+              text: 'Always use red To Hit numbers despite Italian-built MA.',
+            },
+            {
+              subjects: ['features'],
+              text: 'May have a functioning gyrostabilizer.',
+            },
+          ],
+        }),
+        'Marmon-Herringtons',
+      ),
+    )
+    if (!modeled) throw new Error('expected modeled unit')
+    const modeledResult = calculateTankToHit({
+      profile: buildAttackerProfileFromUnit(modeled).profile,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions(),
+    })
+    expect(modeledResult.available).toBe(true)
+    expect(modeledResult.thColor).toBe('red')
+    expect(modeledResult.exceptionFindings.map((finding) => finding.disposition)).toEqual([
+      'modeled',
+      'modeled',
+    ])
+  })
+
+  it('applies movement-gated exceptions only for movement/firing-status calculations', () => {
+    const unit = parseAslUnit(
+      vehicleDatum(
+        'v-movement-exception',
+        makeVehicleContent({
+          id: 'v-movement-exception',
+          name: 'No Bounding Fire Tank',
+          exceptions: [
+            {
+              subjects: ['movement'],
+              text: 'May not use Bounding (First) Fire.',
+            },
+          ],
+        }),
+        'No Bounding Fire Tank',
+      ),
+    )
+    if (!unit) throw new Error('expected unit')
+    const profileBuilt = buildAttackerProfileFromUnit(unit).profile
+    const normal = calculateTankToHit({
+      profile: profileBuilt,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions(),
+    })
+    expect(normal.available).toBe(true)
+    expect(normal.exceptionFindings[0]?.disposition).toBe('not-applicable')
+
+    const bounding = calculateTankToHit({
+      profile: profileBuilt,
+      targetType: 'vehicle',
+      targetSize: 0,
+      range: 5,
+      conditions: conditions({ firingStatus: 'bounding-fire' }),
+    })
+    expect(bounding.available).toBe(false)
+    expect(bounding.warnings.join(' ')).toContain('May not use Bounding')
+  })
+
   it('propagates unit profile metadata into warnings and preserves manual overrides', () => {
     const unit = parseAslUnit(
       vehicleDatum(

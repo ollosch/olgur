@@ -632,9 +632,19 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
       <section
         v-else-if="!matrixResult || !matrixResult.available"
         data-test="kill-matrix-unavailable"
+        :data-exception-refusal="
+          (matrixResult?.toHit?.unmodeledExceptions.length ?? 0) > 0 ? 'true' : undefined
+        "
         class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground"
       >
         <h3 class="mb-1 text-sm font-semibold">Kill matrix unavailable</h3>
+        <p
+          v-if="(matrixResult?.toHit?.unmodeledExceptions.length ?? 0) > 0"
+          data-test="kill-matrix-exception-note"
+          class="mb-1"
+        >
+          A unit exception may change this attack. The matrix is withheld rather than guessed.
+        </p>
         <p data-test="kill-matrix-reason">
           {{ matrixResult?.reason ?? 'The current selections cannot produce a kill matrix.' }}
         </p>
@@ -892,7 +902,10 @@ function toHitRowValue(row: TankToHitAppliedRow): string {
                   Eliminated headline excludes Dud (original DR 12) and includes Burning
                   Wreck; Critical Hit (Case C) is not applied by default.
                 </li>
-                <li>Direct fire only; special notes/dagger exceptions are not applied.</li>
+                <li>
+                  Direct fire only; special notes/dagger exceptions are not applied (applicable
+                  unmodeled exceptions refuse the result).
+                </li>
                 <li>
                   TH conditions: Attack conditions apply (default CE/stationary with no TEM
                   or hindrance).

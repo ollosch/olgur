@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 (Sparse features, exceptions, TH colour, and gyrostabilizer), 04 (Structured To Hit table data)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] To Hit prefill uses derived TH colour plus per-unit overrides and gyrostabilizer capability; runtime Area/captured/non-qualified/ATR-bearing weapon rules remain enforced.
-- [ ] The engine inspects structured unit exceptions/subjects for the active calculation and warns or refuses when a relevant exception is unmodeled, instead of returning a silent result.
-- [ ] Kill Matrix uses the same To Hit core and surfaces matching warning/refusal behavior for affected attackers/targets.
-- [ ] A local validation report lists usable-Gun units and identifies those with unmodeled applicable exceptions, showing coverage against the >95% target and flagging units needing review.
-- [ ] Added/updated tests cover exception warnings/refusal, TH-colour overrides, gyrostabilizer gating, unimplemented-exception behavior, and Kill Matrix consistency; all checks pass.
+- [x] To Hit prefill uses derived TH colour plus per-unit overrides and gyrostabilizer capability; runtime Area/captured/non-qualified/ATR-bearing weapon rules remain enforced.
+- [x] The engine inspects structured unit exceptions/subjects for the active calculation and warns or refuses when a relevant exception is unmodeled, instead of returning a silent result.
+- [x] Kill Matrix uses the same To Hit core and surfaces matching warning/refusal behavior for affected attackers/targets.
+- [x] A local validation report lists usable-Gun units and identifies those with unmodeled applicable exceptions, showing coverage against the >95% target and flagging units needing review.
+- [x] Added/updated tests cover exception warnings/refusal, TH-colour overrides, gyrostabilizer gating, unimplemented-exception behavior, and Kill Matrix consistency; all checks pass.

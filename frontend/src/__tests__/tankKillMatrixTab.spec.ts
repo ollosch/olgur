@@ -142,6 +142,57 @@ const fixtures: GameDatum[] = [
     'T-34 M43',
   ),
   vehicle(
+    'v-range-exception',
+    {
+      nation: 'german',
+      name: 'Long-Range Tank',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 6,
+        frontTurret: 6,
+        sideHull: 3,
+        sideTurret: 3,
+        rearHull: 3,
+        rearTurret: 3,
+      }),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      ammo: [makeAmmoEntry('APCR', {})],
+      exceptions: [
+        {
+          subjects: ['weapon'],
+          text: 'The MA may fire only at a target within its rear VCA.',
+        },
+      ],
+    },
+    'Long-Range Tank',
+  ),
+  vehicle(
+    'v-armor-exception',
+    {
+      nation: 'russian',
+      name: 'Special Armor Target',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 11,
+        frontTurret: 11,
+        sideHull: 6,
+        sideTurret: 6,
+        rearHull: 6,
+        rearTurret: 6,
+      }),
+      weapon: makeWeapon({ display: '76L', caliber_mm: 76, barrel: 'long', gun_type: 'st' }),
+      exceptions: [
+        {
+          subjects: ['armor'],
+          text: 'A TK DR on a turret hit is resolved as if against an unarmored target.',
+        },
+      ],
+    },
+    'Special Armor Target',
+  ),
+  vehicle(
     'v-unusable',
     {
       nation: 'german',
@@ -688,6 +739,40 @@ describe('Tank Tool Kill Matrix tab', () => {
     )
     expect(byTest(longRange.wrapper, 'kill-matrix-tile-front-hull').text()).toMatch(/NA/i)
     expect(byTest(longRange.wrapper, 'kill-matrix-any-front').text()).toContain('Unavailable')
+  })
+
+  it('withholds the matrix for applicable unmodeled attacker and target exceptions', async () => {
+    const attackerException = await setupTab()
+    await selectAttacker(attackerException.wrapper, 'v-range-exception')
+    await selectTarget(attackerException.wrapper, 'v-t34')
+    await setTestValue(attackerException.wrapper, 'kill-matrix-range', '13')
+    expect(existsByTest(attackerException.wrapper, 'kill-matrix-unavailable')).toBe(true)
+    expect(byTest(attackerException.wrapper, 'kill-matrix-unavailable').attributes('data-exception-refusal')).toBe(
+      'true',
+    )
+    expect(byTest(attackerException.wrapper, 'kill-matrix-exception-note').text()).toContain(
+      'withheld',
+    )
+    expect(byTest(attackerException.wrapper, 'kill-matrix-reason').text()).toContain(
+      'The MA may fire only at a target within its rear VCA.',
+    )
+    expect(byTest(attackerException.wrapper, 'kill-matrix-unavailable-warnings').text()).toContain(
+      'The MA may fire only at a target within its rear VCA.',
+    )
+    expect(existsByTest(attackerException.wrapper, 'tank-kill-diagram')).toBe(false)
+
+    const targetException = await setupTab()
+    await selectAttacker(targetException.wrapper, 'v-pz4h')
+    await selectTarget(targetException.wrapper, 'v-armor-exception')
+    await setTestValue(targetException.wrapper, 'kill-matrix-range', '13')
+    expect(existsByTest(targetException.wrapper, 'kill-matrix-unavailable')).toBe(true)
+    expect(byTest(targetException.wrapper, 'kill-matrix-unavailable').attributes('data-exception-refusal')).toBe(
+      'true',
+    )
+    expect(byTest(targetException.wrapper, 'kill-matrix-reason').text()).toContain(
+      'resolved as if against an unarmored target',
+    )
+    expect(existsByTest(targetException.wrapper, 'tank-kill-diagram')).toBe(false)
   })
 
   it('uses container-query hooks, fixed selectors with a scrollable body, touch-sized controls, and accessible labels', async () => {

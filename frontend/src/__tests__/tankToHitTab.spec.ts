@@ -144,6 +144,58 @@ const fixtures: GameDatum[] = [
     'Super Heavy',
   ),
   vehicle(
+    'v-range-exception',
+    {
+      nation: 'german',
+      name: 'Long-Range Tank',
+      dates: dateRange(1943, 1945),
+      target_size: makeTargetSize(0),
+      armor: makeArmor({
+        frontHull: 6,
+        frontTurret: 6,
+        sideHull: 3,
+        sideTurret: 3,
+        rearHull: 3,
+        rearTurret: 3,
+      }),
+      weapon: makeWeapon({ display: '75L', caliber_mm: 75, barrel: 'long', gun_type: 't' }),
+      exceptions: [
+        {
+          subjects: ['weapon'],
+          text: 'The MA may fire only at a target within its rear VCA.',
+        },
+      ],
+    },
+    'Long-Range Tank',
+  ),
+  vehicle(
+    'v-override-gyro',
+    {
+      nation: 'french',
+      name: 'AM Dodge(a)',
+      dates: dateRange(1941, 1942, 6),
+      target_size: makeTargetSize(0),
+      th_color: 'black',
+      armor: makeArmor({
+        frontHull: 1,
+        frontTurret: 1,
+        sideHull: 1,
+        sideTurret: 1,
+        rearHull: 1,
+        rearTurret: 1,
+      }),
+      weapon: makeWeapon({ display: '37', caliber_mm: 37, barrel: null, gun_type: 't' }),
+      features: makeFeatures({ gyrostabilizer: true }),
+      exceptions: [
+        {
+          subjects: ['weapon'],
+          text: 'The MA uses black TH# unless captured.',
+        },
+      ],
+    },
+    'AM Dodge(a)',
+  ),
+  vehicle(
     'v-unusable',
     {
       nation: 'german',
@@ -339,6 +391,65 @@ describe('Tank Tool To Hit tab', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('prefills per-unit TH colour override and gyrostabilizer, preserving runtime colour rules', async () => {
+    const { wrapper, store } = await setupTab()
+
+    await selectAttacker(wrapper, 'v-override-gyro')
+    expect(store.toHit.profile).toMatchObject({
+      attackerId: 'v-override-gyro',
+      stabilized: true,
+      thColor: 'black',
+    })
+    expect(byTest(wrapper, 'tank-to-hit-stabilized').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-black').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'th-color-derivation').text()).toContain('override')
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
+    expect(byTest(wrapper, 'result-th-color').text().toLowerCase()).toContain('black')
+
+    // Captured/non-qualified runtime rules override the per-unit black override to red.
+    await clickTest(wrapper, 'condition-captured')
+    expect(store.toHit.profile.thColor).toBe('red')
+    expect(byTest(wrapper, 'result-th-color').text().toLowerCase()).toContain('red')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
+
+    await clickTest(wrapper, 'condition-captured')
+    await clickTest(wrapper, 'condition-non-qualified')
+    expect(store.toHit.profile.thColor).toBe('red')
+    expect(byTest(wrapper, 'result-th-color').text().toLowerCase()).toContain('red')
+    await clickTest(wrapper, 'condition-non-qualified')
+
+    expect(store.toHit.conditions).toMatchObject({ captured: false, nonQualified: false })
+    await setTestValue(wrapper, 'tank-to-hit-range', 5)
+    await clickTest(wrapper, 'firing-status-motion-fire')
+    expect(store.toHit.profile.stabilized).toBe(true)
+    expect(byTest(wrapper, 'result-drm-total').text()).toContain('+4')
+    expect(existsByTest(wrapper, 'result-special-dice-note')).toBe(false)
+
+    await clickTest(wrapper, 'tank-to-hit-target-type-area')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-to-hit-th-color-black').attributes('disabled')).toBeDefined()
+  })
+
+  it('withholds a To Hit result for an applicable unmodeled unit exception', async () => {
+    const { wrapper, store } = await setupTab()
+
+    await selectAttacker(wrapper, 'v-range-exception')
+    const unavailable = byTest(wrapper, 'tank-to-hit-result-unavailable')
+    expect(unavailable.exists()).toBe(true)
+    expect(unavailable.attributes('data-exception-refusal')).toBe('true')
+    expect(byTest(wrapper, 'tank-to-hit-unavailable-reason').text()).toContain(
+      'The MA may fire only at a target within its rear VCA.',
+    )
+    expect(byTest(wrapper, 'tank-to-hit-warnings').text()).toContain(
+      'The MA may fire only at a target within its rear VCA.',
+    )
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
+    expect(store.toHit.profile.attackerId).toBe('v-range-exception')
+
+    await selectAttacker(wrapper, 'v-override-gyro')
+    expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
   })
 
   it('renders manual profile fields and requires an explicit TH colour before a result', async () => {
