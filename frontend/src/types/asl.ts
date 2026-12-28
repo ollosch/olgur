@@ -95,8 +95,8 @@ export interface AslAttackConditions {
   targetInOceanHeavySurf: boolean
 }
 
-/** Reference browser list filter. */
-export type AslReferenceTypeFilter = 'all' | 'vehicle' | 'ordnance'
+/** Reference browser list type filter; null means no type filter is active. */
+export type AslReferenceTypeFilter = 'vehicle' | 'ordnance' | null
 
 /** Reference browser search/type/nation filters. */
 export interface AslReferenceFilters {

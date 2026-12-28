@@ -149,7 +149,7 @@ export function createTankAttackConditions(): TankAttackConditions {
 function createReferenceState(): TankReferenceState {
   return {
     searchQuery: '',
-    typeFilter: 'all',
+    typeFilter: null,
     nation: null,
     selectedUnitId: null,
   }

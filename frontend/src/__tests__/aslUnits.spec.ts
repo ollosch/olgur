@@ -1518,7 +1518,7 @@ describe('Reference helpers and detail groups', () => {
     [ordnance({ nation: 'us', name: 'Bazooka', type: 'ATR' }, 'o-baz')],
   )
 
-  it('filters by type and nation, ranks name matches prefix then contains, and sorts alphabetically', () => {
+  it('returns an empty default browse list, filters by type/nation, ranks name matches exact then prefix then contains, and ignores filters during search', () => {
     expect(units.map((unit) => unit.name)).toEqual([
       'Tiger',
       'Big Tank',
@@ -1529,19 +1529,35 @@ describe('Reference helpers and detail groups', () => {
     expect(referenceNations(units)).toEqual(['german', 'russian', 'us'])
 
     expect(
-      filterReferenceUnits(units, { query: '', typeFilter: 'all', nation: null }).map(
-        (unit) => unit.name,
-      ),
-    ).toEqual(['Bazooka', 'Big Tank', 'Super Tiger', 'Tiger', 'Tiger Killer'])
+      filterReferenceUnits(units, { query: '', typeFilter: null, nation: null }),
+    ).toEqual([])
 
     expect(
-      filterReferenceUnits(units, { query: 'TIGER', typeFilter: 'all', nation: null }).map(
+      filterReferenceUnits(units, { query: '', typeFilter: 'vehicle', nation: null }).map(
+        (unit) => unit.name,
+      ),
+    ).toEqual(['Big Tank', 'Super Tiger', 'Tiger', 'Tiger Killer'])
+
+    expect(
+      filterReferenceUnits(units, { query: '', typeFilter: 'ordnance', nation: null }).map(
+        (unit) => unit.name,
+      ),
+    ).toEqual(['Bazooka'])
+
+    expect(
+      filterReferenceUnits(units, { query: '', typeFilter: null, nation: 'german' }).map(
+        (unit) => unit.name,
+      ),
+    ).toEqual(['Big Tank', 'Super Tiger', 'Tiger'])
+
+    expect(
+      filterReferenceUnits(units, { query: 'TIGER', typeFilter: 'ordnance', nation: 'us' }).map(
         (unit) => unit.name,
       ),
     ).toEqual(['Tiger', 'Tiger Killer', 'Super Tiger'])
 
     expect(
-      filterReferenceUnits(units, { query: 'tank', typeFilter: 'all', nation: null }).map(
+      filterReferenceUnits(units, { query: 'tank', typeFilter: null, nation: 'german' }).map(
         (unit) => unit.name,
       ),
     ).toEqual(['Big Tank'])

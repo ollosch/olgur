@@ -643,27 +643,39 @@ function nameMatchRank(name: string, query: string): number | null {
 }
 
 /**
- * Filter and order the Reference list: case-insensitive name search ranked
- * exact → prefix → contains, then alphabetical by name and nation.
+ * Filter and order the Reference list. A non-empty name search ignores type and
+ * nation filters and ranks exact → prefix → contains, then alphabetical. With
+ * an empty query, type/nation filters browse alphabetically; no filters at all
+ * yields the empty default browse list.
  */
 export function filterReferenceUnits(
   units: readonly AslUnit[],
   filters: AslReferenceFilters,
 ): AslUnit[] {
   const query = filters.query.trim()
-  const matches: Array<{ unit: AslUnit; rank: number }> = []
-  for (const unit of units) {
-    if (filters.typeFilter !== 'all' && unit.kind !== filters.typeFilter) continue
-    if (filters.nation !== null && unit.nation !== filters.nation) continue
-    const rank = nameMatchRank(unit.name, query)
-    if (rank === null) continue
-    matches.push({ unit, rank })
+  if (query !== '') {
+    const matches: Array<{ unit: AslUnit; rank: number }> = []
+    for (const unit of units) {
+      const rank = nameMatchRank(unit.name, query)
+      if (rank === null) continue
+      matches.push({ unit, rank })
+    }
+    matches.sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank
+      return compareUnits(a.unit, b.unit)
+    })
+    return matches.map((match) => match.unit)
   }
-  matches.sort((a, b) => {
-    if (query !== '' && a.rank !== b.rank) return a.rank - b.rank
-    return compareUnits(a.unit, b.unit)
-  })
-  return matches.map((match) => match.unit)
+
+  if (filters.typeFilter === null && filters.nation === null) return []
+
+  const matches: AslUnit[] = []
+  for (const unit of units) {
+    if (filters.typeFilter !== null && unit.kind !== filters.typeFilter) continue
+    if (filters.nation !== null && unit.nation !== filters.nation) continue
+    matches.push(unit)
+  }
+  return matches.sort(compareUnits)
 }
 
 export function formatTargetSize(size: AslTargetSize): string {

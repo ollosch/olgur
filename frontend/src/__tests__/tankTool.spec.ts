@@ -14,7 +14,7 @@ describe('tank tool session store', () => {
     expect(store.activeTab).toBe('reference')
     expect(store.reference).toEqual({
       searchQuery: '',
-      typeFilter: 'all',
+      typeFilter: null,
       nation: null,
       selectedUnitId: null,
     })
@@ -131,7 +131,7 @@ describe('tank tool session store', () => {
     expect(store.activeTab).toBe('reference')
     expect(store.reference).toEqual({
       searchQuery: '',
-      typeFilter: 'all',
+      typeFilter: null,
       nation: null,
       selectedUnitId: null,
     })

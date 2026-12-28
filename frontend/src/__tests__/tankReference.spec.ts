@@ -284,6 +284,14 @@ function rowNames(wrapper: ReturnType<typeof mount>): string[] {
     .map((row) => row.find('span.truncate').text())
 }
 
+async function clickTypeFilter(
+  wrapper: ReturnType<typeof mount>,
+  type: 'vehicle' | 'ordnance',
+): Promise<void> {
+  await reference(wrapper).find(`[data-test="tank-reference-type-${type}"]`).trigger('click')
+  await nextTick()
+}
+
 function mountDetailDatum(datum: GameDatum) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -311,7 +319,7 @@ describe('Tank Tool Reference tab', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows debounced-safe controls, nations present, count, alphabetical rows, and empty detail state', async () => {
+  it('shows an empty default Reference view with controls, nations, and empty detail state', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
 
@@ -320,9 +328,7 @@ describe('Tank Tool Reference tab', () => {
     expect(root.find('[data-test="tank-reference-search"]').attributes('aria-label')).toBe(
       'Search units',
     )
-    expect(root.find('[data-test="tank-reference-type-all"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
+    expect(root.find('[data-test="tank-reference-type-all"]').exists()).toBe(false)
     expect(
       root.find('[data-test="tank-reference-type-vehicle"]').attributes('aria-pressed'),
     ).toBe('false')
@@ -335,14 +341,11 @@ describe('Tank Tool Reference tab', () => {
       .map((option) => option.attributes('value'))
     expect(nations).toEqual(['', 'british', 'german', 'us'])
 
-    expect(root.find('[data-test="tank-reference-count"]').text()).toBe('5 units')
-    expect(rowNames(wrapper)).toEqual([
-      'Bazooka',
-      'M4 Sherman',
-      'Panther',
-      'Stuart III(a)',
-      'Super Stuart',
-    ])
+    expect(root.find('[data-test="tank-reference-count"]').exists()).toBe(false)
+    expect(rowNames(wrapper)).toEqual([])
+    expect(root.find('[data-test="tank-reference-empty"]').text()).toBe(
+      'Search or choose a filter to browse units.',
+    )
     expect(root.find('[data-test="tank-reference-detail-empty"]').text()).toContain(
       'Select a unit',
     )
@@ -352,6 +355,7 @@ describe('Tank Tool Reference tab', () => {
   it('renders lazy front counter thumbnails in list rows instead of V/O badges', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     const panther = root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
     expect(panther.text()).toContain('Panther')
@@ -371,6 +375,7 @@ describe('Tank Tool Reference tab', () => {
     )
     expect(panther.find('[data-test="tank-reference-row-fallback"]').exists()).toBe(false)
 
+    await clickTypeFilter(wrapper, 'ordnance')
     const bazooka = root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]')
     expect(bazooka.find('[data-test="tank-reference-row-thumbnail"]').attributes('src')).toMatch(
       /\/api\/images\/asl\/core\/units\/us_bazooka\.png$/,
@@ -383,6 +388,7 @@ describe('Tank Tool Reference tab', () => {
   it('shows coloured nationality-code fallback badges when counter filename or media context is missing', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     const m4 = root.find('[data-test="tank-reference-row"][data-unit-id="v-m4"]')
     expect(m4.find('img').exists()).toBe(false)
@@ -421,6 +427,7 @@ describe('Tank Tool Reference tab', () => {
   it('hides failed list thumbnails with fallback and resets error state on unit or filename change', async () => {
     const { wrapper, pinia } = await setupSurface()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
     const panther = () => root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
 
     await panther().find('[data-test="tank-reference-row-thumbnail"]').trigger('error')
@@ -468,6 +475,7 @@ describe('Tank Tool Reference tab', () => {
   it('shows compact rows with name and type without repeated nation labels while nation filter remains', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     const panther = root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
     expect(panther.find('[data-test="tank-reference-row-name"]').text()).toBe('Panther')
@@ -479,20 +487,22 @@ describe('Tank Tool Reference tab', () => {
     expect(stuart.find('[data-test="tank-reference-row-type"]').text()).toBe('MT')
     expect(stuart.text()).not.toContain('British')
 
+    await clickTypeFilter(wrapper, 'ordnance')
     const bazooka = root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]')
     expect(bazooka.find('[data-test="tank-reference-row-type"]').text()).toBe('AT')
     expect(bazooka.text()).not.toContain('US')
 
+    await clickTypeFilter(wrapper, 'ordnance')
     await root.find('[data-test="tank-reference-nation"]').setValue('german')
     expect(rowNames(wrapper)).toEqual(['Panther'])
   })
 
-  it('filters by type and nation and updates the result count', async () => {
+  it('shows filtered browse rows when only a type or nation filter is active and toggles the type off', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     const root = reference(wrapper)
 
-    await root.find('[data-test="tank-reference-type-vehicle"]').trigger('click')
+    await clickTypeFilter(wrapper, 'vehicle')
     expect(store.reference.typeFilter).toBe('vehicle')
     expect(root.find('[data-test="tank-reference-type-vehicle"]').attributes('aria-pressed')).toBe(
       'true',
@@ -505,12 +515,22 @@ describe('Tank Tool Reference tab', () => {
     ])
     expect(root.find('[data-test="tank-reference-count"]').text()).toBe('4 units')
 
-    await root.find('[data-test="tank-reference-type-ordnance"]').trigger('click')
+    await clickTypeFilter(wrapper, 'ordnance')
     expect(store.reference.typeFilter).toBe('ordnance')
+    expect(root.find('[data-test="tank-reference-type-ordnance"]').attributes('aria-pressed')).toBe(
+      'true',
+    )
     expect(rowNames(wrapper)).toEqual(['Bazooka'])
     expect(root.find('[data-test="tank-reference-count"]').text()).toBe('1 unit')
 
-    await root.find('[data-test="tank-reference-type-all"]').trigger('click')
+    await clickTypeFilter(wrapper, 'ordnance')
+    expect(store.reference.typeFilter).toBeNull()
+    expect(root.find('[data-test="tank-reference-count"]').exists()).toBe(false)
+    expect(rowNames(wrapper)).toEqual([])
+    expect(root.find('[data-test="tank-reference-empty"]').text()).toBe(
+      'Search or choose a filter to browse units.',
+    )
+
     await root.find('[data-test="tank-reference-nation"]').setValue('us')
     expect(store.reference.nation).toBe('us')
     expect(rowNames(wrapper)).toEqual(['Bazooka', 'M4 Sherman'])
@@ -518,7 +538,70 @@ describe('Tank Tool Reference tab', () => {
 
     await root.find('[data-test="tank-reference-nation"]').setValue('')
     expect(store.reference.nation).toBeNull()
-    expect(rowNames(wrapper)).toHaveLength(5)
+    expect(root.find('[data-test="tank-reference-count"]').exists()).toBe(false)
+    expect(rowNames(wrapper)).toEqual([])
+  })
+
+  it('searches all units ignoring active filters and restores the filtered browse list when cleared', async () => {
+    const { wrapper } = await setupSurface()
+    const store = useTankToolStore()
+    const root = reference(wrapper)
+    vi.useFakeTimers()
+
+    await clickTypeFilter(wrapper, 'ordnance')
+    await root.find('[data-test="tank-reference-nation"]').setValue('us')
+    expect(rowNames(wrapper)).toEqual(['Bazooka'])
+
+    const search = root.find('[data-test="tank-reference-search"]')
+    await search.setValue('panther')
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(rowNames(wrapper)).toEqual(['Panther'])
+    expect(store.reference.typeFilter).toBe('ordnance')
+    expect(store.reference.nation).toBe('us')
+    expect(root.find('[data-test="tank-reference-count"]').text()).toBe('1 unit')
+
+    await root.find('[data-test="tank-reference-search-clear"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(rowNames(wrapper)).toEqual(['Bazooka'])
+    expect(store.reference.typeFilter).toBe('ordnance')
+    expect(store.reference.nation).toBe('us')
+    expect(
+      root.find('[data-test="tank-reference-type-ordnance"]').attributes('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('shows distinct empty messages for no data, default prompt, no search matches, and no filter matches', async () => {
+    const empty = await setupSurface({ items: [] })
+    expect(empty.wrapper.find('[data-test="tank-reference-empty"]').text()).toBe(
+      'No vehicle or ordnance data is available.',
+    )
+
+    const { wrapper } = await setupSurface()
+    const root = reference(wrapper)
+    expect(root.find('[data-test="tank-reference-empty"]').text()).toBe(
+      'Search or choose a filter to browse units.',
+    )
+
+    vi.useFakeTimers()
+    await root.find('[data-test="tank-reference-search"]').setValue('zzz')
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(root.find('[data-test="tank-reference-empty"]').text()).toBe(
+      'No units match your search.',
+    )
+    expect(root.find('[data-test="tank-reference-count"]').text()).toBe('0 units')
+
+    await root.find('[data-test="tank-reference-search-clear"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    await clickTypeFilter(wrapper, 'ordnance')
+    await root.find('[data-test="tank-reference-nation"]').setValue('german')
+    expect(root.find('[data-test="tank-reference-empty"]').text()).toBe(
+      'No units match the current filters.',
+    )
+    expect(rowNames(wrapper)).toEqual([])
   })
 
   it('debounces case-insensitive search and ranks prefix matches before contains matches', async () => {
@@ -530,8 +613,8 @@ describe('Tank Tool Reference tab', () => {
 
     await search.setValue('STUART')
     expect(store.reference.searchQuery).toBe('STUART')
-    // Debounced: the list has not changed yet.
-    expect(rowNames(wrapper)).toHaveLength(5)
+    // Debounced: the default empty list has not changed yet.
+    expect(rowNames(wrapper)).toEqual([])
 
     await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
     await nextTick()
@@ -543,13 +626,15 @@ describe('Tank Tool Reference tab', () => {
     await nextTick()
     expect((search.element as HTMLInputElement).value).toBe('')
     expect(store.reference.searchQuery).toBe('')
-    expect(rowNames(wrapper)).toHaveLength(5)
+    expect(rowNames(wrapper)).toEqual([])
+    expect(root.find('[data-test="tank-reference-count"]').exists()).toBe(false)
   })
 
   it('selects a vehicle with compact header, no Identity group, collapsed metadata, and safe notes/exceptions', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
     await nextTick()
@@ -1203,6 +1288,7 @@ describe('Tank Tool Reference tab', () => {
   it('renders front and back counter images side by side in the detail header', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     expect(
       root
@@ -1242,6 +1328,7 @@ describe('Tank Tool Reference tab', () => {
     expect(root.find('[data-test="tank-reference-counters"]').exists()).toBe(true)
     expect(root.find('details[data-test="tank-reference-group-metadata"]').exists()).toBe(false)
 
+    await clickTypeFilter(wrapper, 'ordnance')
     await root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]').trigger('click')
     await nextTick()
     const ordnanceImage = root.find('[data-test="tank-reference-counter-image"]')
@@ -1259,6 +1346,7 @@ describe('Tank Tool Reference tab', () => {
   it('hides failed front/back counter images and resets error state on unit or filename change', async () => {
     const { wrapper, pinia } = await setupSurface()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
     await nextTick()
@@ -1369,6 +1457,7 @@ describe('Tank Tool Reference tab', () => {
   it('renders ordnance groups with structured metadata, notes, refs, and field-labeled exceptions', async () => {
     const { wrapper } = await setupSurface()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'ordnance')
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]').trigger('click')
     await nextTick()
@@ -1419,6 +1508,7 @@ describe('Tank Tool Reference tab', () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     expect(root.classes()).toContain('@container/tank-reference')
     expect(root.find('[data-test="tank-reference-layout"]').classes()).toContain(
@@ -1461,6 +1551,7 @@ describe('Tank Tool Reference tab', () => {
       .spyOn(Element.prototype, 'scrollIntoView')
       .mockImplementation(() => {})
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     await root.find('[data-test="tank-reference-row"][data-unit-id="v-stuart"]').trigger('click')
     await nextTick()
@@ -1488,6 +1579,7 @@ describe('Tank Tool Reference tab', () => {
     })
     const { wrapper } = await setupSurface({ items: denseItems })
     const root = reference(wrapper)
+    await clickTypeFilter(wrapper, 'vehicle')
 
     expect(root.find('[data-test="tank-reference-count"]').text()).toBe('240 units')
     expect(root.findAll('[data-test="tank-reference-row"]')).toHaveLength(240)

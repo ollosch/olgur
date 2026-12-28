@@ -18,8 +18,7 @@ import type { AslReferenceTypeFilter, AslUnit } from '@/types/asl'
 const contentStore = useContentStore()
 const store = useTankToolStore()
 
-const TYPE_FILTERS: ReadonlyArray<{ id: AslReferenceTypeFilter; label: string }> = [
-  { id: 'all', label: 'All' },
+const TYPE_FILTERS: ReadonlyArray<{ id: Exclude<AslReferenceTypeFilter, null>; label: string }> = [
   { id: 'vehicle', label: 'Vehicles' },
   { id: 'ordnance', label: 'Ordnance' },
 ]
@@ -32,6 +31,12 @@ const nations = computed(() => referenceNations(units.value))
 
 const querySource = computed(() => store.reference.searchQuery)
 const debouncedQuery = refDebounced(querySource, SEARCH_DEBOUNCE_MS)
+
+const hasSearch = computed(() => debouncedQuery.value.trim() !== '')
+const hasFilters = computed(
+  () => store.reference.typeFilter !== null || store.reference.nation !== null,
+)
+const isDefaultView = computed(() => !hasSearch.value && !hasFilters.value)
 
 const filteredUnits = computed(() =>
   filterReferenceUnits(units.value, {
@@ -49,11 +54,12 @@ const countLabel = computed(
   () => `${filteredUnits.value.length} ${filteredUnits.value.length === 1 ? 'unit' : 'units'}`,
 )
 
-const emptyListMessage = computed(() =>
-  units.value.length === 0
-    ? 'No vehicle or ordnance data is available.'
-    : 'No units match the current filters.',
-)
+const emptyListMessage = computed(() => {
+  if (units.value.length === 0) return 'No vehicle or ordnance data is available.'
+  if (hasSearch.value) return 'No units match your search.'
+  if (!hasFilters.value) return 'Search or choose a filter to browse units.'
+  return 'No units match the current filters.'
+})
 
 const listRef = ref<HTMLElement | null>(null)
 
@@ -69,8 +75,8 @@ function clearSearch(): void {
   setSearchQuery('')
 }
 
-function setTypeFilter(filter: AslReferenceTypeFilter): void {
-  store.reference.typeFilter = filter
+function setTypeFilter(filter: Exclude<AslReferenceTypeFilter, null>): void {
+  store.reference.typeFilter = store.reference.typeFilter === filter ? null : filter
 }
 
 function onNationChange(event: Event): void {
@@ -121,7 +127,7 @@ onMounted(() => {
 
     <div
       data-test="tank-reference-controls"
-      class="flex shrink-0 flex-col gap-2 border-b border-border bg-background p-2 @min-[560px]/tank-reference:flex-row @min-[560px]/tank-reference:items-center @min-[560px]/tank-reference:px-3"
+      class="flex shrink-0 flex-col gap-1.5 border-b border-border bg-background p-1.5 @min-[560px]/tank-reference:flex-row @min-[560px]/tank-reference:items-center @min-[560px]/tank-reference:px-2.5"
     >
       <div
         class="relative flex w-full min-w-0 items-center @min-[560px]/tank-reference:flex-1"
@@ -191,6 +197,7 @@ onMounted(() => {
         </select>
 
         <span
+          v-if="!isDefaultView"
           data-test="tank-reference-count"
           aria-live="polite"
           class="px-1 text-[11px] tabular-nums text-muted-foreground"
@@ -214,7 +221,7 @@ onMounted(() => {
         <div
           ref="listRef"
           data-test="tank-reference-list"
-          class="min-h-0 flex-1 overflow-y-auto p-1"
+          class="min-h-0 flex-1 overflow-y-auto p-0.5"
         >
           <p
             v-if="filteredUnits.length === 0"
@@ -233,7 +240,7 @@ onMounted(() => {
               :data-unit-kind="unit.kind"
               :data-selected="selectedUnit?.id === unit.id ? 'true' : 'false'"
               :aria-pressed="selectedUnit?.id === unit.id ? 'true' : 'false'"
-              class="flex min-h-8 w-full min-w-0 items-center gap-2 rounded px-2 py-1 text-left transition-colors"
+              class="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left transition-colors"
               :class="
                 selectedUnit?.id === unit.id
                   ? 'bg-primary/15 text-foreground'
