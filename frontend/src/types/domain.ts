@@ -91,7 +91,6 @@ export interface Module {
 }
 
 export interface UpdateModuleRequest {
-  slug: string
   name: string
   description: string
   config: Record<string, unknown>

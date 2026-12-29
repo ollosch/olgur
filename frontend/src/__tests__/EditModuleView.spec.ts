@@ -207,7 +207,6 @@ describe('EditModuleView', () => {
     await flushPromises()
 
     expect(mockPut).toHaveBeenCalledWith('/systems/sys1/modules/mod1', {
-      slug: 'module-one',
       name: 'Renamed',
       description: 'New description',
       config: {

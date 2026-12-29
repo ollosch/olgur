@@ -109,6 +109,20 @@ test('store rejects duplicate slug', function (): void {
         ->assertJsonValidationErrors(['slug']);
 });
 
+test('store rejects invalid slug', function (string $slug): void {
+    $user = User::factory()->superAdmin()->create();
+    actingAs($user);
+
+    postJson('/api/systems', ['slug' => $slug, 'name' => 'Other'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['slug']);
+})->with([
+    'space' => 'not a slug',
+    'slash' => 'not/a-slug',
+    'empty' => '',
+    'too long' => str_repeat('a', 256),
+]);
+
 test('store allows any authenticated user to create a system', function (): void {
     $user = User::factory()->create();
     actingAs($user);
@@ -162,40 +176,50 @@ test('update modifies a system', function (): void {
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
         'name' => 'Updated Name',
         'description' => $system->description,
         'config' => $system->config ?? [],
     ])
         ->assertSuccessful()
-        ->assertJsonPath('data.name', 'Updated Name');
+        ->assertJsonPath('data.name', 'Updated Name')
+        ->assertJsonPath('data.slug', $system->slug);
 
     assertDatabaseHas('systems', ['id' => $system->id, 'name' => 'Updated Name']);
 });
 
-test('update rejects duplicate slug on another system', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
-    System::factory()->create(['slug' => 'taken']);
-    $other = System::factory()->create(['slug' => 'mine']);
-
-    patchJson('/api/systems/'.$other->id, ['slug' => 'taken'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['slug']);
-});
-
-test('update allows same slug on same system', function (): void {
+test('update ignores a submitted slug and keeps the stored slug unchanged', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create(['slug' => 'mine']);
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id, [
-        'slug' => 'mine',
-        'name' => $system->name,
+        'slug' => 'renamed',
+        'name' => 'Updated Name',
         'description' => $system->description,
         'config' => $system->config ?? [],
     ])
-        ->assertSuccessful();
+        ->assertSuccessful()
+        ->assertJsonPath('data.slug', 'mine');
+
+    expect($system->fresh()->slug)->toBe('mine');
+});
+
+test('update ignores a submitted slug that matches another system', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    actingAs($user);
+    System::factory()->create(['slug' => 'taken']);
+    $other = System::factory()->create(['slug' => 'mine']);
+
+    patchJson('/api/systems/'.$other->id, [
+        'slug' => 'taken',
+        'name' => $other->name,
+        'description' => $other->description,
+        'config' => $other->config ?? [],
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.slug', 'mine');
+
+    expect($other->fresh()->slug)->toBe('mine');
 });
 
 test('update is forbidden for non-super-admin', function (): void {

@@ -35,7 +35,8 @@ trait ValidatesSystemConfig
      * Build the validated System write payload with a complete typed config.
      *
      * When updating, immutable keys are always taken from the stored config so
-     * callers cannot change them through update requests.
+     * callers cannot change them through update requests. The slug is
+     * create-only, so update payloads never include it.
      *
      * @return array<string, mixed>
      */
@@ -48,6 +49,7 @@ trait ValidatesSystemConfig
         $config = is_array($validated['config'] ?? null) ? $validated['config'] : [];
 
         if ($system instanceof System) {
+            unset($validated['slug']);
             $config['global_rule_numbers'] = $system->config instanceof SystemConfig && $system->config->globalRuleNumbers;
         }
 

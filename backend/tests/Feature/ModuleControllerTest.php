@@ -221,6 +221,21 @@ test('store rejects duplicate slug within the same system', function (): void {
         ->assertJsonValidationErrors(['slug']);
 });
 
+test('store rejects invalid slug', function (string $slug): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules', ['slug' => $slug, 'name' => 'Other'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['slug']);
+})->with([
+    'space' => 'not a slug',
+    'slash' => 'not/a-slug',
+    'empty' => '',
+    'too long' => str_repeat('a', 256),
+]);
+
 test('store allows same slug in a different system', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
@@ -282,46 +297,55 @@ test('update modifies a module', function (): void {
     actingAs($user);
 
     $response = patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
-        'slug' => $module->slug,
         'name' => 'Updated',
         'description' => $module->description,
         'config' => $module->config,
-        'is_core' => $module->is_core,
         'sort_order' => $module->sort_order,
     ])
-        ->assertSuccessful();
+        ->assertSuccessful()
+        ->assertJsonPath('data.slug', $module->slug);
 
     $response->assertJsonPath('data.name', 'Updated');
     assertDatabaseHas('modules', ['id' => $module->id, 'name' => 'Updated']);
 });
 
-test('update rejects duplicate slug within same system', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    Module::factory()->for($system)->create(['slug' => 'taken']);
-    $module = Module::factory()->for($system)->create(['slug' => 'mine']);
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, ['slug' => 'taken'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['slug']);
-});
-
-test('update allows same slug on same module', function (): void {
+test('update ignores a submitted slug and keeps the stored slug unchanged', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['slug' => 'mine']);
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
-        'slug' => 'mine',
+        'slug' => 'renamed',
         'name' => $module->name,
         'description' => $module->description,
         'config' => $module->config,
-        'is_core' => $module->is_core,
         'sort_order' => $module->sort_order,
     ])
-        ->assertSuccessful();
+        ->assertSuccessful()
+        ->assertJsonPath('data.slug', 'mine');
+
+    expect($module->fresh()->slug)->toBe('mine');
+});
+
+test('update ignores a submitted slug that matches another module in the same system', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    Module::factory()->for($system)->create(['slug' => 'taken']);
+    $module = Module::factory()->for($system)->create(['slug' => 'mine']);
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
+        'slug' => 'taken',
+        'name' => $module->name,
+        'description' => $module->description,
+        'config' => $module->config,
+        'sort_order' => $module->sort_order,
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.slug', 'mine');
+
+    expect($module->fresh()->slug)->toBe('mine');
 });
 
 test('module editor of a different module cannot update a module', function (): void {

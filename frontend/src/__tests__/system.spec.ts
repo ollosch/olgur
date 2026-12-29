@@ -181,7 +181,7 @@ describe('useSystemStore', () => {
   })
 
   describe('updateSystem', () => {
-    it('sends the complete config object with the unchanged slug', async () => {
+    it('sends the complete config object without a slug', async () => {
       const system = makeSystem('sys1', 'Mine')
       const updated = {
         ...system,
@@ -203,7 +203,6 @@ describe('useSystemStore', () => {
 
       expect(result.ok).toBe(true)
       expect(mockPut).toHaveBeenCalledWith('/systems/sys1', {
-        slug: 'sys1',
         name: 'Renamed',
         description: 'New description',
         config: completeConfig,
@@ -237,8 +236,8 @@ describe('useSystemStore', () => {
   })
 
   describe('updateModule', () => {
-    it('sends the full module payload and replaces the stored module', async () => {
-      const original = makeModule('mod1', { name: 'Original' })
+    it('sends the full slug-free module payload and replaces the stored module', async () => {
+      const original = makeModule('mod1', { name: 'Original', slug: 'mod-one' })
       const updated = {
         ...original,
         name: 'Renamed',
@@ -250,7 +249,6 @@ describe('useSystemStore', () => {
       store.modulesBySystem = { sys1: [original] }
 
       const result = await store.updateModule('sys1', 'mod1', {
-        slug: 'mod1',
         name: 'Renamed',
         description: '',
         config: { cover_image: 'https://example.com/c.png', author: 'kept' },
@@ -259,13 +257,13 @@ describe('useSystemStore', () => {
 
       expect(result.ok).toBe(true)
       expect(mockPut).toHaveBeenCalledWith('/systems/sys1/modules/mod1', {
-        slug: 'mod1',
         name: 'Renamed',
         description: '',
         config: { cover_image: 'https://example.com/c.png', author: 'kept' },
         sort_order: 0,
       })
       expect(store.modulesBySystem['sys1']).toEqual([updated])
+      expect(store.modulesBySystem['sys1']?.[0]?.slug).toBe('mod-one')
     })
 
     it('does not replace the stored module when the update fails', async () => {
@@ -279,7 +277,6 @@ describe('useSystemStore', () => {
       store.modulesBySystem = { sys1: [original] }
 
       const result = await store.updateModule('sys1', 'mod1', {
-        slug: 'mod1',
         name: 'mod1',
         description: '',
         config: {},

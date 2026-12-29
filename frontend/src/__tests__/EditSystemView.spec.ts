@@ -186,7 +186,6 @@ describe('EditSystemView', () => {
     await flushPromises()
 
     expect(mockPut).toHaveBeenCalledWith('/systems/sys1', {
-      slug: 'sys-one',
       name: 'Renamed',
       description: 'New description',
       config: {

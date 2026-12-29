@@ -31,7 +31,7 @@ Key behaviors:
 - `exitSystem()` clears the current system context.
 - `cancelSystemEntry()` ends the active reader session without clearing the loaded System, Modules, reader context, or device cache; non-reader entry uses it to cancel a conflicting session before entering another System.
 - `resetAccountState()` clears account-scoped bootstrap state (`initialized` and membership/subscription state), so a new sign-in refetches; device-local cached content is untouched.
-- `createSystem` / `deleteSystem` / `updateSystem` / `createModule` / `deleteModule` / `createVersion` — system/module lifecycle actions.
+- `createSystem` / `deleteSystem` / `updateSystem` / `createModule` / `updateModule` / `deleteModule` / `createVersion` — system/module lifecycle actions. `updateSystem` and `updateModule` send slug-free payloads (`slug` is creation-only); `updateSystem` merges the complete config object over the stored one.
 - `canManageSystem(system)`, `canCreateModule(system)`, `canDeleteModule(module)`, `canPublishVersion(module)`, and `canPublishVersionFor(systemId, moduleId)` are one-per-action reads from the API permission map (`system.manage`, `module.create`, `module.delete`, `version.publish`). `SystemCard` uses them to gate System Delete, New Module, per-Module Delete, and the Version action; `ReleaseVersionDialog` looks up the Module capability through `canPublishVersionFor`.
 - Holds raw systems/modules only; module composition (the "currently played" set) is derived in `contentStore` from `selected_module_id`, which is persisted by `membershipStore`.
 

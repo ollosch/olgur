@@ -24,6 +24,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/System.php`
 - Top-level game/ruleset container. Contains only modules.
 - Fields: `slug`, `name`, `description`, `config`.
+- `slug` is a creation-only identity: `StoreSystemRequest` requires a unique `alpha_dash` slug (max 255), while `UpdateSystemRequest` accepts no `slug` validation and any submitted `slug` is ignored without changing the stored value. Renames are impossible through the update API so media URLs, qualified Rule links, bookmarks, and offline cache keys stay valid.
 - `config` is cast to `App\Data\SystemConfig`, not a raw array.
 - Has many `modules` ordered by `sort_order` and many `memberships`.
 - Helper methods: `isMember(User)`, `isAdmin(User)`, `isPubliclyAvailable()`.
@@ -34,6 +35,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/Module.php`
 - Child container inside a system. Contains all game data (rules, index, gameData).
 - Fields: `slug`, `name`, `description`, `config`, `is_core`, `sort_order`.
+- `slug` is creation-only: `StoreModuleRequest` requires a unique `alpha_dash` slug per System (max 255), while `UpdateModuleRequest` accepts no `slug` validation and any submitted `slug` is ignored without changing the stored value. Only the offline import manifest reconciliation path may update a module's slug; no update API path can.
 - Has many `subscriptions`, `rules`, `indexEntries`, `gameData`, `versions`, and `toolStates`.
 - Helper methods: `isSubscriber(User)`, `isEditor(User)`.
 - API-created systems auto-create exactly one core module (`is_core`). It cannot be deleted and `is_core` cannot be changed through `UpdateModuleRequest`; the importer can set/update `is_core` from its manifest.
@@ -159,7 +161,7 @@ Stored in `systems.config` and serialized to the API as a plain object.
 
 ## Config Write Semantics
 
-- System and Module configuration each have one whole-object validation and write contract shared by their Store and Update requests: `App\Http\Requests\Concerns\ValidatesSystemConfig` and `ValidatesModuleConfig`. Controllers persist only the request's validated payload (`systemPayload()` / `modulePayload()`); they never copy raw `config` input or restore immutable fields by hand.
+- System and Module configuration each have one whole-object validation and write contract shared by their Store and Update requests: `App\Http\Requests\Concerns\ValidatesSystemConfig` and `ValidatesModuleConfig`. Controllers persist only the request's validated payload (`systemPayload()` / `modulePayload()`); they never copy raw `config` input or restore immutable fields by hand. Both payload helpers omit `slug` when given the stored model on update, while create payloads keep the validated slug, so a submitted slug can never change an existing System or Module identity.
 - System config validates every typed key from the System Config table above on create and update: `global_rule_numbers` boolean, `toc_depth` integer >= 1, `proofread_threshold` integer >= 1, `cover_image` nullable `http`/`https` URL string (no other schemes), `collapse_examples` boolean, and `show_images` boolean. Unknown keys and malformed config payloads are rejected. Omitted keys are allowed and normalised to `SystemConfig::fromArray()` defaults (`global_rule_numbers: false`, `toc_depth: 1`, `cover_image: null`, `proofread_threshold: 3`, `collapse_examples: false`, `show_images: true`), so every write persists the complete typed object.
 - `global_rule_numbers` is immutable after creation. An update request may supply it and its type is validated, but the write contract always replaces it with the stored value; updates silently preserve the immutable value instead of rejecting the config. Other System config keys are mutable and written as a whole object, so omitted keys take typed defaults rather than their previous values.
 - Module config accepts an arbitrary JSON object whose keys are retained; malformed payloads (non-objects, lists when non-empty, missing config) and an invalid `cover_image` URL are rejected. `cover_image` is validated as a nullable `http`/`https` URL string (no other schemes) when present on both create and update. The validated write payload carries the complete config object, preserving arbitrary keys.
@@ -285,7 +287,7 @@ Actions: `backend/app/Actions/PublishModuleVersion.php`, `backend/app/Actions/Sn
 Command: `backend/app/Console/Commands/ImportGame.php` (thin argument/reporting adapter over `backend/app/Services/GameImporter.php`)
 
 - Imports a system from a directory containing `index.json`. Manifest loading lives in `GameImportManifestLoader` (returning `App\Data\GameImportManifest` and `App\Data\GameImportModule`), module/content loops in `GameImportModuleProcessor`, core reconciliation in `GameImportCoreReconciler`, user provisioning in `GameImportUserProvisioner`, and version publishing in `GameImportVersionPublisher`. `GameImporter` owns the transaction, System lock, import order, and global-number verification.
-- Can create or update the system and its modules. Renaming the declared core slug updates the system's existing core module in place unless another module already uses that slug.
+- Can create or update the system and its modules. On the offline import path, renaming the declared core slug updates the system's existing core module in place unless another module already uses that slug; the API update endpoints never change System or Module slugs.
 - Imports rules per module. In a global-number System it validates the resulting Rules under the System row lock before committing: `--fresh` replacements supersede old numbers, non-fresh imports append to them, and any duplicate rolls back the whole import.
 - Every module definition may declare its own `index` file; it is imported into that module (also when the module has no rules file), and `--fresh` clears only the affected module's index entries. The core module carries the shared index.
 - Declared Index JSON that cannot be parsed fails the import transaction instead of becoming an empty replacement. A missing declared Index file warns and leaves any existing entries untouched.
@@ -366,9 +368,9 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 ### System And Module Endpoints
 
-- `apiResource('systems', ...)`
+- `apiResource('systems', ...)` — create requires a unique `alpha_dash` `slug`; system updates (`PUT`/`PATCH`) accept `name`, `description`, and `config` only. `slug` is create-only and any submitted `slug` is ignored without changing the stored value.
 - `apiResource('systems.memberships', ...)` except `show` — admin `AdminMembershipResource` listing/mutation projection without personal `config` (the list eager-loads `user` for `user_name`/`user_email`). Create accepts optional `user_id`/`admin` and rejects `config` (default empty config; personal config changes use `PATCH /api/me/memberships/{system}`); admin update toggles `admin`/`proofreader` only.
-- `apiResource('systems.modules', ...)`
+- `apiResource('systems.modules', ...)` — create requires a unique `alpha_dash` `slug` within the System; module updates (`PUT`/`PATCH`) accept `name`, `description`, `config`, and `sort_order` only. `slug` is create-only and any submitted `slug` is ignored without changing the stored value.
 - `GET /api/systems/{system}/manifest`
 - `GET /api/systems/{system}/lint`
 

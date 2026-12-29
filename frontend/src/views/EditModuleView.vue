@@ -76,7 +76,6 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
   const image = values.cover_image.trim()
 
   return systemStore.updateModule(systemId.value, moduleId.value, {
-    slug: mod.slug,
     name: values.name,
     description: values.description,
     config: {

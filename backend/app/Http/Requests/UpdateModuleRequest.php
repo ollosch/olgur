@@ -9,7 +9,6 @@ use App\Models\Module;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 final class UpdateModuleRequest extends FormRequest
 {
@@ -36,11 +35,7 @@ final class UpdateModuleRequest extends FormRequest
      */
     public function rules(): array
     {
-        /** @var Module $module */
-        $module = $this->route('module');
-
         return [
-            'slug' => ['required', 'string', 'max:255', 'alpha_dash', Rule::unique('modules', 'slug')->where('system_id', $module->system_id)->ignore($module)],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['present', 'string'],
             ...$this->moduleConfigRules(),

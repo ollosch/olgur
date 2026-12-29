@@ -94,7 +94,6 @@ export const useSystemStore = defineStore('system', () => {
     // The backend treats config as a whole-object write, so send the complete
     // config merged over the stored one to avoid resetting omitted keys.
     const payload = {
-      slug: system?.slug ?? '',
       name: data.name,
       description: data.description,
       config: { ...system?.config, ...data.config },

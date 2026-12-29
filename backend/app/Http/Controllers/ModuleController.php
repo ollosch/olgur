@@ -69,7 +69,7 @@ final class ModuleController
     {
         Gate::authorize('update', $module);
 
-        $module->update($request->modulePayload());
+        $module->update($request->modulePayload($module));
 
         return new ModuleResource($module);
     }

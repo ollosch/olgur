@@ -9,7 +9,6 @@ use App\Models\System;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 final class UpdateSystemRequest extends FormRequest
 {
@@ -37,7 +36,6 @@ final class UpdateSystemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'slug' => ['required', 'string', 'max:255', Rule::unique('systems', 'slug')->ignore($this->route('system')), 'alpha_dash'],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['present', 'string'],
             ...$this->systemConfigRules(),
