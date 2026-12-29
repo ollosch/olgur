@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
@@ -107,6 +108,51 @@ describe('DeleteRuleDialog', () => {
     const deleteButton = wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')
     await deleteButton!.trigger('click')
 
+    expect(wrapper.emitted('deleted')).toBeUndefined()
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('shows the read-only notice, disables Delete, and never requests while offline or signed out', async () => {
+    const { wrapper, contentStore } = await mountDialog(rule('r1'))
+    contentStore.setLocalReader(true)
+    const deleteRule = vi.spyOn(contentStore, 'deleteRule')
+    await nextTick()
+
+    expect(wrapper.text()).toContain(
+      'You are offline or signed out. Your changes are kept in this window and have not been saved. Reconnect, then save.',
+    )
+    const deleteButton = wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')
+    expect(deleteButton!.attributes('disabled')).toBeDefined()
+
+    await deleteButton!.trigger('click')
+
+    expect(deleteRule).not.toHaveBeenCalled()
+    expect(contentSource.writes('del')).toHaveLength(0)
+    expect(wrapper.emitted('deleted')).toBeUndefined()
+  })
+
+  it('shows form, base, and other returned errors in a visible banner when delete fails', async () => {
+    const { wrapper } = await mountDialog(rule('r1'))
+    contentSource.respondTo('del', '/systems/sys1/modules/mod1/rules/r1', {
+      ok: false,
+      errors: {
+        form: 'Could not delete the rule.',
+        base: 'The draft changed.',
+        detail: 'Another server message.',
+      },
+    })
+
+    const deleteButton = wrapper.findAll('button').find((b) => b.text().trim() === 'Delete')
+    await deleteButton!.trigger('click')
+
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-test="dialog-form-error"]').text()).toContain(
+        'Could not delete the rule.',
+      ),
+    )
+    const banner = wrapper.find('[data-test="dialog-form-error"]')
+    expect(banner.text()).toContain('The draft changed.')
+    expect(banner.text()).toContain('Another server message.')
     expect(wrapper.emitted('deleted')).toBeUndefined()
     expect(wrapper.emitted('update:open')).toBeUndefined()
   })

@@ -21,7 +21,7 @@ import { useContentStore } from '@/stores/content'
 import { useCacheStore } from '@/stores/cacheStore'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
-import type { Rule } from '@/types/domain'
+import type { ModulePermissions, Rule } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
 import { contentSource, makeRule } from './helpers/fakeContentSource'
 
@@ -53,12 +53,15 @@ function mountDialog(rule: Rule) {
   })
 }
 
-async function loadDraftRules(rules: Rule[]): Promise<ReturnType<typeof useContentStore>> {
+async function loadDraftRules(
+  rules: Rule[],
+  permissions: Partial<ModulePermissions> = {},
+): Promise<ReturnType<typeof useContentStore>> {
   await contentSource.seedSystem({
     modules: [
       {
         id: 'mod1',
-        permissions: { 'content.view_draft': true, 'content.edit': true },
+        permissions: { 'content.view_draft': true, 'content.edit': true, ...permissions },
       },
     ],
   })
@@ -232,6 +235,78 @@ describe('EditRuleDialog', () => {
     await wrapper.find('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Could not save the rule.'))
     expect(wrapper.text()).toContain('The draft changed.')
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('shows amendment form and base errors in the banner instead of the content field', async () => {
+    const store = await loadDraftRules(
+      [makeRule('r1', { rule_id: 'r1', content: 'shared<br>text' })],
+      { 'content.view_released': true, 'version.amend_latest': true },
+    )
+    contentSource.seedManifest({ moduleId: 'mod1', versionId: 'v1', revision: 3 })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      versionId: 'v1',
+      items: [makeRule('snap1', { id: 'snap1', rule_id: 'r1', content: 'shared<br>text' })],
+    })
+    await store.fetchManifest('sys1')
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
+      ok: true,
+      data: { data: makeRule('r1', { content: 'updated\ntext' }) },
+    })
+    contentSource.respondTo('patch', '/systems/sys1/modules/mod1/versions/v1/amend', {
+      ok: false,
+      errors: { form: 'Could not amend the release.', base: 'The release changed.' },
+    })
+
+    const wrapper = mountDialog(store.rulesById.get('r1')!)
+    await vi.waitFor(() => expect(wrapper.find('[role="checkbox"]').exists()).toBe(true))
+    await wrapper.find('[role="checkbox"]').trigger('click')
+    await wrapper.find('#rule-content').setValue('updated\ntext')
+    await wrapper.find('form').trigger('submit')
+
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-test="dialog-form-error"]').text()).toContain(
+        'Could not amend the release.',
+      ),
+    )
+    expect(wrapper.find('[data-test="dialog-form-error"]').text()).toContain(
+      'The release changed.',
+    )
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('keeps amendment content errors mapped to the content field', async () => {
+    const store = await loadDraftRules(
+      [makeRule('r1', { rule_id: 'r1', content: 'shared<br>text' })],
+      { 'content.view_released': true, 'version.amend_latest': true },
+    )
+    contentSource.seedManifest({ moduleId: 'mod1', versionId: 'v1', revision: 3 })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      versionId: 'v1',
+      items: [makeRule('snap1', { id: 'snap1', rule_id: 'r1', content: 'shared<br>text' })],
+    })
+    await store.fetchManifest('sys1')
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
+      ok: true,
+      data: { data: makeRule('r1', { content: 'updated\ntext' }) },
+    })
+    contentSource.respondTo('patch', '/systems/sys1/modules/mod1/versions/v1/amend', {
+      ok: false,
+      errors: { content: 'Released content is invalid.' },
+    })
+
+    const wrapper = mountDialog(store.rulesById.get('r1')!)
+    await vi.waitFor(() => expect(wrapper.find('[role="checkbox"]').exists()).toBe(true))
+    await wrapper.find('[role="checkbox"]').trigger('click')
+    await wrapper.find('#rule-content').setValue('updated\ntext')
+    await wrapper.find('form').trigger('submit')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Released content is invalid.'))
+    expect(wrapper.find('[data-test="dialog-form-error"]').exists()).toBe(false)
     expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
+import type { ResponseErrors } from '@/lib/http'
 import type { Rule, RuleDeletionMode } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useDialogMechanics } from '@/composables/useDialogMechanics'
+import ContentDialogFeedback from './ContentDialogFeedback.vue'
 
 interface Props {
   open: boolean
@@ -36,7 +38,9 @@ const { submitting, onOpenChange, onCancel, runSubmit } = useDialogMechanics({
   emitOpen: (open) => emit('update:open', open),
 })
 
+const readOnly = computed((): boolean => contentStore.readOnly)
 const mode = ref<RuleDeletionMode>('re_parent')
+const errors = ref<string[]>([])
 
 const childCount = computed(() => contentStore.childrenMap.get(props.rule.id)?.length ?? 0)
 const hasChildren = computed(() => childCount.value > 0)
@@ -44,12 +48,27 @@ const hasChildren = computed(() => childCount.value > 0)
 watch(
   () => props.open,
   (open) => {
-    if (open) mode.value = 're_parent'
+    if (open) {
+      mode.value = 're_parent'
+      errors.value = []
+    }
   },
 )
 
+function collectErrorMessages(sourceErrors: ResponseErrors): string[] {
+  const messages: string[] = []
+  for (const key of ['form', 'base', ...Object.keys(sourceErrors)]) {
+    const message = sourceErrors[key]
+    if (message && !messages.includes(message)) messages.push(message)
+  }
+  return messages
+}
+
 async function confirm(): Promise<void> {
+  if (readOnly.value) return
+
   await runSubmit(async () => {
+    errors.value = []
     const result = await contentStore.deleteRule(
       systemStore.currentSystem?.id ?? '',
       props.rule.module_id,
@@ -57,7 +76,11 @@ async function confirm(): Promise<void> {
       mode.value,
     )
 
-    if (!result.ok) return false
+    if (!result.ok) {
+      const messages = collectErrorMessages(result.errors)
+      errors.value = messages.length > 0 ? messages : ['Could not delete the rule.']
+      return false
+    }
 
     emit('deleted')
     return true
@@ -106,9 +129,13 @@ async function confirm(): Promise<void> {
         This rule has no children. This action cannot be undone.
       </p>
 
+      <ContentDialogFeedback :read-only="readOnly" :form-errors="errors" />
+
       <DialogFooter>
         <Button variant="ghost" @click="onCancel">Cancel</Button>
-        <Button variant="destructive" :disabled="submitting" @click="confirm">Delete</Button>
+        <Button variant="destructive" :disabled="submitting || readOnly" @click="confirm"
+          >Delete</Button
+        >
       </DialogFooter>
     </DialogContent>
   </Dialog>

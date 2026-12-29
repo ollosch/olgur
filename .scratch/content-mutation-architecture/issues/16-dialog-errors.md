@@ -4,7 +4,7 @@
 
 **Blocked by:** 15
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `frontend/src/components/systems/EditIndexEntryDialog.vue`: early return when `contentStore.readOnly`; disable submit when read-only or submitting; use the shared `ContentDialogFeedback` component for the read-only notice and visible `errors.form`/`errors.base` banner; ensure `setErrors`/submit mapping preserves form-level errors from the store/seam instead of only rendering field errors. Failed saves leave the dialog open with a visible error.
 - [ ] `frontend/src/components/systems/DeleteRuleDialog.vue`: early return when `contentStore.readOnly`; disable Delete when read-only/submitting; capture and display `result.errors.form`/`base` (and any other returned error message) in a visible banner; failed delete stays open with an error and does not emit `deleted`. Guard holds even if called while offline/readOnly.

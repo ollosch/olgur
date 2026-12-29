@@ -141,16 +141,11 @@ async function submitValues(values: FormValues): Promise<ContentEditSubmitResult
     )
 
     if (!amendment.ok) {
-      return {
-        ok: false,
-        errors: {
-          content:
-            amendment.errors['content'] ??
-            amendment.errors['form'] ??
-            amendment.errors['base'] ??
-            'Failed to update the released version.',
-        },
+      const errors = { ...amendment.errors }
+      if (!errors['content'] && !errors['form'] && !errors['base']) {
+        errors['form'] = 'Failed to update the released version.'
       }
+      return { ok: false, errors }
     }
   }
 
