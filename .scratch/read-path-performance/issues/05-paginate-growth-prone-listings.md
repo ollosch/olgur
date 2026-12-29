@@ -1,0 +1,15 @@
+# 05: Paginate growth-prone content, Draft-change, and Version listings without truncating reader content
+
+**What to build:** Give Rules, Index entries, Game data, Draft changes, and Versions listings an explicit paginated contract with deterministic order and client-side full-page assembly so the reader still loads complete content.
+
+**Blocked by:** None (can start immediately)
+
+**Status:** ready-for-agent
+
+- [ ] Add pagination with default/max `per_page` and deterministic ordering to `backend/app/Http/Controllers/RuleController.php` (`sort_order, id`; 500/1000), `IndexEntryController.php` (`term, id`; 500/1000), `GameDatumController.php` (stable deterministic order; 500/1000), `ModuleDraftChangeController.php` (`changed_at, id`, preserving `pending=1`; 100/500), and `ModuleVersionController.php` (`released_at desc, id desc`; 25/100). Return the standard Laravel paginated envelope (`data`, `links`, `meta`) and clamp/reject `per_page` consistently; no unbounded response remains.
+- [ ] Paginate released snapshot content in `backend/app/Http/Controllers/ModuleVersionContentController.php` (`rules`, `index`, `game-data` endpoints) with the same bounded defaults/max and deterministic ordering; preserve the manifest `?rev=` query on pagination links and keep caching keyed by version/revision/kind.
+- [ ] Add one frontend pagination helper (for example in `frontend/src/lib/`) that follows `links.next`/page metadata to assemble complete arrays, preserves existing query parameters such as `rev`, validates envelope shape, and fails clearly when a documented page safety limit is exceeded instead of truncating; update `frontend/src/types/domain.ts` collection types for pagination metadata.
+- [ ] Use the helper for Draft content reads (`readSourceKind` in `frontend/src/stores/content.ts`), released manifest URL reads (`fetchAuthenticatedCollection`), Released cache pin and Draft cache sync collection fetches (`frontend/src/stores/cacheStore.ts`), and pending Draft-change loading (`frontend/src/composables/useDraftReview.ts`). Keep complete arrays in content maps and IndexedDB records.
+- [ ] Update `frontend/src/__tests__/helpers/fakeContentSource.ts` to serve paginated responses and add backend/frontend tests covering page metadata, ordering/tie-breakers, max bounds, multi-page assembly for every content kind and Draft changes, empty/partial pages, malformed responses, page-limit failure, and existing reader/cache/source-switch behavior with multiple pages. Touch the suites listed in `spec.md` (`content-kind-loader.spec.ts`, `content-manifest.spec.ts`, `draft-content-cache.spec.ts`, `cacheStore.spec.ts`, `useDraftReview.spec.ts`, `ReleaseVersionDialog.spec.ts`, controller feature tests).
+- [ ] Document the paginated response contract, page sizes, and "reader fetches all pages into complete maps" approach in `docs/reference/backend.md` and affected frontend reference maps (`docs/reference/frontend/types.md`, `stores.md`, `flows.md`).
+- [ ] Verify `docker exec olgur-workspace-1 composer test` and frontend `bun run test:unit -- --run`, `bun run type-check`, and `bun run lint`.

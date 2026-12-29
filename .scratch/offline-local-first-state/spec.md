@@ -2,10 +2,13 @@
 
 Status: tentative
 Type: spec
+Workstream: 8 (eighth workstream spec)
 Date: 2026-12-15
 Source: discussion on offline Module selection and local-first Tool state, with a review of `readerContext`, `membershipStore`, `contentStore`, and the offline cache
 
 > **Tentative.** This captures the problem, the current direction, and the decisions still to make. It is not ready for implementation and has no tickets yet.
+
+> **Grilling required before tickets.** Its open questions are to be grilled and resolved before implementation tickets are created. This is its own workstream spec in the plan, not a launch blocker.
 
 ## Problem Statement
 
@@ -120,7 +123,7 @@ Future Tools should not write directly to arbitrary localStorage keys and invent
 4. What server revision/ETag mechanism is needed before conflict-sensitive Tool state can sync?
 5. How should offline changes be attributed when the app boots offline with no authenticated user? Should account sync wait until the same known account signs in, and what happens on a different account?
 6. When sync is rejected by the server, should the local value remain as a device-local selection, revert to the previous value, or prompt the reader?
-7. Which small preferences stay in `membership.config`, and when does new Tool state get its own resource?
+7. Which small preferences stay in `membership.config`, and when does new Tool state get its own resource? **Note:** the new-resource question gets its own workstream spec in the plan, not a launch blocker.
 8. Does the local-state seam start inside `readerContextStore`/`membershipStore`, or does it become its own store/module before Tools arrive?
 9. What is the storage threshold between localStorage and IndexedDB, and who owns schema/versioning?
 10. Should the pending/sync status be visible inline in the selector/menu, in a banner, or only on failure?
