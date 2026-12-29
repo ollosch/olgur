@@ -1624,7 +1624,7 @@ describe('Tank Tool Reference tab', () => {
     expect(wrapper.find('[data-test="tank-reference-detail-name"]').text()).toBe('Stuart III(a)')
   })
 
-  it('sets a unit as firer from a row quick action, opens Calculator, and does not select the row', async () => {
+  it('sets a unit as firer from a row quick action, stays in Reference, and does not select the row', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     await clickTypeFilter(wrapper, 'vehicle')
@@ -1657,6 +1657,12 @@ describe('Tank Tool Reference tab', () => {
       thColor: 'black',
     })
     expect(store.calculator.ammo).toBe('AP')
+    expect(store.activeView).toBe('reference')
+    expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="tank-calculator-toggle"]').trigger('click')
+    await nextTick()
     expect(store.activeView).toBe('calculator')
     expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(true)
     expect(
@@ -1665,7 +1671,7 @@ describe('Tank Tool Reference tab', () => {
     ).toBe('Panther')
   })
 
-  it('sets a vehicle as target from a row quick action, opens Calculator, and does not select the row', async () => {
+  it('sets a vehicle as target from a row quick action, stays in Reference, and does not select the row', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     await clickTypeFilter(wrapper, 'vehicle')
@@ -1682,6 +1688,12 @@ describe('Tank Tool Reference tab', () => {
     expect(store.calculator.targetId).toBe('v-m4')
     expect(store.calculator.targetType).toBe('vehicle')
     expect(store.calculator.targetSize).toBe(0)
+    expect(store.activeView).toBe('reference')
+    expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="tank-calculator-toggle"]').trigger('click')
+    await nextTick()
     expect(store.activeView).toBe('calculator')
     expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(true)
     expect(
@@ -1712,7 +1724,9 @@ describe('Tank Tool Reference tab', () => {
 
     expect(store.reference.selectedUnitId).toBeNull()
     expect(store.calculator.attackerId).toBe('o-bazooka')
-    expect(store.activeView).toBe('calculator')
+    expect(store.activeView).toBe('reference')
+    expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(false)
   })
 
   it('offers the same quick actions in the detail header without back or selection side effects', async () => {
@@ -1735,7 +1749,9 @@ describe('Tank Tool Reference tab', () => {
 
     expect(store.reference.selectedUnitId).toBe('v-panther')
     expect(store.calculator.targetId).toBe('v-panther')
-    expect(store.activeView).toBe('calculator')
+    expect(store.activeView).toBe('reference')
+    expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(false)
   })
 
   it('disables detail header target action on ordnance with the accessible reason', async () => {

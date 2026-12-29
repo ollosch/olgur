@@ -79,6 +79,8 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     expect(header.find('[data-test="tank-calculator-toggle"]').attributes('aria-pressed')).toBe(
       'false',
     )
+    expect(header.find('[data-test="tank-calculator-toggle"]').classes()).toContain('ml-auto')
+    expect(header.find('[data-test="tank-reference-controls"]').classes()).toContain('flex-1')
     expect(header.find('[data-test="tank-reference-controls"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-reference-search"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-tabs"]').exists()).toBe(false)
@@ -122,6 +124,7 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
 
     expect(store.activeView).toBe('calculator')
     expect(toggle().attributes('aria-pressed')).toBe('true')
+    expect(toggle().classes()).toContain('ml-auto')
     expect(surface.find('[data-test="tank-view-panel"]').attributes('data-view')).toBe(
       'calculator',
     )

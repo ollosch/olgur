@@ -36,7 +36,7 @@ const store = useTankToolStore()
           data-test="tank-calculator-toggle"
           :aria-pressed="store.activeView === 'calculator' ? 'true' : 'false'"
           title="Show or hide the Calculator"
-          class="inline-flex h-8 shrink-0 items-center justify-center rounded border px-2.5 text-xs font-semibold transition-colors"
+          class="ml-auto inline-flex h-8 shrink-0 items-center justify-center rounded border px-2.5 text-xs font-semibold transition-colors"
           :class="
             store.activeView === 'calculator'
               ? 'border-primary bg-primary/15 text-foreground'

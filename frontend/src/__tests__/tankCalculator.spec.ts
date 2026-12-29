@@ -434,6 +434,7 @@ describe('Tank Tool unified Calculator', () => {
     const { wrapper, store } = await setupCalculator()
 
     expect(calc(wrapper).exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-calculator-toggle"]').classes()).toContain('ml-auto')
     expect(store.calculator.includeToHit).toBe(false)
     expect(byTest(wrapper, 'tank-calculator-include-to-hit').attributes('aria-pressed')).toBe(
       'false',

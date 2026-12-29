@@ -22,13 +22,11 @@ const targetLabel = computed(() =>
 
 function setAsFirer(): void {
   store.setCalculatorAttacker(props.unit)
-  store.setActiveView('calculator')
 }
 
 function setAsTarget(): void {
   if (props.unit.kind !== 'vehicle') return
   store.setCalculatorTarget(props.unit)
-  store.setActiveView('calculator')
 }
 </script>
 
