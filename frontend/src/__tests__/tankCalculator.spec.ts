@@ -649,9 +649,38 @@ describe('Tank Tool unified Calculator', () => {
     )
     expect(existsByTest(wrapper, 'tank-attack-conditions')).toBe(true)
     expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
-    expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 9')
+    const resultCard = byTest(wrapper, 'tank-to-hit-result')
+    expect(calc(wrapper).text()).not.toContain('Final To Hit')
+    expect(calc(wrapper).text()).not.toContain('Final TH#')
+    expect(resultCard.text()).not.toContain('Total DRM')
+    expect(resultCard.text()).not.toContain('Calculation breakdown')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 0 ≤ 9 TH')
     expect(byTest(wrapper, 'result-probability').text()).toBe('83.3%')
+    expect(existsByTest(wrapper, 'result-drm-total')).toBe(false)
+    expect(existsByTest(wrapper, 'result-final-th')).toBe(false)
     expect(existsByTest(wrapper, 'tank-calculator-summary')).toBe(false)
+
+    const thInfo = byTest(wrapper, 'result-th-info')
+    expect(thInfo.text()).toContain('Basic TH#')
+    expect(thInfo.text()).toContain('Gun/ammo mod.')
+    expect(thInfo.text()).toContain('Modified TH#')
+    expect(thInfo.text()).toContain('TH colour')
+    expect(thInfo.text()).toContain('Ammo')
+    expect(thInfo.text()).toContain('Range')
+    expect(byTest(wrapper, 'result-basic-th').text()).toBe('8')
+    expect(byTest(wrapper, 'result-c4-total').text()).toBe('+1')
+    expect(byTest(wrapper, 'result-modified-th').text()).toBe('9')
+    expect(byTest(wrapper, 'result-th-color').text().toLowerCase()).toBe('black')
+    expect(byTest(wrapper, 'result-ammo').text()).toBe('AP (Ammo)')
+    expect(byTest(wrapper, 'result-range').text()).toBe('13–18')
+
+    const breakdownToggle = byTest(wrapper, 'tank-to-hit-breakdown-toggle')
+    expect(breakdownToggle.attributes('aria-label')).toBe('Calculation breakdown')
+    expect(breakdownToggle.attributes('aria-expanded')).toBe('false')
+    expect(breakdownToggle.attributes('aria-controls')).toBe('tank-to-hit-breakdown-panel')
+    const formulaBox = breakdownToggle.element.parentElement
+    expect(formulaBox?.querySelector('[data-test="result-formula"]')).not.toBeNull()
+    expect(existsByTest(wrapper, 'tank-to-hit-breakdown')).toBe(false)
 
     const frontHull = byTest(wrapper, 'kill-matrix-tile-front-hull')
     expect(frontHull.find('[data-test="kill-matrix-tile-headline"]').text()).toBe('23.1%')
@@ -674,28 +703,56 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'kill-matrix-any-rear').text()).toContain('Given hit 97.2%')
 
     await clickTest(wrapper, 'kill-matrix-tile-front-hull')
+    const details = byTest(wrapper, 'kill-matrix-details')
     expect(byTest(wrapper, 'details-per-shot').text()).toBe('23.1%')
     expect(byTest(wrapper, 'details-hit-probability').text()).toBe('83.3%')
-    expect(existsByTest(wrapper, 'details-to-hit')).toBe(true)
-    expect(byTest(wrapper, 'details-basic-th').text()).toBe('8')
-    expect(byTest(wrapper, 'details-modified-th').text()).toBe('9')
-    expect(byTest(wrapper, 'details-final-th').text()).toBe('9')
-    expect(
-      byTest(wrapper, 'kill-matrix-details').findAll('[data-test="details-th-row"]').length,
-    ).toBeGreaterThanOrEqual(2)
+    expect(existsByTest(wrapper, 'details-to-hit')).toBe(false)
+    expect(existsByTest(wrapper, 'details-basic-th')).toBe(false)
+    expect(existsByTest(wrapper, 'details-modified-th')).toBe(false)
+    expect(existsByTest(wrapper, 'details-final-th')).toBe(false)
+    expect(details.text()).not.toContain('Final TH#')
+    expect(details.text()).not.toContain('To Hit')
+    expect(details.findAll('[data-test="details-th-row"]')).toHaveLength(0)
+    expect(details.findAll('[data-test="details-threshold"]').length).toBeGreaterThan(0)
 
     await clickTest(wrapper, 'kill-matrix-any-front')
+    const anyDetails = byTest(wrapper, 'details-any')
     expect(byTest(wrapper, 'details-any-per-shot').text()).toBe('23.1%')
     expect(byTest(wrapper, 'details-any-hit-probability').text()).toBe('83.3%')
     expect(byTest(wrapper, 'details-any-pairs').exists()).toBe(true)
-    expect(
-      byTest(wrapper, 'details-any').findAll('[data-test="details-th-row"]').length,
-    ).toBeGreaterThan(0)
+    expect(existsByTest(wrapper, 'details-th-row')).toBe(false)
+    expect(anyDetails.findAll('[data-test="details-th-row"]')).toHaveLength(0)
+    expect(anyDetails.text()).not.toContain('Final TH#')
+    expect(anyDetails.text()).not.toContain('To Hit')
 
     await clickTest(wrapper, 'tank-to-hit-breakdown-toggle')
-    expect(byTest(wrapper, 'tank-to-hit-breakdown').exists()).toBe(true)
-    expect(byTest(wrapper, 'tank-to-hit-breakdown').findAll('[data-test="breakdown-row"]').length)
-      .toBeGreaterThanOrEqual(2)
+    expect(breakdownToggle.attributes('aria-expanded')).toBe('true')
+    const breakdown = byTest(wrapper, 'tank-to-hit-breakdown')
+    expect(breakdown.exists()).toBe(true)
+    expect(formulaBox?.nextElementSibling).toBe(breakdown.element)
+    const breakdownRows = breakdown.findAll('[data-test="breakdown-row"]')
+    expect(breakdownRows.length).toBeGreaterThanOrEqual(2)
+    const autoC4Row = breakdownRows.find(
+      (row) => row.attributes('data-source') === 'C4' && row.text().includes('Auto'),
+    )
+    expect(autoC4Row).toBeDefined()
+    expect(autoC4Row?.text()).toContain('Auto')
+    expect(autoC4Row?.text()).toContain('C.4.1.2')
+    expect(breakdown.find('[data-test="breakdown-rule-link"]').exists()).toBe(true)
+    expect(byTest(wrapper, 'tank-to-hit-unmodeled-note').text()).toContain('Not modelled')
+    await clickTest(wrapper, 'tank-to-hit-breakdown-toggle')
+    expect(breakdownToggle.attributes('aria-expanded')).toBe('false')
+    expect(existsByTest(wrapper, 'tank-to-hit-breakdown')).toBe(false)
+
+    await clickTest(wrapper, 'condition-buttoned-up')
+    await clickTest(wrapper, 'tank-to-hit-breakdown-toggle')
+    const manualRow = byTest(wrapper, 'tank-to-hit-breakdown')
+      .findAll('[data-test="breakdown-row"]')
+      .find((row) => row.attributes('data-case-id') === 'I')
+    expect(manualRow).toBeDefined()
+    expect(manualRow?.text()).toContain('Case I')
+    expect(manualRow?.text()).toContain('Manual')
+    expect(manualRow?.attributes('data-source')).toBe('C5')
   })
 
   it('uses the neutral default To Hit only for pure Any-aspect weighting while preserving hidden conditions', async () => {
@@ -746,7 +803,7 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'condition-buttoned-up')
     expect(store.calculator.ammo).toBe('APCR')
     expect(store.calculator.conditions.buttonedUp).toBe(true)
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+1')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 1 ≤ 10 TH')
 
     await clickTest(wrapper, 'tank-calculator-include-to-hit')
     expect(store.calculator.includeToHit).toBe(false)
@@ -921,8 +978,10 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'tank-to-hit-th-color-black')
     await setTestValue(wrapper, 'tank-calculator-range', '5')
     expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
-    expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 10')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 0 ≤ 10 TH')
     expect(byTest(wrapper, 'result-probability').text()).toBe('91.7%')
+    expect(byTest(wrapper, 'result-ammo').text()).toBe('HE (Ammo)')
+    expect(byTest(wrapper, 'result-range').text()).toBe('0–6')
 
     await clickTest(wrapper, 'tank-to-hit-target-type-area')
     expect(store.calculator.targetType).toBe('area')
@@ -990,8 +1049,7 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'tank-calculator-warnings').text()).toContain(
       'Non-standard target size +3',
     )
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+3')
-    expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 7')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 3 ≤ 10 TH')
 
     // Mortar attacker forces Area, clears target, and disables the vehicle picker.
     await selectAttacker(wrapper, 'o-mtr')
@@ -1055,7 +1113,7 @@ describe('Tank Tool unified Calculator', () => {
 
     // None of the chips selected: base Case J with DFF set internally.
     expect(store.calculator.conditions.targetMpSpent).toBe('other')
-    expect(byTest(wrapper, 'result-drm-total').text()).not.toBe('0')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 2 ≤ 10 TH')
 
     await clickTest(wrapper, 'target-mp-lte3')
     expect(store.calculator.conditions.targetMpSpent).toBe('lte3')
@@ -1082,7 +1140,7 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'condition-ffmo')
     expect(store.calculator.conditions.ffnam).toBe(true)
     expect(store.calculator.conditions.ffmo).toBe(true)
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('-2')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 − 2 ≤ 8 TH')
 
     await clickTest(wrapper, 'conditions-target-other-toggle')
     expect(
@@ -1253,7 +1311,7 @@ describe('Tank Tool unified Calculator', () => {
 
     await clickTest(wrapper, 'condition-spotted-fire')
     expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+2')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 2 ≤ 10 TH')
     await clickTest(wrapper, 'condition-cx')
     expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
     await clickTest(wrapper, 'condition-cx')
@@ -1261,7 +1319,7 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
     await clickTest(wrapper, 'condition-vs-cavalry')
     expect(byTest(wrapper, 'conditions-target-other-count').text()).toBe('1 active')
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+1')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 1 ≤ 10 TH')
 
     await clickTest(wrapper, 'conditions-firer-other-toggle')
     expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
@@ -1340,6 +1398,7 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'firing-status-motion-fire')
     expect(store.calculator.conditions.firingStatus).toBe('motion-fire')
     expect(byTest(wrapper, 'firing-status-motion-fire').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'result-special-dice-note').text()).toContain('double-lower-dr')
     expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'bounding-mp').exists()).toBe(true)
     await clickTest(wrapper, 'firing-status-motion-fire')
@@ -1437,10 +1496,10 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'leadership-input').element).toHaveProperty('value', '-1')
     await setTestValue(wrapper, 'leadership-input', -2)
     expect(store.calculator.conditions.leadership).toBe(-2)
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('-2')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 − 2 ≤ 10 TH')
     await setTestValue(wrapper, 'leadership-input', 0)
     expect(store.calculator.conditions.leadership).toBe(0)
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('0')
+    expect(byTest(wrapper, 'result-formula').text()).toBe('2d6 + 0 ≤ 10 TH')
     await clickTest(wrapper, 'condition-spotted-fire')
     expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
     await clickTest(wrapper, 'condition-cx')

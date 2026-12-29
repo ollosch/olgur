@@ -546,6 +546,20 @@ const toHitInput = computed<TankToHitInput>(() => ({
 
 const toHitResult = computed<TankToHitResult>(() => calculateTankToHit(toHitInput.value))
 
+const toHitFormula = computed<string>(() => {
+  const result = toHitResult.value
+  if (result.modifiedTh === null) return '—'
+  const drm = result.drmTotal ?? 0
+  const operator = drm < 0 ? '−' : '+'
+  return `2d6 ${operator} ${Math.abs(drm)} ≤ ${result.modifiedTh} TH`
+})
+
+const rangeBandLabel = computed<string>(() =>
+  toHitResult.value.rangeBand
+    ? toHitResult.value.rangeBand.label.replace(/-/g, '–')
+    : '—',
+)
+
 const nodeConditions = computed(() => {
   const conditions = createTankAttackConditions()
   conditions.hullDown = calc.value.conditions.hullDown
@@ -692,14 +706,6 @@ const selectedFacing = computed(() => {
 
 const selectedAny = computed<TankKillAnyAspectResult | null>(() =>
   selection.value?.aspect === 'any' ? (selectedFacing.value?.anyAspect ?? null) : null,
-)
-
-const selectedToHit = computed(() => selectedCell.value?.breakdown.toHit ?? null)
-const selectedAnyToHit = computed(
-  () =>
-    selectedFacing.value?.hull.breakdown.toHit ??
-    selectedFacing.value?.turret.breakdown.toHit ??
-    null,
 )
 
 const selectedWarnings = computed<string[]>(() => {
@@ -861,10 +867,6 @@ function thresholdRangeText(summary: TkThresholdSummary): string {
 
 function formatProbabilityOrDash(probability: number | null): string {
   return probability === null ? '—' : formatProbability(probability)
-}
-
-function toHitRowValue(row: TankToHitAppliedRow): string {
-  return formatToHitRowAmount(row)
 }
 
 function rowValue(row: TankToHitAppliedRow): string {
@@ -1062,22 +1064,15 @@ function toggleIncludeToHit(): void {
             data-test="tank-to-hit-result"
             class="rounded-md border border-border bg-background p-3"
           >
-            <div class="mb-2 flex items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold text-foreground">Final To Hit</h3>
-              <span
-                v-if="toHitResult.rangeBand"
-                class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-              >
-                Range {{ toHitResult.rangeBand.label }}
-              </span>
-            </div>
-
-            <div class="mb-3 rounded border border-primary/30 bg-primary/10 px-3 py-2 text-center">
+            <div
+              data-test="result-formula-box"
+              class="relative mb-3 rounded border border-primary/30 bg-primary/10 px-3 py-2 pr-9 text-center"
+            >
               <p
-                data-test="result-final-th"
+                data-test="result-formula"
                 class="text-lg font-bold tabular-nums text-foreground"
               >
-                Roll 2d6 ≤ {{ toHitResult.finalTh }}
+                {{ toHitFormula }}
               </p>
               <p class="text-[11px] text-muted-foreground">
                 Hit probability
@@ -1086,52 +1081,155 @@ function toggleIncludeToHit(): void {
                   class="font-semibold text-foreground"
                 >{{ formatProbability(toHitResult.probability ?? 0) }}</span>
               </p>
+              <button
+                type="button"
+                data-test="tank-to-hit-breakdown-toggle"
+                aria-label="Calculation breakdown"
+                :aria-expanded="breakdownOpen ? 'true' : 'false'"
+                aria-controls="tank-to-hit-breakdown-panel"
+                class="absolute right-1 bottom-1 inline-flex min-h-8 min-w-8 items-center justify-center rounded text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                @click="breakdownOpen = !breakdownOpen"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="h-4 w-4"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 16v-4" />
+                  <path d="M12 8h.01" />
+                </svg>
+              </button>
             </div>
 
-            <dl class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted-foreground">Basic TH#</dt>
-                <dd data-test="result-basic-th" class="font-semibold tabular-nums text-foreground">
-                  {{ toHitResult.basicTh }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted-foreground">TH colour</dt>
-                <dd
-                  data-test="result-th-color"
-                  class="font-semibold capitalize text-foreground"
+            <div
+              v-if="breakdownOpen"
+              id="tank-to-hit-breakdown-panel"
+              data-test="tank-to-hit-breakdown"
+              class="mb-3"
+            >
+              <ul class="space-y-2">
+                <li
+                  v-for="row in toHitResult.appliedRows"
+                  :key="row.id"
+                  data-test="breakdown-row"
+                  :data-row-id="row.id"
+                  :data-source="row.source"
+                  :data-case-id="row.caseId ?? undefined"
+                  :data-origin="row.origin"
+                  class="rounded border border-border/60 bg-background p-2 text-[11px]"
                 >
-                  {{ toHitResult.thColor }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted-foreground">Gun/ammo mod.</dt>
-                <dd data-test="result-c4-total" class="font-semibold tabular-nums text-foreground">
-                  {{ formatSigned(toHitResult.c4Total ?? 0) }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted-foreground">Modified TH#</dt>
-                <dd
-                  data-test="result-modified-th"
-                  class="font-semibold tabular-nums text-foreground"
-                >
-                  {{ toHitResult.modifiedTh }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted-foreground">Total DRM</dt>
-                <dd data-test="result-drm-total" class="font-semibold tabular-nums text-foreground">
-                  {{ formatSigned(toHitResult.drmTotal ?? 0) }}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-2">
-                <dt class="text-muted-foreground">Final TH#</dt>
-                <dd class="font-semibold tabular-nums text-foreground">
-                  {{ toHitResult.finalTh }}
-                </dd>
-              </div>
-            </dl>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                      {{ row.source }}
+                    </span>
+                    <span
+                      v-if="row.caseId"
+                      class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
+                    >
+                      Case {{ row.caseId }}
+                    </span>
+                    <span class="min-w-0 flex-1 break-words text-foreground">
+                      {{ row.label }}
+                    </span>
+                    <span class="font-semibold tabular-nums text-foreground">
+                      {{ rowValue(row) }}
+                    </span>
+                  </div>
+                  <div class="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+                    <span>{{ row.origin === 'auto' ? 'Auto' : 'Manual' }}</span>
+                    <RuleContent
+                      v-if="hasRuleLinks(row)"
+                      :content="ruleLinkContent(row)"
+                      :module-id="ruleModuleId"
+                      as="span"
+                      data-test="breakdown-rule-link"
+                    />
+                  </div>
+                  <p v-if="row.detail" class="mt-1 text-[10px] leading-snug text-muted-foreground">
+                    {{ row.detail }}
+                  </p>
+                </li>
+              </ul>
+
+              <p
+                data-test="tank-to-hit-unmodeled-note"
+                class="mt-3 border-t border-border/70 pt-2 text-[10px] leading-snug text-muted-foreground"
+              >
+                Not modelled: Critical Hits, Improbable Hits, Multiple Hits, same-hex Target
+                Facing via coloured TH dr, full hit-location/CH probability, special C4
+                28LL/40LL always-APCR To Hit, captured/non-qualified effects beyond Case
+                H/red TH#, Case K pillbox/cave exceptions, LATW own To Hit
+                Tables/backblast, RoF/malfunction/ammo depletion, and unit-specific
+                exceptions (withheld via the exception guard).
+              </p>
+            </div>
+
+            <div
+              data-test="result-th-info"
+              class="mb-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs"
+            >
+              <dl class="flex flex-col gap-1.5">
+                <div class="flex items-baseline justify-between gap-2">
+                  <dt class="text-muted-foreground">Basic TH#</dt>
+                  <dd
+                    data-test="result-basic-th"
+                    class="font-semibold tabular-nums text-foreground"
+                  >
+                    {{ toHitResult.basicTh }}
+                  </dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-2">
+                  <dt class="text-muted-foreground">Gun/ammo mod.</dt>
+                  <dd
+                    data-test="result-c4-total"
+                    class="font-semibold tabular-nums text-foreground"
+                  >
+                    {{ formatSigned(toHitResult.c4Total ?? 0) }}
+                  </dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-2">
+                  <dt class="text-muted-foreground">Modified TH#</dt>
+                  <dd
+                    data-test="result-modified-th"
+                    class="font-semibold tabular-nums text-foreground"
+                  >
+                    {{ toHitResult.modifiedTh }}
+                  </dd>
+                </div>
+              </dl>
+              <dl class="flex flex-col gap-1.5">
+                <div class="flex items-baseline justify-between gap-2">
+                  <dt class="text-muted-foreground">TH colour</dt>
+                  <dd
+                    data-test="result-th-color"
+                    class="font-semibold capitalize text-foreground"
+                  >
+                    {{ toHitResult.thColor }}
+                  </dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-2">
+                  <dt class="text-muted-foreground">Ammo</dt>
+                  <dd data-test="result-ammo" class="font-semibold text-foreground">
+                    {{ calc.ammo }} (Ammo)
+                  </dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-2">
+                  <dt class="text-muted-foreground">Range</dt>
+                  <dd
+                    data-test="result-range"
+                    class="font-semibold tabular-nums text-foreground"
+                  >
+                    {{ rangeBandLabel }}
+                  </dd>
+                </div>
+              </dl>
+            </div>
 
             <p
               v-if="toHitResult.motionFireSpecialDice"
@@ -1149,83 +1247,6 @@ function toggleIncludeToHit(): void {
             >
               <li v-for="note in toHitResult.notes" :key="note">{{ note }}</li>
             </ul>
-
-            <section class="mt-2 border-t border-border/70 pt-2">
-              <button
-                type="button"
-                data-test="tank-to-hit-breakdown-toggle"
-                :aria-expanded="breakdownOpen ? 'true' : 'false'"
-                aria-controls="tank-to-hit-breakdown-panel"
-                class="flex min-h-8 w-full items-center justify-between gap-2 rounded-md text-left text-xs font-semibold text-foreground hover:bg-muted/50"
-                @click="breakdownOpen = !breakdownOpen"
-              >
-                <span>Calculation breakdown</span>
-                <span class="text-muted-foreground">{{ breakdownOpen ? 'Hide' : 'Show' }}</span>
-              </button>
-
-              <div
-                v-if="breakdownOpen"
-                id="tank-to-hit-breakdown-panel"
-                data-test="tank-to-hit-breakdown"
-                class="mt-1"
-              >
-                <ul class="space-y-2">
-                  <li
-                    v-for="row in toHitResult.appliedRows"
-                    :key="row.id"
-                    data-test="breakdown-row"
-                    :data-row-id="row.id"
-                    :data-source="row.source"
-                    :data-case-id="row.caseId ?? undefined"
-                    :data-origin="row.origin"
-                    class="rounded border border-border/60 bg-background p-2 text-[11px]"
-                  >
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                        {{ row.source }}
-                      </span>
-                      <span
-                        v-if="row.caseId"
-                        class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
-                      >
-                        Case {{ row.caseId }}
-                      </span>
-                      <span class="min-w-0 flex-1 break-words text-foreground">
-                        {{ row.label }}
-                      </span>
-                      <span class="font-semibold tabular-nums text-foreground">
-                        {{ rowValue(row) }}
-                      </span>
-                    </div>
-                    <div class="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
-                      <span>{{ row.origin === 'auto' ? 'Auto' : 'Manual' }}</span>
-                      <RuleContent
-                        v-if="hasRuleLinks(row)"
-                        :content="ruleLinkContent(row)"
-                        :module-id="ruleModuleId"
-                        as="span"
-                        data-test="breakdown-rule-link"
-                      />
-                    </div>
-                    <p v-if="row.detail" class="mt-1 text-[10px] leading-snug text-muted-foreground">
-                      {{ row.detail }}
-                    </p>
-                  </li>
-                </ul>
-
-                <p
-                  data-test="tank-to-hit-unmodeled-note"
-                  class="mt-3 border-t border-border/70 pt-2 text-[10px] leading-snug text-muted-foreground"
-                >
-                  Not modelled: Critical Hits, Improbable Hits, Multiple Hits, same-hex Target
-                  Facing via coloured TH dr, full hit-location/CH probability, special C4
-                  28LL/40LL always-APCR To Hit, captured/non-qualified effects beyond Case
-                  H/red TH#, Case K pillbox/cave exceptions, LATW own To Hit
-                  Tables/backblast, RoF/malfunction/ammo depletion, and unit-specific
-                  exceptions (withheld via the exception guard).
-                </p>
-              </div>
-            </section>
           </div>
         </template>
 
@@ -1635,77 +1656,6 @@ function toggleIncludeToHit(): void {
                 </div>
               </dl>
 
-              <section
-                v-if="calc.includeToHit"
-                data-test="details-to-hit"
-                class="border-t border-border/60 pt-2"
-              >
-                <h4
-                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  To Hit
-                </h4>
-                <dl class="grid grid-cols-2 gap-x-2 gap-y-1">
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Basic TH#</dt>
-                    <dd
-                      data-test="details-basic-th"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ selectedToHit?.basicTh ?? '—' }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">C4 modification</dt>
-                    <dd class="font-semibold tabular-nums text-foreground">
-                      {{ formatSigned(selectedToHit?.c4Total ?? 0) }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Modified TH#</dt>
-                    <dd
-                      data-test="details-modified-th"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ selectedToHit?.modifiedTh ?? '—' }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">DRM total</dt>
-                    <dd class="font-semibold tabular-nums text-foreground">
-                      {{ formatSigned(selectedToHit?.drmTotal ?? 0) }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Final TH#</dt>
-                    <dd
-                      data-test="details-final-th"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ selectedToHit?.finalTh ?? '—' }}
-                    </dd>
-                  </div>
-                </dl>
-                <ul v-if="selectedToHit" class="mt-1.5 space-y-1">
-                  <li
-                    v-for="row in selectedToHit.appliedRows"
-                    :key="row.id"
-                    data-test="details-th-row"
-                    :data-source="row.source"
-                    :data-row-id="row.id"
-                    class="rounded border border-border/60 p-1 text-[10px]"
-                  >
-                    <span class="mr-1 rounded bg-muted px-1 font-semibold text-muted-foreground">
-                      {{ row.source }}
-                    </span>
-                    <span class="text-foreground">{{ row.label }}</span>
-                    <span class="float-right font-semibold tabular-nums text-foreground">
-                      {{ toHitRowValue(row) }}
-                    </span>
-                  </li>
-                </ul>
-              </section>
-
               <section data-test="details-tk" class="border-t border-border/60 pt-2">
                 <h4
                   class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
@@ -1914,63 +1864,6 @@ function toggleIncludeToHit(): void {
                 >
                   Unavailable: {{ selectedAny.unavailableReason }}
                 </p>
-
-                <section
-                  v-if="calc.includeToHit && selectedAnyToHit"
-                  class="mt-2 border-t border-border/60 pt-2"
-                >
-                  <h4
-                    class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-                  >
-                    To Hit
-                  </h4>
-                  <dl class="grid grid-cols-2 gap-x-2 gap-y-1">
-                    <div class="flex items-baseline justify-between gap-1">
-                      <dt class="text-muted-foreground">Basic TH#</dt>
-                      <dd class="font-semibold tabular-nums text-foreground">
-                        {{ selectedAnyToHit.basicTh ?? '—' }}
-                      </dd>
-                    </div>
-                    <div class="flex items-baseline justify-between gap-1">
-                      <dt class="text-muted-foreground">Modified TH#</dt>
-                      <dd class="font-semibold tabular-nums text-foreground">
-                        {{ selectedAnyToHit.modifiedTh ?? '—' }}
-                      </dd>
-                    </div>
-                    <div class="flex items-baseline justify-between gap-1">
-                      <dt class="text-muted-foreground">Final TH#</dt>
-                      <dd class="font-semibold tabular-nums text-foreground">
-                        {{ selectedAnyToHit.finalTh ?? '—' }}
-                      </dd>
-                    </div>
-                    <div class="flex items-baseline justify-between gap-1">
-                      <dt class="text-muted-foreground">DRM total</dt>
-                      <dd class="font-semibold tabular-nums text-foreground">
-                        {{ formatSigned(selectedAnyToHit.drmTotal ?? 0) }}
-                      </dd>
-                    </div>
-                  </dl>
-                  <ul class="mt-1.5 space-y-1">
-                    <li
-                      v-for="row in selectedAnyToHit.appliedRows"
-                      :key="row.id"
-                      data-test="details-th-row"
-                      :data-source="row.source"
-                      :data-row-id="row.id"
-                      class="rounded border border-border/60 p-1 text-[10px]"
-                    >
-                      <span
-                        class="mr-1 rounded bg-muted px-1 font-semibold text-muted-foreground"
-                      >
-                        {{ row.source }}
-                      </span>
-                      <span class="text-foreground">{{ row.label }}</span>
-                      <span class="float-right font-semibold tabular-nums text-foreground">
-                        {{ toHitRowValue(row) }}
-                      </span>
-                    </li>
-                  </ul>
-                </section>
 
                 <section
                   v-if="selectedWarnings.length > 0"
