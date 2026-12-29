@@ -2,6 +2,7 @@
 
 ## Ollo's Todos
 - **ASOP content review:** Manually review the 9 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import; `asop_converter.py` is a one-shot generator that overwrites it.
+- **Legacy `<br>` → newline conversion:** Rule content is canonical newlines; convert remaining legacy `<br>` line breaks manually during proofreading (do not bulk-migrate them in code).
 
 ## Next Features
 ### Tank Tool
@@ -23,9 +24,13 @@
 - **Data manifests:** Update `data/*/index.json` to a better format. Investigate Holland '44 import/index issues before using its data.
 - **Reader panel refinement:** The panel sizes and left-panel dock threshold are provisional; refine them through use.
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
+- **Rule picker reference exclusion:** Normalize stored Rule references (including the reserved `core:` qualifier and ranges) before excluding already-linked Rules in `RuleSearchInput`/`EditIndexEntryDialog`.
+- **Trim eager Index editor mounts and duplicate pager/hydration logic:** Mount `EditIndexEntryDialog` only when opened; share the search “more…” pager and result hydration between the overlay and Index tab; debounce/memoize overlay search if needed.
+- **Revisit ADR-0001 after content-seam work:** Reassess whether ADR-0001's seam inventory still describes `content.ts`, especially as tool-owned projections (formation, tank, terrain) grow.
 
 ## Postponed or not part of the baseline
 - **Proofreading:** Temporary and experimental; postpone for now. Preserve the existing legacy flag and stored role data; do not redesign permissions as part of it. The proofread list and UI cover only Rules and Index entries; SOP/game-data proofread UI is removed while backend game-datum proofread support remains for this redesign.
+  - **Proofreading permissions — revisit:** Re-discuss whether any user should be able to become a proofreader. That would need a `proofreader` flag on either Subscriptions (per Module) or Memberships (per System); the current legacy system-wide `proofreader` flag does not model it. For now, only System admins and Module editors can proofread. Proofreading may not be needed at all; decide before changing permissions.
   - **Later:** Decide whether a proofreader should read Draft content. Today a legacy proofreader can proofread Released content but has no Draft access; granting Draft access is a permission change and needs its own decision.
 - **Offline Rule images:** Not important for now. Preserve existing on-demand image caching; automatic prefetching is postponed.
 - **Name-first sign-in:** Explore asking for the user's name first, then showing available offline Systems when offline or asking for a password when online. Decide how user selection and offline identity relate to device-owned cached content.
