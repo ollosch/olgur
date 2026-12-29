@@ -3,6 +3,7 @@ import type { ComputedRef, Ref } from 'vue'
 
 import { useApi } from '@/composables/useApi'
 import { isApiError } from '@/lib/http'
+import { collectApiPaginated, PaginationError } from '@/lib/pagination'
 import { useContentStore } from '@/stores/content'
 import type { DraftChangeClassification, ModuleDraftChange } from '@/types/domain'
 
@@ -112,20 +113,23 @@ export function useDraftReview(
     error.value = null
 
     try {
-      const result = await get<{ data: ModuleDraftChange[]; draft_revision: number }>(
+      const collected = await collectApiPaginated<ModuleDraftChange>(
         `/systems/${systemId}/modules/${moduleId}/draft-changes?pending=1`,
+        (url, config) => (config ? get<unknown>(url, config) : get<unknown>(url)),
       )
-      if (result.ok) {
-        changes.value = result.data.data
-        draftRevision.value = result.data.draft_revision
-      } else {
-        error.value = 'Failed to load pending draft changes.'
+      const revision = collected.extra.draft_revision
+      if (typeof revision !== 'number' || !Number.isFinite(revision)) {
+        throw new PaginationError('Draft changes response is missing draft_revision.')
       }
+      changes.value = collected.items
+      draftRevision.value = revision
     } catch (e) {
       error.value =
         isApiError(e) && 'message' in e && e.message
           ? e.message
-          : 'Failed to load pending draft changes.'
+          : e instanceof Error && e.message
+            ? e.message
+            : 'Failed to load pending draft changes.'
     } finally {
       loading.value = false
     }

@@ -69,6 +69,25 @@ test('index does not return game data from other modules', function (): void {
     expect($response->json('data'))->toBeEmpty();
 });
 
+test('index orders game data by type then slug then id', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'alpha']);
+    GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'zulu']);
+    GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'alpha']);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data')
+        ->assertSuccessful();
+
+    $ordered = collect($response->json('data'))
+        ->map(fn (array $datum): string => $datum['type'].':'.$datum['slug'])
+        ->all();
+    expect($ordered)->toBe(['table:alpha', 'table:zulu', 'vehicle:alpha']);
+});
+
 // ── store ────────────────────────────────────────────────────────────────────
 
 test('store creates a game datum within a module', function (): void {

@@ -95,7 +95,20 @@ function makeChange(overrides: Partial<ModuleDraftChange> = {}): ModuleDraftChan
 }
 
 function mockReview(changes: ModuleDraftChange[] = [makeChange()], revision = 4): void {
-  mockGet.mockResolvedValue({ ok: true, data: { data: changes, draft_revision: revision } })
+  mockGet.mockResolvedValue({
+    ok: true,
+    data: {
+      data: changes,
+      links: { first: null, last: null, prev: null, next: null },
+      meta: {
+        current_page: 1,
+        last_page: 1,
+        per_page: 100,
+        total: changes.length,
+      },
+      draft_revision: revision,
+    },
+  })
 }
 
 function mountDialog() {
@@ -274,6 +287,47 @@ describe('ReleaseVersionDialog', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Release notes must cover exactly the semantic draft changes.')
+  })
+
+  it('loads every page of pending changes', async () => {
+    mockGet
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          data: [makeChange({ id: 'change1', entity_id: 'rule1' })],
+          links: {
+            first: null,
+            last: null,
+            prev: null,
+            next: '/systems/sys1/modules/mod1/draft-changes?pending=1&page=2',
+          },
+          meta: { current_page: 1, last_page: 2, per_page: 1, total: 2 },
+          draft_revision: 4,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          data: [
+            makeChange({
+              id: 'change2',
+              entity_id: 'rule2',
+              content_before: { title: 'Other old', content: 'Old' },
+              content_after: { title: 'Other new', content: 'New' },
+            }),
+          ],
+          links: { first: null, last: null, prev: null, next: null },
+          meta: { current_page: 2, last_page: 2, per_page: 1, total: 2 },
+          draft_revision: 4,
+        },
+      })
+
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    expect(mockGet).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('input[data-note-input="rule:rule1"]').exists()).toBe(true)
+    expect(wrapper.find('input[data-note-input="rule:rule2"]').exists()).toBe(true)
   })
 
   it('shows the review error and retries', async () => {

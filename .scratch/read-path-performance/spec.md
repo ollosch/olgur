@@ -13,7 +13,7 @@ Several core read paths scale with row counts through per-row queries, full-tabl
 - `SystemManifestController` queries the latest released version once per Module.
 - `DiscoverableSystemsController` eager-loads every version, including unreleased snapshots, and filters them in PHP.
 - `SystemPolicy::lint` queries Modules and editor subscriptions per Module; `RuleNumberIntegrity::conflictsWithLatestReleases` queries the latest released version per sibling Module.
-- Rules, Index entries, Game data, Draft changes, and Versions listings return every row with no pagination or bound.
+- Draft changes and Versions listings return every row with no pagination or bound.
 - `ProofreadController::status` loads every proofread row in a System and aggregates in PHP.
 - Released version content cache entries use `Cache::rememberForever`, so superseded revisions accumulate without bound.
 
@@ -24,7 +24,7 @@ The reader must still load complete Rules, Index entries, and Game data for link
 - Batch permission-map inputs and latest-release lookups per request so query counts stay flat as Systems and Modules grow.
 - Filter Discoverable's version eager load to released versions in SQL.
 - Remove remaining policy/service/resource N+1 queries.
-- Add explicit pagination with deterministic ordering to growth-prone listings, and make reader/cache/Draft-review clients follow pages to assemble complete content with a hard safety bound.
+- Add explicit pagination with deterministic ordering to Draft changes and Versions listings, and make the Draft-review client follow pages to assemble every pending change with a hard safety bound. Rules, Index entries, and Game data stay complete-content arrays because the reader and offline cache always load all of them.
 - Aggregate proofread counts in SQL.
 - Give released version content cache entries a finite TTL and forget superseded revision keys after a back-edit.
 - Add query-count regression tests as the performance guardrail (no fragile wall-clock benchmarks) and update backend/frontend reference docs with the pagination and cache contracts.
@@ -54,23 +54,23 @@ The reader must still load complete Rules, Index entries, and Game data for link
 
 ### Pagination of growth-prone listings
 
-All affected endpoints return a standard Laravel paginated envelope: `data`, `links` (including `next`), and `meta` (`current_page`, `last_page`, `per_page`, `total`). Responses must have deterministic ordering with a unique tie-breaker so pages cannot skip or duplicate rows.
+Paginated endpoints return a standard Laravel paginated envelope: `data`, `links` (including `next`), and `meta` (`current_page`, `last_page`, `per_page`, `total`). Responses must have deterministic ordering with a unique tie-breaker so pages cannot skip or duplicate rows.
 
-- Draft Rules collection (`RuleController::index`): ordered `sort_order, id`, default `per_page` 500, maximum 1000.
-- Draft Index entries collection (`IndexEntryController::index`): ordered `term, id`, default `per_page` 500, maximum 1000.
-- Draft Game data collection (`GameDatumController::index`): ordered by a stable deterministic order (id or `type, slug, id`; choose one and test it), default `per_page` 500, maximum 1000.
-- Released version content collections (`ModuleVersionContentController` rules/index/game-data): ordered like the corresponding draft kind, default `per_page` 500, maximum 1000. The manifest `?rev=` query stays intact on page links.
 - Draft changes (`ModuleDraftChangeController::index`): keep the `pending=1` filter, order `changed_at, id`, default `per_page` 100, maximum 500.
-- Released versions (`ModuleVersionController::index`): order `released_at desc, id desc`, default `per_page` 25, maximum 100.
-- `per_page` is validated/clamped to the maximum (invalid values rejected or clamped consistently and documented); unknown query parameters are ignored. No endpoint may return an unbounded collection.
+- Released versions (`ModuleVersionController::index`): order latest release first (`released_at desc, created_at desc, id desc`), default `per_page` 25, maximum 100.
+- `per_page` is validated/clamped to the maximum (invalid values rejected or clamped consistently and documented); unknown query parameters are ignored.
 
-Reader and cache behavior must not break complete loading:
+Rules, Index entries, and Game data remain complete-content arrays:
 
-- Add one frontend pagination helper that follows pagination `links.next`/page metadata until the last page, preserving existing query strings (for example `rev`), validating the envelope, and failing clearly if the page count exceeds a documented safety limit rather than silently truncating.
-- Use the helper for Draft content network reads (`readSourceKind` in `frontend/src/stores/content.ts`), released manifest URL reads (`fetchAuthenticatedCollection`), Draft cache sync and Released cache pin collection downloads (`frontend/src/stores/cacheStore.ts`), and pending Draft change loading (`frontend/src/composables/useDraftReview.ts`).
-- Cached source records still store the complete assembled arrays, so offline reading, source switching, link resolution, search, and editing remain unchanged.
-- Update the shared fake content source (`frontend/src/__tests__/helpers/fakeContentSource.ts`) to serve paginated envelopes and test multi-page assembly, empty pages, malformed envelopes, and safety-limit failure.
-- Released content payload shape changes from a bare array to the paginated envelope (pre-production; no compatibility shim required). Update `types.md`/backend docs accordingly.
+- Draft Rules collection (`RuleController::index`), Draft Index entries collection (`IndexEntryController::index`), Draft Game data collection (`GameDatumController::index`), and released version content collections (`ModuleVersionContentController` rules/index/game-data) return complete arrays, not paginated envelopes. The reader and offline cache always load all content, so paginating these endpoints would add page-walking without reducing total data transferred.
+- Deterministic ordering and unique tie-breakers stay on the content queries, and released content caching remains keyed by version/revision/kind.
+
+Reader and cache behavior:
+
+- Add one frontend pagination helper that follows pagination `links.next`/page metadata until the last page, preserving existing query strings, validating the envelope, and failing clearly if the page count exceeds a documented safety limit rather than silently truncating.
+- Use the helper for pending Draft change loading (`frontend/src/composables/useDraftReview.ts`) while preserving the top-level `draft_revision` field.
+- Content maps and cached source records continue to store complete arrays, so offline reading, source switching, link resolution, search, and editing remain unchanged.
+- Cover multi-page Draft-change assembly, empty pages, malformed envelopes, and safety-limit failure in the pagination helper and Draft-review tests.
 
 ### Proofread aggregation
 
@@ -101,6 +101,7 @@ Reader and cache behavior must not break complete loading:
 - Offline/local-first state changes, new caching layers, or changing what content the reader holds in memory.
 - Pagination UI redesigns for admin screens beyond following pages to preserve current behavior.
 - Renaming content kinds or API paths; vocabulary reconciliation is owned by `.scratch/naming-and-docs/`.
+- Paginating Rules, Index entries, or Game data content listings; readers and offline caches always load complete datasets.
 - Changing search ranking or moving content fetches to per-record lazy loading; the reader still requires complete content.
 
 ## Further Notes

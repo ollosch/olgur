@@ -8,25 +8,32 @@ use App\Actions\ApplyModuleVersionBackEdit;
 use App\Actions\PublishModuleVersion;
 use App\Enums\ContentEntityType;
 use App\Http\Requests\AmendModuleVersionRequest;
+use App\Http\Requests\Concerns\ResolvesPerPage;
 use App\Http\Requests\StoreModuleVersionRequest;
 use App\Http\Resources\ModuleVersionResource;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
 final class ModuleVersionController
 {
+    use ResolvesPerPage;
+
     /**
-     * Display a listing of released versions for the given module.
+     * Display a paginated listing of released versions for the given module.
      */
     public function index(
+        Request $request,
         System $system,
         Module $module
     ): AnonymousResourceCollection {
         Gate::authorize('viewAny', [ModuleVersion::class, $module]);
+
+        $perPage = $this->perPage($request, 25, 100);
 
         return ModuleVersionResource::collection(
             ModuleVersion::query()
@@ -34,7 +41,8 @@ final class ModuleVersionController
                 ->whereNotNull('released_at')
                 ->orderedByLatestRelease()
                 ->with('releaseNotes')
-                ->get()
+                ->paginate($perPage)
+                ->withQueryString()
         );
     }
 

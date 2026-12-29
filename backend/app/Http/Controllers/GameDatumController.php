@@ -21,14 +21,19 @@ use Illuminate\Support\Facades\Gate;
 final class GameDatumController
 {
     /**
-     * Display a listing of game data for the given module.
+     * Display a listing of game data for the given module, ordered by type,
+     * slug, and id.
      */
     public function index(System $system, Module $module): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', [GameDatum::class, $system, $module]);
 
         return GameDatumResource::collection(
-            $module->gameData()->get()
+            $module->gameData()
+                ->orderBy('type')
+                ->orderBy('slug')
+                ->orderBy('id')
+                ->get()
         );
     }
 

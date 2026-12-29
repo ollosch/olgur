@@ -800,6 +800,130 @@ test('draft changes response includes the module draft revision', function (): v
     expect($response->json('draft_revision'))->toBe(7);
 });
 
+test('draft changes breaks equal changed_at ties by id', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $changedAt = '2026-01-01 12:00:00';
+
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'module_id' => $module->id,
+        'entity_id' => $rule->id,
+        'changed_at' => $changedAt,
+        'content_after' => ['content' => 'High'],
+    ]);
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'module_id' => $module->id,
+        'entity_id' => $rule->id,
+        'changed_at' => $changedAt,
+        'content_after' => ['content' => 'Low'],
+    ]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes')
+        ->assertSuccessful();
+
+    expect($response->json('data'))->toHaveCount(2)
+        ->and($response->json('data.0.id'))->toBe('01ARZ3NDEKTSV4RRFFQ69G5FAA')
+        ->and($response->json('data.1.id'))->toBe('01ARZ3NDEKTSV4RRFFQ69G5FAM');
+});
+
+test('draft changes returns a standard paginated envelope with a default per_page of 100', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create(['draft_revision' => 3]);
+    $rule = Rule::factory()->for($module)->create();
+    ModuleDraftChange::factory()->for($module)->count(3)->create(['entity_id' => $rule->id]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes')
+        ->assertSuccessful();
+
+    $response->assertJsonStructure([
+        'data',
+        'links' => ['first', 'last', 'prev', 'next'],
+        'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+    ]);
+    expect($response->json('meta'))->toMatchArray([
+        'current_page' => 1,
+        'last_page' => 1,
+        'per_page' => 100,
+        'total' => 3,
+    ])->and($response->json('draft_revision'))->toBe(3);
+});
+
+test('draft changes paginates pending changes and preserves query parameters in page links', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    foreach (range(1, 5) as $index) {
+        ModuleDraftChange::factory()->create([
+            'module_id' => $module->id,
+            'entity_id' => $rule->id,
+            'changed_at' => '2026-01-01 12:00:0'.$index,
+            'content_after' => ['content' => 'Change '.$index],
+        ]);
+    }
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes?pending=1&per_page=2&ignored=yes')
+        ->assertSuccessful();
+
+    expect($response->json('data'))->toHaveCount(2)
+        ->and($response->json('meta'))->toMatchArray([
+            'current_page' => 1,
+            'last_page' => 3,
+            'per_page' => 2,
+            'total' => 5,
+        ])
+        ->and($response->json('links.next'))->toContain('page=2')
+        ->and($response->json('links.next'))->toContain('per_page=2')
+        ->and($response->json('links.next'))->toContain('pending=1')
+        ->and($response->json('links.next'))->toContain('ignored=yes');
+
+    $secondPage = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes?pending=1&page=2&per_page=2')
+        ->assertSuccessful();
+
+    expect(collect($secondPage->json('data'))->pluck('content_after.content')->all())->toBe(['Change 3', 'Change 4']);
+});
+
+test('draft changes clamps per_page to the maximum of 500', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes?per_page=5000')
+        ->assertSuccessful();
+
+    expect($response->json('meta.per_page'))->toBe(500);
+});
+
+test('draft changes rejects invalid per_page values consistently', function (string $perPage): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes?per_page='.$perPage)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['per_page']);
+})->with([
+    'zero' => ['0'],
+    'negative' => ['-1'],
+    'non-numeric' => ['many'],
+    'fractional' => ['1.5'],
+]);
+
 test('draft changes does not return changes from other modules', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

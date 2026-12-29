@@ -37,6 +37,30 @@ function makeChange(overrides: Partial<ModuleDraftChange> = {}): ModuleDraftChan
   }
 }
 
+function makeReviewPage(
+  data: ModuleDraftChange[],
+  revision = 1,
+  meta: Partial<{ current_page: number; last_page: number; per_page: number; total: number }> = {},
+  next: string | null = null,
+) {
+  return {
+    data,
+    links: { first: null, last: null, prev: null, next },
+    meta: {
+      current_page: 1,
+      last_page: 1,
+      per_page: 100,
+      total: data.length,
+      ...meta,
+    },
+    draft_revision: revision,
+  }
+}
+
+function reviewResponse(data: ModuleDraftChange[], revision = 1) {
+  return { ok: true, data: makeReviewPage(data, revision) }
+}
+
 describe('useDraftReview', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -46,10 +70,7 @@ describe('useDraftReview', () => {
 
   describe('load', () => {
     it('loads pending changes and the draft revision', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: { data: [makeChange()], draft_revision: 7 },
-      })
+      mockGet.mockResolvedValue(reviewResponse([makeChange()], 7))
 
       const review = useDraftReview('sys1', 'mod1')
       await review.load()
@@ -58,6 +79,71 @@ describe('useDraftReview', () => {
       expect(review.changes.value).toHaveLength(1)
       expect(review.draftRevision.value).toBe(7)
       expect(review.error.value).toBeNull()
+    })
+
+    it('follows every page of pending changes and keeps draft_revision', async () => {
+      mockGet
+        .mockResolvedValueOnce({
+          ok: true,
+          data: makeReviewPage(
+            [makeChange({ id: 'c1' }), makeChange({ id: 'c2' })],
+            9,
+            { current_page: 1, last_page: 2, per_page: 2, total: 3 },
+            '/systems/sys1/modules/mod1/draft-changes?pending=1&page=2',
+          ),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: makeReviewPage(
+            [makeChange({ id: 'c3' })],
+            9,
+            { current_page: 2, last_page: 2, per_page: 2, total: 3 },
+            null,
+          ),
+        })
+
+      const review = useDraftReview('sys1', 'mod1')
+      await review.load()
+
+      expect(mockGet).toHaveBeenNthCalledWith(
+        1,
+        '/systems/sys1/modules/mod1/draft-changes?pending=1',
+      )
+      expect(mockGet).toHaveBeenNthCalledWith(
+        2,
+        '/systems/sys1/modules/mod1/draft-changes?pending=1&page=2',
+      )
+      expect(review.changes.value.map((change) => change.id)).toEqual(['c1', 'c2', 'c3'])
+      expect(review.draftRevision.value).toBe(9)
+      expect(review.error.value).toBeNull()
+    })
+
+    it('reports malformed paginated responses instead of truncating', async () => {
+      mockGet.mockResolvedValue({ ok: true, data: { data: [makeChange()] } })
+
+      const review = useDraftReview('sys1', 'mod1')
+      await review.load()
+
+      expect(review.error.value).toContain('Invalid paginated response')
+      expect(review.changes.value).toEqual([])
+    })
+
+    it('reports a safety-limit failure instead of truncating pages', async () => {
+      mockGet.mockResolvedValue({
+        ok: true,
+        data: makeReviewPage([makeChange()], 2, {
+          current_page: 1,
+          last_page: 5000,
+          per_page: 1,
+          total: 5000,
+        }),
+      })
+
+      const review = useDraftReview('sys1', 'mod1')
+      await review.load()
+
+      expect(review.error.value).toContain('safety limit of 1000 pages')
+      expect(review.changes.value).toEqual([])
     })
 
     it('sets an error when loading throws', async () => {
@@ -73,10 +159,9 @@ describe('useDraftReview', () => {
 
   describe('groups', () => {
     it('groups changes by entity type and id', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: {
-          data: [
+      mockGet.mockResolvedValue(
+        reviewResponse(
+          [
             makeChange({ id: 'c1', change_type: 'update' }),
             makeChange({ id: 'c2', change_type: 'delete' }),
             makeChange({
@@ -87,9 +172,9 @@ describe('useDraftReview', () => {
               content_after: { term: 'New term' },
             }),
           ],
-          draft_revision: 2,
-        },
-      })
+          2,
+        ),
+      )
 
       const review = useDraftReview('sys1', 'mod1')
       await review.load()
@@ -101,16 +186,12 @@ describe('useDraftReview', () => {
     })
 
     it('is semantic when any change in the group is semantic', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: {
-          data: [
-            makeChange({ id: 'c1', classification: 'typo' }),
-            makeChange({ id: 'c2', classification: 'semantic' }),
-          ],
-          draft_revision: 1,
-        },
-      })
+      mockGet.mockResolvedValue(
+        reviewResponse([
+          makeChange({ id: 'c1', classification: 'typo' }),
+          makeChange({ id: 'c2', classification: 'semantic' }),
+        ]),
+      )
 
       const review = useDraftReview('sys1', 'mod1')
       await review.load()
@@ -119,13 +200,7 @@ describe('useDraftReview', () => {
     })
 
     it('is typo when every change in the group is a typo', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: {
-          data: [makeChange({ classification: 'typo' })],
-          draft_revision: 1,
-        },
-      })
+      mockGet.mockResolvedValue(reviewResponse([makeChange({ classification: 'typo' })]))
 
       const review = useDraftReview('sys1', 'mod1')
       await review.load()
@@ -134,36 +209,32 @@ describe('useDraftReview', () => {
     })
 
     it('uses the entity title/term/name as the label and falls back to the id', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: {
-          data: [
-            makeChange({ id: 'rule-change' }),
-            makeChange({
-              id: 'index-change',
-              entity_type: 'index_entry',
-              entity_id: 'idx1',
-              content_before: null,
-              content_after: { term: 'Index term' },
-            }),
-            makeChange({
-              id: 'game-change',
-              entity_type: 'game_datum',
-              entity_id: 'gd1',
-              content_before: { name: 'Old name' },
-              content_after: {},
-            }),
-            makeChange({
-              id: 'missing-label',
-              entity_type: 'game_datum',
-              entity_id: 'gd2',
-              content_before: null,
-              content_after: null,
-            }),
-          ],
-          draft_revision: 1,
-        },
-      })
+      mockGet.mockResolvedValue(
+        reviewResponse([
+          makeChange({ id: 'rule-change' }),
+          makeChange({
+            id: 'index-change',
+            entity_type: 'index_entry',
+            entity_id: 'idx1',
+            content_before: null,
+            content_after: { term: 'Index term' },
+          }),
+          makeChange({
+            id: 'game-change',
+            entity_type: 'game_datum',
+            entity_id: 'gd1',
+            content_before: { name: 'Old name' },
+            content_after: {},
+          }),
+          makeChange({
+            id: 'missing-label',
+            entity_type: 'game_datum',
+            entity_id: 'gd2',
+            content_before: null,
+            content_after: null,
+          }),
+        ]),
+      )
 
       const review = useDraftReview('sys1', 'mod1')
       await review.load()
@@ -178,16 +249,12 @@ describe('useDraftReview', () => {
 
   describe('setGroupClassification', () => {
     it('reclassifies every change in the group through the content store', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: {
-          data: [
-            makeChange({ id: 'c1', classification: 'semantic' }),
-            makeChange({ id: 'c2', classification: 'semantic' }),
-          ],
-          draft_revision: 1,
-        },
-      })
+      mockGet.mockResolvedValue(
+        reviewResponse([
+          makeChange({ id: 'c1', classification: 'semantic' }),
+          makeChange({ id: 'c2', classification: 'semantic' }),
+        ]),
+      )
       const contentStore = useContentStore()
       const reclassify = vi
         .spyOn(contentStore, 'reclassifyDraftChange')
@@ -205,10 +272,7 @@ describe('useDraftReview', () => {
     })
 
     it('sets an error and leaves state unchanged when a reclassification fails', async () => {
-      mockGet.mockResolvedValue({
-        ok: true,
-        data: { data: [makeChange()], draft_revision: 1 },
-      })
+      mockGet.mockResolvedValue(reviewResponse([makeChange()]))
       const contentStore = useContentStore()
       vi.spyOn(contentStore, 'reclassifyDraftChange').mockResolvedValue({
         ok: false,

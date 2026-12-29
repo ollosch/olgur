@@ -80,6 +80,30 @@ test('index returns rules ordered by sort_order', function (): void {
     expect($numbers)->toBe(['A', 'B', 'C']);
 });
 
+test('index breaks equal sort_order ties by id', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Rule::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'number' => 'High',
+        'sort_order' => 10,
+    ]);
+    Rule::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'number' => 'Low',
+        'sort_order' => 10,
+    ]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules')
+        ->assertSuccessful();
+
+    $numbers = collect($response->json('data'))->pluck('number')->all();
+    expect($numbers)->toBe(['Low', 'High']);
+});
+
 test('index does not return rules from other modules', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

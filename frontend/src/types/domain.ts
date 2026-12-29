@@ -293,6 +293,32 @@ export interface ApiCollection<T> {
   data: T[]
 }
 
+/** Laravel pagination metadata returned alongside paginated collection pages. */
+export interface ApiPaginationMeta {
+  current_page: number
+  last_page: number
+  per_page: number
+  total: number
+}
+
+/** Laravel pagination links; `next` is null on the last page. */
+export interface ApiPaginationLinks {
+  first?: string | null
+  last?: string | null
+  prev?: string | null
+  next: string | null
+}
+
+/**
+ * Standard paginated collection envelope (`data`, `links`, `meta`). Some
+ * endpoints add sibling top-level fields (for example `draft_revision` on
+ * draft-changes responses).
+ */
+export interface ApiPaginatedCollection<T> extends ApiCollection<T> {
+  links: ApiPaginationLinks
+  meta: ApiPaginationMeta
+}
+
 // -- Requests --
 export interface LoginRequest {
   email: string

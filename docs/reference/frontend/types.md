@@ -26,6 +26,7 @@ The generic Table content contract lives in `frontend/src/types/table.ts`: `Tabl
 - `ModuleDraftChange` matches the API: `change_type` (`create` | `update` | `delete`), `classification` (`semantic` | `typo`), and nullable `content_before` / `content_after` snapshots.
 - `CreateVersionPayload` carries `version_string`, `notes`, `expected_draft_revision`, and `release_notes` (`{ entity_type, entity_id, note }[]`).
 - `ManifestEntry.version_id`, `version_string`, `released_at`, and `content` are nullable in practice: unreleased modules return null (and revision 0).
+- API collection envelopes: non-paginated endpoints use `ApiCollection<T>` (`{ data }`). Paginated endpoints (pending Draft changes and the released Versions listing) use `ApiPaginatedCollection<T>`, which adds Laravel `links` (`ApiPaginationLinks`: `first`, `last`, `prev`, `next`) and `meta` (`ApiPaginationMeta`: `current_page`, `last_page`, `per_page`, `total`). Draft-changes responses also include sibling fields such as `draft_revision`. `frontend/src/lib/pagination.ts` follows every page, preserves the original query string, validates the envelope, and throws `PaginationError` when the documented `MAX_PAGINATION_PAGES` (1000) safety limit is exceeded or the assembled count does not match `meta.total`. Rules, Index entries, and Game data content endpoints remain complete arrays.
 
 ## Authorization And UI Responsibilities
 
@@ -47,6 +48,7 @@ The backend remains the source of truth for actual authorization. The frontend o
 ## Key Files
 
 - Types: `frontend/src/types/domain.ts`
+- Pagination helper (paginated collection following, envelope validation, safety limit): `frontend/src/lib/pagination.ts`
 - Sequence of Play content and viewer state types: `frontend/src/types/sop.ts`
 - ASL Terrain Effects Chart types: `frontend/src/types/terrainChart.ts` (static dataset in `frontend/src/data/asl/terrainEffectsChart.ts`; preferences/helpers including `getTerrainChartRuleReference` in `frontend/src/lib/terrainChartPreferences.ts` and `frontend/src/lib/terrainChart.ts`; Rule# link token in `frontend/src/lib/sopContent.ts`; device copy in `frontend/src/stores/readerContext.ts`)
 - Search targets/results, groups, provider descriptors, and published-entry types: `frontend/src/lib/search.ts`, `frontend/src/lib/searchProviders.ts`, `frontend/src/lib/searchResults.ts`

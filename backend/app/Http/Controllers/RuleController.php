@@ -28,7 +28,11 @@ final class RuleController
         Gate::authorize('viewAny', [Rule::class, $system, $module]);
 
         return RuleResource::collection(
-            $module->rules()->orderBy('sort_order')->get()
+            $module->rules()
+                ->reorder()
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get()
         );
     }
 

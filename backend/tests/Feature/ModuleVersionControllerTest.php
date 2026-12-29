@@ -42,7 +42,9 @@ test('index returns released versions for the module', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    ModuleVersion::factory()->for($module)->released()->count(3)->create();
+    ModuleVersion::factory()->for($module)->released()->count(3)
+        ->sequence(fn (Sequence $sequence): array => ['version_string' => '1.0.'.$sequence->index])
+        ->create();
 
     actingAs($user);
 
@@ -134,6 +136,99 @@ test('index does not return versions from other modules', function (): void {
 
     expect($response->json('data'))->toBeEmpty();
 });
+
+test('index returns a standard paginated envelope with a default per_page of 25', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    ModuleVersion::factory()->for($module)->released()->count(3)
+        ->sequence(fn (Sequence $sequence): array => ['version_string' => '2.0.'.$sequence->index])
+        ->create();
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions')
+        ->assertSuccessful();
+
+    $response->assertJsonStructure([
+        'data',
+        'links' => ['first', 'last', 'prev', 'next'],
+        'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+    ]);
+    expect($response->json('meta'))->toMatchArray([
+        'current_page' => 1,
+        'last_page' => 1,
+        'per_page' => 25,
+        'total' => 3,
+    ]);
+});
+
+test('index paginates versions and preserves query parameters in page links', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    foreach (range(1, 5) as $day) {
+        ModuleVersion::factory()->for($module)->released()->create([
+            'version_string' => '1.0.'.$day,
+            'released_at' => now()->subDays(6 - $day),
+        ]);
+    }
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions?per_page=2&ignored=yes')
+        ->assertSuccessful();
+
+    expect($response->json('data'))->toHaveCount(2)
+        ->and($response->json('meta'))->toMatchArray([
+            'current_page' => 1,
+            'last_page' => 3,
+            'per_page' => 2,
+            'total' => 5,
+        ])
+        ->and($response->json('links.next'))->toContain('page=2')
+        ->and($response->json('links.next'))->toContain('per_page=2')
+        ->and($response->json('links.next'))->toContain('ignored=yes');
+
+    $secondPage = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions?page=2&per_page=2')
+        ->assertSuccessful();
+
+    expect(collect($secondPage->json('data'))->pluck('version_string')->all())->toBe(['1.0.3', '1.0.2']);
+});
+
+test('index clamps per_page to the maximum of 100', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions?per_page=500')
+        ->assertSuccessful();
+
+    expect($response->json('meta.per_page'))->toBe(100);
+});
+
+test('index rejects invalid per_page values consistently', function (string $perPage): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+
+    actingAs($user);
+
+    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions?per_page='.$perPage)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['per_page']);
+})->with([
+    'zero' => ['0'],
+    'negative' => ['-1'],
+    'non-numeric' => ['many'],
+    'fractional' => ['1.5'],
+]);
 
 test('a plain subscriber can list released versions with release notes and released_by', function (): void {
     $user = User::factory()->create();

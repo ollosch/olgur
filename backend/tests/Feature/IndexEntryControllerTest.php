@@ -71,6 +71,37 @@ test('index returns index entries ordered by term', function (): void {
     expect($terms)->toBe(['Alpha', 'Bravo', 'Charlie']);
 });
 
+test('index breaks equal term ties by id', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    IndexEntry::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'term' => 'Shared',
+        'parent_id' => null,
+    ]);
+    IndexEntry::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'term' => 'Shared',
+        'parent_id' => IndexEntry::factory()->for($module)->create([
+            'term' => 'Parent',
+            'parent_id' => null,
+        ])->id,
+    ]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries')
+        ->assertSuccessful();
+
+    $ids = collect($response->json('data'))->pluck('id')->all();
+    expect($ids)->toBe([
+        IndexEntry::query()->where('term', 'Parent')->sole()->id,
+        '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+    ]);
+});
+
 test('index does not return index entries from other modules', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

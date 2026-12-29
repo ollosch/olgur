@@ -170,6 +170,7 @@ enum ContentEntityType: string
         return RuleVersion::query()
             ->where('module_version_id', $version->id)
             ->orderBy('sort_order')
+            ->orderBy('id')
             ->get()
             ->map(fn (RuleVersion $rule): array => [
                 'id' => $rule->id,
@@ -193,6 +194,7 @@ enum ContentEntityType: string
         return IndexEntryVersion::query()
             ->where('module_version_id', $version->id)
             ->orderBy('term')
+            ->orderBy('id')
             ->get()
             ->map(fn (IndexEntryVersion $entry): array => [
                 'id' => $entry->id,
@@ -215,6 +217,9 @@ enum ContentEntityType: string
     {
         return GameDatumVersion::query()
             ->where('module_version_id', $version->id)
+            ->orderBy('type')
+            ->orderBy('slug')
+            ->orderBy('id')
             ->get()
             ->map(fn (GameDatumVersion $gameDatum): array => [
                 'id' => $gameDatum->id,

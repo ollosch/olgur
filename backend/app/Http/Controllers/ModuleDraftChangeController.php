@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\DraftChangeClassification;
+use App\Http\Requests\Concerns\ResolvesPerPage;
 use App\Http\Requests\ReclassifyModuleDraftChangeRequest;
 use App\Http\Resources\ModuleDraftChangeResource;
 use App\Models\Module;
@@ -16,21 +17,27 @@ use Illuminate\Support\Facades\Gate;
 
 final class ModuleDraftChangeController
 {
+    use ResolvesPerPage;
+
     /**
-     * Display a listing of draft changes for the given module.
+     * Display a paginated listing of draft changes for the given module.
      */
     public function index(Request $request, System $system, Module $module): AnonymousResourceCollection
     {
         Gate::authorize('viewDraftChanges', [ModuleDraftChange::class, $system, $module]);
 
-        $changes = $module->draftChanges()->oldest('changed_at');
+        $perPage = $this->perPage($request, 100, 500);
+        $changes = $module->draftChanges()
+            ->oldest('changed_at')
+            ->orderBy('id');
 
         if ($request->boolean('pending')) {
             $changes->whereNull('module_version_id');
         }
 
-        return ModuleDraftChangeResource::collection($changes->get())
-            ->additional(['draft_revision' => $module->draft_revision]);
+        return ModuleDraftChangeResource::collection(
+            $changes->paginate($perPage)->withQueryString()
+        )->additional(['draft_revision' => $module->draft_revision]);
     }
 
     /**

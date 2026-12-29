@@ -27,7 +27,13 @@ final class IndexEntryController
     {
         Gate::authorize('viewAny', [IndexEntry::class, $system, $module]);
 
-        return IndexEntryResource::collection($module->indexEntries()->get());
+        return IndexEntryResource::collection(
+            $module->indexEntries()
+                ->reorder()
+                ->orderBy('term')
+                ->orderBy('id')
+                ->get()
+        );
     }
 
     /**

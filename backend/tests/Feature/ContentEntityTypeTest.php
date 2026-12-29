@@ -231,3 +231,54 @@ test('releasedContent returns the game data payload', function (): void {
         ],
     ]);
 });
+
+test('releasedContent uses deterministic id tie-breakers and orders game data by type then slug', function (): void {
+    $module = Module::factory()->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create();
+
+    RuleVersion::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'module_version_id' => $version->id,
+        'sort_order' => 10,
+    ]);
+    RuleVersion::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'module_version_id' => $version->id,
+        'sort_order' => 10,
+    ]);
+    IndexEntryVersion::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'module_version_id' => $version->id,
+        'term' => 'Shared',
+    ]);
+    IndexEntryVersion::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'module_version_id' => $version->id,
+        'term' => 'Shared',
+    ]);
+    GameDatumVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'type' => GameDataType::Vehicle,
+        'slug' => 'alpha',
+    ]);
+    GameDatumVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'type' => GameDataType::Table,
+        'slug' => 'zulu',
+    ]);
+    GameDatumVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'type' => GameDataType::Table,
+        'slug' => 'alpha',
+    ]);
+
+    expect(collect(ContentEntityType::Rule->releasedContent($version))->pluck('id')->all())->toBe([
+        '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+    ])->and(collect(ContentEntityType::IndexEntry->releasedContent($version))->pluck('id')->all())->toBe([
+        '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+    ])->and(collect(ContentEntityType::GameDatum->releasedContent($version))->map(
+        fn (array $datum): string => $datum['type'].':'.$datum['slug'],
+    )->all())->toBe(['table:alpha', 'table:zulu', 'vehicle:alpha']);
+});
