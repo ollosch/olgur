@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
@@ -163,5 +163,30 @@ describe('Router navigation guards', () => {
       expect(router.currentRoute.value.path).toBe('/login')
       expect(router.currentRoute.value.query.redirect).toBe('/')
     })
+  })
+})
+
+describe('registration route gate', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  async function loadAuthRoutes() {
+    const { default: authRoutes } = await import('@/router/auth')
+    return authRoutes
+  }
+
+  it('keeps the register route hidden by default', async () => {
+    vi.resetModules()
+    const routes = await loadAuthRoutes()
+    expect(routes.some((route) => route.name === 'register')).toBe(false)
+  })
+
+  it('registers the register route when VITE_REGISTRATION_ENABLED is true', async () => {
+    vi.stubEnv('VITE_REGISTRATION_ENABLED', 'true')
+    vi.resetModules()
+    const routes = await loadAuthRoutes()
+    expect(routes.some((route) => route.name === 'register')).toBe(true)
   })
 })

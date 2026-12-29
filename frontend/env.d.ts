@@ -2,6 +2,7 @@
 /// <reference types="vite-plugin-pwa/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_REGISTRATION_ENABLED?: string
   readonly VITEST?: boolean
 }
 

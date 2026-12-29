@@ -9,7 +9,7 @@ Router files: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 ### Guest Routes
 
 - `/login`
-- `/register` — only when `REGISTRATION_ENABLED === 'true'`
+- `/register` — only when `VITE_REGISTRATION_ENABLED === 'true'` (default false)
 - `/reset-password-request`
 - `/reset-password`
 

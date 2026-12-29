@@ -31,6 +31,7 @@ Important environment variables:
 | `VITE_API_BASE_URL` | Axios base URL, defaults to `http://localhost/api` in `src/lib/http.ts` |
 | `VITE_COOKIE_URL` | CSRF cookie endpoint used before auth mutations |
 | `VITE_APP_DEBUG` | Enables extra `console.error` output in the global error handler |
+| `VITE_REGISTRATION_ENABLED` | Exposes the `/register` route and sign-up link when set to `'true'`; defaults to false |
 
 ## Document Map
 

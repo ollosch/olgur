@@ -8,6 +8,7 @@ use App\Http\Requests\Auth\NewPasswordRequest;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -37,6 +38,8 @@ final class NewPasswordController
                 ])->save();
 
                 event(new PasswordReset($user));
+
+                $this->invalidateSessions($user);
             }
         );
 
@@ -45,5 +48,16 @@ final class NewPasswordController
         ]));
 
         return response()->json(['status' => __($status)]);
+    }
+
+    private function invalidateSessions(User $user): void
+    {
+        $connection = config('session.connection');
+        $table = config('session.table', 'sessions');
+
+        DB::connection(is_string($connection) ? $connection : null)
+            ->table(is_string($table) ? $table : 'sessions')
+            ->where('user_id', $user->getKey())
+            ->delete();
     }
 }

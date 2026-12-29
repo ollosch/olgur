@@ -149,7 +149,7 @@ export const useAuthStore = defineStore('auth', () => {
     verifyEmail,
     initialized,
     loading,
-    registrationEnabled: import.meta.env.REGISTRATION_ENABLED === 'true',
+    registrationEnabled: import.meta.env.VITE_REGISTRATION_ENABLED === 'true',
     user,
   }
 })

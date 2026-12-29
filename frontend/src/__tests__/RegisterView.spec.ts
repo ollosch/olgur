@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -75,6 +75,10 @@ describe('RegisterView', () => {
     mockAuthStore.loading = false
   })
 
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   function mountView() {
     const router = buildRouter()
     return mount(RegisterView, {
@@ -148,5 +152,13 @@ describe('RegisterView', () => {
     mockAuthStore.loading = true
     const wrapper = mountView()
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('is resolved by the gated register route when registration is enabled', async () => {
+    vi.stubEnv('VITE_REGISTRATION_ENABLED', 'true')
+    const { default: authRoutes } = await import('@/router/auth')
+    const registerRoute = authRoutes.find((route) => route.name === 'register')
+    expect(registerRoute).toBeDefined()
+    expect(registerRoute?.component).toBeTypeOf('function')
   })
 })

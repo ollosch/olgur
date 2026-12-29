@@ -25,10 +25,25 @@ test('no error is returned for an unknown email address', function (): void {
     Notification::fake();
 
     postJson('/api/forgot-password', ['email' => 'nobody@example.com'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('email');
+        ->assertOk()
+        ->assertJson(['status' => __('passwords.sent')]);
 
     Notification::assertNothingSent();
+});
+
+test('forgot password requests are throttled per email and IP', function (): void {
+    Notification::fake();
+
+    foreach (range(1, 3) as $attempt) {
+        postJson('/api/forgot-password', ['email' => 'nobody@example.com'])
+            ->assertOk();
+    }
+
+    postJson('/api/forgot-password', ['email' => 'nobody@example.com'])
+        ->assertStatus(429);
+
+    postJson('/api/forgot-password', ['email' => 'other@example.com'])
+        ->assertOk();
 });
 
 test('email is required to request a reset link', function (): void {

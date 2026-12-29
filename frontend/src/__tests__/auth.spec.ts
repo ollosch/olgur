@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 
@@ -61,6 +61,10 @@ describe('useAuthStore', () => {
     mockResetAccountState.mockReset()
     mockLoading.value = false
     useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   // ── clear ────────────────────────────────────────────────────────────────────
@@ -240,6 +244,22 @@ describe('useAuthStore', () => {
         token: 'tok123',
         email: 'a@b.com',
       })
+    })
+  })
+
+  // ── registration gate ─────────────────────────────────────────────────────────
+  describe('registrationEnabled', () => {
+    it('is disabled by default', () => {
+      const auth = useAuthStore()
+      expect(auth.registrationEnabled).toBe(false)
+    })
+
+    it('is enabled when VITE_REGISTRATION_ENABLED is true', () => {
+      vi.stubEnv('VITE_REGISTRATION_ENABLED', 'true')
+
+      const auth = useAuthStore()
+
+      expect(auth.registrationEnabled).toBe(true)
     })
   })
 

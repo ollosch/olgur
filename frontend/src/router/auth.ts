@@ -27,7 +27,7 @@ const authRoutes = [
   },
 ]
 
-if (import.meta.env.REGISTRATION_ENABLED === 'true') {
+if (import.meta.env.VITE_REGISTRATION_ENABLED === 'true') {
   authRoutes.push({
     path: '/register',
     name: 'register',

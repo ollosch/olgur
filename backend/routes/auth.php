@@ -11,7 +11,7 @@ use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [RegisteredUserController::class, 'store'])
-    ->middleware(['guest', 'registration.enabled'])
+    ->middleware(['guest', 'registration.enabled', 'throttle:6,1'])
     ->name('register');
 
 Route::post('/login', [AuthenticatedSessionController::class, 'store'])
@@ -31,9 +31,9 @@ Route::post('/email/verification-notification', [EmailVerificationNotificationCo
     ->name('verification.send');
 
 Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])
-    ->middleware('guest')
+    ->middleware(['guest', 'throttle:6,1', 'throttle:password-reset'])
     ->name('password.email');
 
 Route::post('/reset-password', [NewPasswordController::class, 'store'])
-    ->middleware('guest')
+    ->middleware(['guest', 'throttle:6,1', 'throttle:password-reset'])
     ->name('password.reset');

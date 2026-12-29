@@ -31,6 +31,8 @@ final class RegisteredUserController
 
         Auth::login($user);
 
+        $request->session()->regenerate();
+
         return response()->noContent();
     }
 }

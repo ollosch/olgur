@@ -42,6 +42,7 @@ vi.mock('@/components/ui/input', () => ({
 const mockAuthStore = {
   login: mockLogin,
   loading: false,
+  registrationEnabled: false,
   user: null as Record<string, unknown> | null,
 }
 
@@ -74,6 +75,7 @@ describe('LoginView', () => {
     setActivePinia(createPinia())
     mockLogin.mockReset()
     mockAuthStore.loading = false
+    mockAuthStore.registrationEnabled = false
     mockAuthStore.user = null
   })
 
@@ -149,5 +151,18 @@ describe('LoginView', () => {
     const wrapper = mountView()
     const btn = wrapper.find('button[type="submit"]')
     expect(btn.attributes('disabled')).toBeDefined()
+  })
+
+  it('shows the sign-up link when registration is enabled', () => {
+    mockAuthStore.registrationEnabled = true
+    const wrapper = mountView()
+    expect(wrapper.text()).toContain('Sign up')
+    expect(wrapper.text()).not.toContain('Registration is currently disabled.')
+  })
+
+  it('shows registration as disabled by default', () => {
+    const wrapper = mountView()
+    expect(wrapper.text()).toContain('Registration is currently disabled.')
+    expect(wrapper.text()).not.toContain('Sign up')
   })
 })
