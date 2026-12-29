@@ -4,6 +4,7 @@ import {
   resolveRuleReference,
   type RuleReferenceLookup,
 } from '@/lib/ruleReferences'
+import { buildRuleTree } from '@/lib/ruleTree'
 import type { Module, Rule } from '@/types/domain'
 
 function makeModule(id: string, slug = id, isCore = false): Module {
@@ -33,7 +34,7 @@ function makeModule(id: string, slug = id, isCore = false): Module {
   }
 }
 
-function makeRule(moduleId: string, number: string): Rule {
+function makeRule(moduleId: string, number: string, overrides: Partial<Rule> = {}): Rule {
   return {
     id: `${moduleId}-${number}`,
     module_id: moduleId,
@@ -44,6 +45,7 @@ function makeRule(moduleId: string, number: string): Rule {
     parent_id: null,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
   }
 }
 
@@ -71,11 +73,13 @@ function makeLookup(seed: LookupSeed): RuleReferenceLookup {
   const coreModule =
     modules.find((module) => module.is_core) ?? modules.find((module) => module.slug === 'core')
   const ruleInModule = new Map<string, Map<string, Rule>>()
+  const rulesByModule: Record<string, Rule[]> = {}
   const globalCounts = new Map<string, number>()
   for (const rule of rules) {
     const inner = ruleInModule.get(rule.module_id) ?? new Map<string, Rule>()
-    inner.set(rule.number, rule)
+    inner.set(globalRuleNumberKey(rule.number), rule)
     ruleInModule.set(rule.module_id, inner)
+    ;(rulesByModule[rule.module_id] ??= []).push(rule)
     const key = globalRuleNumberKey(rule.number)
     globalCounts.set(key, (globalCounts.get(key) ?? 0) + 1)
   }
@@ -86,16 +90,25 @@ function makeLookup(seed: LookupSeed): RuleReferenceLookup {
     if (globalCounts.get(key) === 1) uniqueGlobal.set(key, rule)
   }
 
+  const tree = buildRuleTree(rulesByModule)
+  const orderByModule = new Map<string, Map<string, number>>()
+  for (const [moduleId, moduleRules] of tree.flattenedRulesByModule) {
+    const order = new Map<string, number>()
+    moduleRules.forEach((rule, index) => order.set(rule.id, index))
+    orderByModule.set(moduleId, order)
+  }
+
   return {
     globalRuleNumbers: seed.globalRuleNumbers ?? false,
     moduleBySlug: (slug) => moduleBySlug.get(slug),
     coreModule: () => coreModule,
-    ruleInModule: (moduleId, number) => ruleInModule.get(moduleId)?.get(number),
+    ruleInModule: (moduleId, numberKey) => ruleInModule.get(moduleId)?.get(numberKey),
     ruleByGlobalNumberKey: (key) => uniqueGlobal.get(key),
     isAmbiguousGlobalNumberKey: (key) => (globalCounts.get(key) ?? 0) > 1,
     isActiveModule: (moduleId) => active.has(moduleId),
     hasRuleLoadFailure: (moduleId) => failed.has(moduleId),
     hasReadableRuleLoadFailure: () => seed.readableRuleFailure ?? false,
+    ruleOrderInModule: (moduleId, ruleId) => orderByModule.get(moduleId)?.get(ruleId),
   }
 }
 
@@ -176,6 +189,7 @@ describe('resolveRuleReference', () => {
     expect(resolveRuleReference('1.2', { moduleSlug: 'core' }, lookup).rule).toBe(coreRule)
     expect(resolveRuleReference('1.2', { moduleSlug: 'exp' }, lookup)).toEqual({
       state: 'unavailable',
+      reason: 'unknown_number',
       rule: null,
       range: null,
     })
@@ -198,6 +212,7 @@ describe('resolveRuleReference', () => {
 
     expect(resolveRuleReference('1.2', {}, lookup)).toEqual({
       state: 'unavailable',
+      reason: 'unknown_slug',
       rule: null,
       range: null,
     })
@@ -242,7 +257,7 @@ describe('resolveRuleReference', () => {
     expect(resolveRuleReference('A.1', {}, lookup).rule).toBe(rule)
   })
 
-  it('keeps Module-local Rule numbers case-sensitive', () => {
+  it('matches Module-local Rule numbers case-insensitively', () => {
     const coreRule = makeRule('core', 'A.1')
     const expRule = makeRule('exp', 'a.1')
     const lookup = makeLookup({
@@ -251,17 +266,9 @@ describe('resolveRuleReference', () => {
     })
 
     expect(resolveRuleReference('A.1', { moduleId: 'core' }, lookup).rule).toBe(coreRule)
+    expect(resolveRuleReference('a.1', { moduleId: 'core' }, lookup).rule).toBe(coreRule)
     expect(resolveRuleReference('a.1', { moduleId: 'exp' }, lookup).rule).toBe(expRule)
-    expect(resolveRuleReference('a.1', { moduleId: 'core' }, lookup)).toEqual({
-      state: 'unavailable',
-      rule: null,
-      range: null,
-    })
-    expect(resolveRuleReference('A.1', { moduleId: 'exp' }, lookup)).toEqual({
-      state: 'unavailable',
-      rule: null,
-      range: null,
-    })
+    expect(resolveRuleReference('A.1', { moduleId: 'exp' }, lookup).rule).toBe(expRule)
   })
 
   it('marks a global number claimed by case variants as ambiguous', () => {
@@ -273,6 +280,7 @@ describe('resolveRuleReference', () => {
 
     expect(resolveRuleReference('A.1', {}, lookup)).toEqual({
       state: 'ambiguous',
+      reason: null,
       rule: null,
       range: null,
     })
@@ -339,6 +347,7 @@ describe('resolveRuleReference', () => {
 
     expect(resolveRuleReference('1.1', { moduleId: 'core' }, lookup)).toEqual({
       state: 'active',
+      reason: null,
       rule,
       range: null,
     })
@@ -388,7 +397,44 @@ describe('resolveRuleReference', () => {
     const resolution = resolveRuleReference('core:1.1-exp:E.1', {}, lookup)
 
     expect(resolution.state).toBe('unavailable')
+    expect(resolution.reason).toBe('invalid_range')
     expect(resolution.range).toEqual({ from, to })
+  })
+
+  it('makes a reversed same-Module range unavailable with a reversed reason', () => {
+    const from = makeRule('core', '1.2', { sort_order: 1 })
+    const to = makeRule('core', '1.1', { sort_order: 0 })
+    const lookup = makeLookup({ modules: [makeModule('core')], rules: [from, to] })
+
+    const resolution = resolveRuleReference('1.2-1.1', { moduleId: 'core' }, lookup)
+
+    expect(resolution.state).toBe('unavailable')
+    expect(resolution.reason).toBe('reversed_range')
+    expect(resolution.range).toEqual({ from, to })
+  })
+
+  it('makes a range with an orphan endpoint invalid because order cannot be established', () => {
+    const from = makeRule('core', '1.1', { sort_order: 0 })
+    const orphan = makeRule('core', '1.9', { parent_id: 'missing-parent' })
+    const lookup = makeLookup({ modules: [makeModule('core')], rules: [from, orphan] })
+
+    const resolution = resolveRuleReference('1.1-1.9', { moduleId: 'core' }, lookup)
+
+    expect(resolution.state).toBe('unavailable')
+    expect(resolution.reason).toBe('invalid_range')
+    expect(resolution.range).toEqual({ from, to: orphan })
+  })
+
+  it('trims, folds case, and strips labels before resolving', () => {
+    const rule = makeRule('core', 'A.1')
+    const lookup = makeLookup({ modules: [makeModule('core')], rules: [rule] })
+
+    expect(resolveRuleReference('  core : a.1 #Label ', {}, lookup)).toEqual({
+      state: 'active',
+      reason: null,
+      rule,
+      range: null,
+    })
   })
 
   it('makes a range with one missing endpoint unavailable', () => {

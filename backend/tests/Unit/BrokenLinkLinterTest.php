@@ -8,9 +8,10 @@ use App\Enums\BrokenReferenceReason;
 use App\Services\BrokenLinkLinter;
 
 /**
- * @param  list<array{number: string, content: string}>  $rules
+ * @param  list<string>  $numbers
+ * @param  list<array{number: string, content?: string, parent_id?: string|null, sort_order?: int}>  $rules
  * @param  list<array{term: string, refs: list<string>}>  $entries
- * @return list<array{slug: string, is_core: bool, numbers: list<string>, rules: list<array{number: string, content: string}>, entries: list<array{term: string, refs: list<string>}>}>
+ * @return array{slug: string, is_core: bool, rules: list<array{number: string, content?: string, parent_id?: string|null, sort_order?: int}>, entries: list<array{term: string, refs: list<string>}>}
  */
 function module(
     string $slug,
@@ -19,11 +20,19 @@ function module(
     array $entries = [],
     bool $isCore = false,
 ): array {
+    $merged = [];
+    foreach ($rules as $rule) {
+        $merged[$rule['number']] = $rule;
+    }
+
+    foreach ($numbers as $number) {
+        $merged[$number] ??= ['number' => $number, 'content' => ''];
+    }
+
     return [
         'slug' => $slug,
         'is_core' => $isCore,
-        'numbers' => $numbers,
-        'rules' => $rules,
+        'rules' => array_values($merged),
         'entries' => $entries,
     ];
 }
@@ -363,4 +372,30 @@ it('still flags a broken reference into a non-ignored chapter', function (): voi
 
     expect($broken)->toHaveCount(1)
         ->and($broken[0]->reference)->toBe('{{L:C.9.9}}');
+});
+
+it('resolves trimmed labeled and case-folded references locally and globally', function (): void {
+    $local = [
+        module('core', ['1.1', 'A.1'], [['number' => '1.1', 'content' => 'See {{L:  core : a.1 # Label }}.']]),
+    ];
+    $global = [
+        module('core', ['A.1'], [['number' => 'A.1', 'content' => 'See {{L:a.1}}.']]),
+    ];
+
+    expect(BrokenLinkLinter::lint(false, $local))->toBe([])
+        ->and(BrokenLinkLinter::lint(true, $global))->toBe([]);
+});
+
+it('resolves a trimmed labeled range with whole-range prefix propagation', function (): void {
+    $modules = [
+        module('c', ['C.1', 'C.2'], [
+            ['number' => 'C.1', 'content' => 'See {{L: c : C.1 - C.2 # Label }}.'],
+        ]),
+    ];
+
+    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
+});
+
+it('keeps the ignored chapter list hardcoded for the linter', function (): void {
+    expect(BrokenLinkLinter::ignoredChapters())->toBe(['F', 'O', 'P', 'Q', 'R', 'S', 'T']);
 });

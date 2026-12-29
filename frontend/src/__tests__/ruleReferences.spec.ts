@@ -57,6 +57,23 @@ describe('parseRuleReference', () => {
   it('splits a module-slug prefix from the number', () => {
     expect(parseRuleReference('o:O.5.1')).toEqual({ moduleSlug: 'o', number: 'O.5.1' })
   })
+
+  it('trims the reference, slug, number, and label and treats an empty label as absent', () => {
+    expect(parseRuleReference('  o : O.5.1 #  Label  ')).toEqual({
+      moduleSlug: 'o',
+      number: 'O.5.1',
+      label: 'Label',
+    })
+    expect(parseRuleReference('1.2#   ')).toEqual({ number: '1.2' })
+  })
+
+  it('strips a label from resolution metadata without affecting qualifier parsing', () => {
+    expect(parseRuleReference('core:3.4#See rule')).toEqual({
+      moduleSlug: 'core',
+      number: '3.4',
+      label: 'See rule',
+    })
+  })
 })
 
 describe('parseRuleRange', () => {
@@ -76,10 +93,17 @@ describe('parseRuleRange', () => {
     })
   })
 
-  it('keeps prefixes already present on an endpoint', () => {
-    expect(parseRuleRange('o:O.5.1-o:O.5.3')).toEqual({
+  it('keeps prefixes already present on an endpoint and trims endpoints and label', () => {
+    expect(parseRuleRange('  o :  O.5.1 - O.5.3  # Range label  ')).toEqual({
       from: 'o:O.5.1',
       to: 'o:O.5.3',
+    })
+  })
+
+  it('keeps an explicit endpoint qualifier distinct from the whole-range prefix', () => {
+    expect(parseRuleRange('o:O.5.1-exp:E.1')).toEqual({
+      from: 'o:O.5.1',
+      to: 'exp:E.1',
     })
   })
 
@@ -95,6 +119,10 @@ describe('displayRuleReference', () => {
 
   it('strips the module prefix from both range endpoints', () => {
     expect(displayRuleReference('o:O.5.1-O.5.3')).toBe('O.5.1-O.5.3')
+  })
+
+  it('strips prefixes from each endpoint of a mixed-module range', () => {
+    expect(displayRuleReference('o:O.5.1-exp:E.1')).toBe('O.5.1-E.1')
   })
 })
 

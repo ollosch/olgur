@@ -3,6 +3,7 @@ import type { Module, Rule } from '@/types/domain'
 export interface ParsedRuleReference {
   moduleSlug?: string
   number: string
+  label?: string
 }
 
 /** Module context for resolving a rendered Rule link. */
@@ -15,32 +16,38 @@ export interface RuleLinkContext {
 export type RuleLinkState = 'active' | 'inactive' | 'unavailable' | 'error' | 'ambiguous'
 export type RuleLinkStateResolver = (ref: string, context: RuleLinkContext) => RuleLinkState
 
+export type RuleReferenceReason =
+  | 'unknown_number'
+  | 'unknown_slug'
+  | 'reversed_range'
+  | 'invalid_range'
+
 /**
- * The case-folded key used for global Rule numbers. MariaDB's
- * utf8mb4_unicode_ci treats case variants as equal; this mirrors the part of
- * that behaviour we can reproduce reliably in the browser. It does not promise
- * full accent-insensitive collation equivalence.
+ * The case-folded key used for module-local and global Rule-number lookup.
+ * Rule numbers keep their authored casing for display and storage.
  */
 export function globalRuleNumberKey(number: string): string {
-  return number.toLowerCase()
+  return number.trim().toLowerCase()
 }
 
 /**
  * The lookups a Rule-reference resolution needs. The content store supplies an
  * index over its computed maps; callers never receive those maps themselves.
- * Global number methods receive an already case-folded key.
+ * Module Rule-number and global number methods receive an already case-folded key.
  */
 export interface RuleReferenceLookup {
   readonly globalRuleNumbers: boolean
   moduleBySlug(slug: string): Module | undefined
   /** The system's single core module, targeted by the reserved `core` qualifier. */
   coreModule(): Module | undefined
-  ruleInModule(moduleId: string, number: string): Rule | undefined
+  ruleInModule(moduleId: string, numberKey: string): Rule | undefined
   ruleByGlobalNumberKey(key: string): Rule | undefined
   isAmbiguousGlobalNumberKey(key: string): boolean
   isActiveModule(moduleId: string): boolean
   hasRuleLoadFailure(moduleId: string): boolean
   hasReadableRuleLoadFailure(): boolean
+  /** The Rule's depth-first document-order index within its Module, or undefined when unplaced. */
+  ruleOrderInModule(moduleId: string, ruleId: string): number | undefined
 }
 
 /** The resolved endpoints of a range reference; either may be missing. */
@@ -51,64 +58,153 @@ export interface RuleReferenceRangeTargets {
 
 /**
  * One reference's complete resolution: the target(s) needed for navigation and
- * popups, plus the state rendering and validation classify it by.
+ * popups, plus the state and contract classification rendering and validation use.
  */
 export interface RuleReferenceResolution {
   state: RuleLinkState
+  /** The contract reason for an unresolved or invalid reference, if any. */
+  reason: RuleReferenceReason | null
   /** The target of a single reference; null for a range or an unresolved reference. */
   rule: Rule | null
   /** The endpoints of a range reference; null for a single reference. */
   range: RuleReferenceRangeTargets | null
 }
 
+interface ParsedRuleEndpoint {
+  moduleSlug: string | null
+  number: string
+}
+
+interface ParsedContractReference {
+  moduleSlug: string | null
+  number: string
+  label: string | null
+  range: { from: ParsedRuleEndpoint; to: ParsedRuleEndpoint } | null
+}
+
 interface SingleResolution {
   state: RuleLinkState
+  reason: RuleReferenceReason | null
   rule: Rule | null
+}
+
+function parseEndpointText(text: string): ParsedRuleEndpoint {
+  const trimmed = text.trim()
+  const colon = trimmed.indexOf(':')
+  if (colon === -1) return { moduleSlug: null, number: trimmed }
+
+  const slug = trimmed.slice(0, colon).trim()
+  return {
+    moduleSlug: slug === '' ? null : slug,
+    number: trimmed.slice(colon + 1).trim(),
+  }
+}
+
+function parseContractReference(input: string): ParsedContractReference {
+  let trimmed = input.trim()
+  let label: string | null = null
+  const hash = trimmed.indexOf('#')
+
+  if (hash !== -1) {
+    const rawLabel = trimmed.slice(hash + 1).trim()
+    label = rawLabel === '' ? null : rawLabel
+    trimmed = trimmed.slice(0, hash).trim()
+  }
+
+  let moduleSlug: string | null = null
+  let numberRaw = trimmed
+  const colon = trimmed.indexOf(':')
+
+  if (colon !== -1) {
+    const slug = trimmed.slice(0, colon).trim()
+    moduleSlug = slug === '' ? null : slug
+    numberRaw = trimmed.slice(colon + 1).trim()
+  }
+
+  const dash = numberRaw.indexOf('-')
+  if (dash === -1) {
+    return { moduleSlug, number: numberRaw, label, range: null }
+  }
+
+  const fromRaw = numberRaw.slice(0, dash).trim()
+  const toRaw = numberRaw.slice(dash + 1).trim()
+  const from = parseEndpointText(fromRaw)
+  const to = parseEndpointText(toRaw)
+  if (from.moduleSlug === null) from.moduleSlug = moduleSlug
+  if (to.moduleSlug === null) to.moduleSlug = moduleSlug
+
+  return {
+    moduleSlug,
+    number: `${fromRaw}-${toRaw}`,
+    label,
+    range: { from, to },
+  }
+}
+
+function formatEndpoint(endpoint: ParsedRuleEndpoint): string {
+  return endpoint.moduleSlug === null
+    ? endpoint.number
+    : `${endpoint.moduleSlug}:${endpoint.number}`
 }
 
 function stateFor(rule: Rule, lookup: RuleReferenceLookup): SingleResolution {
   return {
     state: lookup.isActiveModule(rule.module_id) ? 'active' : 'inactive',
+    reason: null,
     rule,
   }
 }
 
 /**
- * Resolve one single reference. This is the only place the precedence of
- * qualifier, global number, and owning-Module context is decided.
+ * Resolve one endpoint. This is the only place the precedence of qualifier,
+ * global number, and owning-Module context is decided.
  */
-function resolveSingle(
-  ref: string,
+function resolveEndpoint(
+  endpoint: ParsedRuleEndpoint,
   context: RuleLinkContext,
   lookup: RuleReferenceLookup,
 ): SingleResolution {
-  const parsed = parseRuleReference(ref)
-  const moduleSlug = parsed.moduleSlug ?? context.moduleSlug
+  const moduleSlug = endpoint.moduleSlug ?? context.moduleSlug ?? null
+  const key = globalRuleNumberKey(endpoint.number)
 
-  if (moduleSlug) {
+  if (moduleSlug !== null) {
     const mod = moduleSlug === 'core' ? lookup.coreModule() : lookup.moduleBySlug(moduleSlug)
-    if (!mod) return { state: 'unavailable', rule: null }
-    const rule = lookup.ruleInModule(mod.id, parsed.number) ?? null
+    if (!mod) return { state: 'unavailable', reason: 'unknown_slug', rule: null }
+    const rule = lookup.ruleInModule(mod.id, key) ?? null
     if (rule) return stateFor(rule, lookup)
-    return { state: lookup.hasRuleLoadFailure(mod.id) ? 'error' : 'unavailable', rule: null }
+    return {
+      state: lookup.hasRuleLoadFailure(mod.id) ? 'error' : 'unavailable',
+      reason: 'unknown_number',
+      rule: null,
+    }
   }
 
-  const key = globalRuleNumberKey(parsed.number)
   if (lookup.globalRuleNumbers) {
-    if (lookup.isAmbiguousGlobalNumberKey(key)) return { state: 'ambiguous', rule: null }
+    if (lookup.isAmbiguousGlobalNumberKey(key)) {
+      return { state: 'ambiguous', reason: null, rule: null }
+    }
     const globalRule = lookup.ruleByGlobalNumberKey(key) ?? null
     if (globalRule) return stateFor(globalRule, lookup)
     return {
       state: lookup.hasReadableRuleLoadFailure() ? 'error' : 'unavailable',
+      reason: 'unknown_number',
       rule: null,
     }
   }
 
   const moduleId = context.moduleId
-  if (!moduleId) return { state: 'unavailable', rule: null }
-  const rule = lookup.ruleInModule(moduleId, parsed.number) ?? null
+  if (!moduleId) return { state: 'unavailable', reason: 'unknown_slug', rule: null }
+  const rule = lookup.ruleInModule(moduleId, key) ?? null
   if (rule) return stateFor(rule, lookup)
-  return { state: lookup.hasRuleLoadFailure(moduleId) ? 'error' : 'unavailable', rule: null }
+  return {
+    state: lookup.hasRuleLoadFailure(moduleId) ? 'error' : 'unavailable',
+    reason: 'unknown_number',
+    rule: null,
+  }
+}
+
+function target(rule: Rule | null): Rule | null {
+  return rule
 }
 
 /**
@@ -121,40 +217,72 @@ export function resolveRuleReference(
   context: RuleLinkContext,
   lookup: RuleReferenceLookup,
 ): RuleReferenceResolution {
-  const range = parseRuleRange(ref)
-  if (!range) {
-    const single = resolveSingle(ref, context, lookup)
-    return { state: single.state, rule: single.rule, range: null }
+  const parsed = parseContractReference(ref)
+
+  if (!parsed.range) {
+    const single = resolveEndpoint(
+      { moduleSlug: parsed.moduleSlug, number: parsed.number },
+      context,
+      lookup,
+    )
+    return {
+      state: single.state,
+      reason: single.reason,
+      rule: single.rule,
+      range: null,
+    }
   }
 
-  const from = resolveSingle(range.from, context, lookup)
-  const to = resolveSingle(range.to, context, lookup)
-  const states = [from.state, to.state]
-
+  const from = resolveEndpoint(parsed.range.from, context, lookup)
+  const to = resolveEndpoint(parsed.range.to, context, lookup)
   let state: RuleLinkState
-  if (states.includes('error')) state = 'error'
-  else if (states.includes('unavailable')) state = 'unavailable'
-  else if (states.includes('ambiguous')) state = 'ambiguous'
-  else if (!from.rule || !to.rule || from.rule.module_id !== to.rule.module_id)
-    state = 'unavailable'
-  else state = states.every((endpoint) => endpoint === 'inactive') ? 'inactive' : 'active'
+  let reason = from.reason ?? to.reason
 
-  return { state, rule: null, range: { from: from.rule, to: to.rule } }
+  if (from.rule && to.rule) {
+    if (from.rule.module_id !== to.rule.module_id) {
+      state = 'unavailable'
+      reason = 'invalid_range'
+    } else {
+      const fromOrder = lookup.ruleOrderInModule(from.rule.module_id, from.rule.id)
+      const toOrder = lookup.ruleOrderInModule(to.rule.module_id, to.rule.id)
+
+      if (fromOrder === undefined || toOrder === undefined) {
+        state = 'unavailable'
+        reason = 'invalid_range'
+      } else if (fromOrder > toOrder) {
+        state = 'unavailable'
+        reason = 'reversed_range'
+      } else {
+        state = from.state === 'inactive' && to.state === 'inactive' ? 'inactive' : 'active'
+        reason = null
+      }
+    }
+  } else {
+    const states = [from.state, to.state]
+    if (states.includes('error')) state = 'error'
+    else if (states.includes('unavailable')) state = 'unavailable'
+    else if (states.includes('ambiguous')) state = 'ambiguous'
+    else state = 'unavailable'
+  }
+
+  return {
+    state,
+    reason,
+    rule: null,
+    range: { from: target(from.rule), to: target(to.rule) },
+  }
 }
 
 /**
- * Split an optional `slug:` prefix off a stored rule reference.
- *
- * Stored refs are bare (`1.2`) or module-qualified (`o:O.5.1`) on systems whose
- * rule numbers are not global. Rule numbers themselves never contain a colon.
+ * Split an optional `slug:` qualifier and `#label` off a stored rule reference.
+ * `#label` is metadata only and is stripped from resolution inputs.
  */
 export function parseRuleReference(ref: string): ParsedRuleReference {
-  const trimmed = ref.trim()
-  const colon = trimmed.indexOf(':')
-  if (colon <= 0) return { number: trimmed }
+  const parsed = parseContractReference(ref)
   return {
-    moduleSlug: trimmed.slice(0, colon),
-    number: trimmed.slice(colon + 1).trim(),
+    ...(parsed.moduleSlug !== null ? { moduleSlug: parsed.moduleSlug } : {}),
+    number: parsed.number,
+    ...(parsed.label !== null ? { label: parsed.label } : {}),
   }
 }
 
@@ -169,19 +297,9 @@ export interface ParsedRuleRange {
  * (non-range) reference.
  */
 export function parseRuleRange(range: string): ParsedRuleRange | null {
-  const parsed = parseRuleReference(range)
-  const separator = parsed.number.indexOf('-')
-  if (separator === -1) return null
-
-  let from = parsed.number.slice(0, separator).trim()
-  let to = parsed.number.slice(separator + 1).trim()
-
-  if (parsed.moduleSlug) {
-    if (!from.includes(':')) from = `${parsed.moduleSlug}:${from}`
-    if (!to.includes(':')) to = `${parsed.moduleSlug}:${to}`
-  }
-
-  return { from, to }
+  const parsed = parseContractReference(range)
+  if (!parsed.range) return null
+  return { from: formatEndpoint(parsed.range.from), to: formatEndpoint(parsed.range.to) }
 }
 
 /**

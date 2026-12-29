@@ -1,0 +1,1498 @@
+{
+  "ignored_chapters": ["F", "O", "P", "Q", "R", "S", "T"],
+  "parse": [
+    {
+      "name": "bare number",
+      "input": "1.2",
+      "slug": null,
+      "number": "1.2",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "module-qualified reference",
+      "input": "o:O.5.1",
+      "slug": "o",
+      "number": "O.5.1",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "reserved core qualifier",
+      "input": "core:3.4",
+      "slug": "core",
+      "number": "3.4",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "custom label",
+      "input": "1.2#The Rule",
+      "slug": null,
+      "number": "1.2",
+      "label": "The Rule",
+      "range": null
+    },
+    {
+      "name": "empty label is absent",
+      "input": "1.2#",
+      "slug": null,
+      "number": "1.2",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "whitespace-only label is absent",
+      "input": "1.2#   ",
+      "slug": null,
+      "number": "1.2",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "trims reference slug number and label",
+      "input": "  o : O.5.1 #  Label  ",
+      "slug": "o",
+      "number": "O.5.1",
+      "label": "Label",
+      "range": null
+    },
+    {
+      "name": "trims bare reference",
+      "input": "   1.2   ",
+      "slug": null,
+      "number": "1.2",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "preserves authored case in lowercase number",
+      "input": "a.1",
+      "slug": null,
+      "number": "a.1",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "preserves authored case in qualifier",
+      "input": "CORE:3.4",
+      "slug": "CORE",
+      "number": "3.4",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "hyphenated module slug is not a range",
+      "input": "red-barricades:O.5.1",
+      "slug": "red-barricades",
+      "number": "O.5.1",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "hyphenated whole-range qualifier is not a range",
+      "input": "red-barricades:O.5.1-O.5.3",
+      "slug": "red-barricades",
+      "number": "O.5.1-O.5.3",
+      "label": null,
+      "range": { "from": "red-barricades:O.5.1", "to": "red-barricades:O.5.3" }
+    },
+    {
+      "name": "bare range",
+      "input": "1.2-1.4",
+      "slug": null,
+      "number": "1.2-1.4",
+      "label": null,
+      "range": { "from": "1.2", "to": "1.4" }
+    },
+    {
+      "name": "range with whole-range prefix",
+      "input": "o:O.5.1-O.5.3",
+      "slug": "o",
+      "number": "O.5.1-O.5.3",
+      "label": null,
+      "range": { "from": "o:O.5.1", "to": "o:O.5.3" }
+    },
+    {
+      "name": "range with repeated endpoint prefix",
+      "input": "o:O.5.1-o:O.5.3",
+      "slug": "o",
+      "number": "O.5.1-o:O.5.3",
+      "label": null,
+      "range": { "from": "o:O.5.1", "to": "o:O.5.3" }
+    },
+    {
+      "name": "range with explicit endpoint qualifier overriding whole prefix",
+      "input": "o:O.5.1-exp:E.1",
+      "slug": "o",
+      "number": "O.5.1-exp:E.1",
+      "label": null,
+      "range": { "from": "o:O.5.1", "to": "exp:E.1" }
+    },
+    {
+      "name": "range trims endpoints and label",
+      "input": "  o :  O.5.1 - O.5.3  #  Range label  ",
+      "slug": "o",
+      "number": "O.5.1-O.5.3",
+      "label": "Range label",
+      "range": { "from": "o:O.5.1", "to": "o:O.5.3" }
+    },
+    {
+      "name": "cross-module range with explicit to qualifier",
+      "input": "core:1.1-exp:E.1",
+      "slug": "core",
+      "number": "1.1-exp:E.1",
+      "label": null,
+      "range": { "from": "core:1.1", "to": "exp:E.1" }
+    },
+    {
+      "name": "label does not affect range parsing",
+      "input": "1.2-1.4#Range",
+      "slug": null,
+      "number": "1.2-1.4",
+      "label": "Range",
+      "range": { "from": "1.2", "to": "1.4" }
+    },
+    {
+      "name": "empty reference",
+      "input": "",
+      "slug": null,
+      "number": "",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "whitespace-only reference",
+      "input": "   ",
+      "slug": null,
+      "number": "",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "label-only reference",
+      "input": "#Label",
+      "slug": null,
+      "number": "",
+      "label": "Label",
+      "range": null
+    },
+    {
+      "name": "empty qualifier is absent",
+      "input": ":1.2",
+      "slug": null,
+      "number": "1.2",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "qualified empty number",
+      "input": "core:",
+      "slug": "core",
+      "number": "",
+      "label": null,
+      "range": null
+    },
+    {
+      "name": "malformed trailing range endpoint",
+      "input": "1.2-",
+      "slug": null,
+      "number": "1.2-",
+      "label": null,
+      "range": { "from": "1.2", "to": "" }
+    }
+  ],
+  "number_keys": [
+    { "input": "1.2", "key": "1.2" },
+    { "input": "  A.1  ", "key": "a.1" },
+    { "input": "Exp.E.1.2", "key": "exp.e.1.2" },
+    { "input": "  X.9 ", "key": "x.9" }
+  ],
+  "systems": {
+    "local": {
+      "global_rule_numbers": false,
+      "modules": [
+        {
+          "id": "core",
+          "slug": "core",
+          "is_core": true,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "core-1-1", "number": "1.1", "parent_id": null, "sort_order": 0 },
+            { "id": "core-1-2", "number": "1.2", "parent_id": null, "sort_order": 2 },
+            { "id": "core-1-3", "number": "1.3", "parent_id": null, "sort_order": 3 },
+            { "id": "core-1-4", "number": "1.4", "parent_id": null, "sort_order": 4 },
+            { "id": "core-1-1-1", "number": "1.1.1", "parent_id": "core-1-1", "sort_order": 0 },
+            { "id": "core-1-9", "number": "1.9", "parent_id": "missing-parent", "sort_order": 0 },
+            { "id": "core-A1", "number": "A.1", "parent_id": null, "sort_order": 5 }
+          ]
+        },
+        {
+          "id": "exp",
+          "slug": "exp",
+          "is_core": false,
+          "active": false,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "exp-1-1", "number": "1.1", "parent_id": null, "sort_order": 0 },
+            { "id": "exp-E1", "number": "E.1", "parent_id": null, "sort_order": 1 },
+            { "id": "exp-E2", "number": "E.2", "parent_id": null, "sort_order": 2 }
+          ]
+        },
+        {
+          "id": "o",
+          "slug": "o",
+          "is_core": false,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "o-O1", "number": "O.1", "parent_id": null, "sort_order": 0 },
+            { "id": "o-O2", "number": "O.2", "parent_id": null, "sort_order": 1 }
+          ]
+        }
+      ]
+    },
+    "global": {
+      "global_rule_numbers": true,
+      "modules": [
+        {
+          "id": "core",
+          "slug": "core",
+          "is_core": true,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "global-core-1-1", "number": "1.1", "parent_id": null, "sort_order": 0 },
+            { "id": "global-core-A2", "number": "A.2", "parent_id": null, "sort_order": 1 },
+            { "id": "global-core-X1", "number": "X.1", "parent_id": null, "sort_order": 2 }
+          ]
+        },
+        {
+          "id": "exp",
+          "slug": "exp",
+          "is_core": false,
+          "active": false,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "global-exp-2-1", "number": "2.1", "parent_id": null, "sort_order": 0 },
+            { "id": "global-exp-a2", "number": "a.2", "parent_id": null, "sort_order": 1 }
+          ]
+        }
+      ]
+    },
+    "core_alias": {
+      "global_rule_numbers": false,
+      "modules": [
+        {
+          "id": "bcs",
+          "slug": "bcs",
+          "is_core": true,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "bcs-1-1", "number": "1.1", "parent_id": null, "sort_order": 0 }
+          ]
+        },
+        {
+          "id": "arracourt",
+          "slug": "arracourt",
+          "is_core": false,
+          "active": false,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "arr-3-1", "number": "3.1", "parent_id": null, "sort_order": 0 }
+          ]
+        },
+        {
+          "id": "core-module",
+          "slug": "core",
+          "is_core": false,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "noncore-9-9", "number": "9.9", "parent_id": null, "sort_order": 0 }
+          ]
+        }
+      ]
+    },
+    "failures": {
+      "global_rule_numbers": false,
+      "modules": [
+        {
+          "id": "core",
+          "slug": "core",
+          "is_core": true,
+          "active": true,
+          "load_failed": true,
+          "readable": true,
+          "rules": [
+            { "id": "fail-core-1-1", "number": "1.1", "parent_id": null, "sort_order": 0 }
+          ]
+        },
+        {
+          "id": "exp",
+          "slug": "exp",
+          "is_core": false,
+          "active": false,
+          "load_failed": true,
+          "readable": true,
+          "rules": []
+        }
+      ]
+    },
+    "global_failure": {
+      "global_rule_numbers": true,
+      "modules": [
+        {
+          "id": "core",
+          "slug": "core",
+          "is_core": true,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "gf-core-A1", "number": "A.1", "parent_id": null, "sort_order": 0 }
+          ]
+        },
+        {
+          "id": "exp",
+          "slug": "exp",
+          "is_core": false,
+          "active": true,
+          "load_failed": true,
+          "readable": true,
+          "rules": []
+        }
+      ]
+    },
+    "ambiguous": {
+      "global_rule_numbers": true,
+      "modules": [
+        {
+          "id": "core",
+          "slug": "core",
+          "is_core": true,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "amb-core-A1", "number": "A.1", "parent_id": null, "sort_order": 0 }
+          ]
+        },
+        {
+          "id": "exp",
+          "slug": "exp",
+          "is_core": false,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "amb-exp-a1", "number": "a.1", "parent_id": null, "sort_order": 0 }
+          ]
+        }
+      ]
+    },
+    "ambiguous_failure": {
+      "global_rule_numbers": true,
+      "modules": [
+        {
+          "id": "core",
+          "slug": "core",
+          "is_core": true,
+          "active": true,
+          "load_failed": true,
+          "readable": true,
+          "rules": [
+            { "id": "af-core-A1", "number": "A.1", "parent_id": null, "sort_order": 0 }
+          ]
+        },
+        {
+          "id": "exp",
+          "slug": "exp",
+          "is_core": false,
+          "active": true,
+          "load_failed": true,
+          "readable": true,
+          "rules": [
+            { "id": "af-exp-a1", "number": "a.1", "parent_id": null, "sort_order": 0 }
+          ]
+        }
+      ]
+    }
+  },
+  "resolve": [
+    {
+      "name": "local bare reference in owning module",
+      "system": "local",
+      "reference": "1.2",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "1.2" },
+        "range": null
+      }
+    },
+    {
+      "name": "local bare reference in inactive module",
+      "system": "local",
+      "reference": "E.1",
+      "context": { "module_id": "exp" },
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "exp", "number": "E.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "context module slug resolves a bare reference",
+      "system": "local",
+      "reference": "E.1",
+      "context": { "module_slug": "exp" },
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "exp", "number": "E.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "module-local same number prefers owning module core",
+      "system": "local",
+      "reference": "1.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "1.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "module-local same number prefers owning module exp",
+      "system": "local",
+      "reference": "1.1",
+      "context": { "module_id": "exp" },
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "exp", "number": "1.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "context module slug same number resolves exp",
+      "system": "local",
+      "reference": "1.1",
+      "context": { "module_slug": "exp" },
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "exp", "number": "1.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "module-local Rule-number lookup is case folded",
+      "system": "local",
+      "reference": "a.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "A.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "module-local Rule-number lookup folds lowercase stored number",
+      "system": "local",
+      "reference": "e.1",
+      "context": { "module_id": "exp" },
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "exp", "number": "E.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "qualified Rule-number lookup is case folded",
+      "system": "local",
+      "reference": "core:a.1",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "A.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "trimmed qualified reference with label resolves",
+      "system": "local",
+      "reference": "  core : 1.2 #Label ",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "1.2" },
+        "range": null
+      }
+    },
+    {
+      "name": "orphan single Rule still resolves",
+      "system": "local",
+      "reference": "1.9",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "1.9" },
+        "range": null
+      }
+    },
+    {
+      "name": "reserved core qualifier targets the core Module even with another core slug",
+      "system": "core_alias",
+      "reference": "core:1.1",
+      "context": { "module_id": "arracourt" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "bcs", "number": "1.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "reserved core qualifier does not target a non-core module slugged core",
+      "system": "core_alias",
+      "reference": "core:9.9",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "core qualifier is a reserved lowercase literal",
+      "system": "core_alias",
+      "reference": "CORE:1.1",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_slug",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "module slug resolves by exact trimmed match",
+      "system": "core_alias",
+      "reference": "bcs:1.1",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "bcs", "number": "1.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "inactive qualified module resolves inactive",
+      "system": "core_alias",
+      "reference": "arracourt:3.1",
+      "context": {},
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "arracourt", "number": "3.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "hyphenated slug is looked up as a module slug",
+      "system": "local",
+      "reference": "red-barricades:1.1",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_slug",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "unknown module slug",
+      "system": "local",
+      "reference": "missing:1.1",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_slug",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "unknown local number",
+      "system": "local",
+      "reference": "9.9",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "unknown qualified number",
+      "system": "local",
+      "reference": "core:9.9",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "bare local reference without owning module",
+      "system": "local",
+      "reference": "1.1",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_slug",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "unknown context module id",
+      "system": "local",
+      "reference": "1.1",
+      "context": { "module_id": "ghost" },
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "global bare number resolves system-wide",
+      "system": "global",
+      "reference": "1.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "1.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "global bare number ignores module id and resolves inactive rule",
+      "system": "global",
+      "reference": "2.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "exp", "number": "2.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "global bare number lookup is case folded",
+      "system": "global",
+      "reference": "x.1",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "X.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "context module slug takes precedence over global index",
+      "system": "global",
+      "reference": "1.1",
+      "context": { "module_slug": "exp" },
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "ambiguous global number",
+      "system": "global",
+      "reference": "A.2",
+      "context": {},
+      "expected": {
+        "state": "ambiguous",
+        "reason": null,
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "ambiguous global number lowercase variant",
+      "system": "global",
+      "reference": "a.2",
+      "context": {},
+      "expected": {
+        "state": "ambiguous",
+        "reason": null,
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "explicit qualifier resolves one target of ambiguous global number",
+      "system": "global",
+      "reference": "core:a.2",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "A.2" },
+        "range": null
+      }
+    },
+    {
+      "name": "explicit qualifier resolves inactive target of ambiguous global number",
+      "system": "global",
+      "reference": "exp:A.2",
+      "context": {},
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": { "module_id": "exp", "number": "a.2" },
+        "range": null
+      }
+    },
+    {
+      "name": "resolved rule stays resolved when a module failed to load",
+      "system": "failures",
+      "reference": "1.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "1.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "missing number in failed owning module reports error",
+      "system": "failures",
+      "reference": "1.2",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "error",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "missing number in failed qualified module reports error",
+      "system": "failures",
+      "reference": "exp:E.1",
+      "context": {},
+      "expected": {
+        "state": "error",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "unknown module does not report load error",
+      "system": "failures",
+      "reference": "missing:1.2",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_slug",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "global unresolved number reports readable load failure",
+      "system": "global_failure",
+      "reference": "9.9",
+      "context": {},
+      "expected": {
+        "state": "error",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "global resolved number stays active when another module failed",
+      "system": "global_failure",
+      "reference": "A.1",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "A.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "ambiguous global number in module with load failure",
+      "system": "ambiguous_failure",
+      "reference": "A.1",
+      "context": {},
+      "expected": {
+        "state": "ambiguous",
+        "reason": null,
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "ambiguous global number is unaffected by load failure",
+      "system": "ambiguous",
+      "reference": "a.1",
+      "context": {},
+      "expected": {
+        "state": "ambiguous",
+        "reason": null,
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "ambiguous global number resolved by qualifier",
+      "system": "ambiguous",
+      "reference": "core:A.1",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core", "number": "A.1" },
+        "range": null
+      }
+    },
+    {
+      "name": "forward same-module range",
+      "system": "local",
+      "reference": "1.1-1.4",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": { "module_id": "core", "number": "1.4" }
+        }
+      }
+    },
+    {
+      "name": "depth-first range from parent to child",
+      "system": "local",
+      "reference": "1.1-1.1.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": { "module_id": "core", "number": "1.1.1" }
+        }
+      }
+    },
+    {
+      "name": "depth-first range from child to following sibling",
+      "system": "local",
+      "reference": "1.1.1-1.2",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1.1" },
+          "to": { "module_id": "core", "number": "1.2" }
+        }
+      }
+    },
+    {
+      "name": "equal endpoints are a valid range",
+      "system": "local",
+      "reference": "1.2-1.2",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.2" },
+          "to": { "module_id": "core", "number": "1.2" }
+        }
+      }
+    },
+    {
+      "name": "reversed same-module range is unavailable",
+      "system": "local",
+      "reference": "1.4-1.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "unavailable",
+        "reason": "reversed_range",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.4" },
+          "to": { "module_id": "core", "number": "1.1" }
+        }
+      }
+    },
+    {
+      "name": "reversed depth-first range is unavailable",
+      "system": "local",
+      "reference": "1.2-1.1.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "unavailable",
+        "reason": "reversed_range",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.2" },
+          "to": { "module_id": "core", "number": "1.1.1" }
+        }
+      }
+    },
+    {
+      "name": "range trims label and endpoints and folds case",
+      "system": "local",
+      "reference": "  core :  1.1 - 1.2 # Label ",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": { "module_id": "core", "number": "1.2" }
+        }
+      }
+    },
+    {
+      "name": "range whole qualifier applies to bare endpoints",
+      "system": "local",
+      "reference": "o:O.1-O.2",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "o", "number": "O.1" },
+          "to": { "module_id": "o", "number": "O.2" }
+        }
+      }
+    },
+    {
+      "name": "range explicit endpoint prefixes resolve and fold case",
+      "system": "local",
+      "reference": "o:o.1-o.2",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "o", "number": "O.1" },
+          "to": { "module_id": "o", "number": "O.2" }
+        }
+      }
+    },
+    {
+      "name": "inactive Module range is inactive",
+      "system": "local",
+      "reference": "exp:E.1-E.2",
+      "context": { "module_id": "exp" },
+      "expected": {
+        "state": "inactive",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "exp", "number": "E.1" },
+          "to": { "module_id": "exp", "number": "E.2" }
+        }
+      }
+    },
+    {
+      "name": "cross-Module range is invalid but carries resolved endpoints",
+      "system": "local",
+      "reference": "core:1.1-exp:E.1",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "invalid_range",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": { "module_id": "exp", "number": "E.1" }
+        }
+      }
+    },
+    {
+      "name": "cross-Module global range is invalid",
+      "system": "global",
+      "reference": "1.1-2.1",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "invalid_range",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": { "module_id": "exp", "number": "2.1" }
+        }
+      }
+    },
+    {
+      "name": "forward global range in one Module",
+      "system": "global",
+      "reference": "1.1-x.1",
+      "context": {},
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": { "module_id": "core", "number": "X.1" }
+        }
+      }
+    },
+    {
+      "name": "reversed global range in one Module is unavailable",
+      "system": "global",
+      "reference": "X.1-1.1",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "reversed_range",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "X.1" },
+          "to": { "module_id": "core", "number": "1.1" }
+        }
+      }
+    },
+    {
+      "name": "orphan endpoint makes range invalid",
+      "system": "local",
+      "reference": "1.1-1.9",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "unavailable",
+        "reason": "invalid_range",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": { "module_id": "core", "number": "1.9" }
+        }
+      }
+    },
+    {
+      "name": "reversed orphan endpoint is invalid not reversed",
+      "system": "local",
+      "reference": "1.9-1.1",
+      "context": { "module_id": "core" },
+      "expected": {
+        "state": "unavailable",
+        "reason": "invalid_range",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.9" },
+          "to": { "module_id": "core", "number": "1.1" }
+        }
+      }
+    },
+    {
+      "name": "range with one missing endpoint is unavailable",
+      "system": "local",
+      "reference": "core:1.1-core:9.9",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": {
+          "from": { "module_id": "core", "number": "1.1" },
+          "to": null
+        }
+      }
+    },
+    {
+      "name": "range with unknown module endpoint reports unknown slug",
+      "system": "local",
+      "reference": "missing:1.1-core:1.2",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_slug",
+        "rule": null,
+        "range": {
+          "from": null,
+          "to": { "module_id": "core", "number": "1.2" }
+        }
+      }
+    },
+    {
+      "name": "range error outranks unavailable endpoint",
+      "system": "failures",
+      "reference": "exp:E.1-missing:E.2",
+      "context": {},
+      "expected": {
+        "state": "error",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": {
+          "from": null,
+          "to": null
+        }
+      }
+    },
+    {
+      "name": "range error outranks ambiguous endpoint",
+      "system": "ambiguous_failure",
+      "reference": "A.1-9.9",
+      "context": {},
+      "expected": {
+        "state": "error",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": {
+          "from": null,
+          "to": null
+        }
+      }
+    },
+    {
+      "name": "range unavailable outranks ambiguous endpoint",
+      "system": "ambiguous",
+      "reference": "A.1-9.9",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_number",
+        "rule": null,
+        "range": {
+          "from": null,
+          "to": null
+        }
+      }
+    },
+    {
+      "name": "range whose endpoints are both ambiguous",
+      "system": "ambiguous",
+      "reference": "A.1-a.1",
+      "context": {},
+      "expected": {
+        "state": "ambiguous",
+        "reason": null,
+        "rule": null,
+        "range": {
+          "from": null,
+          "to": null
+        }
+      }
+    }
+  ],
+  "lint": [
+    {
+      "name": "resolved local reference",
+      "system": "local",
+      "reference": "1.2",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": null
+    },
+    {
+      "name": "trimmed qualified labeled reference resolves",
+      "system": "local",
+      "reference": "  core :  1.2 #Label ",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": null
+    },
+    {
+      "name": "case-folded local Rule number resolves",
+      "system": "local",
+      "reference": "a.1",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": null
+    },
+    {
+      "name": "case-folded inactive module Rule number resolves",
+      "system": "local",
+      "reference": "e.1",
+      "context": { "module_id": "exp" },
+      "ignored": false,
+      "reason": null
+    },
+    {
+      "name": "case-folded global Rule number resolves",
+      "system": "global",
+      "reference": "x.1",
+      "context": {},
+      "ignored": false,
+      "reason": null
+    },
+    {
+      "name": "forward range resolves",
+      "system": "local",
+      "reference": "1.1-1.4",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": null
+    },
+    {
+      "name": "whole-prefix range into ignored chapter is suppressed",
+      "system": "local",
+      "reference": "o:O.1-O.2",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "trimmed labeled case-folded range into ignored chapter is suppressed",
+      "system": "local",
+      "reference": " o : o.1 - O.2 #Label ",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "inactive range resolves for lint",
+      "system": "local",
+      "reference": "exp:E.1-E.2",
+      "context": { "module_id": "exp" },
+      "ignored": false,
+      "reason": null
+    },
+    {
+      "name": "unknown local number",
+      "system": "local",
+      "reference": "9.9",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_number"
+    },
+    {
+      "name": "unknown qualified number",
+      "system": "local",
+      "reference": "core:9.9",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_number"
+    },
+    {
+      "name": "unknown module slug",
+      "system": "local",
+      "reference": "missing:1.1",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_slug"
+    },
+    {
+      "name": "hyphenated unknown slug is not a range",
+      "system": "local",
+      "reference": "red-barricades:1.1",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_slug"
+    },
+    {
+      "name": "label is stripped before unresolved number lookup",
+      "system": "local",
+      "reference": "9.9#Missing",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_number"
+    },
+    {
+      "name": "range missing endpoint",
+      "system": "local",
+      "reference": "1.1-9.9",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_number"
+    },
+    {
+      "name": "range unknown module endpoint",
+      "system": "local",
+      "reference": "missing:1.1-core:1.2",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_slug"
+    },
+    {
+      "name": "reversed same-module range",
+      "system": "local",
+      "reference": "1.4-1.1",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "reversed_range"
+    },
+    {
+      "name": "reversed depth-first range",
+      "system": "local",
+      "reference": "1.2-1.1.1",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "reversed_range"
+    },
+    {
+      "name": "cross-module range is invalid",
+      "system": "local",
+      "reference": "core:1.1-exp:E.1",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "invalid_range"
+    },
+    {
+      "name": "orphan range endpoint is invalid",
+      "system": "local",
+      "reference": "1.1-1.9",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "invalid_range"
+    },
+    {
+      "name": "non-ignored chapter reference",
+      "system": "local",
+      "reference": "C.9.9",
+      "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_number"
+    },
+    {
+      "name": "ignored chapter F",
+      "system": "local",
+      "reference": "F.9",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter O uppercase",
+      "system": "local",
+      "reference": "O.1.2",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter O lowercase",
+      "system": "local",
+      "reference": "o.1.2",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter with qualifier and label",
+      "system": "local",
+      "reference": "core:O.1.2#Label",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter P",
+      "system": "local",
+      "reference": "P.9",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter Q",
+      "system": "local",
+      "reference": "Q.9",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter R",
+      "system": "local",
+      "reference": "R.9",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter S",
+      "system": "local",
+      "reference": "S.9",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored chapter T",
+      "system": "local",
+      "reference": "T.9",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored range chapter",
+      "system": "local",
+      "reference": "T.1-T.2",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored reversed range is suppressed",
+      "system": "local",
+      "reference": "T.2-T.1",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    },
+    {
+      "name": "ignored qualified range chapter",
+      "system": "local",
+      "reference": "core:T.1-T.2",
+      "context": { "module_id": "core" },
+      "ignored": true,
+      "reason": null
+    }
+  ]
+}

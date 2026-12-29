@@ -151,6 +151,33 @@ describe('rendered Rule link availability', () => {
     }
   })
 
+  it('disables reversed and orphan ranges instead of rendering navigable links', async () => {
+    await loadDraft('core', [
+      rule('core-1', 'core', '1.1', { sort_order: 0 }),
+      rule('core-2', 'core', '1.2', { sort_order: 1, content: '{{L:1.2-1.1}} {{L:1.1-1.9}}' }),
+      rule('core-orphan', 'core', '1.9', { parent_id: 'missing-parent' }),
+    ])
+    const contentStore = useContentStore()
+
+    const wrapper = mount(RuleDetailChildren, {
+      props: {
+        rule: contentStore.rulesById.get('core-2')!,
+        childrenMap: contentStore.childrenMap,
+        depth: 0,
+      },
+    })
+
+    for (const selector of ['1.2-1.1', '1.1-1.9']) {
+      const range = link(wrapper, `data-rule-range="${selector}"`)
+      expect(range.exists()).toBe(true)
+      expect(range.attributes('data-rule-state')).toBe('unavailable')
+      expect(range.attributes('data-rule-disabled')).toBe('true')
+    }
+    expect(contentStore.resolveRuleRange('1.2-1.1', { moduleId: 'core' })).toBeNull()
+    expect(contentStore.resolveRuleRange('1.1-1.9', { moduleId: 'core' })).toBeNull()
+    expect(contentStore.hasRuleReference('1.2-1.1', 'core')).toBe(false)
+  })
+
   it('resolves a bare local-number link in the module that owns the content', () => {
     const contentStore = useContentStore()
     const displayed = rule('exp-1', 'exp', 'E.1', {

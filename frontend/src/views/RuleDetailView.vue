@@ -56,6 +56,10 @@ const rangeValidation = computed((): RangeValidation => {
   const fromIndex = flattened.findIndex((r) => r.id === from.id)
   const toIndex = flattened.findIndex((r) => r.id === to.id)
 
+  if (fromIndex === -1 || toIndex === -1) {
+    return { valid: false, error: 'Invalid range: endpoints could not be ordered.' }
+  }
+
   if (toIndex < fromIndex) {
     return {
       valid: false,

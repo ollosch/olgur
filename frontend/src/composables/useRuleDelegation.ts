@@ -103,7 +103,8 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     const flattened = contentStore.flattenedRulesByModule.get(from.module_id) ?? []
     const fromIdx = flattened.findIndex((candidate) => candidate.id === from.id)
     const toIdx = flattened.findIndex((candidate) => candidate.id === to.id)
-    return fromIdx !== -1 && toIdx >= fromIdx ? flattened.slice(fromIdx, toIdx + 1) : [from, to]
+    if (fromIdx === -1 || toIdx === -1 || toIdx < fromIdx) return []
+    return flattened.slice(fromIdx, toIdx + 1)
   }
 
   function targetElement(node: EventTarget | null): HTMLElement | null {

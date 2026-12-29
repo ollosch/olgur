@@ -24,7 +24,12 @@ import sup from 'markdown-it-sup'
 import DOMPurify from 'dompurify'
 import { API_BASE_URL } from '@/lib/apiConfig'
 import { markdownDirectives } from '@/lib/markdownDirectives'
-import type { RuleLinkContext, RuleLinkState, RuleLinkStateResolver } from '@/lib/ruleReferences'
+import {
+  parseRuleReference,
+  type RuleLinkContext,
+  type RuleLinkState,
+  type RuleLinkStateResolver,
+} from '@/lib/ruleReferences'
 
 /** Owning System and Module slugs used to build media image URLs. */
 export interface MediaImageContext {
@@ -427,20 +432,18 @@ function restoreTokens(html: string, tokens: string[]): string {
  * (`1.2-1.4`), or a module-qualified range (`core:1.2-1.4`).
  */
 function renderRuleLink(key: string, options?: RenderContentOptions): string {
-  const hashIdx = key.indexOf('#')
-  const ref = hashIdx === -1 ? key : key.slice(0, hashIdx)
-  const label = hashIdx === -1 ? null : key.slice(hashIdx + 1)
+  const parsed = parseRuleReference(key)
+  const numOrRange = parsed.number
+  const label = parsed.label ?? null
 
-  const colonIdx = ref.indexOf(':')
-  if (colonIdx !== -1) {
-    const slug = ref.slice(0, colonIdx)
-    const numOrRange = ref.slice(colonIdx + 1)
+  if (parsed.moduleSlug) {
+    const slug = parsed.moduleSlug
     const displaySlug = options?.ruleModuleSlug?.(slug) ?? slug
     const display = label ?? `${displaySlug}:${numOrRange}`
     return ruleLinkElement(numOrRange, display, { moduleSlug: slug }, options)
   }
 
-  return ruleLinkElement(ref, label ?? ref, {}, options)
+  return ruleLinkElement(numOrRange, label ?? numOrRange, {}, options)
 }
 
 function ruleLinkElement(
@@ -456,7 +459,10 @@ function ruleLinkElement(
     ...modifiers,
     ...(options?.ruleContext ? { moduleId: options.ruleContext } : {}),
   }
-  const state = options?.ruleLinkState?.(numOrRange, context) ?? 'active'
+  const stateReference = modifiers.moduleSlug
+    ? `${modifiers.moduleSlug}:${numOrRange}`
+    : numOrRange
+  const state = options?.ruleLinkState?.(stateReference, context) ?? 'active'
   const disabled = state === 'unavailable' || state === 'error' || state === 'ambiguous'
   const classes =
     state === 'inactive'

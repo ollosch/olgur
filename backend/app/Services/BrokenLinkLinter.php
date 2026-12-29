@@ -13,8 +13,9 @@ use App\Enums\BrokenReferenceReason;
  *
  * The lint is a pure, deterministic function over already-loaded content: it
  * performs no database access. Callers load rules and index entries, describe
- * each module as a plain array, and receive a list of {@see BrokenReference}
- * records for every reference that does not resolve.
+ * each module as a plain array (including Rule tree metadata for document
+ * order), and receive a list of {@see BrokenReference} records for every
+ * reference that does not resolve.
  */
 final class BrokenLinkLinter
 {
@@ -30,51 +31,50 @@ final class BrokenLinkLinter
     private const array IGNORED_CHAPTERS = ['F', 'O', 'P', 'Q', 'R', 'S', 'T'];
 
     /**
+     * @return list<string>
+     */
+    public static function ignoredChapters(): array
+    {
+        return self::IGNORED_CHAPTERS;
+    }
+
+    /**
      * @param  list<array{
+     *     id?: string,
      *     slug: string,
      *     is_core: bool,
-     *     numbers: list<string>,
-     *     rules: list<array{number: string, content: string}>,
+     *     active?: bool,
+     *     load_failed?: bool,
+     *     readable?: bool,
+     *     rules: list<array{
+     *         id?: string,
+     *         number: string,
+     *         content?: string,
+     *         parent_id?: string|null,
+     *         sort_order?: int
+     *     }>,
      *     entries: list<array{term: string, refs: list<string>}>
      * }>  $modules
      * @return list<BrokenReference>
      */
     public static function lint(bool $globalRuleNumbers, array $modules): array
     {
-        /** @var array<string, array<string, true>> $numbersBySlug */
-        $numbersBySlug = [];
-        /** @var array<string, true> $allNumbers */
-        $allNumbers = [];
-        $coreSlug = null;
-
-        foreach ($modules as $module) {
-            $numbers = array_fill_keys($module['numbers'], true);
-            $numbersBySlug[$module['slug']] = $numbers;
-            $allNumbers += $numbers;
-
-            if ($module['is_core']) {
-                $coreSlug = $module['slug'];
-            }
-        }
-
-        // `core` is a reserved qualifier that always targets the core module,
-        // regardless of that module's slug.
-        if ($coreSlug !== null) {
-            $numbersBySlug['core'] = $numbersBySlug[$coreSlug];
-        }
-
-        $slugs = array_keys($numbersBySlug);
-
+        $resolver = RuleReferenceResolver::forSystem($globalRuleNumbers, $modules);
         $broken = [];
 
         foreach ($modules as $module) {
+            $moduleId = $module['id'] ?? $module['slug'];
+
             foreach ($module['rules'] as $rule) {
-                foreach (RuleReferenceParser::extractReferences($rule['content']) as $reference) {
+                foreach (RuleReferenceParser::extractReferenceKeys($rule['content'] ?? '') as $key) {
+                    $reference = RuleReferenceParser::parseReference($key);
+
                     if (self::isIgnoredChapter($reference['number'])) {
                         continue;
                     }
 
-                    $reason = self::resolve($reference['slug'], $reference['number'], $module['slug'], $globalRuleNumbers, $numbersBySlug, $allNumbers, $slugs);
+                    $resolution = $resolver->resolve($key, ['moduleId' => $moduleId]);
+                    $reason = self::lintReason($resolution['reason']);
 
                     if (! $reason instanceof BrokenReferenceReason) {
                         continue;
@@ -98,7 +98,8 @@ final class BrokenLinkLinter
                         continue;
                     }
 
-                    $reason = self::resolve($reference['slug'], $reference['number'], $module['slug'], $globalRuleNumbers, $numbersBySlug, $allNumbers, $slugs);
+                    $resolution = $resolver->resolve($ref, ['moduleId' => $moduleId]);
+                    $reason = self::lintReason($resolution['reason']);
 
                     if (! $reason instanceof BrokenReferenceReason) {
                         continue;
@@ -131,57 +132,13 @@ final class BrokenLinkLinter
         return in_array($chapter, self::IGNORED_CHAPTERS, true);
     }
 
-    /**
-     * @param  array<string, array<string, true>>  $numbersBySlug
-     * @param  array<string, true>  $allNumbers
-     * @param  list<string>  $slugs
-     */
-    private static function resolve(
-        ?string $slug,
-        string $number,
-        string $owningSlug,
-        bool $globalRuleNumbers,
-        array $numbersBySlug,
-        array $allNumbers,
-        array $slugs,
-    ): ?BrokenReferenceReason {
-        if (! str_contains($number, '-')) {
-            return self::resolveNumber($slug, $number, $owningSlug, $globalRuleNumbers, $numbersBySlug, $allNumbers, $slugs);
-        }
-
-        [$from, $to] = explode('-', $number, 2);
-
-        return self::resolveNumber($slug, $from, $owningSlug, $globalRuleNumbers, $numbersBySlug, $allNumbers, $slugs)
-            ?? self::resolveNumber($slug, $to, $owningSlug, $globalRuleNumbers, $numbersBySlug, $allNumbers, $slugs);
-    }
-
-    /**
-     * @param  array<string, array<string, true>>  $numbersBySlug
-     * @param  array<string, true>  $allNumbers
-     * @param  list<string>  $slugs
-     */
-    private static function resolveNumber(
-        ?string $slug,
-        string $number,
-        string $owningSlug,
-        bool $globalRuleNumbers,
-        array $numbersBySlug,
-        array $allNumbers,
-        array $slugs,
-    ): ?BrokenReferenceReason {
-        if ($slug !== null) {
-            if (! in_array($slug, $slugs, true)) {
-                return BrokenReferenceReason::UnknownSlug;
-            }
-
-            return isset($numbersBySlug[$slug][$number]) ? null : BrokenReferenceReason::UnknownNumber;
-        }
-
-        if ($globalRuleNumbers) {
-            return isset($allNumbers[$number]) ? null : BrokenReferenceReason::UnknownNumber;
-        }
-
-        return isset($numbersBySlug[$owningSlug][$number]) ? null : BrokenReferenceReason::UnknownNumber;
+    private static function lintReason(?string $reason): ?BrokenReferenceReason
+    {
+        return match ($reason) {
+            'unknown_number' => BrokenReferenceReason::UnknownNumber,
+            'unknown_slug' => BrokenReferenceReason::UnknownSlug,
+            default => null,
+        };
     }
 
     /**

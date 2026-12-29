@@ -939,12 +939,15 @@ export const useContentStore = defineStore('content', () => {
     return m
   })
 
-  /** Module-scoped rule lookup over all loaded modules: module_id → (rule.number → rule). */
+  /**
+   * Module-scoped rule lookup over all loaded modules, keyed by case-folded
+   * Rule number to match the shared reference contract.
+   */
   const rulesByModuleNumber = computed((): Map<string, Map<string, Rule>> => {
     const m = new Map<string, Map<string, Rule>>()
     for (const [moduleId, rules] of Object.entries(rulesByModule.value)) {
       const inner = new Map<string, Rule>()
-      for (const r of rules) inner.set(r.number, r)
+      for (const r of rules) inner.set(globalRuleNumberKey(r.number), r)
       m.set(moduleId, inner)
     }
     return m
@@ -953,81 +956,6 @@ export const useContentStore = defineStore('content', () => {
   const globalRuleNumbers = computed(
     (): boolean => systemStore.currentSystem?.config?.global_rule_numbers ?? false,
   )
-
-  /**
-   * The single lookup index the Rule-reference resolver reads. Building it here
-   * keeps the internal computed maps private while giving rendering,
-   * navigation, and validation one shared precedence.
-   */
-  const ruleReferenceLookup = computed((): RuleReferenceLookup => ({
-    globalRuleNumbers: globalRuleNumbers.value,
-    moduleBySlug: (slug) => moduleBySlug.value.get(slug),
-    coreModule: () => coreModule.value,
-    ruleInModule: (moduleId, number) => rulesByModuleNumber.value.get(moduleId)?.get(number),
-    ruleByGlobalNumberKey: (key) => rulesByGlobalNumberKey.value.get(key),
-    isAmbiguousGlobalNumberKey: (key) => ambiguousRuleNumbers.value.has(key),
-    isActiveModule: (moduleId) => moduleById.value.has(moduleId),
-    hasRuleLoadFailure,
-    hasReadableRuleLoadFailure: () =>
-      readableModules.value.some((module) => hasRuleLoadFailure(module.id)),
-  }))
-
-  function resolveReference(ref: string, opts?: RuleLinkContext): RuleReferenceResolution {
-    return resolveRuleReferenceResolution(ref, opts ?? {}, ruleReferenceLookup.value)
-  }
-
-  /**
-   * Projection of the shared resolution: the target of a single reference, or
-   * null when it does not resolve (including ranges).
-   */
-  function resolveRuleReference(number: string, opts?: RuleLinkContext): Rule | null {
-    return resolveReference(number, opts).rule
-  }
-
-  /**
-   * Projection of the shared resolution: the endpoints of a navigable range.
-   * A single reference, a missing endpoint, a cross-Module range, and a range
-   * rendering disables (error, unavailable, or ambiguous) all resolve to null.
-   */
-  function resolveRuleRange(ref: string, opts?: RuleLinkContext): { from: Rule; to: Rule } | null {
-    const resolution = resolveReference(ref, opts)
-    if (!resolution.range || (resolution.state !== 'active' && resolution.state !== 'inactive')) {
-      return null
-    }
-    const { from, to } = resolution.range
-    if (!from || !to || from.module_id !== to.module_id) return null
-    return { from, to }
-  }
-
-  /**
-   * Projection of the shared resolution: the state rendering uses to classify a
-   * rendered Rule link. A range aggregates `error > unavailable > ambiguous`,
-   * requires both endpoints in one Module, and is inactive only when every
-   * endpoint is inactive.
-   */
-  function ruleReferenceState(ref: string, opts?: RuleLinkContext): RuleLinkState {
-    return resolveReference(ref, opts).state
-  }
-
-  /**
-   * Projection of the shared resolution: validation accepts only a reference
-   * the resolver classifies as active or inactive, so it agrees with rendering
-   * on ambiguous, unavailable, and failed targets (including ranges).
-   */
-  function hasRuleReference(ref: string, moduleId: string): boolean {
-    const state = resolveReference(ref, { moduleId }).state
-    return state === 'active' || state === 'inactive'
-  }
-
-  /**
-   * The slug shown for a link's module qualifier: `core` maps to the core
-   * module's actual slug, while explicit slugs and unknown qualifiers pass
-   * through unchanged.
-   */
-  function ruleModuleSlug(slug: string): string {
-    const module = slug === 'core' ? coreModule.value : moduleBySlug.value.get(slug)
-    return module?.slug ?? slug
-  }
 
   /**
    * The one sorted Rule forest over every loaded Module. The three tree views
@@ -1050,12 +978,102 @@ export const useContentStore = defineStore('content', () => {
     (): Map<string, Rule[]> => ruleTree.value.flattenedRulesByModule,
   )
 
+  /** Module id → (rule id → depth-first document-order index). */
+  const ruleOrderByModule = computed((): Map<string, Map<string, number>> => {
+    const m = new Map<string, Map<string, number>>()
+    for (const [moduleId, rules] of flattenedRulesByModule.value) {
+      const order = new Map<string, number>()
+      rules.forEach((rule, index) => order.set(rule.id, index))
+      m.set(moduleId, order)
+    }
+    return m
+  })
+
   /**
    * Each Module's top-level Rules, ordered by `sort_order`, projected once from
    * the shared forest. The tree, the grouped TOC, and the flat TOC all read this
    * instead of filtering the content maps themselves.
    */
   const rootRulesByModule = computed((): Map<string, Rule[]> => ruleTree.value.rootRulesByModule)
+
+  /**
+   * The single lookup index the Rule-reference resolver reads. Building it here
+   * keeps the internal computed maps private while giving rendering,
+   * navigation, and validation one shared precedence.
+   */
+  const ruleReferenceLookup = computed((): RuleReferenceLookup => ({
+    globalRuleNumbers: globalRuleNumbers.value,
+    moduleBySlug: (slug) => moduleBySlug.value.get(slug),
+    coreModule: () => coreModule.value,
+    ruleInModule: (moduleId, numberKey) =>
+      rulesByModuleNumber.value.get(moduleId)?.get(numberKey),
+    ruleByGlobalNumberKey: (key) => rulesByGlobalNumberKey.value.get(key),
+    isAmbiguousGlobalNumberKey: (key) => ambiguousRuleNumbers.value.has(key),
+    isActiveModule: (moduleId) => moduleById.value.has(moduleId),
+    hasRuleLoadFailure,
+    hasReadableRuleLoadFailure: () =>
+      readableModules.value.some((module) => hasRuleLoadFailure(module.id)),
+    ruleOrderInModule: (moduleId, ruleId) => ruleOrderByModule.value.get(moduleId)?.get(ruleId),
+  }))
+
+  function resolveReference(ref: string, opts?: RuleLinkContext): RuleReferenceResolution {
+    return resolveRuleReferenceResolution(ref, opts ?? {}, ruleReferenceLookup.value)
+  }
+
+  /**
+   * Projection of the shared resolution: the target of a single reference, or
+   * null when it does not resolve (including ranges).
+   */
+  function resolveRuleReference(number: string, opts?: RuleLinkContext): Rule | null {
+    return resolveReference(number, opts).rule
+  }
+
+  /**
+   * Projection of the shared resolution: the endpoints of a navigable range.
+   * A single reference, a missing endpoint, a cross-Module range, a reversed or
+   * orphan range, and a range rendering disables (error, unavailable, or
+   * ambiguous) all resolve to null.
+   */
+  function resolveRuleRange(ref: string, opts?: RuleLinkContext): { from: Rule; to: Rule } | null {
+    const resolution = resolveReference(ref, opts)
+    if (!resolution.range || (resolution.state !== 'active' && resolution.state !== 'inactive')) {
+      return null
+    }
+    const { from, to } = resolution.range
+    if (!from || !to) return null
+    return { from, to }
+  }
+
+  /**
+   * Projection of the shared resolution: the state rendering uses to classify a
+   * rendered Rule link. A range aggregates `error > unavailable > ambiguous`,
+   * must have both endpoints in one Module in forward document order, and is
+   * inactive only when every endpoint is inactive.
+   */
+  function ruleReferenceState(ref: string, opts?: RuleLinkContext): RuleLinkState {
+    return resolveReference(ref, opts).state
+  }
+
+  /**
+   * Projection of the shared resolution: validation accepts only a reference
+   * the resolver classifies as active or inactive, so it agrees with rendering
+   * on ambiguous, unavailable, reversed/invalid, and failed targets (including
+   * ranges).
+   */
+  function hasRuleReference(ref: string, moduleId: string): boolean {
+    const state = resolveReference(ref, { moduleId }).state
+    return state === 'active' || state === 'inactive'
+  }
+
+  /**
+   * The slug shown for a link's module qualifier: `core` maps to the core
+   * module's actual slug, while explicit slugs and unknown qualifiers pass
+   * through unchanged.
+   */
+  function ruleModuleSlug(slug: string): string {
+    const module = slug === 'core' ? coreModule.value : moduleBySlug.value.get(slug)
+    return module?.slug ?? slug
+  }
 
   /** A Module's top-level Rules; empty when it has no loaded roots. */
   function rootRulesFor(moduleId: string): Rule[] {

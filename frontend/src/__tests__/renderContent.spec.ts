@@ -64,6 +64,40 @@ describe('renderContent', () => {
       expect(html).not.toContain('data-rule-context')
       expect(html).not.toContain('data-rule-module')
     })
+
+    it('trims references and labels and treats an empty label as absent', () => {
+      const html = renderContent('{{L:  core : 3.4 # See rule }}')
+      expect(html).toContain('data-rule-number="3.4"')
+      expect(html).toContain('data-rule-module="core"')
+      expect(html).toContain('>See rule<')
+
+      const noLabel = renderContent('{{L:1.2#   }}')
+      expect(noLabel).toContain('data-rule-number="1.2"')
+      expect(noLabel).toContain('>1.2<')
+    })
+
+    it('normalizes range endpoints and resolves state from the full qualified reference', () => {
+      const calls: Array<{ ref: string; context: unknown }> = []
+      const html = renderContent('{{L: o : O.5.1 - O.5.3 # Range }}', {
+        ruleLinkState: (ref, context) => {
+          calls.push({ ref, context })
+          return 'active'
+        },
+        ruleContext: 'core',
+      })
+
+      expect(html).toContain('data-rule-range="O.5.1-O.5.3"')
+      expect(html).toContain('data-rule-module="o"')
+      expect(html).toContain('>Range<')
+      expect(calls).toEqual([{ ref: 'o:O.5.1-O.5.3', context: { moduleSlug: 'o', moduleId: 'core' } }])
+    })
+
+    it('does not treat a hyphenated module slug as a range', () => {
+      const html = renderContent('{{L:red-barricades:O.5.1}}')
+      expect(html).toContain('data-rule-number="O.5.1"')
+      expect(html).toContain('data-rule-module="red-barricades"')
+      expect(html).not.toContain('data-rule-range')
+    })
   })
 
   // ── Acronym tokens {{A:...}} ────────────────────────────────────────────────

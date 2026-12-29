@@ -41,7 +41,7 @@ final readonly class ScanBrokenLinks
                 ->all()
             : null;
 
-        /** @var list<array{slug: string, is_core: bool, numbers: list<string>, rules: list<array{number: string, content: string}>, entries: list<array{term: string, refs: list<string>}>}> $modules */
+        /** @var list<array{id: string, slug: string, is_core: bool, rules: list<array{id: string, number: string, content: string, parent_id: string|null, sort_order: int}>, entries: list<array{term: string, refs: list<string>}>}> $modules */
         $modules = $system->modules()
             ->with(['rules', 'indexEntries'])
             ->get()
@@ -49,15 +49,16 @@ final readonly class ScanBrokenLinks
                 $viewable = $viewableModuleIds === null || in_array($module->id, $viewableModuleIds, true);
 
                 return [
+                    'id' => $module->id,
                     'slug' => $module->slug,
                     'is_core' => $module->is_core,
-                    'numbers' => $module->rules->map(fn (Rule $rule): string => $rule->number)->all(),
-                    'rules' => $viewable
-                        ? $module->rules->map(fn (Rule $rule): array => [
-                            'number' => $rule->number,
-                            'content' => $rule->content,
-                        ])->all()
-                        : [],
+                    'rules' => $module->rules->map(fn (Rule $rule): array => [
+                        'id' => $rule->id,
+                        'number' => $rule->number,
+                        'content' => $viewable ? $rule->content : '',
+                        'parent_id' => $rule->parent_id,
+                        'sort_order' => $rule->sort_order,
+                    ])->all(),
                     'entries' => $viewable
                         ? $module->indexEntries->map(fn (IndexEntry $entry): array => [
                             'term' => $entry->term,

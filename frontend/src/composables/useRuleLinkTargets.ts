@@ -86,17 +86,27 @@ export function useRuleLinkTargets(): {
   }
 
   /**
+   * Re-attach the rendered Module qualifier so the shared parser sees the same
+   * reference the renderer parsed, including per-endpoint range qualifiers.
+   */
+  function fullReference(target: RuleLinkTarget): string {
+    return target.context.moduleSlug
+      ? `${target.context.moduleSlug}:${target.reference}`
+      : target.reference
+  }
+
+  /**
    * Resolve a target to its destination. A range resolves both endpoints in one
-   * call through the shared Rule-reference policy, so a cross-Module or broken
-   * range yields null exactly as rendering classifies it.
+   * call through the shared Rule-reference policy, so a cross-Module, reversed,
+   * orphan, or broken range yields null exactly as rendering classifies it.
    */
   function resolveTarget(target: RuleLinkTarget): RuleLinkResolution | null {
     if (target.kind === 'rule') {
-      const rule = contentStore.resolveRuleReference(target.reference, target.context)
+      const rule = contentStore.resolveRuleReference(fullReference(target), target.context)
       return rule ? { kind: 'rule', rule } : null
     }
 
-    const endpoints = contentStore.resolveRuleRange(target.reference, target.context)
+    const endpoints = contentStore.resolveRuleRange(fullReference(target), target.context)
     return endpoints ? { kind: 'range', from: endpoints.from, to: endpoints.to } : null
   }
 
@@ -108,7 +118,7 @@ export function useRuleLinkTargets(): {
     const renderedState = target.element.dataset['ruleState']
     const state = isRuleLinkState(renderedState)
       ? renderedState
-      : contentStore.ruleReferenceState(target.reference, target.context)
+      : contentStore.ruleReferenceState(fullReference(target), target.context)
     return UNAVAILABLE_MESSAGES[state]
   }
 

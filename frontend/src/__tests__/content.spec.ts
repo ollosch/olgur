@@ -273,6 +273,12 @@ describe('useContentStore', () => {
       // A target rendering disables is not navigable and does not validate.
       expect(contentStore.resolveRuleRange('E.1-E.9', { moduleSlug: 'exp' })).toBeNull()
       expect(contentStore.hasRuleReference('E.1-E.9', 'exp')).toBe(false)
+
+      // Reversed ranges are unavailable, not navigable, and make no unordered slice.
+      expect(contentStore.ruleReferenceState('E.2-E.1', { moduleSlug: 'exp' })).toBe('unavailable')
+      expect(contentStore.resolveRuleRange('E.2-E.1', { moduleSlug: 'exp' })).toBeNull()
+      expect(contentStore.hasRuleReference('E.2-E.1', 'exp')).toBe(false)
+      expect(contentStore.resolveRuleReference('e.1', { moduleSlug: 'exp' })?.id).toBe('rExp1')
     })
 
     it('reports a manifest load failure through the resolver', async () => {
