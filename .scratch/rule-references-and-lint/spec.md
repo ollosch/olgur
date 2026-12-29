@@ -7,7 +7,7 @@ Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `r
 
 ## Problem Statement
 
-- The broken-link linter hardcodes ASL chapters `F/O/P/Q/R/S/T` as ignored, so a generic lint service carries system-specific content policy and silently skips chapters in other Systems.
+- The broken-link linter hardcodes ASL chapters `F/O/P/Q/R/S/T` as ignored. Owner decision: keep that list in place for now and remove it when all chapters are in the DB; do not move it to System configuration.
 - Rule references are parsed and resolved independently in PHP (`RuleReferenceParser`, `BrokenLinkLinter`), TypeScript resolution (`lib/ruleReferences.ts`, `stores/content.ts`), and TypeScript token rendering (`lib/renderContent.ts`). They disagree on case folding, whitespace trimming, `#label` handling, prefix propagation across range endpoints, cross-Module ranges, and range order.
 - Reversed ranges such as `1.4-1.2` resolve as active/navigable on the frontend because only same-Module membership is checked. Clicking one navigates to an error screen; popups fall back to an unordered `[from, to]` slice. Saving a Rule or Index entry with an inverted same-Module range is accepted.
 - `plainRuleContentText` calls `String.fromCodePoint` for any numeric HTML entity. Imported content containing an out-of-range code point throws `RangeError`, crashing display paths such as the Table picker and computed labels instead of showing text literally.
@@ -15,7 +15,7 @@ Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `r
 
 ## Solution
 
-- Move ignored lint chapters into System configuration (`lint_ignored_chapters`, default empty) and pass them to the pure linter; the linter becomes system-agnostic.
+- Keep the existing hardcoded ignored-chapter list in the linter until all chapters are in the DB; do not add System configuration for it.
 - Define one rule-reference contract (parse, normalize, resolve, range shape/order) implemented by thin PHP and TypeScript adapters and verified by one shared parity fixture consumed by both test suites. Align case folding of Rule numbers, trimming, label stripping, qualifier handling, and same-Module/order range rules.
 - Validate reversed same-Module ranges on backend saves for Rule `content` tokens and Index `relations.rule_refs`, and add a broken-link report reason. The frontend resolver classifies reversed/orphan ranges as `unavailable`, rendering disabled links and navigating none; the popup uses an ordered slice only. Unresolved links remain saveable and lint-reported as before.
 - Guard numeric entity decoding in `plainRuleContentText` to valid Unicode scalar values and leave invalid entities literal. Audit and normalize imported source JSON content for numeric/invalid entities as proofreading/content cleanup; do not add a new Markdown entity feature.
@@ -23,17 +23,15 @@ Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `r
 
 ## User Stories
 
-1. As a System admin of any game system, I want ignored broken-link chapters to be configured per System (empty by default), so that lint policy is not hardcoded to ASL and other Systems can opt into their own ignored chapters.
-2. As an ASL System admin, I want to configure `F,O,P,Q,R,S,T` for my System if desired, so that legacy incomplete chapters stay quiet without leaking ASL policy into generic code.
-3. As a maintainer, I want one executable rule-reference contract with shared PHP/TS fixtures, so that rendering, popups, navigation, save validation, and broken-link lint cannot drift.
-4. As a reader, I want references with extra whitespace, different Rule-number casing, or a `#Label` to resolve the same in every surface, so that equivalent authored references behave consistently.
-5. As a reader, I want a range with endpoints in different Modules or in reverse document order to be disabled with an unavailable popup instead of opening an error view, so that broken ranges are never offered as navigable links.
-6. As a content editor, I want saving a Rule or Index entry with a reversed same-Module range to fail with a clear validation error, so that inverted ranges do not enter content.
-7. As a content editor, I want unresolved references to remain saveable and reported by lint, so that I can link forward to content not yet written.
-8. As an editor/admin, I want the broken-link report to identify a reversed range with a specific reason, so that I can fix it directly.
-9. As a reader using pickers/labels, I want malformed numeric HTML entities in imported content to show literally instead of crashing the UI.
-10. As a content maintainer, I want imported asl/BCS/etc. source JSON audited and normalized for invalid or numeric entities, so that malformed entities do not remain latent data defects.
-11. As an owner, I want the external-Markdown policy to remain unchanged and documented as closed, so that no speculative security feature is added.
+1. As a maintainer, I want one executable rule-reference contract with shared PHP/TS fixtures, so that rendering, popups, navigation, save validation, and broken-link lint cannot drift.
+2. As a reader, I want references with extra whitespace, different Rule-number casing, or a `#Label` to resolve the same in every surface, so that equivalent authored references behave consistently.
+3. As a reader, I want a range with endpoints in different Modules or in reverse document order to be disabled with an unavailable popup instead of opening an error view, so that broken ranges are never offered as navigable links.
+4. As a content editor, I want saving a Rule or Index entry with a reversed same-Module range to fail with a clear validation error, so that inverted ranges do not enter content.
+5. As a content editor, I want unresolved references to remain saveable and reported by lint, so that I can link forward to content not yet written.
+6. As an editor/admin, I want the broken-link report to identify a reversed range with a specific reason, so that I can fix it directly.
+7. As a reader using pickers/labels, I want malformed numeric HTML entities in imported content to show literally instead of crashing the UI.
+8. As a content maintainer, I want imported asl/BCS/etc. source JSON audited and normalized for invalid or numeric entities, so that malformed entities do not remain latent data defects.
+9. As an owner, I want the external-Markdown policy to remain unchanged and documented as closed, so that no speculative security feature is added.
 
 ## Implementation Decisions
 
@@ -61,14 +59,9 @@ Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `r
   - `frontend/src/lib/renderContent.ts`: token rendering uses the shared parser/label handling for `{{L:…}}` keys (labels, qualifiers, ranges) while preserving existing rendered attributes and default display labels.
 - Rename/keep shared helper names in line with existing modules; update all callers (`RuleReferenceParser`, `BrokenLinkLinter`, `renderContent.ts`, `stores/content.ts`, `composables/useRuleLinkTargets.ts`, `composables/useRuleDelegation.ts`, `RuleDetailView.vue`).
 
-### System-configurable ignored lint chapters
+### Ignored lint chapters (deferred removal)
 
-- `backend/app/Data/SystemConfig.php`: add `lintIgnoredChapters` (`lint_ignored_chapters` in stored JSON/API), `list<string>`, default `[]`. Add accessor `lintIgnoredChapters(): array` (or `ignoredLintChapters()`—one name used consistently). Normalize items to trimmed uppercase single chapter letters, drop duplicates/empties.
-- `backend/app/Http/Requests/Concerns/ValidatesSystemConfig.php`: allow key in the whole-object `array:` list; validate `config.lint_ignored_chapters` as an array of single-letter strings (for example each item `string`, `size:1`, `regex:/^[A-Za-z]$/`); omitted key normalizes to `[]`. Existing whole-object defaults/write semantics apply.
-- `backend/app/Services/BrokenLinkLinter.php`: remove `IGNORED_CHAPTERS` constant. `lint` takes the configured ignored chapters as an explicit argument (default `[]`); matching is against the normalized leading chapter of the parsed reference/range endpoint per the shared contract. No ASL-specific chapter list remains in code.
-- `backend/app/Actions/ScanBrokenLinks.php`: pass `$system->config?->lintIgnoredChapters() ?? []` into the linter. `SystemLintController`, `lint:broken-links` command, and API response shape otherwise stay the same.
-- Frontend type/config handling: add `lint_ignored_chapters: string[]` to `SystemConfig` in `frontend/src/types/domain.ts`; include the default `[]` in config fallbacks (`EditSystemView.vue`, test fixtures/helpers including `fakeContentSource.ts`) and preserve/round-trip the value in `EditSystemView`'s save payload so editing other config does not drop it. Expose a minimal config field or keep API-managed—if a UI input is added it must save normalized uppercase comma/array values; no separate admin UI redesign is required.
-- Docs: update `docs/reference/backend.md` System Config table/notes and Broken-Link Lint section; update any frontend docs that enumerate `SystemConfig` fields.
+- Keep `BrokenLinkLinter::IGNORED_CHAPTERS = ['F', 'O', 'P', 'Q', 'R', 'S', 'T']` in place until all chapters are in the DB. Do not add a `lint_ignored_chapters` System config field or change `SystemConfig`/frontend config handling for it. `BrokenLinkLinter` continues to apply the list consistently with the shared reference contract.
 
 ### Reversed ranges: save validation, lint reason, frontend defense
 
@@ -85,7 +78,7 @@ Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `r
   - `useRuleDelegation.rangePopupRules` must return an ordered slice only when both endpoints belong to the Module traversal and `fromIndex <= toIndex`; no unordered `[from, to]` fallback. Orphan/reversed ranges resolve to no navigation target and never show a range popup.
   - `RuleDetailView` keeps its defensive range error screen for direct `?to=` URLs; normal links no longer lead there.
 - Tests:
-  - Backend unit tests for shared contract vectors and `BrokenLinkLinter` (configured chapters, case/trim/label/ranges, reversed rule and index refs, cross-Module/orphan/invalid, unresolved still reported).
+  - Backend unit tests for shared contract vectors and `BrokenLinkLinter` (existing ignored chapters, case/trim/label/ranges, reversed rule and index refs, cross-Module/orphan/invalid, unresolved still reported).
   - Backend feature tests for store/update Rule and Index entry validation: reversed same-Module rejected with message, valid forward range accepted, unresolved/cross-Module/label/trim/case accepted, global and module-local systems, update/relative order cases, and no write on failed validation.
   - Frontend resolver/delegation/rendering tests for reversed and orphan ranges (state unavailable, disabled render, no resolution/navigation, popup unavailable message, no unordered slice), plus parity fixture run.
 
@@ -103,7 +96,7 @@ Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `r
 ## Testing Decisions
 
 - Shared contract fixtures are the primary drift test; every contract vector runs in both PHP and TS suites.
-- Prefer existing Pest feature/unit tests and Vitest suites: `backend/tests/Unit/RuleReferenceParserTest.php`, `BrokenLinkLinterTest.php`, new `RuleReferenceContractTest.php`, `backend/tests/Feature/RuleControllerTest.php`, `IndexEntryControllerTest.php`, `SystemControllerTest.php`, `SystemLintTest.php`; frontend `ruleReferences.spec.ts`, `ruleReferenceResolver.spec.ts`, `ruleLinkStates.spec.ts`, `useRuleDelegation.spec.ts`, `renderContent.spec.ts`, `EditSystemView.spec.ts`, `BrokenLinksDialog.spec.ts`, `content.spec.ts`.
+- Prefer existing Pest feature/unit tests and Vitest suites: `backend/tests/Unit/RuleReferenceParserTest.php`, `BrokenLinkLinterTest.php`, new `RuleReferenceContractTest.php`, `backend/tests/Feature/RuleControllerTest.php`, `IndexEntryControllerTest.php`, `SystemLintTest.php`; frontend `ruleReferences.spec.ts`, `ruleReferenceResolver.spec.ts`, `ruleLinkStates.spec.ts`, `useRuleDelegation.spec.ts`, `renderContent.spec.ts`, `BrokenLinksDialog.spec.ts`, `content.spec.ts`.
 - Backend tests run with `docker exec olgur-workspace-1 composer test`; frontend checks run with `bun run test:unit -- --run`, `bun run type-check`, and `bun run lint`. Any ticket touching both layers runs both sets.
 - Coverage/type-coverage/PHPStan/Pint/Rector stay at repository requirements.
 
@@ -118,6 +111,6 @@ Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `r
 
 ## Further Notes
 
-- The architecture review cards live in `/tmp/opencode/architecture-review-20261229-122601.html` (`reference-contract`, `plain-text-decoder`, `reversed-ranges`, closed `markdown-external-media`); all three actionable cards are mapped to tickets 01–04.
+- The architecture review cards live in `/tmp/opencode/architecture-review-20261229-122601.html` (`reference-contract`, `plain-text-decoder`, `reversed-ranges`, closed `markdown-external-media`); all three actionable cards are mapped to tickets 01, 03, and 04.
 - Existing `RuleDetailView` range validation uses the same depth-first document order; backend and resolver order logic should mirror `frontend/src/lib/ruleTree.ts` traversal exactly and be covered by parity vectors.
-- No ADR is required: this tightens an existing shared contract and moves a lint policy into existing System configuration.
+- No ADR is required: this tightens an existing shared contract and keeps the temporary ignored-chapter list in the linter until all chapters are in the DB.
