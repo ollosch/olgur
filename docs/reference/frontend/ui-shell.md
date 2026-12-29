@@ -41,7 +41,7 @@ The policy is one pure decision, `decideAccess(target, snapshot)` in `frontend/s
 - Routes with no guard meta are allowed.
 - Child routes (`system-rule`) inherit `requiresSystemAccess` from the `system` route and read `to.params.systemId`, so cached systems remain browsable offline.
 - The guard waits for `authStore.initialized` before deciding, so deep links opened while the app is still bootstrapping are handled correctly.
-- `LoginView` reads the `redirect` query after a successful login and navigates there; falls back to `home`.
+- `LoginView` reads the `redirect` query after a successful login and navigates there only when it is a safe internal rooted path (single leading `/`, no `//`, schemes, backslashes, whitespace, or control characters); otherwise it falls back to `home`.
 
 ## Root UI Shell
 

@@ -32,6 +32,7 @@ Important implications:
 - Router guards depend on `authStore.user`.
 - The `beforeEach` guard waits for `authStore.initialized` before applying the shared access decision (`frontend/src/router/accessDecision.ts`), so the initial navigation always sees the real auth state.
 - A network failure during bootstrap leaves `user` null but does NOT redirect to login; the app boots offline and may serve cached content.
+- After login, `LoginView` passes the `redirect` query through `redirectAfterLogin` (`frontend/src/lib/sessionNavigation.ts`), which accepts only a string starting with a single leading `/` (not `//`, schemes, backslashes, whitespace, or control characters) and otherwise navigates to `{ name: 'home' }`. No unsanitized redirect query value reaches `router.push`.
 
 ## HTTP And Error Handling
 
