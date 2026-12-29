@@ -185,6 +185,22 @@ describe('EditIndexEntryDialog', () => {
     expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 
+  it('shows a nested rule_refs validation error under the rule references field', async () => {
+    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
+    const message =
+      'Rule range "1.2-1.1" is reversed: 1.2 comes after 1.1 in document order.'
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/index-entries/e1', {
+      ok: false,
+      errors: { 'relations.rule_refs.1': message },
+    })
+
+    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
+    await wrapper.find('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain(message))
+    expect(wrapper.find('[data-test="dialog-form-error"]').exists()).toBe(false)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
   it('blocks global shortcuts while open', async () => {
     const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
     const shortcutStore = useShortcutStore()

@@ -46,7 +46,10 @@ function rule(id: string, number: string, sortOrder: number): Rule {
 const primaryRule = rule('rule-1', '1.1', 0)
 const secondRule = rule('rule-2', '1.2', 1)
 
-async function mountDelegation(indexEntries: IndexEntry[] = []) {
+async function mountDelegation(
+  indexEntries: IndexEntry[] = [],
+  rules: Rule[] = [primaryRule, secondRule],
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
 
@@ -55,7 +58,7 @@ async function mountDelegation(indexEntries: IndexEntry[] = []) {
     config: { global_rule_numbers: true },
     modules: [{ id: 'mod1', permissions: draftReader }],
   })
-  contentSource.seedDraftContent({ moduleId: 'mod1', rules: [primaryRule, secondRule] })
+  contentSource.seedDraftContent({ moduleId: 'mod1', rules })
   contentSource.seedDraftContent({ moduleId: 'mod1', index: indexEntries })
   const contentStore = useContentStore()
   await Promise.all([
@@ -344,6 +347,67 @@ describe('useRuleDelegation', () => {
     expect(content?.type).toBe('range')
     if (content?.type !== 'range') throw new Error('expected range popup')
     expect(content.rules.map((entry) => entry.id)).toEqual(['rule-1', 'rule-2'])
+  })
+
+  it('shows unavailable for a reversed live range without an unordered slice or navigation', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const { interactionStore, navigateRange, navigateRule } = await mountDelegation()
+    const link = rangeLink('1.2-1.1')
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRange).not.toHaveBeenCalled()
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+  })
+
+  it('shows unavailable for an orphan live range without a popup slice or navigation', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const orphanRule = makeRule('orphan', {
+      module_id: 'mod1',
+      number: '1.9',
+      title: 'Orphan',
+      content: 'Content',
+      parent_id: 'missing-parent',
+      sort_order: 2,
+    })
+    const { interactionStore, navigateRange, navigateRule } = await mountDelegation(
+      [],
+      [primaryRule, secondRule, orphanRule],
+    )
+    const link = rangeLink('1.1-1.9')
+    document.body.append(link)
+
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
+
+    interactionStore.dismiss()
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(navigateRange).not.toHaveBeenCalled()
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'Rule unavailable.',
+    })
   })
 
   it('shows every top-level matching Index entry in an acronym popup and excludes nested entries', async () => {

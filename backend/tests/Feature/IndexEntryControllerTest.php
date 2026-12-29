@@ -8,6 +8,7 @@ use App\Models\IndexEntry;
 use App\Models\Membership;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
+use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
@@ -1124,4 +1125,171 @@ test('system admin can delete an index entry', function (): void {
 
     deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id)
         ->assertNoContent();
+});
+
+// ── index entry rule-reference range validation ──────────────────────────────
+
+test('store rejects a reversed same-module range in rule_refs without writing', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
+    Rule::factory()->for($module)->create(['number' => '1.2', 'sort_order' => 1]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => '',
+        'relations' => [
+            'rule_refs' => ['1.1-1.2', '1.2-1.1'],
+            'see_also' => [],
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([
+            'relations.rule_refs.1' => 'Rule range "1.2-1.1" is reversed: 1.2 comes after 1.1 in document order.',
+        ]);
+
+    assertDatabaseMissing('index_entries', ['term' => 'Ambush', 'module_id' => $module->id]);
+    expect(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
+});
+
+test('update rejects a reversed same-module range in rule_refs without writing', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
+    Rule::factory()->for($module)->create(['number' => '1.2', 'sort_order' => 1]);
+    $entry = IndexEntry::factory()->for($module)->create([
+        'term' => 'Ambush',
+        'relations' => ['rule_refs' => ['1.1'], 'see_also' => []],
+    ]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => null,
+        'term' => 'Ambush',
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => [
+            'rule_refs' => ['1.2-1.1'],
+            'see_also' => [],
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([
+            'relations.rule_refs.0' => 'Rule range "1.2-1.1" is reversed: 1.2 comes after 1.1 in document order.',
+        ]);
+
+    expect($entry->fresh()->relations['rule_refs'])->toBe(['1.1']);
+    expect(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
+});
+
+test('store accepts forward, equal, unresolved, cross-module, orphan, labeled and trimmed index refs', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
+    $other = Module::factory()->for($system)->create(['slug' => 'exp']);
+    $otherRule = Rule::factory()->for($other)->create(['number' => 'E.1', 'sort_order' => 0]);
+    Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
+    Rule::factory()->for($module)->create(['number' => '1.2', 'sort_order' => 1]);
+    Rule::factory()->for($module)->create(['number' => 'A.1', 'sort_order' => 2]);
+    Rule::factory()->for($module)->create(['number' => 'A.2', 'sort_order' => 3]);
+    Rule::factory()->for($module)->create([
+        'number' => '1.9',
+        'parent_id' => $otherRule->id,
+        'sort_order' => 4,
+    ]);
+
+    actingAs($user);
+
+    $refs = [
+        '1.1-1.2',
+        '1.1-1.1',
+        '9.9',
+        '1.1-9.9',
+        'core:1.1-exp:E.1',
+        '1.1-1.9',
+        '  core : a.1 - A.2 #Label ',
+    ];
+    $storedRefs = array_map(trim(...), $refs);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => '',
+        'relations' => [
+            'rule_refs' => $refs,
+            'see_also' => [],
+        ],
+    ])
+        ->assertCreated()
+        ->assertJsonPath('data.relations.rule_refs', $storedRefs);
+
+    assertDatabaseHas('index_entries', ['term' => 'Ambush', 'module_id' => $module->id]);
+});
+
+test('validates global-number index ranges across modules', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
+    $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
+    Rule::factory()->for($core)->create(['number' => '1.1', 'sort_order' => 0]);
+    Rule::factory()->for($core)->create(['number' => '1.2', 'sort_order' => 1]);
+
+    actingAs($user);
+
+    $url = '/api/systems/'.$system->id.'/modules/'.$expansion->id.'/index-entries';
+    $payload = [
+        'parent_id' => null,
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => '',
+        'relations' => ['rule_refs' => ['1.2-1.1'], 'see_also' => []],
+    ];
+
+    postJson($url, $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([
+            'relations.rule_refs.0' => 'Rule range "1.2-1.1" is reversed: 1.2 comes after 1.1 in document order.',
+        ]);
+
+    assertDatabaseMissing('index_entries', ['term' => 'Ambush', 'module_id' => $expansion->id]);
+
+    postJson($url, [
+        ...$payload,
+        'relations' => ['rule_refs' => ['1.1-1.2'], 'see_also' => []],
+    ])->assertCreated();
+});
+
+test('validates module-local index ranges against the owning module order', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->withoutGlobalRuleNumbers()->create();
+    $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
+    $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
+    Rule::factory()->for($core)->create(['number' => '1.1', 'sort_order' => 0]);
+    Rule::factory()->for($core)->create(['number' => '1.2', 'sort_order' => 1]);
+    Rule::factory()->for($expansion)->create(['number' => '1.1', 'sort_order' => 1]);
+    Rule::factory()->for($expansion)->create(['number' => '1.2', 'sort_order' => 0]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$expansion->id.'/index-entries', [
+        'parent_id' => null,
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => '',
+        'relations' => ['rule_refs' => ['1.1-1.2'], 'see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([
+            'relations.rule_refs.0' => 'Rule range "1.1-1.2" is reversed: 1.1 comes after 1.2 in document order.',
+        ]);
+
+    assertDatabaseMissing('index_entries', ['term' => 'Ambush', 'module_id' => $expansion->id]);
 });

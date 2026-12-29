@@ -48,4 +48,15 @@ final class UpdateIndexEntryRequest extends FormRequest
 
         return $this->indexEntryValidationRules($module, $indexEntry);
     }
+
+    /**
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        return $this->indexEntryReferenceAfter($module);
+    }
 }

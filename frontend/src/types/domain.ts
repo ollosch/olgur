@@ -366,5 +366,5 @@ export interface BrokenReference {
   location: string
   kind: 'rule' | 'index'
   reference: string
-  reason: 'unknown_number' | 'unknown_slug'
+  reason: 'unknown_number' | 'unknown_slug' | 'reversed_range' | 'invalid_range'
 }

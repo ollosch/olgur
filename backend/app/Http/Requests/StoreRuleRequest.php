@@ -45,4 +45,15 @@ final class StoreRuleRequest extends FormRequest
 
         return $this->ruleValidationRules($module);
     }
+
+    /**
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        return $this->ruleReferenceAfter($module);
+    }
 }

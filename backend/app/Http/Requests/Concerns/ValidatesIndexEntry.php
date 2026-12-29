@@ -7,9 +7,12 @@ namespace App\Http\Requests\Concerns;
 use App\Enums\ContentEntityType;
 use App\Models\IndexEntry;
 use App\Models\Module;
+use App\Models\System;
+use App\Services\RuleReferenceValidator;
 use App\Services\TreeGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 trait ValidatesIndexEntry
 {
@@ -43,6 +46,38 @@ trait ValidatesIndexEntry
             'relations.see_also' => ['present', 'array', 'max:500'],
             'relations.see_also.*' => ['string', 'max:255'],
             'classification' => $this->draftClassificationRule(),
+        ];
+    }
+
+    /**
+     * Reject reversed same-Module ranges in the submitted rule references.
+     *
+     * @return array<int, callable>
+     */
+    public function indexEntryReferenceAfter(Module $module): array
+    {
+        return [
+            function (Validator $validator) use ($module): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                /** @var System $system */
+                $system = $this->route('system');
+
+                /** @var array<array-key, string> $references */
+                $references = $this->input('relations.rule_refs');
+
+                $errors = resolve(RuleReferenceValidator::class)->indexRuleRefErrors(
+                    $system,
+                    $module,
+                    $references,
+                );
+
+                foreach ($errors as $index => $message) {
+                    $validator->errors()->add('relations.rule_refs.'.$index, $message);
+                }
+            },
         ];
     }
 }

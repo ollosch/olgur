@@ -112,6 +112,25 @@ describe('BrokenLinksDialog', () => {
     expect(wrapper.text()).toContain('unknown_number')
   })
 
+  it('displays reversed_range and invalid_range reasons', async () => {
+    const { wrapper, contentStore } = mountDialog()
+
+    const broken = [
+      makeBrokenReference({ reference: '{{L:1.2-1.1}}', reason: 'reversed_range' }),
+      makeBrokenReference({
+        reference: '{{L:core:1.1-exp:E.1}}',
+        reason: 'invalid_range',
+      }),
+    ]
+    vi.spyOn(contentStore, 'fetchLint').mockResolvedValue({ ok: true, data: broken })
+
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('reversed_range')
+    expect(wrapper.text()).toContain('invalid_range')
+  })
+
   it('shows an empty state when there are no broken links', async () => {
     const { wrapper, contentStore } = mountDialog()
 

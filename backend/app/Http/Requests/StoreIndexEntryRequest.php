@@ -45,4 +45,15 @@ final class StoreIndexEntryRequest extends FormRequest
 
         return $this->indexEntryValidationRules($module);
     }
+
+    /**
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        return $this->indexEntryReferenceAfter($module);
+    }
 }

@@ -137,6 +137,8 @@ final class BrokenLinkLinter
         return match ($reason) {
             'unknown_number' => BrokenReferenceReason::UnknownNumber,
             'unknown_slug' => BrokenReferenceReason::UnknownSlug,
+            'reversed_range' => BrokenReferenceReason::ReversedRange,
+            'invalid_range' => BrokenReferenceReason::InvalidRange,
             default => null,
         };
     }

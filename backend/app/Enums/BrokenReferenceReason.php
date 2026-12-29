@@ -8,4 +8,6 @@ enum BrokenReferenceReason: string
 {
     case UnknownNumber = 'unknown_number';
     case UnknownSlug = 'unknown_slug';
+    case ReversedRange = 'reversed_range';
+    case InvalidRange = 'invalid_range';
 }

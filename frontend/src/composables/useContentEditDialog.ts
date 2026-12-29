@@ -56,13 +56,25 @@ export function useContentEditDialog<TValues extends Record<string, unknown>>(
   const readOnly = computed((): boolean => toValue(options.readOnly))
   const submitDisabled = computed((): boolean => submitting.value || readOnly.value)
 
+  function fieldForError(key: string): string {
+    const aliases = options.fieldAliases
+    if (aliases) {
+      const exact = aliases[key]
+      if (exact) return exact
+      for (const [prefix, field] of Object.entries(aliases)) {
+        if (key.startsWith(`${prefix}.`)) return field
+      }
+    }
+    return key
+  }
+
   function applyErrors(serverErrors: ResponseErrors): void {
     const fieldErrors: Partial<Record<keyof TValues, string>> = {}
     const nextFormErrors: string[] = []
 
     for (const [key, message] of Object.entries(serverErrors)) {
       if (!message) continue
-      const field = options.fieldAliases?.[key] ?? key
+      const field = fieldForError(key)
       if (fieldKeys.has(field)) fieldErrors[field as keyof TValues] = message
       else nextFormErrors.push(message)
     }

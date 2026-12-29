@@ -48,4 +48,18 @@ final class UpdateRuleRequest extends FormRequest
 
         return $this->ruleValidationRules($module, $rule);
     }
+
+    /**
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        /** @var RuleModel $rule */
+        $rule = $this->route('rule');
+
+        return $this->ruleReferenceAfter($module, $rule);
+    }
 }
