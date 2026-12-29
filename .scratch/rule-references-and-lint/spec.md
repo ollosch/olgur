@@ -1,6 +1,6 @@
 # Rule References And Lint Contract
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-29
 Source: Architecture review cards `reference-contract`, `plain-text-decoder`, `reversed-ranges`, and the closed `markdown-external-media` policy note.

@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { mediaImageUrl, renderContent } from '@/lib/renderContent'
+import { mount } from '@vue/test-utils'
+import TablePicker from '@/components/game-data/TablePicker.vue'
+import { mediaImageUrl, plainRuleContentText, renderContent } from '@/lib/renderContent'
 import { API_BASE_URL } from '@/lib/apiConfig'
+import { makeGameDatum } from './helpers/fakeContentSource'
 
 describe('renderContent', () => {
   it('returns empty string for empty input', () => {
@@ -401,5 +404,62 @@ describe('renderContent extended Markdown', () => {
     const html = renderContent('<ex>legacy</ex>')
     expect(html).toContain('example-block')
     expect(html).toContain('EX: legacy')
+  })
+})
+
+describe('plainRuleContentText numeric entities', () => {
+  it('decodes valid decimal and hexadecimal numeric entities', () => {
+    expect(plainRuleContentText('&#65;&#x42;&#x1F600;')).toBe('AB😀')
+    expect(plainRuleContentText('&#x00043;&#x10FFFF;')).toBe('C\u{10FFFF}')
+  })
+
+  it('leaves out-of-range decimal and hexadecimal entities literal without throwing', () => {
+    expect(plainRuleContentText('A &#1114112; B')).toBe('A &#1114112; B')
+    expect(plainRuleContentText('A &#x110000; B')).toBe('A &#x110000; B')
+    expect(plainRuleContentText('A &#X110000; B')).toBe('A &#X110000; B')
+  })
+
+  it('leaves surrogate decimal and hexadecimal entities literal without throwing', () => {
+    expect(plainRuleContentText('&#xD800; &#55296; &#xDFFF; &#57343;')).toBe(
+      '&#xD800; &#55296; &#xDFFF; &#57343;',
+    )
+  })
+
+  it('leaves huge numeric digit strings literal without throwing', () => {
+    const hugeDecimal = '9'.repeat(400)
+    const hugeHex = 'F'.repeat(400)
+    const value = `&#${hugeDecimal}; &#x${hugeHex};`
+    expect(plainRuleContentText(value)).toBe(value)
+  })
+
+  it('decodes zero and control code points as valid scalar values', () => {
+    expect(plainRuleContentText('A&#0;B')).toBe('A\0B')
+    expect(plainRuleContentText('A&#x9;B')).toBe('A\tB')
+    expect(plainRuleContentText('A&#x1F;B')).toBe('A\x1FB')
+  })
+
+  it('keeps named entities decoding and leaves unknown names literal', () => {
+    expect(plainRuleContentText('&amp; &lt; &gt; &quot; &apos; &nbsp;')).toBe('& < > " \'  ')
+    expect(plainRuleContentText('&unknown;')).toBe('&unknown;')
+  })
+
+  it('shows invalid numeric entities literally in the closed TablePicker label without throwing', () => {
+    const table = makeGameDatum('table-invalid-entity', {
+      type: 'table',
+      slug: 'invalid-entity',
+      name: 'Bad &#1114112; and &#x110000; label',
+    })
+    const wrapper = mount(TablePicker, {
+      props: {
+        modelValue: table.id,
+        tables: [table],
+        selectedTable: table,
+      },
+    })
+
+    expect(wrapper.text()).not.toContain('RangeError')
+    expect(
+      (wrapper.find('[data-test="table-picker-input"]').element as HTMLInputElement).value,
+    ).toBe('Bad &#1114112; and &#x110000; label')
   })
 })

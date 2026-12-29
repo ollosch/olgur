@@ -85,16 +85,20 @@ const PLAIN_ENTITIES: Record<string, string> = {
   nbsp: ' ',
 }
 
+function decodeNumericEntity(match: string, code: number): string {
+  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return match
+  if (code >= 0xd800 && code <= 0xdfff) return match
+  return String.fromCodePoint(code)
+}
+
 function decodePlainEntities(value: string): string {
   return value
-    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string): string => {
-      const code = Number.parseInt(hex, 16)
-      return Number.isFinite(code) ? String.fromCodePoint(code) : match
-    })
-    .replace(/&#(\d+);/g, (match, decimal: string): string => {
-      const code = Number.parseInt(decimal, 10)
-      return Number.isFinite(code) ? String.fromCodePoint(code) : match
-    })
+    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string): string =>
+      decodeNumericEntity(match, Number.parseInt(hex, 16)),
+    )
+    .replace(/&#(\d+);/g, (match, decimal: string): string =>
+      decodeNumericEntity(match, Number.parseInt(decimal, 10)),
+    )
     .replace(
       /&([a-zA-Z]+);/g,
       (match, name: string): string => PLAIN_ENTITIES[name.toLowerCase()] ?? match,
