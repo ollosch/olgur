@@ -275,6 +275,13 @@ Command: `backend/app/Console/Commands/ImportGame.php` (thin argument/reporting 
 - `GameImportVersionPublisher` handles `--create-version[=VALUE]`: it releases every module in the system after import by calling `PublishModuleVersion` (with `released_at`, `released_by` = the `--user`, and `version_string` = VALUE, or `"0.1"` when the option is passed without a value), carrying one release note per pending semantic group from `PendingSemanticGroups` into the release. Requires a valid `--user`; warns and skips version creation otherwise.
 - `JsonFileReader` tolerates line comments, block comments, and trailing commas left behind by commented-out lines, while leaving comment markers inside JSON strings untouched.
 
+## Trusted Proxies
+
+- `TRUSTED_PROXIES` is a comma-separated list of proxy IP addresses or CIDR ranges (whitespace trimmed). An empty value trusts no proxy; wildcard and invalid entries are ignored, and there is no wildcard default.
+- `App\Support\TrustedProxies::parse()` feeds `config/trustedproxy.php` (`config('trustedproxy.proxies')`). `backend/bootstrap/app.php` keeps the `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Proto`, and `X-Forwarded-Prefix` headers enabled for the `TrustProxies` middleware, which honors them only when `REMOTE_ADDR` matches the configured list.
+- With no matched proxy, forwarded headers are ignored: the client IP used by login/password-reset throttling stays the actual peer address, and request scheme, host, and generated URLs use the direct request values. Trusted forwarded proto/host only affect URL and scheme generation.
+- Production Compose forwards `TRUSTED_PROXIES` from the root `.env` (empty default); the concrete Traefik IP/CIDR is supplied by the operator later. See the production runtime environment contract in `.scratch/deployment-readiness/spec.md`. `backend/.env.example` documents `TRUSTED_PROXIES=` for local development.
+
 ## Auth And Authorization
 
 ### Auth Shape
