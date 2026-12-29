@@ -12,16 +12,18 @@ export type BuiltInSearchResultKind = 'rule' | 'index' | 'table' | 'sop' | 'tool
 export type SearchResultKind = BuiltInSearchResultKind | 'tool-entry' | (string & {})
 
 /**
- * Data-driven group order slots for every search source. Providers carry their
- * own order; tool-published groups occupy the `tool-entry` slot.
+ * Explicit group order slots for every search source: Tables, Sequence of Play,
+ * Tools, tool-published groups, Index entries, Rules. Providers carry their
+ * own order; tool-published groups occupy the `tool-entry` slot before Index
+ * entries.
  */
 export const SEARCH_GROUP_ORDER: readonly SearchResultKind[] = [
-  'rule',
-  'index',
   'table',
   'sop',
   'tool',
   'tool-entry',
+  'index',
+  'rule',
 ]
 
 /** Fixed group order for built-in groups derived from SEARCH_GROUP_ORDER. */
@@ -124,7 +126,7 @@ export interface SearchInput {
   sop?: GameDatum | null
   /** Current toolbar tool entries, if any. */
   tools?: readonly SearchTool[]
-  /** Optional tool-published result groups, returned after built-in groups. */
+  /** Optional tool-published result groups, inserted after built-in Tools and before Index entries. */
   publishedGroups?: readonly SearchPublishedGroup[]
   /** Only content from these Modules is eligible; omitted means all Modules. */
   activeModuleIds?: IdCollection
@@ -657,11 +659,11 @@ export function createBuiltInSearchProviders(
   }
 
   const providers: SearchResultProvider<unknown>[] = [
-    ruleProvider,
-    indexProvider,
     tableProvider,
     sopProvider,
     toolProvider,
+    indexProvider,
+    ruleProvider,
   ]
   return providers
 }

@@ -414,11 +414,11 @@ describe('GlobalSearchOverlay — results', () => {
     await wrapper.find('input').setValue('table')
 
     expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual([
-      'Rules',
-      'Index entries',
       'Tables',
       'Sequence of Play',
       'Tools',
+      'Index entries',
+      'Rules',
     ])
   })
 
@@ -967,7 +967,7 @@ describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => 
 
     await wrapper.find('input').setValue('2.')
 
-    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual(['Rules', 'Terrain'])
+    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual(['Terrain', 'Rules'])
     expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(10)
     expect(wrapper.text()).toContain('4 more…')
     const firstTerrain = wrapper.find('[data-test="search-tool-entry-result"]')

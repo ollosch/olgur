@@ -441,17 +441,8 @@ describe('search', () => {
       visibleIndexEntryIds: new Set(['idx-1']),
     })
 
-    expect(groups.map((group) => group.kind)).toEqual(['rule', 'index'])
-    const ruleResult = groups[0]!.results[0]!
-    expect(ruleResult).toMatchObject({
-      kind: 'rule',
-      id: 'core-1',
-      label: '1.1 Fire Rule',
-      target: { kind: 'rule', ruleId: 'core-1', moduleId: 'core' },
-    })
-    expect(ruleResult.snippet).toBeUndefined()
-
-    const indexResult = groups[1]!.results[0]!
+    expect(groups.map((group) => group.kind)).toEqual(['index', 'rule'])
+    const indexResult = groups[0]!.results[0]!
     expect(indexResult).toMatchObject({
       kind: 'index',
       id: 'idx-1',
@@ -459,6 +450,15 @@ describe('search', () => {
       target: { kind: 'index', entryId: 'idx-1', moduleId: 'exp' },
     })
     expect(indexResult.snippet).toContain('fire')
+
+    const ruleResult = groups[1]!.results[0]!
+    expect(ruleResult).toMatchObject({
+      kind: 'rule',
+      id: 'core-1',
+      label: '1.1 Fire Rule',
+      target: { kind: 'rule', ruleId: 'core-1', moduleId: 'core' },
+    })
+    expect(ruleResult.snippet).toBeUndefined()
   })
 
   it('ranks Rule number matches before title matches', () => {
@@ -569,8 +569,8 @@ describe('search', () => {
       visibleIndexEntryIds: new Set(['core-entry', 'exp-entry']),
     })
 
-    expect(groups[0]?.results.map((result) => result.id)).toEqual(['core-rule'])
-    expect(groups[1]?.results.map((result) => result.id)).toEqual(['core-entry'])
+    expect(groups[0]?.results.map((result) => result.id)).toEqual(['core-entry'])
+    expect(groups[1]?.results.map((result) => result.id)).toEqual(['core-rule'])
   })
 
   it('excludes hidden Index entries', () => {
@@ -600,7 +600,7 @@ describe('search', () => {
       activeModuleIds: ['core'],
       visibleIndexEntryIds: new Set(['idx-1']),
     })
-    expect(both.map((group) => group.kind)).toEqual(['rule', 'index'])
+    expect(both.map((group) => group.kind)).toEqual(['index', 'rule'])
 
     const onlyIndex = search({
       query: 'fire',
@@ -627,7 +627,7 @@ describe('search', () => {
       activeModuleIds: ['core'],
       visibleIndexEntryIds: new Set(['table-entry']),
     })
-    expect(all.map((group) => group.kind)).toEqual(['rule', 'index', 'table', 'sop', 'tool'])
+    expect(all.map((group) => group.kind)).toEqual(['table', 'sop', 'tool', 'index', 'rule'])
 
     const tableAndSop = search({
       query: 'table',
@@ -656,9 +656,9 @@ describe('search', () => {
       visibleIndexEntryIds: new Set(indexEntries.map((item) => item.id)),
     })
 
-    expect(capped[0]).toMatchObject({ total: 12, hiddenCount: 2 })
+    expect(capped[0]).toMatchObject({ total: 13, hiddenCount: 3 })
     expect(capped[0]?.results).toHaveLength(10)
-    expect(capped[1]).toMatchObject({ total: 13, hiddenCount: 3 })
+    expect(capped[1]).toMatchObject({ total: 12, hiddenCount: 2 })
     expect(capped[1]?.results).toHaveLength(10)
 
     const expanded = search(
@@ -672,10 +672,10 @@ describe('search', () => {
       { expandedKinds: ['rule', 'index'] },
     )
 
-    expect(expanded[0]).toMatchObject({ total: 12, hiddenCount: 0 })
-    expect(expanded[0]?.results).toHaveLength(12)
-    expect(expanded[1]).toMatchObject({ total: 13, hiddenCount: 0 })
-    expect(expanded[1]?.results).toHaveLength(13)
+    expect(expanded[0]).toMatchObject({ total: 13, hiddenCount: 0 })
+    expect(expanded[0]?.results).toHaveLength(13)
+    expect(expanded[1]).toMatchObject({ total: 12, hiddenCount: 0 })
+    expect(expanded[1]?.results).toHaveLength(12)
 
     const expandedSet = search(
       {
@@ -746,8 +746,8 @@ describe('search', () => {
       visibleIndexEntryIds: new Set(['i1', 'i2']),
     })
 
-    expect(groups[0]?.results.map((result) => result.id)).toEqual(['r1'])
-    expect(groups[1]?.results.map((result) => result.id)).toEqual(['i1'])
+    expect(groups[0]?.results.map((result) => result.id)).toEqual(['i1'])
+    expect(groups[1]?.results.map((result) => result.id)).toEqual(['r1'])
   })
 
   it('normalizes query casing and surrounding whitespace', () => {
@@ -781,7 +781,7 @@ describe('tool-published search results', () => {
     }
   }
 
-  it('returns published groups after built-ins under their provider label with tool-entry targets', () => {
+  it('returns published groups after built-in Tools and before Index and Rules under their provider label', () => {
     const terrainGroup = publishedGroup('terrain', 'Terrain', [
       publishedEntry('b-woods', 'Woods', {
         aliases: ['13.'],
@@ -792,14 +792,34 @@ describe('tool-published search results', () => {
     const groups = search({
       query: 'woods',
       rules: [rule('woods-rule', 'B2.4', 'Woods Rule')],
-      tools: [tool('terrain-chart', 'Terrain Effects Chart', ['Terrain', 'TEC', 'Terrain Chart'])],
+      indexEntries: [entry('woods-entry', 'Woods Entry')],
+      tools: [
+        tool('terrain-chart', 'Terrain Effects Chart', ['Terrain', 'TEC', 'Terrain Chart']),
+        tool('woods-tool', 'Woods Tool', ['Woods']),
+      ],
       publishedGroups: [terrainGroup],
       activeModuleIds: ['core'],
+      visibleIndexEntryIds: new Set(['woods-entry']),
     })
 
-    expect(groups.map((group) => group.kind)).toEqual(['rule', 'tool-entry'])
-    expect(groups.map((group) => group.key)).toEqual(['rule', 'published:terrain'])
-    expect(groups.map((group) => group.label)).toEqual(['Rules', 'Terrain'])
+    expect(groups.map((group) => group.kind)).toEqual([
+      'tool',
+      'tool-entry',
+      'index',
+      'rule',
+    ])
+    expect(groups.map((group) => group.key)).toEqual([
+      'tool',
+      'published:terrain',
+      'index',
+      'rule',
+    ])
+    expect(groups.map((group) => group.label)).toEqual([
+      'Tools',
+      'Terrain',
+      'Index entries',
+      'Rules',
+    ])
     expect(groups[1]?.results[0]).toEqual({
       kind: 'tool-entry',
       id: 'b-woods',
@@ -850,9 +870,9 @@ describe('tool-published search results', () => {
       activeModuleIds: ['core'],
     })
     expect(capped.map((group) => group.key)).toEqual([
-      'rule',
       'published:terrain',
       'published:other',
+      'rule',
     ])
     expect(capped.map((group) => group.total)).toEqual([12, 12, 12])
     expect(capped.map((group) => group.hiddenCount)).toEqual([2, 2, 2])
@@ -867,8 +887,8 @@ describe('tool-published search results', () => {
       },
       { expandedGroupKeys: ['published:terrain'] },
     )
-    expect(expandTerrainOnly.map((group) => group.hiddenCount)).toEqual([2, 0, 2])
-    expect(expandTerrainOnly.map((group) => group.results.length)).toEqual([10, 12, 10])
+    expect(expandTerrainOnly.map((group) => group.hiddenCount)).toEqual([0, 2, 2])
+    expect(expandTerrainOnly.map((group) => group.results.length)).toEqual([12, 10, 10])
 
     const mixed = search(
       {
@@ -882,11 +902,11 @@ describe('tool-published search results', () => {
         expandedGroupKeys: new Set(['published:other']),
       },
     )
-    expect(mixed.map((group) => group.hiddenCount)).toEqual([0, 2, 0])
-    expect(mixed.map((group) => group.results.length)).toEqual([12, 10, 12])
+    expect(mixed.map((group) => group.hiddenCount)).toEqual([2, 0, 0])
+    expect(mixed.map((group) => group.results.length)).toEqual([10, 12, 12])
   })
 
-  it('omits empty published groups and keeps provider input order after built-ins', () => {
+  it('omits empty published groups and keeps provider input order after built-in Tables', () => {
     const groups = search({
       query: 'fire',
       tables: [table('fire-table', 'Fire Table')],
@@ -928,6 +948,34 @@ describe('tool-published search results', () => {
     expect(groups[2]?.key).toContain('other')
     expect(groups.map((group) => group.label)).toEqual(['Terrain A', 'Terrain B', 'Other'])
   })
+
+  it('expands show-all independently for a collision-suffixed published group key', () => {
+    const fireEntries = Array.from({ length: SEARCH_RESULT_CAP + 2 }, (_, index) =>
+      publishedEntry(`entry-${index}`, `Fire ${String(index).padStart(2, '0')}`),
+    )
+    const input = {
+      query: 'fire',
+      publishedGroups: [
+        publishedGroup('terrain', 'Terrain A', fireEntries),
+        publishedGroup('terrain', 'Terrain B', fireEntries),
+      ],
+    }
+
+    const capped = search(input)
+    expect(capped.map((group) => group.key)).toEqual([
+      'published:terrain',
+      'published:terrain#2',
+    ])
+    expect(capped.map((group) => group.hiddenCount)).toEqual([2, 2])
+
+    const expanded = search(input, { expandedGroupKeys: ['published:terrain#2'] })
+    expect(expanded.map((group) => group.key)).toEqual([
+      'published:terrain',
+      'published:terrain#2',
+    ])
+    expect(expanded.map((group) => group.hiddenCount)).toEqual([2, 0])
+    expect(expanded.map((group) => group.results.length)).toEqual([10, 12])
+  })
 })
 
 describe('search provider registry', () => {
@@ -940,11 +988,11 @@ describe('search provider registry', () => {
         order: provider.order,
       })),
     ).toEqual([
-      { id: 'rule', kind: 'rule', label: 'Rules', order: 0 },
-      { id: 'index', kind: 'index', label: 'Index entries', order: 1 },
-      { id: 'table', kind: 'table', label: 'Tables', order: 2 },
-      { id: 'sop', kind: 'sop', label: 'Sequence of Play', order: 3 },
-      { id: 'tool', kind: 'tool', label: 'Tools', order: 4 },
+      { id: 'table', kind: 'table', label: 'Tables', order: 0 },
+      { id: 'sop', kind: 'sop', label: 'Sequence of Play', order: 1 },
+      { id: 'tool', kind: 'tool', label: 'Tools', order: 2 },
+      { id: 'index', kind: 'index', label: 'Index entries', order: 4 },
+      { id: 'rule', kind: 'rule', label: 'Rules', order: 5 },
     ])
 
     const ruleProvider = BUILT_IN_SEARCH_PROVIDERS.find(
@@ -997,18 +1045,18 @@ describe('search provider registry', () => {
     )
 
     expect(groups.map((group) => group.kind)).toEqual([
-      'rule',
-      'index',
-      'custom',
       'table',
+      'custom',
+      'index',
+      'rule',
     ])
-    expect(groups[2]).toMatchObject({
+    expect(groups[1]).toMatchObject({
       key: 'custom',
       label: 'Custom',
       total: 1,
       hiddenCount: 0,
     })
-    expect(groups[2]?.results[0]).toMatchObject({
+    expect(groups[1]?.results[0]).toMatchObject({
       kind: 'custom',
       id: 'custom-entry',
       label: 'Custom entry',

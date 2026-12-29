@@ -136,17 +136,23 @@ describe('hydrateSearchGroups', () => {
       indexEntriesById: new Map([[entry.id, entry]]),
     })
 
-    expect(hydrated.map((group) => group.kind)).toEqual(['rule', 'index'])
+    expect(hydrated.map((group) => group.kind)).toEqual(['index', 'rule'])
     expect(hydrated[0]).toMatchObject({
+      key: 'index',
+      label: 'Index entries',
+      total: 1,
+      hiddenCount: 0,
+    })
+    expect(hydrated[1]).toMatchObject({
       key: 'rule',
       label: 'Rules',
       total: 1,
       hiddenCount: 0,
     })
-    expect(hydrated[0]?.results[0]?.rule).toBe(rule)
-    expect(hydrated[0]?.results[0]?.entry).toBeUndefined()
-    expect(hydrated[1]?.results[0]?.entry).toBe(entry)
-    expect(hydrated[1]?.results[0]?.rule).toBeUndefined()
+    expect(hydrated[0]?.results[0]?.entry).toBe(entry)
+    expect(hydrated[0]?.results[0]?.rule).toBeUndefined()
+    expect(hydrated[1]?.results[0]?.rule).toBe(rule)
+    expect(hydrated[1]?.results[0]?.entry).toBeUndefined()
   })
 
   it('leaves missing lookups undefined without dropping results', () => {
@@ -167,9 +173,9 @@ describe('hydrateSearchGroups', () => {
     const hydrated = hydrateSearchGroups(groups, {})
 
     expect(hydrated[0]?.results).toHaveLength(1)
-    expect(hydrated[0]?.results[0]?.rule).toBeUndefined()
-    expect(hydrated[1]?.results[0]?.entry).toBeUndefined()
-    expect(hydrated[0]?.results[0]?.result.id).toBe('rule-1')
+    expect(hydrated[0]?.results[0]?.entry).toBeUndefined()
+    expect(hydrated[1]?.results[0]?.rule).toBeUndefined()
+    expect(hydrated[1]?.results[0]?.result.id).toBe('rule-1')
   })
 
   it('keeps overlay-style and Index-only assembly/hydration parity for the Index group', () => {
