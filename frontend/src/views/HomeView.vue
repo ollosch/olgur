@@ -6,6 +6,7 @@ import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useCacheStore } from '@/stores/cacheStore'
 import { useOnline } from '@/composables/useOnline'
+import { toast } from 'vue-sonner'
 
 import { Button } from '@/components/ui/button'
 import SystemCard from '@/components/systems/SystemCard.vue'
@@ -23,9 +24,10 @@ const showCreateDialog = ref(false)
 const initialLoading = ref(true)
 
 const isGuest = computed(() => !authStore.user)
+const isUnverified = computed(() => !!authStore.user && !authStore.user.email_verified_at)
 
 onMounted(async () => {
-  if (!isGuest.value) {
+  if (!isGuest.value && !isUnverified.value) {
     await systemStore.init()
   }
 
@@ -37,6 +39,17 @@ const router = useRouter()
 async function logout() {
   await authStore.logout()
   router.push({ name: 'home' })
+}
+
+async function resendVerification(): Promise<void> {
+  try {
+    const result = await authStore.resendVerificationEmail()
+    if (result.ok) {
+      toast.success('Verification email sent.')
+    }
+  } catch {
+    toast.error('Could not send verification email. Please try again.')
+  }
 }
 </script>
 
@@ -77,6 +90,31 @@ async function logout() {
           }}
         </p>
         <CachedSystemsScreen />
+      </div>
+
+      <div
+        v-else-if="isUnverified"
+        data-test="verification-notice"
+        class="space-y-4 rounded-md border border-border p-5"
+      >
+        <h1 class="text-foreground text-xl font-semibold">Verify your email</h1>
+        <p class="text-muted-foreground text-sm">
+          Please verify your email address to access systems and content. Check your inbox for the
+          verification link, or request a new one below.
+        </p>
+        <div class="flex items-center gap-3">
+          <Button
+            data-test="resend-verification"
+            size="sm"
+            :disabled="authStore.loading"
+            @click="resendVerification"
+          >
+            Resend verification email
+          </Button>
+          <Button size="sm" variant="ghost" @click="router.push({ name: 'profile' })">
+            Edit Profile
+          </Button>
+        </div>
       </div>
 
       <div v-else class="space-y-6">

@@ -6,12 +6,13 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 
 // ─── Mock useApi so no store action hits the network ──────────────────────────
 const mockGet = vi.fn()
+const mockPost = vi.fn()
 const mockLoading = ref(false)
 
 vi.mock('@/composables/useApi', () => ({
   useApi: vi.fn(() => ({
     get: mockGet,
-    post: vi.fn(),
+    post: mockPost,
     put: vi.fn(),
     del: vi.fn(),
     patch: vi.fn(),
@@ -58,14 +59,16 @@ function buildRouter() {
   })
 }
 
-function makeUser(): User {
+function makeUser(overrides: Partial<User> = {}): User {
   return {
     id: 'user1',
     name: 'Test User',
     email: 'test@example.com',
+    email_verified_at: '2024-01-01T00:00:00Z',
     super_admin: false,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
   }
 }
 
@@ -107,15 +110,15 @@ function makeMembership(systemId: string): Membership {
   }
 }
 
-function mountHome() {
+function mountHome(user: User = makeUser(), initialized = true) {
   const pinia = createPinia()
   setActivePinia(pinia)
 
   const authStore = useAuthStore()
-  authStore.user = makeUser()
+  authStore.user = user
 
   const systemStore = useSystemStore()
-  systemStore.initialized = true
+  systemStore.initialized = initialized
 
   const membershipStore = useMembershipStore()
 
@@ -142,6 +145,7 @@ function mountHome() {
 describe('HomeView', () => {
   beforeEach(() => {
     mockGet.mockReset()
+    mockPost.mockReset()
   })
 
   it('renders My Systems and Other Systems in separate sections', async () => {
@@ -187,5 +191,28 @@ describe('HomeView', () => {
 
     expect(wrapper.text()).toContain('No systems yet')
     expect(wrapper.text()).not.toContain('Other Systems')
+  })
+
+  it('shows a verification notice for unverified users without loading systems', async () => {
+    const { systemStore, wrapper } = mountHome(makeUser({ email_verified_at: null }), false)
+
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="verification-notice"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('verify your email')
+    expect(systemStore.initialized).toBe(false)
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('resends verification email from the unverified notice', async () => {
+    mockPost.mockResolvedValue({ ok: true, data: undefined })
+    const { wrapper } = mountHome(makeUser({ email_verified_at: null }), false)
+
+    await flushPromises()
+    await wrapper.find('[data-test="resend-verification"]').trigger('click')
+    await flushPromises()
+
+    expect(mockPost).toHaveBeenCalledWith('/email/verification-notification')
+    expect(mockGet).not.toHaveBeenCalled()
   })
 })

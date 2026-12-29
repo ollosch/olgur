@@ -247,6 +247,68 @@ describe('useAuthStore', () => {
     })
   })
 
+  // ── updateProfile ─────────────────────────────────────────────────────────────
+  describe('updateProfile', () => {
+    it('patches /me and stores the updated user', async () => {
+      const updated = {
+        ...mockUser,
+        email: 'new@example.com',
+        email_verified_at: null,
+      }
+      mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
+
+      const auth = useAuthStore()
+      auth.user = mockUser
+      const result = await auth.updateProfile({
+        name: 'Alice',
+        email: 'new@example.com',
+        current_password: 'secret',
+      })
+
+      expect(mockPatch).toHaveBeenCalledWith('/me', {
+        name: 'Alice',
+        email: 'new@example.com',
+        current_password: 'secret',
+      })
+      expect(result).toEqual({ ok: true, data: updated })
+      expect(auth.user).toEqual(updated)
+    })
+
+    it('returns validation errors without changing the user', async () => {
+      mockPatch.mockResolvedValue({
+        ok: false,
+        errors: { current_password: 'The password is incorrect.' },
+      })
+
+      const auth = useAuthStore()
+      auth.user = mockUser
+      const result = await auth.updateProfile({
+        name: 'Alice',
+        email: 'new@example.com',
+        current_password: 'wrong',
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        errors: { current_password: 'The password is incorrect.' },
+      })
+      expect(auth.user).toEqual(mockUser)
+    })
+  })
+
+  // ── resendVerificationEmail ───────────────────────────────────────────────────
+  describe('resendVerificationEmail', () => {
+    it('posts to /email/verification-notification', async () => {
+      mockPost.mockResolvedValue({ ok: true, data: undefined })
+
+      const auth = useAuthStore()
+      const result = await auth.resendVerificationEmail()
+
+      expect(mockPost).toHaveBeenCalledWith('/email/verification-notification')
+      expect(result).toEqual({ ok: true, data: undefined })
+    })
+  })
+
   // ── registration gate ─────────────────────────────────────────────────────────
   describe('registrationEnabled', () => {
     it('is disabled by default', () => {

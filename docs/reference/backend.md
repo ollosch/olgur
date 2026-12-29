@@ -282,7 +282,9 @@ Command: `backend/app/Console/Commands/ImportGame.php` (thin argument/reporting 
 - Routes live in `backend/routes/auth.php`.
 - Login, register, logout, forgot-password, reset-password use standard Laravel session auth.
 - Verification routes use `auth:sanctum` plus signed and throttled middleware.
-- The main API group in `backend/routes/web.php` uses `auth` middleware.
+- The main API group in `backend/routes/web.php` uses `auth` middleware. All protected system, content, and management routes additionally require the `verified` middleware: unverified accounts receive `403` until they verify their email, while unauthenticated requests remain `401` JSON.
+- Unverified accounts may still use the account routes (`/api/me`, `PATCH /api/me`, `/api/me/memberships`, `/api/me/subscriptions`, `PATCH /api/me/memberships/{system}`) and the verification routes (`GET /api/verify-email/{id}/{hash}` and `POST /api/email/verification-notification`).
+- Registration sends the initial verification notification. Changing email through `PATCH /api/me` requires `current_password`, clears `email_verified_at`, and resends the verification notification to the new address; name-only or same-email updates preserve verification.
 - Unauthenticated routes are the public media endpoint `GET /api/images/{system}/{module}/{category}/{filename}` plus the guest auth routes (login/register/forgot/reset). Verification routes use `auth:sanctum` with signed/throttled middleware; the main API group uses `auth`.
 
 ### Authorization Summary

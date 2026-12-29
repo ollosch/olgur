@@ -36,7 +36,21 @@ final class MeController
     {
         /** @var User $user */
         $user = $request->user();
-        $user->update($request->validated());
+        $emailChanged = $request->emailChanged();
+
+        /** @var array{name: string, email: string} $validated */
+        $validated = $request->safe()->only(['name', 'email']);
+        $user->fill($validated);
+
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+
+        if ($emailChanged) {
+            $user->sendEmailVerificationNotification();
+        }
 
         return new UserResource($user->fresh() ?? $user);
     }

@@ -4,7 +4,7 @@ export interface User {
   id: string
   name: string
   email: string
-  email_verified_at?: string
+  email_verified_at?: string | null
   super_admin: boolean
   created_at: string
   updated_at: string
@@ -313,6 +313,7 @@ export interface UpdatePasswordRequest {
 export interface UpdateProfileRequest {
   name: string
   email: string
+  current_password?: string
 }
 
 export interface CreateSystemRequest {

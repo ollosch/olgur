@@ -123,9 +123,16 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updateProfile(data: UpdateProfileRequest): Promise<ApiResult<User>> {
-    const result = await patch<User, UpdateProfileRequest>('/me', data)
-    if (result.ok) user.value = result.data
+    const result = await patch<ApiResource<User>, UpdateProfileRequest>('/me', data)
+    if (result.ok) {
+      user.value = result.data.data
+      return { ok: true, data: result.data.data }
+    }
     return result
+  }
+
+  async function resendVerificationEmail(): Promise<ApiResult<void>> {
+    return await post<void>('/email/verification-notification')
   }
 
   function clear() {
@@ -144,6 +151,7 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     register,
     resetPassword,
+    resendVerificationEmail,
     sendResetLink,
     updateProfile,
     verifyEmail,

@@ -6,6 +6,8 @@ use App\Models\Membership;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Notification;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -123,12 +125,15 @@ it('requires auth to update profile', function (): void {
 });
 
 it('updates the authenticated user profile', function (): void {
+    Notification::fake();
+
     $user = User::factory()->create();
     actingAs($user);
 
     $response = patchJson('/api/me', [
         'name' => 'Updated Name',
         'email' => 'updated@example.com',
+        'current_password' => 'password',
     ])->assertSuccessful();
 
     $response->assertJsonPath('data.name', 'Updated Name');
@@ -137,6 +142,76 @@ it('updates the authenticated user profile', function (): void {
     expect($user->fresh())
         ->name->toBe('Updated Name')
         ->email->toBe('updated@example.com');
+});
+
+it('requires the current password when changing email', function (): void {
+    $user = User::factory()->create();
+    actingAs($user);
+
+    patchJson('/api/me', [
+        'name' => $user->name,
+        'email' => 'changed@example.com',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['current_password']);
+
+    expect($user->fresh()->email)->toBe($user->email);
+});
+
+it('rejects an incorrect current password when changing email', function (): void {
+    $user = User::factory()->create();
+    $originalVerifiedAt = $user->email_verified_at;
+    actingAs($user);
+
+    patchJson('/api/me', [
+        'name' => $user->name,
+        'email' => 'changed@example.com',
+        'current_password' => 'not-the-password',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['current_password']);
+
+    $fresh = $user->fresh();
+    expect($fresh->email)->toBe($user->email)
+        ->and($fresh->email_verified_at?->equalTo($originalVerifiedAt))->toBeTrue();
+});
+
+it('clears verification and resends it when the email changes', function (): void {
+    Notification::fake();
+
+    $user = User::factory()->create();
+    actingAs($user);
+
+    patchJson('/api/me', [
+        'name' => 'Updated Name',
+        'email' => 'changed@example.com',
+        'current_password' => 'password',
+    ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.email', 'changed@example.com')
+        ->assertJsonPath('data.email_verified_at', null);
+
+    $user->refresh();
+    expect($user->email_verified_at)->toBeNull();
+    Notification::assertSentTo($user, VerifyEmail::class);
+});
+
+it('preserves email verification on a name-only update', function (): void {
+    Notification::fake();
+
+    $user = User::factory()->create();
+    $originalVerifiedAt = $user->email_verified_at;
+    actingAs($user);
+
+    patchJson('/api/me', [
+        'name' => 'Name Only',
+        'email' => $user->email,
+    ])->assertSuccessful();
+
+    $fresh = $user->fresh();
+    expect($fresh->name)->toBe('Name Only')
+        ->and($fresh->email_verified_at?->equalTo($originalVerifiedAt))->toBeTrue();
+    Notification::assertNothingSent();
 });
 
 it('validates name is required on profile update', function (): void {
@@ -168,6 +243,8 @@ it('validates email is unique on profile update', function (): void {
 });
 
 it('allows updating profile with the same email', function (): void {
+    Notification::fake();
+
     $user = User::factory()->create();
     actingAs($user);
 
