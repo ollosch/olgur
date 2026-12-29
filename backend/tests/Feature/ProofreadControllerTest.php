@@ -302,6 +302,145 @@ test('index resolves entity modules in bulk rather than per proofread row', func
         ->and($indexQueries)->toHaveCount(1);
 });
 
+test('index aggregates distinct proofreader counts and me in SQL', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $sharedRule = Rule::factory()->for($module)->create();
+    $otherRule = Rule::factory()->for($module)->create();
+    $me = proofreaderFor($system, $module);
+    $otherA = proofreaderFor($system, $module);
+    $otherB = proofreaderFor($system, $module);
+
+    foreach ([
+        [$me, $sharedRule],
+        [$otherA, $sharedRule],
+        [$otherB, $sharedRule],
+        [$otherA, $otherRule],
+        [$otherB, $otherRule],
+    ] as [$reader, $rule]) {
+        Proofread::query()->create([
+            'user_id' => $reader->id,
+            'system_id' => $system->id,
+            'entity_type' => 'rule',
+            'entity_id' => $rule->id,
+        ]);
+    }
+
+    actingAs($me);
+
+    $proofreadQueries = [];
+    DB::listen(function (QueryExecuted $query) use (&$proofreadQueries): void {
+        if (str_contains(mb_strtolower($query->sql), 'proofreads')) {
+            $proofreadQueries[] = $query;
+        }
+    });
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$sharedRule->id.'.count', 3)
+        ->assertJsonPath('data.proofreads.rule:'.$sharedRule->id.'.me', true)
+        ->assertJsonPath('data.proofreads.rule:'.$otherRule->id.'.count', 2)
+        ->assertJsonPath('data.proofreads.rule:'.$otherRule->id.'.me', false);
+
+    expect($proofreadQueries)->toHaveCount(1)
+        ->and(mb_strtolower($proofreadQueries[0]->sql))
+        ->toContain('group by')
+        ->toContain('count(distinct')
+        ->and($proofreadQueries[0]->bindings)
+        ->toContain($me->id);
+});
+
+test('index reports a proofread repeated by the same user once', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $me = proofreaderFor($system, $module);
+    $other = proofreaderFor($system, $module);
+
+    actingAs($me);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated();
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
+
+    actingAs($other);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', false);
+});
+
+test('index query count stays flat as proofread rows and users grow', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $me = proofreaderFor($system, $module);
+    $other = proofreaderFor($system, $module);
+
+    foreach ([$me, $other] as $reader) {
+        Proofread::query()->create([
+            'user_id' => $reader->id,
+            'system_id' => $system->id,
+            'entity_type' => 'rule',
+            'entity_id' => $rule->id,
+        ]);
+    }
+
+    actingAs($me);
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
+            $queries[] = $query->sql;
+        }
+    });
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 2)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
+    $smallCount = count($queries);
+
+    $extraReaders = User::factory()->count(3)->create()
+        ->map(function (User $reader) use ($system, $module): User {
+            Membership::factory()->for($reader)->for($system)->proofreader()->create();
+            Subscription::factory()->for($reader)->for($module)->create();
+
+            return $reader;
+        });
+    $extraRules = Rule::factory()->for($module)->count(4)->create();
+
+    foreach ($extraRules as $extraRule) {
+        foreach ($extraReaders as $reader) {
+            Proofread::query()->create([
+                'user_id' => $reader->id,
+                'system_id' => $system->id,
+                'entity_type' => 'rule',
+                'entity_id' => $extraRule->id,
+            ]);
+        }
+    }
+
+    $queries = [];
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$extraRules->first()->id.'.count', 3)
+        ->assertJsonPath('data.proofreads.rule:'.$extraRules->first()->id.'.me', false);
+    $largeCount = count($queries);
+
+    expect($largeCount)->toBe($smallCount);
+});
+
 test('index is forbidden for subscribers who are not proofreaders', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();

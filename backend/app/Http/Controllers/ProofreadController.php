@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\ContentAuthorization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
@@ -103,14 +104,20 @@ final readonly class ProofreadController
      */
     private function status(System $system, User $user): array
     {
-        $proofreads = Proofread::query()
+        /** @var Collection<int, object{entity_type: string, entity_id: string, proofread_count: int|string, me: int|string}> $aggregates */
+        $aggregates = Proofread::query()
             ->where('system_id', $system->id)
-            ->get(['user_id', 'entity_type', 'entity_id']);
+            ->groupBy('entity_type', 'entity_id')
+            ->select(['entity_type', 'entity_id'])
+            ->selectRaw('COUNT(DISTINCT user_id) AS proofread_count')
+            ->selectRaw('MAX(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS me', [$user->id])
+            ->toBase()
+            ->get();
 
         /** @var array<string, list<string>> $idsByType */
         $idsByType = [];
-        foreach ($proofreads as $proofread) {
-            $idsByType[$proofread->entity_type][] = $proofread->entity_id;
+        foreach ($aggregates as $aggregate) {
+            $idsByType[(string) $aggregate->entity_type][] = (string) $aggregate->entity_id;
         }
 
         $moduleByEntity = $this->entityModules($idsByType);
@@ -120,23 +127,22 @@ final readonly class ProofreadController
             ->map(static fn (Module $module): string => $module->id)
             ->all();
 
-        $visible = $proofreads->filter(
-            function (Proofread $proofread) use ($moduleByEntity, $viewableModuleIds): bool {
-                $key = $proofread->entity_type.':'.$proofread->entity_id;
-                $moduleId = $moduleByEntity[$key] ?? null;
-
-                return $moduleId !== null && in_array($moduleId, $viewableModuleIds, true);
-            },
-        );
-
         $statuses = [];
 
-        foreach ($visible->groupBy(
-            fn (Proofread $proofread): string => $proofread->entity_type.':'.$proofread->entity_id,
-        ) as $key => $rows) {
-            $statuses[(string) $key] = [
-                'count' => $rows->pluck('user_id')->unique()->count(),
-                'me' => $rows->contains(fn (Proofread $row): bool => $row->user_id === $user->id),
+        foreach ($aggregates as $aggregate) {
+            $key = $aggregate->entity_type.':'.$aggregate->entity_id;
+            $moduleId = $moduleByEntity[$key] ?? null;
+            if ($moduleId === null) {
+                continue;
+            }
+
+            if (! in_array($moduleId, $viewableModuleIds, true)) {
+                continue;
+            }
+
+            $statuses[$key] = [
+                'count' => (int) $aggregate->proofread_count,
+                'me' => (int) $aggregate->me === 1,
             ];
         }
 
