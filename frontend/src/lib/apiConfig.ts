@@ -49,6 +49,7 @@ export function resolveApiConfig(input: ApiConfigInput = {}): ApiConfig {
 
   const rawApiBaseUrl = input.apiBaseUrl?.trim() ?? ''
   let apiBaseUrl: string
+  let apiUrl: URL
   if (rawApiBaseUrl === '') {
     if (production) {
       throw new Error(
@@ -56,8 +57,9 @@ export function resolveApiConfig(input: ApiConfigInput = {}): ApiConfig {
       )
     }
     apiBaseUrl = DEV_API_BASE_URL
+    apiUrl = parseHttpUrl('VITE_API_BASE_URL', apiBaseUrl)
   } else {
-    parseHttpUrl('VITE_API_BASE_URL', rawApiBaseUrl)
+    apiUrl = parseHttpUrl('VITE_API_BASE_URL', rawApiBaseUrl)
     apiBaseUrl = normalizeApiBaseUrl(rawApiBaseUrl)
   }
 
@@ -74,7 +76,6 @@ export function resolveApiConfig(input: ApiConfigInput = {}): ApiConfig {
     csrfCookieUrl = rawCookieUrl
   }
 
-  const apiUrl = parseHttpUrl('VITE_API_BASE_URL', apiBaseUrl)
   const cookieUrl = parseHttpUrl('VITE_COOKIE_URL', csrfCookieUrl)
   if (apiUrl.protocol === 'https:' && cookieUrl.protocol === 'http:') {
     throw new Error(

@@ -1,6 +1,6 @@
 # Release Security & Hardening
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-29
 Source: Architecture review cards `auth-ordering`, `auth-endpoints`, `email-verification`, `trusted-proxies`, `entitlement-seam`, `proofread-projection`, `lint-scope`, `membership-config`, `write-validation`, `guardrails`, `open-redirect`, `permission-ui-gates`, `api-base-url`; all rows of the report's "Security & release-readiness findings" table; and test gaps to close before release not owned by other report cards/specs. Owner decisions settled for all listed areas.

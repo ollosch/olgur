@@ -6,25 +6,26 @@ import { useSystemStore } from '@/stores/system'
 import { useMembershipStore } from '@/stores/membership'
 import { useCacheStore } from '@/stores/cacheStore'
 import { useOnline } from '@/composables/useOnline'
-import { toast } from 'vue-sonner'
+import { useEmailVerification } from '@/composables/useEmailVerification'
 
 import { Button } from '@/components/ui/button'
 import SystemCard from '@/components/systems/SystemCard.vue'
 import DiscoverableSystemCard from '@/components/systems/DiscoverableSystemCard.vue'
 import CreateSystemDialog from '@/components/systems/CreateSystemDialog.vue'
 import CachedSystemsScreen from '@/components/systems/CachedSystemsScreen.vue'
+import EmailVerificationNotice from '@/components/EmailVerificationNotice.vue'
 
 const systemStore = useSystemStore()
 const membershipStore = useMembershipStore()
 const authStore = useAuthStore()
 const cacheStore = useCacheStore()
 const { offline } = useOnline()
+const { isUnverified } = useEmailVerification()
 
 const showCreateDialog = ref(false)
 const initialLoading = ref(true)
 
 const isGuest = computed(() => !authStore.user)
-const isUnverified = computed(() => !!authStore.user && !authStore.user.email_verified_at)
 
 onMounted(async () => {
   if (!isGuest.value && !isUnverified.value) {
@@ -39,17 +40,6 @@ const router = useRouter()
 async function logout() {
   await authStore.logout()
   router.push({ name: 'home' })
-}
-
-async function resendVerification(): Promise<void> {
-  try {
-    const result = await authStore.resendVerificationEmail()
-    if (result.ok) {
-      toast.success('Verification email sent.')
-    }
-  } catch {
-    toast.error('Could not send verification email. Please try again.')
-  }
 }
 </script>
 
@@ -92,30 +82,11 @@ async function resendVerification(): Promise<void> {
         <CachedSystemsScreen />
       </div>
 
-      <div
+      <EmailVerificationNotice
         v-else-if="isUnverified"
-        data-test="verification-notice"
-        class="space-y-4 rounded-md border border-border p-5"
-      >
-        <h1 class="text-foreground text-xl font-semibold">Verify your email</h1>
-        <p class="text-muted-foreground text-sm">
-          Please verify your email address to access systems and content. Check your inbox for the
-          verification link, or request a new one below.
-        </p>
-        <div class="flex items-center gap-3">
-          <Button
-            data-test="resend-verification"
-            size="sm"
-            :disabled="authStore.loading"
-            @click="resendVerification"
-          >
-            Resend verification email
-          </Button>
-          <Button size="sm" variant="ghost" @click="router.push({ name: 'profile' })">
-            Edit Profile
-          </Button>
-        </div>
-      </div>
+        show-edit-profile
+        @edit-profile="router.push({ name: 'profile' })"
+      />
 
       <div v-else class="space-y-6">
         <div class="flex items-center justify-between mb-6">

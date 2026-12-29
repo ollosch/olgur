@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ResolvesRequestedUser;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
@@ -12,6 +13,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class StoreSubscriptionRequest extends FormRequest
 {
+    use ResolvesRequestedUser;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -23,16 +26,7 @@ final class StoreSubscriptionRequest extends FormRequest
         /** @var User $user */
         $user = $this->user();
 
-        $subscriberId = $this->input('user_id');
-
-        if ($subscriberId === null || $subscriberId === $user->id) {
-            $subscriber = $user;
-        } elseif (is_string($subscriberId)) {
-            $subscriber = new User();
-            $subscriber->id = $subscriberId;
-        } else {
-            $subscriber = null;
-        }
+        $subscriber = $this->requestedUser($user);
 
         return $user->can('create', [Subscription::class, $system, $subscriber]);
     }

@@ -3,17 +3,20 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
 import { useAuthStore } from '@/stores/auth'
+import { useEmailVerification } from '@/composables/useEmailVerification'
 import type { UpdateProfileRequest } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import EmailVerificationNotice from '@/components/EmailVerificationNotice.vue'
 import { toast } from 'vue-sonner'
 import { ArrowLeft } from '@lucide/vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
+const { isUnverified } = useEmailVerification()
 
 const { defineField, handleSubmit, errors, setErrors } = useForm<UpdateProfileRequest>({
   initialValues: {
@@ -28,7 +31,6 @@ const [email, emailAttrs] = defineField('email')
 const [currentPassword, currentPasswordAttrs] = defineField('current_password')
 
 const emailChanged = computed(() => email.value !== (authStore.user?.email ?? ''))
-const isUnverified = computed(() => !!authStore.user && !authStore.user.email_verified_at)
 
 const onSubmit = handleSubmit(async (values) => {
   const changingEmail = emailChanged.value
@@ -61,17 +63,6 @@ const onSubmit = handleSubmit(async (values) => {
   }
 })
 
-async function resendVerification(): Promise<void> {
-  try {
-    const result = await authStore.resendVerificationEmail()
-    if (result.ok) {
-      toast.success('Verification email sent.')
-    }
-  } catch {
-    toast.error('Could not send verification email. Please try again.')
-  }
-}
-
 function goBack(): void {
   if (window.history.length > 1) {
     router.back()
@@ -97,26 +88,7 @@ function goBack(): void {
           <CardDescription>Update your name and email address.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div
-            v-if="isUnverified"
-            data-test="verification-notice"
-            class="mb-5 rounded-md border border-border p-4 text-sm space-y-3"
-          >
-            <p class="text-foreground">
-              Your email address is not verified. Please check your inbox for the verification link;
-              some features are unavailable until you verify.
-            </p>
-            <Button
-              data-test="resend-verification"
-              type="button"
-              variant="outline"
-              size="sm"
-              :disabled="authStore.loading"
-              @click="resendVerification"
-            >
-              Resend verification email
-            </Button>
-          </div>
+          <EmailVerificationNotice v-if="isUnverified" variant="inline" />
 
           <form class="space-y-5" @submit="onSubmit">
             <FieldGroup>

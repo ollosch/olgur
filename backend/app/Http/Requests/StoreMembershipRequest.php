@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ResolvesRequestedUser;
 use App\Models\Membership;
 use App\Models\System;
 use App\Models\User;
@@ -12,6 +13,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class StoreMembershipRequest extends FormRequest
 {
+    use ResolvesRequestedUser;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -23,16 +26,7 @@ final class StoreMembershipRequest extends FormRequest
         /** @var User $user */
         $user = $this->user();
 
-        $memberId = $this->input('user_id');
-
-        if ($memberId === null || $memberId === $user->id) {
-            $member = $user;
-        } elseif (is_string($memberId)) {
-            $member = new User();
-            $member->id = $memberId;
-        } else {
-            $member = null;
-        }
+        $member = $this->requestedUser($user);
 
         return $user->can('create', [Membership::class, $system, $member]);
     }

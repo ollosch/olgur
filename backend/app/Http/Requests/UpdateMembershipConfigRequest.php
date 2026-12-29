@@ -33,7 +33,7 @@ final class UpdateMembershipConfigRequest extends FormRequest
         $user = $this->user();
         $userId = $user instanceof User ? $user->id : null;
 
-        $selectedModule = Rule::exists('modules', 'id')
+        $selectableModuleIdRule = Rule::exists('modules', 'id')
             ->where(function (QueryBuilder $query) use ($systemId, $userId): void {
                 $query->where('system_id', $systemId)
                     ->whereExists(function (QueryBuilder $subscriptionQuery) use ($userId): void {
@@ -60,7 +60,7 @@ final class UpdateMembershipConfigRequest extends FormRequest
             'config.terrain_chart.dto' => ['sometimes', 'boolean'],
             'config.terrain_chart.bookmarks' => ['sometimes', 'array', 'max:500'],
             'config.terrain_chart.bookmarks.*' => ['string'],
-            'config.selected_module_id' => ['sometimes', 'nullable', 'string', 'max:26', $selectedModule],
+            'config.selected_module_id' => ['sometimes', 'nullable', 'string', 'max:26', $selectableModuleIdRule],
         ];
     }
 }

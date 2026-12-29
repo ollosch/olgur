@@ -13,14 +13,16 @@ use App\Models\Proofread;
 use App\Models\Rule;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
+use App\Services\ContentAuthorization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
-final class ProofreadController
+final readonly class ProofreadController
 {
+    public function __construct(private ContentAuthorization $contentAuthorization) {}
+
     /**
      * Return the proofread status map for the system.
      */
@@ -114,7 +116,11 @@ final class ProofreadController
         }
 
         $moduleByEntity = $this->entityModules($idsByType);
-        $viewableModuleIds = $this->viewableModuleIds($system, $user);
+        $viewableModuleIds = $this->contentAuthorization
+            ->viewableDraftModules($system, $user)
+            ->get()
+            ->map(static fn (Module $module): string => $module->id)
+            ->all();
 
         $visible = $proofreads->filter(
             function (Proofread $proofread) use ($moduleByEntity, $viewableModuleIds): bool {
@@ -152,46 +158,24 @@ final class ProofreadController
     {
         $map = [];
 
-        $ruleIds = $idsByType[Proofread::ENTITY_TYPE_RULE] ?? [];
-        if ($ruleIds !== []) {
-            foreach (Rule::query()->whereIn('id', $ruleIds)->get(['id', 'module_id']) as $rule) {
-                $map[Proofread::ENTITY_TYPE_RULE.':'.$rule->id] = $rule->module_id;
-            }
-        }
+        /** @var array<string, class-string<Rule|IndexEntry|GameDatum>> $entityModels */
+        $entityModels = [
+            Proofread::ENTITY_TYPE_RULE => Rule::class,
+            Proofread::ENTITY_TYPE_INDEX_ENTRY => IndexEntry::class,
+            Proofread::ENTITY_TYPE_GAME_DATUM => GameDatum::class,
+        ];
 
-        $indexEntryIds = $idsByType[Proofread::ENTITY_TYPE_INDEX_ENTRY] ?? [];
-        if ($indexEntryIds !== []) {
-            foreach (IndexEntry::query()->whereIn('id', $indexEntryIds)->get(['id', 'module_id']) as $entry) {
-                $map[Proofread::ENTITY_TYPE_INDEX_ENTRY.':'.$entry->id] = $entry->module_id;
+        foreach ($entityModels as $entityType => $modelClass) {
+            $ids = $idsByType[$entityType] ?? [];
+            if ($ids === []) {
+                continue;
             }
-        }
 
-        $gameDatumIds = $idsByType[Proofread::ENTITY_TYPE_GAME_DATUM] ?? [];
-        if ($gameDatumIds !== []) {
-            foreach (GameDatum::query()->whereIn('id', $gameDatumIds)->get(['id', 'module_id']) as $datum) {
-                $map[Proofread::ENTITY_TYPE_GAME_DATUM.':'.$datum->id] = $datum->module_id;
+            foreach ($modelClass::query()->whereIn('id', $ids)->get(['id', 'module_id']) as $entity) {
+                $map[$entityType.':'.$entity->id] = $entity->module_id;
             }
         }
 
         return $map;
-    }
-
-    /**
-     * Module ids in the system the caller may view: all for system admins and
-     * super admins, subscribed Modules for other users.
-     *
-     * @return array<int, string>
-     */
-    private function viewableModuleIds(System $system, User $user): array
-    {
-        $modules = $system->modules();
-
-        if (! $user->super_admin && ! $system->isAdmin($user)) {
-            $modules->whereHas('subscriptions', function (Builder $query) use ($user): void {
-                $query->where('user_id', $user->id);
-            });
-        }
-
-        return $modules->get()->map(static fn (Module $module): string => $module->id)->all();
     }
 }

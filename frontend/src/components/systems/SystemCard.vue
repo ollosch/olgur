@@ -48,14 +48,6 @@ function isUnavailable(mod: Module): boolean {
   return !mod.permissions['content.view_draft'] && !mod.permissions['content.view_released']
 }
 
-function canDeleteModule(mod: Module): boolean {
-  return systemStore.canDeleteModule(mod)
-}
-
-function canPublishVersion(mod: Module): boolean {
-  return systemStore.canPublishVersion(mod)
-}
-
 const hasCoreModule = computed(() => modules.value.some((m) => m.is_core))
 
 const versioningModule = computed(
@@ -172,7 +164,7 @@ function onHeaderClick() {
               >editor</Badge
             >
             <Button
-              v-if="canDeleteModule(mod)"
+              v-if="systemStore.canDeleteModule(mod)"
               variant="ghost"
               size="sm"
               class="text-xs h-6 text-destructive hover:text-destructive"
@@ -188,7 +180,7 @@ function onHeaderClick() {
               Unavailable
             </Badge>
             <Button
-              v-if="canPublishVersion(mod)"
+              v-if="systemStore.canPublishVersion(mod)"
               variant="ghost"
               size="sm"
               class="text-xs h-6 text-muted-foreground"
