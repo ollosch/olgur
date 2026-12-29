@@ -128,29 +128,39 @@ final class Module extends Model
     }
 
     /**
-     * The most recently released version, using the eager-loaded relation when
+     * Released versions ordered latest release first.
+     *
+     * @return HasMany<ModuleVersion, $this>
+     */
+    public function releasedVersions(): HasMany
+    {
+        return $this->hasMany(ModuleVersion::class)
+            ->whereNotNull('released_at')
+            ->orderedByLatestRelease();
+    }
+
+    /**
+     * The most recently released version, using an eager-loaded relation when
      * available so resources avoid an N+1 query. Ordering is deterministic:
      * released_at, then created_at, then id, all descending.
      */
     public function latestReleasedVersion(): ?ModuleVersion
     {
+        if ($this->relationLoaded('releasedVersions')) {
+            /** @var Collection<int, ModuleVersion> $versions */
+            $versions = $this->releasedVersions;
+
+            return $this->latestReleasedFrom($versions);
+        }
+
         if (! $this->relationLoaded('versions')) {
-            return $this->versions()
-                ->whereNotNull('released_at')
-                ->orderedByLatestRelease()
-                ->first();
+            return $this->releasedVersions()->first();
         }
 
         /** @var Collection<int, ModuleVersion> $versions */
         $versions = $this->versions;
 
-        /** @var ModuleVersion|null $latest */
-        $latest = $versions
-            ->filter(fn (ModuleVersion $version): bool => $version->released_at !== null)
-            ->sort(fn (ModuleVersion $left, ModuleVersion $right): int => ModuleVersion::compareLatestRelease($left, $right))
-            ->first();
-
-        return $latest;
+        return $this->latestReleasedFrom($versions);
     }
 
     /**
@@ -177,5 +187,19 @@ final class Module extends Model
     public function isEditor(User $user): bool
     {
         return $this->subscriptions()->where('user_id', $user->id)->where('editor', true)->exists();
+    }
+
+    /**
+     * @param  Collection<int, ModuleVersion>  $versions
+     */
+    private function latestReleasedFrom(Collection $versions): ?ModuleVersion
+    {
+        /** @var ModuleVersion|null $latest */
+        $latest = $versions
+            ->filter(fn (ModuleVersion $version): bool => $version->released_at !== null)
+            ->sort(fn (ModuleVersion $left, ModuleVersion $right): int => ModuleVersion::compareLatestRelease($left, $right))
+            ->first();
+
+        return $latest;
     }
 }

@@ -190,7 +190,9 @@ test('latestReleasedVersion returns the most recently released version', functio
         'released_at' => null,
     ]);
 
-    expect($module->latestReleasedVersion()?->id)->toBe($latest->id);
+    expect($module->latestReleasedVersion()?->id)->toBe($latest->id)
+        ->and($module->relationLoaded('versions'))->toBeFalse()
+        ->and($module->relationLoaded('releasedVersions'))->toBeFalse();
 });
 
 test('latestReleasedVersion breaks equal released_at ties by created_at then id', function (): void {
@@ -247,6 +249,19 @@ test('latestReleasedVersion reads the eager-loaded relation when present', funct
     $module->load('versions');
 
     expect($module->latestReleasedVersion()?->id)->toBe($released->id);
+});
+
+test('latestReleasedVersion reads eager-loaded released versions when present', function (): void {
+    $module = Module::factory()->create();
+    $earlier = ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDay()]);
+    $latest = ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()]);
+    ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+
+    $module->load('releasedVersions');
+
+    expect($module->latestReleasedVersion()?->id)->toBe($latest->id)
+        ->and($earlier->id)->not->toBe($latest->id)
+        ->and($module->releasedVersions)->toHaveCount(2);
 });
 
 test('latestReleasedVersion returns null when nothing is released', function (): void {

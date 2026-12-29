@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Update `backend/app/Http/Controllers/SystemManifestController.php` to resolve latest released versions for all system Modules in one query (for example an eager-loaded latest-released relation/subquery with deterministic `released_at desc, id desc` tie-break), preserving module ordering, null-version Module output, revision cache-buster URLs, and existing manifest serialization.
 - [ ] Add or reuse a `Module` latest-released relation/helper in `backend/app/Models/Module.php` so eager-loaded released versions are used without loading every version when not needed; keep tie-breaking deterministic.

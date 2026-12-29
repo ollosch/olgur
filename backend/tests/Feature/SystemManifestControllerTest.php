@@ -7,6 +7,8 @@ use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -31,6 +33,7 @@ test('manifest returns all modules with their latest version', function (): void
 
     ModuleVersion::factory()->for($moduleA)->released()->create(['version_string' => '1.0', 'released_at' => now()->subDays(2)]);
     $versionA2 = ModuleVersion::factory()->for($moduleA)->released()->create(['version_string' => '2.0', 'released_at' => now()]);
+    ModuleVersion::factory()->for($moduleA)->create(['version_string' => '3.0', 'released_at' => null]);
     $versionB1 = ModuleVersion::factory()->for($moduleB)->released()->create(['version_string' => '1.0', 'released_at' => now()->subDay()]);
 
     actingAs($user);
@@ -91,7 +94,12 @@ test('manifest includes modules with no released version', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
-    Module::factory()->for($system)->create(['name' => 'No Version', 'sort_order' => 1]);
+    $module = Module::factory()->for($system)->create(['name' => 'No Version', 'sort_order' => 1]);
+    Module::factory()->for($system)->create(['name' => 'Unreleased', 'sort_order' => 2, 'slug' => 'unreleased']);
+    ModuleVersion::factory()->for($module)->create([
+        'version_string' => '2.0',
+        'released_at' => null,
+    ]);
 
     actingAs($user);
 
@@ -237,4 +245,43 @@ test('manifest returns modules ordered by sort_order', function (): void {
 
     $names = collect($response->json('data.modules'))->pluck('module_name')->all();
     expect($names)->toBe(['First', 'Second', 'Third']);
+});
+
+// ── query count ───────────────────────────────────────────────────────────────
+
+test('manifest query count stays flat as modules and versions grow', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    $first = Module::factory()->for($system)->create(['slug' => 'first', 'sort_order' => 1]);
+    ModuleVersion::factory()->for($first)->released()->create(['released_at' => now()->subDays(2)]);
+    ModuleVersion::factory()->for($first)->released()->create(['released_at' => now()->subDay()]);
+
+    actingAs($user);
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
+            $queries[] = $query->sql;
+        }
+    });
+
+    getJson(sprintf('/api/systems/%s/manifest', $system->id))->assertSuccessful();
+    $smallCount = count($queries);
+
+    foreach (range(1, 4) as $index) {
+        $module = Module::factory()->for($system)->create([
+            'slug' => 'extra-'.$index,
+            'sort_order' => $index + 1,
+        ]);
+        ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDays(2)]);
+        ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDay()]);
+    }
+
+    $queries = [];
+    $response = getJson(sprintf('/api/systems/%s/manifest', $system->id))->assertSuccessful();
+    $largeCount = count($queries);
+
+    expect($response->json('data.modules'))->toHaveCount(5)
+        ->and($largeCount)->toBe($smallCount);
 });

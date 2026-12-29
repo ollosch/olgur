@@ -21,15 +21,11 @@ final class SystemManifestController
         Gate::authorize('view', $system);
 
         $modules = $system->modules()
+            ->with('releasedVersions')
             ->orderBy('sort_order')
             ->get()
             ->map(function (Module $module) use ($system): array {
-                /** @var ModuleVersion|null $latestVersion */
-                $latestVersion = ModuleVersion::query()
-                    ->where('module_id', $module->id)
-                    ->whereNotNull('released_at')
-                    ->orderedByLatestRelease()
-                    ->first();
+                $latestVersion = $module->latestReleasedVersion();
 
                 return [
                     'module_id' => $module->id,
@@ -39,8 +35,8 @@ final class SystemManifestController
                     'version_id' => $latestVersion?->id,
                     'version_string' => $latestVersion?->version_string,
                     'released_at' => $latestVersion?->released_at?->toIso8601String(),
-                    'revision' => $latestVersion === null ? 0 : $latestVersion->revision,
-                    'content' => $latestVersion !== null ? [
+                    'revision' => $latestVersion instanceof ModuleVersion ? $latestVersion->revision : 0,
+                    'content' => $latestVersion instanceof ModuleVersion ? [
                         'rules' => $this->contentUrl('versions.rules', [$system, $module, $latestVersion], $latestVersion->revision),
                         'index' => $this->contentUrl('versions.index', [$system, $module, $latestVersion], $latestVersion->revision),
                         'game-data' => $this->contentUrl('versions.game-data', [$system, $module, $latestVersion], $latestVersion->revision),
