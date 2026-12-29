@@ -2,21 +2,24 @@
 
 declare(strict_types=1);
 
+use App\Models\GameDatum;
+use App\Models\IndexEntry;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleDraftChange;
+use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use App\Policies\GameDatumPolicy;
-use App\Policies\IndexEntryPolicy;
-use App\Policies\ModuleDraftChangePolicy;
+use App\Policies\ContentPolicy;
 use App\Policies\ModulePolicy;
-use App\Policies\RulePolicy;
+use Illuminate\Support\Facades\Gate;
 
-dataset('content policies', [
-    'rules' => [RulePolicy::class],
-    'index entries' => [IndexEntryPolicy::class],
-    'game data' => [GameDatumPolicy::class],
+dataset('content models', [
+    'rules' => [Rule::class],
+    'index entries' => [IndexEntry::class],
+    'game data' => [GameDatum::class],
+    'draft changes' => [ModuleDraftChange::class],
 ]);
 
 dataset('content policy roles', [
@@ -50,20 +53,21 @@ function contentPolicyUser(string $role, System $system, Module $module, Module 
     return $user;
 }
 
-test('content policies grant draft reads and mutations by role', function (string $policyClass, string $role, bool $viewDraft, bool $edit): void {
+test('content policy grants draft reads, content mutations, and draft-change review by role', function (string $role, bool $viewDraft, bool $edit): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $otherModule = Module::factory()->for($system)->create();
     $user = contentPolicyUser($role, $system, $module, $otherModule);
 
-    $policy = resolve($policyClass);
+    $policy = resolve(ContentPolicy::class);
 
     expect($policy->viewAny($user, $system, $module))->toBe($viewDraft)
         ->and($policy->view($user, $system, $module))->toBe($viewDraft)
         ->and($policy->create($user, $system, $module))->toBe($edit)
         ->and($policy->update($user, $system, $module))->toBe($edit)
-        ->and($policy->delete($user, $system, $module))->toBe($edit);
-})->with('content policies')->with('content policy roles');
+        ->and($policy->delete($user, $system, $module))->toBe($edit)
+        ->and($policy->viewDraftChanges($user, $system, $module))->toBe($edit);
+})->with('content policy roles');
 
 test('module policy viewDraft delegates the shared draft read decision', function (string $role, bool $viewDraft): void {
     $system = System::factory()->create();
@@ -74,25 +78,36 @@ test('module policy viewDraft delegates the shared draft read decision', functio
     expect(resolve(ModulePolicy::class)->viewDraft($user, $module))->toBe($viewDraft);
 })->with('content policy roles');
 
-test('draft change policy grants view and reclassify rights only to module editors and system admins', function (string $role, bool $viewDraft, bool $edit): void {
+test('content models are mapped to the content policy through the gate', function (string $modelClass): void {
+    expect(Gate::getPolicyFor($modelClass))->toBeInstanceOf(ContentPolicy::class);
+})->with('content models');
+
+test('the gate authorizes content abilities for every content model', function (string $modelClass): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $otherModule = Module::factory()->for($system)->create();
-    $user = contentPolicyUser($role, $system, $module, $otherModule);
+    $editor = contentPolicyUser('module editor', $system, $module, $otherModule);
+    $subscriber = contentPolicyUser('subscriber', $system, $module, $otherModule);
 
-    $policy = resolve(ModuleDraftChangePolicy::class);
+    foreach (['viewAny', 'view', 'create', 'update', 'delete'] as $ability) {
+        expect(Gate::forUser($editor)->allows($ability, [$modelClass, $system, $module]))->toBeTrue()
+            ->and(Gate::forUser($subscriber)->allows($ability, [$modelClass, $system, $module]))->toBeFalse();
+    }
 
-    expect($policy->viewAny($user, $system, $module))->toBe($edit)
-        ->and($policy->update($user, $system, $module))->toBe($edit);
-})->with('content policy roles');
+    if ($modelClass === ModuleDraftChange::class) {
+        expect(Gate::forUser($editor)->allows('viewDraftChanges', [$modelClass, $system, $module]))->toBeTrue()
+            ->and(Gate::forUser($subscriber)->allows('viewDraftChanges', [$modelClass, $system, $module]))->toBeFalse();
+    }
+})->with('content models');
 
-test('content policies do not implement the global super_admin bypass themselves', function (string $policyClass): void {
+test('content policy does not implement the global super_admin bypass itself', function (): void {
     $superAdmin = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
 
-    $policy = resolve($policyClass);
+    $policy = resolve(ContentPolicy::class);
 
     expect($policy->viewAny($superAdmin, $system, $module))->toBeFalse()
-        ->and($policy->create($superAdmin, $system, $module))->toBeFalse();
-})->with('content policies');
+        ->and($policy->create($superAdmin, $system, $module))->toBeFalse()
+        ->and($policy->viewDraftChanges($superAdmin, $system, $module))->toBeFalse();
+});

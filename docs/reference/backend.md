@@ -332,9 +332,7 @@ Important policy files:
 
 - `backend/app/Policies/SystemPolicy.php`
 - `backend/app/Policies/ModulePolicy.php`
-- `backend/app/Policies/RulePolicy.php`
-- `backend/app/Policies/IndexEntryPolicy.php`
-- `backend/app/Policies/GameDatumPolicy.php`
+- `backend/app/Policies/ContentPolicy.php`
 - `backend/app/Policies/MembershipPolicy.php`
 - `backend/app/Policies/SubscriptionPolicy.php`
 - `backend/app/Policies/ModuleVersionPolicy.php`
@@ -346,7 +344,7 @@ Public entitlement seam for read surfaces:
 - `GET /api/systems/{id}/presentation` is available to any authenticated user. Non-members receive `404` unless the System is publicly available and see only Modules with a released version; members keep membership-gated metadata for all Modules, including unreleased Module metadata.
 - `GET /api/systems/{id}/modules/{module}/versions` requires a system admin or module subscriber (`403` otherwise); the restricted response returns released versions with release notes and `released_by`.
 
-Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php`. The content policies are thin adapters to that module, and `ModulePolicy::viewDraft()` delegates to it. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ModuleVersionPolicy` outcomes, while super_admins get all module permissions. `PermissionMap::module()` sets `content.proofread` from `ProofreadPolicy::canProofreadModule()`, the same per-Module decision used by proofread create/delete: system admins, Module editors, and explicit proofreaders qualify, but only for Modules the user can view (subscribed Modules, or all Modules for system admins); an explicit proofreader without a subscription gets `false`. Backend policies remain the authoritative enforcement.
+Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php` as the single authority. One `backend/app/Policies/ContentPolicy.php` Gate adapter is mapped to `Rule`, `IndexEntry`, `GameDatum`, and `ModuleDraftChange`: `viewAny`/`view` delegate to `viewDraft`, `create`/`update`/`delete` and the dedicated `viewDraftChanges` ability delegate to `edit`, so draft-change review remains editor/system-admin-only. `ModulePolicy::viewDraft()` also delegates to `ContentAuthorization`. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ModuleVersionPolicy` outcomes, while super_admins get all module permissions. `PermissionMap::module()` sets `content.proofread` from `ProofreadPolicy::canProofreadModule()`, the same per-Module decision used by proofread create/delete: system admins, Module editors, and explicit proofreaders qualify, but only for Modules the user can view (subscribed Modules, or all Modules for system admins); an explicit proofreader without a subscription gets `false`. Backend policies remain the authoritative enforcement.
 
 ## API Shape
 

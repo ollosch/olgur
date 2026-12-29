@@ -21,7 +21,7 @@ final class ModuleDraftChangeController
      */
     public function index(Request $request, System $system, Module $module): AnonymousResourceCollection
     {
-        Gate::authorize('viewAny', [ModuleDraftChange::class, $system, $module]);
+        Gate::authorize('viewDraftChanges', [ModuleDraftChange::class, $system, $module]);
 
         $changes = $module->draftChanges()->oldest('changed_at');
 

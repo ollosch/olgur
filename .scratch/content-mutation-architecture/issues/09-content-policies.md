@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `backend/app/Policies/ContentPolicy.php` delegating to `App\Services\ContentAuthorization`: `viewAny`/`view` → `viewDraft`; `create`/`update`/`delete` → `edit`; add a dedicated draft-change read ability (e.g. `viewDraftChanges`) delegating to `edit` so `ModuleDraftChangeController::index` remains editor/system-admin-only (not draft-reader-only). Keep method signatures matching existing Gate calls (`User, System, Module`).
 - [ ] In `backend/app/Providers/AppServiceProvider.php::boot()`, map `Rule::class`, `IndexEntry::class`, `GameDatum::class`, and `ModuleDraftChange::class` to `ContentPolicy::class` via `Gate::policy()`. Delete `backend/app/Policies/RulePolicy.php`, `IndexEntryPolicy.php`, `GameDatumPolicy.php`, and `ModuleDraftChangePolicy.php`.
