@@ -436,7 +436,9 @@ const areaRangeZeroWarning = computed<string | null>(() =>
 
 const hullDownReason = computed<string | null>(() => {
   if (!calc.value.includeToHit) return null
-  if (calc.value.conditions.tem !== 0) return 'Not with TEM (choose one)'
+  if (calc.value.conditions.tem !== 0) {
+    return 'Hull Down and TEM cannot both apply — clear TEM to use Hull Down'
+  }
   if (calc.value.conditions.deliberateImmobilization) {
     return 'Not with Deliberate Immobilization'
   }

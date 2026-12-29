@@ -183,7 +183,7 @@ export interface CaseGPreconditionInput {
     TankToHitAttackerProfile,
     'weaponKind' | 'isIndirectFire' | 'usesIfe' | 'isIfe'
   >
-  conditions: Pick<AslAttackConditions, 'acquired' | 'hullDown' | 'targetImmobilized'>
+  conditions: Pick<AslAttackConditions, 'acquired' | 'hullDown'>
   range: number
   /** Optional Case G maximum range override from structured table data. */
   maxRange?: number
@@ -204,7 +204,6 @@ export function caseGPreconditionReason(input: CaseGPreconditionInput): string |
   if (profile.usesIfe || profile.isIfe) return 'Not with IFE.'
   if (conditions.acquired !== 'none') return 'Not with Acquisition (Case N).'
   if (conditions.hullDown) return 'Not against a Hull Down target.'
-  if (conditions.targetImmobilized) return 'Not against an immobilized target.'
   const maxRange = input.maxRange ?? TO_HIT_TABLE.meta.caseGMaxRange
   if (range > maxRange) return `Range must be ${maxRange} hexes or less.`
   return null
@@ -1436,7 +1435,7 @@ export function calculateTankToHit(
   if (isArea) {
     qReason = 'TEM (Case Q) does not apply to Area Target Type'
   } else if (conditions.hullDown) {
-    qReason = 'A Hull Down target may not claim Case Q (TEM) in addition to HD'
+    qReason = 'Hull Down and TEM cannot both apply — clear Hull Down to use TEM'
   }
   if (qReason !== null) {
     disable('case-q', 'Q', qReason)

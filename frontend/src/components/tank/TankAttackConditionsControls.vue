@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Crosshair } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { caseGPreconditionReason } from '@/lib/asl/tankToHit'
 import type { TankToHitDisabledCase } from '@/lib/asl/tankToHit'
@@ -53,12 +54,11 @@ const BOUNDING_MP_OPTIONS: ReadonlyArray<{ id: AslBoundingMpSpent; label: string
 ]
 
 const TARGET_MP_OPTIONS: ReadonlyArray<{ id: 'lte1' | 'lte3'; label: string }> = [
-  { id: 'lte1', label: '≤1' },
   { id: 'lte3', label: '≤3' },
+  { id: 'lte1', label: '≤1' },
 ]
 
 const ACQUIRED_OPTIONS: ReadonlyArray<{ id: AslAcquiredLevel; label: string }> = [
-  { id: 'none', label: 'None' },
   { id: '-1', label: '-1' },
   { id: '-2', label: '-2' },
 ]
@@ -67,7 +67,6 @@ const conditions = computed(() => props.conditions)
 const targetType = computed(() => props.targetType)
 const isArea = computed(() => targetType.value === 'area')
 const isInfantry = computed(() => targetType.value === 'infantry')
-const isVehicle = computed(() => targetType.value === 'vehicle')
 const firingStatus = computed(() => conditions.value.firingStatus)
 const isBounding = computed(
   () => firingStatus.value === 'bounding-fire' || firingStatus.value === 'motion-fire',
@@ -213,10 +212,6 @@ const ffmoReason = computed(() =>
   ),
 )
 
-const targetImmobilizedReason = computed(() =>
-  deliberate.value ? 'Not with Deliberate Immobilization' : null,
-)
-
 const acquiredReason = computed(() => {
   if (boreSighted.value) {
     return reasonFor(
@@ -261,6 +256,7 @@ const FIRER_OTHER_CONDITIONS = [
 ] as const
 
 const TARGET_OTHER_CONDITIONS = [
+  'hazardousMovement',
   'vsOverstackedPersonnel',
   'vsMotorcyclist',
   'vsCavalry',
@@ -292,6 +288,10 @@ function toggleTargetOther(): void {
 }
 
 function setOtherCondition(key: OtherBooleanCondition, value: boolean): void {
+  if (key === 'hazardousMovement') {
+    setHazardous(value)
+    return
+  }
   if (key === 'bypassTcaEqual' && value && bypassTcaEqualReason.value !== null) return
   conditions.value[key] = value
 }
@@ -302,7 +302,7 @@ const temReason = computed(() =>
     isArea.value
       ? 'TEM does not apply to Area Target Type'
       : hullDown.value
-        ? 'Not with Hull Down (choose one)'
+        ? 'Hull Down and TEM cannot both apply — clear Hull Down to use TEM'
         : null,
   ),
 )
@@ -450,10 +450,6 @@ function setFfmo(value: boolean): void {
   conditions.value.ffmo = value
 }
 
-function setTargetImmobilized(value: boolean): void {
-  conditions.value.targetImmobilized = value
-}
-
 function setConcealed(value: boolean): void {
   conditions.value.concealed = value
 }
@@ -470,7 +466,11 @@ function setHazardous(value: boolean): void {
 }
 
 function setAcquired(value: AslAcquiredLevel): void {
-  if (value !== conditions.value.acquired && acquiredReason.value !== null) return
+  if (value === conditions.value.acquired) {
+    if (value !== 'none') conditions.value.acquired = 'none'
+    return
+  }
+  if (acquiredReason.value !== null) return
   conditions.value.acquired = value
   if (value !== 'none') conditions.value.bypassTcaEqual = false
 }
@@ -1046,7 +1046,7 @@ function setStabilized(value: boolean): void {
           Target
         </h4>
 
-        <div class="flex flex-wrap gap-1">
+        <div data-test="target-row-1" class="flex flex-wrap items-center gap-1">
           <button
             type="button"
             data-test="condition-target-moving"
@@ -1131,70 +1131,24 @@ function setStabilized(value: boolean): void {
             </button>
           </div>
           <button
+            v-for="option in ACQUIRED_OPTIONS"
+            :key="option.id"
             type="button"
-            data-test="condition-concealed"
-            :aria-pressed="conditions.concealed ? 'true' : 'false'"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+            :data-test="`acquired-${option.id}`"
+            :aria-pressed="conditions.acquired === option.id ? 'true' : 'false'"
+            :aria-label="`Acquired ${option.label}`"
+            :disabled="acquiredReason !== null && conditions.acquired !== option.id"
+            :title="acquiredReason ?? `Acquired ${option.label}`"
+            class="inline-flex min-h-8 items-center justify-center gap-1 rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
             :class="
-              conditions.concealed
+              conditions.acquired === option.id
                 ? 'border-primary bg-primary/15 text-foreground'
                 : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
             "
-            @click="setConcealed(!conditions.concealed)"
+            @click="setAcquired(option.id)"
           >
-            Concealed
-          </button>
-          <button
-            type="button"
-            data-test="condition-hazardous-movement"
-            :aria-pressed="conditions.hazardousMovement ? 'true' : 'false'"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-            :class="
-              conditions.hazardousMovement
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setHazardous(!conditions.hazardousMovement)"
-          >
-            Hazardous Movement
-          </button>
-          <button
-            type="button"
-            data-test="condition-bore-sighted"
-            :aria-pressed="conditions.boreSighted ? 'true' : 'false'"
-            :disabled="toggleDisabled(boreSightedReason, boreSighted)"
-            :title="boreSightedReason ?? undefined"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-            :class="
-              conditions.boreSighted
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setBoreSighted(!conditions.boreSighted)"
-          >
-            Bore-sighted
-          </button>
-          <button
-            v-if="isVehicle"
-            type="button"
-            data-test="condition-target-immobilized"
-            :aria-pressed="conditions.targetImmobilized ? 'true' : 'false'"
-            :disabled="
-              toggleDisabled(
-                targetImmobilizedReason,
-                conditions.targetImmobilized === true,
-              )
-            "
-            :title="targetImmobilizedReason ?? undefined"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-            :class="
-              conditions.targetImmobilized
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setTargetImmobilized(!conditions.targetImmobilized)"
-          >
-            Target immobilized
+            <Crosshair class="h-3.5 w-3.5" aria-hidden="true" />
+            {{ option.label }}
           </button>
         </div>
 
@@ -1220,58 +1174,17 @@ function setStabilized(value: boolean): void {
           {{ ffmoReason }}
         </p>
         <p
-          v-if="boreSightedReason && !boreSighted"
-          data-test="condition-bore-sighted-reason"
+          v-if="acquiredReason"
+          data-test="acquired-reason"
           class="text-[10px] leading-snug text-muted-foreground"
         >
-          {{ boreSightedReason }}
-        </p>
-        <p
-          v-if="targetImmobilizedReason && !conditions.targetImmobilized"
-          data-test="condition-target-immobilized-reason"
-          class="text-[10px] leading-snug text-muted-foreground"
-        >
-          {{ targetImmobilizedReason }}
+          {{ acquiredReason }}
         </p>
 
-        <div class="flex flex-col gap-1">
-          <span class="text-[10px] font-medium text-muted-foreground">Acquired</span>
-          <div class="flex flex-wrap gap-1">
-            <button
-              v-for="option in ACQUIRED_OPTIONS"
-              :key="option.id"
-              type="button"
-              :data-test="`acquired-${option.id}`"
-              :aria-pressed="conditions.acquired === option.id ? 'true' : 'false'"
-              :disabled="
-                acquiredReason !== null &&
-                conditions.acquired !== option.id
-              "
-              :title="acquiredReason ?? undefined"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-              :class="
-                conditions.acquired === option.id
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setAcquired(option.id)"
-            >
-              {{ option.label }}
-            </button>
-          </div>
-          <p
-            v-if="acquiredReason"
-            data-test="acquired-reason"
-            class="text-[10px] leading-snug text-muted-foreground"
-          >
-            {{ acquiredReason }}
-          </p>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
+        <div data-test="target-row-2" class="flex flex-wrap items-start gap-x-3 gap-y-1">
           <div class="flex flex-col gap-1">
-            <span class="text-[10px] font-medium text-muted-foreground">TEM</span>
             <div class="flex items-center gap-1">
+              <span class="text-[11px] font-medium text-muted-foreground">TEM</span>
               <button
                 type="button"
                 data-test="tem-decrement"
@@ -1313,8 +1226,8 @@ function setStabilized(value: boolean): void {
           </div>
 
           <div class="flex flex-col gap-1">
-            <span class="text-[10px] font-medium text-muted-foreground">Hindrance</span>
             <div class="flex items-center gap-1">
+              <span class="text-[11px] font-medium text-muted-foreground">Hindrance</span>
               <button
                 type="button"
                 data-test="condition-hindrance-decrement"
@@ -1349,6 +1262,47 @@ function setStabilized(value: boolean): void {
           </div>
         </div>
 
+        <div data-test="target-row-3" class="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            data-test="condition-concealed"
+            :aria-pressed="conditions.concealed ? 'true' : 'false'"
+            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+            :class="
+              conditions.concealed
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+            "
+            @click="setConcealed(!conditions.concealed)"
+          >
+            Concealed
+          </button>
+          <button
+            type="button"
+            data-test="condition-bore-sighted"
+            :aria-pressed="conditions.boreSighted ? 'true' : 'false'"
+            :disabled="toggleDisabled(boreSightedReason, boreSighted)"
+            aria-label="Bore-Sighted"
+            :title="boreSightedReason ?? 'Bore-Sighted'"
+            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+            :class="
+              conditions.boreSighted
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+            "
+            @click="setBoreSighted(!conditions.boreSighted)"
+          >
+            Bore-Sighted
+          </button>
+        </div>
+        <p
+          v-if="boreSightedReason && !boreSighted"
+          data-test="condition-bore-sighted-reason"
+          class="text-[10px] leading-snug text-muted-foreground"
+        >
+          {{ boreSightedReason }}
+        </p>
+
         <div
           data-test="conditions-target-other"
           class="flex flex-col gap-1 border-t border-border/60 pt-2"
@@ -1376,113 +1330,127 @@ function setStabilized(value: boolean): void {
             data-test="conditions-target-other-panel"
             class="flex flex-col gap-1"
           >
-          <div class="flex flex-wrap gap-1">
-            <button
-              type="button"
-              data-test="condition-vs-overstacked-personnel"
-              :aria-pressed="conditions.vsOverstackedPersonnel ? 'true' : 'false'"
-              title="vs Overstacked Personnel: per overstacked squad, -1 each (A.5.1.3.1)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.vsOverstackedPersonnel
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="
-                setOtherCondition(
-                  'vsOverstackedPersonnel',
-                  !conditions.vsOverstackedPersonnel,
-                )
-              "
-            >
-              vs Overstacked personnel
-            </button>
-            <button
-              type="button"
-              data-test="condition-vs-motorcyclist"
-              :aria-pressed="conditions.vsMotorcyclist ? 'true' : 'false'"
-              title="vs Motorcyclist, -1 (D.15.5)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.vsMotorcyclist
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setOtherCondition('vsMotorcyclist', !conditions.vsMotorcyclist)"
-            >
-              vs Motorcyclist
-            </button>
-            <button
-              type="button"
-              data-test="condition-vs-cavalry"
-              :aria-pressed="conditions.vsCavalry ? 'true' : 'false'"
-              title="vs Cavalry, -2 (A.13.5)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.vsCavalry
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setOtherCondition('vsCavalry', !conditions.vsCavalry)"
-            >
-              vs Cavalry
-            </button>
-            <button
-              type="button"
-              data-test="condition-aerial-upper-cliff-cave"
-              :aria-pressed="conditions.aerialUpperCliffCave ? 'true' : 'false'"
-              title="Aerial attack vs Upper-Cliff-cave/its contents: +1 per level above Base/Crest Level (G.11.8.6)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.aerialUpperCliffCave
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="
-                setOtherCondition(
-                  'aerialUpperCliffCave',
-                  !conditions.aerialUpperCliffCave,
-                )
-              "
-            >
-              Aerial vs upper-cliff cave
-            </button>
-            <button
-              type="button"
-              data-test="condition-vs-wading-vehicle"
-              :aria-pressed="conditions.vsWadingVehicle ? 'true' : 'false'"
-              title="vs Wading Vehicle, +2 (G.13.4.2.2)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.vsWadingVehicle
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setOtherCondition('vsWadingVehicle', !conditions.vsWadingVehicle)"
-            >
-              vs Wading vehicle
-            </button>
-            <button
-              type="button"
-              data-test="condition-target-in-ocean-heavy-surf"
-              :aria-pressed="conditions.targetInOceanHeavySurf ? 'true' : 'false'"
-              title="Target in Ocean during Heavy Surf if attack resolved on IFT, +1 (G.13.4.4.5)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.targetInOceanHeavySurf
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="
-                setOtherCondition(
-                  'targetInOceanHeavySurf',
-                  !conditions.targetInOceanHeavySurf,
-                )
-              "
-            >
-              Target in ocean heavy surf
-            </button>
-          </div>
+            <div class="flex flex-wrap gap-1">
+              <button
+                type="button"
+                data-test="condition-hazardous-movement"
+                :aria-pressed="conditions.hazardousMovement ? 'true' : 'false'"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+                :class="
+                  conditions.hazardousMovement
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="setOtherCondition('hazardousMovement', !conditions.hazardousMovement)"
+              >
+                Hazardous Movement
+              </button>
+              <button
+                type="button"
+                data-test="condition-vs-overstacked-personnel"
+                :aria-pressed="conditions.vsOverstackedPersonnel ? 'true' : 'false'"
+                title="vs Overstacked Personnel: per overstacked squad, -1 each (A.5.1.3.1)"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+                :class="
+                  conditions.vsOverstackedPersonnel
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="
+                  setOtherCondition(
+                    'vsOverstackedPersonnel',
+                    !conditions.vsOverstackedPersonnel,
+                  )
+                "
+              >
+                vs Overstacked personnel
+              </button>
+              <button
+                type="button"
+                data-test="condition-vs-motorcyclist"
+                :aria-pressed="conditions.vsMotorcyclist ? 'true' : 'false'"
+                title="vs Motorcyclist, -1 (D.15.5)"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+                :class="
+                  conditions.vsMotorcyclist
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="setOtherCondition('vsMotorcyclist', !conditions.vsMotorcyclist)"
+              >
+                vs Motorcyclist
+              </button>
+              <button
+                type="button"
+                data-test="condition-vs-cavalry"
+                :aria-pressed="conditions.vsCavalry ? 'true' : 'false'"
+                title="vs Cavalry, -2 (A.13.5)"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+                :class="
+                  conditions.vsCavalry
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="setOtherCondition('vsCavalry', !conditions.vsCavalry)"
+              >
+                vs Cavalry
+              </button>
+              <button
+                type="button"
+                data-test="condition-aerial-upper-cliff-cave"
+                :aria-pressed="conditions.aerialUpperCliffCave ? 'true' : 'false'"
+                title="Aerial attack vs Upper-Cliff-cave/its contents: +1 per level above Base/Crest Level (G.11.8.6)"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+                :class="
+                  conditions.aerialUpperCliffCave
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="
+                  setOtherCondition(
+                    'aerialUpperCliffCave',
+                    !conditions.aerialUpperCliffCave,
+                  )
+                "
+              >
+                Aerial vs upper-cliff cave
+              </button>
+              <button
+                type="button"
+                data-test="condition-vs-wading-vehicle"
+                :aria-pressed="conditions.vsWadingVehicle ? 'true' : 'false'"
+                title="vs Wading Vehicle, +2 (G.13.4.2.2)"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+                :class="
+                  conditions.vsWadingVehicle
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="setOtherCondition('vsWadingVehicle', !conditions.vsWadingVehicle)"
+              >
+                vs Wading vehicle
+              </button>
+              <button
+                type="button"
+                data-test="condition-target-in-ocean-heavy-surf"
+                :aria-pressed="conditions.targetInOceanHeavySurf ? 'true' : 'false'"
+                title="Target in Ocean during Heavy Surf if attack resolved on IFT, +1 (G.13.4.4.5)"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+                :class="
+                  conditions.targetInOceanHeavySurf
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="
+                  setOtherCondition(
+                    'targetInOceanHeavySurf',
+                    !conditions.targetInOceanHeavySurf,
+                  )
+                "
+              >
+                Target in ocean heavy surf
+              </button>
+            </div>
           </div>
         </div>
       </section>

@@ -1032,7 +1032,7 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'tank-to-hit-th-color-red').attributes('aria-pressed')).toBe('true')
   })
 
-  it('simplifies Moving into ≤1/≤3 chips, moving-infantry FFNAM/FFMO, and internal DFF semantics', async () => {
+  it('simplifies Moving into ≤3/≤1 chips, moving-infantry FFNAM/FFMO, and internal DFF semantics', async () => {
     const { wrapper, store } = await setupWorkedExample()
     await clickTest(wrapper, 'tank-calculator-include-to-hit')
     await setTestValue(wrapper, 'tank-calculator-range', '5')
@@ -1043,8 +1043,13 @@ describe('Tank Tool unified Calculator', () => {
     expect(store.calculator.conditions.defensiveFirstFire).toBe(true)
     expect(existsByTest(wrapper, 'condition-defensive-first-fire')).toBe(false)
     expect(existsByTest(wrapper, 'target-mp-other')).toBe(false)
-    expect(byTest(wrapper, 'target-mp-lte1').text()).toBe('≤1')
+    const mpButtons = byTest(wrapper, 'target-mp-group').findAll('button')
+    expect(mpButtons.map((button) => button.attributes('data-test'))).toEqual([
+      'target-mp-lte3',
+      'target-mp-lte1',
+    ])
     expect(byTest(wrapper, 'target-mp-lte3').text()).toBe('≤3')
+    expect(byTest(wrapper, 'target-mp-lte1').text()).toBe('≤1')
     expect(existsByTest(wrapper, 'condition-ffnam')).toBe(false)
     expect(existsByTest(wrapper, 'condition-ffmo')).toBe(false)
 
@@ -1055,6 +1060,10 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'target-mp-lte3')
     expect(store.calculator.conditions.targetMpSpent).toBe('lte3')
     expect(byTest(wrapper, 'target-mp-lte3').attributes('aria-pressed')).toBe('true')
+    await clickTest(wrapper, 'target-mp-lte3')
+    expect(store.calculator.conditions.targetMpSpent).toBe('other')
+    expect(byTest(wrapper, 'target-mp-lte3').attributes('aria-pressed')).toBe('false')
+    await clickTest(wrapper, 'target-mp-lte3')
     await clickTest(wrapper, 'target-mp-lte1')
     expect(store.calculator.conditions.targetMpSpent).toBe('lte1')
     expect(byTest(wrapper, 'target-mp-lte1').attributes('aria-pressed')).toBe('true')
@@ -1075,16 +1084,91 @@ describe('Tank Tool unified Calculator', () => {
     expect(store.calculator.conditions.ffmo).toBe(true)
     expect(byTest(wrapper, 'result-drm-total').text()).toBe('-2')
 
+    await clickTest(wrapper, 'conditions-target-other-toggle')
+    expect(
+      byTest(wrapper, 'conditions-target-other-panel')
+        .find('[data-test="condition-hazardous-movement"]')
+        .exists(),
+    ).toBe(true)
     await clickTest(wrapper, 'condition-hazardous-movement')
     expect(store.calculator.conditions.hazardousMovement).toBe(true)
+    expect(byTest(wrapper, 'condition-hazardous-movement').attributes('aria-pressed')).toBe('true')
     expect(store.calculator.conditions.targetMoving).toBe(false)
     expect(store.calculator.conditions.defensiveFirstFire).toBe(false)
     expect(store.calculator.conditions.ffnam).toBe(false)
     expect(store.calculator.conditions.ffmo).toBe(false)
+    expect(store.calculator.conditions.targetMpSpent).toBe('other')
+    expect(byTest(wrapper, 'conditions-target-other-count').text()).toBe('1 active')
     expect(byTest(wrapper, 'condition-target-moving').attributes('disabled')).toBeDefined()
     expect(byTest(wrapper, 'condition-target-moving-reason').text()).toContain(
       'Hazardous Movement',
     )
+  })
+
+  it('renders compact target rows with Moving/acquired, TEM/Hindrance, and Concealed/Bore-Sighted', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+
+    const row1 = byTest(wrapper, 'target-row-1')
+    expect(row1.classes()).toContain('flex-wrap')
+    expect(row1.find('[data-test="condition-target-moving"]').exists()).toBe(true)
+    expect(row1.find('[data-test="condition-concealed"]').exists()).toBe(false)
+    expect(row1.find('[data-test="condition-bore-sighted"]').exists()).toBe(false)
+    expect(row1.find('[data-test="condition-hazardous-movement"]').exists()).toBe(false)
+    expect(existsByTest(wrapper, 'acquired-none')).toBe(false)
+    expect(row1.find('[data-test="acquired--1"]').exists()).toBe(true)
+    expect(row1.find('[data-test="acquired--2"]').exists()).toBe(true)
+    expect(row1.find('[data-test="condition-target-immobilized"]').exists()).toBe(false)
+
+    const acquired1 = byTest(wrapper, 'acquired--1')
+    expect(acquired1.find('svg').exists()).toBe(true)
+    expect(acquired1.text()).toBe('-1')
+    expect(acquired1.attributes('aria-label')).toBe('Acquired -1')
+    expect(acquired1.attributes('title')).toBe('Acquired -1')
+    expect(acquired1.attributes('aria-pressed')).toBe('false')
+    await clickTest(wrapper, 'acquired--1')
+    expect(store.calculator.conditions.acquired).toBe('-1')
+    expect(byTest(wrapper, 'acquired--1').attributes('aria-pressed')).toBe('true')
+    await clickTest(wrapper, 'acquired--1')
+    expect(store.calculator.conditions.acquired).toBe('none')
+    expect(byTest(wrapper, 'acquired--1').attributes('aria-pressed')).toBe('false')
+
+    const acquired2 = byTest(wrapper, 'acquired--2')
+    expect(acquired2.find('svg').exists()).toBe(true)
+    expect(acquired2.text()).toBe('-2')
+    expect(acquired2.attributes('aria-label')).toBe('Acquired -2')
+    expect(acquired2.attributes('title')).toBe('Acquired -2')
+    await clickTest(wrapper, 'acquired--2')
+    expect(store.calculator.conditions.acquired).toBe('-2')
+    expect(byTest(wrapper, 'acquired--2').attributes('aria-pressed')).toBe('true')
+    await clickTest(wrapper, 'acquired--2')
+    expect(store.calculator.conditions.acquired).toBe('none')
+
+    await clickTest(wrapper, 'condition-target-moving')
+    expect(
+      byTest(wrapper, 'target-row-1')
+        .find('[data-test="target-mp-group"]')
+        .findAll('button')
+        .map((button) => button.attributes('data-test')),
+    ).toEqual(['target-mp-lte3', 'target-mp-lte1'])
+
+    const row2 = byTest(wrapper, 'target-row-2')
+    expect(row2.classes()).toContain('flex-wrap')
+    expect(row2.find('[data-test="tem-input"]').exists()).toBe(true)
+    expect(row2.find('[data-test="tem-increment"]').exists()).toBe(true)
+    expect(row2.find('[data-test="hindrance-input"]').exists()).toBe(true)
+    expect(row2.find('[data-test="condition-hindrance-increment"]').exists()).toBe(true)
+
+    const row3 = byTest(wrapper, 'target-row-3')
+    expect(row3.classes()).toContain('flex-wrap')
+    expect(row3.find('[data-test="condition-concealed"]').exists()).toBe(true)
+    expect(row3.find('[data-test="condition-bore-sighted"]').exists()).toBe(true)
+    expect(byTest(wrapper, 'condition-concealed').text()).toBe('Concealed')
+    expect(byTest(wrapper, 'condition-bore-sighted').text()).toBe('Bore-Sighted')
+
+    expect(existsByTest(wrapper, 'condition-target-immobilized')).toBe(false)
+    expect(existsByTest(wrapper, 'condition-target-immobilized-reason')).toBe(false)
   })
 
   it('collapses Other firer/target modifier groups with active-count badges and preserves exclusions', async () => {
@@ -1132,6 +1216,7 @@ describe('Tank Tool unified Calculator', () => {
       ['condition-firer-in-ocean-heavy-surf', 'firerInOceanHeavySurf'],
     ]
     const targetButtons: Array<[string, keyof typeof store.calculator.conditions]> = [
+      ['condition-hazardous-movement', 'hazardousMovement'],
       ['condition-vs-overstacked-personnel', 'vsOverstackedPersonnel'],
       ['condition-vs-motorcyclist', 'vsMotorcyclist'],
       ['condition-vs-cavalry', 'vsCavalry'],
@@ -1139,6 +1224,11 @@ describe('Tank Tool unified Calculator', () => {
       ['condition-vs-wading-vehicle', 'vsWadingVehicle'],
       ['condition-target-in-ocean-heavy-surf', 'targetInOceanHeavySurf'],
     ]
+    expect(
+      byTest(wrapper, 'conditions-target-other-panel')
+        .find('[data-test="condition-hazardous-movement"]')
+        .exists(),
+    ).toBe(true)
 
     for (const [test, field] of firerButtons) {
       const button = byTest(wrapper, test)
@@ -1186,12 +1276,16 @@ describe('Tank Tool unified Calculator', () => {
     expect(store.calculator.conditions.bypassTcaEqual).toBe(false)
     expect(byTest(wrapper, 'condition-bypass-tca-equal').attributes('disabled')).toBeDefined()
     expect(byTest(wrapper, 'condition-bypass-tca-equal-reason').text()).toContain('Case N')
-    await clickTest(wrapper, 'acquired-none')
+    await clickTest(wrapper, 'acquired--1')
+    expect(store.calculator.conditions.acquired).toBe('none')
+    expect(byTest(wrapper, 'acquired--1').attributes('aria-pressed')).toBe('false')
     await clickTest(wrapper, 'condition-bypass-tca-equal')
     expect(store.calculator.conditions.bypassTcaEqual).toBe(true)
     await clickTest(wrapper, 'acquired--2')
     expect(store.calculator.conditions.acquired).toBe('-2')
     expect(store.calculator.conditions.bypassTcaEqual).toBe(false)
+    await clickTest(wrapper, 'acquired--2')
+    expect(store.calculator.conditions.acquired).toBe('none')
   })
 
   it('toggles firing status without Normal and layers Motion Fire with restricted MP chips', async () => {
@@ -1384,12 +1478,16 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'tem-increment')
     expect(store.calculator.conditions.tem).toBe(1)
     expect(byTest(wrapper, 'condition-hull-down').attributes('disabled')).toBeDefined()
-    expect(byTest(wrapper, 'condition-hull-down-reason').text()).toContain('Not with TEM')
+    expect(byTest(wrapper, 'condition-hull-down-reason').text()).toContain(
+      'Hull Down and TEM cannot both apply — clear TEM to use Hull Down',
+    )
     await clickTest(wrapper, 'tem-decrement')
     await clickTest(wrapper, 'condition-hull-down')
     expect(store.calculator.conditions.hullDown).toBe(true)
     expect(byTest(wrapper, 'tem-input').attributes('disabled')).toBeDefined()
-    expect(byTest(wrapper, 'tem-reason').text()).toContain('Hull Down')
+    expect(byTest(wrapper, 'tem-reason').text()).toContain(
+      'Hull Down and TEM cannot both apply — clear Hull Down to use TEM',
+    )
     await clickTest(wrapper, 'condition-hull-down')
 
     // Deliberate Immobilization Case G validation.
@@ -1414,6 +1512,8 @@ describe('Tank Tool unified Calculator', () => {
     // Bore-sighted / Acquired / same-hex (range 0) conflicts.
     await clickTest(wrapper, 'condition-bore-sighted')
     expect(byTest(wrapper, 'acquired--1').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'acquired--2').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'acquired--1').attributes('title')).toContain('Bore-sighted')
     await clickTest(wrapper, 'condition-bore-sighted')
     expect(existsByTest(wrapper, 'condition-same-hex')).toBe(false)
     await setTestValue(wrapper, 'tank-calculator-range', '0')

@@ -114,7 +114,6 @@ export function createTankAttackConditions(): TankAttackConditions {
     defensiveFirstFire: false,
     ffnam: false,
     ffmo: false,
-    targetImmobilized: false,
     concealed: false,
     hazardousMovement: false,
     hullDown: false,

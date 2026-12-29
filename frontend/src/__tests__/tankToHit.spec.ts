@@ -82,7 +82,6 @@ function conditions(overrides: Partial<AslAttackConditions> = {}): AslAttackCond
     defensiveFirstFire: false,
     ffnam: false,
     ffmo: false,
-    targetImmobilized: false,
     concealed: false,
     hazardousMovement: false,
     hullDown: false,
@@ -698,12 +697,6 @@ describe('tank To Hit engine — target cases', () => {
       validation: { basicTk: 12, targetLowestHullAf: 6 },
     })
     expect(hd.warnings.join(' ')).toContain('Hull Down')
-
-    const immobilized = calc({
-      conditions: { deliberateImmobilization: true, targetImmobilized: true },
-      validation: { basicTk: 12, targetLowestHullAf: 6 },
-    })
-    expect(immobilized.warnings.join(' ')).toContain('immobilized')
   })
 
   it('case G disables proactively when not selected', () => {
@@ -1003,7 +996,7 @@ describe('tank To Hit engine — target cases', () => {
       expect.arrayContaining([
         expect.objectContaining({
           key: 'case-q',
-          reason: 'A Hull Down target may not claim Case Q (TEM) in addition to HD',
+          reason: 'Hull Down and TEM cannot both apply — clear Hull Down to use TEM',
         }),
       ]),
     )

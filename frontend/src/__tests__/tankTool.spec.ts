@@ -51,6 +51,7 @@ describe('tank tool session store', () => {
     expect(store.calculator.includeToHit).toBe(false)
     expect(store.calculator).not.toHaveProperty('ammoOverride')
     expect(store.calculator.conditions).not.toHaveProperty('sameHex')
+    expect(store.calculator.conditions).not.toHaveProperty('targetImmobilized')
 
     const conditionFields = [
       'overstacked',

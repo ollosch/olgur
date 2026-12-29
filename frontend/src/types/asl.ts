@@ -66,8 +66,6 @@ export interface AslAttackConditions {
   ffnam: boolean
   /** Moving Infantry in Open Ground (Case J4 FFMO). */
   ffmo: boolean
-  /** Target vehicle is already immobilized (Deliberate Immobilization is NA). */
-  targetImmobilized: boolean
   concealed: boolean
   hazardousMovement: boolean
   hullDown: boolean
