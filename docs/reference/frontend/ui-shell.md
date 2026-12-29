@@ -56,6 +56,8 @@ Mounted once for the whole SPA:
 
 There is no separate public landing shell. The authenticated app is the default shell.
 
+`HomeView`'s `SystemCard` gates its actions from the API permission map: System Delete on `system.permissions['system.manage']`, `+ New Module` on `system.permissions['module.create']`, per-Module Delete on that Module's `permissions['module.delete']`, and the Version action on that Module's `permissions['version.publish']`. A plain member/reader sees no create, delete, or version actions; member/non-member expand, details gear, and Open System behavior is unchanged.
+
 ## Navigation And Reading UX
 
 ### Left Panel

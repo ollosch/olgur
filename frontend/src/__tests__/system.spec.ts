@@ -290,4 +290,57 @@ describe('useSystemStore', () => {
       expect(store.modulesBySystem['sys1']).toEqual([original])
     })
   })
+
+  describe('permission capability reads', () => {
+    it('reads system actions from the system permission map', () => {
+      const store = useSystemStore()
+      const system = makeSystem('sys1', 'Mine')
+      system.permissions = { 'system.manage': true, 'membership.manage': false, 'module.create': true }
+
+      expect(store.canManageSystem(system)).toBe(true)
+      expect(store.canCreateModule(system)).toBe(true)
+      expect(
+        store.canManageSystem({
+          ...system,
+          permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
+        }),
+      ).toBe(false)
+      expect(
+        store.canCreateModule({
+          ...system,
+          permissions: { 'system.manage': true, 'membership.manage': false, 'module.create': false },
+        }),
+      ).toBe(false)
+    })
+
+    it('reads module deletion and publishing from that module permission map', () => {
+      const store = useSystemStore()
+      const module = makeModule('mod1', {
+        permissions: {
+          ...makeModule('mod1').permissions,
+          'module.delete': true,
+          'version.publish': false,
+        },
+      })
+
+      expect(store.canDeleteModule(module)).toBe(true)
+      expect(store.canPublishVersion(module)).toBe(false)
+      expect(store.canDeleteModule(undefined)).toBe(false)
+      expect(store.canPublishVersion(undefined)).toBe(false)
+    })
+
+    it('looks up a loaded module by system and module id for publish capability', () => {
+      const store = useSystemStore()
+      const publishing = makeModule('mod1', {
+        permissions: { ...makeModule('mod1').permissions, 'version.publish': true },
+      })
+      const plain = makeModule('mod2')
+      store.modulesBySystem = { sys1: [publishing, plain] }
+
+      expect(store.canPublishVersionFor('sys1', 'mod1')).toBe(true)
+      expect(store.canPublishVersionFor('sys1', 'mod2')).toBe(false)
+      expect(store.canPublishVersionFor('sys1', 'missing')).toBe(false)
+      expect(store.canPublishVersionFor('other-system', 'mod1')).toBe(false)
+    })
+  })
 })

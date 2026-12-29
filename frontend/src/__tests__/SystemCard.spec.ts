@@ -33,12 +33,54 @@ vi.mock('@/components/systems/ReleaseVersionDialog.vue', () => ({
 }))
 
 import SystemCard from '@/components/systems/SystemCard.vue'
-import type { System, SystemPermissions, Membership } from '@/types/domain'
+import { useSystemStore } from '@/stores/system'
+import type {
+  System,
+  SystemPermissions,
+  Membership,
+  Module,
+  ModulePermissions,
+} from '@/types/domain'
 
 const noSystemPermissions: SystemPermissions = {
   'system.manage': false,
   'membership.manage': false,
   'module.create': false,
+}
+
+const noModulePermissions: ModulePermissions = {
+  'module.update': false,
+  'module.delete': false,
+  'content.view_draft': false,
+  'content.view_released': true,
+  'content.edit': false,
+  'content.proofread': false,
+  'version.publish': false,
+  'version.amend_latest': false,
+  'subscription.manage': false,
+}
+
+function makeModule(
+  id: string,
+  overrides: Partial<Omit<Module, 'permissions'>> & {
+    permissions?: Partial<ModulePermissions>
+  } = {},
+): Module {
+  return {
+    id,
+    system_id: 'sys1',
+    slug: id,
+    name: `Module ${id}`,
+    description: null,
+    config: null,
+    is_core: false,
+    sort_order: 0,
+    draft_revision: 0,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
+    permissions: { ...noModulePermissions, ...overrides.permissions },
+  }
 }
 
 function makeSystem(overrides: Partial<System> = {}): System {
@@ -81,14 +123,32 @@ function makeRouter() {
   })
 }
 
-async function mountCard(membership: Membership | null = makeMembership()) {
+async function mountCard(
+  membership: Membership | null = makeMembership(),
+  system: System = makeSystem(),
+  modules: Module[] = [],
+) {
   const router = makeRouter()
   await router.push('/')
+  useSystemStore().modulesBySystem = { [system.id]: modules }
   const wrapper = mount(SystemCard, {
-    props: { system: makeSystem(), membership },
+    props: { system, membership },
     global: { plugins: [router] },
   })
   return { wrapper, router }
+}
+
+async function expandCard(wrapper: ReturnType<typeof mount>) {
+  await wrapper.find('button[aria-label="Expand modules"]').trigger('click')
+  await flushPromises()
+}
+
+function buttonTexts(wrapper: ReturnType<typeof mount>): string[] {
+  return wrapper.findAll('button').map((button) => button.text().trim())
+}
+
+function moduleRow(wrapper: ReturnType<typeof mount>, moduleId: string) {
+  return wrapper.findAll('li').find((row) => row.text().includes(`Module ${moduleId}`))!
 }
 
 describe('SystemCard', () => {
@@ -125,5 +185,101 @@ describe('SystemCard', () => {
     const { wrapper } = await mountCard(null)
 
     expect(wrapper.find('[data-test="system-details-gear"]').exists()).toBe(false)
+  })
+
+  it('hides create, delete, and version actions from a plain member', async () => {
+    const { wrapper } = await mountCard(makeMembership(), makeSystem(), [makeModule('mod1')])
+    await expandCard(wrapper)
+
+    const texts = buttonTexts(wrapper)
+    expect(texts).not.toContain('+ New Module')
+    expect(texts).not.toContain('Delete')
+    expect(texts).not.toContain('Version')
+  })
+
+  it('shows New Module with module.create and opens the create dialog', async () => {
+    const system = makeSystem({
+      permissions: { ...noSystemPermissions, 'module.create': true },
+    })
+    const { wrapper } = await mountCard(makeMembership(), system, [makeModule('mod1')])
+    await expandCard(wrapper)
+
+    const create = wrapper.findAll('button').find((b) => b.text().trim() === '+ New Module')
+    expect(create).toBeDefined()
+    expect(buttonTexts(wrapper)).not.toContain('Delete')
+
+    await create!.trigger('click')
+    expect(wrapper.findComponent({ name: 'CreateModuleDialogStub' }).exists()).toBe(true)
+  })
+
+  it('gates each module Delete on that module permission instead of system.manage', async () => {
+    const modules = [
+      makeModule('deletable', { permissions: { 'module.delete': true } }),
+      makeModule('locked'),
+    ]
+    const { wrapper } = await mountCard(makeMembership(), makeSystem(), modules)
+    await expandCard(wrapper)
+
+    expect(
+      moduleRow(wrapper, 'deletable')
+        .findAll('button')
+        .some((b) => b.text().trim() === 'Delete'),
+    ).toBe(true)
+    expect(
+      moduleRow(wrapper, 'locked')
+        .findAll('button')
+        .some((b) => b.text().trim() === 'Delete'),
+    ).toBe(false)
+    const headerTexts = wrapper
+      .find('[data-test="system-card-header"]')
+      .findAll('button')
+      .map((b) => b.text().trim())
+    expect(headerTexts).not.toContain('Delete')
+  })
+
+  it('shows Version only for modules with version.publish', async () => {
+    const modules = [
+      makeModule('publishing', { permissions: { 'version.publish': true } }),
+      makeModule('plain'),
+    ]
+    const { wrapper } = await mountCard(makeMembership(), makeSystem(), modules)
+    await expandCard(wrapper)
+
+    expect(
+      moduleRow(wrapper, 'publishing')
+        .findAll('button')
+        .some((b) => b.text().trim() === 'Version'),
+    ).toBe(true)
+    expect(
+      moduleRow(wrapper, 'plain')
+        .findAll('button')
+        .some((b) => b.text().trim() === 'Version'),
+    ).toBe(false)
+  })
+
+  it('shows the expected actions for a system admin', async () => {
+    const system = makeSystem({
+      permissions: {
+        'system.manage': true,
+        'membership.manage': true,
+        'module.create': true,
+      },
+    })
+    const modules = [
+      makeModule('managed', {
+        permissions: { 'module.delete': true, 'version.publish': true },
+      }),
+    ]
+    const { wrapper } = await mountCard(makeMembership(), system, modules)
+    await expandCard(wrapper)
+
+    expect(buttonTexts(wrapper)).toContain('Delete')
+    expect(buttonTexts(wrapper)).toContain('+ New Module')
+    expect(buttonTexts(wrapper)).toContain('Version')
+    expect(
+      moduleRow(wrapper, 'managed')
+        .findAll('button')
+        .map((b) => b.text().trim()),
+    ).toEqual(expect.arrayContaining(['Delete', 'Version']))
   })
 })

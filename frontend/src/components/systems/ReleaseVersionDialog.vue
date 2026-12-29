@@ -65,8 +65,13 @@ const missingNotes = computed((): DraftChangeGroup[] =>
   semanticGroups.value.filter((group) => !(notesByGroup.value[group.key] ?? '').trim()),
 )
 
+const canPublish = computed((): boolean =>
+  systemStore.canPublishVersionFor(props.systemId, props.moduleId),
+)
+
 const canRelease = computed(
-  (): boolean => !reviewLoading.value && !reviewError.value && missingNotes.value.length === 0,
+  (): boolean =>
+    canPublish.value && !reviewLoading.value && !reviewError.value && missingNotes.value.length === 0,
 )
 
 watch(
@@ -76,7 +81,7 @@ watch(
       resetForm({ values: { version_string: '' } })
       notesByGroup.value = {}
       submitError.value = null
-      void review.load()
+      if (canPublish.value) void review.load()
     }
   },
   { immediate: true },
@@ -117,7 +122,7 @@ function classifyError(error: unknown): string {
 }
 
 const onSubmit = handleSubmit(async (values) => {
-  if (missingNotes.value.length > 0) return
+  if (!canPublish.value || missingNotes.value.length > 0) return
 
   submitError.value = null
 

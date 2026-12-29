@@ -41,8 +41,41 @@ import ReleaseVersionDialog from '@/components/systems/ReleaseVersionDialog.vue'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useSystemStore } from '@/stores/system'
 import { useShortcutStore } from '@/stores/shortcut'
-import type { ModuleDraftChange } from '@/types/domain'
+import type { Module, ModuleDraftChange, ModulePermissions } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
+
+const noModulePermissions: ModulePermissions = {
+  'module.update': false,
+  'module.delete': false,
+  'content.view_draft': true,
+  'content.view_released': false,
+  'content.edit': false,
+  'content.proofread': false,
+  'version.publish': false,
+  'version.amend_latest': false,
+  'subscription.manage': false,
+}
+
+function makeModule(overrides: Partial<ModulePermissions> = {}): Module {
+  return {
+    id: 'mod1',
+    system_id: 'sys1',
+    slug: 'mod1',
+    name: 'Core',
+    description: null,
+    config: null,
+    is_core: true,
+    sort_order: 0,
+    draft_revision: 4,
+    permissions: { ...noModulePermissions, ...overrides },
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function setModule(permissions: Partial<ModulePermissions> = { 'version.publish': true }): void {
+  useSystemStore().modulesBySystem = { sys1: [makeModule(permissions)] }
+}
 
 function makeChange(overrides: Partial<ModuleDraftChange> = {}): ModuleDraftChange {
   return {
@@ -79,6 +112,7 @@ describe('ReleaseVersionDialog', () => {
     mockGet.mockReset()
     mockPatch.mockReset()
     mockReview()
+    setModule()
   })
 
   it('loads the pending draft review on open', async () => {
@@ -123,6 +157,38 @@ describe('ReleaseVersionDialog', () => {
     await flushPromises()
 
     await wrapper.find('#ver-string').setValue('0.1')
+
+    const release = wrapper.findAll('button').find((b) => b.text().trim() === 'Release')
+    expect(release!.attributes('disabled')).toBeDefined()
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(createVersion).not.toHaveBeenCalled()
+  })
+
+  it('does not load the review when version.publish is false', async () => {
+    setModule({ 'version.publish': false })
+
+    mountDialog()
+    await flushPromises()
+
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it('disables release and refuses to submit when version.publish is false', async () => {
+    const systemStore = useSystemStore()
+    const createVersion = vi
+      .spyOn(systemStore, 'createVersion')
+      .mockResolvedValue({ ok: true, data: undefined })
+
+    const wrapper = mountDialog()
+    await flushPromises()
+    setModule({ 'version.publish': false })
+    await flushPromises()
+
+    await wrapper.find('#ver-string').setValue('0.1')
+    await wrapper.find('input[data-note-input="rule:rule1"]').setValue('Clarified the rule')
 
     const release = wrapper.findAll('button').find((b) => b.text().trim() === 'Release')
     expect(release!.attributes('disabled')).toBeDefined()

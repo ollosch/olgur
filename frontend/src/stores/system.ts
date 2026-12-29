@@ -280,6 +280,29 @@ export const useSystemStore = defineStore('system', () => {
     currentSystem.value = null
   }
 
+  // ── Permission capability reads ──────────────────────────────────────────────
+  // One read per action, from the API permission map the surface already holds.
+  function canManageSystem(system: System | null | undefined): boolean {
+    return system?.permissions?.['system.manage'] ?? false
+  }
+
+  function canCreateModule(system: System | null | undefined): boolean {
+    return system?.permissions?.['module.create'] ?? false
+  }
+
+  function canDeleteModule(module: Module | null | undefined): boolean {
+    return module?.permissions?.['module.delete'] ?? false
+  }
+
+  function canPublishVersion(module: Module | null | undefined): boolean {
+    return module?.permissions?.['version.publish'] ?? false
+  }
+
+  function canPublishVersionFor(systemId: string, moduleId: string): boolean {
+    const module = modulesBySystem.value[systemId]?.find((entry) => entry.id === moduleId)
+    return canPublishVersion(module)
+  }
+
   /**
    * Invalidate an in-flight System entry without clearing the loaded System,
    * Modules, reader context, or device cache. Used when the reader view closes.
@@ -363,6 +386,12 @@ export const useSystemStore = defineStore('system', () => {
     isDeviceOnlyModule,
     exitSystem,
     cancelSystemEntry,
+    // permission capability reads
+    canManageSystem,
+    canCreateModule,
+    canDeleteModule,
+    canPublishVersion,
+    canPublishVersionFor,
     // modules
     fetchModules,
     createModule,

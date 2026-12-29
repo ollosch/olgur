@@ -37,7 +37,8 @@ const deletingModuleId = ref<string | null>(null)
 const versioningModuleId = ref<string | null>(null)
 
 const modules = computed(() => modulesBySystem.value[props.system.id] ?? [])
-const canManage = computed(() => props.system.permissions?.['system.manage'] ?? false)
+const canManageSystem = computed(() => systemStore.canManageSystem(props.system))
+const canCreateModule = computed(() => systemStore.canCreateModule(props.system))
 const isMember = computed(() => !!props.membership)
 const isCached = computed(() =>
   cacheStore.cachedSystems.some((e) => e.systemId === props.system.id),
@@ -45,6 +46,14 @@ const isCached = computed(() =>
 
 function isUnavailable(mod: Module): boolean {
   return !mod.permissions['content.view_draft'] && !mod.permissions['content.view_released']
+}
+
+function canDeleteModule(mod: Module): boolean {
+  return systemStore.canDeleteModule(mod)
+}
+
+function canPublishVersion(mod: Module): boolean {
+  return systemStore.canPublishVersion(mod)
 }
 
 const hasCoreModule = computed(() => modules.value.some((m) => m.is_core))
@@ -123,7 +132,7 @@ function onHeaderClick() {
         <Settings class="w-4 h-4" />
       </Button>
       <Button
-        v-if="canManage"
+        v-if="canManageSystem"
         variant="ghost"
         size="sm"
         class="text-destructive hover:text-destructive shrink-0"
@@ -140,7 +149,7 @@ function onHeaderClick() {
         <div class="flex items-center justify-between mb-2">
           <span class="text-xs text-muted-foreground uppercase tracking-widest">Modules</span>
           <Button
-            v-if="canManage"
+            v-if="canCreateModule"
             variant="ghost"
             size="sm"
             class="text-xs h-6"
@@ -163,7 +172,7 @@ function onHeaderClick() {
               >editor</Badge
             >
             <Button
-              v-if="canManage"
+              v-if="canDeleteModule(mod)"
               variant="ghost"
               size="sm"
               class="text-xs h-6 text-destructive hover:text-destructive"
@@ -179,6 +188,7 @@ function onHeaderClick() {
               Unavailable
             </Badge>
             <Button
+              v-if="canPublishVersion(mod)"
               variant="ghost"
               size="sm"
               class="text-xs h-6 text-muted-foreground"
