@@ -56,7 +56,10 @@ final readonly class IndexEntryAdapter extends AbstractContentEntityAdapter impl
     public function assertDraftWriteAllowed(Module $module, ?Model $entity, array $attributes): void
     {
         $indexEntry = $entity instanceof IndexEntry ? $entity : null;
-        $this->treeGuard->assertValidParent($this->entityType(), $module, $attributes['parent_id'] ?? null, $indexEntry?->id);
+        $parentId = array_key_exists('parent_id', $attributes)
+            ? $attributes['parent_id']
+            : $indexEntry?->parent_id;
+        $this->treeGuard->assertValidParent($this->entityType(), $module, $parentId, $indexEntry?->id);
     }
 
     /**

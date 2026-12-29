@@ -171,6 +171,43 @@ test('direct draft mutation update rejects self descendant and cross-module pare
         ->and(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
+test('direct draft mutation update with omitted parent_id checks and preserves the stored parent and create defaults null', function (ContentEntityType $type): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    $modelClass = $type->modelClass();
+    $parent = $modelClass::factory()->for($module)->create();
+    $child = $modelClass::factory()->for($module)->create(['parent_id' => $parent->getKey()]);
+    $foreignParent = $modelClass::factory()->for($other)->create();
+    $invalid = $modelClass::factory()->for($module)->create(['parent_id' => $foreignParent->getKey()]);
+    $mutation = resolve(DraftMutation::class);
+
+    $omitted = treeGuardAttributes($type, null, 'omitted');
+    unset($omitted['parent_id']);
+
+    updateDraftEntity($mutation, $type, $module, $child, $omitted, $user);
+
+    expect($child->fresh()?->parent_id)->toBe($parent->getKey());
+
+    $invalidAttributes = treeGuardAttributes($type, null, 'invalid');
+    unset($invalidAttributes['parent_id']);
+
+    expect(fn () => updateDraftEntity($mutation, $type, $module, $invalid, $invalidAttributes, $user))
+        ->toThrow(ValidationException::class, TreeGuard::INVALID_PARENT_MESSAGE);
+
+    expect($invalid->fresh()?->parent_id)->toBe($foreignParent->getKey());
+
+    $createAttributes = treeGuardAttributes($type, null, 'created');
+    unset($createAttributes['parent_id']);
+
+    $created = $type === ContentEntityType::Rule
+        ? $mutation->createRule($module, $createAttributes, $user, DraftChangeClassification::Semantic)
+        : $mutation->createIndexEntry($module, $createAttributes, $user, DraftChangeClassification::Semantic);
+
+    expect($created->parent_id)->toBeNull();
+})->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
+
 test('stale pre-validation cannot commit a parent that became a descendant under the lock', function (ContentEntityType $type): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

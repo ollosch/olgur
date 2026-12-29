@@ -60,7 +60,10 @@ final readonly class RuleAdapter extends AbstractContentEntityAdapter implements
     public function assertDraftWriteAllowed(Module $module, ?Model $entity, array $attributes): void
     {
         $rule = $entity instanceof Rule ? $entity : null;
-        $this->treeGuard->assertValidParent($this->entityType(), $module, $attributes['parent_id'] ?? null, $rule?->id);
+        $parentId = array_key_exists('parent_id', $attributes)
+            ? $attributes['parent_id']
+            : $rule?->parent_id;
+        $this->treeGuard->assertValidParent($this->entityType(), $module, $parentId, $rule?->id);
 
         /** @var string $number */
         $number = $attributes['number'];

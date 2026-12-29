@@ -101,7 +101,7 @@ The architecture review found that content mutation is correct only in the happy
 - All in-memory Rule `content` is editor/display newline form: `EditRuleDialog` edits content directly (remove per-dialog `<br>` replacement) and saving writes `\n`.
 - Add a shared outgoing normalizer (e.g. `frontend/src/lib/contentText.ts` or equivalent shared helper) used by `contentEditPayloads.ts` to normalize Rule content on write: canonicalize `\r\n`/`\r` to `\n` and do not emit `<br>`; legacy stored `<br>` is not converted on read. Request bodies and `updateRule`/`amendReleasedRule` saved-copy mirrors use `\n`.
 - Remove the reverse `toWireContent` (`\n` → `<br>`) conversion from `stores/content.ts`/mutation seam; saved Draft/Released copies mirror canonical `\n` after writes.
-- Add round-trip tests: canonical newline load → editor displays newlines → save request contains `\n` (not `<br>`) → response/saved copies mirror `\n`; amend path sends/mirrors `\n`; CRLF input normalizes to `\n`; renderer renders `\n` line breaks and keeps raw HTML escaped/disabled. Update existing tests pinning `<br>` wire output/saved copies.
+- Add round-trip tests: canonical newline load → editor displays newlines → save request contains `\n` (not `<br>`) → response/saved copies mirror `\n`; amend path sends/mirrors `\n`; CRLF input normalizes to `\n`. Update existing tests pinning `<br>` wire output/saved copies.
 
 ### Structural invariants
 

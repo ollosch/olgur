@@ -328,7 +328,7 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
       const canonicalContent = normalizeOutgoingContent(content)
       const result = await deps.patch<ApiResource<{ revision: number }>, AmendVersionRequest>(
         `/systems/${systemId}/modules/${moduleId}/versions/${versionId}/amend`,
-        buildRuleAmendRequest(snapshotId, expectedRevision, canonicalContent),
+        buildRuleAmendRequest(snapshotId, expectedRevision, content),
       )
 
       if (!result.ok) return { ok: false, errors: result.errors }
