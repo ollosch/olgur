@@ -51,8 +51,8 @@ final class UserFactory extends Factory
      */
     public function superAdmin(): static
     {
-        return $this->state(fn (array $attributes): array => [
-            'super_admin' => true,
-        ]);
+        return $this->afterMaking(function (User $user): void {
+            $user->forceFill(['super_admin' => true]);
+        });
     }
 }

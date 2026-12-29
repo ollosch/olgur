@@ -63,6 +63,20 @@ it('returns super_admin as false for a regular user', function (): void {
         ->assertJsonPath('data.super_admin', false);
 });
 
+it('cannot grant super_admin through profile update', function (): void {
+    $user = User::factory()->create();
+    actingAs($user);
+
+    patchJson('/api/me', [
+        'name' => $user->name,
+        'email' => $user->email,
+        'super_admin' => true,
+    ])->assertSuccessful()
+        ->assertJsonPath('data.super_admin', false);
+
+    expect($user->fresh()->super_admin)->toBeFalse();
+});
+
 // ── /me/memberships ───────────────────────────────────────────────────────────
 
 it('returns 401 for unauthenticated users on memberships endpoint', function (): void {

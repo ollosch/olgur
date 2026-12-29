@@ -31,7 +31,7 @@ trait ValidatesModuleConfig
                 },
             ],
             'config.*' => [],
-            'config.cover_image' => ['sometimes', 'nullable', 'string', 'url'],
+            'config.cover_image' => ['sometimes', 'nullable', 'string', 'url:http,https'],
         ];
     }
 

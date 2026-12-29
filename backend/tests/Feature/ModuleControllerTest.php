@@ -359,7 +359,7 @@ test('subscriber cannot update a module', function (): void {
 
 // ── config.cover_image validation ────────────────────────────────────────────
 
-test('store accepts a valid config.cover_image url', function (): void {
+test('store accepts http and https config.cover_image urls', function (string $url): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     actingAs($user);
@@ -368,14 +368,17 @@ test('store accepts a valid config.cover_image url', function (): void {
         'slug' => 'expansion',
         'name' => 'Expansion',
         'description' => '',
-        'config' => ['cover_image' => 'https://example.com/cover.png'],
+        'config' => ['cover_image' => $url],
         'is_core' => false,
         'sort_order' => 1,
     ])->assertCreated()
-        ->assertJsonPath('data.config.cover_image', 'https://example.com/cover.png');
-});
+        ->assertJsonPath('data.config.cover_image', $url);
+})->with([
+    'http' => 'http://example.com/cover.png',
+    'https' => 'https://example.com/cover.png',
+]);
 
-test('store rejects an invalid config.cover_image url', function (): void {
+test('store rejects an invalid config.cover_image url', function (string $url): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     actingAs($user);
@@ -384,14 +387,21 @@ test('store rejects an invalid config.cover_image url', function (): void {
         'slug' => 'expansion',
         'name' => 'Expansion',
         'description' => '',
-        'config' => ['cover_image' => 'not-a-url'],
+        'config' => ['cover_image' => $url],
         'is_core' => false,
         'sort_order' => 1,
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['config.cover_image']);
-});
+})->with([
+    'not a url' => 'not-a-url',
+    'data scheme' => 'data://example.com/cover.png',
+    'file scheme' => 'file://example.com/cover.png',
+    'view-source scheme' => 'view-source://example.com/cover.png',
+    'javascript scheme' => 'javascript:alert(1)',
+    'ftp scheme' => 'ftp://example.com/cover.png',
+]);
 
-test('update accepts a valid config.cover_image url', function (): void {
+test('update accepts http and https config.cover_image urls', function (string $url): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['config' => []]);
@@ -401,13 +411,16 @@ test('update accepts a valid config.cover_image url', function (): void {
         'slug' => $module->slug,
         'name' => $module->name,
         'description' => $module->description,
-        'config' => ['cover_image' => 'https://example.com/cover.png'],
+        'config' => ['cover_image' => $url],
         'sort_order' => $module->sort_order,
     ])->assertSuccessful()
-        ->assertJsonPath('data.config.cover_image', 'https://example.com/cover.png');
-});
+        ->assertJsonPath('data.config.cover_image', $url);
+})->with([
+    'http' => 'http://example.com/cover.png',
+    'https' => 'https://example.com/cover.png',
+]);
 
-test('update rejects an invalid config.cover_image url', function (): void {
+test('update rejects an invalid config.cover_image url', function (string $url): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['config' => []]);
@@ -417,11 +430,18 @@ test('update rejects an invalid config.cover_image url', function (): void {
         'slug' => $module->slug,
         'name' => $module->name,
         'description' => $module->description,
-        'config' => ['cover_image' => 'not-a-url'],
+        'config' => ['cover_image' => $url],
         'sort_order' => $module->sort_order,
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['config.cover_image']);
-});
+})->with([
+    'not a url' => 'not-a-url',
+    'data scheme' => 'data://example.com/cover.png',
+    'file scheme' => 'file://example.com/cover.png',
+    'view-source scheme' => 'view-source://example.com/cover.png',
+    'javascript scheme' => 'javascript:alert(1)',
+    'ftp scheme' => 'ftp://example.com/cover.png',
+]);
 
 test('update preserves unrelated module config keys while setting the cover image', function (): void {
     $user = User::factory()->superAdmin()->create();

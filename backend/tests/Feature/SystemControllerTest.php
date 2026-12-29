@@ -276,7 +276,23 @@ test('update preserves unrelated config keys', function (): void {
         ->assertJsonPath('data.config.proofread_threshold', 5);
 });
 
-test('update accepts a valid config.cover_image url', function (): void {
+test('store accepts http and https config.cover_image urls', function (string $url): void {
+    $user = User::factory()->superAdmin()->create();
+    actingAs($user);
+
+    postJson('/api/systems', [
+        'slug' => 'cover-image',
+        'name' => 'Cover Image',
+        'description' => '',
+        'config' => ['cover_image' => $url],
+    ])->assertCreated()
+        ->assertJsonPath('data.config.cover_image', $url);
+})->with([
+    'http' => 'http://example.com/cover.png',
+    'https' => 'https://example.com/cover.png',
+]);
+
+test('update accepts http and https config.cover_image urls', function (string $url): void {
     $system = System::factory()->create();
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
@@ -286,10 +302,13 @@ test('update accepts a valid config.cover_image url', function (): void {
         'slug' => $system->slug,
         'name' => $system->name,
         'description' => $system->description,
-        'config' => ['cover_image' => 'https://example.com/cover.png'],
+        'config' => ['cover_image' => $url],
     ])->assertSuccessful()
-        ->assertJsonPath('data.config.cover_image', 'https://example.com/cover.png');
-});
+        ->assertJsonPath('data.config.cover_image', $url);
+})->with([
+    'http' => 'http://example.com/cover.png',
+    'https' => 'https://example.com/cover.png',
+]);
 
 test('update rejects an invalid config.cover_image url', function (): void {
     $system = System::factory()->create();
@@ -486,6 +505,11 @@ test('store rejects invalid system config values', function (string $key, mixed 
     'proofread_threshold is below minimum' => ['proofread_threshold', 0],
     'global_rule_numbers is not a boolean' => ['global_rule_numbers', 'yes'],
     'cover_image is not a url' => ['cover_image', 'not-a-url'],
+    'cover_image uses data scheme' => ['cover_image', 'data://example.com/cover.png'],
+    'cover_image uses file scheme' => ['cover_image', 'file://example.com/cover.png'],
+    'cover_image uses view-source scheme' => ['cover_image', 'view-source://example.com/cover.png'],
+    'cover_image uses javascript scheme' => ['cover_image', 'javascript:alert(1)'],
+    'cover_image uses ftp scheme' => ['cover_image', 'ftp://example.com/cover.png'],
     'collapse_examples is not a boolean' => ['collapse_examples', 'yes'],
     'show_images is not a boolean' => ['show_images', 'no'],
 ]);
@@ -540,6 +564,11 @@ test('update validates every typed system config key', function (string $key, mi
     'proofread_threshold is below minimum' => ['proofread_threshold', 0],
     'global_rule_numbers is not a boolean' => ['global_rule_numbers', 'yes'],
     'cover_image is not a url' => ['cover_image', 'not-a-url'],
+    'cover_image uses data scheme' => ['cover_image', 'data://example.com/cover.png'],
+    'cover_image uses file scheme' => ['cover_image', 'file://example.com/cover.png'],
+    'cover_image uses view-source scheme' => ['cover_image', 'view-source://example.com/cover.png'],
+    'cover_image uses javascript scheme' => ['cover_image', 'javascript:alert(1)'],
+    'cover_image uses ftp scheme' => ['cover_image', 'ftp://example.com/cover.png'],
     'collapse_examples is not a boolean' => ['collapse_examples', 'yes'],
     'show_images is not a boolean' => ['show_images', 'no'],
 ]);
