@@ -20,6 +20,7 @@ use function Pest\Laravel\postJson;
 
 beforeEach(function (): void {
     $this->payload = [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Test Rule',
         'content' => 'Rule content.',
@@ -197,8 +198,46 @@ test('store requires number and title', function (): void {
     actingAs($user)
         ->postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['number', 'title']);
+        ->assertJsonValidationErrors(['parent_id', 'number', 'title', 'content', 'sort_order']);
 });
+
+test('store requires the parent_id key even when null', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user)
+        ->postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+            'number' => 'A.1',
+            'title' => 'Test Rule',
+            'content' => 'Rule content.',
+            'sort_order' => 1,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+});
+
+test('update requires every rule field including parent_id', function (string $field): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $payload = [
+        'parent_id' => $rule->parent_id,
+        'number' => $rule->number,
+        'title' => $rule->title,
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ];
+    unset($payload[$field]);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$field]);
+})->with(['parent_id', 'number', 'title', 'content', 'sort_order']);
 
 test('store and update reject oversize rule columns with 422', function (): void {
     $user = User::factory()->superAdmin()->create();
@@ -209,6 +248,7 @@ test('store and update reject oversize rule columns with 422', function (): void
     actingAs($user);
 
     $invalid = [
+        'parent_id' => null,
         'number' => str_repeat('a', 256),
         'title' => str_repeat('a', 256),
         'content' => str_repeat('a', 65536),
@@ -301,9 +341,11 @@ test('store rejects invalid parent_id from a different module', function (): voi
 
     actingAs($user)
         ->postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+            'parent_id' => $foreignParent->id,
             'number' => 'A.1',
             'title' => 'Child',
-            'parent_id' => $foreignParent->id,
+            'content' => 'Child content.',
+            'sort_order' => 1,
         ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['parent_id']);
@@ -531,7 +573,13 @@ test('update returns 404 for rule belonging to a different module', function ():
 
     actingAs($user);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, ['title' => 'Hacked'])
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => $rule->parent_id,
+        'number' => $rule->number,
+        'title' => 'Hacked',
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ])
         ->assertNotFound();
 });
 
@@ -595,6 +643,7 @@ test('regular user cannot create a rule', function (): void {
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Test',
         'content' => 'Content.',
@@ -668,6 +717,7 @@ test('module subscriber cannot create a rule', function (): void {
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Test',
         'content' => 'Content.',
@@ -718,6 +768,7 @@ test('module editor can create a rule in their module', function (): void {
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'parent_id' => null,
         'number' => 'E.1',
         'title' => 'Editor Rule',
         'content' => 'Editor rule content.',
@@ -736,6 +787,7 @@ test('module editor of module A cannot create a rule in module B', function (): 
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/rules', [
+        'parent_id' => null,
         'number' => 'E.1',
         'title' => 'Editor Rule',
         'content' => 'Editor rule content.',
@@ -822,6 +874,7 @@ test('system admin can create a rule', function (): void {
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Admin Rule',
         'content' => 'Admin rule content.',

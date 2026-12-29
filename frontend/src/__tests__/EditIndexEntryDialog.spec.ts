@@ -125,6 +125,37 @@ describe('EditIndexEntryDialog', () => {
     expect(saved?.items[0]?.term).toBe('New term')
   })
 
+  it('sends every index entry field including parent, notes, and both relation lists', async () => {
+    const store = await loadDraftIndex([
+      makeIndexEntry('e1', { term: 'Parent' }),
+      makeIndexEntry('e2', {
+        term: 'Child',
+        definition: 'Child definition.',
+        notes: 'Existing notes.',
+        parent_id: 'e1',
+        relations: { rule_refs: ['A.1'], see_also: ['Parent'] },
+      }),
+    ])
+    const entry = store.indexEntriesById.get('e2')!
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/index-entries/e2', {
+      ok: true,
+      data: { data: makeIndexEntry('e2', { definition: 'Edited definition.' }) },
+    })
+
+    const wrapper = mountDialog(entry)
+    await wrapper.find('#entry-definition').setValue('Edited definition.')
+    await wrapper.find('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
+
+    expect(contentSource.writes('put')[0]?.body).toEqual({
+      term: 'Child',
+      definition: 'Edited definition.',
+      notes: 'Existing notes.',
+      parent_id: 'e1',
+      relations: { rule_refs: ['A.1'], see_also: ['Parent'] },
+    })
+  })
+
   it('excludes the edited entry and its descendants from the parent picker', async () => {
     const store = await loadDraftIndex([
       makeIndexEntry('e1', { term: 'Parent' }),

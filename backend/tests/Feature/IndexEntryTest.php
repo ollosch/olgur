@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 use App\Models\IndexEntry;
 use App\Models\Module;
+use App\Models\System;
+use App\Models\User;
 use Illuminate\Database\QueryException;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\patchJson;
+use function Pest\Laravel\postJson;
 
 test('an index entry can be created with factory defaults', function (): void {
     $entry = IndexEntry::factory()->create();
@@ -106,4 +112,38 @@ test('deleting a module cascades to its index entries', function (): void {
     $module->delete();
 
     expect(IndexEntry::query()->find($entry->id))->toBeNull();
+});
+
+test('index entry create and update require parent_id and both relation lists', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $payload = [
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ];
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $entry->parent_id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['see_also' => []],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['relations.rule_refs']);
 });

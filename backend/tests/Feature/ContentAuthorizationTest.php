@@ -120,8 +120,8 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
             'create' => $base.'/rules',
             'update' => $base.'/rules/'.$rule->id,
             'delete' => $base.'/rules/'.$rule->id,
-            'createPayload' => ['number' => 'B.1', 'title' => 'Created Rule', 'content' => 'Created content.', 'sort_order' => 2],
-            'updatePayload' => ['number' => 'A.1', 'title' => 'Updated Rule', 'content' => 'Updated content.', 'sort_order' => 1],
+            'createPayload' => ['parent_id' => null, 'number' => 'B.1', 'title' => 'Created Rule', 'content' => 'Created content.', 'sort_order' => 2],
+            'updatePayload' => ['parent_id' => null, 'number' => 'A.1', 'title' => 'Updated Rule', 'content' => 'Updated content.', 'sort_order' => 1],
         ];
     }
 
@@ -140,12 +140,14 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
             'update' => $base.'/index-entries/'.$entry->id,
             'delete' => $base.'/index-entries/'.$entry->id,
             'createPayload' => [
+                'parent_id' => null,
                 'term' => 'Created Term',
                 'definition' => 'Created definition.',
                 'notes' => '',
                 'relations' => ['rule_refs' => [], 'see_also' => []],
             ],
             'updatePayload' => [
+                'parent_id' => null,
                 'term' => 'Updated Term',
                 'definition' => 'Updated definition.',
                 'notes' => '',
@@ -168,7 +170,7 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
         'update' => $base.'/game-data/'.$gameDatum->id,
         'delete' => $base.'/game-data/'.$gameDatum->id,
         'createPayload' => ['type' => 'vehicle', 'slug' => 'created', 'name' => 'Created Game Data', 'content' => ['name' => 'Created Game Data']],
-        'updatePayload' => ['content' => ['updated' => true]],
+        'updatePayload' => ['type' => 'vehicle', 'slug' => 'original', 'name' => 'Updated Game Data', 'content' => ['updated' => true]],
     ];
 }
 

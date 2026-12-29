@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 use App\Models\Module;
 use App\Models\Rule;
+use App\Models\System;
+use App\Models\User;
 use Illuminate\Database\QueryException;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\patchJson;
+use function Pest\Laravel\postJson;
 
 test('a rule can be created with factory defaults', function (): void {
     $rule = Rule::factory()->create();
@@ -94,4 +100,31 @@ test('deleting a module cascades to its rules', function (): void {
     $module->delete();
 
     expect(Rule::query()->find($rule->id))->toBeNull();
+});
+
+test('rule create and update require the parent_id key instead of merging stored state', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'number' => 'A.1',
+        'title' => 'Test Rule',
+        'content' => 'Rule content.',
+        'sort_order' => 1,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'number' => $rule->number,
+        'title' => $rule->title,
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
 });

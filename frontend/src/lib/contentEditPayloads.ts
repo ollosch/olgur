@@ -8,7 +8,7 @@ export interface RuleEditValues {
   number: string
   title: string
   content: string
-  parent_id: string | null
+  parent_id?: string | null
 }
 
 /**
@@ -32,10 +32,10 @@ export function buildRuleUpdateRequest(
 export interface IndexEntryEditValues {
   term: string
   definition: string
-  notes: string
-  parent_id: string | null
-  rule_refs: string[] | undefined
-  see_also: string[] | undefined
+  notes?: string | null
+  parent_id?: string | null
+  rule_refs?: string[]
+  see_also?: string[]
 }
 
 /**
@@ -48,7 +48,7 @@ export function buildIndexEntryUpdateRequest(
   return {
     term: values.term,
     definition: values.definition,
-    notes: values.notes,
+    notes: values.notes ?? '',
     parent_id: values.parent_id ?? null,
     relations: {
       rule_refs: values.rule_refs ?? [],

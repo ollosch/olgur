@@ -34,6 +34,7 @@ test('updating a rule records a draft change with before and after state', funct
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New content.',
@@ -63,6 +64,7 @@ test('creating a rule records a draft change with null before state', function (
     actingAs($user);
 
     $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'Content.',
@@ -176,6 +178,7 @@ test('a failed draft change write rolls back a newly created rule', function ():
     });
 
     expect(fn () => postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'Content.',
@@ -201,6 +204,9 @@ test('a failed draft change write rolls back an updated game datum', function ()
     });
 
     expect(fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'type' => $gameDatum->type->value,
+        'slug' => $gameDatum->slug,
+        'name' => $gameDatum->name,
         'content' => ['updated' => true],
     ]))->toThrow(RuntimeException::class, 'Draft change write failed.');
 
@@ -232,6 +238,7 @@ test('a mutation may submit a typo classification', function (): void {
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New.',
@@ -258,6 +265,7 @@ test('updating an index entry records a draft change', function (): void {
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => null,
         'term' => 'Alpha Updated',
         'definition' => 'New def.',
         'notes' => 'Old notes.',
@@ -286,6 +294,9 @@ test('updating a game datum records a draft change', function (): void {
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'type' => $gameDatum->type->value,
+        'slug' => $gameDatum->slug,
+        'name' => $gameDatum->name,
         'content' => ['updated' => true],
     ])->assertSuccessful();
 
@@ -312,6 +323,7 @@ test('each draft mutation advances the module draft revision', function (): void
     expect($module->draft_revision)->toBe(0);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New.',
@@ -389,6 +401,7 @@ test('publishing stores one release note per semantic draft change group', funct
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New.',
@@ -424,6 +437,7 @@ test('publishing exposes release notes on the version resource', function (): vo
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New.',
@@ -453,6 +467,7 @@ test('a typo-only publish is valid without release notes', function (): void {
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New.',
@@ -477,6 +492,7 @@ test('publishing groups multiple semantic changes for one entity into one releas
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New one.',
@@ -484,6 +500,7 @@ test('publishing groups multiple semantic changes for one entity into one releas
     ])->assertSuccessful();
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'Typo fix.',
@@ -492,6 +509,7 @@ test('publishing groups multiple semantic changes for one entity into one releas
     ])->assertSuccessful();
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New two.',
@@ -521,6 +539,7 @@ test('publishing rejects release notes that do not cover every semantic group', 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New.',
@@ -544,6 +563,7 @@ test('publishing rejects an outdated draft revision without creating a snapshot'
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'A.1',
         'title' => 'Title',
         'content' => 'New.',
@@ -934,6 +954,7 @@ test('multiple rule updates each record their own draft change', function (): vo
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'B.1',
         'title' => 'T',
         'content' => 'Version 1.',
@@ -941,6 +962,7 @@ test('multiple rule updates each record their own draft change', function (): vo
     ])->assertSuccessful();
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => null,
         'number' => 'B.1',
         'title' => 'T',
         'content' => 'Version 2.',

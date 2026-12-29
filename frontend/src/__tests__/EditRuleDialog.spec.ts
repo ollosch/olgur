@@ -120,6 +120,31 @@ describe('EditRuleDialog', () => {
     expect(saved?.items[0]).toMatchObject({ title: 'New title', content: 'new<br>text' })
   })
 
+  it('sends every Rule field including the full selectable parent id', async () => {
+    const store = await loadDraftRules([
+      makeRule('r1', { number: '1', title: 'Parent' }),
+      makeRule('r2', { number: '1.1', title: 'Child', parent_id: 'r1', content: 'Child content.' }),
+    ])
+    const rule = store.rulesById.get('r2')!
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r2', {
+      ok: true,
+      data: { data: makeRule('r2', { title: 'Edited child', parent_id: 'r1' }) },
+    })
+
+    const wrapper = mountDialog(rule)
+    await wrapper.find('#rule-title').setValue('Edited child')
+    await wrapper.find('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
+
+    expect(contentSource.writes('put')[0]?.body).toEqual({
+      number: '1.1',
+      title: 'Edited child',
+      content: 'Child content.',
+      parent_id: 'r1',
+      sort_order: 0,
+    })
+  })
+
   it('excludes the edited Rule and its descendants from the parent picker', async () => {
     const store = await loadDraftRules([
       makeRule('r1', { number: '1', title: 'Parent' }),

@@ -162,6 +162,7 @@ Used when a designer applies a post-release editorial amendment to the latest re
 - If the relevant reader-facing fields in the released record and draft record are equal before the amendment, the editor is explicitly asked whether to port the correction to the draft. This prevents the correction being overwritten by the next publish.
 - If they have diverged, both are shown side by side so the designer can decide whether to apply the same fix to the draft. If no draft Rule is available, the editor shows the Released text alone with a muted note instead of a warning banner. The layout is chosen from the comparison loaded on open and stays fixed: when a dual editor's two sides become identical, both panels stay open and a muted message reports the equality, so editing either side cannot collapse the editor.
 - A successful save closes the editor and updates the displayed Released Rule immediately; the saved Released copy is patched at the same time, so the reader never needs a source switch to see the amendment.
+- Porting a correction to the Draft sends a full-replace Rule update body (`number`, `title`, `content`, `parent_id`, `sort_order`) through `buildRuleUpdateRequest`, never a partial content-only patch; the Rule and Index edit dialogs send the same complete payloads.
 - Closing the editor cancels both comparison reads; late responses are dropped and cannot mutate the editor.
 - The designer's choice is always explicit; no automatic back-propagation occurs.
 

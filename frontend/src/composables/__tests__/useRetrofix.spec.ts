@@ -342,7 +342,12 @@ describe('useRetrofix', () => {
 
   describe('applyDraftFix', () => {
     it('updates the captured draft Rule rule with the edited draft content', async () => {
-      const draftRule = makeRule({ title: 'Draft title', sort_order: 2, content: 'Draft content' })
+      const draftRule = makeRule({
+        title: 'Draft title',
+        sort_order: 2,
+        content: 'Draft content',
+        parent_id: 'parent-rule',
+      })
       mockContentStore.fetchRuleComparison.mockResolvedValue(
         makeComparison({
           draft: { rule: draftRule, content: 'Draft content' },
@@ -365,7 +370,7 @@ describe('useRetrofix', () => {
         number: '1.1',
         title: 'Draft title',
         content: 'Corrected',
-        parent_id: null,
+        parent_id: 'parent-rule',
         sort_order: 2,
       })
     })

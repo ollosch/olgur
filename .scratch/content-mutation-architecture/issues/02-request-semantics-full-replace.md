@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `backend/app/Http/Requests/Concerns/ValidatesGameDatum.php`: remove the `$presence = $ignored instanceof GameDatum ? 'sometimes' : 'required'` branch and the fallback to `$ignored?->type`; `type`, `slug`, `name`, and `content` use the same required rules on create and update (uniqueness ignores the updated row; `UniqueModuleSop`/`UniqueModuleFormation` keep ignoring the updated row). GameDatum `slug` remains editable; only System/Module slugs are immutable (ticket 12).
 - [ ] `backend/app/Http/Requests/Concerns/ValidatesRule.php`: require the `parent_id` key with `present`, `nullable`, `string` and the parent rule so full payloads always carry it; keep `number`/`sort_order` required and `title`/`content` `present`+`string`. No update merge fallback.

@@ -94,6 +94,7 @@ test('store creates an index entry within a module', function (): void {
     actingAs($user);
 
     $payload = [
+        'parent_id' => null,
         'term' => 'Ambush',
         'definition' => 'A surprise attack.',
         'notes' => 'See also: Flanking.',
@@ -155,6 +156,7 @@ test('store and update persist only validated index entry payloads and classific
     actingAs($user);
 
     $storeResponse = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
         'term' => 'Ambush',
         'definition' => 'A surprise attack.',
         'notes' => 'Notes.',
@@ -188,6 +190,7 @@ test('store and update persist only validated index entry payloads and classific
     expect($createChange->classification)->toBe(DraftChangeClassification::Typo);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entryId, [
+        'parent_id' => null,
         'term' => 'Ambush',
         'definition' => 'Updated definition.',
         'notes' => 'Notes.',
@@ -228,8 +231,41 @@ test('store requires term', function (): void {
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['term']);
+        ->assertJsonValidationErrors([
+            'parent_id',
+            'term',
+            'definition',
+            'notes',
+            'relations.rule_refs',
+            'relations.see_also',
+        ]);
 });
+
+test('store requires parent_id and both relation lists', function (string $field): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $payload = [
+        'parent_id' => null,
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ];
+
+    if ($field === 'parent_id') {
+        unset($payload['parent_id']);
+    } else {
+        unset($payload['relations'][str_replace('relations.', '', $field)]);
+    }
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$field]);
+})->with(['parent_id', 'relations.rule_refs', 'relations.see_also']);
 
 test('store and update reject oversize index entry columns with 422', function (): void {
     $user = User::factory()->superAdmin()->create();
@@ -240,6 +276,7 @@ test('store and update reject oversize index entry columns with 422', function (
     actingAs($user);
 
     $invalid = [
+        'parent_id' => null,
         'term' => str_repeat('a', 256),
         'definition' => str_repeat('a', 65536),
         'notes' => str_repeat('a', 65536),
@@ -271,6 +308,7 @@ test('store and update reject over-bound index entry relations', function (): vo
     actingAs($user);
 
     $invalid = [
+        'parent_id' => null,
         'term' => 'Ambush',
         'definition' => 'Def.',
         'notes' => '',
@@ -291,6 +329,7 @@ test('store and update reject over-bound index entry relations', function (): vo
     $longRef = str_repeat('a', 256);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
         'term' => 'Ambush',
         'definition' => 'Def.',
         'notes' => '',
@@ -311,7 +350,13 @@ test('store rejects duplicate term within the same module', function (): void {
 
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['term' => 'Duplicate'])
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
+        'term' => 'Duplicate',
+        'definition' => 'Def.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['term']);
 });
@@ -386,6 +431,7 @@ test('store allows the same term in a different module', function (): void {
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
         'term' => 'Shared',
         'definition' => 'Def.',
         'notes' => '',
@@ -401,6 +447,7 @@ test('store accepts rule_refs and see_also as arrays', function (): void {
     actingAs($user);
 
     $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
         'term' => 'Concept',
         'definition' => 'A core concept.',
         'notes' => 'Related concepts apply.',
@@ -421,8 +468,11 @@ test('store rejects invalid parent_id from a different module', function (): voi
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
-        'term' => 'Child',
         'parent_id' => $foreignParent->id,
+        'term' => 'Child',
+        'definition' => 'A child entry.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
     ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['parent_id']);
@@ -468,25 +518,71 @@ test('update rejects duplicate term under the same parent', function (): void {
         ->assertJsonValidationErrors(['term']);
 });
 
-test('update rejects duplicate term under the existing parent when parent_id is omitted', function (): void {
+test('update rejects a payload without parent_id instead of falling back to the stored parent', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
-    $sibling = IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
+    IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
     $entry = IndexEntry::factory()->for($module)->create(['term' => 'Other', 'parent_id' => $parent->id]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
-        'term' => $sibling->term,
+        'term' => 'Duplicate',
         'definition' => $entry->definition,
         'notes' => $entry->notes,
         'relations' => ['rule_refs' => [], 'see_also' => []],
     ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['term']);
+        ->assertJsonValidationErrors(['parent_id']);
+
+    expect($entry->fresh()->term)->toBe('Other');
 });
+
+test('update requires each index entry field', function (string $field): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $payload = [
+        'parent_id' => $entry->parent_id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ];
+    unset($payload[$field]);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$field]);
+})->with(['term', 'definition', 'notes']);
+
+test('update requires both relation lists', function (string $relation): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $relations = ['rule_refs' => [], 'see_also' => []];
+    unset($relations[$relation]);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $entry->parent_id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => $relations,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['relations.'.$relation]);
+})->with(['rule_refs', 'see_also']);
 
 test('update allows the same term under a different parent', function (): void {
     $user = User::factory()->superAdmin()->create();
@@ -674,7 +770,13 @@ test('update returns 404 for index entry belonging to a different module', funct
 
     actingAs($user);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, ['term' => 'Hacked'])
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, [
+        'parent_id' => $entry->parent_id,
+        'term' => 'Hacked',
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])
         ->assertNotFound();
 });
 
@@ -739,7 +841,7 @@ test('regular user cannot create an index entry', function (): void {
 
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['term' => 'Test', 'definition' => 'Def.', 'notes' => 'Notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['parent_id' => null, 'term' => 'Test', 'definition' => 'Def.', 'notes' => 'Notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
         ->assertForbidden();
 });
 
@@ -808,7 +910,7 @@ test('module subscriber cannot create an index entry', function (): void {
 
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['term' => 'Test', 'definition' => 'Def.', 'notes' => 'Notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['parent_id' => null, 'term' => 'Test', 'definition' => 'Def.', 'notes' => 'Notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
         ->assertForbidden();
 });
 
@@ -854,7 +956,7 @@ test('module editor can create an index entry in their module', function (): voi
 
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['term' => 'Editor Term', 'definition' => 'Editor definition.', 'notes' => 'Editor notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['parent_id' => null, 'term' => 'Editor Term', 'definition' => 'Editor definition.', 'notes' => 'Editor notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
         ->assertCreated();
 });
 
@@ -868,7 +970,7 @@ test('module editor of module A cannot create an index entry in module B', funct
 
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/index-entries', ['term' => 'Editor Term', 'definition' => 'Def.', 'notes' => 'Notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
+    postJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/index-entries', ['parent_id' => null, 'term' => 'Editor Term', 'definition' => 'Def.', 'notes' => 'Notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
         ->assertForbidden();
 });
 
@@ -950,7 +1052,7 @@ test('system admin can create an index entry', function (): void {
 
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['term' => 'Admin Term', 'definition' => 'Admin definition.', 'notes' => 'Admin notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', ['parent_id' => null, 'term' => 'Admin Term', 'definition' => 'Admin definition.', 'notes' => 'Admin notes.', 'relations' => ['rule_refs' => [], 'see_also' => []]])
         ->assertCreated();
 });
 

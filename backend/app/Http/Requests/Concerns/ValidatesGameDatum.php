@@ -23,12 +23,8 @@ trait ValidatesGameDatum
      */
     protected function gameDatumValidationRules(Module $module, ?GameDatum $ignored = null): array
     {
-        $presence = $ignored instanceof GameDatum ? 'sometimes' : 'required';
-
         $submittedType = $this->input('type');
-        $type = is_string($submittedType)
-            ? $submittedType
-            : ($ignored?->type->value ?? '');
+        $type = is_string($submittedType) ? $submittedType : '';
 
         $slug = Rule::unique('game_data', 'slug')
             ->where('module_id', $module->id)
@@ -40,14 +36,14 @@ trait ValidatesGameDatum
 
         return [
             'type' => [
-                $presence,
+                'required',
                 Rule::enum(GameDataType::class),
                 new UniqueModuleSop($module, $ignored),
                 new UniqueModuleFormation($module, $ignored),
             ],
-            'slug' => [$presence, 'string', 'max:255', $slug],
-            'name' => [$presence, 'string', 'max:255'],
-            'content' => [$presence, 'array'],
+            'slug' => ['required', 'string', 'max:255', $slug],
+            'name' => ['required', 'string', 'max:255'],
+            'content' => ['required', 'array'],
             'classification' => $this->draftClassificationRule(),
         ];
     }

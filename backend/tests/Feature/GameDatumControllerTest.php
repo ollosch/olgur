@@ -381,16 +381,79 @@ test('update modifies a game datum', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop']);
+    $gameDatum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Sop,
+        'slug' => 'asop',
+        'name' => 'ASOP',
+        'content' => ['phases' => ['setup']],
+    ]);
 
     actingAs($user);
 
     $response = patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'type' => 'sop',
+        'slug' => 'asop',
+        'name' => 'Updated ASOP',
         'content' => ['phases' => ['rally']],
     ])->assertSuccessful();
 
-    $response->assertJsonPath('data.content.phases.0', 'rally');
-    assertDatabaseHas('game_data', ['id' => $gameDatum->id]);
+    $response->assertJsonPath('data.content.phases.0', 'rally')
+        ->assertJsonPath('data.name', 'Updated ASOP');
+    assertDatabaseHas('game_data', ['id' => $gameDatum->id, 'name' => 'Updated ASOP']);
+});
+
+test('update requires every game data field', function (string $field): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ]);
+
+    actingAs($user);
+
+    $payload = [
+        'type' => 'table',
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ];
+    unset($payload[$field]);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$field]);
+})->with(['type', 'slug', 'name', 'content']);
+
+test('update rejects a partial payload instead of merging stored fields', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => ['old']],
+    ]);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'content' => ['rows' => ['new']],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['type', 'slug', 'name']);
+
+    assertDatabaseHas('game_data', [
+        'id' => $gameDatum->id,
+        'type' => 'table',
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+    ]);
+    expect($gameDatum->fresh()->content)->toBe(['rows' => ['old']]);
 });
 
 test('update returns 404 for game datum belonging to a different module', function (): void {
@@ -402,7 +465,12 @@ test('update returns 404 for game datum belonging to a different module', functi
 
     actingAs($user);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, ['content' => []])
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'type' => $gameDatum->type->value,
+        'slug' => $gameDatum->slug,
+        'name' => $gameDatum->name,
+        'content' => $gameDatum->content,
+    ])
         ->assertNotFound();
 });
 
@@ -410,14 +478,21 @@ test('update allows keeping the module sop type', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop']);
+    $gameDatum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Sop,
+        'slug' => 'asop',
+        'name' => 'ASOP',
+        'content' => ['phases' => []],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
         'type' => 'sop',
+        'slug' => 'asop',
         'name' => 'Renamed SOP',
-    ])->assertSuccessful();
+        'content' => ['phases' => []],
+    ])->assertSuccessful()->assertJsonPath('data.name', 'Renamed SOP');
 });
 
 test('update allows keeping the module formation type', function (): void {
@@ -427,13 +502,17 @@ test('update allows keeping the module formation type', function (): void {
     $gameDatum = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Formation,
         'slug' => 'formation-arracourt',
+        'name' => 'Arracourt',
+        'content' => ['id' => 'arracourt', 'name' => 'Arracourt', 'sides' => []],
     ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
         'type' => 'formation',
+        'slug' => 'formation-arracourt',
         'name' => 'Renamed Roster',
+        'content' => ['id' => 'arracourt', 'name' => 'Renamed Roster', 'sides' => []],
     ])->assertSuccessful()->assertJsonPath('data.name', 'Renamed Roster');
 });
 
@@ -445,42 +524,75 @@ test('update rejects changing a non-formation datum into a second formation', fu
         'type' => GameDataType::Formation,
         'slug' => 'formation-arracourt',
     ]);
-    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+    $table = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
         'type' => 'formation',
         'slug' => 'formation-other',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
     ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
 });
 
-test('update rejects duplicate slug for the existing type when type is omitted', function (): void {
+test('update rejects a payload without type instead of merging the stored type', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
-    GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'taken']);
+    $table = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ]);
+    GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'taken',
+        'name' => 'Taken Table',
+        'content' => ['rows' => []],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
         'slug' => 'taken',
-    ])->assertUnprocessable()->assertJsonValidationErrors(['slug']);
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
+
+    assertDatabaseHas('game_data', ['id' => $table->id, 'type' => 'table', 'slug' => 'ift']);
 });
 
 test('update rejects duplicate slug for the submitted type', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $datum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'pzib']);
-    GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'taken']);
+    $datum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Vehicle,
+        'slug' => 'pzib',
+        'name' => 'PzKpfw IB',
+        'content' => ['name' => 'PzKpfw IB'],
+    ]);
+    GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Vehicle,
+        'slug' => 'taken',
+        'name' => 'Taken Vehicle',
+        'content' => ['name' => 'Taken Vehicle'],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$datum->id, [
         'type' => 'vehicle',
         'slug' => 'taken',
+        'name' => 'PzKpfw IB',
+        'content' => ['name' => 'PzKpfw IB'],
     ])->assertUnprocessable()->assertJsonValidationErrors(['slug']);
 });
 
@@ -488,13 +600,20 @@ test('update allows keeping its own slug', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $datum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+    $datum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$datum->id, [
         'type' => 'table',
         'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
     ])->assertSuccessful()->assertJsonPath('data.slug', 'ift');
 });
 
@@ -502,13 +621,20 @@ test('update allows changing a non-sop datum into the module sop when none exist
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+    $table = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
         'type' => 'sop',
         'slug' => 'asop',
+        'name' => 'Sequence of Play',
+        'content' => ['phases' => []],
     ])->assertSuccessful()->assertJsonPath('data.type', 'sop');
 
     expect($module->sop()?->is($table))->toBeTrue();
@@ -518,14 +644,26 @@ test('update rejects changing a non-sop datum into a second sop', function (): v
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop']);
-    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+    GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Sop,
+        'slug' => 'asop',
+        'name' => 'ASOP',
+        'content' => ['phases' => []],
+    ]);
+    $table = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
         'type' => 'sop',
         'slug' => 'another-sop',
+        'name' => 'Another SOP',
+        'content' => ['phases' => []],
     ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
 });
 
@@ -533,13 +671,20 @@ test('update allows changing a datum to a non-sop type', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
+    $gameDatum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Table,
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
         'type' => 'vehicle',
         'slug' => 'pzib',
+        'name' => 'PzKpfw IB',
+        'content' => ['name' => 'PzKpfw IB'],
     ])->assertSuccessful();
 });
 
@@ -604,7 +749,12 @@ test('regular user cannot update a game datum', function (): void {
 
     actingAs($user);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, ['content' => []])
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'type' => 'table',
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => [],
+    ])
         ->assertForbidden();
 });
 
@@ -681,7 +831,12 @@ test('module editor cannot update a game datum in another module', function (): 
 
     actingAs($user);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/game-data/'.$gameDatum->id, ['content' => ['updated' => true]])
+    patchJson('/api/systems/'.$system->id.'/modules/'.$moduleB->id.'/game-data/'.$gameDatum->id, [
+        'type' => $gameDatum->type->value,
+        'slug' => $gameDatum->slug,
+        'name' => $gameDatum->name,
+        'content' => ['updated' => true],
+    ])
         ->assertForbidden();
 });
 
@@ -743,12 +898,22 @@ test('module editor can update a game datum', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop-editor']);
+    $gameDatum = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Sop,
+        'slug' => 'asop-editor',
+        'name' => 'ASOP Editor',
+        'content' => ['phases' => []],
+    ]);
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
     actingAs($user);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, ['content' => ['updated' => true]])
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
+        'type' => 'sop',
+        'slug' => 'asop-editor',
+        'name' => 'ASOP Editor',
+        'content' => ['updated' => true],
+    ])
         ->assertSuccessful();
 });
 

@@ -22,9 +22,7 @@ trait ValidatesIndexEntry
     protected function indexEntryValidationRules(Module $module, ?IndexEntry $ignored = null): array
     {
         $submittedParentId = $this->input('parent_id');
-        $parentId = $this->has('parent_id')
-            ? (is_string($submittedParentId) ? $submittedParentId : null)
-            : $ignored?->parent_id;
+        $parentId = is_string($submittedParentId) ? $submittedParentId : null;
 
         $term = Rule::unique('index_entries', 'term')
             ->where('module_id', $module->id)
@@ -35,7 +33,7 @@ trait ValidatesIndexEntry
         }
 
         return [
-            'parent_id' => ['nullable', 'string', resolve(TreeGuard::class)->parentRule('index_entries', $module, $ignored?->id)],
+            'parent_id' => ['present', 'nullable', 'string', resolve(TreeGuard::class)->parentRule('index_entries', $module, $ignored?->id)],
             'term' => ['required', 'string', 'max:255', $term],
             'definition' => ['present', 'string', 'max:65535'],
             'notes' => ['present', 'string', 'max:65535'],
