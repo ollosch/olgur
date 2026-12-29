@@ -79,7 +79,7 @@ final class MembershipController
     }
 
     /**
-     * Update a membership (promote/demote admin).
+     * Update a membership (grant/revoke admin or proofreader).
      */
     public function update(UpdateMembershipRequest $request, System $system, Membership $membership): MembershipResource
     {

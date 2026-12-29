@@ -9,6 +9,7 @@ import type {
   ProofreadEntityType,
   ProofreadEntityStatus,
   ProofreadStatus,
+  ProofreadStatusKey,
 } from '@/types/domain'
 
 export interface NeedsProofreadingEntry {
@@ -26,8 +27,12 @@ export const useProofreadStore = defineStore('proofread', () => {
   const contentStore = useContentStore()
   const { get, post, del } = useApi()
 
-  const statusMap = ref<Record<string, ProofreadEntityStatus>>({})
+  const statusMap = ref<Record<ProofreadStatusKey, ProofreadEntityStatus>>({})
   const threshold = ref(3)
+
+  function statusKey(entityType: ProofreadEntityType, entityId: string): ProofreadStatusKey {
+    return `${entityType}:${entityId}`
+  }
 
   /**
    * Whether the current user can proofread at least one module of this system.
@@ -89,16 +94,16 @@ export const useProofreadStore = defineStore('proofread', () => {
     })
   }
 
-  function countFor(entityId: string): number {
-    return statusMap.value[entityId]?.count ?? 0
+  function countFor(entityType: ProofreadEntityType, entityId: string): number {
+    return statusMap.value[statusKey(entityType, entityId)]?.count ?? 0
   }
 
-  function isDone(entityId: string): boolean {
-    return countFor(entityId) >= threshold.value
+  function isDone(entityType: ProofreadEntityType, entityId: string): boolean {
+    return countFor(entityType, entityId) >= threshold.value
   }
 
-  function hasMarked(entityId: string): boolean {
-    return statusMap.value[entityId]?.me ?? false
+  function hasMarked(entityType: ProofreadEntityType, entityId: string): boolean {
+    return statusMap.value[statusKey(entityType, entityId)]?.me ?? false
   }
 
   const needsProofreading = computed((): NeedsProofreadingEntry[] => {
@@ -106,7 +111,7 @@ export const useProofreadStore = defineStore('proofread', () => {
     const t = threshold.value
 
     for (const rule of contentStore.allRules) {
-      const count = countFor(rule.id)
+      const count = countFor('rule', rule.id)
       if (count >= t) continue
       entries.push({
         type: 'rule',
@@ -120,7 +125,7 @@ export const useProofreadStore = defineStore('proofread', () => {
     }
 
     for (const entry of contentStore.allIndexEntries) {
-      const count = countFor(entry.id)
+      const count = countFor('index_entry', entry.id)
       if (count >= t) continue
       entries.push({
         type: 'index_entry',

@@ -44,8 +44,8 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/Membership.php`
 - Join table between `users` and `systems`.
 - Fields: `admin`, `proofreader`, `config`.
-- `admin` means system-level admin rights including membership management. Can create, modify and delete modules and their contents. There is no invite API; memberships are created directly.
-- `proofreader` marks the member as a proofreader for the system; they may record proofreads against content they can view (see `content.proofread`).
+- `admin` means system-level admin rights including membership management. Can create, modify and delete modules and their contents. Any system admin can grant or revoke `admin` and/or `proofreader` on a membership through `PATCH /api/systems/{system}/memberships/{membership}`; the request accepts either or both boolean flags and the membership resource exposes both. There is no invite API; memberships are created directly.
+- `proofreader` is the per-system explicit proofreader flag grantable by a system admin. System admins and Module editors can proofread by default; explicit proofreaders may proofread content in Modules they can view. Proofreading requires ability to view the target Module (subscription or system admin) and is review-only: it grants no content edit or Draft access (see `content.proofread`).
 - System administrators are co-owners: they may manage the system, its access, and its content. There is no separate non-delegable owner role; `super_admin` is the operational recovery authority.
 - `config` stores per-user, per-system runtime state such as bookmarks, reading preferences, and the currently-played module selection (`selected_module_id`).
 - Membership grants access to a system and lets members browse its module metadata. Subscriptions control module content access; system admins also have access to all module content.
@@ -310,7 +310,7 @@ Command: `backend/app/Console/Commands/ImportGame.php` (thin argument/reporting 
 | Membership | list: system admin | create/update: system admin; delete: system admin or the member themselves |
 | Subscription | list module subscriptions: system admin or module editor | create/update/delete: system admin; future payment integration may grant or revoke entitlements |
 | ModuleVersion | list: system admin or module subscriber (release notes and `released_by` stay in the restricted list response); released content: module subscriber or system admin (version must be released) | publish/amend: system admin or module editor |
-| Proofread | list: system admin or proofreader | create: system admin or proofreader (who can view the target entity's module); delete: the owner, who must also be a proofreader/admin and able to view the entity's module |
+| Proofread | list: system admin, Module editor, or explicit proofreader (filtered to viewable Modules) | create: system admin, Module editor, or explicit proofreader who can view the target entity's Module; delete: the owner, who must also have a proofread role and be able to view the entity's Module |
 
 Important policy files:
 
@@ -330,7 +330,7 @@ Public entitlement seam for read surfaces:
 - `GET /api/systems/{id}/presentation` is available to any authenticated user. Non-members receive `404` unless the System is publicly available and see only Modules with a released version; members keep membership-gated metadata for all Modules, including unreleased Module metadata.
 - `GET /api/systems/{id}/modules/{module}/versions` requires a system admin or module subscriber (`403` otherwise); the restricted response returns released versions with release notes and `released_by`.
 
-Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php`. The content policies are thin adapters to that module, and `ModulePolicy::viewDraft()` delegates to it. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ProofreadPolicy` outcomes, while super_admins get all module permissions. Proofreading behavior is unchanged, and backend policies remain the authoritative enforcement.
+Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php`. The content policies are thin adapters to that module, and `ModulePolicy::viewDraft()` delegates to it. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ModuleVersionPolicy` outcomes, while super_admins get all module permissions. `PermissionMap::module()` sets `content.proofread` from `ProofreadPolicy::canProofreadModule()`, the same per-Module decision used by proofread create/delete: system admins, Module editors, and explicit proofreaders qualify, but only for Modules the user can view (subscribed Modules, or all Modules for system admins); an explicit proofreader without a subscription gets `false`. Backend policies remain the authoritative enforcement.
 
 ## API Shape
 
@@ -376,9 +376,9 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 ### Proofread Endpoints
 
-- `GET /api/systems/{system}/proofreads` — returns `{ threshold, proofreads }`, the system's proofread status map (authorized for system admin or proofreader).
-- `POST /api/systems/{system}/proofreads` — body `{ entity_type, entity_id }`; records the current user's proofread of an entity (idempotent). Returns the updated status map with `201`.
-- `DELETE /api/systems/{system}/proofreads/{entity_type}/{entity_id}` — removes the current user's own proofread of an entity (`204`). `entity_type`/`entity_id` are carried in the route, not the body.
+- `GET /api/systems/{system}/proofreads` — returns `{ threshold, proofreads }`, the system's proofread status map. Authorized for system admins, Module editors (system editor subscriptions), or explicit proofreaders. Rows are filtered to entities in Modules the caller can view (all Modules for system admins/super_admins, subscribed Modules for other callers); missing entities are ignored. `proofreads` is keyed by composite `"{entity_type}:{entity_id}"` with `{ count, me }` values, and `me` matches both `entity_type` and `entity_id`. Entity-to-Module mappings are resolved in bulk per entity type rather than per row.
+- `POST /api/systems/{system}/proofreads` — body `{ entity_type, entity_id }`; records the current user's proofread of an entity (idempotent) when the caller has a proofread role (system admin, Module editor, or explicit proofreader) and can view the target entity's Module. Returns the updated filtered status map with `201`.
+- `DELETE /api/systems/{system}/proofreads/{entity_type}/{entity_id}` — removes the current user's own proofread of an entity (`204`) when they still hold a proofread role and can view the entity's Module. `entity_type`/`entity_id` are carried in the route, not the body.
 
 ### Media Endpoints
 
@@ -402,7 +402,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 - The public-availability seam is the single rule `System::isPubliclyAvailable()` / `System::scopePubliclyAvailable()` (core Module has a released `ModuleVersion`). Discovery lists publicly available Systems; non-member presentation requires it and returns only released Modules; unauthenticated media requires it plus a released owning Module.
 - The reader is entirely Draft or entirely Released by mode. Draft reads Draft records for modules granted `content.view_draft`; Release reads the latest snapshots. Publishing, draft history, public release notes, and constrained latest-snapshot back-edits follow the versioning workflow above.
 - There is no version-detail route (`GET .../versions/{version}`). Usable versioned content reads are the dedicated rules, index, and game-data endpoints.
-- `content.view_draft` is a read projection: an Editor in a System may read Draft content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and proofreaders get no Draft projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Draft-read rule authoritatively through `ModulePolicy::viewDraft()`.
+- `content.view_draft` is a read projection: an Editor in a System may read Draft content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and explicit proofreaders get no Draft projection, though Module editors can proofread Modules they subscribe to without an explicit proofreader flag. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Draft-read rule authoritatively through `ModulePolicy::viewDraft()`.
 
 ## System Data Guides
 

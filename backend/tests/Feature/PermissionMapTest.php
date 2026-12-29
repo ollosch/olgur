@@ -74,6 +74,7 @@ test('a system admin sees management permissions for a module', function (): voi
         ->and($permissions['content.view_draft'])->toBeTrue()
         ->and($permissions['content.view_released'])->toBeTrue()
         ->and($permissions['content.edit'])->toBeTrue()
+        ->and($permissions['content.proofread'])->toBeTrue()
         ->and($permissions['version.publish'])->toBeTrue()
         ->and($permissions['version.amend_latest'])->toBeTrue()
         ->and($permissions['subscription.manage'])->toBeTrue();
@@ -92,6 +93,7 @@ test('a module editor loads draft content and can publish but cannot manage subs
 
     expect($permissions['content.view_draft'])->toBeTrue()
         ->and($permissions['content.edit'])->toBeTrue()
+        ->and($permissions['content.proofread'])->toBeTrue()
         ->and($permissions['module.update'])->toBeTrue()
         ->and($permissions['version.publish'])->toBeTrue()
         ->and($permissions['version.amend_latest'])->toBeTrue()
@@ -123,23 +125,27 @@ test('an editor reads draft content for every subscribed module but only edits a
 
     expect($permissions[$core->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$core->id]['content.edit'])->toBeFalse()
+        ->and($permissions[$core->id]['content.proofread'])->toBeTrue()
         ->and($permissions[$core->id]['module.update'])->toBeFalse()
         ->and($permissions[$core->id]['version.publish'])->toBeFalse()
         ->and($permissions[$core->id]['version.amend_latest'])->toBeFalse()
         ->and($permissions[$subscribed->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$subscribed->id]['content.edit'])->toBeFalse()
+        ->and($permissions[$subscribed->id]['content.proofread'])->toBeTrue()
         ->and($permissions[$subscribed->id]['module.update'])->toBeFalse()
         ->and($permissions[$subscribed->id]['version.publish'])->toBeFalse()
         ->and($permissions[$subscribed->id]['version.amend_latest'])->toBeFalse()
         ->and($permissions[$assigned->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$assigned->id]['content.edit'])->toBeTrue()
+        ->and($permissions[$assigned->id]['content.proofread'])->toBeTrue()
         ->and($permissions[$assigned->id]['module.update'])->toBeTrue()
         ->and($permissions[$assigned->id]['version.publish'])->toBeTrue()
         ->and($permissions[$assigned->id]['version.amend_latest'])->toBeTrue()
         ->and($permissions[$assigned->id]['module.delete'])->toBeFalse()
         ->and($permissions[$assigned->id]['subscription.manage'])->toBeFalse()
         ->and($permissions[$unsubscribed->id]['content.view_draft'])->toBeFalse()
-        ->and($permissions[$unsubscribed->id]['content.edit'])->toBeFalse();
+        ->and($permissions[$unsubscribed->id]['content.edit'])->toBeFalse()
+        ->and($permissions[$unsubscribed->id]['content.proofread'])->toBeFalse();
 });
 
 test('an editor role in another system does not grant draft reading here', function (): void {
@@ -176,6 +182,18 @@ test('a proofreader can proofread content but cannot manage it', function (): vo
     expect($permissions['content.proofread'])->toBeTrue()
         ->and($permissions['content.view_draft'])->toBeFalse()
         ->and($permissions['content.edit'])->toBeFalse();
+});
+
+test('a proofreader without a subscription receives no proofread permission', function (): void {
+    $system = System::factory()->create();
+    $proofreader = User::factory()->create();
+    Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
+    $module = Module::factory()->for($system)->create();
+    actingAs($proofreader);
+
+    $permissions = modulePermissions($system, $module);
+
+    expect($permissions['content.proofread'])->toBeFalse();
 });
 
 test('a plain subscriber reads released content but cannot view or edit draft content', function (): void {
@@ -225,7 +243,8 @@ test('a member without a subscription receives no content permissions', function
 
     expect($permissions['content.view_draft'])->toBeFalse()
         ->and($permissions['content.view_released'])->toBeFalse()
-        ->and($permissions['content.edit'])->toBeFalse();
+        ->and($permissions['content.edit'])->toBeFalse()
+        ->and($permissions['content.proofread'])->toBeFalse();
 });
 
 // ── System-level permission maps ──────────────────────────────────────────────

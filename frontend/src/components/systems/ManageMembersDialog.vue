@@ -70,15 +70,32 @@ const modules = () => systemStore.modulesBySystem[props.systemId] ?? []
               <p class="text-sm font-medium text-foreground truncate">{{ m.user_name }}</p>
               <p class="text-xs text-muted-foreground truncate">{{ m.user_email }}</p>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="memberManagementStore.loading"
-              class="ml-4 shrink-0 text-xs"
-              @click="memberManagementStore.updateMembershipAdmin(props.systemId, m.id, !m.admin)"
-            >
-              {{ m.admin ? 'Remove Admin' : 'Make Admin' }}
-            </Button>
+            <div class="ml-4 flex shrink-0 items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="memberManagementStore.loading"
+                class="text-xs"
+                @click="memberManagementStore.updateMembershipAdmin(props.systemId, m.id, !m.admin)"
+              >
+                {{ m.admin ? 'Remove Admin' : 'Make Admin' }}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="memberManagementStore.loading"
+                class="text-xs"
+                @click="
+                  memberManagementStore.updateMembershipProofreader(
+                    props.systemId,
+                    m.id,
+                    !m.proofreader,
+                  )
+                "
+              >
+                {{ m.proofreader ? 'Remove Proofreader' : 'Make Proofreader' }}
+              </Button>
+            </div>
           </div>
           <p
             v-if="memberManagementStore.adminMemberships.length === 0"

@@ -12,6 +12,9 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -90,10 +93,213 @@ test('index aggregates counts and flags the current user', function (): void {
 
     getJson('/api/systems/'.$system->id.'/proofreads')
         ->assertOk()
-        ->assertJsonPath('data.proofreads.'.$ruleA->id.'.count', 2)
-        ->assertJsonPath('data.proofreads.'.$ruleA->id.'.me', true)
-        ->assertJsonPath('data.proofreads.'.$ruleB->id.'.count', 1)
-        ->assertJsonPath('data.proofreads.'.$ruleB->id.'.me', false);
+        ->assertJsonPath('data.proofreads.rule:'.$ruleA->id.'.count', 2)
+        ->assertJsonPath('data.proofreads.rule:'.$ruleA->id.'.me', true)
+        ->assertJsonPath('data.proofreads.rule:'.$ruleB->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$ruleB->id.'.me', false);
+});
+
+test('index excludes proofreads from modules the caller cannot view', function (string $role): void {
+    $system = System::factory()->create();
+    $viewedModule = Module::factory()->for($system)->create();
+    $hiddenModule = Module::factory()->for($system)->create();
+    $viewedRule = Rule::factory()->for($viewedModule)->create();
+    $hiddenRule = Rule::factory()->for($hiddenModule)->create();
+    $user = User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create([
+        'proofreader' => $role === 'proofreader',
+    ]);
+    Subscription::factory()->for($user)->for($viewedModule)->create([
+        'editor' => $role === 'editor',
+    ]);
+    $other = proofreaderFor($system, $hiddenModule);
+
+    foreach ([[$viewedRule, 'rule'], [$hiddenRule, 'rule']] as [$entity, $type]) {
+        Proofread::query()->create([
+            'user_id' => $other->id,
+            'system_id' => $system->id,
+            'entity_type' => $type,
+            'entity_id' => $entity->id,
+        ]);
+    }
+
+    actingAs($user);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$viewedRule->id.'.count', 1)
+        ->assertJsonMissingPath('data.proofreads.rule:'.$hiddenRule->id);
+})->with(['proofreader', 'editor']);
+
+test('index shows proofreads from every system module to admins and super admins', function (string $role): void {
+    $system = System::factory()->create();
+    $moduleA = Module::factory()->for($system)->create();
+    $moduleB = Module::factory()->for($system)->create();
+    $ruleA = Rule::factory()->for($moduleA)->create();
+    $ruleB = Rule::factory()->for($moduleB)->create();
+    $other = proofreaderFor($system, $moduleA);
+
+    foreach ([$ruleA, $ruleB] as $rule) {
+        Proofread::query()->create([
+            'user_id' => $other->id,
+            'system_id' => $system->id,
+            'entity_type' => 'rule',
+            'entity_id' => $rule->id,
+        ]);
+    }
+
+    if ($role === 'super admin') {
+        actingAs(User::factory()->superAdmin()->create());
+    } else {
+        $admin = User::factory()->create();
+        Membership::factory()->for($admin)->for($system)->admin()->create();
+        actingAs($admin);
+    }
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$ruleA->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$ruleB->id.'.count', 1);
+})->with(['admin', 'super admin']);
+
+test('index groups proofreads by entity type and entity id', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $entry = Model::unguarded(
+        fn (): IndexEntry => IndexEntry::factory()->for($module)->create(['id' => $rule->id]),
+    );
+    $me = proofreaderFor($system, $module);
+    $other = proofreaderFor($system, $module);
+
+    foreach ([
+        [$me->id, 'rule'],
+        [$other->id, 'rule'],
+        [$other->id, 'index_entry'],
+    ] as [$userId, $type]) {
+        Proofread::query()->create([
+            'user_id' => $userId,
+            'system_id' => $system->id,
+            'entity_type' => $type,
+            'entity_id' => $rule->id,
+        ]);
+    }
+
+    actingAs($me);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 2)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true)
+        ->assertJsonPath('data.proofreads.index_entry:'.$entry->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.index_entry:'.$entry->id.'.me', false);
+});
+
+test('index includes proofreads for game data in viewable modules', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $datum = GameDatum::factory()->for($module)->create();
+    $proofreader = proofreaderFor($system, $module);
+
+    Proofread::query()->create([
+        'user_id' => $proofreader->id,
+        'system_id' => $system->id,
+        'entity_type' => 'game_datum',
+        'entity_id' => $datum->id,
+    ]);
+
+    actingAs($proofreader);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.me', true);
+});
+
+test('index returns an empty status map for a proofreader without a subscription', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $other = proofreaderFor($system, $module);
+    $proofreader = User::factory()->create();
+    Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
+
+    Proofread::query()->create([
+        'user_id' => $other->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+
+    actingAs($proofreader);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads', []);
+});
+
+test('index ignores proofreads whose entity no longer exists', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $proofreader = proofreaderFor($system, $module);
+
+    Proofread::query()->create([
+        'user_id' => $proofreader->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => Str::ulid(),
+    ]);
+
+    actingAs($proofreader);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads', []);
+});
+
+test('index resolves entity modules in bulk rather than per proofread row', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $user = proofreaderFor($system, $module);
+    $other = proofreaderFor($system, $module);
+
+    foreach (array_merge(
+        Rule::factory()->for($module)->count(3)->create()->all(),
+        IndexEntry::factory()->for($module)->count(2)->create()->all(),
+    ) as $entity) {
+        $type = $entity instanceof IndexEntry ? 'index_entry' : 'rule';
+
+        foreach ([$user, $other] as $reader) {
+            Proofread::query()->create([
+                'user_id' => $reader->id,
+                'system_id' => $system->id,
+                'entity_type' => $type,
+                'entity_id' => $entity->id,
+            ]);
+        }
+    }
+
+    actingAs($user);
+
+    $queries = [];
+
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = mb_strtolower($query->sql);
+    });
+
+    getJson('/api/systems/'.$system->id.'/proofreads')->assertOk();
+
+    $rulesQueries = collect($queries)->filter(
+        fn (string $sql): bool => str_contains($sql, 'from "rules"') || str_contains($sql, 'from `rules`') || str_contains($sql, 'from rules'),
+    );
+    $indexQueries = collect($queries)->filter(
+        fn (string $sql): bool => str_contains($sql, 'from "index_entries"')
+            || str_contains($sql, 'from `index_entries`')
+            || str_contains($sql, 'from index_entries'),
+    );
+
+    expect($rulesQueries)->toHaveCount(1)
+        ->and($indexQueries)->toHaveCount(1);
 });
 
 test('index is forbidden for subscribers who are not proofreaders', function (): void {
@@ -126,8 +332,8 @@ test('a proofreader can proofread a rule', function (): void {
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
     ])->assertCreated()
-        ->assertJsonPath('data.proofreads.'.$rule->id.'.count', 1)
-        ->assertJsonPath('data.proofreads.'.$rule->id.'.me', true);
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
 
     assertDatabaseHas('proofreads', [
         'user_id' => $proofreader->id,
@@ -153,9 +359,26 @@ test('proofreading is idempotent', function (): void {
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
     ])->assertCreated()
-        ->assertJsonPath('data.proofreads.'.$rule->id.'.count', 1);
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1);
 
     expect(Proofread::query()->where('entity_id', $rule->id)->count())->toBe(1);
+});
+
+test('a module editor can proofread their module', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    Subscription::factory()->for($editor)->for($module)->editor()->create();
+    actingAs($editor);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
 });
 
 test('a super admin can proofread without a membership', function (): void {

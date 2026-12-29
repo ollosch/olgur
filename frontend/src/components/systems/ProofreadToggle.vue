@@ -14,9 +14,9 @@ const props = withDefaults(defineProps<Props>(), { actionLabel: '' })
 
 const proofreadStore = useProofreadStore()
 
-const count = computed(() => proofreadStore.countFor(props.entityId))
-const marked = computed(() => proofreadStore.hasMarked(props.entityId))
-const done = computed(() => proofreadStore.isDone(props.entityId))
+const count = computed(() => proofreadStore.countFor(props.entityType, props.entityId))
+const marked = computed(() => proofreadStore.hasMarked(props.entityType, props.entityId))
+const done = computed(() => proofreadStore.isDone(props.entityType, props.entityId))
 
 const label = computed(() => (marked.value ? 'Remove' : props.actionLabel))
 

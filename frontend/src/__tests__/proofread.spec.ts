@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { mount, shallowMount } from '@vue/test-utils'
+import { flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
@@ -84,7 +84,7 @@ describe('useProofreadStore', () => {
         data: {
           data: {
             threshold: 5,
-            proofreads: { r1: { count: 2, me: true } },
+            proofreads: { 'rule:r1': { count: 2, me: true } },
           },
         },
       })
@@ -95,7 +95,7 @@ describe('useProofreadStore', () => {
       expect(call.url).toBe('/systems/sys1/proofreads')
       expect(call.config?.signal).toBeInstanceOf(AbortSignal)
       expect(proofreadStore.threshold).toBe(5)
-      expect(proofreadStore.statusMap['r1']).toEqual({ count: 2, me: true })
+      expect(proofreadStore.statusMap['rule:r1']).toEqual({ count: 2, me: true })
     })
   })
 
@@ -104,18 +104,35 @@ describe('useProofreadStore', () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()
       proofreadStore.threshold = 3
-      proofreadStore.statusMap = { r1: { count: 3, me: false } }
+      proofreadStore.statusMap = { 'rule:r1': { count: 3, me: false } }
 
-      expect(proofreadStore.isDone('r1')).toBe(true)
+      expect(proofreadStore.isDone('rule', 'r1')).toBe(true)
     })
 
     it('is false when the count is below the threshold', async () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()
       proofreadStore.threshold = 3
-      proofreadStore.statusMap = { r1: { count: 2, me: false } }
+      proofreadStore.statusMap = { 'rule:r1': { count: 2, me: false } }
 
-      expect(proofreadStore.isDone('r1')).toBe(false)
+      expect(proofreadStore.isDone('rule', 'r1')).toBe(false)
+    })
+
+    it('keeps the same entity id separate across entity types', async () => {
+      await seedSystem()
+      const proofreadStore = useProofreadStore()
+      proofreadStore.threshold = 3
+      proofreadStore.statusMap = {
+        'rule:shared': { count: 3, me: true },
+        'index_entry:shared': { count: 1, me: false },
+      }
+
+      expect(proofreadStore.countFor('rule', 'shared')).toBe(3)
+      expect(proofreadStore.countFor('index_entry', 'shared')).toBe(1)
+      expect(proofreadStore.isDone('rule', 'shared')).toBe(true)
+      expect(proofreadStore.isDone('index_entry', 'shared')).toBe(false)
+      expect(proofreadStore.hasMarked('rule', 'shared')).toBe(true)
+      expect(proofreadStore.hasMarked('index_entry', 'shared')).toBe(false)
     })
   })
 
@@ -127,9 +144,9 @@ describe('useProofreadStore', () => {
 
       proofreadStore.threshold = 3
       proofreadStore.statusMap = {
-        r1: { count: 1, me: false },
-        r2: { count: 3, me: false },
-        gd1: { count: 0, me: false },
+        'rule:r1': { count: 1, me: false },
+        'rule:r2': { count: 3, me: false },
+        'game_datum:gd1': { count: 0, me: false },
       }
 
       const entries = proofreadStore.needsProofreading
@@ -169,7 +186,7 @@ describe('useProofreadStore', () => {
       await useContentStore().fetchRules('sys1', 'mod1')
 
       proofreadStore.threshold = 3
-      proofreadStore.statusMap = { r1: { count: 3, me: true } }
+      proofreadStore.statusMap = { 'rule:r1': { count: 3, me: true } }
 
       expect(proofreadStore.needsProofreading).toEqual([])
     })
@@ -184,7 +201,7 @@ describe('useProofreadStore', () => {
         data: {
           data: {
             threshold: 3,
-            proofreads: { r1: { count: 1, me: true } },
+            proofreads: { 'rule:r1': { count: 1, me: true } },
           },
         },
       })
@@ -195,7 +212,7 @@ describe('useProofreadStore', () => {
       expect(write.url).toBe('/systems/sys1/proofreads')
       expect(write.body).toEqual({ entity_type: 'rule', entity_id: 'r1' })
       expect(write.config?.signal).toBeInstanceOf(AbortSignal)
-      expect(proofreadStore.statusMap['r1']).toEqual({ count: 1, me: true })
+      expect(proofreadStore.statusMap['rule:r1']).toEqual({ count: 1, me: true })
     })
   })
 
@@ -203,7 +220,7 @@ describe('useProofreadStore', () => {
     it('DELETEs the row and re-fetches the authoritative status', async () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()
-      proofreadStore.statusMap = { r1: { count: 2, me: true } }
+      proofreadStore.statusMap = { 'rule:r1': { count: 2, me: true } }
       contentSource.respondTo('del', '/systems/sys1/proofreads/rule/r1', {
         ok: true,
         data: undefined,
@@ -213,7 +230,7 @@ describe('useProofreadStore', () => {
         data: {
           data: {
             threshold: 3,
-            proofreads: { r1: { count: 1, me: false } },
+            proofreads: { 'rule:r1': { count: 1, me: false } },
           },
         },
       })
@@ -226,13 +243,13 @@ describe('useProofreadStore', () => {
       const read = contentSource.calls.apiGet[contentSource.calls.apiGet.length - 1]!
       expect(read.url).toBe('/systems/sys1/proofreads')
       expect(read.config?.signal).toBeInstanceOf(AbortSignal)
-      expect(proofreadStore.statusMap['r1']).toEqual({ count: 1, me: false })
+      expect(proofreadStore.statusMap['rule:r1']).toEqual({ count: 1, me: false })
     })
 
     it('applies the server status that drops the entry once it reaches zero', async () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()
-      proofreadStore.statusMap = { r1: { count: 1, me: true } }
+      proofreadStore.statusMap = { 'rule:r1': { count: 1, me: true } }
       contentSource.respondTo('del', '/systems/sys1/proofreads/rule/r1', {
         ok: true,
         data: undefined,
@@ -249,7 +266,7 @@ describe('useProofreadStore', () => {
 
       await proofreadStore.remove('rule', 'r1')
 
-      expect(proofreadStore.statusMap['r1']).toBeUndefined()
+      expect(proofreadStore.statusMap['rule:r1']).toBeUndefined()
     })
   })
 
@@ -327,6 +344,46 @@ describe('ProofreadDialog', () => {
 
     expect(push).not.toHaveBeenCalled()
     expect(useLeftPanelStore().activeTab).toBe('index')
+  })
+})
+
+describe('ProofreadToggle', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+  })
+
+  it('reads status and removes by both entity type and entity id', async () => {
+    await seedSystem()
+    const proofreadStore = useProofreadStore()
+    proofreadStore.threshold = 3
+    proofreadStore.statusMap = {
+      'rule:shared': { count: 3, me: true },
+      'index_entry:shared': { count: 1, me: false },
+    }
+    contentSource.respondTo('del', '/systems/sys1/proofreads/rule/shared', {
+      ok: true,
+      data: undefined,
+    })
+    contentSource.respondTo('get', '/systems/sys1/proofreads', {
+      ok: true,
+      data: { data: { threshold: 3, proofreads: {} } },
+    })
+
+    const ruleToggle = shallowMount(ProofreadToggle, {
+      props: { entityType: 'rule', entityId: 'shared' },
+    })
+    const entryToggle = shallowMount(ProofreadToggle, {
+      props: { entityType: 'index_entry', entityId: 'shared' },
+    })
+
+    expect(ruleToggle.text()).toContain('3/3')
+    expect(entryToggle.text()).toContain('1/3')
+
+    await ruleToggle.find('button').trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('del')[0]?.url).toBe('/systems/sys1/proofreads/rule/shared')
   })
 })
 

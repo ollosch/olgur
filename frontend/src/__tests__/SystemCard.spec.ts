@@ -61,6 +61,7 @@ function makeMembership(): Membership {
     system_id: 'sys1',
     user_id: 'user1',
     admin: false,
+    proofreader: false,
     config: null,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',

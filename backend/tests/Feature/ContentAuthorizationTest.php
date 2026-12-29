@@ -64,8 +64,8 @@ function contentAuthorizationExpectation(string $role): array
     return match ($role) {
         'member', 'subscriber' => ['viewDraft' => false, 'edit' => false, 'proofread' => false],
         'proofreader' => ['viewDraft' => false, 'edit' => false, 'proofread' => true],
-        'editor elsewhere' => ['viewDraft' => true, 'edit' => false, 'proofread' => false],
-        'module editor' => ['viewDraft' => true, 'edit' => true, 'proofread' => false],
+        'editor elsewhere' => ['viewDraft' => true, 'edit' => false, 'proofread' => true],
+        'module editor' => ['viewDraft' => true, 'edit' => true, 'proofread' => true],
         'system admin' => ['viewDraft' => true, 'edit' => true, 'proofread' => true],
         'super admin' => ['viewDraft' => true, 'edit' => true, 'proofread' => true],
         default => throw new InvalidArgumentException('Unknown content authorization role: '.$role),

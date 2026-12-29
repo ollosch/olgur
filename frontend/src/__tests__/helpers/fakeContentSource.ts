@@ -353,6 +353,7 @@ export function makeMembership(
     system_id: systemId,
     user_id: 'user1',
     admin: false,
+    proofreader: false,
     config,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',

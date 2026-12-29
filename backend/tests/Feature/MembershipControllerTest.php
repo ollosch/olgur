@@ -307,7 +307,35 @@ test('system admin can promote a member to admin', function (): void {
     assertDatabaseHas('memberships', ['id' => $membership->id, 'admin' => true]);
 });
 
-test('update requires admin field', function (): void {
+test('system admin can grant and revoke proofreader without changing admin', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $membership = Membership::factory()->for($system)->admin()->create(['proofreader' => false]);
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => true])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', true)
+        ->assertJsonPath('data.proofreader', true);
+    assertDatabaseHas('memberships', [
+        'id' => $membership->id,
+        'admin' => true,
+        'proofreader' => true,
+    ]);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => false])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', true)
+        ->assertJsonPath('data.proofreader', false);
+    assertDatabaseHas('memberships', [
+        'id' => $membership->id,
+        'admin' => true,
+        'proofreader' => false,
+    ]);
+});
+
+test('update requires at least one role field', function (): void {
     $admin = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $membership = Membership::factory()->for($system)->create();
@@ -318,6 +346,17 @@ test('update requires admin field', function (): void {
         ->assertJsonValidationErrors(['admin']);
 });
 
+test('update rejects non-boolean role values', function (): void {
+    $admin = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $membership = Membership::factory()->for($system)->create();
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => 'yes'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['proofreader']);
+});
+
 test('update is forbidden for non-admin members', function (): void {
     $system = System::factory()->create();
     $member = User::factory()->create();
@@ -326,6 +365,9 @@ test('update is forbidden for non-admin members', function (): void {
     actingAs($member);
 
     patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['admin' => true, 'config' => []])
+        ->assertForbidden();
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => true])
         ->assertForbidden();
 });
 

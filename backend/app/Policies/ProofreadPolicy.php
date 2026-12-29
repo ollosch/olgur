@@ -12,32 +12,42 @@ use App\Models\User;
 final class ProofreadPolicy
 {
     /**
-     * System admins and proofreaders can list a system's proofreads.
+     * System admins, explicit proofreaders, and system editors can list a
+     * system's proofreads.
      */
     public function viewAny(User $user, System $system): bool
     {
-        return $this->canProofread($user, $system);
+        return $this->hasProofreadRole($user, $system);
     }
 
     /**
-     * System admins and proofreaders can view proofread records.
+     * Proofreading is review-only; viewing the status map requires proofread role.
      */
     public function view(User $user, System $system): bool
     {
-        return $this->canProofread($user, $system);
+        return $this->viewAny($user, $system);
     }
 
     /**
-     * System admins and proofreaders can add a proofread, provided they can
-     * view the target entity's module.
+     * System admins, explicit proofreaders, and module editors can proofread a
+     * module they can view.
      */
-    public function create(User $user, System $system, Module $module): bool
+    public function canProofreadModule(User $user, System $system, Module $module): bool
     {
-        if (! $this->canProofread($user, $system)) {
+        if (! $this->hasProofreadRole($user, $system)) {
             return false;
         }
 
-        return $this->canViewEntity($user, $system, $module);
+        return $this->canViewModule($user, $system, $module);
+    }
+
+    /**
+     * System admins, explicit proofreaders, and module editors can add a
+     * proofread, provided they can view the target entity's module.
+     */
+    public function create(User $user, System $system, Module $module): bool
+    {
+        return $this->canProofreadModule($user, $system, $module);
     }
 
     /**
@@ -49,23 +59,19 @@ final class ProofreadPolicy
             return false;
         }
 
-        if (! $this->canProofread($user, $system)) {
-            return false;
-        }
-
-        return $this->canViewEntity($user, $system, $module);
+        return $this->canProofreadModule($user, $system, $module);
     }
 
-    private function canProofread(User $user, System $system): bool
+    private function hasProofreadRole(User $user, System $system): bool
     {
-        if ($system->isAdmin($user)) {
+        if ($system->isAdmin($user) || $system->isProofreader($user)) {
             return true;
         }
 
-        return $system->isProofreader($user);
+        return $system->hasEditorSubscription($user);
     }
 
-    private function canViewEntity(User $user, System $system, Module $module): bool
+    private function canViewModule(User $user, System $system, Module $module): bool
     {
         if ($module->isSubscriber($user)) {
             return true;

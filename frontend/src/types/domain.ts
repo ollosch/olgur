@@ -166,6 +166,7 @@ export interface Membership {
   system_id: string
   user_id: string
   admin: boolean
+  proofreader: boolean
   config: MembershipConfig | null
   created_at: string
   updated_at: string
@@ -216,6 +217,8 @@ export interface GameDatum {
 
 export type ProofreadEntityType = 'rule' | 'index_entry' | 'game_datum'
 
+export type ProofreadStatusKey = `${ProofreadEntityType}:${string}`
+
 export interface ProofreadEntityStatus {
   count: number
   me: boolean
@@ -223,7 +226,7 @@ export interface ProofreadEntityStatus {
 
 export interface ProofreadStatus {
   threshold: number
-  proofreads: Record<string, ProofreadEntityStatus>
+  proofreads: Record<ProofreadStatusKey, ProofreadEntityStatus>
 }
 
 export interface ManifestContent {

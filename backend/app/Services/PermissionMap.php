@@ -72,7 +72,7 @@ final readonly class PermissionMap
             'content.view_draft' => $this->contentAuthorization->viewDraft($user, $module),
             'content.view_released' => $this->moduleVersionPolicy->canReadReleasedContent($user, $module),
             'content.edit' => $this->contentAuthorization->edit($user, $module),
-            'content.proofread' => $this->proofreadPolicy->viewAny($user, $system),
+            'content.proofread' => $this->proofreadPolicy->canProofreadModule($user, $system, $module),
             'version.publish' => $this->moduleVersionPolicy->create($user, $module),
             'version.amend_latest' => $this->moduleVersionPolicy->amendLatest($user, $module),
             'subscription.manage' => $this->subscriptionPolicy->manage($user, $system),

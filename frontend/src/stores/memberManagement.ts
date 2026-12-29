@@ -42,6 +42,30 @@ export const useMemberManagementStore = defineStore('memberManagement', () => {
         adminMemberships.value[idx] = {
           ...adminMemberships.value[idx]!,
           admin: result.data.data.admin,
+          proofreader: result.data.data.proofreader,
+        }
+      }
+      return { ok: true, data: undefined }
+    }
+    return result
+  }
+
+  async function updateMembershipProofreader(
+    systemId: string,
+    membershipId: string,
+    proofreader: boolean,
+  ): Promise<ApiResult<void>> {
+    const result = await put<ApiResource<MembershipWithUser>, { proofreader: boolean }>(
+      `/systems/${systemId}/memberships/${membershipId}`,
+      { proofreader },
+    )
+    if (result.ok) {
+      const idx = adminMemberships.value.findIndex((m) => m.id === membershipId)
+      if (idx !== -1) {
+        adminMemberships.value[idx] = {
+          ...adminMemberships.value[idx]!,
+          admin: result.data.data.admin,
+          proofreader: result.data.data.proofreader,
         }
       }
       return { ok: true, data: undefined }
@@ -99,6 +123,7 @@ export const useMemberManagementStore = defineStore('memberManagement', () => {
     // actions
     fetchSystemMemberships,
     updateMembershipAdmin,
+    updateMembershipProofreader,
     fetchModuleSubscriptions,
     updateSubscriptionEditor,
     loadAdminData,
