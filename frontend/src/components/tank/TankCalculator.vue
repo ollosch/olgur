@@ -23,13 +23,11 @@ import {
 } from '@/lib/asl/toKill'
 import type {
   TankHitAspect,
-  TankKillAnyAspectResult,
   TankKillMatrixCell,
   TankKillMatrixResult,
   TankTargetFacing,
   TankToKillAttacker,
   TkOutcomeThresholds,
-  TkResultBand,
   TkThresholdBandColor,
   TkThresholdSummary,
 } from '@/lib/asl/toKill'
@@ -114,28 +112,18 @@ const TILE_BAND_CLASSES: Record<ProbabilityBand, string> = {
 }
 
 const BAND_CLASSES: Record<TkThresholdBandColor, string> = {
-  burning: 'border-orange-600/60 bg-orange-500/20 text-foreground',
-  eliminated: 'border-red-600/60 bg-red-500/20 text-foreground',
+  burning: 'border-red-600/60 bg-red-500/20 text-foreground',
+  eliminated: 'border-orange-600/60 bg-orange-500/20 text-foreground',
   immobilize: 'border-amber-500/70 bg-amber-400/25 text-foreground',
   shock: 'border-violet-600/60 bg-violet-500/20 text-foreground',
   dud: 'border-slate-500/60 bg-slate-500/15 text-foreground',
   none: 'border-border bg-muted/40 text-muted-foreground',
 }
 
-const BAND_LEGEND: ReadonlyArray<{ color: TkThresholdBandColor; label: string }> = [
-  { color: 'burning', label: 'Burning Wreck' },
-  { color: 'eliminated', label: 'Eliminated' },
-  { color: 'immobilize', label: 'Immobilize (hull)' },
-  { color: 'shock', label: 'Shock' },
-  { color: 'dud', label: 'Dud (12)' },
-  { color: 'none', label: 'No effect' },
-]
-
 interface MatrixFacingView {
   facing: TankTargetFacing
   hull: TankKillMatrixCell
   turret: TankKillMatrixCell
-  anyAspect: TankKillAnyAspectResult
 }
 
 interface AspectCellEntry {
@@ -145,7 +133,7 @@ interface AspectCellEntry {
 
 interface MatrixSelection {
   facing: TankTargetFacing
-  aspect: TankHitAspect | 'any'
+  aspect: TankHitAspect
 }
 
 const units = computed<AslUnit[]>(() =>
@@ -671,25 +659,25 @@ const facingViews = computed<MatrixFacingView[]>(() => {
       (candidate) => candidate.facing === facing && candidate.aspect === 'turret',
     )
     if (!facingResult || !hull || !turret) continue
-    views.push({ facing, hull, turret, anyAspect: facingResult.anyAspect })
+    views.push({ facing, hull, turret })
   }
   return views
 })
 
 const selection = ref<MatrixSelection | null>(null)
 
-function selectCell(facing: TankTargetFacing, aspect: TankHitAspect | 'any'): void {
+function selectCell(facing: TankTargetFacing, aspect: TankHitAspect): void {
   selection.value = { facing, aspect }
 }
 
-function isSelected(facing: TankTargetFacing, aspect: TankHitAspect | 'any'): boolean {
+function isSelected(facing: TankTargetFacing, aspect: TankHitAspect): boolean {
   return selection.value?.facing === facing && selection.value?.aspect === aspect
 }
 
 const selectedCell = computed<TankKillMatrixCell | null>(() => {
   const current = selection.value
   const result = matrixResult.value
-  if (!current || !result || !result.available || current.aspect === 'any') return null
+  if (!current || !result || !result.available) return null
   return (
     result.cells.find(
       (cell) => cell.facing === current.facing && cell.aspect === current.aspect,
@@ -697,49 +685,41 @@ const selectedCell = computed<TankKillMatrixCell | null>(() => {
   )
 })
 
-const selectedFacing = computed(() => {
-  const current = selection.value
-  const result = matrixResult.value
-  if (!current || !result || !result.available) return null
-  return result.facings.find((facing) => facing.facing === current.facing) ?? null
-})
-
-const selectedAny = computed<TankKillAnyAspectResult | null>(() =>
-  selection.value?.aspect === 'any' ? (selectedFacing.value?.anyAspect ?? null) : null,
-)
-
-const selectedWarnings = computed<string[]>(() => {
-  if (selectedCell.value) return selectedCell.value.warnings
-  if (selectedAny.value) return selectedAny.value.warnings
-  return []
-})
+const selectedWarnings = computed<string[]>(() => selectedCell.value?.warnings ?? [])
 
 interface ThresholdRowView {
   key: string
   label: string
   color: TkThresholdBandColor
   summary: TkThresholdSummary
+  rangeText: string
 }
 
 const thresholdRows = computed<ThresholdRowView[]>(() => {
   const thresholds: TkOutcomeThresholds | null = selectedCell.value?.thresholds ?? null
   if (!thresholds) return []
-  const entries: Array<[string, TkThresholdSummary]> = [
-    ['dud', thresholds.dud],
-    ['eliminated', thresholds.eliminated],
-    ['burning-wreck', thresholds.burningWreck],
-    ['eliminated-not-burning', thresholds.eliminatedNotBurning],
-    ['immobilize', thresholds.immobilize],
-    ['automatic-shock', thresholds.automaticShock],
-    ['possible-shock', thresholds.possibleShock],
-    ['no-effect', thresholds.noEffect],
+  const entries: Array<{ key: string; label?: string; summary: TkThresholdSummary }> = [
+    { key: 'burning-wreck', summary: thresholds.burningWreck },
+    {
+      key: 'eliminated-not-burning',
+      label: 'Eliminated',
+      summary: thresholds.eliminatedNotBurning,
+    },
+    { key: 'immobilize', summary: thresholds.immobilize },
+    { key: 'automatic-shock', summary: thresholds.automaticShock },
+    { key: 'possible-shock', summary: thresholds.possibleShock },
+    { key: 'dud', summary: thresholds.dud },
+    { key: 'no-effect', summary: thresholds.noEffect },
   ]
-  return entries.map(([key, summary]) => ({
-    key,
-    label: summary.label,
-    color: summary.color,
-    summary,
-  }))
+  return entries
+    .filter(({ summary }) => summary.applies)
+    .map(({ key, label, summary }) => ({
+      key,
+      label: label ?? summary.label,
+      color: summary.color,
+      summary,
+      rangeText: thresholdRangeText(summary),
+    }))
 })
 
 function aspectCells(view: MatrixFacingView): AspectCellEntry[] {
@@ -779,12 +759,6 @@ function cellHeadlineProbability(cell: TankKillMatrixCell): number | null {
     : cell.conditionalKillProbability
 }
 
-function anyHeadlineProbability(any: TankKillAnyAspectResult): number | null {
-  return calc.value.includeToHit
-    ? any.perShotKillProbability
-    : any.conditionalKillProbability
-}
-
 function tileAriaLabel(
   facing: TankTargetFacing,
   aspect: TankHitAspect,
@@ -808,25 +782,6 @@ function tileAriaLabel(
   return `${base}, ${headlineText}, ${conditional} given hit, ${finalTk}`
 }
 
-function anyAriaLabel(facing: TankTargetFacing, any: TankKillAnyAspectResult): string {
-  const base = `${facingLabel(facing)} any aspect: ${attackerName()} vs ${targetName()}`
-  if (!any.available) {
-    return `${base}, unavailable: ${any.unavailableReason ?? 'no result'}`
-  }
-  const conditional =
-    any.conditionalKillProbability !== null
-      ? formatProbability(any.conditionalKillProbability)
-      : 'unavailable'
-  if (calc.value.includeToHit) {
-    const perShot =
-      any.perShotKillProbability !== null
-        ? formatProbability(any.perShotKillProbability)
-        : 'unavailable'
-    return `${base}, ${perShot} per shot, ${conditional} given hit`
-  }
-  return `${base}, ${conditional} given hit, standard conditions`
-}
-
 function formatDrValues(values: readonly number[]): string {
   const sorted = [...new Set(values)].sort((a, b) => a - b)
   if (sorted.length === 0) return '—'
@@ -847,21 +802,8 @@ function formatDrValues(values: readonly number[]): string {
   return parts.join(', ')
 }
 
-function bandShortLabel(band: TkResultBand): string {
-  const shortLabels: Record<TkResultBand['id'], string> = {
-    'burning-wreck': 'Burning',
-    eliminated: 'Elim',
-    immobilize: 'Immob',
-    'automatic-shock': 'Shock',
-    'possible-shock': 'Poss shock',
-    dud: 'Dud',
-    'no-effect': 'No effect',
-  }
-  return `${shortLabels[band.id]} ${formatDrValues(band.drValues)}`
-}
-
 function thresholdRangeText(summary: TkThresholdSummary): string {
-  if (summary.drValues.length === 0) return 'No DR values'
+  if (summary.drValues.length === 0) return ''
   return `DR ${formatDrValues(summary.drValues)}`
 }
 
@@ -1390,25 +1332,6 @@ function toggleIncludeToHit(): void {
                           formatProbabilityOrDash(entry.cell.conditionalKillProbability)
                         }})
                       </span>
-                      <span
-                        v-if="entry.cell.thresholds"
-                        class="mt-0.5 flex flex-wrap gap-0.5"
-                      >
-                        <span
-                          v-for="band in entry.cell.thresholds.bands"
-                          :key="band.id"
-                          data-test="kill-matrix-tile-band"
-                          :data-band-color="band.color"
-                          :title="`${band.label}: ${formatDrValues(band.drValues)} (${formatProbability(band.probability)})`"
-                          :class="[
-                            'rounded border px-1 py-0.5 text-[9px] leading-none',
-                            BAND_CLASSES[band.color],
-                            `kill-band-pattern-${band.color}`,
-                          ]"
-                        >
-                          {{ bandShortLabel(band) }}
-                        </span>
-                      </span>
                     </template>
                     <template v-else>
                       <span class="text-xs font-semibold text-foreground">Unavailable</span>
@@ -1419,76 +1342,164 @@ function toggleIncludeToHit(): void {
                   </button>
                 </template>
               </div>
-
-              <button
-                type="button"
-                :data-test="`kill-matrix-any-${view.facing}`"
-                :data-facing="view.facing"
-                data-aspect="any"
-                :data-available="view.anyAspect.available ? 'true' : 'false'"
-                :data-probability-band="
-                  probabilityBand(
-                    view.anyAspect.available
-                      ? anyHeadlineProbability(view.anyAspect)
-                      : null,
-                  )
-                "
-                :aria-pressed="isSelected(view.facing, 'any') ? 'true' : 'false'"
-                :aria-label="anyAriaLabel(view.facing, view.anyAspect)"
-                :class="[
-                  'flex min-h-8 min-w-0 flex-col items-start rounded border px-2 py-1 text-left text-foreground transition-colors',
-                  TILE_BAND_CLASSES[
-                    probabilityBand(
-                      view.anyAspect.available
-                        ? anyHeadlineProbability(view.anyAspect)
-                        : null,
-                    )
-                  ],
-                  isSelected(view.facing, 'any')
-                    ? 'ring-2 ring-primary'
-                    : 'hover:border-primary/60',
-                ]"
-                @click="selectCell(view.facing, 'any')"
-              >
-                <span
-                  class="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  Any aspect
-                </span>
-                <template v-if="view.anyAspect.available">
-                  <span
-                    data-test="kill-matrix-any-headline"
-                    class="text-base font-bold tabular-nums text-foreground"
-                  >
-                    {{ formatProbabilityOrDash(anyHeadlineProbability(view.anyAspect)) }}
-                  </span>
-                  <span
-                    v-if="calc.includeToHit && view.anyAspect.conditionalKillProbability !== null"
-                    data-test="kill-matrix-any-given-hit"
-                    class="text-[10px] leading-tight text-muted-foreground"
-                  >
-                    Given hit {{ formatProbability(view.anyAspect.conditionalKillProbability) }}
-                  </span>
-                  <span
-                    v-else-if="!calc.includeToHit"
-                    data-test="kill-matrix-any-standard-caption"
-                    class="text-[9px] leading-snug text-muted-foreground"
-                  >
-                    Given hit · standard conditions
-                  </span>
-                </template>
-                <template v-else>
-                  <span class="text-[10px] font-semibold text-foreground">Unavailable</span>
-                  <span
-                    v-if="view.anyAspect.unavailableReason"
-                    class="text-[9px] leading-snug text-muted-foreground"
-                  >
-                    {{ view.anyAspect.unavailableReason }}
-                  </span>
-                </template>
-              </button>
             </section>
           </section>
+
+          <aside
+            data-test="kill-matrix-details"
+            aria-label="Kill matrix details"
+            class="flex min-w-0 flex-col gap-3 rounded-md border border-border/70 bg-background p-3 text-[11px]"
+          >
+            <template v-if="selectedCell">
+              <div>
+                <h3 class="text-xs font-semibold text-foreground">
+                  {{ facingLabel(selectedCell.facing) }} {{ selectedCell.aspect }}
+                </h3>
+              </div>
+
+              <div
+                v-if="!selectedCell.available"
+                data-test="details-unavailable"
+                class="rounded border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-foreground"
+              >
+                <p class="font-semibold">Unavailable</p>
+                <p>{{ selectedCell.unavailableReason ?? 'This cell cannot be calculated.' }}</p>
+              </div>
+
+              <section
+                data-test="details-thresholds"
+                class="border-t border-border/60 pt-2"
+              >
+                <h4
+                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  Result thresholds
+                </h4>
+                <ul v-if="thresholdRows.length > 0" class="space-y-1">
+                  <li
+                    v-for="row in thresholdRows"
+                    :key="row.key"
+                    data-test="details-threshold"
+                    :data-threshold="row.key"
+                    :data-band-color="row.color"
+                    :class="[
+                      'rounded border p-1',
+                      BAND_CLASSES[row.color],
+                      `kill-band-pattern-${row.color}`,
+                    ]"
+                  >
+                    <div class="flex items-baseline justify-between gap-2">
+                      <span class="font-semibold text-foreground">{{ row.label }}</span>
+                      <span class="tabular-nums text-foreground">
+                        {{ formatProbability(row.summary.probability) }}
+                      </span>
+                    </div>
+                    <div v-if="row.rangeText" class="text-[10px]">
+                      <span>{{ row.rangeText }}</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section data-test="details-tk" class="border-t border-border/60 pt-2">
+                <h4
+                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  To Kill
+                </h4>
+                <dl class="grid grid-cols-2 gap-x-2 gap-y-1">
+                  <div class="flex items-baseline justify-between gap-1">
+                    <dt class="text-muted-foreground">Basic TK#</dt>
+                    <dd
+                      data-test="details-basic-tk"
+                      class="font-semibold tabular-nums text-foreground"
+                    >
+                      {{ selectedCell.basicTk ?? '—' }}
+                    </dd>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-1">
+                    <dt class="text-muted-foreground">Modified TK#</dt>
+                    <dd
+                      data-test="details-modified-tk"
+                      class="font-semibold tabular-nums text-foreground"
+                    >
+                      {{ selectedCell.modifiedTk ?? '—' }}
+                    </dd>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-1">
+                    <dt class="text-muted-foreground">Final TK#</dt>
+                    <dd
+                      data-test="details-tk-final"
+                      class="font-semibold tabular-nums text-foreground"
+                    >
+                      {{ selectedCell.finalTk ?? '—' }}
+                    </dd>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-1">
+                    <dt class="text-muted-foreground">Case A</dt>
+                    <dd
+                      data-test="details-case-a"
+                      class="font-semibold tabular-nums text-foreground"
+                    >
+                      {{ formatSigned(selectedCell.caseA) }}
+                    </dd>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-1">
+                    <dt class="text-muted-foreground">Case D</dt>
+                    <dd
+                      data-test="details-case-d"
+                      class="font-semibold tabular-nums text-foreground"
+                    >
+                      {{ formatSigned(selectedCell.caseD) }}
+                    </dd>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-1">
+                    <dt class="text-muted-foreground">AF used</dt>
+                    <dd
+                      data-test="details-af"
+                      class="font-semibold tabular-nums text-foreground"
+                    >
+                      {{
+                        selectedCell.afUsed !== null
+                          ? selectedCell.afUsed
+                          : selectedCell.unarmored
+                            ? 'None (unarmored)'
+                            : '—'
+                      }}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section
+                v-if="selectedWarnings.length > 0"
+                data-test="details-warnings"
+                class="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[10px] leading-snug text-foreground"
+              >
+                <ul class="space-y-1">
+                  <li
+                    v-for="warning in selectedWarnings"
+                    :key="warning"
+                    data-test="details-warning"
+                  >
+                    {{ warning }}
+                  </li>
+                </ul>
+              </section>
+            </template>
+
+            <div
+              v-else
+              data-test="kill-matrix-details-empty"
+              class="text-xs text-muted-foreground"
+            >
+              {{
+                calc.includeToHit
+                  ? 'Select a tile to see To Hit, To Kill, and threshold details.'
+                  : 'Select a tile to see To Kill and threshold details.'
+              }}
+            </div>
+          </aside>
 
           <details
             data-test="kill-matrix-legend"
@@ -1507,9 +1518,7 @@ function toggleIncludeToHit(): void {
                 <li>
                   With Include To Hit on, per-shot is the headline and includes To Hit
                   probability; given hit is conditional on a hit. With Include To Hit off,
-                  results are conditioned on a hit and Any aspect uses a neutral default To
-                  Hit calculation (normal CE/stationary, no TEM/hindrance), captioned
-                  Given hit · standard conditions.
+                  results are conditioned on a hit.
                 </li>
                 <li>
                   Eliminated headline excludes Dud (original DR 12) and includes Burning
@@ -1524,8 +1533,7 @@ function toggleIncludeToHit(): void {
                   CE/stationary with no TEM or hindrance).
                 </li>
                 <li>
-                  Hull Down (HD): only turret hits count; hull cells are unavailable and
-                  Any aspect uses turret hits only.
+                  Hull Down (HD): only turret hits count; hull cells are unavailable.
                 </li>
               </ul>
               <div
@@ -1573,328 +1581,8 @@ function toggleIncludeToHit(): void {
                   Unavailable (dashed)
                 </span>
               </div>
-              <div
-                data-test="kill-matrix-band-legend"
-                class="flex flex-wrap gap-1.5"
-              >
-                <span
-                  v-for="item in BAND_LEGEND"
-                  :key="item.color"
-                  :data-band-color="item.color"
-                  :class="[
-                    'rounded border px-1 py-0.5 text-foreground',
-                    BAND_CLASSES[item.color],
-                    `kill-band-pattern-${item.color}`,
-                  ]"
-                >
-                  {{ item.label }}
-                </span>
-              </div>
             </div>
           </details>
-
-          <aside
-            data-test="kill-matrix-details"
-            aria-label="Kill matrix details"
-            class="flex min-w-0 flex-col gap-3 rounded-md border border-border/70 bg-background p-3 text-[11px]"
-          >
-            <template v-if="selectedCell">
-              <div>
-                <h3 class="text-xs font-semibold text-foreground">
-                  {{ facingLabel(selectedCell.facing) }} {{ selectedCell.aspect }}
-                </h3>
-                <p class="text-[10px] text-muted-foreground">
-                  {{ attackerName() }} vs {{ targetName() }}
-                </p>
-              </div>
-
-              <div
-                v-if="!selectedCell.available"
-                data-test="details-unavailable"
-                class="rounded border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-foreground"
-              >
-                <p class="font-semibold">Unavailable</p>
-                <p>{{ selectedCell.unavailableReason ?? 'This cell cannot be calculated.' }}</p>
-              </div>
-
-              <dl class="grid grid-cols-2 gap-x-2 gap-y-1">
-                <div v-if="calc.includeToHit" class="flex items-baseline justify-between gap-1">
-                  <dt class="text-muted-foreground">Per shot</dt>
-                  <dd
-                    data-test="details-per-shot"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ formatProbabilityOrDash(selectedCell.perShotKillProbability) }}
-                  </dd>
-                </div>
-                <div class="flex items-baseline justify-between gap-1">
-                  <dt class="text-muted-foreground">Given hit</dt>
-                  <dd
-                    data-test="details-conditional"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ formatProbabilityOrDash(selectedCell.conditionalKillProbability) }}
-                  </dd>
-                </div>
-                <div v-if="calc.includeToHit" class="flex items-baseline justify-between gap-1">
-                  <dt class="text-muted-foreground">Hit probability</dt>
-                  <dd
-                    data-test="details-hit-probability"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ formatProbability(selectedCell.hitProbability) }}
-                  </dd>
-                </div>
-                <div class="flex items-baseline justify-between gap-1">
-                  <dt class="text-muted-foreground">Final TK#</dt>
-                  <dd
-                    data-test="details-final-tk"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ selectedCell.finalTk ?? '—' }}
-                  </dd>
-                </div>
-              </dl>
-
-              <section data-test="details-tk" class="border-t border-border/60 pt-2">
-                <h4
-                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  To Kill
-                </h4>
-                <dl class="grid grid-cols-2 gap-x-2 gap-y-1">
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Basic TK#</dt>
-                    <dd
-                      data-test="details-basic-tk"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ selectedCell.basicTk ?? '—' }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Modified TK#</dt>
-                    <dd
-                      data-test="details-modified-tk"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ selectedCell.modifiedTk ?? '—' }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Final TK#</dt>
-                    <dd class="font-semibold tabular-nums text-foreground">
-                      {{ selectedCell.finalTk ?? '—' }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Case A</dt>
-                    <dd
-                      data-test="details-case-a"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ formatSigned(selectedCell.caseA) }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Case D</dt>
-                    <dd
-                      data-test="details-case-d"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ formatSigned(selectedCell.caseD) }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">AF used</dt>
-                    <dd
-                      data-test="details-af"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{
-                        selectedCell.afUsed !== null
-                          ? selectedCell.afUsed
-                          : selectedCell.unarmored
-                            ? 'None (unarmored)'
-                            : '—'
-                      }}
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-
-              <section
-                data-test="details-thresholds"
-                class="border-t border-border/60 pt-2"
-              >
-                <h4
-                  class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  Result thresholds
-                </h4>
-                <ul v-if="thresholdRows.length > 0" class="space-y-1">
-                  <li
-                    v-for="row in thresholdRows"
-                    :key="row.key"
-                    data-test="details-threshold"
-                    :data-threshold="row.key"
-                    :data-band-color="row.color"
-                    :class="[
-                      'rounded border p-1',
-                      BAND_CLASSES[row.color],
-                      `kill-band-pattern-${row.color}`,
-                    ]"
-                  >
-                    <div class="flex items-baseline justify-between gap-2">
-                      <span class="font-semibold text-foreground">{{ row.label }}</span>
-                      <span class="tabular-nums text-foreground">
-                        {{
-                          row.summary.applies
-                            ? formatProbability(row.summary.probability)
-                            : '—'
-                        }}
-                      </span>
-                    </div>
-                    <div class="flex flex-wrap justify-between gap-2 text-[10px]">
-                      <span>
-                        {{
-                          row.summary.applies
-                            ? thresholdRangeText(row.summary)
-                            : 'Not applicable for this aspect'
-                        }}
-                      </span>
-                      <span v-if="row.summary.includedInEliminated">
-                        Included in Eliminated
-                      </span>
-                    </div>
-                  </li>
-                </ul>
-              </section>
-
-              <section
-                v-if="selectedWarnings.length > 0"
-                data-test="details-warnings"
-                class="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[10px] leading-snug text-foreground"
-              >
-                <ul class="space-y-1">
-                  <li
-                    v-for="warning in selectedWarnings"
-                    :key="warning"
-                    data-test="details-warning"
-                  >
-                    {{ warning }}
-                  </li>
-                </ul>
-              </section>
-            </template>
-
-            <div v-else-if="selectedAny" data-test="details-any">
-              <template v-if="selection">
-                <h3 class="text-xs font-semibold text-foreground">
-                  {{ facingLabel(selection.facing) }} — Any aspect
-                </h3>
-                <p class="text-[10px] text-muted-foreground">
-                  {{ attackerName() }} vs {{ targetName() }}
-                </p>
-                <p class="mt-1 text-[10px] leading-snug text-muted-foreground">
-                  Weighted by Original TH coloured/white dice hit location
-                  <template v-if="matrixResult?.hullDown">
-                    ; Hull Down uses turret hits only
-                  </template>
-                  .
-                </p>
-                <p
-                  v-if="!calc.includeToHit"
-                  data-test="details-any-standard-caption"
-                  class="mt-1 text-[10px] leading-snug text-muted-foreground"
-                >
-                  Given hit · standard conditions (neutral CE/stationary To Hit weighting).
-                </p>
-
-                <dl class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1">
-                  <div
-                    v-if="calc.includeToHit"
-                    class="flex items-baseline justify-between gap-1"
-                  >
-                    <dt class="text-muted-foreground">Per shot</dt>
-                    <dd
-                      data-test="details-any-per-shot"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ formatProbabilityOrDash(selectedAny.perShotKillProbability) }}
-                    </dd>
-                  </div>
-                  <div class="flex items-baseline justify-between gap-1">
-                    <dt class="text-muted-foreground">Given hit</dt>
-                    <dd
-                      data-test="details-any-conditional"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ formatProbabilityOrDash(selectedAny.conditionalKillProbability) }}
-                    </dd>
-                  </div>
-                  <div
-                    v-if="calc.includeToHit"
-                    class="flex items-baseline justify-between gap-1"
-                  >
-                    <dt class="text-muted-foreground">Hit probability</dt>
-                    <dd
-                      data-test="details-any-hit-probability"
-                      class="font-semibold tabular-nums text-foreground"
-                    >
-                      {{ formatProbability(selectedAny.hitProbability) }}
-                    </dd>
-                  </div>
-                </dl>
-
-                <p
-                  v-if="calc.includeToHit"
-                  data-test="details-any-pairs"
-                  class="mt-1 text-[10px] text-muted-foreground"
-                >
-                  Hit pairs: total {{ selectedAny.hitPairCounts.total }} (hull
-                  {{ selectedAny.hitPairCounts.hull }}, turret
-                  {{ selectedAny.hitPairCounts.turret }}).
-                </p>
-
-                <p
-                  v-if="!selectedAny.available && selectedAny.unavailableReason"
-                  data-test="details-any-unavailable"
-                  class="mt-2 rounded border border-destructive/40 bg-destructive/10 p-2 text-[10px] text-foreground"
-                >
-                  Unavailable: {{ selectedAny.unavailableReason }}
-                </p>
-
-                <section
-                  v-if="selectedWarnings.length > 0"
-                  data-test="details-warnings"
-                  class="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[10px] leading-snug text-foreground"
-                >
-                  <ul class="space-y-1">
-                    <li
-                      v-for="warning in selectedWarnings"
-                      :key="warning"
-                      data-test="details-warning"
-                    >
-                      {{ warning }}
-                    </li>
-                  </ul>
-                </section>
-              </template>
-            </div>
-
-            <div
-              v-else
-              data-test="kill-matrix-details-empty"
-              class="text-xs text-muted-foreground"
-            >
-              {{
-                calc.includeToHit
-                  ? 'Select a tile to see To Hit, To Kill, and threshold details.'
-                  : 'Select a tile to see To Kill and threshold details.'
-              }}
-            </div>
-          </aside>
         </div>
       </div>
 
@@ -2440,7 +2128,7 @@ function toggleIncludeToHit(): void {
   background-image: repeating-linear-gradient(
     45deg,
     transparent 0 3px,
-    rgba(234, 88, 12, 0.35) 3px 5px
+    rgba(220, 38, 38, 0.35) 3px 5px
   );
 }
 
@@ -2448,7 +2136,7 @@ function toggleIncludeToHit(): void {
   background-image: repeating-linear-gradient(
     135deg,
     transparent 0 3px,
-    rgba(220, 38, 38, 0.35) 3px 5px
+    rgba(234, 88, 12, 0.35) 3px 5px
   );
 }
 
