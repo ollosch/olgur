@@ -1,6 +1,6 @@
 # Tank Tool Calculator Refinements
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-29
 Source: Grilling session settling Tank Tool Reference/Calculator flow, Calculator layout and controls, Firing status and Attack conditions layout, To Hit/To Kill result presentation, threshold rows, and future-work notes.

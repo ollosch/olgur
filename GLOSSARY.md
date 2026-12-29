@@ -126,10 +126,6 @@ _Avoid_: Conditional kill, kill probability
 The combined probability that a shot hits and then achieves its To Kill result, equal to the To Hit probability multiplied by the **Given hit** probability.
 _Avoid_: Overall kill, total kill
 
-**Any aspect**:
-A facing result weighted across all possible hull and turret hit locations instead of a single named aspect.
-_Avoid_: All aspects, average facing
-
 **Module override**:
 A **Module**'s replacement for a corresponding **System resource** from its **System** or **Core module** while that **Module** is active; both use the same slug.
 

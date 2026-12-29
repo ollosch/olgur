@@ -4,6 +4,11 @@
 - **ASOP content review:** Manually review the 9 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import; `asop_converter.py` is a one-shot generator that overwrites it.
 
 ## Next Features
+### Tank Tool
+- **HE vs vehicles (HE To Kill procedure):** Add the HE To Kill procedure against vehicles; the current To Kill engine rejects HE/SMOKE.
+- **ATT (Area Target Type) vs vehicles (C.1.5.5 IFT resolution/choice):** Add Area Target Type resolution against vehicles, including C.1.5.5 IFT resolution and the weapon/ammo choice.
+- **LATW rules spec (own To Hit tables/backblast):** Write a LATW rules spec covering LATW-specific To Hit tables and backblast; C3 LATW in AFPh/backblast is currently deferred.
+
 ### Saving / Scenarios
 - **TEC deferred items:** Full save-game/scenario sections, PTO terrain conversion behavior, and broader tool bookmarks/favourites remain deferred; membership config + device copy is the current TEC persistence shape.
 - **Scenarios and Save games (deferred architecture; decisions captured, do not build yet):** Depend on Tools being available and are not part of Olgur core. The SOP viewer already exposes serializable preference state and a replaceable save adapter for future Scenario/Tool init/save hooks. Captured decisions:
