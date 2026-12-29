@@ -956,6 +956,85 @@ describe('GlobalSearchOverlay — single navigation path with document delegatio
     return { delegation, navigateRule, navigateRange }
   }
 
+  it('falls back to the overlay route push for an active Rule link when no shared navigation outcome is registered', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: {
+        core: [
+          rule('core-1', 'core', '1.1', 'Active {{L:1.2}}'),
+          rule('core-2', 'core', '1.2', 'Second rule'),
+        ],
+      },
+    })
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const wrapper = mountOverlay(pinia, router)
+
+    try {
+      await wrapper.find('input').setValue('active')
+      const link = wrapper.find('a[data-rule-number="1.2"]')
+      expect(link.exists()).toBe(true)
+      useShortcutStore().overlayOpen = true
+
+      await link.trigger('click')
+
+      expect(push).toHaveBeenCalledTimes(1)
+      expect(push).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'core-2' },
+      })
+      expect(useShortcutStore().overlayOpen).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('falls back to the overlay range deep link when no shared navigation outcome is registered', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: {
+        core: [
+          rule('core-1', 'core', '1.1', 'Range {{L:1.1-1.2}}'),
+          rule('core-2', 'core', '1.2', 'Second rule'),
+        ],
+      },
+    })
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const wrapper = mountOverlay(pinia, router)
+
+    try {
+      await wrapper.find('input').setValue('range')
+      const link = wrapper.find('a[data-rule-range="1.1-1.2"]')
+      expect(link.exists()).toBe(true)
+      useShortcutStore().overlayOpen = true
+
+      await link.trigger('click')
+
+      expect(push).toHaveBeenCalledTimes(1)
+      expect(push).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'core-1' },
+        query: { to: 'core-2' },
+      })
+      expect(useShortcutStore().overlayOpen).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('navigates an active Rule link exactly once, closes the overlay, and ignores the bubble to document delegation', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)

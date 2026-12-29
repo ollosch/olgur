@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBuiltInSearchProviders } from '@/lib/search'
 import {
   createSearchProviderRegistry,
-  createSearchToolRegistry,
   type SearchToolProvider,
 } from '@/lib/searchProviders'
 import {
@@ -36,6 +35,10 @@ const sop = (id = 'sop-1') =>
     slug: 'sop',
   })
 
+function toolRegistry(providers: readonly SearchToolProvider[]) {
+  return createSearchProviderRegistry({ resultProviders: [], toolProviders: providers })
+}
+
 function publishedGroup(id: string): SearchPublishedGroup {
   return {
     id,
@@ -57,6 +60,7 @@ describe('search tool registry', () => {
         id: 'alpha',
         label: 'Alpha Tool',
         kind: 'tool',
+        order: 0,
         names: ['Alpha', 'A'],
         isAvailable: () => true,
         action: () => true,
@@ -65,6 +69,7 @@ describe('search tool registry', () => {
         id: 'hidden',
         label: 'Hidden Tool',
         kind: 'tool',
+        order: 1,
         names: ['Hidden'],
         isAvailable: () => false,
         action: () => true,
@@ -73,13 +78,14 @@ describe('search tool registry', () => {
         id: 'beta',
         label: 'Beta Tool',
         kind: 'tool',
+        order: 2,
         names: ['Beta'],
         isAvailable: () => true,
         action: () => true,
       },
     ]
 
-    const registry = createSearchToolRegistry(providers)
+    const registry = toolRegistry(providers)
 
     expect(registry.toolEntries()).toEqual([
       {
@@ -103,6 +109,7 @@ describe('search tool registry', () => {
         id: 'alpha',
         label: 'Alpha',
         kind: 'tool',
+        order: 2,
         names: ['Alpha'],
         isAvailable: () => true,
         publishedGroups: () => [publishedGroup('alpha')],
@@ -112,6 +119,7 @@ describe('search tool registry', () => {
         id: 'hidden',
         label: 'Hidden',
         kind: 'tool',
+        order: 1,
         names: ['Hidden'],
         isAvailable: () => false,
         publishedGroups: () => [publishedGroup('hidden')],
@@ -121,6 +129,7 @@ describe('search tool registry', () => {
         id: 'beta',
         label: 'Beta',
         kind: 'tool',
+        order: 0,
         names: ['Beta'],
         isAvailable: () => true,
         publishedGroups: () => [publishedGroup('beta')],
@@ -128,11 +137,51 @@ describe('search tool registry', () => {
       },
     ]
 
-    const registry = createSearchToolRegistry(providers)
+    const registry = toolRegistry(providers)
 
     expect(registry.publishedGroups().map((group) => group.id)).toEqual([
       'alpha',
       'beta',
+    ])
+  })
+
+  it('orders tool entries by provider order metadata then input index', () => {
+    const providers: SearchToolProvider[] = [
+      {
+        id: 'gamma',
+        label: 'Gamma',
+        kind: 'tool',
+        order: 2,
+        names: ['Gamma'],
+        isAvailable: () => true,
+        action: () => true,
+      },
+      {
+        id: 'beta',
+        label: 'Beta',
+        kind: 'tool',
+        order: 0,
+        names: ['Beta'],
+        isAvailable: () => true,
+        action: () => true,
+      },
+      {
+        id: 'alpha',
+        label: 'Alpha',
+        kind: 'tool',
+        order: 0,
+        names: ['Alpha'],
+        isAvailable: () => true,
+        action: () => true,
+      },
+    ]
+
+    const registry = toolRegistry(providers)
+
+    expect(registry.toolEntries().map((entry) => entry.id)).toEqual([
+      'beta',
+      'alpha',
+      'gamma',
     ])
   })
 
@@ -145,6 +194,7 @@ describe('search tool registry', () => {
         id: 'alpha',
         label: 'Alpha',
         kind: 'tool',
+        order: 0,
         names: ['Alpha'],
         isAvailable: () => true,
         action: alphaAction,
@@ -153,6 +203,7 @@ describe('search tool registry', () => {
         id: 'beta',
         label: 'Beta',
         kind: 'tool',
+        order: 1,
         names: ['Beta'],
         isAvailable: () => true,
         action: betaAction,
@@ -161,12 +212,13 @@ describe('search tool registry', () => {
         id: 'hidden',
         label: 'Hidden',
         kind: 'tool',
+        order: 2,
         names: ['Hidden'],
         isAvailable: () => false,
         action: hiddenAction,
       },
     ]
-    const registry = createSearchToolRegistry(providers)
+    const registry = toolRegistry(providers)
 
     const toolTarget = { kind: 'tool' as const, toolId: 'alpha' }
     const entryTarget = {
@@ -193,11 +245,12 @@ describe('search tool registry', () => {
 
   it('returns false for non-tool targets and when a provider declines the target', () => {
     const decline = vi.fn(() => false)
-    const registry = createSearchToolRegistry([
+    const registry = toolRegistry([
       {
         id: 'alpha',
         label: 'Alpha',
         kind: 'tool',
+        order: 0,
         names: ['Alpha'],
         isAvailable: () => true,
         action: decline,
@@ -231,6 +284,7 @@ describe('search provider registry', () => {
           id: 'alpha',
           label: 'Alpha',
           kind: 'tool',
+          order: 0,
           names: ['Alpha'],
           isAvailable: () => true,
           action: toolAction,
@@ -263,6 +317,7 @@ describe('table search provider', () => {
     expect(provider.id).toBe('tables')
     expect(provider.label).toBe('Tables')
     expect(provider.kind).toBe('tool')
+    expect(provider.order).toBe(0)
     expect(provider.names).toEqual(['Tables'])
     expect(provider.isAvailable()).toBe(true)
     expect(provider.publishedGroups).toBeUndefined()
@@ -314,6 +369,7 @@ describe('Sequence of Play search provider', () => {
     expect(provider.id).toBe('sop')
     expect(provider.label).toBe('Sequence of Play')
     expect(provider.kind).toBe('tool')
+    expect(provider.order).toBe(1)
     expect(provider.names).toEqual(['SOP', 'Sequence of Play'])
     expect(provider.publishedGroups).toBeUndefined()
     expect(provider.isAvailable()).toBe(true)
@@ -342,6 +398,7 @@ describe('Terrain Effects Chart search provider', () => {
     expect(provider.id).toBe('terrain-chart')
     expect(provider.label).toBe('Terrain Effects Chart')
     expect(provider.kind).toBe('tool')
+    expect(provider.order).toBe(2)
     expect(provider.names).toEqual(['Terrain', 'TEC', 'Terrain Chart'])
     expect(provider.isAvailable()).toBe(true)
     expect(provider.publishedGroups?.()).toEqual([
@@ -435,6 +492,7 @@ describe('Tank Tool search provider', () => {
     expect(provider.id).toBe('tank')
     expect(provider.label).toBe('Tank Tool')
     expect(provider.kind).toBe('tool')
+    expect(provider.order).toBe(3)
     expect(provider.names).toEqual([
       'Tank',
       'Tanks',

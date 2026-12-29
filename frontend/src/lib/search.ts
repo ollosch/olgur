@@ -35,11 +35,6 @@ export const SEARCH_GROUP_ORDER: readonly SearchResultKind[] = [
   'rule',
 ]
 
-/** Fixed group order for built-in groups derived from SEARCH_GROUP_ORDER. */
-export const SEARCH_KIND_ORDER: readonly BuiltInSearchResultKind[] = SEARCH_GROUP_ORDER.filter(
-  (kind): kind is BuiltInSearchResultKind => kind !== 'tool-entry',
-)
-
 /** Default display labels for built-in and generic result kinds. */
 export const SEARCH_KIND_LABELS: Record<BuiltInSearchResultKind | 'tool-entry', string> = {
   rule: 'Rules',
@@ -147,7 +142,11 @@ export interface SearchOptions {
   expandedKinds?: ReadonlySet<SearchResultKind> | readonly SearchResultKind[]
   /** Expansion by collision-safe group key (works for built-in and published groups). */
   expandedGroupKeys?: ReadonlySet<string> | readonly string[]
-  /** Additional result-kind providers; built-in providers remain registered. */
+  /**
+   * Registered result-kind providers. Merged with the built-ins by provider id:
+   * a provider with the same id replaces the built-in default, while new ids
+   * are additive.
+   */
   providers?: readonly SearchResultProvider<unknown>[]
 }
 
@@ -728,9 +727,15 @@ export function search(input: SearchInput, options: SearchOptions = {}): SearchG
   const q = normalizeQuery(input.query)
   if (!q) return []
 
+  const providersById = new Map<string, SearchResultProvider<unknown>>()
+  for (const provider of BUILT_IN_SEARCH_PROVIDERS) {
+    providersById.set(provider.id, provider)
+  }
+  for (const provider of options.providers ?? []) {
+    providersById.set(provider.id, provider)
+  }
   const providers: SearchResultProvider<unknown>[] = [
-    ...BUILT_IN_SEARCH_PROVIDERS,
-    ...(options.providers ?? []),
+    ...providersById.values(),
     ...(input.publishedGroups ?? []).map(createPublishedGroupProvider),
   ]
   const orderedProviders = providers

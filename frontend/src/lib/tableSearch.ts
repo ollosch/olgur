@@ -19,6 +19,7 @@ export function createTableSearchProvider(
     id: TABLE_TOOL_ID,
     label: 'Tables',
     kind: 'tool',
+    order: 0,
     names: ['Tables'],
     isAvailable: () => deps.activeTables().length > 0,
     action: (target) => {

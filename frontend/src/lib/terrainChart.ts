@@ -282,7 +282,6 @@ export interface TerrainChartSearchProviderDeps {
   clearSelection: () => void
   openTerrainChart: () => void
   setTargetRow: (entryId: string) => void
-  document?: TerrainEffectsChartDocument
 }
 
 /**
@@ -296,9 +295,10 @@ export function createTerrainChartSearchProvider(
     id: TERRAIN_CHART_TOOL_ID,
     label: 'Terrain Effects Chart',
     kind: 'tool',
+    order: 2,
     names: ['Terrain', 'TEC', 'Terrain Chart'],
     isAvailable: () => isTerrainChartAvailableSystem(deps.systemSlug()),
-    publishedGroups: () => [getTerrainChartPublishedGroup(deps.document)],
+    publishedGroups: () => [getTerrainChartPublishedGroup()],
     action: (target) => {
       if (target.kind === 'tool' && target.toolId === TERRAIN_CHART_TOOL_ID) {
         deps.clearSelection()

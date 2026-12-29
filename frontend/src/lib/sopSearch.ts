@@ -19,6 +19,7 @@ export function createSopSearchProvider(
     id: SOP_TOOL_ID,
     label: 'Sequence of Play',
     kind: 'tool',
+    order: 1,
     names: ['SOP', 'Sequence of Play'],
     isAvailable: () => deps.activeSop() != null,
     action: (target) => {

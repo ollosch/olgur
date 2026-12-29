@@ -1072,6 +1072,54 @@ describe('search provider registry', () => {
     expect(hidden.map((group) => group.kind)).toEqual(['table'])
   })
 
+  it('merges registered providers by id so same-id providers override built-ins without duplicate groups', () => {
+    const overrideTable: SearchResultProvider<string> = {
+      id: 'table',
+      label: 'Tables Override',
+      kind: 'table',
+      order: 0,
+      rank: (input) => (input.tables?.length ? ['override-entry'] : []),
+      toResult: (entry) => ({
+        kind: 'table',
+        id: entry,
+        label: 'Overridden Table',
+        target: { kind: 'table', tableId: entry, moduleId: 'core' },
+      }),
+    }
+    const customProvider: SearchResultProvider<string> = {
+      id: 'custom',
+      label: 'Custom',
+      kind: 'custom',
+      order: 1.5,
+      rank: () => ['custom-entry'],
+      toResult: (entry) => ({
+        kind: 'custom',
+        id: entry,
+        label: 'Custom entry',
+        target: { kind: 'tool', toolId: 'custom' },
+      }),
+    }
+
+    const groups = search(
+      {
+        query: 'fire',
+        tables: [table('t1', 'Fire Table')],
+        rules: [rule('r1', '1.2', 'Fire')],
+        activeModuleIds: ['core'],
+      },
+      { providers: [overrideTable, customProvider] },
+    )
+
+    expect(groups.map((group) => ({ kind: group.kind, label: group.label }))).toEqual([
+      { kind: 'table', label: 'Tables Override' },
+      { kind: 'custom', label: 'Custom' },
+      { kind: 'rule', label: 'Rules' },
+    ])
+    const tableGroups = groups.filter((group) => group.kind === 'table')
+    expect(tableGroups).toHaveLength(1)
+    expect(tableGroups[0]?.results.map((result) => result.id)).toEqual(['override-entry'])
+  })
+
   it('dispatches provider actions generically including built-in Table and SOP actions', () => {
     const tableAction = vi.fn(() => true)
     const sopAction = vi.fn(() => false)

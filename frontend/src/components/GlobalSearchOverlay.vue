@@ -67,7 +67,10 @@ const searchGroups = computed((): SearchGroup[] =>
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
       toolRegistry: searchRegistry,
     }),
-    { expandedGroupKeys: expandedGroupKeys.value },
+    {
+      expandedGroupKeys: expandedGroupKeys.value,
+      providers: searchRegistry.providers,
+    },
   ),
 )
 
@@ -93,41 +96,45 @@ function firstRule(): Rule | undefined {
   return contentStore.rulesById.get(result.target.ruleId)
 }
 
-const POPUP_MAX_WIDTH = 320
-const POPUP_MARGIN = 16
-const POPUP_HEIGHT_ESTIMATE = 260
+function pushRuleRoute(rule: Rule, to?: Rule): void {
+  const systemId = route.params['systemId'] as string | undefined
+  if (!systemId) return
+  router.push(
+    to
+      ? {
+          name: 'system-rule',
+          params: { systemId, ruleId: rule.id },
+          query: { to: to.id },
+        }
+      : { name: 'system-rule', params: { systemId, ruleId: rule.id } },
+  )
+}
 
 function selectRule(rule: Rule): void {
-  const systemId = route.params['systemId'] as string | undefined
-  if (systemId) {
-    router.push({ name: 'system-rule', params: { systemId, ruleId: rule.id } })
-  }
+  pushRuleRoute(rule)
+  shortcutStore.overlayOpen = false
+}
+
+function selectRange(from: Rule, to: Rule): void {
+  pushRuleRoute(from, to)
   shortcutStore.overlayOpen = false
 }
 
 function showUnavailable(target: RuleLinkTarget): void {
-  const rect = target.element.getBoundingClientRect()
-  let x = rect.left
-  if (x + POPUP_MAX_WIDTH > window.innerWidth - POPUP_MARGIN) {
-    x = Math.max(8, window.innerWidth - POPUP_MAX_WIDTH - POPUP_MARGIN)
-  }
-  const above = rect.bottom + POPUP_HEIGHT_ESTIMATE > window.innerHeight
-  interactionStore.keepOpen()
-  interactionStore.popupState = {
-    visible: true,
-    content: { type: 'message', message: unavailableMessage(target) },
-    x,
-    y: above ? rect.top - 6 : rect.bottom + 6,
-    above,
-  }
+  interactionStore.showPopup(
+    { type: 'message', message: unavailableMessage(target) },
+    target.element.getBoundingClientRect(),
+  )
 }
 
 /**
  * Rendered Rule/range anchors route through the shared interaction navigation
- * outcome registered by the reader's delegation, then close the overlay. Search
- * owns the anchor click (stopping propagation) so document delegation cannot
- * navigate the same click again. The Rule-number span of a result row is not a
- * link and stays with the row's own selection.
+ * outcome registered by the reader's delegation, then close the overlay. When
+ * no outcome is registered (overlay mounted outside a reader), fall back to the
+ * overlay's own route push so navigation still happens once. Search owns the
+ * anchor click (stopping propagation) so document delegation cannot navigate
+ * the same click again. The Rule-number span of a result row is not a link and
+ * stays with the row's own selection.
  */
 function handleRuleLink(e: MouseEvent): boolean {
   if (!(e.target instanceof HTMLElement)) return false
@@ -151,11 +158,14 @@ function handleRuleLink(e: MouseEvent): boolean {
     return true
   }
 
-  const navigated =
-    resolution.kind === 'rule'
-      ? interactionStore.navigateRule(resolution.rule)
-      : interactionStore.navigateRange(resolution.from, resolution.to)
-  if (navigated) shortcutStore.overlayOpen = false
+  if (resolution.kind === 'rule') {
+    const navigated = interactionStore.navigateRule(resolution.rule)
+    if (!navigated) selectRule(resolution.rule)
+  } else {
+    const navigated = interactionStore.navigateRange(resolution.from, resolution.to)
+    if (!navigated) selectRange(resolution.from, resolution.to)
+  }
+  shortcutStore.overlayOpen = false
   return true
 }
 

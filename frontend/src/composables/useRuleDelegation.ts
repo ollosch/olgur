@@ -1,5 +1,4 @@
 import { onMounted, onUnmounted } from 'vue'
-import { storeToRefs } from 'pinia'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import {
   useInteractionStore,
@@ -21,8 +20,6 @@ export interface RuleDelegationOptions extends RuleLinkNavigation {
 
 const HOVER_DELAY_MS = 150
 const TOUCH_MOUSE_SUPPRESSION_MS = 1000
-const POPUP_MAX_WIDTH = 320
-const POPUP_MARGIN = 16
 
 interface TriggerMatch {
   target: RuleLinkTarget | null
@@ -53,7 +50,6 @@ interface TriggerMatch {
  */
 export function useRuleDelegation(options: RuleDelegationOptions): void {
   const interactionStore = useInteractionStore()
-  const { popupState: state } = storeToRefs(interactionStore)
   const appSettings = useAppSettingsStore()
   const contentStore = useContentStore()
   const { readTarget, resolveTarget, unavailableMessage } = useRuleLinkTargets()
@@ -79,23 +75,6 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   function dismissPopup(): void {
     clearActiveTrigger()
     interactionStore.dismiss()
-  }
-
-  function popupX(rect: DOMRect): number {
-    const margin = POPUP_MARGIN
-    let left = rect.left
-    if (left + POPUP_MAX_WIDTH > window.innerWidth - margin) {
-      left = Math.max(8, window.innerWidth - POPUP_MAX_WIDTH - margin)
-    }
-    return left
-  }
-
-  /** Estimated popup height used to decide whether to render above or below. */
-  const POPUP_HEIGHT_ESTIMATE = 260
-
-  function popupY(rect: DOMRect): { y: number; above: boolean } {
-    const above = rect.bottom + POPUP_HEIGHT_ESTIMATE > window.innerHeight
-    return { y: above ? rect.top - 6 : rect.bottom + 6, above }
   }
 
   /** Every Rule between the endpoints in the Module's depth-first order. */
@@ -149,14 +128,7 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   }
 
   function showPopup(content: PopupContent, rect: DOMRect): void {
-    const { y, above } = popupY(rect)
-    state.value = {
-      visible: true,
-      content,
-      x: popupX(rect),
-      y,
-      above,
-    }
+    interactionStore.showPopup(content, rect)
   }
 
   function resolveTargetForNavigation(target: RuleLinkTarget): RuleLinkResolution | null {
@@ -185,7 +157,6 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   }
 
   function showUnavailableFor(target: RuleLinkTarget, rect: DOMRect): void {
-    interactionStore.keepOpen()
     showPopup({ type: 'message', message: unavailableMessage(target) }, rect)
   }
 

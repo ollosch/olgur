@@ -1,5 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import {
+  computePopupPlacement,
+  type PopupAnchorRect,
+} from '@/lib/popupPlacement'
 import type { Rule, IndexEntry } from '@/types/domain'
 
 export type PopupContent =
@@ -42,7 +46,7 @@ export const useInteractionStore = defineStore('interaction', () => {
   // Navigation outcome registered once by the reader's Rule-link delegation
   let navigation: RuleLinkNavigation | null = null
 
-  function hide(): void {
+  function clearTimers(): void {
     if (showTimer) {
       clearTimeout(showTimer)
       showTimer = null
@@ -51,6 +55,10 @@ export const useInteractionStore = defineStore('interaction', () => {
       clearTimeout(hideTimer)
       hideTimer = null
     }
+  }
+
+  function hide(): void {
+    clearTimers()
     hideTimer = setTimeout(() => {
       popupState.value.visible = false
       hideTimer = null
@@ -66,15 +74,28 @@ export const useInteractionStore = defineStore('interaction', () => {
 
   /** Explicit dismissal (outside tap, Escape) without the hover-out delay. */
   function dismiss(): void {
-    if (showTimer) {
-      clearTimeout(showTimer)
-      showTimer = null
-    }
-    if (hideTimer) {
-      clearTimeout(hideTimer)
-      hideTimer = null
-    }
+    clearTimers()
     popupState.value.visible = false
+  }
+
+  /**
+   * Show a popup anchored to a rendered element's rect using the shared
+   * viewport placement helper. Replaces any pending hide/show timers so a stale
+   * timer can never hide or overwrite the new popup.
+   */
+  function showPopup(content: PopupContent, anchor: PopupAnchorRect): void {
+    clearTimers()
+    const placement = computePopupPlacement(anchor, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    })
+    popupState.value = {
+      visible: true,
+      content,
+      x: placement.x,
+      y: placement.y,
+      above: placement.above,
+    }
   }
 
   /**
@@ -110,6 +131,7 @@ export const useInteractionStore = defineStore('interaction', () => {
     hide,
     keepOpen,
     dismiss,
+    showPopup,
     registerNavigation,
     navigateRule,
     navigateRange,

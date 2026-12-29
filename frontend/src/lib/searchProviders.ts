@@ -21,6 +21,8 @@ import {
 export interface SearchToolProvider extends SearchProviderDescriptor {
   /** Tool providers contribute `tool` entries and optional `tool-entry` groups. */
   kind: 'tool'
+  /** Stable tool order metadata; lower values appear earlier. */
+  order: number
   /** All searchable names and aliases for the tool entry. */
   names: readonly string[]
   /** Whether the tool is offered in the current active scope. */
@@ -35,18 +37,16 @@ export interface SearchToolProvider extends SearchProviderDescriptor {
 export interface SearchProviderRegistry {
   /** Result-kind providers passed to `search()` (built-ins plus registrations). */
   providers: readonly SearchResultProvider<unknown>[]
-  /** Available tool entries for `SearchInput.tools`, in provider order. */
+  /**
+   * Available tool entries for `SearchInput.tools`, ordered by provider order
+   * metadata then input index.
+   */
   toolEntries: () => SearchTool[]
-  /** Available published groups for `SearchInput.publishedGroups`. */
+  /** Available published groups for `SearchInput.publishedGroups`, in provider input order. */
   publishedGroups: () => SearchPublishedGroup[]
   /** Dispatch a target action to its owning provider; true when handled. */
   performAction: (target: SearchTarget) => boolean
 }
-
-export type SearchToolRegistry = Pick<
-  SearchProviderRegistry,
-  'toolEntries' | 'publishedGroups' | 'performAction'
->
 
 export interface CreateSearchProviderRegistryOptions {
   /** Result-kind providers; defaults to the built-in registry. */
@@ -61,14 +61,14 @@ export function createSearchProviderRegistry(
 ): SearchProviderRegistry {
   const resultProviders = options.resultProviders ?? BUILT_IN_SEARCH_PROVIDERS
   const toolProviders = options.toolProviders ?? []
-
-  function availableToolProviders(): SearchToolProvider[] {
-    return toolProviders.filter((provider) => provider.isAvailable())
-  }
+  const orderedToolProviders = toolProviders
+    .map((provider, index) => ({ provider, index }))
+    .sort((a, b) => a.provider.order - b.provider.order || a.index - b.index)
+    .map(({ provider }) => provider)
 
   function performToolAction(target: SearchTarget): boolean {
     if (target.kind !== 'tool' && target.kind !== 'tool-entry') return false
-    const provider = toolProviders.find((candidate) => candidate.id === target.toolId)
+    const provider = orderedToolProviders.find((candidate) => candidate.id === target.toolId)
     if (!provider || !provider.isAvailable()) return false
     return provider.action(target)
   }
@@ -76,30 +76,19 @@ export function createSearchProviderRegistry(
   return {
     providers: resultProviders,
     toolEntries: () =>
-      availableToolProviders().map((provider) => ({
-        id: provider.id,
-        label: provider.label,
-        names: provider.names,
-        target: { kind: 'tool', toolId: provider.id },
-      })),
+      orderedToolProviders
+        .filter((provider) => provider.isAvailable())
+        .map((provider) => ({
+          id: provider.id,
+          label: provider.label,
+          names: provider.names,
+          target: { kind: 'tool', toolId: provider.id },
+        })),
     publishedGroups: () =>
-      availableToolProviders().flatMap((provider) => provider.publishedGroups?.() ?? []),
+      toolProviders
+        .filter((provider) => provider.isAvailable())
+        .flatMap((provider) => provider.publishedGroups?.() ?? []),
     performAction: (target) =>
       performSearchProviderAction(resultProviders, target) || performToolAction(target),
-  }
-}
-
-/** Compose tool providers only (tool-entry/published-group/action compatibility seam). */
-export function createSearchToolRegistry(
-  providers: readonly SearchToolProvider[],
-): SearchToolRegistry {
-  const registry = createSearchProviderRegistry({
-    toolProviders: providers,
-    resultProviders: [],
-  })
-  return {
-    toolEntries: registry.toolEntries,
-    publishedGroups: registry.publishedGroups,
-    performAction: registry.performAction,
   }
 }
