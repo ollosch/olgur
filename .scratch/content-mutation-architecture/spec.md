@@ -27,7 +27,7 @@ The architecture review found that content mutation is correct only in the happy
 - Make System and Module slugs immutable after create; remove slug from update requests, frontend payloads/types, and docs.
 - Collapse the four content policy adapters into one Gate adapter over `ContentAuthorization`; delete listed dead artifacts and merge the duplicate delete request.
 - Widen the frontend content mutation seam to own guard, request building, normalization, and live-versus-saved mirroring; share the Rule/Index edit-dialog lifecycle and Rule-reference/module-label display helpers; show read-only and form errors consistently.
-- Canonicalize Rule Markdown line breaks as `\n` on writes, keep read-side tolerance for legacy `<br>` (including renderer safety), never bulk-migrate stored content, and pin the round trip with tests (Q3).
+- Canonicalize Rule Markdown line breaks as `\n` on writes, never bulk-migrate stored content, and pin the canonical write round trip with tests; legacy `<br>` content is left literal until converted manually during proofreading (Q3).
 
 ## User Stories
 
@@ -41,7 +41,7 @@ The architecture review found that content mutation is correct only in the happy
 8. As a maintainer, I want the live application surface free of the historical Core repair service while a fresh database still enforces one Core per System.
 9. As an editor, I want every content write to pass through one frontend mutation seam that owns permission guards, payload construction, response normalization, and live/saved updates.
 10. As an editor, I want Rule and Index edit/delete dialogs to share lifecycle behavior and to show read-only and form-level errors instead of failing silently.
-11. As a proofreader, I want Rule content loaded from legacy `<br>` data to display with newlines and save back as canonical Markdown newlines without a bulk migration.
+11. As a proofreader, I want Rule writes to use canonical Markdown newlines without a bulk migration, leaving legacy `<br>` content literal until I convert it manually.
 12. As a maintainer, I want four shallow content policy adapters reduced to one Gate adapter with `ContentAuthorization` still authoritative.
 13. As a developer, I want the backend and frontend docs to describe the actual contracts, locking, request semantics, immutable slugs, and dialog/write behavior.
 
@@ -97,14 +97,11 @@ The architecture review found that content mutation is correct only in the happy
 
 ### Line-break wire format (Q3)
 
-- Canonical Markdown line breaks are `\n`. Writes send and mirror `\n`; never convert newlines to `<br>` on write. Do not bulk-migrate stored content; the owner converts legacy `<br>` during proofreading.
-- Add one shared frontend normalizer (e.g. `frontend/src/lib/contentText.ts` or equivalent shared helper) used at the read/normalization boundary:
-  - Read normalization converts legacy `<br>` variants (`<br>`, `<br/>`, `<br />`, case-insensitive) to `\n` and canonicalizes `\r\n`/`\r` to `\n` for Rule content ingestion (Draft, Released, cached/saved copies, comparison, and direct rendering tolerance).
-  - All in-memory Rule `content` is editor/display newline form; `EditRuleDialog` edits `\n` directly (remove per-dialog `<br>` replacement) and saving writes `\n`.
-  - `contentEditPayloads.ts` normalizes outgoing Rule content to canonical newlines (legacy `<br>` input is normalized to newline; CRLF to LF) so request bodies and `updateRule`/`amendReleasedRule` saved-copy mirrors use one representation.
-  - `renderContent.ts` tolerates legacy `<br>` if handed raw content (normalize before Markdown rendering) while Markdown `breaks: true` renders `\n` line breaks; raw HTML remains escaped/disabled.
-  - Saved Draft/Released copies mirror canonical `\n` after writes; existing legacy saved data is tolerated by read normalization without migration.
-- Add round-trip tests: legacy `<br>` load → editor displays newlines → save request contains `\n` (not `<br>`) → response/saved copies mirror `\n`; amend path sends/mirrors `\n`; renderer renders both legacy `<br>` and newline content consistently. Update existing tests pinning `<br>` wire output/saved copies.
+- Canonical Markdown line breaks are `\n`. Writes send and mirror `\n`; never convert newlines to `<br>` on write. Do not bulk-migrate stored content; the owner converts legacy `<br>` during proofreading. Legacy `<br>` content is left literal on read and display until converted (no read-side `<br>` normalization or renderer tolerance).
+- All in-memory Rule `content` is editor/display newline form: `EditRuleDialog` edits content directly (remove per-dialog `<br>` replacement) and saving writes `\n`.
+- Add a shared outgoing normalizer (e.g. `frontend/src/lib/contentText.ts` or equivalent shared helper) used by `contentEditPayloads.ts` to normalize Rule content on write: canonicalize `\r\n`/`\r` to `\n` and do not emit `<br>`; legacy stored `<br>` is not converted on read. Request bodies and `updateRule`/`amendReleasedRule` saved-copy mirrors use `\n`.
+- Remove the reverse `toWireContent` (`\n` → `<br>`) conversion from `stores/content.ts`/mutation seam; saved Draft/Released copies mirror canonical `\n` after writes.
+- Add round-trip tests: canonical newline load → editor displays newlines → save request contains `\n` (not `<br>`) → response/saved copies mirror `\n`; amend path sends/mirrors `\n`; CRLF input normalizes to `\n`; renderer renders `\n` line breaks and keeps raw HTML escaped/disabled. Update existing tests pinning `<br>` wire output/saved copies.
 
 ### Structural invariants
 
@@ -128,7 +125,7 @@ The architecture review found that content mutation is correct only in the happy
 - **Whole-write seam**: widen `frontend/src/lib/contentMutations.ts` (with deps supplied by `stores/content.ts`) to own the complete content write path for Rule/Index: permission/read-only guard, payload construction via `contentEditPayloads.ts`, HTTP request (`put`/`patch`/`del`) for update/amend/delete, response normalization, and live-vs-saved mirroring/mutation-cache patching. Cover `updateRule`, `amendReleasedRule`, `updateIndexEntry`, and `deleteRule` (and keep Rule deletion subtree behavior). Store methods become thin projections returning the same `ApiResult` shapes; remove duplicated guards/normalization/mirroring from `content.ts`. Dialogs and `useRetrofix` stop building requests or duplicating live decisions; they call store/seam operations with domain values.
 - **Shared edit-dialog lifecycle**: extract `frontend/src/composables/useContentEditDialog.ts` (vee-validate form, reset on open, dirty/discard via `useDialogMechanics`, submit runner, read-only guard, field/form error mapping) and a shared feedback/error banner component (e.g. `frontend/src/components/systems/ContentDialogFeedback.vue`) used by `EditRuleDialog.vue`, `EditIndexEntryDialog.vue`, and `DeleteRuleDialog.vue`. Keep entity-specific fields and Rule release-propagation behavior in `EditRuleDialog`. Extract shared `ruleReferenceContent(ref)` (using `displayRuleReference` consistently) in `frontend/src/lib/ruleReferences.ts` and a shared Index module-label helper (e.g. `frontend/src/lib/indexEntryDisplay.ts`) used by `IndexEntryResult.vue` and `RulePopupOverlay.vue`, deleting duplicated local helpers.
 - **Dialog errors**: all three dialogs guard read-only/offline early, disable submit/delete while read-only/submitting, and display the read-only notice plus a visible form-level error banner for `errors.form`/`errors.base` (and field errors where applicable). Edit Index and Delete Rule must never leave a failed write looking like a no-op; dialogs stay open on failure. Edit Rule must display non-field form errors too, not only field errors.
-- **Line-break wire format**: implement Q3 in `frontend/src/lib/contentText.ts` (shared normalizer), `stores/content.ts`/mutation seam normalization, `lib/contentEditPayloads.ts`, `EditRuleDialog.vue`, and `lib/renderContent.ts` as described above; update tests that currently pin `<br>` saved-copy/wire behavior.
+- **Line-break wire format**: implement Q3 in `frontend/src/lib/contentText.ts` (shared outgoing normalizer), `stores/content.ts`/mutation seam normalization, `lib/contentEditPayloads.ts`, and `EditRuleDialog.vue` as described above; leave legacy `<br>` literal on read/display until manually converted; update tests that currently pin `<br>` saved-copy/wire behavior.
 
 ## Testing Decisions
 
@@ -163,10 +160,10 @@ The architecture review found that content mutation is correct only in the happy
 | 14 | `write-seam` | Widen frontend mutation seam to whole write |
 | 15 | `edit-dialog-scaffold` | Shared edit-dialog lifecycle + rule-ref/module-label helpers |
 | 16 | `dialog-errors` | Read-only/form errors in Rule/Index/Delete dialogs |
-| 17 | `br-wire-format` | Canonical newline writes, read `<br>` tolerance, round-trip tests |
+| 17 | `br-wire-format` | Canonical newline writes, no bulk migration, round-trip tests |
 
 ## Further Notes
 
-- Settled decisions: Q10 do backend content-kind seam AND frontend whole-write seam + shared edit-dialog lifecycle together now; Q2 all content-kind updates full-replace with only membership/subscription partial semantics; Q6 remove CoreModuleInvariant and historical migration, move constraint into base migration, rebuild dev DB; Q4 reversed ranges belong to another spec; Q3 canonical newline wire with read-side `<br>` tolerance and no bulk migration.
+- Settled decisions: Q10 do backend content-kind seam AND frontend whole-write seam + shared edit-dialog lifecycle together now; Q2 all content-kind updates full-replace with only membership/subscription partial semantics; Q6 remove CoreModuleInvariant and historical migration, move constraint into base migration, rebuild dev DB; Q4 reversed ranges belong to another spec; Q3 canonical newline wire, `<br>` left literal on read until manual conversion, and no bulk migration.
 - Keep controller methods typed per kind; keep `ContentAuthorization` as the single authorization source; no data-preservation code before production.
 - Existing specs `.scratch/tank-tool-*` and other `.scratch/` work remain untouched.
