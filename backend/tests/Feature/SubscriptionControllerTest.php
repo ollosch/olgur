@@ -270,6 +270,69 @@ test('regular user cannot update a subscription', function (): void {
     patchJson(subscriptionUrl($system, $module, $subscription), ['editor' => true])->assertForbidden();
 });
 
+test('system admin cannot update a subscription from another module of the same system', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->core()->create();
+    $otherModule = Module::factory()->for($system)->create();
+    $subscription = Subscription::factory()->for($otherModule)->create(['editor' => false]);
+    actingAs($admin);
+
+    patchJson(subscriptionUrl($system, $module, $subscription), ['editor' => true])
+        ->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id, 'editor' => false]);
+});
+
+test('system admin cannot update a subscription from another system via their module URL', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->core()->create();
+    $otherSystem = System::factory()->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    $subscription = Subscription::factory()->for($otherModule)->create(['editor' => false]);
+    actingAs($admin);
+
+    patchJson(subscriptionUrl($system, $module, $subscription), ['editor' => true])
+        ->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id, 'editor' => false]);
+});
+
+test('module binding is scoped to the route system for subscription updates', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $otherSystem = System::factory()->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    $subscription = Subscription::factory()->for($otherModule)->create(['editor' => false]);
+    actingAs($admin);
+
+    patchJson(subscriptionUrl($system, $otherModule, $subscription), ['editor' => true])
+        ->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id, 'editor' => false]);
+});
+
+test('cross-module subscription update is rejected before validation and authorization', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->core()->create();
+    $otherModule = Module::factory()->for($system)->create();
+    $subscription = Subscription::factory()->for($otherModule)->create(['editor' => false]);
+    actingAs($admin);
+
+    patchJson(subscriptionUrl($system, $module, $subscription), [])
+        ->assertNotFound();
+    patchJson(subscriptionUrl($system, $module, $subscription), ['editor' => 'not-a-boolean'])
+        ->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id, 'editor' => false]);
+});
+
 test('update returns 404 for unknown subscription', function (): void {
     $system = System::factory()->create();
     $admin = User::factory()->create();
@@ -356,6 +419,55 @@ test('system admin can unsubscribe another user', function (): void {
     deleteJson(subscriptionUrl($system, $module, $subscription))->assertNoContent();
 
     assertDatabaseMissing('subscriptions', ['id' => $subscription->id]);
+});
+
+test('system admin cannot remove a subscription from another module of the same system', function (): void {
+    $member = User::factory()->create();
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->core()->create();
+    $otherModule = Module::factory()->for($system)->create();
+    $subscription = Subscription::factory()->for($member)->for($otherModule)->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    deleteJson(subscriptionUrl($system, $module, $subscription))
+        ->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id]);
+});
+
+test('system admin cannot remove a subscription from another system via their module URL', function (): void {
+    $member = User::factory()->create();
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->core()->create();
+    $otherSystem = System::factory()->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    $subscription = Subscription::factory()->for($member)->for($otherModule)->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    deleteJson(subscriptionUrl($system, $module, $subscription))
+        ->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id]);
+});
+
+test('module binding is scoped to the route system for subscription deletes', function (): void {
+    $member = User::factory()->create();
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    $subscription = Subscription::factory()->for($member)->for($otherModule)->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    deleteJson(subscriptionUrl($system, $otherModule, $subscription))
+        ->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id]);
 });
 
 test('destroy returns 404 for unknown subscription', function (): void {
@@ -729,6 +841,22 @@ test('self-unsubscribe cannot remove another users subscription', function (): v
     deleteJson(subscriptionUrl($system, $expansion))->assertNotFound();
 
     assertDatabaseHas('subscriptions', ['user_id' => $other->id, 'module_id' => $expansion->id]);
+});
+
+test('self-unsubscribe route rejects another module of the same system', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $subscribedModule = Module::factory()->for($system)->create();
+    $otherModule = Module::factory()->for($system)->create();
+    $subscription = Subscription::factory()->for($user)->for($subscribedModule)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    deleteJson(subscriptionUrl($system, $otherModule))->assertNotFound();
+
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id]);
 });
 
 test('self-unsubscribe route is scoped to the system', function (): void {

@@ -488,6 +488,36 @@ test('update rejects non-boolean role values', function (): void {
         ->assertJsonValidationErrors(['proofreader']);
 });
 
+test('system admin cannot update a membership from another system', function (): void {
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $membership = Membership::factory()->for($otherSystem)->create(['admin' => false]);
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['admin' => true])
+        ->assertNotFound();
+
+    assertDatabaseHas('memberships', ['id' => $membership->id, 'admin' => false]);
+});
+
+test('cross-system membership update is rejected before validation and authorization', function (): void {
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $membership = Membership::factory()->for($otherSystem)->create(['proofreader' => false]);
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, [])
+        ->assertNotFound();
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => 'not-a-boolean'])
+        ->assertNotFound();
+
+    assertDatabaseHas('memberships', ['id' => $membership->id, 'proofreader' => false]);
+});
+
 test('update is forbidden for non-admin members', function (): void {
     $system = System::factory()->create();
     $member = User::factory()->create();
@@ -539,6 +569,20 @@ test('user cannot remove another user from a system', function (): void {
 
     deleteJson('/api/systems/'.$system->id.'/memberships/'.$otherMembership->id)
         ->assertForbidden();
+});
+
+test('system admin cannot remove a membership from another system', function (): void {
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $membership = Membership::factory()->for($otherSystem)->create();
+    actingAs($admin);
+
+    deleteJson('/api/systems/'.$system->id.'/memberships/'.$membership->id)
+        ->assertNotFound();
+
+    assertDatabaseHas('memberships', ['id' => $membership->id]);
 });
 
 test('destroy returns 404 for unknown membership', function (): void {
