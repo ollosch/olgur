@@ -82,7 +82,7 @@ The printed counter artwork representing a vehicle or ordnance record in **Game 
 _Avoid_: Vehicle image, tank image, counter artwork
 
 **Index entry**:
-A term with a definition inside a hierarchical **Index entry** tree in a **Module**.
+A term with a definition inside a hierarchical glossary tree in a **Module**.
 _Technical encodings_: model `IndexEntry` / table `index_entries` and wire kind `index_entry`; the `index` content kind and released route/manifest/cache key (`/versions/{version}/index`, `content.index`, `versions.index`) versus the Draft collection route `/index-entries`. Existing keys are not renamed.
 _Avoid_: Glossary item; calling an **Index entry** "index" alone in prose
 
@@ -176,5 +176,5 @@ The per-system release/content response (`GET /api/systems/{system}/manifest`, `
 _Avoid_: Index, catalogue; unqualified "Manifest" for importer or compiler inputs
 
 **Import manifest**:
-An importer input descriptor (`data/*/index.json`, `App\Data\GameImportManifest`, loaded by `GameImportManifestLoader`) declaring a **System**, its **Modules**, and their Rules, Index entry, and Game data files. Roster and other local compiler inputs are qualified local manifests, not the **Manifest**.
+An importer input descriptor (`data/*/index.json`, `App\Data\GameImportManifest`, loaded by `GameImportManifestLoader`) declaring a **System**, its **Modules**, and their Rules, Index entries, and Game data files. Roster and other local compiler inputs are qualified local manifests, not the **Manifest**.
 _Avoid_: Manifest
