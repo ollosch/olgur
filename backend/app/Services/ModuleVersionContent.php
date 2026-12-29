@@ -6,21 +6,24 @@ namespace App\Services;
 
 use App\Enums\ContentEntityType;
 use App\Models\ModuleVersion;
+use App\Services\Content\ContentAdapterRegistry;
 
 /**
  * Reads a released version's snapshot tables into the flat array shape the
  * frontend consumes. The payload contains no user-specific data, so it can be
- * cached and shared across authorized readers. Kind metadata and payload
- * shapes come from the content entity descriptor.
+ * cached and shared across authorized readers. Kind adapters and the content
+ * entity descriptor define the released payload shapes.
  */
-final class ModuleVersionContent
+final readonly class ModuleVersionContent
 {
+    public function __construct(private ContentAdapterRegistry $adapters) {}
+
     /**
      * @return array<int, array<string, mixed>>
      */
     public function rules(ModuleVersion $version): array
     {
-        return ContentEntityType::Rule->releasedContent($version);
+        return $this->adapters->for(ContentEntityType::Rule)->releasedContent($version);
     }
 
     /**
@@ -28,7 +31,7 @@ final class ModuleVersionContent
      */
     public function index(ModuleVersion $version): array
     {
-        return ContentEntityType::IndexEntry->releasedContent($version);
+        return $this->adapters->for(ContentEntityType::IndexEntry)->releasedContent($version);
     }
 
     /**
@@ -36,6 +39,6 @@ final class ModuleVersionContent
      */
     public function gameData(ModuleVersion $version): array
     {
-        return ContentEntityType::GameDatum->releasedContent($version);
+        return $this->adapters->for(ContentEntityType::GameDatum)->releasedContent($version);
     }
 }

@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add internal adapters under `backend/app/Services/Content/` (e.g. `ContentEntityAdapter` contract plus `RuleAdapter`, `IndexEntryAdapter`, `GameDatumAdapter`) owning kind-specific draft snapshot/version payload fields, tree child/parent operations, delete/re-parent behavior, and back-edit/version application. Consume them from `backend/app/Actions/DraftMutation.php`, `backend/app/Actions/SnapshotModuleVersion.php`, `backend/app/Actions/ApplyModuleVersionBackEdit.php`, and `backend/app/Services/ModuleVersionContent.php`; `ContentEntityType` (ticket 01) remains the metadata descriptor.
 - [ ] Extract one shared tree mutation implementation (used by Rule and Index) for recursive delete, `re_parent` delete, child re-parent, collision checks, and per-affected-node Draft change recording; `DraftMutation::deleteRule`/`deleteIndexEntry` keep their typed public operations but delegate the tree algorithm. Keep `RuleController`, `IndexEntryController`, and `GameDatumController` as explicit typed per-resource adapters with their typed methods (no generic content controller); keep per-kind validation traits/requests.

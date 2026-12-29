@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Models\GameDatum;
+use App\Models\GameDatumVersion;
 use App\Models\IndexEntry;
 use App\Models\IndexEntryVersion;
 use App\Models\Membership;
@@ -258,6 +260,57 @@ test('store snapshots index entries including parent-child relationships', funct
         ->and($childSnapshot)->not->toBeNull()
         ->and($childSnapshot->term)->toBe('Alpha sub')
         ->and($childSnapshot->parent_id)->toBe($parentSnapshot->id);
+});
+
+test('store snapshots game data through the kind adapter', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    $datum = GameDatum::factory()->for($module)->create([
+        'type' => 'vehicle',
+        'slug' => 'pzib',
+        'name' => 'PzKpfw IB',
+        'content' => ['name' => 'PzKpfw IB'],
+    ]);
+
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Snapshot release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertCreated();
+
+    $snapshot = GameDatumVersion::query()
+        ->where('module_version_id', $response->json('data.id'))
+        ->where('game_datum_id', $datum->id)
+        ->sole();
+
+    expect($snapshot->type->value)->toBe('vehicle')
+        ->and($snapshot->slug)->toBe('pzib')
+        ->and($snapshot->name)->toBe('PzKpfw IB')
+        ->and($snapshot->content)->toBe(['name' => 'PzKpfw IB']);
+});
+
+test('store rejects an outdated draft revision with 409', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+    $module->increment('draft_revision');
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Stale release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [],
+    ])->assertStatus(409);
+
+    expect(ModuleVersion::query()->where('module_id', $module->id)->count())->toBe(0);
 });
 
 test('store rejects a proposed global rule number that conflicts with another module latest release', function (): void {

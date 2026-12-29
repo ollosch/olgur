@@ -7,8 +7,8 @@ namespace App\Actions;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\ModuleVersion;
-use App\Models\System;
 use App\Models\User;
+use App\Services\Content\ContentWriteLocks;
 use App\Services\PendingSemanticGroups;
 use App\Services\RuleNumberIntegrity;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +19,7 @@ final readonly class PublishModuleVersion
         private SnapshotModuleVersion $snapshot,
         private RuleNumberIntegrity $ruleNumberIntegrity,
         private PendingSemanticGroups $pendingSemanticGroups,
+        private ContentWriteLocks $locks,
     ) {}
 
     /**
@@ -33,12 +34,7 @@ final readonly class PublishModuleVersion
         array $releaseNotes,
     ): ModuleVersion {
         return DB::transaction(function () use ($module, $releasedBy, $version, $notes, $expectedDraftRevision, $releaseNotes): ModuleVersion {
-            System::query()
-                ->whereKey($module->system_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $module = Module::query()->whereKey($module->id)->lockForUpdate()->firstOrFail();
+            $module = $this->locks->lockSystemThenModule($module);
 
             abort_if(
                 $module->draft_revision !== $expectedDraftRevision,

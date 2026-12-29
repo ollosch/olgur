@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\ApplyModuleVersionBackEdit;
+use App\Enums\ContentEntityType;
 use App\Models\GameDatumVersion;
 use App\Models\IndexEntryVersion;
 use App\Models\Membership;
@@ -151,6 +153,41 @@ test('amend leaves the version string unchanged', function (): void {
         ->and($version->fresh()->revision)->toBe(1);
 });
 
+test('action applies only descriptor-declared fields with matching types', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $ruleVersion = RuleVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'content' => 'Original content.',
+    ]);
+    $entry = IndexEntryVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'definition' => 'Original definition.',
+        'notes' => 'Original notes.',
+    ]);
+    $action = resolve(ApplyModuleVersionBackEdit::class);
+
+    $updated = $action->execute($module, $version, ContentEntityType::Rule, $ruleVersion->id, 0, [
+        'content' => 'Corrected content.',
+        'title' => 'Not editable',
+        'relations' => ['rule_refs' => []],
+    ]);
+
+    expect($updated->revision)->toBe(1)
+        ->and($ruleVersion->fresh()->content)->toBe('Corrected content.')
+        ->and($ruleVersion->fresh()->title)->not->toBe('Not editable');
+
+    $updated = $action->execute($module, $updated, ContentEntityType::IndexEntry, $entry->id, 1, [
+        'definition' => 'Corrected definition.',
+        'notes' => ['not-a-string'],
+    ]);
+
+    expect($updated->revision)->toBe(2)
+        ->and($entry->fresh()->definition)->toBe('Corrected definition.')
+        ->and($entry->fresh()->notes)->toBe('Original notes.');
+});
+
 // ── optimistic concurrency ───────────────────────────────────────────────────
 
 test('amend rejects a stale expected revision without changing content', function (): void {
@@ -180,8 +217,14 @@ test('amend rejects a non-latest version', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $older = ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDay()]);
-    ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()]);
+    $older = ModuleVersion::factory()->for($module)->released()->create([
+        'version_string' => '1.0.0',
+        'released_at' => now()->subDay(),
+    ]);
+    ModuleVersion::factory()->for($module)->released()->create([
+        'version_string' => '2.0.0',
+        'released_at' => now(),
+    ]);
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $older->id]);
 
     actingAs($user);

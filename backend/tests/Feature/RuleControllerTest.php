@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use App\Models\Membership;
 use App\Models\Module;
@@ -595,6 +596,35 @@ test('destroy deletes a rule', function (): void {
 
     deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id)
         ->assertNoContent();
+});
+
+test('typed rule endpoints record create update and delete draft changes', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', $this->payload)
+        ->assertCreated();
+
+    $ruleId = $response->json('data.id');
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$ruleId, [
+        ...$this->payload,
+        'title' => 'Updated Title',
+    ])->assertSuccessful();
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$ruleId)
+        ->assertNoContent();
+
+    $changes = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->get();
+
+    expect($changes->pluck('change_type')->all())->toEqualCanonicalizing(['create', 'update', 'delete'])
+        ->and($changes->pluck('entity_type')->unique()->all())->toBe([ContentEntityType::Rule])
+        ->and($module->refresh()->draft_revision)->toBe(3);
 });
 
 test('destroy returns 404 for rule belonging to a different module', function (): void {

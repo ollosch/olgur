@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Actions\PublishModuleVersion;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\User;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 test('a module_version can be created with factory defaults', function (): void {
     $moduleVersion = ModuleVersion::factory()->create();
@@ -54,6 +56,22 @@ test('module has many module_versions', function (): void {
 
     expect($module->versions)->toHaveCount(3)
         ->and($module->versions->first())->toBeInstanceOf(ModuleVersion::class);
+});
+
+test('publishing rejects a stale draft revision without creating a version', function (): void {
+    $module = Module::factory()->create();
+    $user = User::factory()->create();
+
+    expect(fn () => resolve(PublishModuleVersion::class)->execute(
+        $module,
+        $user,
+        '1.0.0',
+        'Stale release.',
+        4,
+        [],
+    ))->toThrow(HttpException::class);
+
+    expect(ModuleVersion::query()->where('module_id', $module->id)->count())->toBe(0);
 });
 
 test('deleting a module cascades to its module_versions', function (): void {

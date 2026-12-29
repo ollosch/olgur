@@ -122,6 +122,7 @@ test('destroy re_parent records update changes for children and a delete for the
         ->sole();
 
     expect($childChange->change_type)->toBe('update')
+        ->and($childChange->classification)->toBe(DraftChangeClassification::Semantic)
         ->and($childChange->content_before['parent_id'])->toBe($entry->id)
         ->and($childChange->content_after['parent_id'])->toBeNull();
 

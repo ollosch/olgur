@@ -7,7 +7,8 @@ namespace App\Actions;
 use App\Enums\ContentEntityType;
 use App\Models\Module;
 use App\Models\ModuleVersion;
-use Illuminate\Support\Arr;
+use App\Services\Content\ContentAdapterRegistry;
+use App\Services\Content\ContentWriteLocks;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,8 +19,13 @@ use Illuminate\Support\Facades\DB;
  * success increments the snapshot's opaque `revision` so released-content caches
  * are bypassed without changing the `version_string`.
  */
-final class ApplyModuleVersionBackEdit
+final readonly class ApplyModuleVersionBackEdit
 {
+    public function __construct(
+        private ContentWriteLocks $locks,
+        private ContentAdapterRegistry $adapters,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $content
      */
@@ -32,6 +38,8 @@ final class ApplyModuleVersionBackEdit
         array $content,
     ): ModuleVersion {
         return DB::transaction(function () use ($module, $version, $entityType, $entityId, $expectedRevision, $content): ModuleVersion {
+            $module = $this->locks->lockSystemThenModule($module);
+
             $version = ModuleVersion::query()
                 ->whereKey($version->id)
                 ->lockForUpdate()
@@ -41,27 +49,46 @@ final class ApplyModuleVersionBackEdit
                 ->where('module_id', $module->id)
                 ->whereNotNull('released_at')
                 ->latest('released_at')
+                ->latest()
+                ->orderByDesc('id')
                 ->lockForUpdate()
                 ->first();
 
             abort_if($latest === null || $latest->id !== $version->id, 409, 'Only the latest released version can receive back-edits.');
             abort_if($version->revision !== $expectedRevision, 409, 'The version has changed since it was loaded. Reload and try again.');
 
-            $versionModelClass = $entityType->versionModelClass();
-
-            $record = $versionModelClass::query()
-                ->where('module_version_id', $version->id)
-                ->where('id', $entityId)
-                ->firstOrFail();
-
-            /** @var array<string, mixed> $fields */
-            $fields = Arr::only($content, array_keys($entityType->backEditFields()));
-
-            $record->update($fields);
+            $adapter = $this->adapters->for($entityType);
+            $adapter->applyBackEdit($version, $entityId, $this->declaredBackEditFields($entityType, $content));
 
             $version->increment('revision');
 
             return $version->refresh();
         });
+    }
+
+    /**
+     * Apply only descriptor-declared fields whose value matches the declared type.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>
+     */
+    private function declaredBackEditFields(ContentEntityType $entityType, array $content): array
+    {
+        /** @var array<string, mixed> $fields */
+        $fields = [];
+
+        foreach ($entityType->backEditFields() as $field => $type) {
+            if (! array_key_exists($field, $content)) {
+                continue;
+            }
+
+            $value = $content[$field];
+
+            if (($type === 'string' && is_string($value)) || ($type === 'array' && is_array($value))) {
+                $fields[$field] = $value;
+            }
+        }
+
+        return $fields;
     }
 }

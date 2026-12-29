@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Actions;
 
 use App\Enums\ContentEntityType;
-use App\Models\GameDatum;
-use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\ModuleVersion;
-use App\Models\Rule;
+use App\Services\Content\ContentAdapterRegistry;
+use App\Services\Content\ContentEntityAdapter;
+use App\Services\Content\TreeContentAdapter;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
@@ -20,43 +21,43 @@ use Illuminate\Support\Str;
  */
 final readonly class SnapshotModuleVersion
 {
+    public function __construct(private ContentAdapterRegistry $adapters) {}
+
     public function snapshot(Module $module, ModuleVersion $version): void
     {
-        $this->publishRules($module, $version);
-        $this->publishIndex($module, $version);
-        $this->publishGameData($module, $version);
+        foreach (ContentEntityType::cases() as $entityType) {
+            $this->snapshotKind($module, $version, $this->adapters->for($entityType));
+        }
     }
 
-    private function publishRules(Module $module, ModuleVersion $version): void
+    private function snapshotKind(Module $module, ModuleVersion $version, ContentEntityAdapter $adapter): void
     {
-        $versionModelClass = ContentEntityType::Rule->versionModelClass();
+        $versionModelClass = $adapter->entityType()->versionModelClass();
 
         /** @var array<string, string> $map */
         $map = [];
 
-        $module->rules()->cursor()->each(function (Rule $rule) use (&$map): void {
-            $map[$rule->id] = Str::lower((string) Str::ulid());
+        $adapter->draftRecords($module)->each(function (Model $record) use (&$map): void {
+            $map[$this->recordKey($record)] = Str::lower((string) Str::ulid());
         });
 
-        $module->rules()->cursor()->map(function (Rule $rule) use (&$map, $version): array {
-            return [
-                'id' => $map[$rule->id],
-                'rule_id' => $rule->id,
-                'module_version_id' => $version->id,
-                'parent_id' => null,
-                'number' => $rule->number,
-                'title' => $rule->title,
-                'content' => $rule->content,
-                'sort_order' => $rule->sort_order,
-            ];
-        })->chunk(500)->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
+        $adapter->draftRecords($module)
+            ->map(fn (Model $record): array => $adapter->versionPayload($record, $version, $map[$this->recordKey($record)]))
+            ->chunk(500)
+            ->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
+
+        if (! $adapter instanceof TreeContentAdapter) {
+            return;
+        }
 
         /** @var array<string, string> $parentMap */
         $parentMap = [];
 
-        $module->rules()->cursor()->each(function (Rule $rule) use (&$map, &$parentMap): void {
-            if ($rule->parent_id !== null && isset($map[$rule->parent_id])) {
-                $parentMap[$map[$rule->id]] = $map[$rule->parent_id];
+        $adapter->draftRecords($module)->each(function (Model $record) use (&$map, &$parentMap, $adapter): void {
+            $parentId = $adapter->parentId($record);
+
+            if ($parentId !== null && isset($map[$parentId])) {
+                $parentMap[$map[$this->recordKey($record)]] = $map[$parentId];
             }
         });
 
@@ -66,58 +67,12 @@ final readonly class SnapshotModuleVersion
         }
     }
 
-    private function publishIndex(Module $module, ModuleVersion $version): void
+    private function recordKey(Model $record): string
     {
-        $versionModelClass = ContentEntityType::IndexEntry->versionModelClass();
+        $key = $record->getKey();
+        assert(is_string($key));
 
-        /** @var array<string, string> $map */
-        $map = [];
-
-        $module->indexEntries()->cursor()->each(function (IndexEntry $indexEntry) use (&$map): void {
-            $map[$indexEntry->id] = Str::lower((string) Str::ulid());
-        });
-
-        $module->indexEntries()->cursor()->map(function (IndexEntry $indexEntry) use (&$map, $version): array {
-            return [
-                'id' => $map[$indexEntry->id],
-                'index_entry_id' => $indexEntry->id,
-                'module_version_id' => $version->id,
-                'parent_id' => null,
-                'term' => $indexEntry->term,
-                'definition' => $indexEntry->definition,
-                'notes' => $indexEntry->notes,
-                'relations' => json_encode($indexEntry->relations),
-            ];
-        })->chunk(500)->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
-
-        /** @var array<string, string> $parentMap */
-        $parentMap = [];
-
-        $module->indexEntries()->cursor()->each(function (IndexEntry $entry) use (&$map, &$parentMap): void {
-            if ($entry->parent_id !== null && isset($map[$entry->parent_id])) {
-                $parentMap[$map[$entry->id]] = $map[$entry->parent_id];
-            }
-        });
-
-        if ($parentMap !== []) {
-            $table = (new $versionModelClass())->getTable();
-            $this->bulkUpdateParents($table, $parentMap);
-        }
-    }
-
-    private function publishGameData(Module $module, ModuleVersion $version): void
-    {
-        $versionModelClass = ContentEntityType::GameDatum->versionModelClass();
-
-        $module->gameData()->cursor()->map(fn (GameDatum $gameDatum): array => [
-            'id' => Str::lower((string) Str::ulid()),
-            'game_datum_id' => $gameDatum->id,
-            'module_version_id' => $version->id,
-            'type' => $gameDatum->type->value,
-            'slug' => $gameDatum->slug,
-            'name' => $gameDatum->name,
-            'content' => json_encode($gameDatum->content),
-        ])->chunk(500)->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
+        return $key;
     }
 
     /**

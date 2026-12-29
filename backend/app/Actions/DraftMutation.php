@@ -12,18 +12,25 @@ use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\Rule;
 use App\Models\User;
-use App\Services\RuleNumberIntegrity;
+use App\Services\Content\ContentAdapterRegistry;
+use App\Services\Content\ContentTreeMutation;
+use App\Services\Content\ContentWriteLocks;
+use App\Services\Content\DraftChangeRecorder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Owns every Draft content mutation for Rules, Index entries, and Game data:
- * the transaction, before/after snapshots, classification, revision bump, and
- * Draft change record.
+ * the transaction, locking, before/after snapshots, classification, revision
+ * bump, and Draft change record.
  */
 final readonly class DraftMutation
 {
-    public function __construct(private RuleNumberIntegrity $ruleNumberIntegrity) {}
+    public function __construct(
+        private ContentWriteLocks $locks,
+        private ContentAdapterRegistry $adapters,
+        private DraftChangeRecorder $recorder,
+        private ContentTreeMutation $treeMutation,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $attributes
@@ -35,11 +42,14 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): Rule {
         return DB::transaction(function () use ($module, $attributes, $user, $classification): Rule {
-            $this->assertRuleNumberIsAvailable($module, $attributes);
+            $module = $this->locks->lockRuleModule($module);
+            $adapter = $this->adapters->for(ContentEntityType::Rule);
+
+            $adapter->assertDraftWriteAllowed($module, null, $attributes);
 
             $rule = $module->rules()->create($attributes);
 
-            $this->recordChange(
+            $this->recorder->record(
                 $module,
                 $user,
                 ContentEntityType::Rule,
@@ -47,7 +57,7 @@ final readonly class DraftMutation
                 'create',
                 $classification,
                 null,
-                ContentEntityType::Rule->draftSnapshot($rule),
+                $adapter->draftSnapshot($rule),
             );
 
             return $rule;
@@ -65,13 +75,17 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): Rule {
         return DB::transaction(function () use ($module, $rule, $attributes, $user, $classification): Rule {
-            $this->assertRuleNumberIsAvailable($module, $attributes, $rule);
+            $module = $this->locks->lockRuleModule($module);
+            $rule->refresh();
+            $adapter = $this->adapters->for(ContentEntityType::Rule);
 
-            $before = ContentEntityType::Rule->draftSnapshot($rule);
+            $adapter->assertDraftWriteAllowed($module, $rule, $attributes);
+
+            $before = $adapter->draftSnapshot($rule);
 
             $rule->update($attributes);
 
-            $this->recordChange(
+            $this->recorder->record(
                 $module,
                 $user,
                 ContentEntityType::Rule,
@@ -79,7 +93,7 @@ final readonly class DraftMutation
                 'update',
                 $classification,
                 $before,
-                ContentEntityType::Rule->draftSnapshot($rule),
+                $adapter->draftSnapshot($rule),
             );
 
             return $rule;
@@ -94,15 +108,17 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): void {
         DB::transaction(function () use ($module, $rule, $mode, $user, $classification): void {
-            if ($mode === TreeDeletionMode::Recursive) {
-                $this->deleteRuleSubtree($module, $rule, $user, $classification);
+            $module = $this->locks->lockRuleModule($module);
+            $rule->refresh();
 
-                return;
-            }
-
-            $this->reParentRuleChildren($module, $rule, $user, $classification);
-
-            $this->deleteRuleNode($module, $rule, $user, $classification);
+            $this->treeMutation->delete(
+                $module,
+                $this->adapters->tree(ContentEntityType::Rule),
+                $rule,
+                $mode,
+                $user,
+                $classification,
+            );
         });
     }
 
@@ -116,9 +132,14 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): IndexEntry {
         return DB::transaction(function () use ($module, $attributes, $user, $classification): IndexEntry {
+            $module = $this->locks->lockModule($module);
+            $adapter = $this->adapters->for(ContentEntityType::IndexEntry);
+
+            $adapter->assertDraftWriteAllowed($module, null, $attributes);
+
             $indexEntry = $module->indexEntries()->create($attributes);
 
-            $this->recordChange(
+            $this->recorder->record(
                 $module,
                 $user,
                 ContentEntityType::IndexEntry,
@@ -126,7 +147,7 @@ final readonly class DraftMutation
                 'create',
                 $classification,
                 null,
-                ContentEntityType::IndexEntry->draftSnapshot($indexEntry),
+                $adapter->draftSnapshot($indexEntry),
             );
 
             return $indexEntry;
@@ -144,11 +165,17 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): IndexEntry {
         return DB::transaction(function () use ($module, $indexEntry, $attributes, $user, $classification): IndexEntry {
-            $before = ContentEntityType::IndexEntry->draftSnapshot($indexEntry);
+            $module = $this->locks->lockModule($module);
+            $indexEntry->refresh();
+            $adapter = $this->adapters->for(ContentEntityType::IndexEntry);
+
+            $adapter->assertDraftWriteAllowed($module, $indexEntry, $attributes);
+
+            $before = $adapter->draftSnapshot($indexEntry);
 
             $indexEntry->update($attributes);
 
-            $this->recordChange(
+            $this->recorder->record(
                 $module,
                 $user,
                 ContentEntityType::IndexEntry,
@@ -156,7 +183,7 @@ final readonly class DraftMutation
                 'update',
                 $classification,
                 $before,
-                ContentEntityType::IndexEntry->draftSnapshot($indexEntry),
+                $adapter->draftSnapshot($indexEntry),
             );
 
             return $indexEntry;
@@ -171,16 +198,17 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): void {
         DB::transaction(function () use ($module, $indexEntry, $mode, $user, $classification): void {
-            if ($mode === TreeDeletionMode::Recursive) {
-                $this->deleteIndexEntrySubtree($module, $indexEntry, $user, $classification);
+            $module = $this->locks->lockModule($module);
+            $indexEntry->refresh();
 
-                return;
-            }
-
-            $this->assertIndexEntriesCanBeReParented($module, $indexEntry);
-            $this->reParentIndexEntryChildren($module, $indexEntry, $user, $classification);
-
-            $this->deleteIndexEntryNode($module, $indexEntry, $user, $classification);
+            $this->treeMutation->delete(
+                $module,
+                $this->adapters->tree(ContentEntityType::IndexEntry),
+                $indexEntry,
+                $mode,
+                $user,
+                $classification,
+            );
         });
     }
 
@@ -194,9 +222,14 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): GameDatum {
         return DB::transaction(function () use ($module, $attributes, $user, $classification): GameDatum {
+            $module = $this->locks->lockModule($module);
+            $adapter = $this->adapters->for(ContentEntityType::GameDatum);
+
+            $adapter->assertDraftWriteAllowed($module, null, $attributes);
+
             $gameDatum = $module->gameData()->create($attributes);
 
-            $this->recordChange(
+            $this->recorder->record(
                 $module,
                 $user,
                 ContentEntityType::GameDatum,
@@ -204,7 +237,7 @@ final readonly class DraftMutation
                 'create',
                 $classification,
                 null,
-                ContentEntityType::GameDatum->draftSnapshot($gameDatum),
+                $adapter->draftSnapshot($gameDatum),
             );
 
             return $gameDatum;
@@ -222,11 +255,17 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): GameDatum {
         return DB::transaction(function () use ($module, $gameDatum, $attributes, $user, $classification): GameDatum {
-            $before = ContentEntityType::GameDatum->draftSnapshot($gameDatum);
+            $module = $this->locks->lockModule($module);
+            $gameDatum->refresh();
+            $adapter = $this->adapters->for(ContentEntityType::GameDatum);
+
+            $adapter->assertDraftWriteAllowed($module, $gameDatum, $attributes);
+
+            $before = $adapter->draftSnapshot($gameDatum);
 
             $gameDatum->update($attributes);
 
-            $this->recordChange(
+            $this->recorder->record(
                 $module,
                 $user,
                 ContentEntityType::GameDatum,
@@ -234,7 +273,7 @@ final readonly class DraftMutation
                 'update',
                 $classification,
                 $before,
-                ContentEntityType::GameDatum->draftSnapshot($gameDatum),
+                $adapter->draftSnapshot($gameDatum),
             );
 
             return $gameDatum;
@@ -248,11 +287,15 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): void {
         DB::transaction(function () use ($module, $gameDatum, $user, $classification): void {
-            $before = ContentEntityType::GameDatum->draftSnapshot($gameDatum);
+            $module = $this->locks->lockModule($module);
+            $gameDatum->refresh();
+            $adapter = $this->adapters->for(ContentEntityType::GameDatum);
 
-            $gameDatum->delete();
+            $before = $adapter->draftSnapshot($gameDatum);
 
-            $this->recordChange(
+            $adapter->deleteDraft($gameDatum);
+
+            $this->recorder->record(
                 $module,
                 $user,
                 ContentEntityType::GameDatum,
@@ -263,200 +306,5 @@ final readonly class DraftMutation
                 null,
             );
         });
-    }
-
-    /**
-     * @param  array<string, mixed>  $attributes
-     */
-    private function assertRuleNumberIsAvailable(Module $module, array $attributes, ?Rule $ignore = null): void
-    {
-        /** @var string $number */
-        $number = $attributes['number'];
-
-        $system = $this->ruleNumberIntegrity->lockSystem($module->system()->firstOrFail());
-
-        if ($this->ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number, $ignore)) {
-            throw ValidationException::withMessages([
-                'number' => 'This rule number already exists in another module of this system.',
-            ]);
-        }
-    }
-
-    private function reParentRuleChildren(
-        Module $module,
-        Rule $rule,
-        User $user,
-        DraftChangeClassification $classification,
-    ): void {
-        foreach ($rule->children()->get() as $child) {
-            $before = ContentEntityType::Rule->draftSnapshot($child);
-
-            $child->update(['parent_id' => $rule->parent_id]);
-
-            $this->recordChange(
-                $module,
-                $user,
-                ContentEntityType::Rule,
-                $child->id,
-                'update',
-                $classification,
-                $before,
-                ContentEntityType::Rule->draftSnapshot($child),
-            );
-        }
-    }
-
-    private function deleteRuleSubtree(
-        Module $module,
-        Rule $rule,
-        User $user,
-        DraftChangeClassification $classification,
-    ): void {
-        foreach ($rule->children()->get() as $child) {
-            $this->deleteRuleSubtree($module, $child, $user, $classification);
-        }
-
-        $this->deleteRuleNode($module, $rule, $user, $classification);
-    }
-
-    private function deleteRuleNode(
-        Module $module,
-        Rule $rule,
-        User $user,
-        DraftChangeClassification $classification,
-    ): void {
-        $before = ContentEntityType::Rule->draftSnapshot($rule);
-
-        $rule->delete();
-
-        $this->recordChange(
-            $module,
-            $user,
-            ContentEntityType::Rule,
-            $rule->id,
-            'delete',
-            $classification,
-            $before,
-            null,
-        );
-    }
-
-    private function assertIndexEntriesCanBeReParented(Module $module, IndexEntry $indexEntry): void
-    {
-        $children = $indexEntry->children()->get();
-
-        if ($children->isEmpty()) {
-            return;
-        }
-
-        foreach ($children as $child) {
-            $query = IndexEntry::query()
-                ->where('module_id', $module->id)
-                ->where('term', $child->term)
-                ->whereKeyNot($child->id);
-
-            if ($indexEntry->parent_id === null) {
-                $query->whereNull('parent_id');
-            } else {
-                $query->where('parent_id', $indexEntry->parent_id);
-            }
-
-            if ($query->exists()) {
-                throw ValidationException::withMessages([
-                    'parent_id' => sprintf(
-                        'Cannot re-parent index entry "%s": an index entry with the same term already exists under the target parent.',
-                        $child->term,
-                    ),
-                ]);
-            }
-        }
-    }
-
-    private function reParentIndexEntryChildren(
-        Module $module,
-        IndexEntry $indexEntry,
-        User $user,
-        DraftChangeClassification $classification,
-    ): void {
-        foreach ($indexEntry->children()->get() as $child) {
-            $before = ContentEntityType::IndexEntry->draftSnapshot($child);
-
-            $child->update(['parent_id' => $indexEntry->parent_id]);
-
-            $this->recordChange(
-                $module,
-                $user,
-                ContentEntityType::IndexEntry,
-                $child->id,
-                'update',
-                $classification,
-                $before,
-                ContentEntityType::IndexEntry->draftSnapshot($child),
-            );
-        }
-    }
-
-    private function deleteIndexEntrySubtree(
-        Module $module,
-        IndexEntry $indexEntry,
-        User $user,
-        DraftChangeClassification $classification,
-    ): void {
-        foreach ($indexEntry->children()->get() as $child) {
-            $this->deleteIndexEntrySubtree($module, $child, $user, $classification);
-        }
-
-        $this->deleteIndexEntryNode($module, $indexEntry, $user, $classification);
-    }
-
-    private function deleteIndexEntryNode(
-        Module $module,
-        IndexEntry $indexEntry,
-        User $user,
-        DraftChangeClassification $classification,
-    ): void {
-        $before = ContentEntityType::IndexEntry->draftSnapshot($indexEntry);
-
-        $indexEntry->delete();
-
-        $this->recordChange(
-            $module,
-            $user,
-            ContentEntityType::IndexEntry,
-            $indexEntry->id,
-            'delete',
-            $classification,
-            $before,
-            null,
-        );
-    }
-
-    /**
-     * @param  'create'|'update'|'delete'  $changeType
-     * @param  array<string, mixed>|null  $contentBefore
-     * @param  array<string, mixed>|null  $contentAfter
-     */
-    private function recordChange(
-        Module $module,
-        User $user,
-        ContentEntityType $entityType,
-        string $entityId,
-        string $changeType,
-        DraftChangeClassification $classification,
-        ?array $contentBefore,
-        ?array $contentAfter,
-    ): void {
-        $module->draftChanges()->create([
-            'entity_type' => $entityType->value,
-            'entity_id' => $entityId,
-            'change_type' => $changeType,
-            'classification' => $classification,
-            'content_before' => $contentBefore,
-            'content_after' => $contentAfter,
-            'changed_by' => $user->id,
-            'changed_at' => now(),
-        ]);
-
-        $module->increment('draft_revision');
     }
 }

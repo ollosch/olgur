@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
@@ -344,6 +345,42 @@ test('store allows a formation roster on another module', function (): void {
         'name' => 'Other Roster',
         'content' => ['id' => 'other', 'name' => 'Other Roster', 'sides' => []],
     ])->assertCreated()->assertJsonPath('data.type', 'formation');
+});
+
+test('typed game data endpoints record create update and delete draft changes', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $payload = [
+        'type' => 'table',
+        'slug' => 'ift',
+        'name' => 'Infantry Fire Table',
+        'content' => ['rows' => []],
+    ];
+
+    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', $payload)
+        ->assertCreated();
+
+    $gameDatumId = $response->json('data.id');
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatumId, [
+        ...$payload,
+        'name' => 'Updated Table',
+    ])->assertSuccessful();
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatumId)
+        ->assertNoContent();
+
+    $changes = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->get();
+
+    expect($changes->pluck('change_type')->all())->toEqualCanonicalizing(['create', 'update', 'delete'])
+        ->and($changes->pluck('entity_type')->unique()->all())->toBe([ContentEntityType::GameDatum])
+        ->and($module->refresh()->draft_revision)->toBe(3);
 });
 
 // ── show ─────────────────────────────────────────────────────────────────────

@@ -128,7 +128,30 @@ test('destroy re_parent records update changes for children and a delete for the
         ->sole();
 
     expect($ruleChange->change_type)->toBe('delete')
-        ->and($ruleChange->content_after)->toBeNull();
+        ->and($ruleChange->content_after)->toBeNull()
+        ->and($module->refresh()->draft_revision)->toBe(2);
+});
+
+test('destroy re_parent propagates a typo classification to moved children and the delete', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $child = Rule::factory()->for($module)->create(['parent_id' => $rule->id]);
+
+    actingAs($user);
+
+    deleteJson(ruleDeleteUrl($system, $module, $rule), [
+        'mode' => 're_parent',
+        'classification' => 'typo',
+    ])->assertNoContent();
+
+    $changes = ModuleDraftChange::query()->where('module_id', $module->id)->get();
+
+    expect($changes)->toHaveCount(2)
+        ->and($changes->pluck('classification')->unique()->all())->toBe([DraftChangeClassification::Typo])
+        ->and($changes->pluck('entity_id')->all())->toContain($rule->id, $child->id)
+        ->and($module->refresh()->draft_revision)->toBe(2);
 });
 
 // ── recursive mode ───────────────────────────────────────────────────────────
@@ -174,7 +197,8 @@ test('destroy recursive records a delete change for every rule in the subtree', 
     expect($changes)->toHaveCount(3)
         ->and($changes->pluck('change_type')->unique()->all())->toBe(['delete'])
         ->and($changes->pluck('entity_id')->all())
-        ->toContain($rule->id, $child->id, $grandchild->id);
+        ->toContain($rule->id, $child->id, $grandchild->id)
+        ->and($module->refresh()->draft_revision)->toBe(3);
 });
 
 // ── validation ───────────────────────────────────────────────────────────────
