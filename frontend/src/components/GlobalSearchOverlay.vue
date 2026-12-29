@@ -5,21 +5,26 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
+import { useInteractionStore } from '@/stores/interaction'
 import { search } from '@/lib/search'
 import type { SearchGroup, SearchResult } from '@/lib/search'
 import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useSearchToolRegistry } from '@/composables/useSearchToolRegistry'
-import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
+import {
+  useRuleLinkTargets,
+  type RuleLinkTarget,
+} from '@/composables/useRuleLinkTargets'
 import type { Rule } from '@/types/domain'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import RuleContent from '@/components/RuleContent.vue'
 
 const shortcutStore = useShortcutStore()
 const contentStore = useContentStore()
+const interactionStore = useInteractionStore()
 const searchRegistry = useSearchToolRegistry()
 const router = useRouter()
 const route = useRoute()
-const { readTarget, resolveTarget } = useRuleLinkTargets()
+const { readTarget, resolveTarget, unavailableMessage } = useRuleLinkTargets()
 
 // Persistent state — survives open/close cycles
 const query = ref('')
@@ -88,6 +93,10 @@ function firstRule(): Rule | undefined {
   return contentStore.rulesById.get(result.target.ruleId)
 }
 
+const POPUP_MAX_WIDTH = 320
+const POPUP_MARGIN = 16
+const POPUP_HEIGHT_ESTIMATE = 260
+
 function selectRule(rule: Rule): void {
   const systemId = route.params['systemId'] as string | undefined
   if (systemId) {
@@ -96,23 +105,29 @@ function selectRule(rule: Rule): void {
   shortcutStore.overlayOpen = false
 }
 
-function selectRuleRange(from: Rule, to: Rule): void {
-  const systemId = route.params['systemId'] as string | undefined
-  if (!systemId) return
-
-  router.push({
-    name: 'system-rule',
-    params: { systemId, ruleId: from.id },
-    query: { to: to.id },
-  })
-  shortcutStore.overlayOpen = false
+function showUnavailable(target: RuleLinkTarget): void {
+  const rect = target.element.getBoundingClientRect()
+  let x = rect.left
+  if (x + POPUP_MAX_WIDTH > window.innerWidth - POPUP_MARGIN) {
+    x = Math.max(8, window.innerWidth - POPUP_MAX_WIDTH - POPUP_MARGIN)
+  }
+  const above = rect.bottom + POPUP_HEIGHT_ESTIMATE > window.innerHeight
+  interactionStore.keepOpen()
+  interactionStore.popupState = {
+    visible: true,
+    content: { type: 'message', message: unavailableMessage(target) },
+    x,
+    y: above ? rect.top - 6 : rect.bottom + 6,
+    above,
+  }
 }
 
 /**
- * Search keeps its own selection outcome (close the overlay and push the
- * route) but delegates link reading and resolution to the shared Rule-link
- * interface. The Rule-number span of a result row stays part of the row's own
- * selection; only rendered anchors are links.
+ * Rendered Rule/range anchors route through the shared interaction navigation
+ * outcome registered by the reader's delegation, then close the overlay. Search
+ * owns the anchor click (stopping propagation) so document delegation cannot
+ * navigate the same click again. The Rule-number span of a result row is not a
+ * link and stays with the row's own selection.
  */
 function handleRuleLink(e: MouseEvent): boolean {
   if (!(e.target instanceof HTMLElement)) return false
@@ -123,17 +138,24 @@ function handleRuleLink(e: MouseEvent): boolean {
   if (!target) return false
 
   e.preventDefault()
+  e.stopPropagation()
 
   if (target.disabled) {
-    e.stopPropagation()
+    showUnavailable(target)
     return true
   }
 
   const resolution = resolveTarget(target)
-  if (!resolution) return true
+  if (!resolution) {
+    showUnavailable(target)
+    return true
+  }
 
-  if (resolution.kind === 'rule') selectRule(resolution.rule)
-  else selectRuleRange(resolution.from, resolution.to)
+  const navigated =
+    resolution.kind === 'rule'
+      ? interactionStore.navigateRule(resolution.rule)
+      : interactionStore.navigateRange(resolution.from, resolution.to)
+  if (navigated) shortcutStore.overlayOpen = false
   return true
 }
 

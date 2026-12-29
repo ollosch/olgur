@@ -89,14 +89,20 @@ export const useInteractionStore = defineStore('interaction', () => {
     }
   }
 
-  function navigateRule(rule: Rule): void {
+  /** Returns whether a registered navigation outcome handled the Rule. */
+  function navigateRule(rule: Rule): boolean {
     popupState.value.visible = false
-    navigation?.navigateRule(rule)
+    if (!navigation) return false
+    navigation.navigateRule(rule)
+    return true
   }
 
-  function navigateRange(from: Rule, to: Rule): void {
+  /** Returns whether a registered navigation outcome handled the range. */
+  function navigateRange(from: Rule, to: Rule): boolean {
     popupState.value.visible = false
-    navigation?.navigateRange(from, to)
+    if (!navigation) return false
+    navigation.navigateRange(from, to)
+    return true
   }
 
   return {

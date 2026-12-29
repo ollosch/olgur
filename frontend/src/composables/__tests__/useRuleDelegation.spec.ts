@@ -45,6 +45,7 @@ function rule(id: string, number: string, sortOrder: number): Rule {
 
 const primaryRule = rule('rule-1', '1.1', 0)
 const secondRule = rule('rule-2', '1.2', 1)
+const mountedDelegations: Array<() => void> = []
 
 async function mountDelegation(
   indexEntries: IndexEntry[] = [],
@@ -82,10 +83,18 @@ async function mountDelegation(
     }),
     { attachTo: document.body, global: { plugins: [pinia] } },
   )
+  let unmounted = false
+  const unmount = (): void => {
+    if (unmounted) return
+    unmounted = true
+    wrapper.unmount()
+  }
+  mountedDelegations.push(unmount)
 
   return {
     pinia,
     wrapper,
+    unmount,
     navigateRule,
     navigateRange,
     interactionStore: useInteractionStore(),
@@ -130,6 +139,7 @@ describe('useRuleDelegation', () => {
   })
 
   afterEach(() => {
+    for (const unmount of mountedDelegations.splice(0)) unmount()
     vi.useRealTimers()
     vi.unstubAllGlobals()
     document.body.replaceChildren()
@@ -285,6 +295,25 @@ describe('useRuleDelegation', () => {
     expect(navigateRule).not.toHaveBeenCalled()
   })
 
+  it('ignores an active Rule or range click whose default was already prevented by another handler', async () => {
+    const { navigateRule, navigateRange } = await mountDelegation()
+    const ruleAnchor = ruleLink()
+    const rangeAnchor = rangeLink()
+    ruleAnchor.addEventListener('click', (event) => event.preventDefault())
+    rangeAnchor.addEventListener('click', (event) => event.preventDefault())
+    document.body.append(ruleAnchor, rangeAnchor)
+
+    const ruleClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    ruleAnchor.dispatchEvent(ruleClick)
+    const rangeClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    rangeAnchor.dispatchEvent(rangeClick)
+
+    expect(ruleClick.defaultPrevented).toBe(true)
+    expect(rangeClick.defaultPrevented).toBe(true)
+    expect(navigateRule).not.toHaveBeenCalled()
+    expect(navigateRange).not.toHaveBeenCalled()
+  })
+
   it('leaves clicks inside the popup to the popup', async () => {
     const { navigateRule, navigateRange } = await mountDelegation()
     const overlay = document.createElement('div')
@@ -321,12 +350,12 @@ describe('useRuleDelegation', () => {
   })
 
   it('registers the same navigation outcome for popup links until the reader unmounts', async () => {
-    const { navigateRule, interactionStore, wrapper } = await mountDelegation()
+    const { navigateRule, interactionStore, unmount } = await mountDelegation()
 
     interactionStore.navigateRule(primaryRule)
     expect(navigateRule).toHaveBeenCalledWith(primaryRule)
 
-    wrapper.unmount()
+    unmount()
     navigateRule.mockClear()
 
     interactionStore.navigateRule(primaryRule)

@@ -368,6 +368,9 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
   }
 
   function onDocClick(e: MouseEvent): void {
+    // Another owner (for example a search link handled through the shared
+    // navigation outcome) already handled this click; never navigate twice.
+    if (e.defaultPrevented) return
     const element = targetElement(e.target)
     if (!element) return
 

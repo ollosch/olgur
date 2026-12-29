@@ -122,6 +122,22 @@ function mountOverlay(
   })
 }
 
+function routerNavigation(router: ReturnType<typeof buildRouter>) {
+  const systemId = (router.currentRoute.value.params['systemId'] as string | undefined) ?? 'sys1'
+  return {
+    navigateRule: (selected: Rule): void => {
+      void router.push({ name: 'system-rule', params: { systemId, ruleId: selected.id } })
+    },
+    navigateRange: (from: Rule, to: Rule): void => {
+      void router.push({
+        name: 'system-rule',
+        params: { systemId, ruleId: from.id },
+        query: { to: to.id },
+      })
+    },
+  }
+}
+
 const defaultContent: SeedSearchOptions = {
   modules: [{ id: 'mod1' }],
   gameData: {
@@ -592,22 +608,28 @@ describe('GlobalSearchOverlay — results', () => {
     await router.push('/systems/sys1')
     await router.isReady()
     const push = vi.spyOn(router, 'push')
+    const disposeNavigation = useInteractionStore().registerNavigation(routerNavigation(router))
     const wrapper = mountOverlay(pinia, router)
 
-    await wrapper.find('input').setValue('see')
-    expect(wrapper.find('span[data-rule-number="1.1"]').attributes('data-rule-context')).toBe(
-      'core',
-    )
-    const inactive = wrapper.find('a[data-rule-number="E.1"]')
-    expect(inactive.attributes('data-rule-state')).toBe('inactive')
+    try {
+      await wrapper.find('input').setValue('see')
+      expect(wrapper.find('span[data-rule-number="1.1"]').attributes('data-rule-context')).toBe(
+        'core',
+      )
+      const inactive = wrapper.find('a[data-rule-number="E.1"]')
+      expect(inactive.attributes('data-rule-state')).toBe('inactive')
 
-    await inactive.trigger('click')
+      await inactive.trigger('click')
 
-    expect(push).toHaveBeenCalledWith({
-      name: 'system-rule',
-      params: { systemId: 'sys1', ruleId: 'exp-1' },
-    })
-    expect(useContentStore().activeModules.map((m) => m.id)).toEqual(['core'])
+      expect(push).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'exp-1' },
+      })
+      expect(useContentStore().activeModules.map((m) => m.id)).toEqual(['core'])
+    } finally {
+      wrapper.unmount()
+      disposeNavigation()
+    }
   })
 
   it('does not activate the containing search result when a disabled link is clicked', async () => {
@@ -625,15 +647,31 @@ describe('GlobalSearchOverlay — results', () => {
     await router.push('/systems/sys1')
     await router.isReady()
     const push = vi.spyOn(router, 'push')
+    const navigateRule = vi.fn()
+    const navigateRange = vi.fn()
+    const interactionStore = useInteractionStore()
+    const disposeNavigation = interactionStore.registerNavigation({ navigateRule, navigateRange })
     const wrapper = mountOverlay(pinia, router)
 
-    await wrapper.find('input').setValue('broken')
-    const broken = wrapper.find('a[data-rule-number="9.9"]')
-    expect(broken.attributes('data-rule-disabled')).toBe('true')
+    try {
+      await wrapper.find('input').setValue('broken')
+      const broken = wrapper.find('a[data-rule-number="9.9"]')
+      expect(broken.attributes('data-rule-disabled')).toBe('true')
 
-    await broken.trigger('click')
+      await broken.trigger('click')
 
-    expect(push).not.toHaveBeenCalled()
+      expect(push).not.toHaveBeenCalled()
+      expect(navigateRule).not.toHaveBeenCalled()
+      expect(navigateRange).not.toHaveBeenCalled()
+      expect(interactionStore.popupState.visible).toBe(true)
+      expect(interactionStore.popupState.content).toEqual({
+        type: 'message',
+        message: 'Rule unavailable.',
+      })
+    } finally {
+      wrapper.unmount()
+      disposeNavigation()
+    }
   })
 
   it('does not fall back to the first endpoint of an unavailable search range', async () => {
@@ -651,15 +689,31 @@ describe('GlobalSearchOverlay — results', () => {
     await router.push('/systems/sys1')
     await router.isReady()
     const push = vi.spyOn(router, 'push')
+    const navigateRule = vi.fn()
+    const navigateRange = vi.fn()
+    const interactionStore = useInteractionStore()
+    const disposeNavigation = interactionStore.registerNavigation({ navigateRule, navigateRange })
     const wrapper = mountOverlay(pinia, router)
 
-    await wrapper.find('input').setValue('range')
-    const range = wrapper.find('a[data-rule-range="1.1-9.9"]')
-    expect(range.attributes('data-rule-state')).toBe('unavailable')
+    try {
+      await wrapper.find('input').setValue('range')
+      const range = wrapper.find('a[data-rule-range="1.1-9.9"]')
+      expect(range.attributes('data-rule-state')).toBe('unavailable')
 
-    await range.trigger('click')
+      await range.trigger('click')
 
-    expect(push).not.toHaveBeenCalled()
+      expect(push).not.toHaveBeenCalled()
+      expect(navigateRule).not.toHaveBeenCalled()
+      expect(navigateRange).not.toHaveBeenCalled()
+      expect(interactionStore.popupState.visible).toBe(true)
+      expect(interactionStore.popupState.content).toEqual({
+        type: 'message',
+        message: 'Rule unavailable.',
+      })
+    } finally {
+      wrapper.unmount()
+      disposeNavigation()
+    }
   })
 
   it('opens a Rule range deep link when a range link is clicked', async () => {
@@ -680,19 +734,43 @@ describe('GlobalSearchOverlay — results', () => {
     await router.push('/systems/sys1')
     await router.isReady()
     const push = vi.spyOn(router, 'push')
+    const navigateRule = vi.fn()
+    const navigateRange = vi.fn((from: Rule, to: Rule) => {
+      void router.push({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: from.id },
+        query: { to: to.id },
+      })
+    })
+    const disposeNavigation = useInteractionStore().registerNavigation({
+      navigateRule,
+      navigateRange,
+    })
     const wrapper = mountOverlay(pinia, router)
 
-    await wrapper.find('input').setValue('first')
-    const range = wrapper.find('a[data-rule-range="1.1-1.2"]')
-    expect(range.attributes('data-rule-state')).toBe('active')
+    try {
+      await wrapper.find('input').setValue('first')
+      const range = wrapper.find('a[data-rule-range="1.1-1.2"]')
+      expect(range.attributes('data-rule-state')).toBe('active')
+      useShortcutStore().overlayOpen = true
 
-    await range.trigger('click')
+      await range.trigger('click')
 
-    expect(push).toHaveBeenCalledWith({
-      name: 'system-rule',
-      params: { systemId: 'sys1', ruleId: 'core-1' },
-      query: { to: 'core-2' },
-    })
+      expect(navigateRange).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'core-1' }),
+        expect.objectContaining({ id: 'core-2' }),
+      )
+      expect(navigateRule).not.toHaveBeenCalled()
+      expect(push).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'core-1' },
+        query: { to: 'core-2' },
+      })
+      expect(useShortcutStore().overlayOpen).toBe(false)
+    } finally {
+      wrapper.unmount()
+      disposeNavigation()
+    }
   })
 
   it('searches Index definitions and passes the definition snippet to Index results', async () => {
@@ -846,6 +924,178 @@ describe('GlobalSearchOverlay — results', () => {
     expect(wrapper.text()).not.toContain('Panther')
     expect(wrapper.text()).not.toContain('Units')
     expect(wrapper.text()).toContain('No results')
+  })
+})
+
+describe('GlobalSearchOverlay — single navigation path with document delegation', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+  })
+
+  async function mountDocumentDelegation(pinia: ReturnType<typeof createPinia>, router: ReturnType<typeof buildRouter>) {
+    const navigateRule = vi.fn((selected: Rule) => {
+      void router.push({ name: 'system-rule', params: { systemId: 'sys1', ruleId: selected.id } })
+    })
+    const navigateRange = vi.fn((from: Rule, to: Rule) => {
+      void router.push({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: from.id },
+        query: { to: to.id },
+      })
+    })
+    const delegation = mount(
+      defineComponent({
+        setup() {
+          useRuleDelegation({ navigateRule, navigateRange })
+          return () => h('div')
+        },
+      }),
+      { attachTo: document.body, global: { plugins: [pinia] } },
+    )
+    return { delegation, navigateRule, navigateRange }
+  }
+
+  it('navigates an active Rule link exactly once, closes the overlay, and ignores the bubble to document delegation', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: {
+        core: [
+          rule('core-1', 'core', '1.1', 'Active {{L:1.2}}'),
+          rule('core-2', 'core', '1.2', 'Second rule'),
+        ],
+      },
+    })
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const { delegation, navigateRule, navigateRange } = await mountDocumentDelegation(pinia, router)
+    const wrapper = mountOverlay(pinia, router, document.body)
+
+    try {
+      await wrapper.find('input').setValue('active')
+      const link = wrapper.find('a[data-rule-number="1.2"]')
+      expect(link.exists()).toBe(true)
+      useShortcutStore().overlayOpen = true
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      link.element.dispatchEvent(click)
+      await nextTick()
+
+      expect(click.defaultPrevented).toBe(true)
+      expect(navigateRule).toHaveBeenCalledTimes(1)
+      expect(navigateRule).toHaveBeenCalledWith(expect.objectContaining({ id: 'core-2' }))
+      expect(navigateRange).not.toHaveBeenCalled()
+      expect(push).toHaveBeenCalledTimes(1)
+      expect(push).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'core-2' },
+      })
+      expect(useShortcutStore().overlayOpen).toBe(false)
+    } finally {
+      wrapper.unmount()
+      delegation.unmount()
+    }
+  })
+
+  it('navigates an active range link exactly once with the range deep-link query and closes the overlay', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: {
+        core: [
+          rule('core-1', 'core', '1.1', 'Range {{L:1.1-1.2}}'),
+          rule('core-2', 'core', '1.2', 'Second rule'),
+        ],
+      },
+    })
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const { delegation, navigateRule, navigateRange } = await mountDocumentDelegation(pinia, router)
+    const wrapper = mountOverlay(pinia, router, document.body)
+
+    try {
+      await wrapper.find('input').setValue('range')
+      const link = wrapper.find('a[data-rule-range="1.1-1.2"]')
+      expect(link.exists()).toBe(true)
+      useShortcutStore().overlayOpen = true
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      link.element.dispatchEvent(click)
+      await nextTick()
+
+      expect(click.defaultPrevented).toBe(true)
+      expect(navigateRange).toHaveBeenCalledTimes(1)
+      expect(navigateRange).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'core-1' }),
+        expect.objectContaining({ id: 'core-2' }),
+      )
+      expect(navigateRule).not.toHaveBeenCalled()
+      expect(push).toHaveBeenCalledTimes(1)
+      expect(push).toHaveBeenCalledWith({
+        name: 'system-rule',
+        params: { systemId: 'sys1', ruleId: 'core-1' },
+        query: { to: 'core-2' },
+      })
+      expect(useShortcutStore().overlayOpen).toBe(false)
+    } finally {
+      wrapper.unmount()
+      delegation.unmount()
+    }
+  })
+
+  it('does not navigate or close the overlay when a disabled link is clicked with delegation attached', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: {
+        core: [rule('core-1', 'core', '1.1', 'Broken {{L:9.9}}')],
+      },
+    })
+
+    const router = buildRouter()
+    await router.push('/systems/sys1')
+    await router.isReady()
+    const push = vi.spyOn(router, 'push')
+    const { delegation, navigateRule, navigateRange } = await mountDocumentDelegation(pinia, router)
+    const wrapper = mountOverlay(pinia, router, document.body)
+
+    try {
+      await wrapper.find('input').setValue('broken')
+      const link = wrapper.find('a[data-rule-number="9.9"]')
+      expect(link.exists()).toBe(true)
+      expect(link.attributes('data-rule-disabled')).toBe('true')
+      useShortcutStore().overlayOpen = true
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      link.element.dispatchEvent(click)
+      await nextTick()
+
+      expect(navigateRule).not.toHaveBeenCalled()
+      expect(navigateRange).not.toHaveBeenCalled()
+      expect(push).not.toHaveBeenCalled()
+      expect(useShortcutStore().overlayOpen).toBe(true)
+      expect(useInteractionStore().popupState.visible).toBe(true)
+      expect(useInteractionStore().popupState.content).toEqual({
+        type: 'message',
+        message: 'Rule unavailable.',
+      })
+    } finally {
+      wrapper.unmount()
+      delegation.unmount()
+    }
   })
 })
 
