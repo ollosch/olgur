@@ -11,6 +11,7 @@ use App\Models\ModuleVersion;
 use App\Services\TreeGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final readonly class IndexEntryAdapter extends AbstractContentEntityAdapter implements TreeContentAdapter
@@ -96,7 +97,7 @@ final readonly class IndexEntryAdapter extends AbstractContentEntityAdapter impl
             $query = IndexEntry::query()
                 ->where('module_id', $module->id)
                 ->where('term', $child->term)
-                ->whereKeyNot($child->id);
+                ->whereKeyNot([$child->id, $node->id]);
 
             if ($node->parent_id === null) {
                 $query->whereNull('parent_id');
@@ -113,5 +114,16 @@ final readonly class IndexEntryAdapter extends AbstractContentEntityAdapter impl
                 ]);
             }
         }
+    }
+
+    public function vacateForReParent(Model $node): void
+    {
+        assert($node instanceof IndexEntry);
+
+        if (! $node->children()->where('term', $node->term)->exists()) {
+            return;
+        }
+
+        $node->update(['term' => '__reparent__'.$node->id.'_'.Str::ulid()]);
     }
 }

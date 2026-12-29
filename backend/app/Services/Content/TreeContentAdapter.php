@@ -26,4 +26,10 @@ interface TreeContentAdapter extends ContentEntityAdapter
      * without colliding with existing siblings.
      */
     public function assertChildrenCanBeReParented(Module $module, Model $node): void;
+
+    /**
+     * Release any unique values the node occupies in its current parent slot
+     * so its children can move into that slot before the node is deleted.
+     */
+    public function vacateForReParent(Model $node): void;
 }

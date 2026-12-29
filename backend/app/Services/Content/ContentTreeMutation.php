@@ -33,8 +33,10 @@ final readonly class ContentTreeMutation
         }
 
         $adapter->assertChildrenCanBeReParented($module, $node);
+        $nodeBefore = $adapter->draftSnapshot($node);
+        $adapter->vacateForReParent($node);
         $this->reParentChildren($module, $adapter, $node, $user, $classification);
-        $this->deleteNode($module, $adapter, $node, $user, $classification);
+        $this->deleteNode($module, $adapter, $node, $user, $classification, $nodeBefore);
     }
 
     private function reParentChildren(
@@ -78,14 +80,18 @@ final readonly class ContentTreeMutation
         $this->deleteNode($module, $adapter, $node, $user, $classification);
     }
 
+    /**
+     * @param  array<string, mixed>|null  $before
+     */
     private function deleteNode(
         Module $module,
         TreeContentAdapter $adapter,
         Model $node,
         User $user,
         DraftChangeClassification $classification,
+        ?array $before = null,
     ): void {
-        $before = $adapter->draftSnapshot($node);
+        $before ??= $adapter->draftSnapshot($node);
 
         $adapter->deleteDraft($node);
 

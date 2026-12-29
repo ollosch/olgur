@@ -193,6 +193,87 @@ test('destroy re_parent rejects a collision at the root level without mutating c
         ->and(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
 });
 
+test('destroy re_parent allows a child sharing the deleted entry term under a non-root parent', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $targetParent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
+    $entry = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $targetParent->id,
+        'term' => 'Shared',
+    ]);
+    $child = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $entry->id,
+        'term' => 'Shared',
+    ]);
+
+    actingAs($user);
+
+    deleteJson(indexEntryDeleteUrl($system, $module, $entry), ['mode' => 're_parent'])
+        ->assertNoContent();
+
+    assertDatabaseMissing('index_entries', ['id' => $entry->id]);
+    expect($child->fresh()->parent_id)->toBe($targetParent->id);
+
+    $entryChange = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'index_entry')
+        ->where('entity_id', $entry->id)
+        ->sole();
+
+    expect($entryChange->content_before['term'])->toBe('Shared');
+});
+
+test('destroy re_parent allows a child sharing the deleted root entry term', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create(['term' => 'Shared']);
+    $child = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $entry->id,
+        'term' => 'Shared',
+    ]);
+
+    actingAs($user);
+
+    deleteJson(indexEntryDeleteUrl($system, $module, $entry), ['mode' => 're_parent'])
+        ->assertNoContent();
+
+    assertDatabaseMissing('index_entries', ['id' => $entry->id]);
+    expect($child->fresh()->parent_id)->toBeNull();
+});
+
+test('destroy re_parent rejects a third entry colliding with the child term under the target parent', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $targetParent = IndexEntry::factory()->for($module)->create(['term' => 'Target']);
+    $entry = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $targetParent->id,
+        'term' => 'Doomed',
+    ]);
+    $child = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $entry->id,
+        'term' => 'Shared',
+    ]);
+    $existing = IndexEntry::factory()->for($module)->create([
+        'parent_id' => $targetParent->id,
+        'term' => 'Shared',
+    ]);
+
+    actingAs($user);
+
+    deleteJson(indexEntryDeleteUrl($system, $module, $entry), ['mode' => 're_parent'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['parent_id']);
+
+    assertDatabaseHas('index_entries', ['id' => $entry->id]);
+    expect($child->fresh()->parent_id)->toBe($entry->id)
+        ->and($existing->fresh()->parent_id)->toBe($targetParent->id)
+        ->and($module->refresh()->draft_revision)->toBe(0)
+        ->and(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
+});
+
 // ── recursive mode ───────────────────────────────────────────────────────────
 
 test('destroy recursive deletes the entire subtree', function (): void {

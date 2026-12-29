@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] In the shared tree delete/collision path used by `backend/app/Actions/DraftMutation.php` (`assertIndexEntriesCanBeReParented` or its shared equivalent after ticket 03), exclude both the child being re-parented and the deleted Index entry itself from the `(module_id, parent_id, term)` collision query (e.g. `whereKeyNot([$child->id, $indexEntry->id])`). Keep genuine collision detection when a third entry occupies the target parent with the same term, including root (`parent_id = null`) handling.
 - [ ] Invariant: deleting entry X in `re_parent` mode with child C is valid whenever no other entry (excluding C and X) has C's term under X's target parent; the check runs under the locked mutation seam.

@@ -108,4 +108,9 @@ final readonly class RuleAdapter extends AbstractContentEntityAdapter implements
     {
         // Rule children have no sibling collision constraint on re-parent.
     }
+
+    public function vacateForReParent(Model $node): void
+    {
+        // Rule rows have no parent-slot uniqueness constraint to release.
+    }
 }
