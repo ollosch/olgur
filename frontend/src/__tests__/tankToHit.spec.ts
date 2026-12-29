@@ -76,7 +76,6 @@ function conditions(overrides: Partial<AslAttackConditions> = {}): AslAttackCond
     caHexspines: 0,
     captured: false,
     nonQualified: false,
-    sameHex: false,
     deliberateImmobilization: false,
     targetMoving: false,
     targetMpSpent: 'other',
@@ -563,15 +562,15 @@ describe('tank To Hit engine — C5 firer cases', () => {
     expect(rowIds(afphIntensive)).toEqual(['case-b-afph'])
     expect(afphIntensive.warnings.join(' ')).toContain('Advance Fire Phase')
 
-    const sameHex = calc({ range: 0, conditions: { sameHex: true } })
+    const sameHex = calc({ range: 0 })
     expect(rowIds(sameHex)).toEqual(['case-e-within-hex'])
     expect(sameHex.drmTotal).toBe(2)
 
-    const terrain = calc({ range: 0, conditions: { sameHex: true, inFirerTerrain: true } })
+    const terrain = calc({ range: 0, conditions: { inFirerTerrain: true } })
     expect(terrain.drmTotal).toBe(4)
 
-    const atRangeZero = calc({ range: 0 })
-    expect(rowIds(atRangeZero)).toEqual(['case-e-within-hex'])
+    const atRangeOne = calc({ range: 1 })
+    expect(rowIds(atRangeOne)).not.toContain('case-e-within-hex')
   })
 
   it('cases H and I from captured/non-qualified and buttoned up', () => {
@@ -833,7 +832,6 @@ describe('tank To Hit engine — target cases', () => {
       targetType: 'infantry',
       range: 0,
       conditions: {
-        sameHex: true,
         targetMoving: true,
         defensiveFirstFire: true,
         ffnam: true,
@@ -851,7 +849,7 @@ describe('tank To Hit engine — target cases', () => {
 
     const boreSighted = calc({
       range: 0,
-      conditions: { sameHex: true, boreSighted: true },
+      conditions: { boreSighted: true },
     })
     expect(rowIds(boreSighted)).toEqual(['case-e-within-hex'])
     expect(boreSighted.disabledCases).toEqual(
@@ -860,16 +858,10 @@ describe('tank To Hit engine — target cases', () => {
       ]),
     )
 
-    const pointBlank = calc({
-      range: 1,
-      conditions: { sameHex: true },
-    })
-    expect(rowIds(pointBlank)).toEqual(['case-e-within-hex'])
-    expect(pointBlank.warnings.join(' ')).toContain('0 hex range')
-    expect(pointBlank.disabledCases).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: 'case-l', reason: 'Not with fire within hex (Case E)' }),
-      ]),
+    const pointBlank = calc({ range: 1 })
+    expect(rowIds(pointBlank)).toEqual(['case-l-point-blank'])
+    expect(pointBlank.disabledCases).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'case-e' })]),
     )
   })
 
@@ -1451,7 +1443,6 @@ describe('tank To Hit engine — Area target rules', () => {
         caHexspines: 1,
         concealed: true,
         tem: 2,
-        sameHex: false,
       },
     })
 
@@ -1510,7 +1501,7 @@ describe('tank To Hit engine — Area target rules', () => {
       targetType: 'area',
       profile: { thColor: 'red' },
       range: 0,
-      conditions: { sameHex: true, tem: 2 },
+      conditions: { tem: 2 },
     })
     expect(result.available).toBe(false)
     expect(result.status).toBe('unavailable')

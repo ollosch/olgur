@@ -161,4 +161,15 @@
   .prose ul > li::marker {
     color: inherit;
   }
+
+  .tank-number-input {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  .tank-number-input::-webkit-inner-spin-button,
+  .tank-number-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
 }

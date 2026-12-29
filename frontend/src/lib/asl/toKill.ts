@@ -1691,7 +1691,6 @@ export function calculateTankKillMatrix(
     caHexspines: 0,
     captured: false,
     nonQualified: false,
-    sameHex: false,
     deliberateImmobilization: false,
     targetMoving: false,
     targetMpSpent: 'other',

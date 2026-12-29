@@ -444,6 +444,15 @@ describe('Tank Tool unified Calculator', () => {
     expect(existsByTest(wrapper, 'tank-attack-conditions')).toBe(false)
     expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(false)
     expect(byTest(wrapper, 'condition-hull-down').attributes('aria-pressed')).toBe('false')
+    expect(store.calculator.range).toBe(6)
+    expect(byTest(wrapper, 'tank-calculator-range').element).toHaveProperty('value', '6')
+    expect(byTest(wrapper, 'tank-calculator-core').findAll('h3')).toHaveLength(0)
+    expect(byTest(wrapper, 'tank-calculator-core').find('[role="group"][aria-label="Ammo"]').exists()).toBe(true)
+    expect(
+      byTest(wrapper, 'tank-calculator-core')
+        .findAll('span')
+        .some((span) => span.text().trim() === 'Ammo'),
+    ).toBe(false)
     expect(existsByTest(wrapper, 'tank-calculator-empty')).toBe(true)
     expect(byTest(wrapper, 'tank-calculator-empty').text()).toContain('attacker')
     expect(byTest(wrapper, 'tank-calculator-empty').text()).toContain('target vehicle')
@@ -642,7 +651,7 @@ describe('Tank Tool unified Calculator', () => {
     expect(existsByTest(wrapper, 'tank-to-hit-result')).toBe(true)
     expect(byTest(wrapper, 'result-final-th').text()).toContain('Roll 2d6 ≤ 9')
     expect(byTest(wrapper, 'result-probability').text()).toBe('83.3%')
-    expect(byTest(wrapper, 'tank-calculator-summary').text()).toContain('Hit 83.3%')
+    expect(existsByTest(wrapper, 'tank-calculator-summary')).toBe(false)
 
     const frontHull = byTest(wrapper, 'kill-matrix-tile-front-hull')
     expect(frontHull.find('[data-test="kill-matrix-tile-headline"]').text()).toBe('23.1%')
@@ -1211,14 +1220,15 @@ describe('Tank Tool unified Calculator', () => {
     )
     await setTestValue(wrapper, 'tank-calculator-range', '5')
 
-    // Bore-sighted / Acquired / Same-hex conflicts.
+    // Bore-sighted / Acquired / same-hex (range 0) conflicts.
     await clickTest(wrapper, 'condition-bore-sighted')
     expect(byTest(wrapper, 'acquired--1').attributes('disabled')).toBeDefined()
     await clickTest(wrapper, 'condition-bore-sighted')
-    await clickTest(wrapper, 'condition-same-hex')
+    expect(existsByTest(wrapper, 'condition-same-hex')).toBe(false)
+    await setTestValue(wrapper, 'tank-calculator-range', '0')
     expect(byTest(wrapper, 'condition-bore-sighted').attributes('disabled')).toBeDefined()
     expect(byTest(wrapper, 'conditions-target').text()).toContain('fire within hex')
-    await clickTest(wrapper, 'condition-same-hex')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
 
     // Pinned / Intensive Fire conflict and AFPh restriction.
     await clickTest(wrapper, 'condition-pinned')
@@ -1232,7 +1242,7 @@ describe('Tank Tool unified Calculator', () => {
     )
   })
 
-  it('keeps disabled ammo chips with reasons, supports the unavailable-ammo override, and preserves engine warnings', async () => {
+  it('keeps disabled ammo chips with reasons without an override and preserves engine warnings', async () => {
     const { wrapper, store } = await setupWorkedExample()
     await clickTest(wrapper, 'tank-calculator-include-to-hit')
 
@@ -1247,19 +1257,16 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('aria-label')).toContain(
       'APDS is not listed',
     )
-    expect(existsByTest(wrapper, 'tank-calculator-ammo-override')).toBe(true)
+    expect(existsByTest(wrapper, 'tank-calculator-ammo-override')).toBe(false)
     expect(existsByTest(wrapper, 'tank-to-hit-ammo-note')).toBe(false)
 
     await clickTest(wrapper, 'tank-calculator-ammo-APDS')
     expect(store.calculator.ammo).toBe('AP')
+    expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('disabled')).toBeDefined()
 
-    await clickTest(wrapper, 'tank-calculator-ammo-override')
-    expect(byTest(wrapper, 'tank-calculator-ammo-override').attributes('aria-pressed')).toBe(
-      'true',
-    )
+    store.calculator.ammo = 'APDS'
+    await nextTick()
     expect(byTest(wrapper, 'tank-calculator-ammo-APDS').attributes('disabled')).toBeUndefined()
-    await clickTest(wrapper, 'tank-calculator-ammo-APDS')
-    expect(store.calculator.ammo).toBe('APDS')
     expect(byTest(wrapper, 'tank-calculator-warnings').text()).toContain('APDS ammunition')
 
     await selectAttacker(wrapper, 'o-bazooka')
@@ -1267,9 +1274,11 @@ describe('Tank Tool unified Calculator', () => {
     expect(byTest(wrapper, 'tank-calculator-ammo-HEAT').attributes('aria-pressed')).toBe('true')
     expect(byTest(wrapper, 'tank-calculator-ammo-AP').attributes('disabled')).toBeDefined()
     expect(byTest(wrapper, 'tank-calculator-ammo-SMOKE').attributes('disabled')).toBeUndefined()
-    expect(
-      byTest(wrapper, 'tank-calculator-ammo-override').attributes('aria-pressed'),
-    ).toBe('false')
+
+    store.calculator.ammo = 'AP'
+    await nextTick()
+    expect(byTest(wrapper, 'tank-calculator-ammo-AP').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'tank-calculator-ammo-AP').attributes('disabled')).toBeUndefined()
   })
 
   it('handles empty, unavailable, unsupported, exception refusal, and long-range states without fake numbers', async () => {
@@ -1376,7 +1385,9 @@ describe('Tank Tool unified Calculator', () => {
       expect.arrayContaining([
         'flex',
         'flex-col',
+        'overflow-y-auto',
         '@min-[720px]/tank-calculator:flex-row',
+        '@min-[720px]/tank-calculator:overflow-hidden',
       ]),
     )
     const output = byTest(wrapper, 'tank-calculator-output')
@@ -1385,8 +1396,10 @@ describe('Tank Tool unified Calculator', () => {
       expect.arrayContaining([
         'order-1',
         '@min-[720px]/tank-calculator:order-2',
+        '@min-[720px]/tank-calculator:min-h-0',
         '@min-[720px]/tank-calculator:w-80',
         '@min-[720px]/tank-calculator:shrink-0',
+        '@min-[720px]/tank-calculator:overflow-y-auto',
       ]),
     )
     expect(controls.classes()).toEqual(
@@ -1394,6 +1407,8 @@ describe('Tank Tool unified Calculator', () => {
         'order-2',
         'min-w-0',
         '@min-[720px]/tank-calculator:order-1',
+        '@min-[720px]/tank-calculator:min-h-0',
+        '@min-[720px]/tank-calculator:overflow-y-auto',
       ]),
     )
     const occurrences = [
@@ -1486,6 +1501,26 @@ describe('Tank Tool unified Calculator', () => {
     expect(store.activeView).toBe('reference')
     expect(store.calculator.includeToHit).toBe(false)
     expect(store.calculator.attackerId).toBeNull()
+    expect(store.calculator.range).toBe(6)
     expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
+  })
+
+  it('hides native spinners on all Tank Tool numeric inputs while keeping type number', async () => {
+    const { wrapper } = await setupCalculator()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+
+    for (const testId of [
+      'tank-calculator-range',
+      'tank-to-hit-target-size',
+      'tank-to-hit-caliber',
+      'ca-hexspines-input',
+      'tem-input',
+      'hindrance-input',
+    ]) {
+      const input = byTest(wrapper, testId)
+      expect(input.exists()).toBe(true)
+      expect(input.attributes('type')).toBe('number')
+      expect(input.classes()).toContain('tank-number-input')
+    }
   })
 })

@@ -24,7 +24,7 @@ describe('tank tool session store', () => {
       targetId: null,
       targetType: 'vehicle',
       targetSize: 0,
-      range: 0,
+      range: 6,
       ammo: 'AP',
       profile: {
         caliberMm: 0,
@@ -46,9 +46,10 @@ describe('tank tool session store', () => {
         hindrance: 0,
       }),
       includeToHit: false,
-      ammoOverride: false,
     })
     expect(store.calculator.includeToHit).toBe(false)
+    expect(store.calculator).not.toHaveProperty('ammoOverride')
+    expect(store.calculator.conditions).not.toHaveProperty('sameHex')
 
     const conditionFields = [
       'overstacked',
@@ -98,7 +99,6 @@ describe('tank tool session store', () => {
     store.calculator.profile.thColor = 'red'
     store.calculator.conditions.hullDown = true
     store.calculator.conditions.buttonedUp = true
-    store.calculator.ammoOverride = true
 
     expect(store.activeView).toBe('calculator')
     expect(store.reference.searchQuery).toBe('panther')
@@ -154,7 +154,6 @@ describe('tank tool session store', () => {
     store.calculator.range = 12
     store.calculator.ammo = 'HEAT'
     store.calculator.includeToHit = true
-    store.calculator.ammoOverride = true
     store.calculator.profile.caliberMm = 88
     store.calculator.profile.barrel = 'long'
     store.calculator.profile.gunType = 't'
@@ -189,10 +188,9 @@ describe('tank tool session store', () => {
       targetId: null,
       targetType: 'vehicle',
       targetSize: 0,
-      range: 0,
+      range: 6,
       ammo: 'AP',
       includeToHit: false,
-      ammoOverride: false,
       profile: {
         caliberMm: 0,
         barrel: null,

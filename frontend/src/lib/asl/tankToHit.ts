@@ -790,15 +790,9 @@ export function calculateTankToHit(
   const isAfph = firingStatus === 'afph-stationary'
   const isDff = conditions.defensiveFirstFire === true
   const targetMoving = conditions.targetMoving === true
-  const inSameHex = conditions.sameHex === true || range === 0
+  const inSameHex = range === 0
   const oActive = conditions.hazardousMovement === true
   const inFirerTerrain = conditions.inFirerTerrain === true
-
-  if (conditions.sameHex && range !== 0) {
-    warn(
-      "In target's hex requires a 0 hex range; Case E is applied and Cases J3/J4/L/M are NA.",
-    )
-  }
 
   const areaIllegalReasons: string[] = []
   if (isArea && isBff) {

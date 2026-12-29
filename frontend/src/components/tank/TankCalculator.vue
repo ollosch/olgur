@@ -377,15 +377,10 @@ const unitUnusableReason = computed<string | null>(() => {
 const ammoAvailability = computed(
   () => derivedBase.value?.profile.ammoAvailability ?? null,
 )
-const hasUnavailableAmmo = computed(() => {
-  const availability = ammoAvailability.value
-  if (!availability) return false
-  return AMMO_OPTIONS.some((option) => !availability[option.id])
-})
 
 function isAmmoDisabled(ammo: AslAmmo): boolean {
   const availability = ammoAvailability.value
-  if (!availability || calc.value.ammoOverride) return false
+  if (!availability) return false
   if (availability[ammo]) return false
   return calc.value.ammo !== ammo
 }
@@ -628,18 +623,6 @@ const displayWarnings = computed<string[]>(() => {
   if (calc.value.includeToHit) add(toHitResult.value.warnings)
   if (matrixResult.value) add(matrixResult.value.warnings)
   return result
-})
-
-const toHitHitProbabilityLabel = computed<string>(() => {
-  if (!calc.value.includeToHit) return ''
-  const matrixProbability = matrixResult.value?.hitProbability
-  if (matrixProbability !== null && matrixProbability !== undefined) {
-    return formatProbability(matrixProbability)
-  }
-  if (toHitResult.value.available && toHitResult.value.probability !== null) {
-    return formatProbability(toHitResult.value.probability)
-  }
-  return '—'
 })
 
 const caseGReasonForControls = computed<string | null>(() => {
@@ -953,10 +936,6 @@ function setAmmo(ammo: AslAmmo): void {
   calc.value.ammo = ammo
 }
 
-function toggleAmmoOverride(): void {
-  calc.value.ammoOverride = !calc.value.ammoOverride
-}
-
 function onTargetChange(id: string | null): void {
   if (id === null) {
     store.setCalculatorTarget(null)
@@ -1020,27 +999,12 @@ function toggleIncludeToHit(): void {
 
     <div
       data-test="tank-calculator-layout"
-      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 @min-[720px]/tank-calculator:flex-row @min-[720px]/tank-calculator:items-start"
+      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 @min-[720px]/tank-calculator:flex-row @min-[720px]/tank-calculator:items-stretch @min-[720px]/tank-calculator:overflow-hidden"
     >
       <div
         data-test="tank-calculator-output"
-        class="order-1 flex min-w-0 flex-col gap-3 @min-[720px]/tank-calculator:order-2 @min-[720px]/tank-calculator:w-80 @min-[720px]/tank-calculator:shrink-0"
+        class="order-1 flex min-w-0 flex-col gap-3 @min-[720px]/tank-calculator:order-2 @min-[720px]/tank-calculator:min-h-0 @min-[720px]/tank-calculator:w-80 @min-[720px]/tank-calculator:shrink-0 @min-[720px]/tank-calculator:overflow-y-auto"
       >
-        <div
-          v-if="calc.includeToHit || matrixResult?.available"
-          data-test="tank-calculator-summary"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-background px-2 py-1.5 text-xs"
-        >
-          <p class="font-semibold text-foreground">
-            {{ attackerName() }} vs {{ targetName() }}
-          </p>
-          <p class="text-muted-foreground">
-            {{ calc.range }} hexes · {{ calc.ammo }} ·
-            <template v-if="calc.includeToHit">Hit {{ toHitHitProbabilityLabel }}</template>
-            <template v-else>Given hit</template>
-          </p>
-        </div>
-
         <ul
           v-if="displayWarnings.length > 0"
           data-test="tank-calculator-warnings"
@@ -2041,14 +2005,12 @@ function toggleIncludeToHit(): void {
 
       <div
         data-test="tank-calculator-controls"
-        class="order-2 flex min-w-0 flex-1 flex-col gap-3 @min-[720px]/tank-calculator:order-1"
+        class="order-2 flex min-w-0 flex-1 flex-col gap-3 @min-[720px]/tank-calculator:order-1 @min-[720px]/tank-calculator:min-h-0 @min-[720px]/tank-calculator:overflow-y-auto"
       >
         <section
           data-test="tank-calculator-core"
           class="flex min-w-0 flex-col gap-3 rounded-md border border-border/70 bg-background p-3"
         >
-          <h3 class="text-xs font-semibold text-foreground">Attack</h3>
-
           <div class="grid grid-cols-1 gap-2 @min-[480px]/tank-calculator:grid-cols-2">
             <div class="flex min-w-0 flex-col gap-1">
               <span class="text-[10px] font-medium text-muted-foreground">Attacker</span>
@@ -2158,7 +2120,7 @@ function toggleIncludeToHit(): void {
                   data-test="tank-to-hit-target-size"
                   aria-label="Target size"
                   :value="calc.targetSize"
-                  class="h-8 min-w-0 flex-1 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  class="tank-number-input h-8 min-w-0 flex-1 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                   @input="onTargetSizeInput"
                 />
                 <button
@@ -2218,7 +2180,7 @@ function toggleIncludeToHit(): void {
                   data-test="tank-calculator-range"
                   aria-label="Range in hexes"
                   :value="calc.range"
-                  class="h-8 w-16 min-w-0 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  class="tank-number-input h-8 w-16 min-w-0 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                   @input="onRangeInput"
                 />
                 <button
@@ -2233,46 +2195,26 @@ function toggleIncludeToHit(): void {
               </div>
             </div>
 
-            <div class="flex min-w-0 flex-col gap-1">
-              <div class="flex flex-wrap items-center gap-1">
-                <span class="text-[10px] font-medium text-muted-foreground">Ammo</span>
-                <button
-                  v-if="hasUnavailableAmmo"
-                  type="button"
-                  data-test="tank-calculator-ammo-override"
-                  :aria-pressed="calc.ammoOverride ? 'true' : 'false'"
-                  class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[10px] font-medium transition-colors"
-                  :class="
-                    calc.ammoOverride
-                      ? 'border-primary bg-primary/15 text-foreground'
-                      : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                  "
-                  @click="toggleAmmoOverride"
-                >
-                  Allow unavailable ammo
-                </button>
-              </div>
-              <div class="flex flex-wrap gap-1" role="group" aria-label="Ammo">
-                <button
-                  v-for="option in AMMO_OPTIONS"
-                  :key="option.id"
-                  type="button"
-                  :data-test="`tank-calculator-ammo-${option.id}`"
-                  :aria-label="ammoAriaLabel(option)"
-                  :aria-pressed="calc.ammo === option.id ? 'true' : 'false'"
-                  :disabled="isAmmoDisabled(option.id)"
-                  :title="isAmmoDisabled(option.id) ? ammoUnavailableNote(option.id) : undefined"
-                  class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                  :class="
-                    calc.ammo === option.id
-                      ? 'border-primary bg-primary/15 text-foreground'
-                      : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                  "
-                  @click="setAmmo(option.id)"
-                >
-                  {{ option.label }}
-                </button>
-              </div>
+            <div class="flex flex-wrap gap-1" role="group" aria-label="Ammo">
+              <button
+                v-for="option in AMMO_OPTIONS"
+                :key="option.id"
+                type="button"
+                :data-test="`tank-calculator-ammo-${option.id}`"
+                :aria-label="ammoAriaLabel(option)"
+                :aria-pressed="calc.ammo === option.id ? 'true' : 'false'"
+                :disabled="isAmmoDisabled(option.id)"
+                :title="isAmmoDisabled(option.id) ? ammoUnavailableNote(option.id) : undefined"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+                :class="
+                  calc.ammo === option.id
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                "
+                @click="setAmmo(option.id)"
+              >
+                {{ option.label }}
+              </button>
             </div>
 
             <div class="flex flex-wrap items-center gap-1">
@@ -2409,7 +2351,7 @@ function toggleIncludeToHit(): void {
                     data-test="tank-to-hit-caliber"
                     aria-label="Caliber in millimetres"
                     :value="calc.profile.caliberMm"
-                    class="h-8 min-w-0 flex-1 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                    class="tank-number-input h-8 min-w-0 flex-1 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                     @input="onCaliberInput"
                   />
                   <button

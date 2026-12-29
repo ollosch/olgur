@@ -94,8 +94,6 @@ export interface TankCalculatorState {
   conditions: TankAttackConditions
   /** Reveals To Hit controls/output and enables combined per-shot results. */
   includeToHit: boolean
-  /** Allows selecting ammo not listed for the selected unit. */
-  ammoOverride: boolean
 }
 
 export function createTankAttackConditions(): TankAttackConditions {
@@ -110,7 +108,6 @@ export function createTankAttackConditions(): TankAttackConditions {
     caHexspines: 0,
     captured: false,
     nonQualified: false,
-    sameHex: false,
     deliberateImmobilization: false,
     targetMoving: false,
     targetMpSpent: 'other',
@@ -147,7 +144,6 @@ export function createTankAttackConditions(): TankAttackConditions {
 export function enforceAreaConditions(conditions: TankAttackConditions): void {
   conditions.firingStatus = 'normal'
   conditions.boundingMpSpent = 'gt3'
-  conditions.sameHex = false
   conditions.targetMoving = false
   conditions.defensiveFirstFire = false
   conditions.ffnam = false
@@ -200,7 +196,6 @@ export function applyUnitProfileToCalculator(
     weaponKind: built.profile.weaponKind,
     thColor: built.profile.thColor ?? null,
   }
-  calc.ammoOverride = false
 }
 
 function createReferenceState(): TankReferenceState {
@@ -218,7 +213,7 @@ function createCalculatorState(): TankCalculatorState {
     targetId: null,
     targetType: 'vehicle',
     targetSize: 0,
-    range: 0,
+    range: 6,
     ammo: 'AP',
     profile: {
       caliberMm: 0,
@@ -230,7 +225,6 @@ function createCalculatorState(): TankCalculatorState {
     },
     conditions: createTankAttackConditions(),
     includeToHit: false,
-    ammoOverride: false,
   }
 }
 
@@ -258,7 +252,6 @@ export const useTankToolStore = defineStore('tankTool', () => {
     if (!unit) {
       calc.attackerId = null
       calc.profile.thColor = null
-      calc.ammoOverride = false
       return
     }
 

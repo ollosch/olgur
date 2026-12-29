@@ -86,7 +86,7 @@ const pinned = computed(() => conditions.value.pinned === true)
 const intensiveFire = computed(() => conditions.value.intensiveFire === true)
 const boreSighted = computed(() => conditions.value.boreSighted === true)
 const acquiredSelected = computed(() => conditions.value.acquired !== 'none')
-const sameHex = computed(() => conditions.value.sameHex === true)
+const inSameHex = computed(() => props.range === 0)
 const hazardous = computed(() => conditions.value.hazardousMovement === true)
 const hullDown = computed(() => conditions.value.hullDown === true)
 const targetMoving = computed(() => conditions.value.targetMoving === true)
@@ -159,17 +159,6 @@ const intensiveReason = computed(() =>
   ),
 )
 
-const sameHexReason = computed(() =>
-  reasonFor(
-    'case-e',
-    isArea.value
-      ? 'Not with Area Target Type'
-      : boreSighted.value
-        ? 'Not with Bore-sighted location'
-        : null,
-  ),
-)
-
 const caseGReason = computed(() => {
   if (props.caseGDisabledReason) return props.caseGDisabledReason
   const engine = engineCaseReason.value.get('case-g') ?? null
@@ -208,7 +197,7 @@ const ffnamReason = computed(() =>
       ? 'Applies only to moving Infantry'
       : hazardous.value
         ? 'Not with Hazardous Movement (Case O)'
-        : sameHex.value
+        : inSameHex.value
           ? 'Not with fire within hex (Case E)'
           : !targetMoving.value
             ? 'Requires a moving Infantry target.'
@@ -225,7 +214,7 @@ const ffmoReason = computed(() =>
       ? 'Applies only to moving Infantry'
       : hazardous.value
         ? 'Not with Hazardous Movement (Case O)'
-        : sameHex.value
+        : inSameHex.value
           ? 'Not with fire within hex (Case E)'
           : !targetMoving.value
             ? 'Requires a moving Infantry target.'
@@ -262,7 +251,7 @@ const acquiredReason = computed(() => {
 })
 
 const boreSightedReason = computed(() => {
-  if (sameHex.value) {
+  if (inSameHex.value) {
     return reasonFor('case-m', 'Not with fire within hex (Case E)')
   }
   if (acquiredSelected.value) {
@@ -401,11 +390,6 @@ function setCaptured(value: boolean): void {
 
 function setNonQualified(value: boolean): void {
   conditions.value.nonQualified = value
-}
-
-function setSameHex(value: boolean): void {
-  if (value && sameHexReason.value !== null) return
-  conditions.value.sameHex = value
 }
 
 function setDeliberate(value: boolean): void {
@@ -683,31 +667,8 @@ function setStabilized(value: boolean): void {
           >
             Non-qualified
           </button>
-          <button
-            type="button"
-            data-test="condition-same-hex"
-            :aria-pressed="conditions.sameHex ? 'true' : 'false'"
-            :disabled="toggleDisabled(sameHexReason, sameHex)"
-            :title="sameHexReason ?? undefined"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-            :class="
-              conditions.sameHex
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setSameHex(!conditions.sameHex)"
-          >
-            In target's hex
-          </button>
         </div>
 
-        <p
-          v-if="sameHexReason && !sameHex"
-          data-test="condition-same-hex-reason"
-          class="text-[10px] leading-snug text-muted-foreground"
-        >
-          {{ sameHexReason }}
-        </p>
         <p
           v-if="pinnedReason && !pinned"
           data-test="condition-pinned-reason"
@@ -771,7 +732,7 @@ function setStabilized(value: boolean): void {
               aria-label="Hexspines changed"
               :value="caHexspines"
               :disabled="caReason !== null"
-              class="h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-45"
+              class="tank-number-input h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-45"
               @input="onCaHexspinesInput"
             />
             <button
@@ -1255,7 +1216,7 @@ function setStabilized(value: boolean): void {
                 aria-label="TEM"
                 :value="tem"
                 :disabled="temReason !== null"
-                class="h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-45"
+                class="tank-number-input h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-45"
                 @input="setTem(Number(($event.target as HTMLInputElement).value))"
               />
               <button
@@ -1298,7 +1259,7 @@ function setStabilized(value: boolean): void {
                 data-test="hindrance-input"
                 aria-label="Hindrance"
                 :value="hindrance"
-                class="h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                class="tank-number-input h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                 @input="setHindrance(Number(($event.target as HTMLInputElement).value))"
               />
               <button

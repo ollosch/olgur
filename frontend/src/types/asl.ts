@@ -57,7 +57,6 @@ export interface AslAttackConditions {
   caHexspines: number
   captured: boolean
   nonQualified: boolean
-  sameHex: boolean
   deliberateImmobilization: boolean
   targetMoving: boolean
   targetMpSpent: AslTargetMpSpent
