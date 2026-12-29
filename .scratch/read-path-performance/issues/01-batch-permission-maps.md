@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Extend `backend/app/Services/PermissionMap.php` with a batch entry point (or shared permission-input resolver used by the policies and `PermissionMap`) that computes the same `system.*` and module permission maps for every row from one set of user membership/subscription/module inputs; keep super-admin projection and all existing policy outcomes identical.
 - [ ] Update `backend/app/Http/Controllers/SystemController.php` (`index`) and `backend/app/Http/Controllers/ModuleController.php` (`index`) so `SystemResource` / `ModuleResource` receive or reuse the batched maps instead of resolving `PermissionMap` per row.

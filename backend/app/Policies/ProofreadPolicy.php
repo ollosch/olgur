@@ -8,6 +8,7 @@ use App\Models\Module;
 use App\Models\Proofread;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PermissionInputs;
 
 final class ProofreadPolicy
 {
@@ -24,13 +25,13 @@ final class ProofreadPolicy
      * System admins, explicit proofreaders, and module editors can proofread a
      * module they can view.
      */
-    public function canProofreadModule(User $user, System $system, Module $module): bool
+    public function canProofreadModule(User $user, System $system, Module $module, ?PermissionInputs $inputs = null): bool
     {
-        if (! $this->hasProofreadRole($user, $system)) {
+        if (! $this->hasProofreadRole($user, $system, $inputs)) {
             return false;
         }
 
-        return $this->canViewModule($user, $system, $module);
+        return $this->canViewModule($user, $system, $module, $inputs);
     }
 
     /**
@@ -54,21 +55,25 @@ final class ProofreadPolicy
         return $this->canProofreadModule($user, $system, $module);
     }
 
-    private function hasProofreadRole(User $user, System $system): bool
+    private function hasProofreadRole(User $user, System $system, ?PermissionInputs $inputs = null): bool
     {
-        if ($system->isAdmin($user) || $system->isProofreader($user)) {
+        if ($inputs?->isAdmin($system->id) ?? $system->isAdmin($user)) {
             return true;
         }
 
-        return $system->hasEditorSubscription($user);
+        if ($inputs?->isProofreader($system->id) ?? $system->isProofreader($user)) {
+            return true;
+        }
+
+        return $inputs?->hasEditorSubscription($system->id) ?? $system->hasEditorSubscription($user);
     }
 
-    private function canViewModule(User $user, System $system, Module $module): bool
+    private function canViewModule(User $user, System $system, Module $module, ?PermissionInputs $inputs = null): bool
     {
-        if ($module->isSubscriber($user)) {
+        if ($inputs?->isSubscriber($module->id) ?? $module->isSubscriber($user)) {
             return true;
         }
 
-        return $system->isAdmin($user);
+        return $inputs?->isAdmin($system->id) ?? $system->isAdmin($user);
     }
 }

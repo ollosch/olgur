@@ -8,6 +8,7 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PermissionInputs;
 use App\Support\StubbedPayments;
 
 final class SubscriptionPolicy
@@ -47,9 +48,9 @@ final class SubscriptionPolicy
     /**
      * System admins can manage subscriptions in their system.
      */
-    public function manage(User $user, System $system): bool
+    public function manage(User $user, System $system, ?PermissionInputs $inputs = null): bool
     {
-        return $system->isAdmin($user);
+        return $inputs?->isAdmin($system->id) ?? $system->isAdmin($user);
     }
 
     /**

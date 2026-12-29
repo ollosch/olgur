@@ -7,6 +7,7 @@ namespace App\Policies;
 use App\Models\Membership;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PermissionInputs;
 use App\Support\StubbedPayments;
 
 final class MembershipPolicy
@@ -14,9 +15,9 @@ final class MembershipPolicy
     /**
      * System admins can list memberships for their system.
      */
-    public function viewAny(User $user, System $system): bool
+    public function viewAny(User $user, System $system, ?PermissionInputs $inputs = null): bool
     {
-        return $system->isAdmin($user);
+        return $inputs?->isAdmin($system->id) ?? $system->isAdmin($user);
     }
 
     /**

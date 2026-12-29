@@ -26,17 +26,17 @@ final readonly class ContentAuthorization
      * An Editor elsewhere in the system may read the modules they subscribe to,
      * including Core. A legacy Proofreader flag grants no Draft read.
      */
-    public function viewDraft(User $user, Module $module): bool
+    public function viewDraft(User $user, Module $module, ?PermissionInputs $inputs = null): bool
     {
-        if ($module->system?->isAdmin($user) === true) {
+        if ($inputs?->isAdmin($module->system_id) ?? ($module->system?->isAdmin($user) === true)) {
             return true;
         }
 
-        if (! $module->isSubscriber($user)) {
+        if (! ($inputs?->isSubscriber($module->id) ?? $module->isSubscriber($user))) {
             return false;
         }
 
-        return $module->system?->hasEditorSubscription($user) === true;
+        return $inputs?->hasEditorSubscription($module->system_id) ?? ($module->system?->hasEditorSubscription($user) === true);
     }
 
     /**
@@ -65,12 +65,12 @@ final readonly class ContentAuthorization
      * Whether the user may create, update, or delete Draft content and
      * reclassify Draft changes: module editors and system admins.
      */
-    public function edit(User $user, Module $module): bool
+    public function edit(User $user, Module $module, ?PermissionInputs $inputs = null): bool
     {
-        if ($module->isEditor($user)) {
+        if ($inputs?->isEditor($module->id) ?? $module->isEditor($user)) {
             return true;
         }
 
-        return $module->system?->isAdmin($user) === true;
+        return $inputs?->isAdmin($module->system_id) ?? ($module->system?->isAdmin($user) === true);
     }
 }

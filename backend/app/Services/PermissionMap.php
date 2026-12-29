@@ -13,6 +13,7 @@ use App\Policies\ModuleVersionPolicy;
 use App\Policies\ProofreadPolicy;
 use App\Policies\SubscriptionPolicy;
 use App\Policies\SystemPolicy;
+use Illuminate\Support\Collection;
 
 /**
  * Computes the current-user permission map exposed to the frontend.
@@ -36,20 +37,56 @@ final readonly class PermissionMap
     ) {}
 
     /**
+     * Batched system-level permission maps keyed by System id.
+     *
+     * @param  Collection<int, System>  $systems
+     * @return array<string, array<string, bool>>
+     */
+    public function systemMaps(User $user, Collection $systems): array
+    {
+        $inputs = PermissionInputs::forSystems($user, $systems);
+        $maps = [];
+
+        foreach ($systems as $system) {
+            $maps[$system->id] = $this->system($user, $system, $inputs);
+        }
+
+        return $maps;
+    }
+
+    /**
+     * Batched module-level permission maps keyed by Module id.
+     *
+     * @param  Collection<int, Module>  $modules
+     * @return array<string, array<string, bool>>
+     */
+    public function moduleMaps(User $user, System $system, Collection $modules): array
+    {
+        $inputs = PermissionInputs::forModules($user, $system, $modules);
+        $maps = [];
+
+        foreach ($modules as $module) {
+            $maps[$module->id] = $this->module($user, $system, $module, $inputs);
+        }
+
+        return $maps;
+    }
+
+    /**
      * System-level permissions for the given user.
      *
      * @return array<string, bool>
      */
-    public function system(User $user, System $system): array
+    public function system(User $user, System $system, ?PermissionInputs $inputs = null): array
     {
         // The map does not run through Gate::before(), so project the global
         // super_admin bypass explicitly.
         $superAdmin = $user->super_admin;
 
         return [
-            'system.manage' => $superAdmin || $this->systemPolicy->update($user, $system),
-            'membership.manage' => $superAdmin || $this->membershipPolicy->viewAny($user, $system),
-            'module.create' => $superAdmin || $this->modulePolicy->create($user, $system),
+            'system.manage' => $superAdmin || $this->systemPolicy->update($user, $system, $inputs),
+            'membership.manage' => $superAdmin || $this->membershipPolicy->viewAny($user, $system, $inputs),
+            'module.create' => $superAdmin || $this->modulePolicy->create($user, $system, $inputs),
         ];
     }
 
@@ -58,7 +95,7 @@ final readonly class PermissionMap
      *
      * @return array<string, bool>
      */
-    public function module(User $user, System $system, Module $module): array
+    public function module(User $user, System $system, Module $module, ?PermissionInputs $inputs = null): array
     {
         // The map does not run through Gate::before(), so project the global
         // super_admin bypass explicitly.
@@ -67,15 +104,15 @@ final readonly class PermissionMap
         }
 
         return [
-            'module.update' => $this->modulePolicy->update($user, $module),
-            'module.delete' => $this->modulePolicy->delete($user, $module),
-            'content.view_draft' => $this->contentAuthorization->viewDraft($user, $module),
-            'content.view_released' => $this->moduleVersionPolicy->canReadReleasedContent($user, $module),
-            'content.edit' => $this->contentAuthorization->edit($user, $module),
-            'content.proofread' => $this->proofreadPolicy->canProofreadModule($user, $system, $module),
-            'version.publish' => $this->moduleVersionPolicy->create($user, $module),
-            'version.amend_latest' => $this->moduleVersionPolicy->amendLatest($user, $module),
-            'subscription.manage' => $this->subscriptionPolicy->manage($user, $system),
+            'module.update' => $this->modulePolicy->update($user, $module, $inputs),
+            'module.delete' => $this->modulePolicy->delete($user, $module, $inputs),
+            'content.view_draft' => $this->contentAuthorization->viewDraft($user, $module, $inputs),
+            'content.view_released' => $this->moduleVersionPolicy->canReadReleasedContent($user, $module, $inputs),
+            'content.edit' => $this->contentAuthorization->edit($user, $module, $inputs),
+            'content.proofread' => $this->proofreadPolicy->canProofreadModule($user, $system, $module, $inputs),
+            'version.publish' => $this->moduleVersionPolicy->create($user, $module, $inputs),
+            'version.amend_latest' => $this->moduleVersionPolicy->amendLatest($user, $module, $inputs),
+            'subscription.manage' => $this->subscriptionPolicy->manage($user, $system, $inputs),
         ];
     }
 

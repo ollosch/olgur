@@ -11,20 +11,29 @@ use App\Http\Resources\ModuleResource;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PermissionMap;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
-final class ModuleController
+final readonly class ModuleController
 {
+    public function __construct(private PermissionMap $permissionMap) {}
+
     /**
      * Display a listing of modules for the given system.
      */
-    public function index(System $system): AnonymousResourceCollection
+    public function index(System $system, #[CurrentUser] User $user): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', [Module::class, $system]);
 
-        return ModuleResource::collection($system->modules);
+        $modules = $system->modules;
+        $permissionMaps = $this->permissionMap->moduleMaps($user, $system, $modules);
+
+        return ModuleResource::collection($modules->map(
+            fn (Module $module): ModuleResource => new ModuleResource($module, $permissionMaps[$module->id], $system),
+        ));
     }
 
     /**
@@ -49,7 +58,7 @@ final class ModuleController
             editor: true,
         );
 
-        return new ModuleResource($module);
+        return new ModuleResource($module, null, $system);
     }
 
     /**
@@ -59,7 +68,7 @@ final class ModuleController
     {
         Gate::authorize('view', $module);
 
-        return new ModuleResource($module);
+        return new ModuleResource($module, null, $system);
     }
 
     /**
@@ -71,7 +80,7 @@ final class ModuleController
 
         $module->update($request->modulePayload($module));
 
-        return new ModuleResource($module);
+        return new ModuleResource($module, null, $system);
     }
 
     /**

@@ -8,6 +8,9 @@ use App\Models\ModuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PermissionMap;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -34,6 +37,46 @@ function modulePermissionsById(System $system): array
     }
 
     return $permissions;
+}
+
+/**
+ * @return array{user: User, system: System, core: Module, subscribed: Module, unsubscribed: Module}
+ */
+function permissionMapScenario(string $role): array
+{
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
+    $subscribed = Module::factory()->for($system)->create(['slug' => 'subscribed']);
+    $unsubscribed = Module::factory()->for($system)->create(['slug' => 'unsubscribed']);
+    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->for($subscribed)->released()->create();
+
+    $user = $role === 'super admin' ? User::factory()->superAdmin()->create() : User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create([
+        'admin' => $role === 'system admin',
+        'proofreader' => $role === 'proofreader',
+    ]);
+
+    if ($role !== 'super admin') {
+        match ($role) {
+            'system admin', 'member' => null,
+            'subscriber' => Subscription::factory()->for($user)->for($subscribed)->create(['editor' => false]),
+            'module editor' => [
+                Subscription::factory()->for($user)->for($core)->create(['editor' => false]),
+                Subscription::factory()->for($user)->for($subscribed)->editor()->create(),
+            ],
+            'proofreader' => Subscription::factory()->for($user)->for($subscribed)->create(['editor' => false]),
+            default => throw new InvalidArgumentException('Unknown permission-map role: '.$role),
+        };
+    }
+
+    return [
+        'user' => $user,
+        'system' => $system,
+        'core' => $core,
+        'subscribed' => $subscribed,
+        'unsubscribed' => $unsubscribed,
+    ];
 }
 
 // ── Module-level permission maps ──────────────────────────────────────────────
@@ -290,4 +333,96 @@ test('a super admin receives every system permission', function (): void {
         'membership.manage' => true,
         'module.create' => true,
     ]);
+});
+
+// ── Batched permission maps ──────────────────────────────────────────────────
+
+test('batched permission maps match single-item maps for every role', function (string $role): void {
+    $scenario = permissionMapScenario($role);
+    $user = $scenario['user'];
+    $system = $scenario['system'];
+    $modules = collect([$scenario['core'], $scenario['subscribed'], $scenario['unsubscribed']]);
+    actingAs($user);
+
+    $permissionMap = resolve(PermissionMap::class);
+
+    $batchedModules = $permissionMap->moduleMaps($user, $system, $modules);
+    $listed = modulePermissionsById($system);
+
+    foreach ($modules as $module) {
+        expect($batchedModules[$module->id])->toBe($permissionMap->module($user, $system, $module))
+            ->and($listed[$module->id])->toBe($batchedModules[$module->id]);
+    }
+
+    $batchedSystems = $permissionMap->systemMaps($user, collect([$system]));
+
+    expect($batchedSystems[$system->id])->toBe($permissionMap->system($user, $system))
+        ->and(getJson('/api/systems')->json('data.0.permissions'))->toBe($batchedSystems[$system->id]);
+})->with([
+    'system admin',
+    'module editor',
+    'subscriber',
+    'member',
+    'proofreader',
+    'super admin',
+]);
+
+test('batched system permission maps use a constant number of queries as systems grow', function (): void {
+    $user = User::factory()->create();
+    $first = System::factory()->create();
+    Membership::factory()->for($user)->for($first)->create();
+    $permissionMap = resolve(PermissionMap::class);
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $permissionMap->systemMaps($user, collect([$first]));
+    $smallCount = count($queries);
+
+    $systems = collect([$first]);
+    foreach (range(1, 4) as $index) {
+        $system = System::factory()->create(['slug' => 'extra-system-'.$index]);
+        Membership::factory()->for($user)->for($system)->create();
+        $systems->push($system);
+    }
+
+    $queries = [];
+    $permissionMap->systemMaps($user, $systems);
+    $largeCount = count($queries);
+
+    expect($largeCount)->toBe($smallCount);
+});
+
+test('batched module permission maps use a constant number of queries as modules grow', function (): void {
+    $system = System::factory()->create();
+    $user = User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    $first = Module::factory()->for($system)->create(['slug' => 'first']);
+    Subscription::factory()->for($user)->for($first)->create(['editor' => false]);
+    ModuleVersion::factory()->for($first)->released()->create();
+    $permissionMap = resolve(PermissionMap::class);
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $permissionMap->moduleMaps($user, $system, collect([$first]));
+    $smallCount = count($queries);
+
+    $modules = collect([$first]);
+    foreach (range(1, 4) as $index) {
+        $module = Module::factory()->for($system)->create(['slug' => 'extra-module-'.$index]);
+        Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
+        ModuleVersion::factory()->for($module)->released()->create();
+        $modules->push($module);
+    }
+
+    $queries = [];
+    $permissionMap->moduleMaps($user, $system, $modules);
+    $largeCount = count($queries);
+
+    expect($largeCount)->toBe($smallCount);
 });

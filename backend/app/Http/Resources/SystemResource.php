@@ -14,6 +14,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class SystemResource extends JsonResource
 {
     /**
+     * @param  array<string, bool>|null  $permissionMap
+     */
+    public function __construct(System $resource, private readonly ?array $permissionMap = null)
+    {
+        parent::__construct($resource);
+    }
+
+    /**
      * Transform the resource into an array.
      *
      * @return array<string, mixed>
@@ -26,7 +34,7 @@ final class SystemResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'config' => $this->config?->toArray(),
-            'permissions' => $this->permissions($request),
+            'permissions' => $this->permissionMap ?? $this->permissions($request),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Models\System;
 use App\Models\User;
+use App\Services\PermissionInputs;
 
 final class SystemPolicy
 {
@@ -48,9 +49,9 @@ final class SystemPolicy
     /**
      * System admins (admin membership) can update their own system.
      */
-    public function update(User $user, System $system): bool
+    public function update(User $user, System $system, ?PermissionInputs $inputs = null): bool
     {
-        return $system->isAdmin($user);
+        return $inputs?->isAdmin($system->id) ?? $system->isAdmin($user);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
 use App\Services\ContentAuthorization;
+use App\Services\PermissionInputs;
 
 final readonly class ModulePolicy
 {
@@ -40,24 +41,24 @@ final readonly class ModulePolicy
     /**
      * System admins can create modules within their system.
      */
-    public function create(User $user, System $system): bool
+    public function create(User $user, System $system, ?PermissionInputs $inputs = null): bool
     {
-        return $system->isAdmin($user);
+        return $inputs?->isAdmin($system->id) ?? $system->isAdmin($user);
     }
 
     /**
      * System admins and module editors can update a module.
      */
-    public function update(User $user, Module $module): bool
+    public function update(User $user, Module $module, ?PermissionInputs $inputs = null): bool
     {
-        return $this->contentAuthorization->edit($user, $module);
+        return $this->contentAuthorization->edit($user, $module, $inputs);
     }
 
     /**
      * Only system admins can delete a module.
      */
-    public function delete(User $user, Module $module): bool
+    public function delete(User $user, Module $module, ?PermissionInputs $inputs = null): bool
     {
-        return (bool) $module->system?->isAdmin($user);
+        return $inputs?->isAdmin($module->system_id) ?? (bool) $module->system?->isAdmin($user);
     }
 }

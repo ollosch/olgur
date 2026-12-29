@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateSystemRequest;
 use App\Http\Resources\SystemResource;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PermissionMap;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -17,8 +18,10 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-final class SystemController
+final readonly class SystemController
 {
+    public function __construct(private PermissionMap $permissionMap) {}
+
     /**
      * Display systems the authenticated user belongs to.
      */
@@ -26,10 +29,16 @@ final class SystemController
     {
         Gate::authorize('viewAny', System::class);
 
-        return SystemResource::collection(System::query()
+        $systems = System::query()
             ->whereHas('memberships', fn (Builder $query): Builder => $query->where('user_id', $user->id))
             ->orderBy('name')
-            ->get());
+            ->get();
+
+        $permissionMaps = $this->permissionMap->systemMaps($user, $systems);
+
+        return SystemResource::collection($systems->map(
+            fn (System $system): SystemResource => new SystemResource($system, $permissionMaps[$system->id]),
+        ));
     }
 
     /**

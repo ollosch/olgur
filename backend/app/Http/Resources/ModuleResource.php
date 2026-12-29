@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Module;
+use App\Models\System;
 use App\Models\User;
 use App\Services\PermissionMap;
 use Illuminate\Http\Request;
@@ -13,6 +14,17 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin Module */
 final class ModuleResource extends JsonResource
 {
+    /**
+     * @param  array<string, bool>|null  $permissionMap
+     */
+    public function __construct(
+        Module $resource,
+        private readonly ?array $permissionMap = null,
+        private readonly ?System $system = null,
+    ) {
+        parent::__construct($resource);
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -30,7 +42,7 @@ final class ModuleResource extends JsonResource
             'is_core' => $this->is_core,
             'sort_order' => $this->sort_order,
             'draft_revision' => $this->draft_revision,
-            'permissions' => $this->permissions($request),
+            'permissions' => $this->permissionMap ?? $this->permissions($request),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
@@ -47,6 +59,9 @@ final class ModuleResource extends JsonResource
         /** @var Module $module */
         $module = $this->resource;
 
-        return resolve(PermissionMap::class)->module($user, $module->system()->firstOrFail(), $module);
+        $system = $this->system ?? $module->system;
+        assert($system instanceof System);
+
+        return resolve(PermissionMap::class)->module($user, $system, $module);
     }
 }
