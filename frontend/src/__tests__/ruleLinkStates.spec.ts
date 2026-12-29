@@ -175,7 +175,7 @@ describe('rendered Rule link availability', () => {
     }
     expect(contentStore.resolveRuleRange('1.2-1.1', { moduleId: 'core' })).toBeNull()
     expect(contentStore.resolveRuleRange('1.1-1.9', { moduleId: 'core' })).toBeNull()
-    expect(contentStore.hasRuleReference('1.2-1.1', 'core')).toBe(false)
+    expect(contentStore.ruleReferenceState('1.2-1.1', { moduleId: 'core' })).toBe('unavailable')
   })
 
   it('resolves a bare local-number link in the module that owns the content', () => {

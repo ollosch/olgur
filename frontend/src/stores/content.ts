@@ -567,10 +567,6 @@ export const useContentStore = defineStore('content', () => {
     (): boolean => manifestLoadFailed.value || Object.keys(contentLoadFailures.value).length > 0,
   )
 
-  function isRuleAvailable(ruleId: string): boolean {
-    return rulesById.value.has(ruleId)
-  }
-
   /**
    * Switch the selected content source as one transaction. The target is
    * prepared into a one-shot staging map with its own failure map, so the
@@ -1055,17 +1051,6 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Projection of the shared resolution: validation accepts only a reference
-   * the resolver classifies as active or inactive, so it agrees with rendering
-   * on ambiguous, unavailable, reversed/invalid, and failed targets (including
-   * ranges).
-   */
-  function hasRuleReference(ref: string, moduleId: string): boolean {
-    const state = resolveReference(ref, { moduleId }).state
-    return state === 'active' || state === 'inactive'
-  }
-
-  /**
    * The slug shown for a link's module qualifier: `core` maps to the core
    * module's actual slug, while explicit slugs and unknown qualifiers pass
    * through unchanged.
@@ -1110,10 +1095,6 @@ export const useContentStore = defineStore('content', () => {
     }
     return entries
   })
-
-  const allGameData = computed((): GameDatum[] =>
-    activeModules.value.flatMap((m) => gameDataByModule.value[m.id] ?? []),
-  )
 
   /**
    * The active Sequence of Play: the selected Module's SOP first, otherwise
@@ -2191,7 +2172,6 @@ export const useContentStore = defineStore('content', () => {
     hasContentLoadFailures,
     manifestLoadFailed,
     hasGameDataLoadFailure,
-    isRuleAvailable,
     switchViewMode,
     viewSwitching,
     canSwitchView,
@@ -2213,7 +2193,6 @@ export const useContentStore = defineStore('content', () => {
     resolveRuleRange,
     ruleReferenceState,
     ruleModuleSlug,
-    hasRuleReference,
     childrenMap,
     ruleDepths,
     flattenedRulesByModule,
@@ -2222,7 +2201,6 @@ export const useContentStore = defineStore('content', () => {
     indexEntriesById,
     indexEntriesByParent,
     visibleIndexEntryIds,
-    allGameData,
     activeSop,
     activeFormationRoster,
     activeTables,

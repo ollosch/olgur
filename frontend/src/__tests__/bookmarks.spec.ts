@@ -230,7 +230,7 @@ describe('useBookmarkStore', () => {
     expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
     expect(resolved?.available).toBe(true)
     expect(resolved?.label).toBe('E.1 Expansion Rule')
-    expect(contentStore.isRuleAvailable('exp-1')).toBe(true)
+    expect(contentStore.rulesById.has('exp-1')).toBe(true)
   })
 
   it('treats draft targets present in the draft source as available', async () => {

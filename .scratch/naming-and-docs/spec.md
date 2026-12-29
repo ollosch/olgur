@@ -1,6 +1,6 @@
 # Naming, glossary, and docs reconciliation
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-29
 Source: Pre-release architecture review cards `naming-glossary` ("Align naming and docs with GLOSSARY.md") and `content-tool-concerns` ("Revisit the ADR-0001 seam trigger for tool data in content.ts"); owner decision on external Markdown links/images.

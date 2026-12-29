@@ -299,16 +299,16 @@ describe('useContentStore', () => {
       const range = contentStore.resolveRuleRange('E.1-E.2', { moduleSlug: 'exp' })
       expect(range?.from.id).toBe('rExp1')
       expect(range?.to.id).toBe('rExp2')
-      expect(contentStore.hasRuleReference('E.1', 'exp')).toBe(true)
+      expect(contentStore.ruleReferenceState('E.1', { moduleId: 'exp' })).toBe('inactive')
 
-      // A target rendering disables is not navigable and does not validate.
+      // A target rendering disables is not navigable and is unavailable.
       expect(contentStore.resolveRuleRange('E.1-E.9', { moduleSlug: 'exp' })).toBeNull()
-      expect(contentStore.hasRuleReference('E.1-E.9', 'exp')).toBe(false)
+      expect(contentStore.ruleReferenceState('E.1-E.9', { moduleId: 'exp' })).toBe('unavailable')
 
       // Reversed ranges are unavailable, not navigable, and make no unordered slice.
       expect(contentStore.ruleReferenceState('E.2-E.1', { moduleSlug: 'exp' })).toBe('unavailable')
       expect(contentStore.resolveRuleRange('E.2-E.1', { moduleSlug: 'exp' })).toBeNull()
-      expect(contentStore.hasRuleReference('E.2-E.1', 'exp')).toBe(false)
+      expect(contentStore.ruleReferenceState('E.2-E.1', { moduleId: 'exp' })).toBe('unavailable')
       expect(contentStore.resolveRuleReference('e.1', { moduleSlug: 'exp' })?.id).toBe('rExp1')
     })
 
@@ -427,7 +427,7 @@ describe('useContentStore', () => {
 
       expect(contentStore.activeModules.map((m) => m.id)).toEqual(['core'])
       expect(contentStore.rulesById.get('exp-parent')).toEqual(parent)
-      expect(contentStore.isRuleAvailable('exp-child')).toBe(true)
+      expect(contentStore.rulesById.has('exp-child')).toBe(true)
       expect(contentStore.childrenMap.get('exp-parent')?.map((r) => r.id)).toEqual(['exp-child'])
       expect(contentStore.flattenedRulesByModule.get('exp')?.map((r) => r.id)).toEqual([
         'exp-parent',
