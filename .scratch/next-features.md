@@ -1,5 +1,7 @@
 # Next features and later discussions
 
+> **Review ADR-0003 before next Tank Tool/table work:** `docs/adr/0003-table-model.md` records the two-table-class model (DB-backed semi-smart tables as the default; complex tables get their own code) and the removal of the full To Hit process from the Tank Tool. Revisit the Tank Tool and table plans accordingly.
+
 ## Ollo's Todos
 - **ASOP content review:** Manually review the 9 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import; `asop_converter.py` is a one-shot generator that overwrites it.
 - **Legacy `<br>` → newline conversion:** Rule content is canonical newlines; convert remaining legacy `<br>` line breaks manually during proofreading (do not bulk-migrate them in code).
