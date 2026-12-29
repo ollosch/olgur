@@ -183,6 +183,8 @@ Searches the active scope only — Core-only when no Module is selected, otherwi
 
 Inactive Modules, vehicle/ordnance rows (the Tank Tool tool entry is searchable but its units are not rows), formation rosters, Table bodies/notes, and TEC cell contents/notes are excluded. Tools publish their own entries only through the generic `publishedGroups` seam.
 
+Super Search is client-only for launch. It searches only content already loaded/downloaded into the browser for the active scope — Core-only when no Module is selected, otherwise Core plus the selected Module — filtered by the active-Module (`activeModuleIds`) and visible-Index (`visibleIndexEntryIds`) projections. It cannot search inactive/unsubscribed Modules, released snapshots that have not been downloaded, other unloaded Modules, or content across Systems. No backend search endpoint, route, index table, or API client is added now; a server-side search interface over released/draft scope with permission parity is a future option and out of scope.
+
 Selection behavior:
 
 - Rule result row (including its Rule-number span) or Enter on the first Rule -> navigate to `system-rule`

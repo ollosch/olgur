@@ -4,6 +4,15 @@ import type { GameDatum, IndexEntry, Rule } from '@/types/domain'
  * One pure search module for every search surface. It owns query normalization,
  * active-scope and visibility filtering, ranking, sorting, grouping, result caps,
  * and show-all/pagination. It has no Vue, Pinia, router, or DOM dependency.
+ *
+ * Super Search is client-only for launch: it searches only content already
+ * loaded/downloaded for the active scope (Core-only with no selected Module,
+ * otherwise Core + the selected Module), filtered by the active-Module and
+ * visible-Index projections. It cannot search inactive/unsubscribed Modules,
+ * released snapshots not downloaded, other unloaded Modules, or across Systems.
+ * No backend endpoint, route, index table, or API client exists now; a
+ * server-side search interface over released/draft scope with permission
+ * parity is a future option and out of scope.
  */
 
 export type BuiltInSearchResultKind = 'rule' | 'index' | 'table' | 'sop' | 'tool'

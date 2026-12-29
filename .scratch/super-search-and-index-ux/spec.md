@@ -1,6 +1,6 @@
 # Super Search And Index UX
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-29
 Source: Architecture review cards `search-tool-seam`, `search-provider-registry`, `search-double-navigation`, `index-visibility`, `server-search-scope`, plus the user-requested Super Search result-order change.
