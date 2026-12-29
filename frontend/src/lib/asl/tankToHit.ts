@@ -482,6 +482,9 @@ export function calculateTankToHit(
   if (typeof conditions.hindrance !== 'number' || !Number.isFinite(conditions.hindrance)) {
     fatal.push('Hindrance must be a finite number.')
   }
+  if (typeof conditions.leadership !== 'number' || !Number.isFinite(conditions.leadership)) {
+    fatal.push('Leadership DRM must be a finite number.')
+  }
   if (fatal.length > 0) {
     return { ...base, warnings: dedupeStrings(fatal) }
   }
@@ -1193,7 +1196,23 @@ export function calculateTankToHit(
     'firer-in-ocean-heavy-surf',
     conditions.firerInOceanHeavySurf === true,
   )
-  applyOtherFixedEntry('leadership', conditions.leadership === true)
+  const leadershipDrm = Math.trunc(conditions.leadership)
+  if (leadershipDrm !== 0) {
+    markSelected('leadership')
+    const leadershipRef = readEntry('leadership', 'fixed')
+    if (leadershipRef) {
+      drmRows.push(
+        makeRow(
+          'leadership',
+          leadershipRef,
+          leadershipDrm,
+          null,
+          'manual',
+          `Leadership DRM ${formatSigned(leadershipDrm)} entered (A.7.5.3.1).`,
+        ),
+      )
+    }
+  }
 
   // Case J/J1/J2
   if (isInfantryTarget) {

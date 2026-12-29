@@ -6,7 +6,6 @@ import type {
   AslAcquiredLevel,
   AslAttackConditions,
   AslBoundingMpSpent,
-  AslFiringStatus,
   AslTargetType,
   AslWeaponKind,
 } from '@/types/asl'
@@ -48,15 +47,7 @@ const emit = defineEmits<{
   'update:stabilized': [value: boolean]
 }>()
 
-const FIRING_STATUSES: ReadonlyArray<{ id: AslFiringStatus; label: string }> = [
-  { id: 'normal', label: 'Normal' },
-  { id: 'afph-stationary', label: 'Advancing Fire Phase (stationary)' },
-  { id: 'bounding-fire', label: 'Bounding/First Fire' },
-  { id: 'motion-fire', label: 'Motion Fire' },
-]
-
 const BOUNDING_MP_OPTIONS: ReadonlyArray<{ id: AslBoundingMpSpent; label: string }> = [
-  { id: 'gt3', label: '> 3 MP' },
   { id: '2.5-3', label: '2.5–3 MP' },
   { id: 'lte2', label: '≤ 2 MP' },
 ]
@@ -81,6 +72,7 @@ const firingStatus = computed(() => conditions.value.firingStatus)
 const isBounding = computed(
   () => firingStatus.value === 'bounding-fire' || firingStatus.value === 'motion-fire',
 )
+const isMotionFire = computed(() => firingStatus.value === 'motion-fire')
 const isAfph = computed(() => firingStatus.value === 'afph-stationary')
 const pinned = computed(() => conditions.value.pinned === true)
 const intensiveFire = computed(() => conditions.value.intensiveFire === true)
@@ -95,6 +87,18 @@ const deliberate = computed(() => conditions.value.deliberateImmobilization === 
 const tem = computed(() => conditions.value.tem)
 const hindrance = computed(() => conditions.value.hindrance)
 const caHexspines = computed(() => conditions.value.caHexspines)
+const leadership = computed(() => conditions.value.leadership)
+
+const bffReason = computed(() =>
+  isArea.value ? 'Not with Area Target Type' : null,
+)
+const motionFireReason = computed(() =>
+  isArea.value
+    ? 'Not with Area Target Type'
+    : !isBounding.value
+      ? 'Requires Bounding First Fire'
+      : null,
+)
 
 const engineCaseReason = computed(() => {
   const map = new Map<string, string>()
@@ -106,21 +110,6 @@ const engineCaseReason = computed(() => {
 
 function reasonFor(key: string, local: string | null): string | null {
   return engineCaseReason.value.get(key) ?? local
-}
-
-function firingStatusDisabled(status: AslFiringStatus): boolean {
-  return (
-    isArea.value &&
-    (status === 'bounding-fire' || status === 'motion-fire') &&
-    conditions.value.firingStatus !== status
-  )
-}
-
-function firingStatusReason(status: AslFiringStatus): string | null {
-  if (isArea.value && (status === 'bounding-fire' || status === 'motion-fire')) {
-    return 'Not with Area Target Type'
-  }
-  return null
 }
 
 function toggleDisabled(reason: string | null, active: boolean): boolean {
@@ -265,13 +254,10 @@ const bypassTcaEqualReason = computed(() => reasonFor('bypass-tca-equal', null))
 const FIRER_OTHER_CONDITIONS = [
   'overstacked',
   'encircled',
-  'cx',
-  'spottedFire',
   'bypassTcaChange',
   'bypassTcaEqual',
   'stun',
   'firerInOceanHeavySurf',
-  'leadership',
 ] as const
 
 const TARGET_OTHER_CONDITIONS = [
@@ -321,25 +307,34 @@ const temReason = computed(() =>
   ),
 )
 
-function setFiringStatus(status: AslFiringStatus): void {
-  if (
-    isArea.value &&
-    (status === 'bounding-fire' || status === 'motion-fire')
-  ) {
+function toggleAfph(): void {
+  if (isAfph.value) {
+    conditions.value.firingStatus = 'normal'
     return
   }
-  conditions.value.firingStatus = status
-  if (status === 'bounding-fire' || status === 'motion-fire') {
-    conditions.value.caChanged = false
-    conditions.value.caHexspines = 0
+  conditions.value.firingStatus = 'afph-stationary'
+  conditions.value.intensiveFire = false
+}
+
+function toggleBff(): void {
+  if (isArea.value) return
+  if (isBounding.value) {
+    conditions.value.firingStatus = 'normal'
+    return
   }
-  if (status === 'afph-stationary') {
-    conditions.value.intensiveFire = false
-  }
+  conditions.value.firingStatus = 'bounding-fire'
+  conditions.value.caChanged = false
+  conditions.value.caHexspines = 0
+}
+
+function toggleMotionFire(): void {
+  if (isArea.value || !isBounding.value) return
+  conditions.value.firingStatus = isMotionFire.value ? 'bounding-fire' : 'motion-fire'
 }
 
 function setBoundingMp(value: AslBoundingMpSpent): void {
-  conditions.value.boundingMpSpent = value
+  conditions.value.boundingMpSpent =
+    conditions.value.boundingMpSpent === value ? 'gt3' : value
 }
 
 function setPinned(value: boolean): void {
@@ -360,28 +355,50 @@ function setInFirerTerrain(value: boolean): void {
   conditions.value.inFirerTerrain = value
 }
 
-function setCaChanged(value: boolean): void {
-  if (value && caReason.value !== null) return
-  conditions.value.caChanged = value
-  conditions.value.caHexspines = value ? Math.max(1, Math.trunc(caHexspines.value || 1)) : 0
+function setCaHexspines(value: number): void {
+  if (caReason.value !== null) return
+  const next = Math.max(
+    0,
+    Math.trunc(Number.isFinite(value) ? value : 0),
+  )
+  conditions.value.caHexspines = next
+  conditions.value.caChanged = next > 0
 }
 
 function stepCaHexspines(delta: number): void {
   if (caReason.value !== null) return
-  const next = Math.max(1, Math.trunc(caHexspines.value || 1) + delta)
-  conditions.value.caChanged = true
-  conditions.value.caHexspines = next
+  const current = Number.isFinite(caHexspines.value)
+    ? Math.trunc(caHexspines.value)
+    : 0
+  setCaHexspines(current + delta)
 }
 
 function onCaHexspinesInput(event: Event): void {
   if (caReason.value !== null) return
   const raw = (event.target as HTMLInputElement).value
   const parsed = Number(raw)
-  conditions.value.caChanged = true
-  conditions.value.caHexspines =
-    raw.trim() === '' || !Number.isFinite(parsed)
-      ? 1
-      : Math.max(1, Math.trunc(parsed))
+  setCaHexspines(raw.trim() === '' || !Number.isFinite(parsed) ? 0 : parsed)
+}
+
+function setCx(value: boolean): void {
+  conditions.value.cx = value
+}
+
+function setSpottedFire(value: boolean): void {
+  conditions.value.spottedFire = value
+}
+
+function setLeadership(value: number): void {
+  const parsed = Number.isFinite(value) ? Math.trunc(value) : 0
+  conditions.value.leadership = Math.max(-10, Math.min(10, parsed))
+}
+
+function stepLeadership(delta: number): void {
+  setLeadership(leadership.value + delta)
+}
+
+function onLeadershipInput(event: Event): void {
+  setLeadership(Number((event.target as HTMLInputElement).value))
 }
 
 function setCaptured(value: boolean): void {
@@ -501,22 +518,54 @@ function setStabilized(value: boolean): void {
       </h4>
       <div class="flex flex-wrap gap-1">
         <button
-          v-for="status in FIRING_STATUSES"
-          :key="status.id"
           type="button"
-          :data-test="`firing-status-${status.id}`"
-          :aria-pressed="conditions.firingStatus === status.id ? 'true' : 'false'"
-          :disabled="firingStatusDisabled(status.id)"
-          :title="firingStatusReason(status.id) ?? undefined"
-          class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+          data-test="firing-status-afph-stationary"
+          :aria-pressed="isAfph ? 'true' : 'false'"
+          aria-label="Advancing Fire Phase (stationary)"
+          title="Advancing Fire Phase (stationary)"
+          class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
           :class="
-            conditions.firingStatus === status.id
+            isAfph
               ? 'border-primary bg-primary/15 text-foreground'
               : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
           "
-          @click="setFiringStatus(status.id)"
+          @click="toggleAfph"
         >
-          {{ status.label }}
+          AFPh
+        </button>
+        <button
+          type="button"
+          data-test="firing-status-bounding-fire"
+          :aria-pressed="isBounding ? 'true' : 'false'"
+          :disabled="bffReason !== null"
+          :title="bffReason ?? 'Bounding/First Fire'"
+          aria-label="Bounding/First Fire"
+          class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+          :class="
+            isBounding
+              ? 'border-primary bg-primary/15 text-foreground'
+              : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+          "
+          @click="toggleBff"
+        >
+          BFF
+        </button>
+        <button
+          type="button"
+          data-test="firing-status-motion-fire"
+          :aria-pressed="isMotionFire ? 'true' : 'false'"
+          :disabled="motionFireReason !== null"
+          :title="motionFireReason ?? 'Motion Fire'"
+          aria-label="Motion Fire"
+          class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+          :class="
+            isMotionFire
+              ? 'border-primary bg-primary/15 text-foreground'
+              : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+          "
+          @click="toggleMotionFire"
+        >
+          Motion Fire
         </button>
         <button
           v-if="props.showStabilized"
@@ -545,11 +594,8 @@ function setStabilized(value: boolean): void {
       <div
         v-if="isBounding"
         data-test="bounding-mp"
-        class="mt-2 flex flex-wrap items-center gap-1"
+        class="mt-2 flex items-center gap-1"
       >
-        <span class="text-[10px] font-medium text-muted-foreground">
-          MP spent in continuous LOS
-        </span>
         <button
           v-for="option in BOUNDING_MP_OPTIONS"
           :key="option.id"
@@ -578,13 +624,30 @@ function setStabilized(value: boolean): void {
           Firer
         </h4>
 
-        <div class="flex flex-wrap gap-1">
+        <div data-test="firer-row-1" class="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            data-test="condition-buttoned-up"
+            :aria-pressed="conditions.buttonedUp ? 'true' : 'false'"
+            aria-label="Buttoned Up"
+            title="Buttoned Up"
+            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+            :class="
+              conditions.buttonedUp
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+            "
+            @click="setButtonedUp(!conditions.buttonedUp)"
+          >
+            BU
+          </button>
           <button
             type="button"
             data-test="condition-pinned"
             :aria-pressed="conditions.pinned ? 'true' : 'false'"
             :disabled="toggleDisabled(pinnedReason, pinned)"
-            :title="pinnedReason ?? undefined"
+            aria-label="Pinned"
+            :title="pinnedReason ?? 'Pinned'"
             class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
             :class="
               conditions.pinned
@@ -597,24 +660,11 @@ function setStabilized(value: boolean): void {
           </button>
           <button
             type="button"
-            data-test="condition-buttoned-up"
-            :aria-pressed="conditions.buttonedUp ? 'true' : 'false'"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-            :class="
-              conditions.buttonedUp
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setButtonedUp(!conditions.buttonedUp)"
-          >
-            Buttoned Up
-          </button>
-          <button
-            type="button"
             data-test="condition-intensive-fire"
             :aria-pressed="conditions.intensiveFire ? 'true' : 'false'"
             :disabled="toggleDisabled(intensiveReason, intensiveFire)"
-            :title="intensiveReason ?? undefined"
+            aria-label="Intensive Fire"
+            :title="intensiveReason ?? 'Intensive Fire'"
             class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
             :class="
               conditions.intensiveFire
@@ -623,49 +673,23 @@ function setStabilized(value: boolean): void {
             "
             @click="setIntensiveFire(!conditions.intensiveFire)"
           >
-            Intensive Fire
+            Intensive
           </button>
           <button
             type="button"
-            data-test="condition-in-firer-terrain"
-            :aria-pressed="conditions.inFirerTerrain ? 'true' : 'false'"
+            data-test="condition-spotted-fire"
+            :aria-pressed="conditions.spottedFire ? 'true' : 'false'"
+            aria-label="Spotted Fire"
+            title="Spotted Fire, +2 (C.9.3.1)"
             class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
             :class="
-              conditions.inFirerTerrain
+              conditions.spottedFire
                 ? 'border-primary bg-primary/15 text-foreground'
                 : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
             "
-            @click="setInFirerTerrain(!conditions.inFirerTerrain)"
+            @click="setSpottedFire(!conditions.spottedFire)"
           >
-            In woods/building/rubble
-          </button>
-          <button
-            type="button"
-            data-test="condition-captured"
-            :aria-pressed="conditions.captured ? 'true' : 'false'"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-            :class="
-              conditions.captured
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setCaptured(!conditions.captured)"
-          >
-            Captured
-          </button>
-          <button
-            type="button"
-            data-test="condition-non-qualified"
-            :aria-pressed="conditions.nonQualified ? 'true' : 'false'"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-            :class="
-              conditions.nonQualified
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setNonQualified(!conditions.nonQualified)"
-          >
-            Non-qualified
+            Spotted
           </button>
         </div>
 
@@ -691,34 +715,19 @@ function setStabilized(value: boolean): void {
           RST/1MT must be Buttoned Up to fire the MA.
         </p>
 
-        <div class="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            data-test="condition-ca-changed"
-            :aria-pressed="conditions.caChanged ? 'true' : 'false'"
-            :disabled="toggleDisabled(caReason, conditions.caChanged)"
-            :title="caReason ?? undefined"
-            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-            :class="
-              conditions.caChanged
-                ? 'border-primary bg-primary/15 text-foreground'
-                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-            "
-            @click="setCaChanged(!conditions.caChanged)"
+        <div data-test="firer-row-2" class="flex flex-wrap items-center gap-1">
+          <span
+            data-test="ca-change-label"
+            class="text-[11px] font-medium text-muted-foreground"
           >
-            CA changed
-          </button>
-
-          <div
-            class="flex items-center gap-1"
-            data-test="ca-hexspines"
-          >
-            <span class="text-[10px] text-muted-foreground">Hexspines</span>
+            CA change
+          </span>
+          <div class="flex items-center gap-1" data-test="ca-hexspines">
             <button
               type="button"
               data-test="ca-hexspines-decrement"
-              aria-label="Decrease hexspines changed"
-              :disabled="caReason !== null"
+              aria-label="Decrease CA change in hexspines"
+              :disabled="caReason !== null || caHexspines <= 0"
               class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-45"
               @click="stepCaHexspines(-1)"
             >
@@ -727,9 +736,10 @@ function setStabilized(value: boolean): void {
             <input
               type="number"
               step="1"
-              min="1"
+              min="0"
               data-test="ca-hexspines-input"
-              aria-label="Hexspines changed"
+              aria-label="CA change in hexspines"
+              :title="caReason ?? 'CA change in hexspines (0 = unchanged)'"
               :value="caHexspines"
               :disabled="caReason !== null"
               class="tank-number-input h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-45"
@@ -738,7 +748,7 @@ function setStabilized(value: boolean): void {
             <button
               type="button"
               data-test="ca-hexspines-increment"
-              aria-label="Increase hexspines changed"
+              aria-label="Increase CA change in hexspines"
               :disabled="caReason !== null"
               class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-45"
               @click="stepCaHexspines(1)"
@@ -746,6 +756,22 @@ function setStabilized(value: boolean): void {
               +
             </button>
           </div>
+          <button
+            type="button"
+            data-test="condition-in-firer-terrain"
+            :aria-pressed="conditions.inFirerTerrain ? 'true' : 'false'"
+            aria-label="In woods/building/rubble"
+            title="In woods/building/rubble"
+            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+            :class="
+              conditions.inFirerTerrain
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+            "
+            @click="setInFirerTerrain(!conditions.inFirerTerrain)"
+          >
+            In woods/building/rubble
+          </button>
         </div>
         <p
           v-if="caReason"
@@ -755,13 +781,105 @@ function setStabilized(value: boolean): void {
           {{ caReason }}
         </p>
 
-        <div class="flex flex-wrap items-center gap-1">
+        <div data-test="firer-row-3" class="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            data-test="condition-cx"
+            :aria-pressed="conditions.cx ? 'true' : 'false'"
+            aria-label="CX"
+            title="CX, +1 (A.4.5.1)"
+            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+            :class="
+              conditions.cx
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+            "
+            @click="setCx(!conditions.cx)"
+          >
+            CX
+          </button>
+          <span
+            class="text-[11px] font-medium text-muted-foreground"
+            title="Leadership DRM (A.7.5.3.1)"
+          >
+            Ldr
+          </span>
+          <div class="flex items-center gap-1" data-test="leadership-control">
+            <button
+              type="button"
+              data-test="leadership-decrement"
+              aria-label="Decrease leadership DRM"
+              :disabled="leadership <= -10"
+              class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-45"
+              @click="stepLeadership(-1)"
+            >
+              −
+            </button>
+            <input
+              type="number"
+              step="1"
+              min="-10"
+              max="10"
+              data-test="leadership-input"
+              aria-label="Leadership DRM"
+              title="Leadership DRM (A.7.5.3.1)"
+              :value="leadership"
+              class="tank-number-input h-8 w-12 rounded border border-input bg-background px-1 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              @input="onLeadershipInput"
+            />
+            <button
+              type="button"
+              data-test="leadership-increment"
+              aria-label="Increase leadership DRM"
+              :disabled="leadership >= 10"
+              class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-45"
+              @click="stepLeadership(1)"
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <div data-test="firer-row-4" class="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            data-test="condition-non-qualified"
+            :aria-pressed="conditions.nonQualified ? 'true' : 'false'"
+            aria-label="Non-Qualified"
+            title="Non-Qualified"
+            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+            :class="
+              conditions.nonQualified
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+            "
+            @click="setNonQualified(!conditions.nonQualified)"
+          >
+            Non-Qualified
+          </button>
+          <button
+            type="button"
+            data-test="condition-captured"
+            :aria-pressed="conditions.captured ? 'true' : 'false'"
+            aria-label="Captured"
+            title="Captured"
+            class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
+            :class="
+              conditions.captured
+                ? 'border-primary bg-primary/15 text-foreground'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+            "
+            @click="setCaptured(!conditions.captured)"
+          >
+            Captured
+          </button>
           <button
             type="button"
             data-test="condition-deliberate-immobilization"
             :aria-pressed="conditions.deliberateImmobilization ? 'true' : 'false'"
             :disabled="toggleDisabled(caseGReason, deliberate)"
-            :title="caseGReason ?? undefined"
+            aria-label="Deliberate Immobilization"
+            :title="caseGReason ?? 'Deliberate Immobilization'"
             class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
             :class="
               conditions.deliberateImmobilization
@@ -770,7 +888,7 @@ function setStabilized(value: boolean): void {
             "
             @click="setDeliberate(!conditions.deliberateImmobilization)"
           >
-            Deliberate Immobilization
+            Delib. Immobilization
           </button>
         </div>
         <p
@@ -841,36 +959,6 @@ function setStabilized(value: boolean): void {
             </button>
             <button
               type="button"
-              data-test="condition-cx"
-              :aria-pressed="conditions.cx ? 'true' : 'false'"
-              title="CX, +1 (A.4.5.1)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.cx
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setOtherCondition('cx', !conditions.cx)"
-            >
-              CX
-            </button>
-            <button
-              type="button"
-              data-test="condition-spotted-fire"
-              :aria-pressed="conditions.spottedFire ? 'true' : 'false'"
-              title="Spotted Fire, +2 (C.9.3.1)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.spottedFire
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setOtherCondition('spottedFire', !conditions.spottedFire)"
-            >
-              Spotted Fire
-            </button>
-            <button
-              type="button"
               data-test="condition-bypass-tca-change"
               :aria-pressed="conditions.bypassTcaChange ? 'true' : 'false'"
               title="Bypass TCA change to/through side Target Facing, +1 (D.2.3.2.1)"
@@ -937,21 +1025,6 @@ function setStabilized(value: boolean): void {
               "
             >
               Firer in ocean heavy surf
-            </button>
-            <button
-              type="button"
-              data-test="condition-leadership"
-              :aria-pressed="conditions.leadership ? 'true' : 'false'"
-              title="Leadership: base -1 DRM for one leader directing fire (+x; A.7.5.3.1)"
-              class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-              :class="
-                conditions.leadership
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-              "
-              @click="setOtherCondition('leadership', !conditions.leadership)"
-            >
-              Leadership
             </button>
           </div>
           <p

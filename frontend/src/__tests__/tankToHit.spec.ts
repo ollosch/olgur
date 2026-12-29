@@ -98,7 +98,7 @@ function conditions(overrides: Partial<AslAttackConditions> = {}): AslAttackCond
     bypassTcaEqual: false,
     stun: false,
     firerInOceanHeavySurf: false,
-    leadership: false,
+    leadership: 0,
     vsOverstackedPersonnel: false,
     vsMotorcyclist: false,
     vsCavalry: false,
@@ -1054,7 +1054,6 @@ describe('tank To Hit engine — C5/C6 other modifiers', () => {
     'bypassTcaEqual',
     'stun',
     'firerInOceanHeavySurf',
-    'leadership',
     'vsOverstackedPersonnel',
     'vsMotorcyclist',
     'vsCavalry',
@@ -1128,14 +1127,6 @@ describe('tank To Hit engine — C5/C6 other modifiers', () => {
       noteRefs: ['latw'],
     },
     {
-      field: 'leadership',
-      id: 'leadership',
-      source: 'C5',
-      amount: -1,
-      ruleRefs: ['A.7.5.3.1'],
-      noteRefs: [],
-    },
-    {
       field: 'vsOverstackedPersonnel',
       id: 'vs-overstacked-personnel',
       source: 'C6',
@@ -1185,11 +1176,12 @@ describe('tank To Hit engine — C5/C6 other modifiers', () => {
     },
   ]
 
-  it('defaults every C5/C6 boolean modifier to false in the shared condition factory', () => {
+  it('defaults every C5/C6 boolean modifier to false and leadership DRM to 0 in the shared condition factory', () => {
     const base = conditions()
     for (const field of NEW_FIELDS) {
       expect(base[field]).toBe(false)
     }
+    expect(base.leadership).toBe(0)
   })
 
   it('applies each C5/C6 fixed modifier from its structured entry', () => {
@@ -1210,15 +1202,36 @@ describe('tank To Hit engine — C5/C6 other modifiers', () => {
       expect(result.finalTh).toBe(10 - spec.amount)
     }
 
-    const leadership = calc({ conditions: { leadership: true } })
-    expect(leadership.drmRows[0]?.detail).toContain('-1')
-    expect(leadership.drmRows[0]?.detail).toContain('leader')
-
     const aerial = calc({ conditions: { aerialUpperCliffCave: true } })
     expect(aerial.drmRows[0]?.detail).toContain('Base/Crest Level')
 
     const stun = calc({ conditions: { stun: true } })
     expect(stun.drmRows[0]?.label).toContain('KGP SSR12')
+  })
+
+  it('applies the entered numeric Leadership DRM when non-zero and omits it at 0', () => {
+    const none = calc({ conditions: { leadership: 0 } })
+    expect(rowIds(none)).not.toContain('leadership')
+    expect(none.drmTotal).toBe(0)
+
+    for (const drm of [-2, -1, 1]) {
+      const result = calc({ conditions: { leadership: drm } })
+      expect(result.available).toBe(true)
+      expect(result.drmRows).toEqual([
+        expect.objectContaining({
+          id: 'leadership',
+          source: 'C5',
+          caseId: null,
+          label: 'Leadership',
+          amount: drm,
+          origin: 'manual',
+          ruleRefs: ['A.7.5.3.1'],
+          detail: expect.stringContaining(`${drm > 0 ? '+' : ''}${drm}`),
+        }),
+      ])
+      expect(result.drmTotal).toBe(drm)
+      expect(result.finalTh).toBe(10 - drm)
+    }
   })
 
   it('bypass-tca-equal follows the Case A first-hexspine gun-type values and terrain doubling', () => {
@@ -1320,7 +1333,7 @@ describe('tank To Hit engine — C5/C6 other modifiers', () => {
         buttonedUp: true,
         overstacked: true,
         cx: true,
-        leadership: true,
+        leadership: -1,
         targetMoving: true,
         vsCavalry: true,
         vsWadingVehicle: true,
@@ -1404,7 +1417,7 @@ describe('tank To Hit engine — C5/C6 other modifiers', () => {
         bypassTcaEqual: true,
         stun: true,
         firerInOceanHeavySurf: true,
-        leadership: true,
+        leadership: -1,
         vsOverstackedPersonnel: true,
         vsMotorcyclist: true,
         vsCavalry: true,

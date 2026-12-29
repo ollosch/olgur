@@ -84,7 +84,8 @@ export interface AslAttackConditions {
   bypassTcaEqual: boolean
   stun: boolean
   firerInOceanHeavySurf: boolean
-  leadership: boolean
+  /** Leadership DRM entered directly; 0 means no leadership modifier. */
+  leadership: number
   /** C6 other target modifiers. */
   vsOverstackedPersonnel: boolean
   vsMotorcyclist: boolean

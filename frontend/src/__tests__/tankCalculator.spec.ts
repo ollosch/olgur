@@ -1107,17 +1107,29 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'conditions-target-other-toggle')
     expect(byTest(wrapper, 'conditions-firer-other-panel').exists()).toBe(true)
     expect(byTest(wrapper, 'conditions-target-other-panel').exists()).toBe(true)
+    expect(
+      byTest(wrapper, 'conditions-firer-other-panel')
+        .find('[data-test="condition-spotted-fire"]')
+        .exists(),
+    ).toBe(false)
+    expect(
+      byTest(wrapper, 'conditions-firer-other-panel')
+        .find('[data-test="condition-cx"]')
+        .exists(),
+    ).toBe(false)
+    expect(
+      byTest(wrapper, 'conditions-firer-other-panel')
+        .find('[data-test="leadership-input"]')
+        .exists(),
+    ).toBe(false)
 
     const firerButtons: Array<[string, keyof typeof store.calculator.conditions]> = [
       ['condition-overstacked', 'overstacked'],
       ['condition-encircled', 'encircled'],
-      ['condition-cx', 'cx'],
-      ['condition-spotted-fire', 'spottedFire'],
       ['condition-bypass-tca-change', 'bypassTcaChange'],
       ['condition-bypass-tca-equal', 'bypassTcaEqual'],
       ['condition-stun', 'stun'],
       ['condition-firer-in-ocean-heavy-surf', 'firerInOceanHeavySurf'],
-      ['condition-leadership', 'leadership'],
     ]
     const targetButtons: Array<[string, keyof typeof store.calculator.conditions]> = [
       ['condition-vs-overstacked-personnel', 'vsOverstackedPersonnel'],
@@ -1150,15 +1162,21 @@ describe('Tank Tool unified Calculator', () => {
     }
 
     await clickTest(wrapper, 'condition-spotted-fire')
-    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
     expect(byTest(wrapper, 'result-drm-total').text()).toBe('+2')
+    await clickTest(wrapper, 'condition-cx')
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
+    await clickTest(wrapper, 'condition-cx')
+    await clickTest(wrapper, 'condition-overstacked')
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
     await clickTest(wrapper, 'condition-vs-cavalry')
     expect(byTest(wrapper, 'conditions-target-other-count').text()).toBe('1 active')
-    expect(byTest(wrapper, 'result-drm-total').text()).toBe('0')
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('+1')
 
     await clickTest(wrapper, 'conditions-firer-other-toggle')
     expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('1 active')
     await clickTest(wrapper, 'conditions-firer-other-toggle')
+    await clickTest(wrapper, 'condition-overstacked')
     await clickTest(wrapper, 'condition-spotted-fire')
 
     await clickTest(wrapper, 'condition-bypass-tca-equal')
@@ -1176,6 +1194,175 @@ describe('Tank Tool unified Calculator', () => {
     expect(store.calculator.conditions.bypassTcaEqual).toBe(false)
   })
 
+  it('toggles firing status without Normal and layers Motion Fire with restricted MP chips', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+
+    expect(existsByTest(wrapper, 'firing-status-normal')).toBe(false)
+    expect(store.calculator.conditions.firingStatus).toBe('normal')
+    expect(byTest(wrapper, 'firing-status-afph-stationary').text()).toBe('AFPh')
+    expect(byTest(wrapper, 'firing-status-bounding-fire').text()).toBe('BFF')
+    expect(byTest(wrapper, 'firing-status-motion-fire').text()).toBe('Motion Fire')
+
+    // AFPh toggles Case B on and off back to normal.
+    await clickTest(wrapper, 'firing-status-afph-stationary')
+    expect(store.calculator.conditions.firingStatus).toBe('afph-stationary')
+    expect(byTest(wrapper, 'firing-status-afph-stationary').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('aria-pressed')).toBe('false')
+    await clickTest(wrapper, 'firing-status-afph-stationary')
+    expect(store.calculator.conditions.firingStatus).toBe('normal')
+    expect(byTest(wrapper, 'firing-status-afph-stationary').attributes('aria-pressed')).toBe('false')
+
+    // Motion Fire is unavailable until BFF is active.
+    expect(byTest(wrapper, 'firing-status-motion-fire').attributes('disabled')).toBeDefined()
+
+    // BFF toggles Case C and reveals only the two restricted MP chips on one row.
+    await clickTest(wrapper, 'firing-status-bounding-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('bounding-fire')
+    expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'bounding-mp').exists()).toBe(true)
+    expect(byTest(wrapper, 'bounding-mp').text()).not.toContain('MP spent in continuous LOS')
+    expect(byTest(wrapper, 'bounding-mp').text()).not.toContain('> 3 MP')
+    expect(existsByTest(wrapper, 'bounding-mp-gt3')).toBe(false)
+    expect(byTest(wrapper, 'bounding-mp-2.5-3').text()).toBe('2.5–3 MP')
+    expect(byTest(wrapper, 'bounding-mp-lte2').text()).toBe('≤ 2 MP')
+    expect(byTest(wrapper, 'bounding-mp').classes()).not.toContain('flex-wrap')
+    expect(byTest(wrapper, 'firing-status-motion-fire').attributes('disabled')).toBeUndefined()
+
+    // Clicking an active MP chip clears it back to the internal gt3 default.
+    expect(store.calculator.conditions.boundingMpSpent).toBe('gt3')
+    await clickTest(wrapper, 'bounding-mp-2.5-3')
+    expect(store.calculator.conditions.boundingMpSpent).toBe('2.5-3')
+    expect(byTest(wrapper, 'bounding-mp-2.5-3').attributes('aria-pressed')).toBe('true')
+    await clickTest(wrapper, 'bounding-mp-2.5-3')
+    expect(store.calculator.conditions.boundingMpSpent).toBe('gt3')
+    await clickTest(wrapper, 'bounding-mp-lte2')
+    expect(store.calculator.conditions.boundingMpSpent).toBe('lte2')
+    await clickTest(wrapper, 'bounding-mp-lte2')
+    expect(store.calculator.conditions.boundingMpSpent).toBe('gt3')
+
+    // Motion Fire layers on BFF and toggles back to bounding-fire.
+    await clickTest(wrapper, 'firing-status-motion-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('motion-fire')
+    expect(byTest(wrapper, 'firing-status-motion-fire').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('aria-pressed')).toBe('true')
+    expect(byTest(wrapper, 'bounding-mp').exists()).toBe(true)
+    await clickTest(wrapper, 'firing-status-motion-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('bounding-fire')
+    await clickTest(wrapper, 'firing-status-motion-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('motion-fire')
+
+    // AFPh and BFF are mutually exclusive; turning BFF off clears Motion Fire.
+    await clickTest(wrapper, 'firing-status-afph-stationary')
+    expect(store.calculator.conditions.firingStatus).toBe('afph-stationary')
+    expect(byTest(wrapper, 'bounding-mp').exists()).toBe(false)
+    await clickTest(wrapper, 'firing-status-bounding-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('bounding-fire')
+    expect(byTest(wrapper, 'firing-status-afph-stationary').attributes('aria-pressed')).toBe('false')
+    await clickTest(wrapper, 'firing-status-motion-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('motion-fire')
+    await clickTest(wrapper, 'firing-status-bounding-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('normal')
+    expect(byTest(wrapper, 'firing-status-motion-fire').attributes('aria-pressed')).toBe('false')
+    expect(byTest(wrapper, 'firing-status-motion-fire').attributes('disabled')).toBeDefined()
+    expect(existsByTest(wrapper, 'bounding-mp')).toBe(false)
+  })
+
+  it('disables BFF and Motion Fire for Area while keeping AFPh available', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+    await selectTarget(wrapper, null)
+    await clickTest(wrapper, 'tank-to-hit-target-type-area')
+    expect(store.calculator.targetType).toBe('area')
+    expect(byTest(wrapper, 'firing-status-area-reason').text()).toContain('Bounding First Fire')
+    expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'firing-status-bounding-fire').attributes('title')).toBe(
+      'Not with Area Target Type',
+    )
+    expect(byTest(wrapper, 'firing-status-motion-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'firing-status-afph-stationary').attributes('disabled')).toBeUndefined()
+    await clickTest(wrapper, 'firing-status-afph-stationary')
+    expect(store.calculator.conditions.firingStatus).toBe('afph-stationary')
+  })
+
+  it('renders compact firer rows with short labels, 0-based CA stepper, and numeric Leadership DRM', async () => {
+    const { wrapper, store } = await setupWorkedExample()
+    await clickTest(wrapper, 'tank-calculator-include-to-hit')
+    await setTestValue(wrapper, 'tank-calculator-range', '5')
+
+    const row1 = byTest(wrapper, 'firer-row-1')
+    expect(row1.classes()).toContain('flex-wrap')
+    expect(row1.text()).toContain('BU')
+    expect(row1.text()).toContain('Pinned')
+    expect(row1.text()).toContain('Intensive')
+    expect(row1.text()).toContain('Spotted')
+    expect(byTest(wrapper, 'condition-buttoned-up').text()).toBe('BU')
+    expect(byTest(wrapper, 'condition-buttoned-up').attributes('aria-label')).toBe('Buttoned Up')
+    expect(byTest(wrapper, 'condition-buttoned-up').attributes('title')).toBe('Buttoned Up')
+    expect(byTest(wrapper, 'condition-intensive-fire').text()).toBe('Intensive')
+    expect(byTest(wrapper, 'condition-intensive-fire').attributes('aria-label')).toBe(
+      'Intensive Fire',
+    )
+    expect(byTest(wrapper, 'condition-spotted-fire').text()).toBe('Spotted')
+    expect(byTest(wrapper, 'condition-spotted-fire').attributes('aria-label')).toBe('Spotted Fire')
+    expect(byTest(wrapper, 'condition-spotted-fire').attributes('title')).toContain('Spotted Fire')
+    expect(byTest(wrapper, 'condition-spotted-fire').attributes('title')).toContain('C.9.3.1')
+
+    const row2 = byTest(wrapper, 'firer-row-2')
+    expect(row2.classes()).toContain('flex-wrap')
+    expect(row2.text()).toContain('CA change')
+    expect(existsByTest(wrapper, 'condition-ca-changed')).toBe(false)
+    expect(byTest(wrapper, 'ca-hexspines-input').attributes('min')).toBe('0')
+    expect(byTest(wrapper, 'ca-hexspines-input').element).toHaveProperty('value', '0')
+    expect(store.calculator.conditions.caChanged).toBe(false)
+    expect(byTest(wrapper, 'ca-hexspines-decrement').attributes('disabled')).toBeDefined()
+    await clickTest(wrapper, 'ca-hexspines-increment')
+    expect(store.calculator.conditions.caChanged).toBe(true)
+    expect(store.calculator.conditions.caHexspines).toBe(1)
+    expect(byTest(wrapper, 'ca-hexspines-input').element).toHaveProperty('value', '1')
+    await clickTest(wrapper, 'ca-hexspines-decrement')
+    expect(store.calculator.conditions.caChanged).toBe(false)
+    expect(store.calculator.conditions.caHexspines).toBe(0)
+    await setTestValue(wrapper, 'ca-hexspines-input', 2)
+    expect(store.calculator.conditions.caChanged).toBe(true)
+    expect(store.calculator.conditions.caHexspines).toBe(2)
+    await setTestValue(wrapper, 'ca-hexspines-input', 0)
+    expect(store.calculator.conditions.caChanged).toBe(false)
+    expect(store.calculator.conditions.caHexspines).toBe(0)
+
+    const row3 = byTest(wrapper, 'firer-row-3')
+    expect(row3.classes()).toContain('flex-wrap')
+    expect(row3.text()).toContain('CX')
+    expect(row3.text()).toContain('Ldr')
+    expect(byTest(wrapper, 'leadership-input').element).toHaveProperty('value', '0')
+    expect(store.calculator.conditions.leadership).toBe(0)
+    await clickTest(wrapper, 'leadership-decrement')
+    expect(store.calculator.conditions.leadership).toBe(-1)
+    expect(byTest(wrapper, 'leadership-input').element).toHaveProperty('value', '-1')
+    await setTestValue(wrapper, 'leadership-input', -2)
+    expect(store.calculator.conditions.leadership).toBe(-2)
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('-2')
+    await setTestValue(wrapper, 'leadership-input', 0)
+    expect(store.calculator.conditions.leadership).toBe(0)
+    expect(byTest(wrapper, 'result-drm-total').text()).toBe('0')
+    await clickTest(wrapper, 'condition-spotted-fire')
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
+    await clickTest(wrapper, 'condition-cx')
+    expect(store.calculator.conditions.cx).toBe(true)
+    expect(byTest(wrapper, 'conditions-firer-other-count').text()).toBe('0 active')
+
+    const row4 = byTest(wrapper, 'firer-row-4')
+    expect(row4.classes()).toContain('flex-wrap')
+    expect(row4.text()).toContain('Non-Qualified')
+    expect(row4.text()).toContain('Captured')
+    expect(row4.text()).toContain('Delib. Immobilization')
+    expect(byTest(wrapper, 'condition-deliberate-immobilization').attributes('aria-label')).toBe(
+      'Deliberate Immobilization',
+    )
+  })
+
   it('preserves disabled reasons, Case G validation, Hull Down/TEM and other core condition conflicts', async () => {
     const { wrapper, store } = await setupWorkedExample()
     await clickTest(wrapper, 'tank-calculator-include-to-hit')
@@ -1185,9 +1372,13 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'firing-status-bounding-fire')
     expect(store.calculator.conditions.firingStatus).toBe('bounding-fire')
     expect(byTest(wrapper, 'bounding-mp').exists()).toBe(true)
-    expect(byTest(wrapper, 'condition-ca-changed').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'ca-hexspines-input').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'ca-hexspines-input').attributes('title')).toContain(
+      'Not with Bounding First Fire',
+    )
     expect(byTest(wrapper, 'conditions-firer').text()).toContain('Not with Bounding First Fire')
-    await clickTest(wrapper, 'firing-status-normal')
+    await clickTest(wrapper, 'firing-status-bounding-fire')
+    expect(store.calculator.conditions.firingStatus).toBe('normal')
 
     // Hull Down in core conflicts with TEM only while To Hit conditions are active.
     await clickTest(wrapper, 'tem-increment')
@@ -1233,10 +1424,16 @@ describe('Tank Tool unified Calculator', () => {
     // Pinned / Intensive Fire conflict and AFPh restriction.
     await clickTest(wrapper, 'condition-pinned')
     expect(byTest(wrapper, 'condition-intensive-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-intensive-fire').attributes('title')).toContain(
+      'Not with Pinned firer',
+    )
     expect(byTest(wrapper, 'conditions-firer').text()).toContain('Not with Pinned firer')
     await clickTest(wrapper, 'condition-pinned')
     await clickTest(wrapper, 'firing-status-afph-stationary')
     expect(byTest(wrapper, 'condition-intensive-fire').attributes('disabled')).toBeDefined()
+    expect(byTest(wrapper, 'condition-intensive-fire').attributes('title')).toContain(
+      'Not in the Advance Fire Phase',
+    )
     expect(byTest(wrapper, 'conditions-firer').text()).toContain(
       'Not in the Advance Fire Phase',
     )
@@ -1457,6 +1654,7 @@ describe('Tank Tool unified Calculator', () => {
     await clickTest(wrapper, 'conditions-target-other-toggle')
     await clickTest(wrapper, 'conditions-firer-other-toggle')
     await clickTest(wrapper, 'condition-spotted-fire')
+    await clickTest(wrapper, 'condition-overstacked')
     await clickTest(wrapper, 'condition-vs-cavalry')
     await setTestValue(wrapper, 'tank-calculator-range', '12')
 
@@ -1468,6 +1666,7 @@ describe('Tank Tool unified Calculator', () => {
       includeToHit: true,
     })
     expect(store.calculator.conditions.spottedFire).toBe(true)
+    expect(store.calculator.conditions.overstacked).toBe(true)
     expect(store.calculator.conditions.vsCavalry).toBe(true)
 
     await wrapper.find('[data-test="tank-panel-close"]').trigger('click')
@@ -1514,6 +1713,7 @@ describe('Tank Tool unified Calculator', () => {
       'tank-to-hit-target-size',
       'tank-to-hit-caliber',
       'ca-hexspines-input',
+      'leadership-input',
       'tem-input',
       'hindrance-input',
     ]) {

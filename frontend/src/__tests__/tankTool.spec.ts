@@ -44,6 +44,7 @@ describe('tank tool session store', () => {
         hullDown: false,
         tem: 0,
         hindrance: 0,
+        leadership: 0,
       }),
       includeToHit: false,
     })
@@ -60,7 +61,6 @@ describe('tank tool session store', () => {
       'bypassTcaEqual',
       'stun',
       'firerInOceanHeavySurf',
-      'leadership',
       'vsOverstackedPersonnel',
       'vsMotorcyclist',
       'vsCavalry',
@@ -71,6 +71,7 @@ describe('tank tool session store', () => {
     for (const field of conditionFields) {
       expect(store.calculator.conditions[field]).toBe(false)
     }
+    expect(store.calculator.conditions.leadership).toBe(0)
   })
 
   it('does not expose legacy tab, kill-matrix, or to-hit store state or actions', () => {
@@ -170,6 +171,7 @@ describe('tank tool session store', () => {
     store.calculator.conditions.vsCavalry = true
     store.calculator.conditions.concealed = true
     store.calculator.conditions.spottedFire = true
+    store.calculator.conditions.leadership = -2
     store.calculator.conditions.stun = true
     store.calculator.conditions.aerialUpperCliffCave = true
     store.calculator.conditions.targetInOceanHeavySurf = true
@@ -208,6 +210,7 @@ describe('tank tool session store', () => {
       targetMpSpent: 'other',
       tem: 0,
       hindrance: 0,
+      leadership: 0,
       hullDown: false,
       concealed: false,
     })

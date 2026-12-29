@@ -981,7 +981,7 @@ function defaultConditions(
     bypassTcaEqual: false,
     stun: false,
     firerInOceanHeavySurf: false,
-    leadership: false,
+    leadership: 0,
     vsOverstackedPersonnel: false,
     vsMotorcyclist: false,
     vsCavalry: false,
