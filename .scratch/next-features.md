@@ -30,6 +30,7 @@
 - **Rule picker reference exclusion:** Normalize stored Rule references (including the reserved `core:` qualifier and ranges) before excluding already-linked Rules in `RuleSearchInput`/`EditIndexEntryDialog`.
 - **Trim eager Index editor mounts and duplicate pager/hydration logic:** Mount `EditIndexEntryDialog` only when opened; share the search “more…” pager and result hydration between the overlay and Index tab; debounce/memoize overlay search if needed.
 - **Revisit ADR-0001 after content-seam work:** Reassess whether ADR-0001's seam inventory still describes `content.ts`, especially as tool-owned projections (formation, tank, terrain) grow.
+- **Game-data singleton policy belongs in core?** The backend currently enforces one `sop` and one `formation` GameDatum per Module under the locked Draft mutation seam because Formation Manager expects a single roster accessor. Revisit whether formation singleton enforcement is tool-specific leakage into core and should instead be metadata-driven or owned by the tool.
 
 ## Postponed or not part of the baseline
 - **Proofreading:** Temporary and experimental; postpone for now. Preserve the existing legacy flag and stored role data; do not redesign permissions as part of it. The proofread list and UI cover only Rules and Index entries; SOP/game-data proofread UI is removed while backend game-datum proofread support remains for this redesign.

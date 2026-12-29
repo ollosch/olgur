@@ -95,7 +95,8 @@ final class Module extends Model
     /**
      * The module's sequence-of-play row, if it defines one.
      *
-     * A module has at most one SOP (enforced by game-data validation).
+     * A module has at most one SOP, enforced under the Module-locked Draft
+     * mutation seam (with early request validation for ordinary 422s).
      */
     public function sop(): ?GameDatum
     {
@@ -107,8 +108,9 @@ final class Module extends Model
     /**
      * The module's formation roster row, if it defines one.
      *
-     * A module has at most one formation roster (enforced by game-data
-     * validation).
+     * A module has at most one formation roster, enforced under the
+     * Module-locked Draft mutation seam (with early request validation for
+     * ordinary 422s).
      */
     public function formation(): ?GameDatum
     {

@@ -305,7 +305,10 @@ test('store rejects a second sop for a module', function (): void {
         'slug' => 'another-sop',
         'name' => 'Another SOP',
         'content' => [],
-    ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['type'])
+        ->assertJsonPath('errors.type.0', 'This module already has a sequence of play.');
 });
 
 test('store rejects a second formation roster for a module', function (): void {
@@ -324,7 +327,10 @@ test('store rejects a second formation roster for a module', function (): void {
         'slug' => 'formation-another',
         'name' => 'Another Roster',
         'content' => ['id' => 'another', 'name' => 'Another Roster', 'sides' => []],
-    ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['type'])
+        ->assertJsonPath('errors.type.0', 'This module already has a formation roster.');
 });
 
 test('store allows a formation roster on another module', function (): void {
@@ -575,7 +581,10 @@ test('update rejects changing a non-formation datum into a second formation', fu
         'slug' => 'formation-other',
         'name' => 'Infantry Fire Table',
         'content' => ['rows' => []],
-    ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['type'])
+        ->assertJsonPath('errors.type.0', 'This module already has a formation roster.');
 });
 
 test('update rejects a payload without type instead of merging the stored type', function (): void {
@@ -701,7 +710,10 @@ test('update rejects changing a non-sop datum into a second sop', function (): v
         'slug' => 'another-sop',
         'name' => 'Another SOP',
         'content' => ['phases' => []],
-    ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['type'])
+        ->assertJsonPath('errors.type.0', 'This module already has a sequence of play.');
 });
 
 test('update allows changing a datum to a non-sop type', function (): void {

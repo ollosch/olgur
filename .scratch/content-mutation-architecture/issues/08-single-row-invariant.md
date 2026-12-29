@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Do NOT add a database unique constraint/index for singleton game-data types (owner declined); leave `backend/database/migrations/2026_04_07_142850_create_game_data_table.php` schema unchanged for this.
 - [ ] Keep early validation in `backend/app/Rules/UniqueModuleSop.php` and `backend/app/Rules/UniqueModuleFormation.php` for ordinary 422 responses from `ValidatesGameDatum`/requests.

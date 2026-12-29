@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Enums\ContentEntityType;
+use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Validation\ValidationException;
 
 final readonly class GameDatumAdapter extends AbstractContentEntityAdapter
 {
@@ -31,7 +33,28 @@ final readonly class GameDatumAdapter extends AbstractContentEntityAdapter
      */
     public function assertDraftWriteAllowed(Module $module, ?Model $entity, array $attributes): void
     {
-        // Game data has no cross-row draft invariant beyond request validation yet.
+        /** @var string $type */
+        $type = $attributes['type'];
+
+        $message = match ($type) {
+            GameDataType::Sop->value => 'This module already has a sequence of play.',
+            GameDataType::Formation->value => 'This module already has a formation roster.',
+            default => null,
+        };
+
+        if ($message === null) {
+            return;
+        }
+
+        $query = $module->gameData()->where('type', $type);
+
+        if ($entity instanceof GameDatum) {
+            $query->whereKeyNot($entity->id);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages(['type' => $message]);
+        }
     }
 
     /**
