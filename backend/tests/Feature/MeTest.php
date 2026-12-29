@@ -91,6 +91,29 @@ it('returns empty memberships when user has none', function (): void {
     expect($response->json('data'))->toBeEmpty();
 });
 
+it('returns the authenticated user personal membership config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create([
+        'config' => [
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'sop' => ['hidden_topics' => ['night']],
+            'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+            'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
+        ],
+    ]);
+    actingAs($user);
+
+    $response = getJson('/api/me/memberships')->assertSuccessful();
+
+    $response->assertJsonPath('data.0.config', [
+        'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+        'sop' => ['hidden_topics' => ['night']],
+        'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+        'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
+    ]);
+});
+
 // ── /me/subscriptions ─────────────────────────────────────────────────────────
 
 it('returns 401 for unauthenticated users on subscriptions endpoint', function (): void {
@@ -277,6 +300,7 @@ it('member can update their own membership config', function (): void {
         ->assertSuccessful();
 
     $response->assertJsonPath('data.id', $membership->id);
+    $response->assertJsonPath('data.config.bookmarks', $config['bookmarks']);
 
     $fresh = $membership->fresh();
     expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz']]);
@@ -475,11 +499,18 @@ it('saving only terrain_chart preserves sop, bookmarks, and selected module', fu
     ]);
     actingAs($user);
 
-    patchJson('/api/me/memberships/'.$system->id, [
+    $response = patchJson('/api/me/memberships/'.$system->id, [
         'config' => [
             'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
         ],
     ])->assertSuccessful();
+
+    $response->assertJsonPath('data.config', [
+        'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+        'sop' => ['hidden_topics' => ['night']],
+        'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+        'selected_module_id' => $moduleId,
+    ]);
 
     $fresh = $membership->fresh();
     expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abc123']])

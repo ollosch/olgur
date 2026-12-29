@@ -44,7 +44,8 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/Membership.php`
 - Join table between `users` and `systems`.
 - Fields: `admin`, `proofreader`, `config`.
-- `admin` means system-level admin rights including membership management. Can create, modify and delete modules and their contents. Any system admin can grant or revoke `admin` and/or `proofreader` on a membership through `PATCH /api/systems/{system}/memberships/{membership}`; the request accepts either or both boolean flags and the membership resource exposes both. There is no invite API; memberships are created directly.
+- `admin` means system-level admin rights including membership management. Can create, modify and delete modules and their contents. Any system admin can grant or revoke `admin` and/or `proofreader` on a membership through `PATCH /api/systems/{system}/memberships/{membership}`; the request accepts either or both boolean flags and the admin membership resource exposes both. There is no invite API; memberships are created directly.
+- Two membership projections are returned to the API. `AdminMembershipResource` is used by the system admin membership endpoints (`GET`/`POST` `/api/systems/{system}/memberships` and `PATCH` `/api/systems/{system}/memberships/{membership}`): it returns `id`, `system_id`, `user_id`, `user_name`, `user_email`, `admin`, `proofreader`, `created_at`, and `updated_at`, and never includes personal `config`. `MembershipResource` (with `config`) is used by the self endpoints `GET /api/me/memberships` and `PATCH /api/me/memberships/{system}` so the owner keeps their personal memberships config.
 - `proofreader` is the per-system explicit proofreader flag grantable by a system admin. System admins and Module editors can proofread by default; explicit proofreaders may proofread content in Modules they can view. Proofreading requires ability to view the target Module (subscription or system admin) and is review-only: it grants no content edit or Draft access (see `content.proofread`).
 - System administrators are co-owners: they may manage the system, its access, and its content. There is no separate non-delegable owner role; `super_admin` is the operational recovery authority.
 - `config` stores per-user, per-system runtime state such as bookmarks, reading preferences, and the currently-played module selection (`selected_module_id`).
@@ -342,14 +343,14 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 - `GET /api/me`
 - `PATCH /api/me`
-- `GET /api/me/memberships`
+- `GET /api/me/memberships` — self `MembershipResource`, including personal `config`
 - `GET /api/me/subscriptions`
-- `PATCH /api/me/memberships/{system}`
+- `PATCH /api/me/memberships/{system}` — self `MembershipResource`, including the merged personal `config`
 
 ### System And Module Endpoints
 
 - `apiResource('systems', ...)`
-- `apiResource('systems.memberships', ...)` except `show`
+- `apiResource('systems.memberships', ...)` except `show` — admin `AdminMembershipResource` listing/mutation projection without personal `config` (the list eager-loads `user` for `user_name`/`user_email`)
 - `apiResource('systems.modules', ...)`
 - `GET /api/systems/{system}/manifest`
 - `GET /api/systems/{system}/lint`

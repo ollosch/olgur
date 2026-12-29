@@ -17,7 +17,17 @@ export interface Subscription {
   editor: boolean
 }
 
-export interface MembershipWithUser extends Membership {
+export interface AdminMembership {
+  id: string
+  system_id: string
+  user_id: string
+  admin: boolean
+  proofreader: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MembershipWithUser extends AdminMembership {
   user_name: string
   user_email: string
 }
@@ -161,15 +171,8 @@ export interface MembershipConfig {
   selected_module_id?: string | null
 }
 
-export interface Membership {
-  id: string
-  system_id: string
-  user_id: string
-  admin: boolean
-  proofreader: boolean
+export interface Membership extends AdminMembership {
   config: MembershipConfig | null
-  created_at: string
-  updated_at: string
 }
 
 export interface Rule {

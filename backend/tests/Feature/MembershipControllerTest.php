@@ -7,7 +7,9 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -45,6 +47,87 @@ test('index returns memberships to system admins', function (): void {
         ->assertSuccessful();
 
     expect($response->json('data'))->toHaveCount(3); // admin + 2 others
+});
+
+test('index exposes role and user fields without personal membership config', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $member = User::factory()->create();
+    Membership::factory()->for($member)->for($system)->create([
+        'proofreader' => true,
+        'config' => [
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'sop' => ['hidden_topics' => ['night']],
+            'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+            'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
+        ],
+    ]);
+    actingAs($admin);
+
+    $response = getJson('/api/systems/'.$system->id.'/memberships')
+        ->assertSuccessful();
+
+    $items = collect($response->json('data'));
+    expect($items)->toHaveCount(2);
+
+    $adminItem = $items->firstWhere('user_id', $admin->id);
+    $memberItem = $items->firstWhere('user_id', $member->id);
+
+    expect($adminItem)
+        ->toMatchArray([
+            'system_id' => $system->id,
+            'user_name' => $admin->name,
+            'user_email' => $admin->email,
+            'admin' => true,
+            'proofreader' => false,
+        ])
+        ->not->toHaveKey('config')
+        ->and($memberItem)
+        ->toMatchArray([
+            'system_id' => $system->id,
+            'user_name' => $member->name,
+            'user_email' => $member->email,
+            'admin' => false,
+            'proofreader' => true,
+        ])
+        ->not->toHaveKey('config')
+        ->and(array_keys($memberItem))
+        ->toEqualCanonicalizing([
+            'id',
+            'system_id',
+            'user_id',
+            'user_name',
+            'user_email',
+            'admin',
+            'proofreader',
+            'created_at',
+            'updated_at',
+        ]);
+});
+
+test('index eager-loads users without per-member queries', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    Membership::factory()->for($system)->count(5)->create();
+    actingAs($admin);
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = mb_strtolower($query->sql);
+    });
+
+    $response = getJson('/api/systems/'.$system->id.'/memberships')
+        ->assertSuccessful();
+
+    expect($response->json('data'))->toHaveCount(6);
+
+    $userQueries = collect($queries)->filter(fn (string $sql): bool => str_contains($sql, 'from "users"')
+        || str_contains($sql, 'from `users`')
+        || str_contains($sql, 'from users'));
+
+    expect($userQueries)->toHaveCount(1);
 });
 
 test('index is forbidden for non-admin members', function (): void {
@@ -108,7 +191,35 @@ test('system admin can add another user to the system', function (): void {
     ])->assertCreated();
 
     $response->assertJsonPath('data.user_id', $user->id);
+    $response->assertJsonPath('data.user_name', $user->name);
+    $response->assertJsonPath('data.user_email', $user->email);
+    $response->assertJsonMissingPath('data.config');
     assertDatabaseHas('memberships', ['user_id' => $user->id, 'system_id' => $system->id]);
+});
+
+test('store response redacts personal membership config for existing self-join', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create([
+        'config' => [
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
+        ],
+    ]);
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+        ->assertSuccessful();
+
+    expect($response->json('data'))
+        ->toMatchArray([
+            'user_id' => $user->id,
+            'user_name' => $user->name,
+            'user_email' => $user->email,
+        ])
+        ->not->toHaveKey('config');
 });
 
 test('system admin can add another user as admin', function (): void {
@@ -297,14 +408,34 @@ test('system admin can promote a member to admin', function (): void {
     $system = System::factory()->create();
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
-    $membership = Membership::factory()->for($system)->create(['admin' => false]);
+    $member = User::factory()->create();
+    $membership = Membership::factory()->for($member)->for($system)->create([
+        'admin' => false,
+        'config' => [
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'sop' => ['hidden_topics' => ['night']],
+            'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+            'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
+        ],
+    ]);
     actingAs($admin);
 
     $response = patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['admin' => true, 'config' => []])
         ->assertSuccessful();
 
     $response->assertJsonPath('data.admin', true);
+    $response->assertJsonPath('data.user_id', $member->id);
+    $response->assertJsonPath('data.user_name', $member->name);
+    $response->assertJsonPath('data.user_email', $member->email);
+
+    expect($response->json('data'))->not->toHaveKey('config');
     assertDatabaseHas('memberships', ['id' => $membership->id, 'admin' => true]);
+    expect($membership->fresh()?->config->toArray())->toMatchArray([
+        'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+        'sop' => ['hidden_topics' => ['night']],
+        'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+        'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
+    ]);
 });
 
 test('system admin can grant and revoke proofreader without changing admin', function (): void {

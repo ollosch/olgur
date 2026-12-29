@@ -5,6 +5,7 @@ import { useSystemStore } from '@/stores/system'
 import { useReaderContextStore } from '@/stores/readerContext'
 import type { ApiResult } from '@/lib/http'
 import type {
+  AdminMembership,
   Membership,
   Subscription,
   UserSubscription,
@@ -105,14 +106,13 @@ export const useMembershipStore = defineStore('membership', () => {
    * stubbed payments are enabled. Joining is idempotent and always
    * auto-subscribes the new member to the core module.
    */
-  async function joinSystem(systemId: string): Promise<ApiResult<Membership>> {
-    const result = await post<ApiResource<Membership>, { config: Record<string, unknown> }>(
+  async function joinSystem(systemId: string): Promise<ApiResult<AdminMembership>> {
+    const result = await post<ApiResource<AdminMembership>, { config: Record<string, unknown> }>(
       `/systems/${systemId}/memberships`,
       { config: {} },
     )
     if (!result.ok) return result
 
-    membershipsBySystem.value[systemId] = result.data.data
     await Promise.all([fetchMemberships(), fetchSubscriptions(), systemStore.fetchSystems()])
     return { ok: true, data: result.data.data }
   }

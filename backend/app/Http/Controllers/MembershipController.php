@@ -7,7 +7,7 @@ namespace App\Http\Controllers;
 use App\Actions\ProvisionMembership;
 use App\Http\Requests\StoreMembershipRequest;
 use App\Http\Requests\UpdateMembershipRequest;
-use App\Http\Resources\MembershipResource;
+use App\Http\Resources\AdminMembershipResource;
 use App\Models\Membership;
 use App\Models\Module;
 use App\Models\Subscription;
@@ -28,7 +28,7 @@ final class MembershipController
     {
         Gate::authorize('viewAny', [Membership::class, $system]);
 
-        return MembershipResource::collection(
+        return AdminMembershipResource::collection(
             $system->memberships()->with('user')->oldest()->get()
         );
     }
@@ -40,7 +40,7 @@ final class MembershipController
         StoreMembershipRequest $request,
         System $system,
         ProvisionMembership $provisionMembership,
-    ): MembershipResource {
+    ): AdminMembershipResource {
         $validated = $request->validated();
 
         /** @var User $member */
@@ -60,7 +60,7 @@ final class MembershipController
 
         if ($existing !== null) {
             if ($isSelf && StubbedPayments::enabled()) {
-                return new MembershipResource($existing);
+                return new AdminMembershipResource($existing->loadMissing('user'));
             }
 
             abort(409, 'The user is already a member of this system.');
@@ -75,19 +75,19 @@ final class MembershipController
             modules: $coreModule instanceof Module ? [$coreModule] : [],
         );
 
-        return new MembershipResource($membership);
+        return new AdminMembershipResource($membership->loadMissing('user'));
     }
 
     /**
      * Update a membership (grant/revoke admin or proofreader).
      */
-    public function update(UpdateMembershipRequest $request, System $system, Membership $membership): MembershipResource
+    public function update(UpdateMembershipRequest $request, System $system, Membership $membership): AdminMembershipResource
     {
         Gate::authorize('update', $membership);
 
         $membership->update($request->validated());
 
-        return new MembershipResource($membership);
+        return new AdminMembershipResource($membership->loadMissing('user'));
     }
 
     /**

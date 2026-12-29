@@ -23,7 +23,13 @@ vi.mock('@/composables/useApi', () => ({
 
 import { useMembershipStore } from '@/stores/membership'
 import { useSystemStore } from '@/stores/system'
-import type { DiscoverableSystem, Membership, Subscription, System } from '@/types/domain'
+import type {
+  DiscoverableSystem,
+  Membership,
+  MembershipWithUser,
+  Subscription,
+  System,
+} from '@/types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -63,6 +69,21 @@ function makeDiscoverable(id: string, name: string): DiscoverableSystem {
     release_summary: { released_module_count: 1, released_modules: [] },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
+  }
+}
+
+function makeAdminMembership(overrides: Partial<MembershipWithUser> = {}): MembershipWithUser {
+  return {
+    id: 'mem-sys1',
+    system_id: 'sys1',
+    user_id: 'user1',
+    user_name: 'Test User',
+    user_email: 'test@example.com',
+    admin: false,
+    proofreader: false,
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+    ...overrides,
   }
 }
 
@@ -152,11 +173,12 @@ describe('useMembershipStore', () => {
   })
 
   describe('joinSystem', () => {
-    it('posts a self-join and refreshes memberships, subscriptions, and systems', async () => {
+    it('posts a self-join and refreshes memberships, subscriptions, and systems without relying on the redacted join response config', async () => {
+      const joinResponse = makeAdminMembership()
       const joined = makeMembership('sys1')
       const coreSubscription = makeSubscription('mod-core')
 
-      mockPost.mockResolvedValue({ ok: true, data: { data: joined } })
+      mockPost.mockResolvedValue({ ok: true, data: { data: joinResponse } })
       mockGet.mockImplementation((url: string) => {
         if (url === '/me/memberships') {
           return Promise.resolve({ ok: true, data: { data: [joined] } })
