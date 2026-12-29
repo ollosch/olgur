@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Data\MembershipConfig;
 use App\Models\Membership;
 use App\Models\Module;
 use App\Models\Subscription;
@@ -175,7 +176,22 @@ test('user cannot join a system themselves', function (): void {
     $system = System::factory()->create();
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])->assertForbidden();
+    postJson('/api/systems/'.$system->id.'/memberships')->assertForbidden();
+});
+
+test('store rejects config on membership create', function (): void {
+    $admin = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $member = User::factory()->create();
+    actingAs($admin);
+
+    postJson('/api/systems/'.$system->id.'/memberships', [
+        'user_id' => $member->id,
+        'config' => [],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['config']);
+
+    assertDatabaseMissing('memberships', ['user_id' => $member->id, 'system_id' => $system->id]);
 });
 
 test('system admin can add another user to the system', function (): void {
@@ -187,7 +203,6 @@ test('system admin can add another user to the system', function (): void {
 
     $response = postJson('/api/systems/'.$system->id.'/memberships', [
         'user_id' => $user->id,
-        'config' => [],
     ])->assertCreated();
 
     $response->assertJsonPath('data.user_id', $user->id);
@@ -195,6 +210,9 @@ test('system admin can add another user to the system', function (): void {
     $response->assertJsonPath('data.user_email', $user->email);
     $response->assertJsonMissingPath('data.config');
     assertDatabaseHas('memberships', ['user_id' => $user->id, 'system_id' => $system->id]);
+
+    $membership = Membership::query()->where('user_id', $user->id)->where('system_id', $system->id)->firstOrFail();
+    expect($membership->config->toArray())->toBe(MembershipConfig::fromArray([])->toArray());
 });
 
 test('store response redacts personal membership config for existing self-join', function (): void {
@@ -210,7 +228,7 @@ test('store response redacts personal membership config for existing self-join',
     ]);
     actingAs($user);
 
-    $response = postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+    $response = postJson('/api/systems/'.$system->id.'/memberships')
         ->assertSuccessful();
 
     expect($response->json('data'))
@@ -232,7 +250,6 @@ test('system admin can add another user as admin', function (): void {
     $response = postJson('/api/systems/'.$system->id.'/memberships', [
         'user_id' => $user->id,
         'admin' => true,
-        'config' => [],
     ])->assertCreated();
 
     $response->assertJsonPath('data.admin', true);
@@ -245,7 +262,7 @@ test('self-join is refused when stubbed payments are disabled', function (): voi
     $system = System::factory()->create();
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])->assertForbidden();
+    postJson('/api/systems/'.$system->id.'/memberships')->assertForbidden();
 
     assertDatabaseMissing('memberships', ['user_id' => $user->id, 'system_id' => $system->id]);
 });
@@ -258,7 +275,7 @@ test('self-join creates a membership and subscribes to core when stubbed payment
     $user = User::factory()->create();
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+    postJson('/api/systems/'.$system->id.'/memberships')
         ->assertCreated()
         ->assertJsonPath('data.user_id', $user->id)
         ->assertJsonPath('data.admin', false);
@@ -279,10 +296,10 @@ test('self-join is idempotent when stubbed payments are enabled', function (): v
     $user = User::factory()->create();
     actingAs($user);
 
-    $first = postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])->assertCreated();
+    $first = postJson('/api/systems/'.$system->id.'/memberships')->assertCreated();
     $membershipId = $first->json('data.id');
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+    postJson('/api/systems/'.$system->id.'/memberships')
         ->assertSuccessful()
         ->assertJsonPath('data.id', $membershipId);
 
@@ -299,7 +316,6 @@ test('self-join cannot grant admin when stubbed payments are enabled', function 
 
     postJson('/api/systems/'.$system->id.'/memberships', [
         'admin' => true,
-        'config' => [],
     ])->assertCreated()->assertJsonPath('data.admin', false);
 
     assertDatabaseHas('memberships', [
@@ -321,7 +337,6 @@ test('admin adding another user still conflicts on duplicates when stubbed payme
 
     postJson('/api/systems/'.$system->id.'/memberships', [
         'user_id' => $user->id,
-        'config' => [],
     ])->assertConflict();
 });
 
@@ -335,7 +350,6 @@ test('store auto-subscribes the new member to the core module', function (): voi
 
     postJson('/api/systems/'.$system->id.'/memberships', [
         'user_id' => $user->id,
-        'config' => [],
     ])->assertCreated();
 
     assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $core->id]);
@@ -347,7 +361,7 @@ test('regular user cannot add another user to the system', function (): void {
     $other = User::factory()->create();
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['user_id' => $other->id, 'config' => []])
+    postJson('/api/systems/'.$system->id.'/memberships', ['user_id' => $other->id])
         ->assertForbidden();
 });
 
@@ -359,7 +373,7 @@ test('flag-off self re-join is forbidden even when already a member', function (
     Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+    postJson('/api/systems/'.$system->id.'/memberships')
         ->assertForbidden();
 });
 
@@ -371,7 +385,7 @@ test('flag-off admin self duplicate still conflicts', function (): void {
     Membership::factory()->for($admin)->for($system)->admin()->create();
     actingAs($admin);
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['config' => []])
+    postJson('/api/systems/'.$system->id.'/memberships')
         ->assertConflict();
 });
 
@@ -392,7 +406,7 @@ test('store returns 409 when duplicate user_id is provided', function (): void {
     Membership::factory()->for($user)->for($system)->create();
     actingAs($admin);
 
-    postJson('/api/systems/'.$system->id.'/memberships', ['user_id' => $user->id, 'config' => []])
+    postJson('/api/systems/'.$system->id.'/memberships', ['user_id' => $user->id])
         ->assertConflict();
 });
 

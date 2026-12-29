@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Actions\ProvisionMembership;
 use App\Data\MembershipConfig;
 use App\Models\Membership;
+use App\Models\Module;
+use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -103,6 +106,33 @@ test('isMember returns true when user has a membership', function (): void {
     $membership = Membership::factory()->for($user)->for($system)->create();
 
     expect($membership->isMember($user))->toBeTrue();
+});
+
+// ── ProvisionMembership ───────────────────────────────────────────────────────
+
+test('provision membership creates a membership with default empty config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+
+    $membership = resolve(ProvisionMembership::class)->execute($user, $system);
+
+    expect($membership->fresh()?->config->toArray())
+        ->toBe(MembershipConfig::fromArray([])->toArray());
+});
+
+test('provision membership grants editor only to newly created requested module subscriptions', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    resolve(ProvisionMembership::class)->execute($user, $system, modules: [$module], editor: true);
+
+    $subscription = Subscription::query()
+        ->where('user_id', $user->id)
+        ->where('module_id', $module->id)
+        ->firstOrFail();
+
+    expect($subscription->editor)->toBeTrue();
 });
 
 // ── MembershipConfig ──────────────────────────────────────────────────────────

@@ -107,10 +107,7 @@ export const useMembershipStore = defineStore('membership', () => {
    * auto-subscribes the new member to the core module.
    */
   async function joinSystem(systemId: string): Promise<ApiResult<AdminMembership>> {
-    const result = await post<ApiResource<AdminMembership>, { config: Record<string, unknown> }>(
-      `/systems/${systemId}/memberships`,
-      { config: {} },
-    )
+    const result = await post<ApiResource<AdminMembership>>(`/systems/${systemId}/memberships`)
     if (!result.ok) return result
 
     await Promise.all([fetchMemberships(), fetchSubscriptions(), systemStore.fetchSystems()])

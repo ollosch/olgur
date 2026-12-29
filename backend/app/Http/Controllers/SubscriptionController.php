@@ -50,6 +50,7 @@ final class SubscriptionController
             : $request->user();
 
         $isSelf = $subscriber->id === $request->user()?->id;
+        $editor = ! $isSelf && (bool) ($validated['editor'] ?? false);
 
         Gate::authorize('create', [Subscription::class, $system, $subscriber]);
 
@@ -65,7 +66,7 @@ final class SubscriptionController
             abort(409, 'The user is already subscribed to this module.');
         }
 
-        $subscription = $subscribeToModule->execute($subscriber, $module);
+        $subscription = $subscribeToModule->execute($subscriber, $module, $editor);
 
         return new SubscriptionResource($subscription);
     }

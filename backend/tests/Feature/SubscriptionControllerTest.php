@@ -115,8 +115,36 @@ test('system admin can subscribe another user to a module', function (): void {
     $response = postJson(subscriptionUrl($system, $module), ['user_id' => $member->id])
         ->assertSuccessful();
 
-    $response->assertJsonPath('data.user_id', $member->id);
-    assertDatabaseHas('subscriptions', ['user_id' => $member->id, 'module_id' => $module->id]);
+    $response->assertJsonPath('data.user_id', $member->id)
+        ->assertJsonPath('data.editor', false);
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $member->id,
+        'module_id' => $module->id,
+        'editor' => false,
+    ]);
+});
+
+test('system admin can subscribe another user as editor on create', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $member = User::factory()->create();
+    Membership::factory()->for($member)->for($system)->create();
+    $module = Module::factory()->for($system)->core()->create();
+    actingAs($admin);
+
+    $response = postJson(subscriptionUrl($system, $module), [
+        'user_id' => $member->id,
+        'editor' => true,
+    ])->assertSuccessful();
+
+    $response->assertJsonPath('data.user_id', $member->id)
+        ->assertJsonPath('data.editor', true);
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $member->id,
+        'module_id' => $module->id,
+        'editor' => true,
+    ]);
 });
 
 test('regular user cannot subscribe another user to a module', function (): void {
@@ -171,6 +199,33 @@ test('subscribing a member to an expansion auto-subscribes them to core', functi
 
     assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $expansion->id]);
     assertDatabaseHas('subscriptions', ['user_id' => $user->id, 'module_id' => $core->id]);
+});
+
+test('admin granting editor on an expansion leaves the auto-subscribed core non-editor', function (): void {
+    $user = User::factory()->create();
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    $expansion = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    postJson(subscriptionUrl($system, $expansion), [
+        'user_id' => $user->id,
+        'editor' => true,
+    ])->assertSuccessful();
+
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $user->id,
+        'module_id' => $expansion->id,
+        'editor' => true,
+    ]);
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $user->id,
+        'module_id' => $core->id,
+        'editor' => false,
+    ]);
 });
 
 test('system admin cannot subscribe a user who is not a member', function (): void {
@@ -721,6 +776,29 @@ test('self-subscribe cannot grant editor when stubbed payments are enabled', fun
         ->assertSuccessful();
 
     expect($response->json('data.editor'))->toBeFalsy();
+
+    assertDatabaseHas('subscriptions', [
+        'user_id' => $user->id,
+        'module_id' => $module->id,
+        'editor' => false,
+    ]);
+});
+
+test('self-subscribe strips editor even when the caller supplies their own user_id', function (): void {
+    Config::set('payments.stubbed', true);
+
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    $response = postJson(subscriptionUrl($system, $module), [
+        'user_id' => $user->id,
+        'editor' => true,
+    ])->assertSuccessful();
+
+    expect($response->json('data.editor'))->toBeFalse();
 
     assertDatabaseHas('subscriptions', [
         'user_id' => $user->id,

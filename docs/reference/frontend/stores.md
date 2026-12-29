@@ -48,7 +48,7 @@ Owns:
 Key behaviors:
 
 - `fetchMemberships()` / `fetchSubscriptions()` / `refreshMembership(systemId)` load the current user's memberships and subscriptions.
-- `joinSystem(systemId)` performs the simulated self-service join (`POST /systems/{system}/memberships` with `{ config: {} }`), stores the returned membership, and refreshes memberships, subscriptions, and the system list. The shared simulated-join flow (`useSimulatedJoin` + `SimulatedJoinDialog`) calls it for System presentation and Module detail.
+- `joinSystem(systemId)` performs the simulated self-service join (`POST /systems/{system}/memberships` with no request body), stores the returned membership, and refreshes memberships, subscriptions, and the system list. The shared simulated-join flow (`useSimulatedJoin` + `SimulatedJoinDialog`) calls it for System presentation and Module detail.
 - `updateMembership(systemId, config)` — `PATCH /me/memberships/{system}` with the given config object, then stores the response. `SystemView` uses it as the SOP and TEC preference adapters, sending `{ sop: { hidden_topics } }` or `{ terrain_chart: { pto, dto, bookmarks } }` respectively; the viewers/surfaces themselves never import the membership store and accept the same serializable state through their props/adapter seams.
 - `selectModule(systemId, moduleId | null)` — persists the "currently played" module as `selected_module_id`; `null` clears the selection (browsing becomes Core-only). Drives `contentStore`'s composition model and updates the explicit selection in the device `readerContext` copy.
 - `resetAccount()` — clears memberships/subscriptions and ends the active reader session when the account changes; an epoch guard discards responses started before the reset.

@@ -49,6 +49,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - `proofreader` is the per-system explicit proofreader flag grantable by a system admin. System admins and Module editors can proofread by default; explicit proofreaders may proofread content in Modules they can view. Proofreading requires ability to view the target Module (subscription or system admin) and is review-only: it grants no content edit or Draft access (see `content.proofread`).
 - System administrators are co-owners: they may manage the system, its access, and its content. There is no separate non-delegable owner role; `super_admin` is the operational recovery authority.
 - `config` stores per-user, per-system runtime state such as bookmarks, reading preferences, and the currently-played module selection (`selected_module_id`).
+- Membership creation takes only optional `user_id` and `admin` fields; `POST /api/systems/{system}/memberships` rejects `config` with `422` and persists the default empty config (`ProvisionMembership` writes `config => []`). Personal config changes use the merge contract `PATCH /api/me/memberships/{system}` (create-then-PATCH).
 - Membership grants access to a system and lets members browse its module metadata. Subscriptions control module content access; system admins also have access to all module content.
 
 ### Subscription
@@ -59,6 +60,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - `editor` means create, modify and delete access for module content, plus update access to module metadata. Only a system admin can delete a module.
 - A membership alone does not grant module content access; the user must also hold a subscription for that module unless they are a system admin.
 - Core subscription is always automatic: creating a membership or subscribing to any expansion auto-subscribes the user to core. Core subscriptions are never individually revocable; they are removed only atomically with the membership. The core subscription's `editor` flag is the "core editor" marker.
+- `POST /api/systems/{system}/modules/{module}/subscriptions` takes optional `user_id` and, only with a supplied `user_id`, optional boolean `editor`. A system admin subscribing another member persists `editor` atomically on the newly created requested-module subscription; self-service/self-subscribe requests always strip `editor` to `false`. The auto-subscribed core subscription stays non-editor, existing subscriptions are preserved (`firstOrCreate` idempotence), and later toggles use `PATCH /api/systems/{system}/modules/{module}/subscriptions/{subscription}`.
 
 ### Rule
 
@@ -174,6 +176,7 @@ Current shape in `memberships.config` (typed by `App\Data\MembershipConfig`):
 
 Important current behavior:
 
+- Membership creation writes the default empty config; `POST /api/systems/{system}/memberships` does not accept `config` (`422` validation error if supplied). Config changes only through the self `PATCH /api/me/memberships/{system}` merge contract (create-then-PATCH).
 - `PATCH /api/me/memberships/{system}` merges the submitted subset into the stored config (`array_merge`); omitted keys are preserved, so saving only one tool-grouped key preserves the other tool keys, `bookmarks`, and `selected_module_id`. The former top-level `ignored_tags` key is removed pre-production (no migration).
 - `UpdateMembershipConfigRequest` validates the submitted keys: `selected_module_id` is a nullable string (max 26) that must reference a Module in the route System to which the authenticated user is subscribed (`422` otherwise); each bookmark `type` must be one of `rule`, `table`, `unit`, `mode` must be `draft` or `release`, and optional `label` / `sublabel` strings are preserved for display. `config.bookmarks`, `config.sop.hidden_topics`, and `config.terrain_chart.bookmarks` accept at most 500 items each, alongside the existing per-item bounds. Tool-grouped keys are validated per their guide; `MembershipConfig::fromArray`/`toArray` normalize missing/invalid keys to safe defaults and round-trip all keys.
 - `selected_module_id` is a frontend display preference, not an entitlement: a subscriber is still entitled to read every module they are subscribed to. The selection only scopes which modules contribute to the composed reading view (core always first, plus the selected module; `null` means Core-only). The backend stores it and nulls it when that module's subscription is revoked.
@@ -193,7 +196,7 @@ Important current behavior:
 Action: `backend/app/Actions/ProvisionMembership.php`
 
 - Owns membership and subscription setup shared by system creation, membership creation, module creation, and game import user provisioning. Each caller explicitly names the modules to subscribe the user to; subscription provisioning does not auto-subscribe core.
-- `execute()` ensures the membership, promotes an existing membership to system admin when requested, and subscribes the user to the given modules with optional editor access.
+- `execute()` ensures the membership (creating new memberships with `config => []`), promotes an existing membership to system admin when requested, and subscribes the user to the given modules with optional editor access.
 - `executeForAllModules()` ensures membership and subscribes the user to every module in the system, including the core module, subscribing core before expansions.
 - Existing memberships and subscriptions are preserved (`firstOrCreate`); admin promotion and new editor subscriptions apply when requested.
 
@@ -209,8 +212,9 @@ Action: `backend/app/Actions/SubscribeToModule.php`
 
 - A system administrator grants subscriptions to members. Subscriptions are durable entitlements, later grantable by payment integration; users cannot self-subscribe or remove their own subscriptions.
 - Removing a membership atomically revokes all of that user's subscriptions in the system and deletes its membership-scoped configuration, including bookmarks.
-- Core is always automatic: subscribing to any expansion (or creating a membership) auto-subscribes the user to the core module if one exists.
-- Optional `$editor` grants editor access on newly created subscriptions. Uses `firstOrCreate`, so the action is effectively idempotent and preserves existing subscriptions.
+- Core is always automatic: subscribing to any expansion (or creating a membership) auto-subscribes the user to the core module if one exists; that auto-subscribed core subscription stays non-editor.
+- `SubscriptionController::store` computes `$editor` only when the subscriber is not the caller; self-service/self-subscribe requests always strip `editor` to `false`, while an admin subscribing another member may grant `editor: true`.
+- `execute(User $user, Module $module, bool $editor = false)` persists `$editor` on the requested module's newly created subscription and keeps `firstOrCreate` idempotence, so existing subscriptions (and their editor flag) are preserved.
 
 ### Unsubscribing From A Module
 
@@ -363,7 +367,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 ### System And Module Endpoints
 
 - `apiResource('systems', ...)`
-- `apiResource('systems.memberships', ...)` except `show` — admin `AdminMembershipResource` listing/mutation projection without personal `config` (the list eager-loads `user` for `user_name`/`user_email`)
+- `apiResource('systems.memberships', ...)` except `show` — admin `AdminMembershipResource` listing/mutation projection without personal `config` (the list eager-loads `user` for `user_name`/`user_email`). Create accepts optional `user_id`/`admin` and rejects `config` (default empty config; personal config changes use `PATCH /api/me/memberships/{system}`); admin update toggles `admin`/`proofreader` only.
 - `apiResource('systems.modules', ...)`
 - `GET /api/systems/{system}/manifest`
 - `GET /api/systems/{system}/lint`
@@ -373,7 +377,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 - `apiResource('systems.modules.rules', ...)`
 - `apiResource('systems.modules.index-entries', ...)`
 - `apiResource('systems.modules.game-data', ...)`
-- `apiResource('systems.modules.subscriptions', ...)` except `show`
+- `apiResource('systems.modules.subscriptions', ...)` except `show` — create accepts optional `user_id` and, with a supplied `user_id`, optional boolean `editor`; admin creates for another member persist `editor`, self-service creates strip `editor` to `false`, and the auto-subscribed core stays non-editor. Update toggles `editor`.
 - `GET /api/systems/{system}/modules/{module}/formation-manager-state`
 - `PUT /api/systems/{system}/modules/{module}/formation-manager-state`
 

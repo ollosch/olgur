@@ -173,7 +173,7 @@ describe('useMembershipStore', () => {
   })
 
   describe('joinSystem', () => {
-    it('posts a self-join and refreshes memberships, subscriptions, and systems without relying on the redacted join response config', async () => {
+    it('posts a self-join without a payload and refreshes memberships, subscriptions, and systems without relying on the redacted join response config', async () => {
       const joinResponse = makeAdminMembership()
       const joined = makeMembership('sys1')
       const coreSubscription = makeSubscription('mod-core')
@@ -195,7 +195,7 @@ describe('useMembershipStore', () => {
       const membershipStore = useMembershipStore()
       const result = await membershipStore.joinSystem('sys1')
 
-      expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
+      expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships')
       expect(result.ok).toBe(true)
       expect(membershipStore.membershipsBySystem['sys1']).toEqual(joined)
       expect(membershipStore.subscriptions['mod-core']).toEqual({

@@ -41,7 +41,7 @@ final class StoreMembershipRequest extends FormRequest
         return [
             'user_id' => ['sometimes', 'string', 'exists:users,id'],
             'admin' => ['exclude_without:user_id', 'boolean'],
-            'config' => ['present', 'array'],
+            'config' => ['missing'],
         ];
     }
 }

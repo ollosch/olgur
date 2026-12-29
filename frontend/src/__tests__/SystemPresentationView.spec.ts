@@ -257,7 +257,7 @@ describe('SystemPresentationView', () => {
     await wrapper.find('[data-test="confirm-payment"]').trigger('click')
     await flushPromises()
 
-    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
+    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships')
     expect(toast.success).toHaveBeenCalledWith(
       'Payment simulated. You now have access to this system.',
     )
@@ -352,7 +352,7 @@ describe('SystemPresentationView', () => {
     await wrapper.find('[data-test="confirm-payment"]').trigger('click')
     await flushPromises()
 
-    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships', { config: {} })
+    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships')
     expect(toast.error).toHaveBeenCalledWith('Could not join this system. Please try again.')
     expect(shortcutStore.modalCount).toBe(1)
     expect(wrapper.find('[data-test="join-button"]').exists()).toBe(true)

@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Membership create: `backend/app/Http/Requests/StoreMembershipRequest.php` removes the required `config` field (do not validate/accept a discarded contract; reject unexpected `config` with a validation rule such as `missing` or remove and document, and ensure the controller/provisioning persist the default empty config). `backend/app/Http/Controllers/MembershipController.php::store` stops reading `config`; `backend/app/Actions/ProvisionMembership.php::execute` continues to create memberships with `config => []`; membership config changes remain `PATCH /me/memberships/{system}` merge semantics. Frontend `frontend/src/stores/membership.ts::joinSystem` sends no `{ config: {} }` body; update `frontend/src/__tests__/membership.spec.ts` expectations.
 - [ ] Subscription create: keep `editor` in `backend/app/Http/Requests/StoreSubscriptionRequest.php` for admin-supplied `user_id` (`exclude_without:user_id`, boolean); `backend/app/Http/Controllers/SubscriptionController.php::store` computes editor only when not self and passes it to `backend/app/Actions/SubscribeToModule.php::execute(User $user, Module $module, bool $editor = false)`; `SubscribeToModule` persists `editor` on the requested module's newly created subscription (auto-subscribed core remains default non-editor) and keeps `firstOrCreate` idempotence. Self-service/self-subscribe always strips `editor` to false; existing admin `PATCH .../subscriptions/{subscription}` `editor` toggle behavior stays.
