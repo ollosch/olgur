@@ -1648,14 +1648,6 @@ describe('Tank Tool Reference tab', () => {
     expect(store.reference.selectedUnitId).toBeNull()
     expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(false)
     expect(store.calculator.attackerId).toBe('v-panther')
-    expect(store.calculator.profile).toMatchObject({
-      caliberMm: 75,
-      barrel: 'long',
-      gunType: 't',
-      stabilized: false,
-      weaponKind: 'gun',
-      thColor: 'black',
-    })
     expect(store.calculator.ammo).toBe('AP')
     expect(store.activeView).toBe('reference')
     expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
@@ -1686,8 +1678,6 @@ describe('Tank Tool Reference tab', () => {
 
     expect(store.reference.selectedUnitId).toBeNull()
     expect(store.calculator.targetId).toBe('v-m4')
-    expect(store.calculator.targetType).toBe('vehicle')
-    expect(store.calculator.targetSize).toBe(0)
     expect(store.activeView).toBe('reference')
     expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(false)

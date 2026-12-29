@@ -2643,7 +2643,7 @@ describe('SystemView — Tank Tool', () => {
     store.setActiveView('calculator')
     store.reference.searchQuery = 'panther'
     store.calculator.attackerId = 'vehicle-panther'
-    store.calculator.profile.caliberMm = 75
+    store.calculator.ammo = 'HEAT'
     await nextTick()
     expect(store.activeView).toBe('calculator')
 
@@ -2657,7 +2657,7 @@ describe('SystemView — Tank Tool', () => {
     expect(store.activeView).toBe('reference')
     expect(store.reference.searchQuery).toBe('')
     expect(store.calculator.attackerId).toBeNull()
-    expect(store.calculator.profile.caliberMm).toBe(0)
+    expect(store.calculator.ammo).toBe('AP')
     expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
   })
@@ -2678,7 +2678,7 @@ describe('SystemView — Tank Tool', () => {
     const store = useTankToolStore()
     store.setActiveView('calculator')
     store.reference.searchQuery = 'panther'
-    store.calculator.profile.caliberMm = 75
+    store.calculator.ammo = 'HEAT'
     await nextTick()
     expect(store.activeView).toBe('calculator')
 
@@ -2688,7 +2688,7 @@ describe('SystemView — Tank Tool', () => {
     expect(useGameDataPanelStore().tankToolOpen).toBe(false)
     expect(store.activeView).toBe('reference')
     expect(store.reference.searchQuery).toBe('')
-    expect(store.calculator.profile.caliberMm).toBe(0)
+    expect(store.calculator.ammo).toBe('AP')
   })
 
   it('closes the Tank Tool and resets its session state when vehicles and ordnance disappear', async () => {

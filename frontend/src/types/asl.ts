@@ -1,16 +1,13 @@
 import type { GameDatum } from '@/types/domain'
 
-/** Ammunition choices shared by the To Hit and Kill Matrix calculators. */
+/** Ammunition choices shared by the Tank Tool calculator. */
 export type AslAmmo = 'AP' | 'APCR' | 'APDS' | 'HEAT' | 'HE' | 'SMOKE'
 
-/** Barrel length class used by the To Hit calculator; null means no barrel suffix. */
+/** Barrel length class used by the Tank Tool; null means no barrel suffix. */
 export type AslBarrel = null | 'short' | 'long' | 'extraLong'
 
 /** Full normalized gun/turret type vocabulary stored on weapons. */
 export type AslGunType = 't' | 'st' | 'rst' | '1mt' | 'nt'
-
-/** Gun-type values used by the To Hit table engine (RST/1MT behave as ST). */
-export type AslToHitGunType = 't' | 'st' | 'nt'
 
 /** Normalized rarity-factor range; `to: null` is a single printed RF value. */
 export interface AslRf {
@@ -18,80 +15,17 @@ export interface AslRf {
   to: number | null
 }
 
-/** Weapon kind used to derive To Hit rules. */
+/** Weapon kind used by the To Kill engine. */
 export type AslWeaponKind = 'gun' | 'mg' | 'latw'
 
-/** Target classification used by the To Hit calculator. */
+/** Target classification used by unit TH-colour derivation. */
 export type AslTargetType = 'vehicle' | 'infantry' | 'area'
 
-/** Explicit TH colour; null means the user has not chosen one (manual profile). */
+/** Explicit TH colour. */
 export type AslThColor = 'black' | 'red'
 
 /** Normalized per-unit TH-colour override; red_before_1944 depends on scenario year. */
 export type AslThColorOverride = AslThColor | 'red_before_1944'
-
-/** Firing status group (mutually exclusive). */
-export type AslFiringStatus = 'normal' | 'afph-stationary' | 'bounding-fire' | 'motion-fire'
-
-/** Continuous-LOS MP spent under Bounding First Fire. */
-export type AslBoundingMpSpent = 'lte2' | '2.5-3' | 'gt3'
-
-/** Continuous-LOS MP spent by a moving vehicle under Defensive First Fire. */
-export type AslTargetMpSpent = 'lte1' | 'lte3' | 'other'
-
-/** Acquisition level. */
-export type AslAcquiredLevel = 'none' | '-1' | '-2'
-
-/**
- * Plain-language attack conditions shared by the To Hit controls and the Kill
- * Matrix's collapsible Attack conditions section.
- */
-export interface AslAttackConditions {
-  firingStatus: AslFiringStatus
-  boundingMpSpent: AslBoundingMpSpent
-  pinned: boolean
-  buttonedUp: boolean
-  intensiveFire: boolean
-  inFirerTerrain: boolean
-  caChanged: boolean
-  caHexspines: number
-  captured: boolean
-  nonQualified: boolean
-  deliberateImmobilization: boolean
-  targetMoving: boolean
-  targetMpSpent: AslTargetMpSpent
-  /** Defensive First Fire shot; required for Cases J1/J2/J3/J4. */
-  defensiveFirstFire: boolean
-  /** Moving Infantry using Non-Assault Movement (Case J3 FFNAM). */
-  ffnam: boolean
-  /** Moving Infantry in Open Ground (Case J4 FFMO). */
-  ffmo: boolean
-  concealed: boolean
-  hazardousMovement: boolean
-  hullDown: boolean
-  acquired: AslAcquiredLevel
-  boreSighted: boolean
-  tem: number
-  hindrance: number
-  /** C5 other firer modifiers. */
-  overstacked: boolean
-  encircled: boolean
-  cx: boolean
-  spottedFire: boolean
-  bypassTcaChange: boolean
-  bypassTcaEqual: boolean
-  stun: boolean
-  firerInOceanHeavySurf: boolean
-  /** Leadership DRM entered directly; 0 means no leadership modifier. */
-  leadership: number
-  /** C6 other target modifiers. */
-  vsOverstackedPersonnel: boolean
-  vsMotorcyclist: boolean
-  vsCavalry: boolean
-  aerialUpperCliffCave: boolean
-  vsWadingVehicle: boolean
-  targetInOceanHeavySurf: boolean
-}
 
 /** Reference browser list type filter; null means no type filter is active. */
 export type AslReferenceTypeFilter = 'vehicle' | 'ordnance' | null

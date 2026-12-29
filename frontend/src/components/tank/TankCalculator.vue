@@ -1,65 +1,31 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import RuleContent from '@/components/RuleContent.vue'
-import TankAttackConditionsControls from '@/components/tank/TankAttackConditionsControls.vue'
+import { computed, ref } from 'vue'
 import TankUnitPicker from '@/components/tank/TankUnitPicker.vue'
-import {
-  buildAttackerProfileFromUnit,
-  calculateTankToHit,
-  caseGPreconditionReason,
-} from '@/lib/asl/tankToHit'
-import type {
-  TankToHitAppliedRow,
-  TankToHitAttackerProfile,
-  TankToHitInput,
-  TankToHitResult,
-  TankToHitValidation,
-} from '@/lib/asl/tankToHit'
 import {
   buildToKillAttackerFromUnit,
   calculateTankKillMatrix,
-  lookupTankBasicTk,
-  toParsedTankArmor,
 } from '@/lib/asl/toKill'
 import type {
   TankHitAspect,
   TankKillMatrixCell,
   TankKillMatrixResult,
   TankTargetFacing,
-  TankToKillAttacker,
   TkOutcomeThresholds,
   TkThresholdBandColor,
   TkThresholdSummary,
 } from '@/lib/asl/toKill'
-import { deriveUnitThColor, parseAslUnits } from '@/lib/asl/units'
+import { parseAslUnits } from '@/lib/asl/units'
 import {
   ammoUnavailableNote,
-  formatToHitRowAmount,
+  isMortarUnit,
   parseRangeInput,
-  parseVehicleTargetSize,
   stepRangeValue,
-  vehicleTargetSizeWarning,
 } from '@/lib/asl/tankUi'
 import { formatSigned } from '@/lib/asl/util'
 import { formatProbability } from '@/lib/twoD6'
 import { useContentStore } from '@/stores/content'
-import {
-  applyUnitProfileToCalculator,
-  createTankAttackConditions,
-  enforceAreaConditions,
-  useTankToolStore,
-} from '@/stores/tankTool'
-import type {
-  AslAmmo,
-  AslBarrel,
-  AslTargetType,
-  AslThColor,
-  AslThColorDerivation,
-  AslToHitGunType,
-  AslUnit,
-  AslVehicle,
-  AslWeaponKind,
-} from '@/types/asl'
+import { useTankToolStore } from '@/stores/tankTool'
+import type { AslAmmo, AslUnit, AslVehicle } from '@/types/asl'
 
 const contentStore = useContentStore()
 const store = useTankToolStore()
@@ -72,31 +38,6 @@ const AMMO_OPTIONS: ReadonlyArray<{ id: AslAmmo; label: string }> = [
   { id: 'HEAT', label: 'HEAT' },
   { id: 'HE', label: 'HE' },
   { id: 'SMOKE', label: 'SMOKE' },
-]
-
-const BARREL_OPTIONS: ReadonlyArray<{ id: string; value: AslBarrel; label: string }> = [
-  { id: 'none', value: null, label: 'None' },
-  { id: 'short', value: 'short', label: 'Short (*)' },
-  { id: 'long', value: 'long', label: 'Long (L)' },
-  { id: 'extraLong', value: 'extraLong', label: 'Extra long (LL)' },
-]
-
-const GUN_TYPE_OPTIONS: ReadonlyArray<{ id: AslToHitGunType; label: string }> = [
-  { id: 't', label: 'T' },
-  { id: 'st', label: 'ST' },
-  { id: 'nt', label: 'NT' },
-]
-
-const WEAPON_KIND_OPTIONS: ReadonlyArray<{ id: AslWeaponKind; label: string }> = [
-  { id: 'gun', label: 'Gun' },
-  { id: 'mg', label: 'MG' },
-  { id: 'latw', label: 'LATW' },
-]
-
-const TARGET_TYPE_OPTIONS: ReadonlyArray<{ id: AslTargetType; label: string }> = [
-  { id: 'vehicle', label: 'Vehicle' },
-  { id: 'infantry', label: 'Infantry (Other)' },
-  { id: 'area', label: 'Area' },
 ]
 
 const FACINGS: readonly TankTargetFacing[] = ['front', 'side', 'rear']
@@ -149,221 +90,20 @@ const attackerUnit = computed<AslUnit | null>(
 const targetUnit = computed<AslUnit | null>(
   () => units.value.find((unit) => unit.id === calc.value.targetId) ?? null,
 )
-const targetVehicle = computed<AslVehicle | null>(() =>
-  targetUnit.value && targetUnit.value.kind === 'vehicle' ? targetUnit.value : null,
-)
 
-const selectedUnitBase = computed(() =>
-  attackerUnit.value ? buildAttackerProfileFromUnit(attackerUnit.value) : null,
+const attackerOptions = computed<AslUnit[]>(() =>
+  units.value.filter(
+    (unit) => unit.weaponProfile.usable && !isMortarUnit(unit),
+  ),
 )
-const isMortarAttacker = computed(
-  () => selectedUnitBase.value?.profile.isMortar === true,
-)
-
-const attackerOptions = computed<AslUnit[]>(() => {
-  if (calc.value.includeToHit) return units.value
-  return units.value.filter((unit) => {
-    if (!unit.weaponProfile.usable) return false
-    return buildAttackerProfileFromUnit(unit).profile.isMortar !== true
-  })
-})
 
 const targetOptions = computed<AslUnit[]>(() => vehicles.value)
 
-const effectiveTargetType = computed<AslTargetType>(() => {
-  if (isMortarAttacker.value) return 'area'
-  if (targetVehicle.value) return 'vehicle'
-  return calc.value.targetType
-})
-
-const effectiveTargetSize = computed<number>(() =>
-  targetVehicle.value ? parseVehicleTargetSize(targetVehicle.value) : calc.value.targetSize,
-)
-
-const ruleModuleId = computed<string | null>(() => contentStore.coreModule?.id ?? null)
-
-const derivedBase = computed(() =>
-  attackerUnit.value
-    ? buildAttackerProfileFromUnit(attackerUnit.value, {
-        targetType: effectiveTargetType.value,
-        captured: calc.value.conditions.captured,
-        nonQualified: calc.value.conditions.nonQualified,
-      })
-    : null,
-)
-
-const derivedUnitColor = computed<AslThColor | null>(() =>
-  attackerUnit.value
-    ? deriveUnitThColor(attackerUnit.value, {
-        targetType: effectiveTargetType.value,
-        captured: calc.value.conditions.captured,
-        nonQualified: calc.value.conditions.nonQualified,
-      }).color
-    : null,
-)
-
-const lastDerivedColor = ref<AslThColor | null>(null)
-
-watch(
-  [
-    () => attackerUnit.value?.id ?? null,
-    () => effectiveTargetType.value,
-    () => calc.value.conditions.captured,
-    () => calc.value.conditions.nonQualified,
-  ],
-  ([unitId]) => {
-    const derived = derivedUnitColor.value
-    if (!unitId || derived === null) {
-      lastDerivedColor.value = derived
-      return
-    }
-    const previous = lastDerivedColor.value
-    const current = calc.value.profile.thColor
-    if (current === null) {
-      calc.value.profile.thColor = derived
-    } else if (previous !== null && current === previous && current !== derived) {
-      calc.value.profile.thColor = derived
-    }
-    lastDerivedColor.value = derived
-  },
-  { immediate: true },
-)
-
-watch(
-  () => [isMortarAttacker.value, calc.value.targetType, calc.value.includeToHit] as const,
-  ([mortar, targetType, include]) => {
-    if (include && mortar && targetType !== 'area') {
-      calc.value.targetType = 'area'
-      calc.value.targetId = null
-      enforceAreaConditions(calc.value.conditions)
-    }
-  },
-  { immediate: true },
-)
-
-const profileOpen = ref(calc.value.attackerId === null)
-
-watch(
-  () => calc.value.attackerId,
-  (id, previous) => {
-    if (id === previous) return
-    profileOpen.value = id === null
-  },
-)
-
-const effectiveThColor = computed<AslThColor | null>(() => {
-  if (effectiveTargetType.value === 'area') return 'red'
-  if (attackerUnit.value) {
-    return calc.value.profile.thColor ?? derivedBase.value?.profile.thColor ?? null
-  }
-  return calc.value.profile.thColor ?? null
-})
-
-const thColorDerivation = computed<AslThColorDerivation | null>(() => {
-  const base = derivedBase.value
-  if (!attackerUnit.value || !base) return null
-  const baseColor = base.profile.thColor ?? null
-  const current = calc.value.profile.thColor
-  if (
-    effectiveTargetType.value !== 'area' &&
-    current !== null &&
-    current !== baseColor
-  ) {
-    return {
-      color: current,
-      reasons: ['TH colour manually overridden.'],
-      verifyNote: null,
-    }
-  }
-  return base.thColorDerivation
-})
-
-const effectiveProfile = computed<TankToHitAttackerProfile>(() => {
-  const profile = calc.value.profile
-  const baseMetadata = derivedBase.value?.profile ?? null
-  const metadata: Partial<TankToHitAttackerProfile> = baseMetadata
-    ? {
-        isMortar: baseMetadata.isMortar,
-        isIndirectFire: baseMetadata.isIndirectFire,
-        usesIfe: baseMetadata.usesIfe,
-        isIfe: baseMetadata.isIfe,
-        hasIfe: baseMetadata.hasIfe,
-        hasNoAp: baseMetadata.hasNoAp,
-        hasNoHe: baseMetadata.hasNoHe,
-        requiresButtonedUp: baseMetadata.requiresButtonedUp,
-        ammoAvailability: baseMetadata.ammoAvailability,
-        exceptions: baseMetadata.exceptions,
-        thColorOverride: baseMetadata.thColorOverride,
-        unitFeatures: baseMetadata.unitFeatures,
-        unitGunType: baseMetadata.unitGunType,
-        ammoTypes: baseMetadata.ammoTypes,
-        lowAmmo: baseMetadata.lowAmmo,
-      }
-    : {}
-  return {
-    attackerId: attackerUnit.value?.id ?? null,
-    caliberMm: profile.caliberMm,
-    barrel: profile.barrel,
-    gunType: profile.gunType,
-    stabilized: profile.stabilized,
-    weaponKind: profile.weaponKind,
-    ammo: calc.value.ammo,
-    thColor: effectiveThColor.value,
-    ...metadata,
-  }
-})
-
-const profileSummary = computed<string>(() => {
-  const profile = calc.value.profile
-  const suffix =
-    profile.barrel === 'short'
-      ? '*'
-      : profile.barrel === 'long'
-        ? 'L'
-        : profile.barrel === 'extraLong'
-          ? 'LL'
-          : ''
-  const caliber =
-    Number.isFinite(profile.caliberMm) && profile.caliberMm > 0
-      ? `${profile.caliberMm}${suffix}`
-      : 'No caliber'
-  const kind =
-    profile.weaponKind === 'gun'
-      ? 'Gun'
-      : profile.weaponKind === 'mg'
-        ? 'MG'
-        : 'LATW'
-  const parts = [caliber, `${profile.gunType.toUpperCase()}/${kind}`]
-  if (profile.stabilized) parts.push('Stabilized')
-  const color = effectiveThColor.value
-  parts.push(color ? `${color.charAt(0).toUpperCase()}${color.slice(1)} TH` : 'No TH colour')
-  return parts.join(' · ')
-})
-
-const profileOverrideFields = computed<string[]>(() => {
-  const base = derivedBase.value?.profile
-  if (!attackerUnit.value || !base) return []
-  const profile = calc.value.profile
-  const fields: string[] = []
-  if (profile.caliberMm !== base.caliberMm) fields.push('Caliber')
-  if (profile.barrel !== base.barrel) fields.push('Barrel')
-  if (profile.gunType !== base.gunType) fields.push('Gun type')
-  if (profile.stabilized !== base.stabilized) fields.push('Stabilized')
-  if (profile.weaponKind !== base.weaponKind) fields.push('Weapon kind')
-  if (calc.value.ammo !== base.ammo) fields.push('Ammo')
-  const baseColor = base.thColor ?? null
-  if ((effectiveThColor.value ?? null) !== baseColor) fields.push('TH colour')
-  return fields
-})
-
-const unitUnusableReason = computed<string | null>(() => {
-  const unit = attackerUnit.value
-  if (!unit || unit.weaponProfile.usable) return null
-  return unit.weaponProfile.unusableReason
-})
-
 const ammoAvailability = computed(
-  () => derivedBase.value?.profile.ammoAvailability ?? null,
+  () =>
+    attackerUnit.value?.weaponProfile.usable
+      ? attackerUnit.value.weaponProfile.ammoAvailability
+      : null,
 )
 
 function isAmmoDisabled(ammo: AslAmmo): boolean {
@@ -378,268 +118,22 @@ function ammoAriaLabel(option: { id: AslAmmo; label: string }): string {
   return `${option.label} — ${ammoUnavailableNote(option.id)}`
 }
 
-const colourReasons = computed<string[]>(() => {
-  if (effectiveTargetType.value === 'area') {
-    return ['Area Target Type always uses the red Basic TH# (C.3.3).']
-  }
-  if (!attackerUnit.value) {
-    return calc.value.profile.thColor === null
-      ? []
-      : ['TH colour selected manually.']
-  }
-  return thColorDerivation.value?.reasons ?? []
-})
-
-const colourVerifyNote = computed<string | null>(() => {
-  if (effectiveTargetType.value === 'area') return null
-  if (!attackerUnit.value) return null
-  return thColorDerivation.value?.verifyNote ?? null
-})
-
-const requiresManualColour = computed(
-  () =>
-    !attackerUnit.value &&
-    effectiveTargetType.value !== 'area' &&
-    calc.value.profile.thColor === null,
-)
-
-const displayedThColor = computed<AslThColor | null>(() => {
-  if (effectiveTargetType.value === 'area') return 'red'
-  return effectiveThColor.value
-})
-
-const targetSizeNonstandard = computed(
-  () => effectiveTargetSize.value < -2 || effectiveTargetSize.value > 2,
-)
-
-const targetSizeParseWarning = computed<string | null>(() =>
-  vehicleTargetSizeWarning(targetVehicle.value),
-)
-
-const areaRangeZeroWarning = computed<string | null>(() =>
-  effectiveTargetType.value === 'area' && calc.value.range === 0
-    ? "Area Target Type cannot be used within the firer's own hex; choose a range of at least 1 hex."
-    : null,
-)
-
-const hullDownReason = computed<string | null>(() => {
-  if (!calc.value.includeToHit) return null
-  if (calc.value.conditions.tem !== 0) {
-    return 'Hull Down and TEM cannot both apply — clear TEM to use Hull Down'
-  }
-  if (calc.value.conditions.deliberateImmobilization) {
-    return 'Not with Deliberate Immobilization'
-  }
-  return null
-})
-
-const caseGState = computed<{
-  validation: TankToHitValidation | undefined
-  unavailableReason: string | null
-}>(() => {
-  const targetType = effectiveTargetType.value
-  const profile = effectiveProfile.value
-  const preconditionReason = caseGPreconditionReason({
-    targetType,
-    profile,
-    conditions: calc.value.conditions,
-    range: calc.value.range,
-  })
-  if (preconditionReason !== null) {
-    return { validation: undefined, unavailableReason: preconditionReason }
-  }
-  if (!targetVehicle.value) {
-    return {
-      validation: undefined,
-      unavailableReason: 'Select a target vehicle to validate Deliberate Immobilization.',
-    }
-  }
-
-  const armor = toParsedTankArmor(targetVehicle.value.armor)
-  if (!armor.supported) {
-    return {
-      validation: undefined,
-      unavailableReason:
-        armor.issues[0]?.message ?? 'Target armor data cannot be interpreted.',
-    }
-  }
-  const hullValues = [armor.frontHull, armor.sideHull, armor.rearHull].filter(
-    (value): value is number => typeof value === 'number' && Number.isFinite(value),
-  )
-  if (hullValues.length === 0) {
-    return {
-      validation: undefined,
-      unavailableReason: 'Target has no armored hull value.',
-    }
-  }
-  const targetLowestHullAf = Math.min(...hullValues)
-
-  if (!Number.isInteger(profile.caliberMm) || profile.caliberMm <= 0) {
-    return {
-      validation: undefined,
-      unavailableReason: 'Caliber must be a positive whole number of millimetres.',
-    }
-  }
-  const attacker = buildGValidationAttacker(profile)
-  const lookup = lookupTankBasicTk(attacker)
-  if (!lookup.available || !lookup.lookup) {
-    return {
-      validation: undefined,
-      unavailableReason:
-        lookup.issue?.message ?? 'No Basic TK# available for this weapon and ammo.',
-    }
-  }
-  const basicTk = lookup.lookup.basicTk
-  const validation: TankToHitValidation = { basicTk, targetLowestHullAf }
-  if (basicTk <= targetLowestHullAf) {
-    return {
-      validation,
-      unavailableReason: `Basic TK# (${basicTk}) must exceed the target's lowest hull AF (${targetLowestHullAf}).`,
-    }
-  }
-  return { validation, unavailableReason: null }
-})
-
-function buildGValidationAttacker(
-  profile: TankToHitAttackerProfile,
-): TankToKillAttacker {
-  const unit = attackerUnit.value
-  const base = unit ? buildToKillAttackerFromUnit(unit, { ammo: profile.ammo }) : null
-  return {
-    unitId: unit?.id ?? null,
-    caliberMm: profile.caliberMm,
-    barrel: profile.barrel,
-    weaponKind: profile.weaponKind,
-    ammo: profile.ammo,
-    rawWeapon: base?.rawWeapon,
-    nation: base?.nation ?? '',
-    name: base?.name ?? '',
-    apTk: base?.apTk ?? null,
-    ammoAvailability: base?.ammoAvailability ?? null,
-    usable: true,
-    unusableReason: null,
-  }
-}
-
-const toHitInput = computed<TankToHitInput>(() => ({
-  profile: effectiveProfile.value,
-  targetType: effectiveTargetType.value,
-  targetSize: effectiveTargetSize.value,
-  range: calc.value.range,
-  conditions: calc.value.conditions,
-  validation: caseGState.value.validation,
-  thColorDerivation: thColorDerivation.value,
-  targetExceptions: targetVehicle.value?.exceptions ?? [],
-}))
-
-const toHitResult = computed<TankToHitResult>(() => calculateTankToHit(toHitInput.value))
-
-const toHitFormula = computed<string>(() => {
-  const result = toHitResult.value
-  if (result.modifiedTh === null) return '—'
-  const drm = result.drmTotal ?? 0
-  const operator = drm < 0 ? '−' : '+'
-  return `2d6 ${operator} ${Math.abs(drm)} ≤ ${result.modifiedTh} TH`
-})
-
-const rangeBandLabel = computed<string>(() =>
-  toHitResult.value.rangeBand
-    ? toHitResult.value.rangeBand.label.replace(/-/g, '–')
-    : '—',
-)
-
-const nodeConditions = computed(() => {
-  const conditions = createTankAttackConditions()
-  conditions.hullDown = calc.value.conditions.hullDown
-  return conditions
-})
-
-const pureToHitInput = computed<TankToHitInput | null>(() => {
-  const unit = attackerUnit.value
-  const target = targetVehicle.value
-  if (!unit || !target) return null
-  const derived = buildAttackerProfileFromUnit(unit, {
-    targetType: 'vehicle',
-    captured: false,
-    nonQualified: false,
-    ammo: calc.value.ammo,
-  })
-  return {
-    profile: derived.profile,
-    targetType: 'vehicle',
-    targetSize: parseVehicleTargetSize(target),
-    range: calc.value.range,
-    conditions: nodeConditions.value,
-    thColorDerivation: derived.thColorDerivation,
-    targetExceptions: target.exceptions,
-  }
-})
-
-const pureMatrixResult = computed<TankKillMatrixResult | null>(() => {
-  if (calc.value.includeToHit) return null
+const matrixResult = computed<TankKillMatrixResult | null>(() => {
   const attacker = attackerUnit.value
   const target = targetUnit.value
   if (!attacker || !target) return null
   return calculateTankKillMatrix({
-    toHitInput: pureToHitInput.value,
     attacker: buildToKillAttackerFromUnit(attacker, { ammo: calc.value.ammo }),
     attackerUnit: attacker,
     targetUnit: target,
     ammo: calc.value.ammo,
     range: calc.value.range,
-    conditions: nodeConditions.value,
-    hullDown: calc.value.conditions.hullDown,
+    hullDown: calc.value.hullDown,
   })
 })
 
-const includeMatrixResult = computed<TankKillMatrixResult | null>(() => {
-  if (!calc.value.includeToHit) return null
-  if (!targetUnit.value) return null
-  return calculateTankKillMatrix({
-    toHitInput: toHitInput.value,
-    toHitResult: toHitResult.value,
-    attacker: attackerUnit.value
-      ? buildToKillAttackerFromUnit(attackerUnit.value, { ammo: calc.value.ammo })
-      : null,
-    attackerUnit: attackerUnit.value,
-    targetUnit: targetUnit.value,
-    ammo: calc.value.ammo,
-    range: calc.value.range,
-    conditions: calc.value.conditions,
-    hullDown: calc.value.conditions.hullDown,
-  })
-})
+const displayWarnings = computed<string[]>(() => matrixResult.value?.warnings ?? [])
 
-const matrixResult = computed<TankKillMatrixResult | null>(() =>
-  calc.value.includeToHit ? includeMatrixResult.value : pureMatrixResult.value,
-)
-
-const displayWarnings = computed<string[]>(() => {
-  const seen = new Set<string>()
-  const result: string[] = []
-  const add = (list: readonly string[]): void => {
-    for (const warning of list) {
-      if (seen.has(warning)) continue
-      seen.add(warning)
-      result.push(warning)
-    }
-  }
-  if (calc.value.includeToHit) add(toHitResult.value.warnings)
-  if (matrixResult.value) add(matrixResult.value.warnings)
-  return result
-})
-
-const caseGReasonForControls = computed<string | null>(() => {
-  if (caseGState.value.unavailableReason) return caseGState.value.unavailableReason
-  return (
-    toHitResult.value?.disabledCases.find((disabled) => disabled.key === 'case-g')
-      ?.reason ?? null
-  )
-})
-
-const engineDisabledCases = computed(() => toHitResult.value?.disabledCases ?? [])
-
-const breakdownOpen = ref(false)
 const legendOpen = ref(false)
 
 function onLegendToggle(event: Event): void {
@@ -743,20 +237,16 @@ function facingLabel(facing: TankTargetFacing): string {
 
 function attackerName(): string {
   if (attackerUnit.value) return attackerUnit.value.name
-  if (calc.value.includeToHit) return 'Manual profile'
   return calc.value.attackerId ?? 'Attacker'
 }
 
 function targetName(): string {
   if (targetUnit.value) return targetUnit.value.name
-  if (calc.value.includeToHit) return 'Manual target'
   return calc.value.targetId ?? 'Target'
 }
 
 function cellHeadlineProbability(cell: TankKillMatrixCell): number | null {
-  return calc.value.includeToHit
-    ? cell.perShotKillProbability
-    : cell.conditionalKillProbability
+  return cell.conditionalKillProbability
 }
 
 function tileAriaLabel(
@@ -771,15 +261,11 @@ function tileAriaLabel(
   const headline = cellHeadlineProbability(cell)
   const headlineText =
     headline !== null
-      ? `${formatProbability(headline)} ${calc.value.includeToHit ? 'per shot' : 'given hit'}`
+      ? `${formatProbability(headline)} given hit`
       : 'headline unavailable'
-  const conditional =
-    cell.conditionalKillProbability !== null
-      ? formatProbability(cell.conditionalKillProbability)
-      : 'unavailable'
   const finalTk =
     cell.finalTk !== null ? `Final TK# ${cell.finalTk}` : 'no Final TK#'
-  return `${base}, ${headlineText}, ${conditional} given hit, ${finalTk}`
+  return `${base}, ${headlineText}, ${finalTk}`
 }
 
 function formatDrValues(values: readonly number[]): string {
@@ -811,70 +297,14 @@ function formatProbabilityOrDash(probability: number | null): string {
   return probability === null ? '—' : formatProbability(probability)
 }
 
-function rowValue(row: TankToHitAppliedRow): string {
-  return formatToHitRowAmount(row)
-}
-
-function ruleLinkContent(row: TankToHitAppliedRow): string {
-  if (row.ruleLinkTokens.length > 0) return row.ruleLinkTokens.join(' ')
-  return row.ruleRefs.map((ref) => `{{L:${ref}}}`).join(' ')
-}
-
-function hasRuleLinks(row: TankToHitAppliedRow): boolean {
-  return row.ruleLinkTokens.length > 0 || row.ruleRefs.length > 0
-}
-
 function onAttackerChange(id: string | null): void {
   if (id === null) {
     store.setCalculatorAttacker(null)
-    lastDerivedColor.value = null
     return
   }
   const unit = units.value.find((candidate) => candidate.id === id)
   if (!unit) return
   store.setCalculatorAttacker(unit)
-  lastDerivedColor.value = calc.value.profile.thColor
-}
-
-function resetProfileToUnit(): void {
-  const unit = attackerUnit.value
-  if (!unit) return
-  applyUnitProfileToCalculator(calc.value, unit, {
-    targetType: effectiveTargetType.value,
-    captured: calc.value.conditions.captured,
-    nonQualified: calc.value.conditions.nonQualified,
-  })
-  lastDerivedColor.value = derivedUnitColor.value
-}
-
-function onCaliberInput(event: Event): void {
-  const raw = (event.target as HTMLInputElement).value
-  const parsed = Number(raw)
-  calc.value.profile.caliberMm =
-    raw.trim() === '' || !Number.isFinite(parsed) ? 0 : parsed
-}
-
-function stepCaliber(delta: number): void {
-  const current = Number.isFinite(calc.value.profile.caliberMm)
-    ? calc.value.profile.caliberMm
-    : 0
-  calc.value.profile.caliberMm = Math.max(0, current + delta)
-}
-
-function setBarrel(barrel: AslBarrel): void {
-  calc.value.profile.barrel = barrel
-}
-
-function setGunType(gunType: AslToHitGunType): void {
-  calc.value.profile.gunType = gunType
-}
-
-function toggleStabilized(): void {
-  calc.value.profile.stabilized = !calc.value.profile.stabilized
-}
-
-function setWeaponKind(weaponKind: AslWeaponKind): void {
-  calc.value.profile.weaponKind = weaponKind
 }
 
 function setAmmo(ammo: AslAmmo): void {
@@ -892,27 +322,6 @@ function onTargetChange(id: string | null): void {
   store.setCalculatorTarget(unit)
 }
 
-function setTargetType(type: AslTargetType): void {
-  if (isMortarAttacker.value) return
-  calc.value.targetType = type
-  if (type !== 'vehicle') calc.value.targetId = null
-  if (type === 'area') enforceAreaConditions(calc.value.conditions)
-}
-
-function onTargetSizeInput(event: Event): void {
-  const raw = (event.target as HTMLInputElement).value
-  const parsed = Number(raw)
-  calc.value.targetSize =
-    raw.trim() === '' || !Number.isFinite(parsed) ? 0 : parsed
-}
-
-function stepTargetSize(delta: number): void {
-  const current = Number.isFinite(calc.value.targetSize)
-    ? Math.trunc(calc.value.targetSize)
-    : 0
-  calc.value.targetSize = current + delta
-}
-
 function onRangeInput(event: Event): void {
   calc.value.range = parseRangeInput((event.target as HTMLInputElement).value)
 }
@@ -921,18 +330,8 @@ function stepRange(delta: number): void {
   calc.value.range = stepRangeValue(calc.value.range, delta)
 }
 
-function setThColor(color: AslThColor): void {
-  if (effectiveTargetType.value === 'area' && color === 'black') return
-  calc.value.profile.thColor = color
-}
-
 function toggleHullDown(): void {
-  if (hullDownReason.value !== null && !calc.value.conditions.hullDown) return
-  calc.value.conditions.hullDown = !calc.value.conditions.hullDown
-}
-
-function toggleIncludeToHit(): void {
-  calc.value.includeToHit = !calc.value.includeToHit
+  calc.value.hullDown = !calc.value.hullDown
 }
 </script>
 
@@ -965,243 +364,8 @@ function toggleIncludeToHit(): void {
           </li>
         </ul>
 
-        <template v-if="calc.includeToHit">
-          <div
-            v-if="requiresManualColour || toHitResult.status === 'requires-color'"
-            data-test="tank-to-hit-requires-color"
-            class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
-          >
-            <h3 class="mb-1 text-sm font-semibold">Choose a TH colour</h3>
-            <p>Select Black or Red in the Weapon profile to complete the result.</p>
-          </div>
-
-          <div
-            v-else-if="!toHitResult.available"
-            data-test="tank-to-hit-result-unavailable"
-            :data-exception-refusal="
-              toHitResult.unmodeledExceptions.length > 0 ? 'true' : undefined
-            "
-            class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground"
-          >
-            <h3 class="mb-1 text-sm font-semibold">Result unavailable</h3>
-            <p v-if="toHitResult.unmodeledExceptions.length > 0">
-              This unit has an unmodeled exception that may change this shot. The result is
-              withheld rather than guessed; review the exception warning below.
-            </p>
-            <p v-else>
-              The current inputs do not produce a complete To Hit result. Review the
-              warnings below; your inputs are unchanged.
-            </p>
-            <p
-              v-if="toHitResult.unmodeledExceptions.length > 0 && toHitResult.warnings.length > 0"
-              data-test="tank-to-hit-unavailable-reason"
-              class="mt-1 font-medium"
-            >
-              {{ toHitResult.warnings[0] }}
-            </p>
-          </div>
-
-          <div
-            v-else
-            data-test="tank-to-hit-result"
-            class="rounded-md border border-border bg-background p-3"
-          >
-            <div
-              data-test="result-formula-box"
-              class="relative mb-3 rounded border border-primary/30 bg-primary/10 px-3 py-2 pr-9 text-center"
-            >
-              <p
-                data-test="result-formula"
-                class="text-lg font-bold tabular-nums text-foreground"
-              >
-                {{ toHitFormula }}
-              </p>
-              <p class="text-[11px] text-muted-foreground">
-                Hit probability
-                <span
-                  data-test="result-probability"
-                  class="font-semibold text-foreground"
-                >{{ formatProbability(toHitResult.probability ?? 0) }}</span>
-              </p>
-              <button
-                type="button"
-                data-test="tank-to-hit-breakdown-toggle"
-                aria-label="Calculation breakdown"
-                :aria-expanded="breakdownOpen ? 'true' : 'false'"
-                aria-controls="tank-to-hit-breakdown-panel"
-                class="absolute right-1 bottom-1 inline-flex min-h-8 min-w-8 items-center justify-center rounded text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                @click="breakdownOpen = !breakdownOpen"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="h-4 w-4"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 16v-4" />
-                  <path d="M12 8h.01" />
-                </svg>
-              </button>
-            </div>
-
-            <div
-              v-if="breakdownOpen"
-              id="tank-to-hit-breakdown-panel"
-              data-test="tank-to-hit-breakdown"
-              class="mb-3"
-            >
-              <ul class="space-y-2">
-                <li
-                  v-for="row in toHitResult.appliedRows"
-                  :key="row.id"
-                  data-test="breakdown-row"
-                  :data-row-id="row.id"
-                  :data-source="row.source"
-                  :data-case-id="row.caseId ?? undefined"
-                  :data-origin="row.origin"
-                  class="rounded border border-border/60 bg-background p-2 text-[11px]"
-                >
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                      {{ row.source }}
-                    </span>
-                    <span
-                      v-if="row.caseId"
-                      class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
-                    >
-                      Case {{ row.caseId }}
-                    </span>
-                    <span class="min-w-0 flex-1 break-words text-foreground">
-                      {{ row.label }}
-                    </span>
-                    <span class="font-semibold tabular-nums text-foreground">
-                      {{ rowValue(row) }}
-                    </span>
-                  </div>
-                  <div class="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
-                    <span>{{ row.origin === 'auto' ? 'Auto' : 'Manual' }}</span>
-                    <RuleContent
-                      v-if="hasRuleLinks(row)"
-                      :content="ruleLinkContent(row)"
-                      :module-id="ruleModuleId"
-                      as="span"
-                      data-test="breakdown-rule-link"
-                    />
-                  </div>
-                  <p v-if="row.detail" class="mt-1 text-[10px] leading-snug text-muted-foreground">
-                    {{ row.detail }}
-                  </p>
-                </li>
-              </ul>
-
-              <p
-                data-test="tank-to-hit-unmodeled-note"
-                class="mt-3 border-t border-border/70 pt-2 text-[10px] leading-snug text-muted-foreground"
-              >
-                Not modelled: Critical Hits, Improbable Hits, Multiple Hits, same-hex Target
-                Facing via coloured TH dr, full hit-location/CH probability, special C4
-                28LL/40LL always-APCR To Hit, captured/non-qualified effects beyond Case
-                H/red TH#, Case K pillbox/cave exceptions, LATW own To Hit
-                Tables/backblast, RoF/malfunction/ammo depletion, and unit-specific
-                exceptions (withheld via the exception guard).
-              </p>
-            </div>
-
-            <div
-              data-test="result-th-info"
-              class="mb-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs"
-            >
-              <dl class="flex flex-col gap-1.5">
-                <div class="flex items-baseline justify-between gap-2">
-                  <dt class="text-muted-foreground">Basic TH#</dt>
-                  <dd
-                    data-test="result-basic-th"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ toHitResult.basicTh }}
-                  </dd>
-                </div>
-                <div class="flex items-baseline justify-between gap-2">
-                  <dt class="text-muted-foreground">Gun/ammo mod.</dt>
-                  <dd
-                    data-test="result-c4-total"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ formatSigned(toHitResult.c4Total ?? 0) }}
-                  </dd>
-                </div>
-                <div class="flex items-baseline justify-between gap-2">
-                  <dt class="text-muted-foreground">Modified TH#</dt>
-                  <dd
-                    data-test="result-modified-th"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ toHitResult.modifiedTh }}
-                  </dd>
-                </div>
-              </dl>
-              <dl class="flex flex-col gap-1.5">
-                <div class="flex items-baseline justify-between gap-2">
-                  <dt class="text-muted-foreground">TH colour</dt>
-                  <dd
-                    data-test="result-th-color"
-                    class="font-semibold capitalize text-foreground"
-                  >
-                    {{ toHitResult.thColor }}
-                  </dd>
-                </div>
-                <div class="flex items-baseline justify-between gap-2">
-                  <dt class="text-muted-foreground">Ammo</dt>
-                  <dd data-test="result-ammo" class="font-semibold text-foreground">
-                    {{ calc.ammo }} (Ammo)
-                  </dd>
-                </div>
-                <div class="flex items-baseline justify-between gap-2">
-                  <dt class="text-muted-foreground">Range</dt>
-                  <dd
-                    data-test="result-range"
-                    class="font-semibold tabular-nums text-foreground"
-                  >
-                    {{ rangeBandLabel }}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <p
-              v-if="toHitResult.motionFireSpecialDice"
-              data-test="result-special-dice-note"
-              class="mt-2 text-[10px] leading-snug text-muted-foreground"
-            >
-              Motion Fire uses the double-lower-dr roll; hit probability uses that special
-              distribution.
-            </p>
-
-            <ul
-              v-if="toHitResult.notes.length > 0"
-              data-test="tank-to-hit-result-notes"
-              class="mt-2 space-y-1 border-t border-border/70 pt-2 text-[11px] leading-snug text-muted-foreground"
-            >
-              <li v-for="note in toHitResult.notes" :key="note">{{ note }}</li>
-            </ul>
-          </div>
-        </template>
-
         <section
-          v-if="calc.includeToHit && !targetUnit"
-          data-test="tank-calculator-target-required"
-          class="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground"
-        >
-          Choose a target vehicle for To Kill
-        </section>
-
-        <section
-          v-else-if="!calc.includeToHit && (!attackerUnit || !targetUnit)"
+          v-if="!attackerUnit || !targetUnit"
           data-test="tank-calculator-empty"
           class="rounded-md border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground"
         >
@@ -1220,19 +384,9 @@ function toggleIncludeToHit(): void {
         <section
           v-else-if="!matrixResult || !matrixResult.available"
           data-test="tank-calculator-unavailable"
-          :data-exception-refusal="
-            (matrixResult?.toHit?.unmodeledExceptions.length ?? 0) > 0 ? 'true' : undefined
-          "
           class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground"
         >
           <h3 class="mb-1 text-sm font-semibold">To Kill unavailable</h3>
-          <p
-            v-if="(matrixResult?.toHit?.unmodeledExceptions.length ?? 0) > 0"
-            data-test="kill-matrix-exception-note"
-            class="mb-1"
-          >
-            A unit exception may change this attack. The result is withheld rather than guessed.
-          </p>
           <p data-test="kill-matrix-reason">
             {{ matrixResult?.reason ?? 'The current selections cannot produce a kill result.' }}
           </p>
@@ -1494,11 +648,7 @@ function toggleIncludeToHit(): void {
               data-test="kill-matrix-details-empty"
               class="text-xs text-muted-foreground"
             >
-              {{
-                calc.includeToHit
-                  ? 'Select a tile to see To Hit, To Kill, and threshold details.'
-                  : 'Select a tile to see To Kill and threshold details.'
-              }}
+              Select a tile to see To Kill and threshold details.
             </div>
           </aside>
 
@@ -1517,22 +667,11 @@ function toggleIncludeToHit(): void {
             <div class="mt-1 flex flex-col gap-1.5">
               <ul class="list-disc space-y-0.5 pl-4">
                 <li>
-                  With Include To Hit on, per-shot is the headline and includes To Hit
-                  probability; given hit is conditional on a hit. With Include To Hit off,
-                  results are conditioned on a hit.
+                  Probabilities are conditioned on a hit. Eliminated excludes Dud (original
+                  DR 12) and includes Burning Wreck; Critical Hit (Case C) is not applied by
+                  default.
                 </li>
-                <li>
-                  Eliminated headline excludes Dud (original DR 12) and includes Burning
-                  Wreck; Critical Hit (Case C) is not applied by default.
-                </li>
-                <li>
-                  Direct fire only; special notes/dagger exceptions are not applied (applicable
-                  unmodeled exceptions refuse the result).
-                </li>
-                <li>
-                  TH conditions: Attack conditions apply when Include To Hit is on (default
-                  CE/stationary with no TEM or hindrance).
-                </li>
+                <li>Direct fire only; unit-specific exceptions are not applied.</li>
                 <li>
                   Hull Down (HD): only turret hits count; hull cells are unavailable.
                 </li>
@@ -1603,14 +742,8 @@ function toggleIncludeToHit(): void {
                 :options="attackerOptions"
                 :selected-unit="attackerUnit"
                 label="Attacker"
-                :placeholder="calc.includeToHit ? 'Search attacker or manual…' : 'Search attacker…'"
-                :allow-null="calc.includeToHit"
-                null-option-label="Manual profile"
-                :empty-message="
-                  calc.includeToHit
-                    ? 'No vehicle or ordnance data is available.'
-                    : 'No vehicle or direct-fire ordnance with a usable gun is available.'
-                "
+                placeholder="Search attacker…"
+                empty-message="No vehicle or direct-fire ordnance with a usable gun is available."
                 test-id="tank-calculator-attacker-picker"
                 @update:model-value="onAttackerChange"
               />
@@ -1618,7 +751,7 @@ function toggleIncludeToHit(): void {
 
             <div class="flex min-w-0 flex-col gap-1">
               <span class="text-[10px] font-medium text-muted-foreground">
-                {{ calc.includeToHit ? 'Target vehicle (optional)' : 'Target vehicle' }}
+                Target vehicle
               </span>
               <TankUnitPicker
                 :model-value="calc.targetId"
@@ -1626,122 +759,12 @@ function toggleIncludeToHit(): void {
                 :selected-unit="targetUnit"
                 label="Target vehicle"
                 placeholder="Search target vehicle…"
-                :allow-null="calc.includeToHit"
-                null-option-label="Manual target"
-                :disabled="calc.includeToHit && isMortarAttacker"
-                :disabled-reason="
-                  calc.includeToHit && isMortarAttacker
-                    ? 'Mortar attacks use Area Target Type (C.3.3.3), so the vehicle target picker is disabled.'
-                    : null
-                "
                 empty-message="No vehicle data is available."
                 test-id="tank-calculator-target-picker"
                 @update:model-value="onTargetChange"
               />
             </div>
           </div>
-
-          <p
-            v-if="calc.includeToHit && unitUnusableReason"
-            data-test="tank-to-hit-unusable-reason"
-            class="rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] text-destructive"
-          >
-            {{ unitUnusableReason }} Manual profile fields below can be edited.
-          </p>
-
-          <p
-            v-if="calc.includeToHit && isMortarAttacker"
-            data-test="target-type-mortar-note"
-            class="text-[10px] leading-snug text-muted-foreground"
-          >
-            Mortar attacks use Area Target Type (C.3.3.3), so the vehicle target picker is
-            disabled.
-          </p>
-
-          <div
-            v-if="calc.includeToHit && !targetVehicle"
-            data-test="tank-calculator-manual-target"
-            class="flex flex-col gap-2 rounded border border-border/60 p-2"
-          >
-            <div class="flex flex-col gap-1">
-              <span class="text-[10px] font-medium text-muted-foreground">Target type</span>
-              <div class="flex flex-wrap gap-1">
-                <button
-                  v-for="option in TARGET_TYPE_OPTIONS"
-                  :key="option.id"
-                  type="button"
-                  :data-test="`tank-to-hit-target-type-${option.id}`"
-                  :aria-pressed="effectiveTargetType === option.id ? 'true' : 'false'"
-                  :disabled="isMortarAttacker && option.id !== 'area'"
-                  class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                  :class="
-                    effectiveTargetType === option.id
-                      ? 'border-primary bg-primary/15 text-foreground'
-                      : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                  "
-                  @click="setTargetType(option.id)"
-                >
-                  {{ option.label }}
-                </button>
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-1">
-              <span class="text-[10px] font-medium text-muted-foreground">Target size</span>
-              <div class="flex items-center gap-1">
-                <button
-                  type="button"
-                  data-test="tank-to-hit-target-size-decrement"
-                  aria-label="Decrease target size"
-                  class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground"
-                  @click="stepTargetSize(-1)"
-                >
-                  −
-                </button>
-                <input
-                  type="number"
-                  step="1"
-                  data-test="tank-to-hit-target-size"
-                  aria-label="Target size"
-                  :value="calc.targetSize"
-                  class="tank-number-input h-8 min-w-0 flex-1 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  @input="onTargetSizeInput"
-                />
-                <button
-                  type="button"
-                  data-test="tank-to-hit-target-size-increment"
-                  aria-label="Increase target size"
-                  class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground"
-                  @click="stepTargetSize(1)"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <p
-            v-if="areaRangeZeroWarning"
-            data-test="target-type-area-range-warning"
-            class="text-[10px] leading-snug text-muted-foreground"
-          >
-            {{ areaRangeZeroWarning }}
-          </p>
-          <p
-            v-if="targetSizeParseWarning"
-            data-test="tank-to-hit-target-size-source-warning"
-            class="text-[10px] leading-snug text-muted-foreground"
-          >
-            {{ targetSizeParseWarning }}
-          </p>
-          <p
-            v-if="targetSizeNonstandard"
-            data-test="tank-to-hit-target-size-warning"
-            class="text-[10px] leading-snug text-muted-foreground"
-          >
-            Target size {{ formatSigned(effectiveTargetSize) }} is outside the standard -2 to +2
-            range.
-          </p>
 
           <div class="flex flex-wrap items-end gap-3">
             <div class="flex min-w-0 flex-col gap-1">
@@ -1805,12 +828,10 @@ function toggleIncludeToHit(): void {
               <button
                 type="button"
                 data-test="condition-hull-down"
-                :aria-pressed="calc.conditions.hullDown ? 'true' : 'false'"
-                :disabled="hullDownReason !== null && !calc.conditions.hullDown"
-                :title="hullDownReason ?? undefined"
-                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+                :aria-pressed="calc.hullDown ? 'true' : 'false'"
+                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
                 :class="
-                  calc.conditions.hullDown
+                  calc.hullDown
                     ? 'border-primary bg-primary/15 text-foreground'
                     : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
                 "
@@ -1818,307 +839,11 @@ function toggleIncludeToHit(): void {
               >
                 Hull Down
               </button>
-              <button
-                type="button"
-                data-test="tank-calculator-include-to-hit"
-                :aria-pressed="calc.includeToHit ? 'true' : 'false'"
-                class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-                :class="
-                  calc.includeToHit
-                    ? 'border-primary bg-primary/15 text-foreground'
-                    : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                "
-                @click="toggleIncludeToHit"
-              >
-                Include To Hit
-              </button>
             </div>
           </div>
 
-          <p
-            v-if="hullDownReason && !calc.conditions.hullDown"
-            data-test="condition-hull-down-reason"
-            class="text-[10px] leading-snug text-muted-foreground"
-          >
-            {{ hullDownReason }}
-          </p>
         </section>
 
-        <section
-          v-if="calc.includeToHit"
-          data-test="tank-calculator-profile-section"
-          class="flex min-w-0 flex-col rounded-md border border-border/70 bg-background"
-        >
-          <button
-            type="button"
-            data-test="tank-calculator-profile-toggle"
-            :aria-expanded="profileOpen ? 'true' : 'false'"
-            aria-controls="tank-calculator-profile-panel"
-            class="flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left hover:bg-muted/50"
-            @click="profileOpen = !profileOpen"
-          >
-            <span class="flex min-w-0 flex-col">
-              <span class="text-xs font-semibold text-foreground">Weapon profile</span>
-              <span
-                data-test="tank-calculator-profile-summary"
-                class="truncate text-[10px] text-muted-foreground"
-              >
-                {{ profileSummary }}
-              </span>
-            </span>
-            <span class="shrink-0 text-[10px] text-muted-foreground">
-              {{ profileOpen ? 'Hide' : 'Show' }}
-            </span>
-          </button>
-
-          <div
-            v-if="profileOpen"
-            id="tank-calculator-profile-panel"
-            data-test="tank-to-hit-profile"
-            class="flex flex-col gap-2 border-t border-border/70 px-3 py-2"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-1">
-              <span
-                class="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
-              >
-                Weapon profile
-              </span>
-              <span
-                v-if="attackerUnit"
-                class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-              >
-                {{ attackerUnit.name }}
-              </span>
-              <span
-                v-else
-                class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-              >
-                Manual
-              </span>
-            </div>
-
-            <div
-              v-if="profileOverrideFields.length > 0"
-              data-test="tank-to-hit-override-state"
-              class="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] text-foreground"
-            >
-              <span>Manual overrides: {{ profileOverrideFields.join(', ') }}</span>
-              <button
-                type="button"
-                data-test="tank-to-hit-reset-profile"
-                class="inline-flex min-h-8 items-center justify-center rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
-                @click="resetProfileToUnit"
-              >
-                Reset to unit values
-              </button>
-            </div>
-
-            <div class="grid grid-cols-1 gap-2 @min-[480px]/tank-calculator:grid-cols-2">
-              <div class="flex flex-col gap-1">
-                <span class="text-[10px] font-medium text-muted-foreground">
-                  Caliber (mm)
-                </span>
-                <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    data-test="tank-to-hit-caliber-decrement"
-                    aria-label="Decrease caliber"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground"
-                    @click="stepCaliber(-1)"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    data-test="tank-to-hit-caliber"
-                    aria-label="Caliber in millimetres"
-                    :value="calc.profile.caliberMm"
-                    class="tank-number-input h-8 min-w-0 flex-1 rounded border border-input bg-background px-2 text-center text-xs tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                    @input="onCaliberInput"
-                  />
-                  <button
-                    type="button"
-                    data-test="tank-to-hit-caliber-increment"
-                    aria-label="Increase caliber"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground"
-                    @click="stepCaliber(1)"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1">
-                <span class="text-[10px] font-medium text-muted-foreground">Barrel</span>
-                <div class="flex flex-wrap gap-1">
-                  <button
-                    v-for="option in BARREL_OPTIONS"
-                    :key="option.id"
-                    type="button"
-                    :data-test="`tank-to-hit-barrel-${option.id}`"
-                    :aria-pressed="calc.profile.barrel === option.value ? 'true' : 'false'"
-                    class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-                    :class="
-                      calc.profile.barrel === option.value
-                        ? 'border-primary bg-primary/15 text-foreground'
-                        : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                    "
-                    @click="setBarrel(option.value)"
-                  >
-                    {{ option.label }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1">
-                <span class="text-[10px] font-medium text-muted-foreground">
-                  Gun/turret type
-                </span>
-                <div class="flex flex-wrap gap-1">
-                  <button
-                    v-for="option in GUN_TYPE_OPTIONS"
-                    :key="option.id"
-                    type="button"
-                    :data-test="`tank-to-hit-gun-type-${option.id}`"
-                    :aria-pressed="calc.profile.gunType === option.id ? 'true' : 'false'"
-                    class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-                    :class="
-                      calc.profile.gunType === option.id
-                        ? 'border-primary bg-primary/15 text-foreground'
-                        : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                    "
-                    @click="setGunType(option.id)"
-                  >
-                    {{ option.label }}
-                  </button>
-                  <button
-                    type="button"
-                    data-test="tank-to-hit-stabilized"
-                    :aria-pressed="calc.profile.stabilized ? 'true' : 'false'"
-                    class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-                    :class="
-                      calc.profile.stabilized
-                        ? 'border-primary bg-primary/15 text-foreground'
-                        : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                    "
-                    @click="toggleStabilized"
-                  >
-                    Stabilized
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1">
-                <span class="text-[10px] font-medium text-muted-foreground">
-                  Weapon kind
-                </span>
-                <div class="flex flex-wrap gap-1">
-                  <button
-                    v-for="option in WEAPON_KIND_OPTIONS"
-                    :key="option.id"
-                    type="button"
-                    :data-test="`tank-to-hit-weapon-kind-${option.id}`"
-                    :aria-pressed="calc.profile.weaponKind === option.id ? 'true' : 'false'"
-                    class="inline-flex min-h-8 items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors"
-                    :class="
-                      calc.profile.weaponKind === option.id
-                        ? 'border-primary bg-primary/15 text-foreground'
-                        : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                    "
-                    @click="setWeaponKind(option.id)"
-                  >
-                    {{ option.label }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1 @min-[480px]/tank-calculator:col-span-2">
-                <span class="text-[10px] font-medium text-muted-foreground">TH colour</span>
-                <div class="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    data-test="tank-to-hit-th-color-black"
-                    :aria-pressed="displayedThColor === 'black' ? 'true' : 'false'"
-                    :disabled="effectiveTargetType === 'area'"
-                    :title="
-                      effectiveTargetType === 'area'
-                        ? 'Area Target Type uses the red Basic TH#'
-                        : undefined
-                    "
-                    class="inline-flex min-h-8 items-center justify-center rounded border px-3 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                    :class="
-                      displayedThColor === 'black'
-                        ? 'border-primary bg-primary/15 text-foreground'
-                        : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                    "
-                    @click="setThColor('black')"
-                  >
-                    Black
-                  </button>
-                  <button
-                    type="button"
-                    data-test="tank-to-hit-th-color-red"
-                    :aria-pressed="displayedThColor === 'red' ? 'true' : 'false'"
-                    class="inline-flex min-h-8 items-center justify-center rounded border px-3 text-[11px] font-medium transition-colors"
-                    :class="
-                      displayedThColor === 'red'
-                        ? 'border-primary bg-primary/15 text-foreground'
-                        : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                    "
-                    @click="setThColor('red')"
-                  >
-                    Red
-                  </button>
-                </div>
-                <p
-                  v-if="effectiveTargetType === 'area'"
-                  data-test="th-color-area-note"
-                  class="text-[10px] leading-snug text-muted-foreground"
-                >
-                  Area Target Type always uses the red Basic TH#.
-                </p>
-                <p
-                  v-if="requiresManualColour"
-                  data-test="th-color-required-note"
-                  class="text-[10px] leading-snug text-muted-foreground"
-                >
-                  Choose Black or Red to complete the result.
-                </p>
-                <p
-                  v-if="colourReasons.length > 0"
-                  data-test="th-color-derivation"
-                  class="text-[10px] leading-snug text-muted-foreground"
-                >
-                  {{ colourReasons.join(' ') }}
-                </p>
-                <p
-                  v-if="colourVerifyNote"
-                  data-test="th-color-verify"
-                  class="text-[10px] leading-snug text-muted-foreground"
-                >
-                  {{ colourVerifyNote }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <TankAttackConditionsControls
-          v-if="calc.includeToHit"
-          :conditions="calc.conditions"
-          :target-type="effectiveTargetType"
-          :weapon-kind="calc.profile.weaponKind"
-          :caliber-mm="calc.profile.caliberMm"
-          :is-mortar="isMortarAttacker"
-          :is-indirect-fire="derivedBase?.profile.isIndirectFire ?? false"
-          :uses-ife="derivedBase?.profile.usesIfe ?? false"
-          :range="calc.range"
-          :requires-buttoned-up="derivedBase?.profile.requiresButtonedUp ?? false"
-          :disabled-cases="engineDisabledCases"
-          :case-g-disabled-reason="caseGReasonForControls"
-        />
       </div>
     </div>
   </div>

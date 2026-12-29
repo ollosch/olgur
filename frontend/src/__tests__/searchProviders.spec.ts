@@ -498,7 +498,6 @@ describe('Tank Tool search provider', () => {
       'Tanks',
       'Vehicles',
       'Ordnance',
-      'To Hit',
       'Tank Kill',
     ])
     expect(provider.publishedGroups).toBeUndefined()

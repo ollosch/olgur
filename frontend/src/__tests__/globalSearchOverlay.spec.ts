@@ -1215,7 +1215,6 @@ describe('GlobalSearchOverlay — Tank Tool search entry', () => {
       'Tanks',
       'Vehicles',
       'Ordnance',
-      'To Hit',
       'Tank Kill',
     ]) {
       await wrapper.find('input').setValue(query)
@@ -1267,7 +1266,7 @@ describe('GlobalSearchOverlay — Tank Tool search entry', () => {
     })
     const wrapper = mountOverlay(pinia)
 
-    for (const query of ['Tank Tool', 'Tank', 'Vehicles', 'Ordnance', 'To Hit']) {
+    for (const query of ['Tank Tool', 'Tank', 'Vehicles', 'Ordnance']) {
       await wrapper.find('input').setValue(query)
       expect(
         wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]').exists(),

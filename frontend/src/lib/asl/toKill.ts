@@ -1,17 +1,3 @@
-import {
-  buildAttackerProfileFromUnit,
-  calculateTankToHit,
-} from '@/lib/asl/tankToHit'
-import type {
-  TankHitPairCounts,
-  TankToHitInput,
-  TankToHitResult,
-} from '@/lib/asl/tankToHit'
-import {
-  classifyExceptionsForToHit,
-  unmodeledExceptionWarning,
-} from '@/lib/asl/toHitExceptions'
-import type { ToHitExceptionFinding } from '@/lib/asl/toHitExceptions'
 import { dedupeStrings } from '@/lib/asl/util'
 import {
   APCR_APDS_BASIC_TK_LISTINGS,
@@ -39,9 +25,7 @@ import type {
   AslAmmo,
   AslAmmoAvailability,
   AslArmor,
-  AslAttackConditions,
   AslBarrel,
-  AslException,
   AslUnit,
   AslWeaponKind,
 } from '@/types/asl'
@@ -63,9 +47,6 @@ export type TankKillIssueCode =
   | 'armor-unsupported'
   | 'target-missing'
   | 'target-not-vehicle'
-  | 'to-hit-input-missing'
-  | 'to-hit-requires-color'
-  | 'to-hit-unavailable'
   | 'hull-down-hull-hit'
 
 export interface TankKillIssue {
@@ -232,8 +213,6 @@ export interface TankToKillAttacker {
   ammoAvailability?: AslAmmoAvailability | null
   usable?: boolean
   unusableReason?: string | null
-  /** Structured unit exceptions for the attacker (when built from a unit). */
-  exceptions?: AslException[]
 }
 
 export interface TankBasicTkLookup {
@@ -414,7 +393,6 @@ export function buildToKillAttackerFromUnit(
     ammoAvailability: weapon.ammoAvailability,
     usable: weapon.usable,
     unusableReason: weapon.unusableReason,
-    exceptions: [...unit.exceptions],
   }
 }
 
@@ -1189,6 +1167,7 @@ export function calculateTankToKill(input: TankToKillInput): TankToKillResult {
   return result
 }
 
+
 export interface TankKillAttackerSummary {
   unitId: string | null
   caliberMm: number | null
@@ -1207,32 +1186,6 @@ export interface TankKillTargetSummary {
   kind: AslUnit['kind']
 }
 
-export interface TankKillToHitBreakdown {
-  available: boolean
-  status: TankToHitResult['status']
-  thColor: TankToHitResult['thColor']
-  thColorSource: TankToHitResult['thColorSource']
-  thColorReasons: string[]
-  thColorVerifyNote: string | null
-  basicTh: number | null
-  rangeBand: TankToHitResult['rangeBand']
-  c4Rows: TankToHitResult['c4Rows']
-  c4Total: number | null
-  modifiedTh: number | null
-  drmRows: TankToHitResult['drmRows']
-  drmTotal: number | null
-  finalTh: number | null
-  probability: number | null
-  appliedRows: TankToHitResult['appliedRows']
-  hitPairCounts: TankToHitResult['hitPairCounts']
-  motionFireSpecialDice: boolean
-  warnings: string[]
-  disabledCases: TankToHitResult['disabledCases']
-  notes: string[]
-  exceptionFindings: ToHitExceptionFinding[]
-  unmodeledExceptions: ToHitExceptionFinding[]
-}
-
 export interface TankKillCellBreakdown {
   facing: TankTargetFacing
   aspect: TankHitAspect
@@ -1242,7 +1195,6 @@ export interface TankKillCellBreakdown {
   attacker: TankKillAttackerSummary | null
   target: TankKillTargetSummary | null
   armor: TankArmorCell
-  toHit: TankKillToHitBreakdown | null
   tk: TankToKillResult | null
   warnings: string[]
 }
@@ -1261,36 +1213,16 @@ export interface TankKillMatrixCell {
   caseA: number
   caseD: number
   conditionalKillProbability: number | null
-  perShotKillProbability: number | null
-  /** Effective To Hit probability used for per-shot values (turret-only under HD). */
-  hitProbability: number
-  /** P(hit and this aspect) = aspect hit pairs / 36. */
-  hitAspectProbability: number
-  hitPairCount: number
   thresholds: TkOutcomeThresholds | null
   warnings: string[]
   toKill: TankToKillResult | null
   breakdown: TankKillCellBreakdown
 }
 
-export interface TankKillAnyAspectResult {
-  facing: TankTargetFacing
-  available: boolean
-  unavailableReason: string | null
-  /** Weighted average of the cell conditional kill probabilities over hitting pairs. */
-  conditionalKillProbability: number | null
-  /** Sum over hitting pairs of cell kill probability / 36 (equals P(hit) × conditional). */
-  perShotKillProbability: number | null
-  hitProbability: number
-  hitPairCounts: TankHitPairCounts
-  warnings: string[]
-}
-
 export interface TankKillFacingResult {
   facing: TankTargetFacing
   hull: TankKillMatrixCell
   turret: TankKillMatrixCell
-  anyAspect: TankKillAnyAspectResult
 }
 
 export interface TankKillMatrixResult {
@@ -1300,49 +1232,34 @@ export interface TankKillMatrixResult {
   reasonCode: TankKillIssueCode | null
   issues: TankKillIssue[]
   warnings: string[]
-  toHit: TankToHitResult | null
   attacker: TankKillAttackerSummary | null
   target: TankKillTargetSummary | null
   armor: ParsedTankArmor | null
   range: number | null
   hullDown: boolean
-  /** Effective To Hit probability used by per-shot values. */
-  hitProbability: number | null
-  /** Effective hitting pairs after HD turret-only filtering. */
-  hitPairCounts: TankHitPairCounts
   facings: TankKillFacingResult[]
   cells: TankKillMatrixCell[]
 }
 
 export interface TankKillMatrixInput {
-  /** To Hit input, used with the static structured To Hit data when no precomputed result is supplied. */
-  toHitInput?: TankToHitInput | null
-  /** Precomputed To Hit result; when supplied, skips To Hit calculation. */
-  toHitResult?: TankToHitResult | null
-  /** Explicit attacker context (normally built from a unit or manual profile). */
+  /** Explicit attacker context (normally built from a unit). */
   attacker?: TankToKillAttacker | null
   /** Parsed attacker unit; supplies weapon profile and nationality metadata. */
   attackerUnit?: AslUnit | null
-  /** Ammo override; also synced onto the To Hit profile when recalculating. */
+  /** Ammo override. */
   ammo?: AslAmmo
   /** Target vehicle unit (ordnance/non-vehicle targets are unsupported). */
   targetUnit?: AslUnit | null
   /** Optional pre-parsed target armor override. */
   targetArmor?: ParsedTankArmor | null
-  /** Exact range; defaults to `toHitInput.range`. */
+  /** Exact range in hexes. */
   range?: number
-  /** Attack conditions; only `hullDown` is required by the matrix. */
-  conditions?: AslAttackConditions | null
-  /** Explicit Hull Down override; otherwise `conditions.hullDown`. */
+  /** Whether the target is Hull Down. */
   hullDown?: boolean
 }
 
 const TANK_FACINGS: readonly TankTargetFacing[] = ['front', 'side', 'rear']
 const TANK_ASPECTS: readonly TankHitAspect[] = ['hull', 'turret']
-
-function emptyHitPairCounts(): TankHitPairCounts {
-  return { total: 0, hull: 0, turret: 0 }
-}
 
 function makeAttackerSummary(attacker: TankToKillAttacker): TankKillAttackerSummary {
   return {
@@ -1366,59 +1283,14 @@ function makeTargetSummary(target: AslUnit): TankKillTargetSummary {
   }
 }
 
-function makeToHitBreakdown(result: TankToHitResult): TankKillToHitBreakdown {
-  return {
-    available: result.available,
-    status: result.status,
-    thColor: result.thColor,
-    thColorSource: result.thColorSource,
-    thColorReasons: [...result.thColorReasons],
-    thColorVerifyNote: result.thColorVerifyNote,
-    basicTh: result.basicTh,
-    rangeBand: result.rangeBand,
-    c4Rows: result.c4Rows,
-    c4Total: result.c4Total,
-    modifiedTh: result.modifiedTh,
-    drmRows: result.drmRows,
-    drmTotal: result.drmTotal,
-    finalTh: result.finalTh,
-    probability: result.probability,
-    appliedRows: result.appliedRows,
-    hitPairCounts: result.hitPairCounts,
-    motionFireSpecialDice: result.motionFireSpecialDice,
-    warnings: [...result.warnings],
-    disabledCases: result.disabledCases,
-    notes: [...result.notes],
-    exceptionFindings: [...result.exceptionFindings],
-    unmodeledExceptions: [...result.unmodeledExceptions],
-  }
-}
-
 function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker | null {
   const requestedAmmo = input.ammo ?? null
-  const profile = input.toHitInput?.profile ?? null
   let attacker: TankToKillAttacker | null = input.attacker ?? null
 
   if (!attacker && input.attackerUnit) {
-    const unit = input.attackerUnit
-    attacker = buildToKillAttackerFromUnit(unit, {
-      ammo: requestedAmmo ?? profile?.ammo,
+    attacker = buildToKillAttackerFromUnit(input.attackerUnit, {
+      ammo: requestedAmmo ?? undefined,
     })
-  } else if (!attacker && profile) {
-    const unit = input.attackerUnit
-    attacker = {
-      unitId: profile.attackerId ?? unit?.id ?? null,
-      caliberMm: profile.caliberMm,
-      barrel: profile.barrel,
-      weaponKind: profile.weaponKind,
-      ammo: requestedAmmo ?? profile.ammo,
-      nation: unit?.nation ?? '',
-      name: unit?.name ?? '',
-      apTk: unit?.features.apTk ?? null,
-      ammoAvailability: profile.ammoAvailability ?? null,
-      usable: true,
-      unusableReason: null,
-    }
   }
 
   if (!attacker) return null
@@ -1441,7 +1313,6 @@ function matrixUnavailable(params: {
   reasonCode: TankKillIssueCode
   issues?: TankKillIssue[]
   warnings?: string[]
-  toHit?: TankToHitResult | null
   attacker?: TankKillAttackerSummary | null
   target?: TankKillTargetSummary | null
   armor?: ParsedTankArmor | null
@@ -1462,68 +1333,35 @@ function matrixUnavailable(params: {
     reasonCode: params.reasonCode,
     issues,
     warnings: dedupeStrings(params.warnings ?? []),
-    toHit: params.toHit ?? null,
     attacker: params.attacker ?? null,
     target: params.target ?? null,
     armor: params.armor ?? null,
     range: params.range ?? null,
     hullDown: params.hullDown ?? false,
-    hitProbability: null,
-    hitPairCounts: emptyHitPairCounts(),
     facings: [],
     cells: [],
   }
 }
 
-function mergeExceptions(
-  ...lists: ReadonlyArray<readonly AslException[] | null | undefined>
-): AslException[] {
-  const seen = new Set<string>()
-  const merged: AslException[] = []
-  for (const list of lists) {
-    for (const exception of list ?? []) {
-      const key = `${exception.subjects.join('|')}:${exception.text}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      merged.push(exception)
-    }
-  }
-  return merged
-}
-
 /**
- * Integrate the To Hit result with the To Kill engine to produce the 3 × 2
- * Front/Side/Rear × Hull/Turret matrix.
+ * Produce the 3 × 2 Front/Side/Rear × Hull/Turret given-hit To Kill matrix.
  *
- * Probability definitions:
- * - `conditionalKillProbability` per cell = P(eliminated | hit on that cell),
- *   excluding original TK DR 12 (Dud).
- * - `perShotKillProbability` per cell = effective P(hit) × cell conditional,
- *   where effective P(hit) uses hitting coloured/white pairs / 36 and, for
- *   Hull Down targets, only turret pairs count as hits.
- * - Any-aspect conditional = average of cell conditional probabilities over
- *   effective hitting pairs (weighted by coloured/white dice pair counts).
- * - Any-aspect per-shot = sum over effective hitting pairs of cell kill
- *   probability / 36 (denominator 36).
- *
- * Critical Hit (Case C) is intentionally not modelled.
+ * `conditionalKillProbability` is P(eliminated | hit on that cell), excluding
+ * original TK DR 12 (Dud). Critical Hit (Case C) is intentionally not modelled.
  */
 export function calculateTankKillMatrix(
   input: TankKillMatrixInput,
 ): TankKillMatrixResult {
   const attacker = resolveMatrixAttacker(input)
+  const hullDown = input.hullDown ?? false
   if (!attacker) {
     return matrixUnavailable({
       reason: 'Choose an attacker with a usable gun.',
       reasonCode: 'attacker-missing',
+      hullDown,
     })
   }
   const attackerSummary = makeAttackerSummary(attacker)
-  const hullDown =
-    input.hullDown ??
-    input.conditions?.hullDown ??
-    input.toHitInput?.conditions?.hullDown ??
-    false
 
   const targetUnit = input.targetUnit ?? null
   const targetSummary = targetUnit ? makeTargetSummary(targetUnit) : null
@@ -1565,7 +1403,7 @@ export function calculateTankKillMatrix(
     })
   }
 
-  const range = input.range ?? input.toHitInput?.range ?? null
+  const range = input.range ?? null
   if (range === null || !Number.isInteger(range) || range < 0) {
     const issue: TankKillIssue = {
       code: 'invalid-range',
@@ -1626,251 +1464,6 @@ export function calculateTankKillMatrix(
     }
   }
 
-  const conditions = input.conditions ?? input.toHitInput?.conditions ?? null
-  const targetType = input.toHitInput?.targetType ?? 'vehicle'
-  const attackerExceptions = mergeExceptions(
-    input.toHitInput?.profile.exceptions,
-    input.toHitInput?.exceptions,
-    input.attackerUnit?.exceptions,
-    attacker.exceptions,
-  )
-  const targetExceptions = mergeExceptions(
-    targetUnit.exceptions,
-    input.toHitInput?.targetExceptions,
-  )
-  const attackerUnitProfile = input.attackerUnit
-    ? buildAttackerProfileFromUnit(input.attackerUnit, {
-        targetType,
-        captured: conditions?.captured,
-        nonQualified: conditions?.nonQualified,
-        ammo: attacker.ammo,
-      }).profile
-    : null
-  const profileContext = input.toHitInput?.profile ?? attackerUnitProfile
-  const exceptionContext = {
-    targetType,
-    weaponKind: profileContext?.weaponKind ?? attacker.weaponKind,
-    ammo: attacker.ammo,
-    range,
-    conditions: conditions ?? undefined,
-    features: profileContext?.unitFeatures,
-    thColorOverride: profileContext?.thColorOverride ?? null,
-    effectiveThColor:
-      input.toHitResult?.thColor ?? profileContext?.thColor ?? null,
-    ammoTypes: profileContext?.ammoTypes,
-    ammoAvailability:
-      profileContext?.ammoAvailability ?? attacker.ammoAvailability,
-    lowAmmo: profileContext?.lowAmmo,
-    gyrostabilizer:
-      profileContext?.stabilized === true ||
-      profileContext?.unitFeatures?.gyrostabilizer === true ||
-      input.attackerUnit?.features.gyrostabilizer === true,
-    gunType: profileContext?.unitGunType ?? input.attackerUnit?.weaponProfile.gunType,
-  }
-  const attackerFindings = classifyExceptionsForToHit(
-    attackerExceptions,
-    exceptionContext,
-  )
-  const targetFindings = classifyExceptionsForToHit(targetExceptions, {
-    ...exceptionContext,
-    role: 'target',
-  })
-  const exceptionFindings = [...attackerFindings, ...targetFindings]
-  const unmodeledExceptions = exceptionFindings.filter(
-    (finding) => finding.disposition === 'unmodeled',
-  )
-  const exceptionWarnings = unmodeledExceptions.map(unmodeledExceptionWarning)
-  const defaultMatrixConditions: AslAttackConditions = {
-    firingStatus: 'normal',
-    boundingMpSpent: 'gt3',
-    pinned: false,
-    buttonedUp: false,
-    intensiveFire: false,
-    inFirerTerrain: false,
-    caChanged: false,
-    caHexspines: 0,
-    captured: false,
-    nonQualified: false,
-    deliberateImmobilization: false,
-    targetMoving: false,
-    targetMpSpent: 'other',
-    defensiveFirstFire: false,
-    ffnam: false,
-    ffmo: false,
-    concealed: false,
-    hazardousMovement: false,
-    hullDown,
-    acquired: 'none',
-    boreSighted: false,
-    tem: 0,
-    hindrance: 0,
-    overstacked: false,
-    encircled: false,
-    cx: false,
-    spottedFire: false,
-    bypassTcaChange: false,
-    bypassTcaEqual: false,
-    stun: false,
-    firerInOceanHeavySurf: false,
-    leadership: 0,
-    vsOverstackedPersonnel: false,
-    vsMotorcyclist: false,
-    vsCavalry: false,
-    aerialUpperCliffCave: false,
-    vsWadingVehicle: false,
-    targetInOceanHeavySurf: false,
-  }
-  const calculateFromAttackerUnit = (
-    preferredColor: TankToHitResult['thColor'] | null,
-  ): TankToHitResult | null => {
-    if (!input.attackerUnit) return null
-    const derived = buildAttackerProfileFromUnit(input.attackerUnit, {
-      targetType,
-      captured: conditions?.captured,
-      nonQualified: conditions?.nonQualified,
-      ammo: attacker.ammo,
-    })
-    return calculateTankToHit({
-      profile: {
-        ...derived.profile,
-        thColor: preferredColor ?? derived.profile.thColor ?? null,
-      },
-      targetType,
-      targetSize:
-        targetUnit.kind === 'vehicle' ? (targetUnit.targetSize.value ?? 0) : 0,
-      range,
-      conditions: conditions ?? defaultMatrixConditions,
-      thColorDerivation: derived.thColorDerivation,
-      targetExceptions,
-    })
-  }
-  const mergedToHitInput = (base: TankToHitInput): TankToHitInput => {
-    const profile = base.profile
-    return {
-      ...base,
-      profile: {
-        ...profile,
-        ...(input.ammo && profile.ammo !== input.ammo ? { ammo: input.ammo } : {}),
-        exceptions: attackerExceptions,
-        ...(profile.thColorOverride === undefined && attackerUnitProfile?.thColorOverride !== undefined
-          ? { thColorOverride: attackerUnitProfile.thColorOverride }
-          : {}),
-        ...(profile.unitFeatures === undefined && attackerUnitProfile?.unitFeatures !== undefined
-          ? { unitFeatures: attackerUnitProfile.unitFeatures }
-          : {}),
-        ...(profile.unitGunType === undefined && attackerUnitProfile?.unitGunType !== undefined
-          ? { unitGunType: attackerUnitProfile.unitGunType }
-          : {}),
-        ...(profile.ammoTypes === undefined && attackerUnitProfile?.ammoTypes !== undefined
-          ? { ammoTypes: attackerUnitProfile.ammoTypes }
-          : {}),
-        ...(profile.lowAmmo === undefined && attackerUnitProfile?.lowAmmo !== undefined
-          ? { lowAmmo: attackerUnitProfile.lowAmmo }
-          : {}),
-      },
-      exceptions: attackerExceptions,
-      targetExceptions,
-    }
-  }
-
-  let toHit: TankToHitResult | null
-  if (input.toHitResult) {
-    toHit = input.toHitResult
-    if (toHit.available && exceptionWarnings.length > 0) {
-      if (input.toHitInput) {
-        toHit = calculateTankToHit(mergedToHitInput(input.toHitInput))
-      } else {
-        const fromUnit = calculateFromAttackerUnit(toHit.thColor)
-        if (fromUnit) {
-          toHit = fromUnit
-        } else {
-          return matrixUnavailable({
-            reason: exceptionWarnings[0] ?? 'Unmodeled unit exception applies.',
-            reasonCode: 'to-hit-unavailable',
-            warnings: [...armor.warnings, ...exceptionWarnings],
-            toHit,
-            attacker: attackerSummary,
-            target: targetSummary,
-            armor,
-            range,
-            hullDown,
-          })
-        }
-      }
-    }
-  } else if (input.toHitInput) {
-    toHit = calculateTankToHit(mergedToHitInput(input.toHitInput))
-  } else if (exceptionWarnings.length > 0) {
-    const fromUnit = calculateFromAttackerUnit(null)
-    if (fromUnit) {
-      toHit = fromUnit
-    } else {
-      return matrixUnavailable({
-        reason: exceptionWarnings[0] ?? 'Unmodeled unit exception applies.',
-        reasonCode: 'to-hit-unavailable',
-        warnings: [...armor.warnings, ...exceptionWarnings],
-        attacker: attackerSummary,
-        target: targetSummary,
-        armor,
-        range,
-        hullDown,
-      })
-    }
-  } else {
-    return matrixUnavailable({
-      reason: 'To Hit input is required when no precomputed To Hit result is supplied.',
-      reasonCode: 'to-hit-input-missing',
-      warnings: armor.warnings,
-      attacker: attackerSummary,
-      target: targetSummary,
-      armor,
-      range,
-      hullDown,
-    })
-  }
-
-  if (!toHit.available) {
-    const reasonCode: TankKillIssueCode =
-      toHit.status === 'requires-color'
-        ? 'to-hit-requires-color'
-        : 'to-hit-unavailable'
-    const reason =
-      toHit.warnings[0] ??
-      (toHit.status === 'requires-color'
-        ? 'TH colour is required: choose Black or Red.'
-        : 'To Hit result is unavailable.')
-    const issues: TankKillIssue[] =
-      toHit.warnings.length > 0
-        ? toHit.warnings.map((warning) => ({
-            code: reasonCode,
-            message: warning,
-            severity: 'error' as const,
-          }))
-        : [{ code: reasonCode, message: reason, severity: 'error' }]
-    return matrixUnavailable({
-      reason,
-      reasonCode,
-      issues,
-      warnings: [...armor.warnings, ...toHit.warnings],
-      toHit,
-      attacker: attackerSummary,
-      target: targetSummary,
-      armor,
-      range,
-      hullDown,
-    })
-  }
-
-  const effectivePairs = hullDown
-    ? toHit.hitDicePairs.filter((pair) => pair.aspect === 'turret')
-    : toHit.hitDicePairs
-  const hitPairCounts: TankHitPairCounts = {
-    total: effectivePairs.length,
-    hull: effectivePairs.filter((pair) => pair.aspect === 'hull').length,
-    turret: effectivePairs.filter((pair) => pair.aspect === 'turret').length,
-  }
-  const hitProbability = hitPairCounts.total / TWO_D6_TOTAL
-  const toHitBreakdown = makeToHitBreakdown(toHit)
   const cells: TankKillMatrixCell[] = []
   const facings: TankKillFacingResult[] = []
 
@@ -1878,9 +1471,6 @@ export function calculateTankKillMatrix(
     const facingCells = new Map<TankHitAspect, TankKillMatrixCell>()
     for (const aspect of TANK_ASPECTS) {
       const armorCell = armorCellFor(armor, facing, aspect)
-      const aspectPairCount =
-        aspect === 'hull' ? hitPairCounts.hull : hitPairCounts.turret
-      const hitAspectProbability = aspectPairCount / TWO_D6_TOTAL
 
       if (hullDown && aspect === 'hull') {
         const unavailableReason =
@@ -1900,10 +1490,6 @@ export function calculateTankKillMatrix(
           caseA: 0,
           caseD: 0,
           conditionalKillProbability: null,
-          perShotKillProbability: null,
-          hitProbability,
-          hitAspectProbability: 0,
-          hitPairCount: 0,
           thresholds: null,
           warnings,
           toKill: null,
@@ -1916,7 +1502,6 @@ export function calculateTankKillMatrix(
             attacker: attackerSummary,
             target: targetSummary,
             armor: armorCell,
-            toHit: toHitBreakdown,
             tk: null,
             warnings,
           },
@@ -1939,10 +1524,6 @@ export function calculateTankKillMatrix(
       const conditionalKillProbability = tk.available
         ? tk.conditionalKillProbability
         : null
-      const perShotKillProbability =
-        tk.available && conditionalKillProbability !== null
-          ? hitProbability * conditionalKillProbability
-          : null
       const warnings = dedupeStrings([
         ...tk.warnings,
         ...(unavailableReason ? [unavailableReason] : []),
@@ -1961,10 +1542,6 @@ export function calculateTankKillMatrix(
         caseA: tk.caseA,
         caseD: tk.caseD,
         conditionalKillProbability,
-        perShotKillProbability,
-        hitProbability,
-        hitAspectProbability,
-        hitPairCount: aspectPairCount,
         thresholds: tk.thresholds,
         warnings,
         toKill: tk,
@@ -1977,7 +1554,6 @@ export function calculateTankKillMatrix(
           attacker: attackerSummary,
           target: targetSummary,
           armor: tk.armor,
-          toHit: toHitBreakdown,
           tk,
           warnings,
         },
@@ -1991,74 +1567,15 @@ export function calculateTankKillMatrix(
     if (!hullCell || !turretCell) {
       throw new Error(`internal error: missing ${facing} matrix cells`)
     }
-
-    const unavailableReasons: string[] = []
-    for (const aspect of TANK_ASPECTS) {
-      const cell = aspect === 'hull' ? hullCell : turretCell
-      const count = aspect === 'hull' ? hitPairCounts.hull : hitPairCounts.turret
-      if (count > 0 && (!cell.available || cell.conditionalKillProbability === null)) {
-        unavailableReasons.push(
-          cell.unavailableReason ?? `The ${aspect} cell is unavailable.`,
-        )
-      }
-    }
-
-    let anyAspect: TankKillAnyAspectResult
-    if (unavailableReasons.length > 0) {
-      const reason = dedupeStrings(unavailableReasons).join(' ')
-      anyAspect = {
-        facing,
-        available: false,
-        unavailableReason: reason,
-        conditionalKillProbability: null,
-        perShotKillProbability: null,
-        hitProbability,
-        hitPairCounts,
-        warnings: [reason],
-      }
-    } else {
-      let killSum = 0
-      for (const pair of effectivePairs) {
-        const cell = pair.aspect === 'hull' ? hullCell : turretCell
-        killSum += cell.conditionalKillProbability ?? 0
-      }
-      if (hitPairCounts.total === 0) {
-        anyAspect = {
-          facing,
-          available: true,
-          unavailableReason: null,
-          conditionalKillProbability: null,
-          perShotKillProbability: 0,
-          hitProbability,
-          hitPairCounts,
-          warnings: [],
-        }
-      } else {
-        const conditional = killSum / hitPairCounts.total
-        anyAspect = {
-          facing,
-          available: true,
-          unavailableReason: null,
-          conditionalKillProbability: conditional,
-          perShotKillProbability: killSum / TWO_D6_TOTAL,
-          hitProbability,
-          hitPairCounts,
-          warnings: [],
-        }
-      }
-    }
-
     facings.push({
       facing,
       hull: hullCell,
       turret: turretCell,
-      anyAspect,
     })
   }
 
   const warnings = dedupeStrings([
     ...armor.warnings,
-    ...toHit.warnings,
     ...cells.flatMap((cell) => cell.warnings),
   ])
 
@@ -2069,14 +1586,11 @@ export function calculateTankKillMatrix(
     reasonCode: null,
     issues: [],
     warnings,
-    toHit,
     attacker: attackerSummary,
     target: targetSummary,
     armor,
     range,
     hullDown,
-    hitProbability,
-    hitPairCounts,
     facings,
     cells,
   }

@@ -1,6 +1,13 @@
 import { formatSigned } from '@/lib/asl/util'
 import type { AslAmmo, AslUnit, AslVehicle } from '@/types/asl'
-import type { TankToHitAppliedRow } from '@/lib/asl/tankToHit'
+
+/** Whether a unit is a mortar ordnance (non-gun To Kill attacker). */
+export function isMortarUnit(unit: AslUnit): boolean {
+  return (
+    unit.kind === 'ordnance' &&
+    (/\bMTR\b/i.test(unit.type) || /mortar/i.test(unit.name))
+  )
+}
 
 /** Read a vehicle's normalized target-size value, falling back to 0 when absent. */
 export function parseVehicleTargetSize(unit: AslVehicle): number {
@@ -28,11 +35,6 @@ export function parseRangeInput(raw: string): number {
 export function stepRangeValue(current: number, delta: number): number {
   const base = Number.isFinite(current) ? Math.trunc(current) : 0
   return Math.max(0, base + delta)
-}
-
-/** Format an applied To Hit row amount (C3 basic number, otherwise signed). */
-export function formatToHitRowAmount(row: TankToHitAppliedRow): string {
-  return row.source === 'C3' ? String(row.amount) : formatSigned(row.amount)
 }
 
 /** Common unavailable-ammo reason shared by the Tank Tool tabs. */
