@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Models\Module;
+use App\Models\ModuleVersion;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,7 +17,13 @@ final class StoreModuleVersionRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        return $user->can('create', [ModuleVersion::class, $module]);
     }
 
     /**

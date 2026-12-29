@@ -6,6 +6,9 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesRule;
 use App\Models\Module;
+use App\Models\Rule as RuleModel;
+use App\Models\System;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -18,7 +21,16 @@ final class StoreRuleRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var System $system */
+        $system = $this->route('system');
+
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        return $user->can('create', [RuleModel::class, $system, $module]);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesModuleConfig;
 use App\Models\Module;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -19,7 +20,13 @@ final class UpdateModuleRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        return $user->can('update', $module);
     }
 
     /**

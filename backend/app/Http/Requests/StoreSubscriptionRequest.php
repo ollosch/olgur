@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Models\Subscription;
+use App\Models\System;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -14,7 +17,24 @@ final class StoreSubscriptionRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var System $system */
+        $system = $this->route('system');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        $subscriberId = $this->input('user_id');
+
+        if ($subscriberId === null || $subscriberId === $user->id) {
+            $subscriber = $user;
+        } elseif (is_string($subscriberId)) {
+            $subscriber = new User();
+            $subscriber->id = $subscriberId;
+        } else {
+            $subscriber = null;
+        }
+
+        return $user->can('create', [Subscription::class, $system, $subscriber]);
     }
 
     /**

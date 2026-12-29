@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Models\Membership;
+use App\Models\System;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -14,7 +17,24 @@ final class StoreMembershipRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var System $system */
+        $system = $this->route('system');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        $memberId = $this->input('user_id');
+
+        if ($memberId === null || $memberId === $user->id) {
+            $member = $user;
+        } elseif (is_string($memberId)) {
+            $member = new User();
+            $member->id = $memberId;
+        } else {
+            $member = null;
+        }
+
+        return $user->can('create', [Membership::class, $system, $member]);
     }
 
     /**

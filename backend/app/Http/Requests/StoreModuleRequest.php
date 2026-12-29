@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesModuleConfig;
+use App\Models\Module;
 use App\Models\System;
+use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,7 +22,13 @@ final class StoreModuleRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var System $system */
+        $system = $this->route('system');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        return $user->can('create', [Module::class, $system]);
     }
 
     /**

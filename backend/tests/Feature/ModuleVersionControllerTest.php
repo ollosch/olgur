@@ -387,6 +387,7 @@ test('store requires version_string', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
 
     actingAs($user);
 
@@ -399,6 +400,7 @@ test('store rejects duplicate version_string within the same module', function (
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
     ModuleVersion::factory()->for($module)->released()->create(['version_string' => '1.0.0']);
 
     actingAs($user);

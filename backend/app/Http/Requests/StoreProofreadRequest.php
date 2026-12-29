@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ResolvesProofreadEntity;
+use App\Models\Proofread;
+use App\Models\System;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class StoreProofreadRequest extends FormRequest
@@ -16,7 +19,13 @@ final class StoreProofreadRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var System $system */
+        $system = $this->route('system');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        return $user->can('viewAny', [Proofread::class, $system]);
     }
 
     /**

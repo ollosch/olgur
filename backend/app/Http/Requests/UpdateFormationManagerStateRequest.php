@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Models\Module;
+use App\Models\ToolState;
+use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,7 +18,13 @@ final class UpdateFormationManagerStateRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        return $user->can('update', [ToolState::class, $module]);
     }
 
     /**

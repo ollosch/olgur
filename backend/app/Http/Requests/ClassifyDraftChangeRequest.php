@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ClassifiesDraftChange;
+use App\Models\GameDatum;
+use App\Models\Module;
+use App\Models\System;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class ClassifyDraftChangeRequest extends FormRequest
@@ -13,7 +17,16 @@ final class ClassifyDraftChangeRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        /** @var System $system */
+        $system = $this->route('system');
+
+        /** @var Module $module */
+        $module = $this->route('module');
+
+        /** @var User $user */
+        $user = $this->user();
+
+        return $user->can('delete', [GameDatum::class, $system, $module]);
     }
 
     /**

@@ -14,9 +14,9 @@ final class RegistrationRequest extends FormRequest
     /**
      * Determine if the user is authorized to make this request.
      */
-    public function authorize(): true
+    public function authorize(): bool
     {
-        return true;
+        return $this->user() === null;
     }
 
     /**
