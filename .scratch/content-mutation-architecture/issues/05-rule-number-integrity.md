@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `backend/app/Services/RuleNumberIntegrity.php`: remove the dead `?Rule $ignore` parameter from `hasCrossModuleDuplicate()` (the sibling-module query already excludes the current Module); remove its ignore SQL branch and update `DraftMutation` callers.
 - [ ] `backend/app/Actions/DraftMutation.php`: acquire the System row lock (`RuleNumberIntegrity::lockSystem`) only when the Module's System has `global_rule_numbers = true`; local-number Systems skip the System lock. Preserve locking order System → Module per ticket 03 (for Rule writes: global systems lock System then Module; local systems lock Module only).

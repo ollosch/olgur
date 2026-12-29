@@ -63,7 +63,6 @@ final class RuleNumberIntegrity
         System $system,
         Module $module,
         string $number,
-        ?Rule $ignore = null,
     ): bool {
         if ($system->config?->globalRuleNumbers !== true) {
             return false;
@@ -80,12 +79,30 @@ final class RuleNumberIntegrity
         }
 
         $placeholders = implode(',', array_fill(0, count($siblingModuleIds), '?'));
+        $sql = sprintf(
+            'SELECT 1 FROM rules WHERE module_id IN (%s) AND %s = ? LIMIT 1',
+            $placeholders,
+            $this->collatedNumber('number'),
+        );
+
+        return DB::select($sql, [...$siblingModuleIds, $number]) !== [];
+    }
+
+    /**
+     * Whether a Rule number already exists in this Module, excluding the Rule
+     * being updated. Callers must hold the Module row lock.
+     */
+    public function hasSameModuleDuplicate(
+        Module $module,
+        string $number,
+        ?Rule $ignore = null,
+    ): bool {
         $conditions = [
-            sprintf('module_id IN (%s)', $placeholders),
+            'module_id = ?',
             $this->collatedNumber('number').' = ?',
         ];
         /** @var array<int, string> $bindings */
-        $bindings = [...$siblingModuleIds, $number];
+        $bindings = [$module->id, $number];
 
         if ($ignore instanceof Rule) {
             $conditions[] = 'id <> ?';

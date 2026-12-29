@@ -16,7 +16,10 @@ use App\Services\Content\ContentAdapterRegistry;
 use App\Services\Content\ContentTreeMutation;
 use App\Services\Content\ContentWriteLocks;
 use App\Services\Content\DraftChangeRecorder;
+use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Owns every Draft content mutation for Rules, Index entries, and Game data:
@@ -47,7 +50,7 @@ final readonly class DraftMutation
 
             $adapter->assertDraftWriteAllowed($module, null, $attributes);
 
-            $rule = $module->rules()->create($attributes);
+            $rule = $this->writeRule(static fn (): Rule => $module->rules()->create($attributes));
 
             $this->recorder->record(
                 $module,
@@ -83,7 +86,9 @@ final readonly class DraftMutation
 
             $before = $adapter->draftSnapshot($rule);
 
-            $rule->update($attributes);
+            $this->writeRule(static function () use ($rule, $attributes): void {
+                $rule->update($attributes);
+            });
 
             $this->recorder->record(
                 $module,
@@ -306,5 +311,25 @@ final readonly class DraftMutation
                 null,
             );
         });
+    }
+
+    /**
+     * Translate a Rule `(number, module_id)` unique-index race into the same
+     * 422 `number` field error that ordinary validation returns.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function writeRule(Closure $write): mixed
+    {
+        try {
+            return $write();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'number' => (string) __('validation.unique', ['attribute' => 'number']),
+            ]);
+        }
     }
 }

@@ -35,3 +35,38 @@ test('cross-module duplicate lookup returns false when the module has no sibling
         resolve(RuleNumberIntegrity::class)->hasCrossModuleDuplicate($system, $module, 'A.1'),
     )->toBeFalse();
 });
+
+test('cross-module duplicate lookup follows global-number configuration and case-insensitive collation', function (): void {
+    $globalSystem = System::factory()->withGlobalRuleNumbers()->create();
+    $globalModule = Module::factory()->for($globalSystem)->create();
+    $globalSibling = Module::factory()->for($globalSystem)->create();
+    Rule::factory()->for($globalSibling)->create(['number' => 'A.1']);
+    Rule::factory()->for($globalModule)->create(['number' => 'C.1']);
+
+    $integrity = resolve(RuleNumberIntegrity::class);
+
+    expect($integrity->hasCrossModuleDuplicate($globalSystem, $globalModule, 'a.1'))->toBeTrue()
+        ->and($integrity->hasCrossModuleDuplicate($globalSystem, $globalModule, 'C.1'))->toBeFalse();
+
+    $localSystem = System::factory()->withoutGlobalRuleNumbers()->create();
+    $localModule = Module::factory()->for($localSystem)->create();
+    $localSibling = Module::factory()->for($localSystem)->create();
+    Rule::factory()->for($localSibling)->create(['number' => 'A.1']);
+
+    expect($integrity->hasCrossModuleDuplicate($localSystem, $localModule, 'A.1'))->toBeFalse();
+});
+
+test('same-module duplicate lookup matches collation and ignores the updated rule', function (): void {
+    $system = System::factory()->withoutGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create(['number' => 'A.1']);
+    Rule::factory()->for($other)->create(['number' => 'B.1']);
+
+    $integrity = resolve(RuleNumberIntegrity::class);
+
+    expect($integrity->hasSameModuleDuplicate($module, 'a.1'))->toBeTrue()
+        ->and($integrity->hasSameModuleDuplicate($module, 'a.1', $rule))->toBeFalse()
+        ->and($integrity->hasSameModuleDuplicate($module, 'B.1'))->toBeFalse()
+        ->and($integrity->hasSameModuleDuplicate($other, 'A.1'))->toBeFalse();
+});

@@ -64,11 +64,18 @@ final readonly class RuleAdapter extends AbstractContentEntityAdapter implements
 
         /** @var string $number */
         $number = $attributes['number'];
-        $system = System::query()->whereKey($module->system_id)->firstOrFail();
+        $system = $module->system;
+        assert($system instanceof System);
 
-        if ($this->ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number, $rule)) {
+        if ($this->ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number)) {
             throw ValidationException::withMessages([
                 'number' => 'This rule number already exists in another module of this system.',
+            ]);
+        }
+
+        if ($this->ruleNumberIntegrity->hasSameModuleDuplicate($module, $number, $rule)) {
+            throw ValidationException::withMessages([
+                'number' => (string) __('validation.unique', ['attribute' => 'number']),
             ]);
         }
     }

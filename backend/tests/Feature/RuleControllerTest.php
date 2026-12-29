@@ -284,6 +284,21 @@ test('store rejects duplicate number within the same module', function (): void 
         ->assertJsonValidationErrors(['number']);
 });
 
+test('store rejects same-module duplicate numbers using the rule-number collation for local-number systems', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->withoutGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    Rule::factory()->for($module)->create(['number' => 'A.1']);
+
+    actingAs($user)
+        ->postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+            ...$this->payload,
+            'number' => 'a.1',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['number' => 'The number has already been taken.']);
+});
+
 test('store allows same number in a different module', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
@@ -563,6 +578,28 @@ test('update allows cross-module duplicate for non-core module when global_rule_
         'sort_order' => $ruleB->sort_order,
     ])
         ->assertOk();
+});
+
+test('update rejects duplicate number within the same module', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->withoutGlobalRuleNumbers()->create();
+    $module = Module::factory()->for($system)->create();
+    Rule::factory()->for($module)->create(['number' => 'A.1']);
+    $rule = Rule::factory()->for($module)->create(['number' => 'B.1']);
+
+    actingAs($user);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
+        'parent_id' => $rule->parent_id,
+        'number' => 'A.1',
+        'title' => $rule->title,
+        'content' => $rule->content,
+        'sort_order' => $rule->sort_order,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['number' => 'The number has already been taken.']);
+
+    assertDatabaseHas('rules', ['id' => $rule->id, 'number' => 'B.1']);
 });
 
 test('update returns 404 for rule belonging to a different module', function (): void {
