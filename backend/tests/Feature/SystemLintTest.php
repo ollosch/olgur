@@ -251,3 +251,68 @@ test('editor lint authorization and module scope use a constant number of querie
 
     expect($subscriptionQueries->count())->toBeLessThanOrEqual(2);
 });
+
+test('lint outcome and query count stay flat as modules grow', function (string $role): void {
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->create([
+        'slug' => 'core',
+        'is_core' => true,
+        'sort_order' => 1,
+    ]);
+    Rule::factory()->for($core)->create(['number' => '1.1', 'content' => 'See {{L:9.9}}.']);
+
+    $user = User::factory()->create();
+
+    if ($role === 'admin') {
+        Membership::factory()->for($user)->for($system)->admin()->create();
+    } else {
+        $subscription = Subscription::factory()->for($user)->for($core);
+
+        if ($role === 'editor') {
+            $subscription->editor()->create();
+        } else {
+            $subscription->create();
+        }
+    }
+
+    actingAs($user);
+
+    getJson(lintUrl($system));
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $smallResponse = getJson(lintUrl($system));
+    $smallCount = count($queries);
+    $smallStatus = $smallResponse->status();
+    $smallMessage = $smallResponse->json('message');
+
+    foreach (range(2, 5) as $sortOrder) {
+        $extra = Module::factory()->for($system)->create([
+            'slug' => 'extra-'.$sortOrder,
+            'sort_order' => $sortOrder,
+        ]);
+        Rule::factory()->for($extra)->create([
+            'number' => $sortOrder.'.1',
+            'content' => 'Clean.',
+        ]);
+    }
+
+    $queries = [];
+    $largeResponse = getJson(lintUrl($system));
+    $largeCount = count($queries);
+
+    expect($largeResponse->status())->toBe($smallStatus)
+        ->and($largeResponse->json('message'))->toBe($smallMessage)
+        ->and($largeCount)->toBe($smallCount);
+
+    if ($role === 'non-editor') {
+        expect($smallStatus)->toBe(403);
+    } else {
+        expect($smallStatus)->toBe(200)
+            ->and($largeResponse->json('data'))->toBe($smallResponse->json('data'))
+            ->and($smallResponse->json('data'))->toHaveCount(1);
+    }
+})->with(['admin', 'editor', 'non-editor']);

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Update `backend/app/Policies/SystemPolicy.php::lint` to use the existing single-query editor check (`System::hasEditorSubscription($user)` or equivalent) instead of loading every Module and calling `isEditor()` per Module; keep the same admin/editor authorization outcome. Do not change lint report scoping owned by the separate `lint-scope` ticket.
 - [ ] Update `backend/app/Services/RuleNumberIntegrity.php::conflictsWithLatestReleases` to resolve sibling Modules' latest released version IDs in one query/join instead of calling `latestReleasedVersion()` per Module, preserving the global-number guard, collation-aware chunked SQL comparison, SQLite chunking, and returned unique conflicts.

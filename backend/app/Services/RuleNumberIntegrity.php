@@ -131,16 +131,28 @@ final class RuleNumberIntegrity
             return [];
         }
 
+        $sql = <<<'SQL'
+            SELECT ranked_versions.id
+            FROM (
+                SELECT mv.id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY mv.module_id
+                           ORDER BY mv.released_at DESC, mv.created_at DESC, mv.id DESC
+                       ) AS release_rank
+                FROM module_versions mv
+                INNER JOIN modules m ON m.id = mv.module_id
+                WHERE m.system_id = ? AND m.id <> ? AND mv.released_at IS NOT NULL
+            ) AS ranked_versions
+            WHERE ranked_versions.release_rank = 1
+            SQL;
+
+        /** @var array<int, object{id: string}> $rows */
+        $rows = DB::select($sql, [$system->id, $module->id]);
         /** @var array<int, string> $latestVersionIds */
-        $latestVersionIds = [];
-
-        foreach ($system->modules()->whereKeyNot($module->id)->get() as $otherModule) {
-            $latest = $otherModule->latestReleasedVersion();
-
-            if ($latest !== null) {
-                $latestVersionIds[] = $latest->id;
-            }
-        }
+        $latestVersionIds = array_map(
+            static fn (object $row): string => (string) $row->id,
+            $rows,
+        );
 
         if ($latestVersionIds === []) {
             return [];
