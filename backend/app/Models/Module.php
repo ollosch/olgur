@@ -127,22 +127,25 @@ final class Module extends Model
 
     /**
      * The most recently released version, using the eager-loaded relation when
-     * available so resources avoid an N+1 query.
+     * available so resources avoid an N+1 query. Ordering is deterministic:
+     * released_at, then created_at, then id, all descending.
      */
     public function latestReleasedVersion(): ?ModuleVersion
     {
-        if ($this->relationLoaded('versions')) {
-            /** @var Collection<int, ModuleVersion> $versions */
-            $versions = $this->versions;
-        } else {
-            /** @var Collection<int, ModuleVersion> $versions */
-            $versions = $this->versions()->whereNotNull('released_at')->get();
+        if (! $this->relationLoaded('versions')) {
+            return $this->versions()
+                ->whereNotNull('released_at')
+                ->orderedByLatestRelease()
+                ->first();
         }
+
+        /** @var Collection<int, ModuleVersion> $versions */
+        $versions = $this->versions;
 
         /** @var ModuleVersion|null $latest */
         $latest = $versions
             ->filter(fn (ModuleVersion $version): bool => $version->released_at !== null)
-            ->sortByDesc(fn (ModuleVersion $version): int => $version->released_at?->getTimestamp() ?? 0)
+            ->sort(fn (ModuleVersion $left, ModuleVersion $right): int => ModuleVersion::compareLatestRelease($left, $right))
             ->first();
 
         return $latest;

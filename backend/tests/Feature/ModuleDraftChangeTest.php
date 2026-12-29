@@ -15,6 +15,9 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use App\Services\GameImportVersionPublisher;
+use App\Services\ImportReporter;
+use App\Services\PendingSemanticGroups;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseCount;
@@ -528,6 +531,137 @@ test('publishing groups multiple semantic changes for one entity into one releas
     $versionId = $response->json('data.id');
 
     expect(ModuleVersionReleaseNote::query()->where('module_version_id', $versionId)->count())->toBe(1);
+});
+
+test('pending semantic groups are ordered by changed_at then id', function (): void {
+    $user = User::factory()->create();
+    $module = Module::factory()->create();
+    $ruleEarliest = Rule::factory()->for($module)->create();
+    $ruleTieLow = Rule::factory()->for($module)->create();
+    $ruleTieHigh = Rule::factory()->for($module)->create();
+    $typoRule = Rule::factory()->for($module)->create();
+
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'module_id' => $module->id,
+        'entity_type' => ContentEntityType::Rule,
+        'entity_id' => $ruleTieHigh->id,
+        'changed_at' => '2026-01-01 12:00:00',
+        'changed_by' => $user->id,
+    ]);
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'module_id' => $module->id,
+        'entity_type' => ContentEntityType::Rule,
+        'entity_id' => $ruleTieLow->id,
+        'changed_at' => '2026-01-01 12:00:00',
+        'changed_by' => $user->id,
+    ]);
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
+        'module_id' => $module->id,
+        'entity_type' => ContentEntityType::Rule,
+        'entity_id' => $ruleEarliest->id,
+        'changed_at' => '2026-01-01 11:00:00',
+        'changed_by' => $user->id,
+    ]);
+    ModuleDraftChange::factory()->create([
+        'module_id' => $module->id,
+        'entity_type' => ContentEntityType::Rule,
+        'entity_id' => $typoRule->id,
+        'classification' => DraftChangeClassification::Typo,
+        'changed_at' => '2026-01-01 10:00:00',
+        'changed_by' => $user->id,
+    ]);
+
+    $groups = resolve(PendingSemanticGroups::class)->forModule($module);
+
+    expect(array_keys($groups))->toBe([
+        'rule:'.$ruleEarliest->id,
+        'rule:'.$ruleTieLow->id,
+        'rule:'.$ruleTieHigh->id,
+    ]);
+});
+
+test('publishing uses deterministic pending semantic group order for release notes', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $ruleEarliest = Rule::factory()->for($module)->create();
+    $ruleTieLow = Rule::factory()->for($module)->create();
+    $ruleTieHigh = Rule::factory()->for($module)->create();
+
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'module_id' => $module->id,
+        'entity_id' => $ruleTieHigh->id,
+        'changed_at' => '2026-01-01 12:00:00',
+        'changed_by' => $user->id,
+    ]);
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'module_id' => $module->id,
+        'entity_id' => $ruleTieLow->id,
+        'changed_at' => '2026-01-01 12:00:00',
+        'changed_by' => $user->id,
+    ]);
+    ModuleDraftChange::factory()->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
+        'module_id' => $module->id,
+        'entity_id' => $ruleEarliest->id,
+        'changed_at' => '2026-01-01 11:00:00',
+        'changed_by' => $user->id,
+    ]);
+
+    /** @var list<string> $createdEntityIds */
+    $createdEntityIds = [];
+    ModuleVersionReleaseNote::creating(function (ModuleVersionReleaseNote $note) use (&$createdEntityIds): void {
+        $createdEntityIds[] = $note->entity_id;
+    });
+
+    $reporter = new class implements ImportReporter
+    {
+        /** @var list<string> */
+        public array $messages = [];
+
+        public function line(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function info(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function warn(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+
+        public function error(string $message): void
+        {
+            $this->messages[] = $message;
+        }
+    };
+
+    $published = resolve(GameImportVersionPublisher::class)->publish(
+        $system->slug,
+        $user,
+        true,
+        '1.0.0',
+        $reporter,
+    );
+
+    expect($published)->toBeTrue()
+        ->and($createdEntityIds)->toBe([$ruleEarliest->id, $ruleTieLow->id, $ruleTieHigh->id]);
+
+    $version = ModuleVersion::query()
+        ->where('module_id', $module->id)
+        ->where('version_string', '1.0.0')
+        ->sole();
+
+    expect($version->releaseNotes)->toHaveCount(3);
 });
 
 test('publishing rejects release notes that do not cover every semantic group', function (): void {

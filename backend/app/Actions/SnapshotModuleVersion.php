@@ -21,50 +21,120 @@ use Illuminate\Support\Str;
  */
 final readonly class SnapshotModuleVersion
 {
+    private const int INSERT_CHUNK_SIZE = 500;
+
+    private const int PARENT_UPDATE_CHUNK_SIZE = 500;
+
     public function __construct(private ContentAdapterRegistry $adapters) {}
 
     public function snapshot(Module $module, ModuleVersion $version): void
     {
         foreach (ContentEntityType::cases() as $entityType) {
-            $this->snapshotKind($module, $version, $this->adapters->for($entityType));
+            $adapter = $this->adapters->for($entityType);
+
+            if ($adapter instanceof TreeContentAdapter) {
+                $this->snapshotTree($module, $version, $adapter);
+            } else {
+                $this->insertSnapshots($module, $version, $adapter, null);
+            }
         }
     }
 
-    private function snapshotKind(Module $module, ModuleVersion $version, ContentEntityAdapter $adapter): void
+    /**
+     * Shared tree snapshot pass for Rules and Index entries: one draft-id to
+     * snapshot-id map pass, chunked version inserts, then chunked parent remaps.
+     */
+    private function snapshotTree(Module $module, ModuleVersion $version, TreeContentAdapter $adapter): void
     {
-        $versionModelClass = $adapter->entityType()->versionModelClass();
+        /** @var array<string, string> $snapshotIds */
+        $snapshotIds = [];
 
-        /** @var array<string, string> $map */
-        $map = [];
+        /** @var array<string, string> $parentDraftIds */
+        $parentDraftIds = [];
 
-        $adapter->draftRecords($module)->each(function (Model $record) use (&$map): void {
-            $map[$this->recordKey($record)] = Str::lower((string) Str::ulid());
+        $adapter->draftRecords($module)->each(function (Model $record) use (&$snapshotIds, &$parentDraftIds, $adapter): void {
+            $draftId = $this->recordKey($record);
+            $snapshotIds[$draftId] = $this->newSnapshotId();
+            $parentId = $adapter->parentId($record);
+
+            if ($parentId !== null) {
+                $parentDraftIds[$draftId] = $parentId;
+            }
         });
 
-        $adapter->draftRecords($module)
-            ->map(fn (Model $record): array => $adapter->versionPayload($record, $version, $map[$this->recordKey($record)]))
-            ->chunk(500)
-            ->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
-
-        if (! $adapter instanceof TreeContentAdapter) {
-            return;
-        }
+        $this->insertSnapshots($module, $version, $adapter, $snapshotIds);
 
         /** @var array<string, string> $parentMap */
         $parentMap = [];
 
-        $adapter->draftRecords($module)->each(function (Model $record) use (&$map, &$parentMap, $adapter): void {
-            $parentId = $adapter->parentId($record);
-
-            if ($parentId !== null && isset($map[$parentId])) {
-                $parentMap[$map[$this->recordKey($record)]] = $map[$parentId];
+        foreach ($parentDraftIds as $draftId => $parentDraftId) {
+            if (isset($snapshotIds[$parentDraftId])) {
+                $parentMap[$snapshotIds[$draftId]] = $snapshotIds[$parentDraftId];
             }
-        });
-
-        if ($parentMap !== []) {
-            $table = (new $versionModelClass())->getTable();
-            $this->bulkUpdateParents($table, $parentMap);
         }
+
+        $this->remapParents($adapter, $parentMap);
+    }
+
+    /**
+     * @param  array<string, string>|null  $snapshotIds
+     */
+    private function insertSnapshots(
+        Module $module,
+        ModuleVersion $version,
+        ContentEntityAdapter $adapter,
+        ?array $snapshotIds,
+    ): void {
+        $versionModelClass = $adapter->entityType()->versionModelClass();
+
+        $adapter->draftRecords($module)
+            ->map(function (Model $record) use ($adapter, $version, $snapshotIds): array {
+                $snapshotId = $snapshotIds === null
+                    ? $this->newSnapshotId()
+                    : $snapshotIds[$this->recordKey($record)];
+
+                return $adapter->versionPayload($record, $version, $snapshotId);
+            })
+            ->chunk(self::INSERT_CHUNK_SIZE)
+            ->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
+    }
+
+    /**
+     * @param  array<string, string>  $parentMap  Map of version_id => parent_version_id
+     */
+    private function remapParents(TreeContentAdapter $adapter, array $parentMap): void
+    {
+        if ($parentMap === []) {
+            return;
+        }
+
+        $versionModelClass = $adapter->entityType()->versionModelClass();
+        $table = (new $versionModelClass())->getTable();
+
+        foreach (array_chunk($parentMap, self::PARENT_UPDATE_CHUNK_SIZE, true) as $chunk) {
+            $ids = array_keys($chunk);
+            $bindings = [];
+
+            foreach ($chunk as $id => $parentId) {
+                $bindings[] = $id;
+                $bindings[] = $parentId;
+            }
+
+            DB::update(
+                sprintf(
+                    'UPDATE `%s` SET `parent_id` = CASE `id` %s END WHERE `id` IN (%s)',
+                    $table,
+                    implode(' ', array_fill(0, count($chunk), 'WHEN ? THEN ?')),
+                    implode(', ', array_fill(0, count($chunk), '?')),
+                ),
+                [...$bindings, ...$ids],
+            );
+        }
+    }
+
+    private function newSnapshotId(): string
+    {
+        return Str::lower((string) Str::ulid());
     }
 
     private function recordKey(Model $record): string
@@ -73,23 +143,5 @@ final readonly class SnapshotModuleVersion
         assert(is_string($key));
 
         return $key;
-    }
-
-    /**
-     * @param  array<string, string>  $parentMap  Map of version_id => parent_version_id
-     */
-    private function bulkUpdateParents(string $table, array $parentMap): void
-    {
-        $cases = '';
-        $ids = [];
-
-        foreach ($parentMap as $id => $parentId) {
-            $cases .= sprintf("WHEN '%s' THEN '%s' ", $id, $parentId);
-            $ids[] = $id;
-        }
-
-        $idList = implode("', '", $ids);
-
-        DB::statement(sprintf("UPDATE `%s` SET `parent_id` = CASE `id` %sEND WHERE `id` IN ('%s')", $table, $cases, $idList));
     }
 }

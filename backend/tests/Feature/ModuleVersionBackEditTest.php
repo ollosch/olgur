@@ -239,6 +239,80 @@ test('amend rejects a non-latest version', function (): void {
     expect($older->fresh()->revision)->toBe(0);
 });
 
+test('amend uses created_at then id tie-breakers for equal released_at', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $releasedAt = '2026-01-01 12:00:00';
+    $createdEarlier = ModuleVersion::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
+        'version_string' => '1.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => '2026-01-01 10:00:00',
+    ]);
+    $createdLater = ModuleVersion::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'version_string' => '2.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => '2026-01-01 11:00:00',
+    ]);
+    $olderRule = RuleVersion::factory()->create(['module_version_id' => $createdEarlier->id]);
+    $latestRule = RuleVersion::factory()->create(['module_version_id' => $createdLater->id]);
+
+    actingAs($user);
+
+    patchJson(amendUrl($system, $module, $createdEarlier), [
+        'entity_type' => 'rule',
+        'entity_id' => $olderRule->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Should not apply.'],
+    ])->assertConflict();
+
+    patchJson(amendUrl($system, $module, $createdLater), [
+        'entity_type' => 'rule',
+        'entity_id' => $latestRule->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Applied.'],
+    ])->assertSuccessful();
+});
+
+test('amend breaks equal released_at and created_at ties by id', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $releasedAt = '2026-01-01 12:00:00';
+    $lowerId = ModuleVersion::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'version_string' => '1.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => $releasedAt,
+    ]);
+    $higherId = ModuleVersion::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'version_string' => '2.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => $releasedAt,
+    ]);
+    $lowerRule = RuleVersion::factory()->create(['module_version_id' => $lowerId->id]);
+    $higherRule = RuleVersion::factory()->create(['module_version_id' => $higherId->id]);
+
+    actingAs($user);
+
+    patchJson(amendUrl($system, $module, $lowerId), [
+        'entity_type' => 'rule',
+        'entity_id' => $lowerRule->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Should not apply.'],
+    ])->assertConflict();
+
+    patchJson(amendUrl($system, $module, $higherId), [
+        'entity_type' => 'rule',
+        'entity_id' => $higherRule->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Applied.'],
+    ])->assertSuccessful();
+});
+
 // ── validation ───────────────────────────────────────────────────────────────
 
 test('amend returns 422 for an invalid entity_type', function (): void {

@@ -32,7 +32,7 @@ final class ModuleVersionController
             ModuleVersion::query()
                 ->where('module_id', $module->id)
                 ->whereNotNull('released_at')
-                ->latest('released_at')
+                ->orderedByLatestRelease()
                 ->with('releaseNotes')
                 ->get()
         );

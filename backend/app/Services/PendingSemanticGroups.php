@@ -12,7 +12,8 @@ final readonly class PendingSemanticGroups
 {
     /**
      * Pending semantic draft-change groups keyed by "entity_type:entity_id",
-     * preserving first-seen order.
+     * preserving first-seen order from the explicit changed_at, id ordering so
+     * grouping and derived release-note order are database-independent.
      *
      * @return array<string, array{entity_type: string, entity_id: string}>
      */
@@ -24,6 +25,8 @@ final readonly class PendingSemanticGroups
         $changes = $module->draftChanges()
             ->whereNull('module_version_id')
             ->where('classification', DraftChangeClassification::Semantic->value)
+            ->oldest('changed_at')
+            ->orderBy('id')
             ->get();
 
         foreach ($changes as $change) {

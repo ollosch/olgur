@@ -48,9 +48,7 @@ final readonly class ApplyModuleVersionBackEdit
             $latest = ModuleVersion::query()
                 ->where('module_id', $module->id)
                 ->whereNotNull('released_at')
-                ->latest('released_at')
-                ->latest()
-                ->orderByDesc('id')
+                ->orderedByLatestRelease()
                 ->lockForUpdate()
                 ->first();
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `backend/app/Actions/SnapshotModuleVersion.php`: extract one tree-snapshot helper (shared by Rule and Index) driven by the descriptor/adapters from tickets 01/03: one ID-map pass, chunked inserts, and parent remapping. Remove the duplicated `publishRules`/`publishIndex` algorithms and the unbounded raw `CASE`/`IN` SQL in `bulkUpdateParents`; chunk parent updates (e.g. chunk size 500) with bound parameters or bound per-row/chunk updates so large ASL Core trees never build giant statements. Game data snapshot stays flat through its adapter.
 - [ ] `backend/app/Services/PendingSemanticGroups.php`: add explicit ordering `orderBy('changed_at')->orderBy('id')` before selecting changes so pending semantic groups (and release-note order) are deterministic independent of database order; update its docblock/comments.

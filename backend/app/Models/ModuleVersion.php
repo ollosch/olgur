@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Database\Factories\ModuleVersionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -42,6 +43,36 @@ final class ModuleVersion extends Model
         return [
             'released_at' => 'datetime',
             'revision' => 'integer',
+        ];
+    }
+
+    /**
+     * Order versions latest release first with deterministic tie-breakers.
+     *
+     * @param  Builder<ModuleVersion>  $query
+     * @return Builder<ModuleVersion>
+     */
+    protected function scopeOrderedByLatestRelease(Builder $query): Builder
+    {
+        return $query
+            ->latest('released_at')->latest()
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Comparator matching the SQL latest-release ordering for eager-loaded
+     * version collections.
+     */
+    public static function compareLatestRelease(self $left, self $right): int
+    {
+        return [
+            $right->released_at?->getTimestamp() ?? 0,
+            $right->created_at?->getTimestamp() ?? 0,
+            $right->id,
+        ] <=> [
+            $left->released_at?->getTimestamp() ?? 0,
+            $left->created_at?->getTimestamp() ?? 0,
+            $left->id,
         ];
     }
 

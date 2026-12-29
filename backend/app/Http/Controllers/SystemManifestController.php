@@ -28,7 +28,7 @@ final class SystemManifestController
                 $latestVersion = ModuleVersion::query()
                     ->where('module_id', $module->id)
                     ->whereNotNull('released_at')
-                    ->latest('released_at')
+                    ->orderedByLatestRelease()
                     ->first();
 
                 return [

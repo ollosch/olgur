@@ -85,6 +85,40 @@ test('index returns versions ordered by latest released_at first', function (): 
     expect($versions)->toBe(['3.0.0', '2.0.0', '1.0.0']);
 });
 
+test('index breaks equal released_at ties by created_at then id', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    $releasedAt = '2026-01-01 12:00:00';
+    ModuleVersion::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
+        'version_string' => '1.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => '2026-01-01 10:00:00',
+    ]);
+    ModuleVersion::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
+        'version_string' => '2.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => '2026-01-01 11:00:00',
+    ]);
+    ModuleVersion::factory()->for($module)->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'version_string' => '3.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => '2026-01-01 11:00:00',
+    ]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions')
+        ->assertSuccessful();
+
+    $versions = collect($response->json('data'))->pluck('version_string')->all();
+    expect($versions)->toBe(['3.0.0', '2.0.0', '1.0.0']);
+});
+
 test('index does not return versions from other modules', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();

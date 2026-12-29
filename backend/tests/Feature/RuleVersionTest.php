@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Actions\PublishModuleVersion;
+use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\RuleVersion;
+use App\Models\System;
+use App\Models\User;
 
 test('a rule_version can be created with factory defaults', function (): void {
     $ruleVersion = RuleVersion::factory()->create();
@@ -96,4 +100,33 @@ test('rule_version sort_order is cast to integer', function (): void {
     $ruleVersion = RuleVersion::factory()->create(['sort_order' => 5]);
 
     expect($ruleVersion->sort_order)->toBeInt()->toBe(5);
+});
+
+test('publishing snapshots rules and remaps parent ids', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $root = Rule::factory()->for($module)->create(['number' => '1', 'sort_order' => 1]);
+    $child = Rule::factory()->for($module)->create([
+        'parent_id' => $root->id,
+        'number' => '1.1',
+        'sort_order' => 2,
+    ]);
+    $grandchild = Rule::factory()->for($module)->create([
+        'parent_id' => $child->id,
+        'number' => '1.1.1',
+        'sort_order' => 3,
+    ]);
+
+    $version = resolve(PublishModuleVersion::class)->execute($module, $user, '1.0.0', '', 0, []);
+
+    $snapshots = RuleVersion::query()
+        ->where('module_version_id', $version->id)
+        ->get()
+        ->keyBy('rule_id');
+
+    expect($snapshots)->toHaveCount(3)
+        ->and($snapshots[$root->id]->parent_id)->toBeNull()
+        ->and($snapshots[$child->id]->parent_id)->toBe($snapshots[$root->id]->id)
+        ->and($snapshots[$grandchild->id]->parent_id)->toBe($snapshots[$child->id]->id);
 });
