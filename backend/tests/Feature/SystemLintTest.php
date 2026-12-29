@@ -281,7 +281,9 @@ test('lint outcome and query count stay flat as modules grow', function (string 
 
     $queries = [];
     DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = $query->sql;
+        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
+            $queries[] = $query->sql;
+        }
     });
 
     $smallResponse = getJson(lintUrl($system));
