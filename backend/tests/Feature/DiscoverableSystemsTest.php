@@ -6,6 +6,8 @@ use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -82,6 +84,98 @@ test('includes a release summary of released modules', function (): void {
         'name' => 'Core',
         'is_core' => true,
     ]);
+});
+
+test('excludes expansion modules that have only unreleased versions', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create(['name' => 'Core Released', 'slug' => 'core-released']);
+    $core = Module::factory()->for($system)->core()->create([
+        'name' => 'Core',
+        'slug' => 'core',
+        'sort_order' => 0,
+    ]);
+    $unreleasedExpansion = Module::factory()->for($system)->create([
+        'name' => 'Unreleased Expansion',
+        'slug' => 'unreleased-expansion',
+        'sort_order' => 1,
+    ]);
+    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->for($unreleasedExpansion)->create(['released_at' => null]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/discoverable')->assertSuccessful();
+
+    expect($response->json('data'))->toHaveCount(1)
+        ->and($response->json('data.0.id'))->toBe($system->id)
+        ->and($response->json('data.0.release_summary.released_module_count'))->toBe(1)
+        ->and(collect($response->json('data.0.release_summary.released_modules'))->pluck('slug')->all())
+        ->toBe(['core']);
+});
+
+test('eager loads only released versions for discoverable systems', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
+    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->for($core)->create(['released_at' => null]);
+    ModuleVersion::factory()->for($expansion)->create(['released_at' => null]);
+
+    actingAs($user);
+
+    $moduleVersionQueries = [];
+    DB::listen(function (QueryExecuted $query) use (&$moduleVersionQueries): void {
+        if (str_contains($query->sql, 'module_versions')) {
+            $moduleVersionQueries[] = $query->sql;
+        }
+    });
+
+    getJson('/api/systems/discoverable')->assertSuccessful();
+
+    $eagerLoadQueries = array_values(array_filter(
+        $moduleVersionQueries,
+        fn (string $sql): bool => str_contains($sql, 'module_id') && str_contains($sql, ' in ('),
+    ));
+
+    expect($moduleVersionQueries)->not->toBeEmpty()
+        ->and($eagerLoadQueries)->not->toBeEmpty();
+
+    foreach ($eagerLoadQueries as $sql) {
+        expect($sql)->toContain('released_at')->toContain('is not null');
+    }
+});
+
+test('discoverable query count stays flat as unreleased versions grow', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    ModuleVersion::factory()->for($core)->released()->create();
+
+    actingAs($user);
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
+            $queries[] = $query->sql;
+        }
+    });
+
+    getJson('/api/systems/discoverable')->assertSuccessful();
+    $smallCount = count($queries);
+
+    foreach (range(1, 4) as $index) {
+        $module = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
+        ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+        ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+    }
+
+    $queries = [];
+    $response = getJson('/api/systems/discoverable')->assertSuccessful();
+    $largeCount = count($queries);
+
+    expect($response->json('data.0.release_summary.released_module_count'))->toBe(1)
+        ->and($largeCount)->toBe($smallCount);
 });
 
 test('returns redacted systems without permissions or full config', function (): void {

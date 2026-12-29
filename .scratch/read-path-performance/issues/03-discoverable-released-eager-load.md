@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Update `backend/app/Http/Controllers/DiscoverableSystemsController.php` to eager-load `modules.versions` filtered with `whereNotNull('released_at')` in the query; keep the existing publicly-available core-release query and system ordering.
 - [ ] Update `backend/app/Http/Resources/DiscoverableSystemResource.php` and/or `Module::latestReleasedVersion()` to use the filtered released versions consistently, so `release_summary.released_module_count` and `released_modules` still list only Modules with a released version and keep declarations/redaction intact.
