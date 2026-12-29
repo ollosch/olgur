@@ -20,7 +20,7 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import { useContentStore } from '@/stores/content'
-import { contentSource, makeRule } from './helpers/fakeContentSource'
+import { contentSource, makeIndexEntry, makeRule } from './helpers/fakeContentSource'
 import type { BrokenReference } from '@/types/domain'
 
 function makeBrokenReference(overrides: Partial<BrokenReference> = {}): BrokenReference {
@@ -104,7 +104,106 @@ describe('content store rule actions', () => {
       )
 
       expect(contentSource.writes('patch')).toEqual([])
-      expect(result.ok).toBe(false)
+      expect(result).toEqual({
+        ok: false,
+        errors: { form: 'Sign in and reconnect to save changes.' },
+      })
+    })
+  })
+
+  describe('updateRule', () => {
+    it('sends the full Rule body and applies the saved server response', async () => {
+      await seedDraftRules([
+        makeRule('r1', { number: '1.r1', title: 'Old title', content: 'old<br>text' }),
+      ])
+      contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
+        ok: true,
+        data: { data: makeRule('r1', { title: 'New title', content: 'new<br>text' }) },
+      })
+
+      const result = await useContentStore().updateRule('sys1', 'mod1', 'r1', {
+        number: '1.r1',
+        title: 'New title',
+        content: 'new\ntext',
+        parent_id: null,
+        sort_order: 0,
+      })
+
+      expect(contentSource.writes('put')).toEqual([
+        {
+          method: 'put',
+          url: '/systems/sys1/modules/mod1/rules/r1',
+          body: {
+            number: '1.r1',
+            title: 'New title',
+            content: 'new\ntext',
+            parent_id: null,
+            sort_order: 0,
+          },
+        },
+      ])
+      expect(result).toMatchObject({
+        ok: true,
+        data: { title: 'New title', content: 'new\ntext' },
+      })
+      expect(useContentStore().rulesById.get('r1')).toMatchObject({
+        title: 'New title',
+        content: 'new\ntext',
+      })
+    })
+
+    it('does not request, mutate live content, or patch the saved copy when rejected', async () => {
+      await seedDraftRules([makeRule('r1', { title: 'Old title' })])
+      contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
+        ok: false,
+        errors: { title: 'Title is required.' },
+      })
+
+      const result = await useContentStore().updateRule('sys1', 'mod1', 'r1', {
+        number: '1.r1',
+        title: '',
+        content: 'text',
+        parent_id: null,
+        sort_order: 0,
+      })
+
+      expect(result).toEqual({ ok: false, errors: { title: 'Title is required.' } })
+      expect(useContentStore().rulesById.get('r1')?.title).toBe('Old title')
+      expect(
+        ((contentSource.savedCopy('draft', 'rules')?.items ?? []) as ReturnType<typeof makeRule>[])[0]
+          ?.title,
+      ).toBe('Old title')
+    })
+  })
+
+  describe('updateIndexEntry', () => {
+    it('does not request or patch content while offline or signed out', async () => {
+      await contentSource.seedSystem({
+        modules: [{ id: 'mod1', permissions: { 'content.view_draft': true } }],
+      })
+      contentSource.seedSavedCopy({
+        source: 'draft',
+        kind: 'index',
+        items: [makeIndexEntry('e1', { term: 'Old term' })],
+      })
+      await useContentStore().fetchIndexEntries('sys1', 'mod1')
+      useContentStore().setLocalReader(true)
+
+      const result = await useContentStore().updateIndexEntry('sys1', 'mod1', 'e1', {
+        term: 'New term',
+        definition: 'A definition.',
+        notes: '',
+        parent_id: null,
+        rule_refs: [],
+        see_also: [],
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        errors: { form: 'Sign in and reconnect to edit this content.' },
+      })
+      expect(contentSource.writes('put')).toEqual([])
+      expect(useContentStore().indexEntriesById.get('e1')?.term).toBe('Old term')
     })
   })
 

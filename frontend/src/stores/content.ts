@@ -19,6 +19,11 @@ import type {
   UpdateCachedSourceItemsOptions,
 } from '@/stores/cacheStore'
 import { createContentMutations } from '@/lib/contentMutations'
+import type {
+  IndexEntryEditValues,
+  RuleUpdateValues,
+} from '@/lib/contentEditPayloads'
+import { toDisplayContent } from '@/lib/contentText'
 import { parseFormationRoster } from '@/lib/formationRoster'
 import { normalizeTerrainChartPreferences } from '@/lib/terrainChartPreferences'
 import { buildRuleTree } from '@/lib/ruleTree'
@@ -42,9 +47,6 @@ import type {
   ContentMode,
   ApiCollection,
   ApiResource,
-  UpdateRuleRequest,
-  UpdateIndexEntryRequest,
-  AmendVersionRequest,
   BrokenReference,
   RuleDeletionMode,
   DraftChangeClassification,
@@ -52,20 +54,6 @@ import type {
 } from '@/types/domain'
 
 export type { ContentKind }
-
-/**
- * Released and Draft wire content encodes line breaks as `<br>`; the reader
- * displays newlines. One conversion keeps normalization, edits, and the
- * back-edit comparison from disagreeing about the saved text.
- */
-function toDisplayContent(content: string): string {
-  return content.split('<br>').join('\n')
-}
-
-/** The inverse used when sending edited content back to the API. */
-function toWireContent(content: string): string {
-  return content.split('\n').join('<br>')
-}
 
 /**
  * Normalize released content entities so they are keyed by the original draft
@@ -1500,9 +1488,10 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * The one path a successful content write takes. The store supplies the
-   * loaded maps and the saved-copy patch; the seam owns the locate-and-replace,
-   * the subtree removal, and the live-versus-saved mirroring rule.
+   * The one path a content write takes. The store supplies the loaded maps,
+   * saved-copy patch, HTTP helpers, guards, and manifest refresh; the seam owns
+   * the guard, request body, HTTP write, response normalization, and the
+   * live-versus-saved mirroring rule.
    */
   const mutations = createContentMutations({
     loadedRules: (moduleId) => rulesByModule.value[moduleId],
@@ -1515,6 +1504,13 @@ export const useContentStore = defineStore('content', () => {
     },
     patchSavedCopy: (systemId, moduleId, source, kind, change, expectedVersionId) =>
       patchCachedSource(systemId, moduleId, source, kind, change, { expectedVersionId }),
+    put,
+    patch,
+    del,
+    isReadOnly: () => readOnly.value,
+    canViewDraft,
+    usesDraftContent,
+    refreshManifest: fetchManifest,
   })
 
   /**
@@ -1885,49 +1881,20 @@ export const useContentStore = defineStore('content', () => {
     return loadContentKind(systemId, moduleId, contentKindAdapters.rules, options)
   }
 
-  async function updateRule(
+  function updateRule(
     systemId: string,
     moduleId: string,
     ruleId: string,
-    data: UpdateRuleRequest,
+    values: RuleUpdateValues,
   ): Promise<ApiResult<Rule>> {
-    if (readOnly.value || !canViewDraft(moduleId)) {
-      return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
-    }
-
-    const result = await put<ApiResource<Rule>, UpdateRuleRequest>(
-      `/systems/${systemId}/modules/${moduleId}/rules/${ruleId}`,
-      data,
-    )
-
-    if (!result.ok) return result
-
-    const raw = markRaw(result.data.data)
-    const stored = markRaw({
-      ...raw,
-      content: toDisplayContent(raw.content),
-    })
-    await mutations.editRule(
-      systemId,
-      moduleId,
-      ruleId,
-      {
-        // A Draft edit must not leak into the released snapshot shown to the
-        // reader, so the loaded Rules only change while Draft is displayed.
-        live: usesDraftContent(moduleId) ? stored : undefined,
-        // The saved Draft copy keeps the server's shape (`<br>` line breaks).
-        saved: raw,
-      },
-      { source: 'draft' },
-    )
-    return { ok: true, data: stored }
+    return mutations.updateRule(systemId, moduleId, ruleId, values)
   }
 
   /**
    * Apply an editorial correction to the latest Released snapshot. The
    * snapshot id and expected revision come from `fetchRuleComparison`.
    */
-  async function amendReleasedRule(
+  function amendReleasedRule(
     systemId: string,
     moduleId: string,
     versionId: string,
@@ -1936,80 +1903,24 @@ export const useContentStore = defineStore('content', () => {
     content: string,
     liveRuleId: string | null = null,
   ): Promise<ApiResult<{ revision: number }>> {
-    if (readOnly.value || !canViewDraft(moduleId)) {
-      return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
-    }
-
-    const result = await patch<ApiResource<{ revision: number }>, AmendVersionRequest>(
-      `/systems/${systemId}/modules/${moduleId}/versions/${versionId}/amend`,
-      {
-        entity_type: 'rule',
-        entity_id: snapshotId,
-        expected_revision: expectedRevision,
-        content: { content },
-      },
-    )
-
-    if (!result.ok) return { ok: false, errors: result.errors }
-
-    await fetchManifest(systemId)
-
-    // The amended content belongs to the snapshot the reader can switch to, so
-    // patch the saved Released copy when it was cached from that same version.
-    // When Released is the displayed source, also update the reader's Rule now;
-    // a Draft-displayed amendment (the follow-up to a Draft edit) leaves the
-    // Draft view alone. A copy from another release is left to the offline sync.
-    const releaseIsDisplayed = !usesDraftContent(moduleId)
-    await mutations.editRule(
+    return mutations.amendReleasedRule(
       systemId,
       moduleId,
+      versionId,
       snapshotId,
-      {
-        live:
-          releaseIsDisplayed && liveRuleId !== null
-            ? (rule) => ({ ...rule, content })
-            : undefined,
-        liveId: liveRuleId ?? undefined,
-        saved: (rule) => ({ ...rule, content: toWireContent(content) }),
-      },
-      { source: 'release', expectedVersionId: versionId },
+      expectedRevision,
+      content,
+      liveRuleId,
     )
-
-    return { ok: true, data: result.data.data }
   }
 
-  async function updateIndexEntry(
+  function updateIndexEntry(
     systemId: string,
     moduleId: string,
     entryId: string,
-    data: UpdateIndexEntryRequest,
+    values: IndexEntryEditValues,
   ): Promise<ApiResult<IndexEntry>> {
-    if (readOnly.value || !canViewDraft(moduleId)) {
-      return {
-        ok: false,
-        errors: { form: 'Sign in and reconnect to edit this content.' },
-      }
-    }
-
-    const result = await put<ApiResource<IndexEntry>, UpdateIndexEntryRequest>(
-      `/systems/${systemId}/modules/${moduleId}/index-entries/${entryId}`,
-      data,
-    )
-
-    if (!result.ok) return result
-
-    const raw = markRaw(result.data.data)
-    await mutations.editIndexEntry(
-      systemId,
-      moduleId,
-      entryId,
-      {
-        live: usesDraftContent(moduleId) ? raw : undefined,
-        saved: raw,
-      },
-      { source: 'draft' },
-    )
-    return { ok: true, data: raw }
+    return mutations.updateIndexEntry(systemId, moduleId, entryId, values)
   }
 
   async function fetchIndexEntries(
@@ -2144,34 +2055,13 @@ export const useContentStore = defineStore('content', () => {
    * Delete the rule, reparenting direct children (default) or removing the
    * whole subtree when `mode` is `recursive`.
    */
-  async function deleteRule(
+  function deleteRule(
     systemId: string,
     moduleId: string,
     ruleId: string,
     mode: RuleDeletionMode,
   ): Promise<ApiResult<void>> {
-    if (readOnly.value || !canViewDraft(moduleId)) {
-      return {
-        ok: false,
-        errors: { form: 'Sign in and reconnect to delete this content.' },
-      }
-    }
-
-    const result = await del<void, { mode: RuleDeletionMode }>(
-      `/systems/${systemId}/modules/${moduleId}/rules/${ruleId}`,
-      { mode },
-    )
-
-    if (result.ok) {
-      // A deletion is a Draft write: it never removes a Rule from a displayed
-      // Released snapshot. The saved Draft copy applies the same removal rule.
-      await mutations.deleteRule(systemId, moduleId, ruleId, mode, {
-        source: 'draft',
-        live: usesDraftContent(moduleId),
-      })
-    }
-
-    return result
+    return mutations.deleteRule(systemId, moduleId, ruleId, mode)
   }
 
   /**

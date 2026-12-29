@@ -1177,4 +1177,39 @@ describe('useContentStore', () => {
       expect(result).toEqual({ ok: false, errors: { classification: 'Invalid classification.' } })
     })
   })
+
+  describe('content write guards', () => {
+    it('returns each write form error without requesting while the reader is read-only', async () => {
+      await seedModules([{ id: 'mod1', permissions: { 'content.view_draft': true } }])
+      const store = useContentStore()
+      store.setLocalReader(true)
+
+      const ruleResult = await store.updateRule('sys1', 'mod1', 'r1', {
+        number: '1',
+        title: 'Title',
+        content: 'Content',
+        parent_id: null,
+        sort_order: 0,
+      })
+      const indexResult = await store.updateIndexEntry('sys1', 'mod1', 'e1', {
+        term: 'Term',
+        definition: 'Definition',
+      })
+      const deleteResult = await store.deleteRule('sys1', 'mod1', 'r1', 'recursive')
+
+      expect(ruleResult).toEqual({
+        ok: false,
+        errors: { form: 'Sign in and reconnect to save changes.' },
+      })
+      expect(indexResult).toEqual({
+        ok: false,
+        errors: { form: 'Sign in and reconnect to edit this content.' },
+      })
+      expect(deleteResult).toEqual({
+        ok: false,
+        errors: { form: 'Sign in and reconnect to delete this content.' },
+      })
+      expect(contentSource.writes()).toEqual([])
+    })
+  })
 })

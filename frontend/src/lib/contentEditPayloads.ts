@@ -1,14 +1,24 @@
-import type { Rule, UpdateIndexEntryRequest, UpdateRuleRequest } from '@/types/domain'
+import type {
+  AmendVersionRequest,
+  Rule,
+  UpdateIndexEntryRequest,
+  UpdateRuleRequest,
+} from '@/types/domain'
 
 /**
- * The fields a Rule edit collects. The request body also carries the Rule's
- * stored sort order, which the form never changes.
+ * The fields a Rule edit collects. A Rule update also carries the stored sort
+ * order, which the form never changes.
  */
 export interface RuleEditValues {
   number: string
   title: string
   content: string
   parent_id?: string | null
+}
+
+/** Domain values and stored metadata for one Rule update write. */
+export interface RuleUpdateValues extends RuleEditValues {
+  sort_order: number
 }
 
 /**
@@ -25,6 +35,20 @@ export function buildRuleUpdateRequest(
     content: values.content,
     parent_id: values.parent_id ?? null,
     sort_order: rule.sort_order,
+  }
+}
+
+/** One Released Rule amendment body for the back-edit writer. */
+export function buildRuleAmendRequest(
+  snapshotId: string,
+  expectedRevision: number,
+  content: string,
+): AmendVersionRequest {
+  return {
+    entity_type: 'rule',
+    entity_id: snapshotId,
+    expected_revision: expectedRevision,
+    content: { content },
   }
 }
 

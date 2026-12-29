@@ -117,6 +117,36 @@ describe('content mutations keep the saved copy current', () => {
     expect(contentSource.draftReads('rules', 'mod1')).toBe(0)
   })
 
+  it('does not change the displayed or saved Draft Rule when the write fails', async () => {
+    const store = await seedLoadedDraft({
+      rules: [makeRule('r1', { title: 'Old title', content: 'old<br>text' })],
+      releasedRules: [makeSnapshot('r1')],
+    })
+    await store.fetchRules('sys1', 'mod1')
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
+      ok: false,
+      errors: { title: 'Title is required.' },
+    })
+
+    const result = await store.updateRule('sys1', 'mod1', 'r1', {
+      number: '1.r1',
+      title: '',
+      content: 'new\ntext',
+      parent_id: null,
+      sort_order: 0,
+    })
+
+    expect(result).toEqual({ ok: false, errors: { title: 'Title is required.' } })
+    expect(store.rulesById.get('r1')).toMatchObject({
+      title: 'Old title',
+      content: 'old\ntext',
+    })
+    expect(contentSource.savedCopy('draft', 'rules')?.items[0]).toMatchObject({
+      title: 'Old title',
+      content: 'old<br>text',
+    })
+  })
+
   it('keeps a Draft rule deletion and its re-parented children after switching away and back', async () => {
     const store = await seedLoadedDraft({
       rules: [
@@ -232,7 +262,8 @@ describe('content mutations keep the saved copy current', () => {
       term: 'New term',
       definition: 'A definition.',
       notes: '',
-      relations: { rule_refs: [], see_also: [] },
+      rule_refs: [],
+      see_also: [],
     })
 
     await store.switchViewMode('release')

@@ -4,7 +4,6 @@ import { useForm } from 'vee-validate'
 import { isRuleComparisonIdentical, useContentStore } from '@/stores/content'
 import type { RuleComparison } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
-import { buildRuleUpdateRequest } from '@/lib/contentEditPayloads'
 import type { Rule } from '@/types/domain'
 
 import { Button } from '@/components/ui/button'
@@ -172,12 +171,13 @@ const onSubmit = handleSubmit(async (values) => {
       systemStore.currentSystem?.id ?? '',
       props.rule.module_id,
       props.rule.id,
-      buildRuleUpdateRequest(props.rule, {
+      {
         number: values.number,
         title: values.title,
         content: values.content,
         parent_id: values.parent_id ?? null,
-      }),
+        sort_order: props.rule.sort_order,
+      },
     )
 
     if (!result.ok) {

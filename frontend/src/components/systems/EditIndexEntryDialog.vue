@@ -3,7 +3,6 @@ import { computed, watch } from 'vue'
 import { useForm } from 'vee-validate'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
-import { buildIndexEntryUpdateRequest } from '@/lib/contentEditPayloads'
 import { formatRuleReference } from '@/lib/ruleReferences'
 import type { IndexEntry, Rule } from '@/types/domain'
 
@@ -160,14 +159,14 @@ const onSubmit = handleSubmit(async (values) => {
       systemStore.currentSystem?.id ?? '',
       props.entry.module_id,
       props.entry.id,
-      buildIndexEntryUpdateRequest({
+      {
         term: values.term,
         definition: values.definition,
         notes: values.notes,
         parent_id: values.parent_id ?? null,
         rule_refs: values.rule_refs,
         see_also: values.see_also,
-      }),
+      },
     )
 
     if (!result.ok) {

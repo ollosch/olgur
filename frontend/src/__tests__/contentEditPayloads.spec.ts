@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildIndexEntryUpdateRequest, buildRuleUpdateRequest } from '@/lib/contentEditPayloads'
+import {
+  buildIndexEntryUpdateRequest,
+  buildRuleAmendRequest,
+  buildRuleUpdateRequest,
+} from '@/lib/contentEditPayloads'
 
 describe('buildRuleUpdateRequest', () => {
   it('always sends every rule field with an absent parent normalized to null', () => {
@@ -38,6 +42,19 @@ describe('buildRuleUpdateRequest', () => {
       content: 'Child content.',
       parent_id: 'rule-parent',
       sort_order: 3,
+    })
+  })
+})
+
+describe('buildRuleAmendRequest', () => {
+  it('builds the released Rule amendment body with its snapshot id and expected revision', () => {
+    const body = buildRuleAmendRequest('snap-1', 3, 'Corrected content')
+
+    expect(body).toEqual({
+      entity_type: 'rule',
+      entity_id: 'snap-1',
+      expected_revision: 3,
+      content: { content: 'Corrected content' },
     })
   })
 })

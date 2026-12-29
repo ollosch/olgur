@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Widen `frontend/src/lib/contentMutations.ts` (deps supplied by `frontend/src/stores/content.ts`) to own the complete write path for `updateRule`, `amendReleasedRule`, `updateIndexEntry`, and `deleteRule`: guard `readOnly`/permission before requesting (return the existing form-error `ApiResult` shapes), build request bodies through `frontend/src/lib/contentEditPayloads.ts`, perform the HTTP `put`/`patch`/`del` with injected deps, normalize the response (including Rule content display normalization; ticket 17 finalizes newline rules), and apply the live-versus-saved mirroring and IndexedDB saved-copy patch/mutation-cache behavior. Keep `locateAndReplace`/`removeRuleSubtree` and the existing live/saved semantics (Draft edits never leak into displayed Released snapshots; amend patches only matching `expectedVersionId`).
 - [ ] `frontend/src/stores/content.ts`: reduce `updateRule`, `amendReleasedRule`, `updateIndexEntry`, and `deleteRule` to thin projections/forwarders to the seam with the same external result/error behavior; remove duplicated permission guards, `toDisplayContent`/`toWireContent` duplication (move normalization to the seam/shared helper), response normalization, and mirror logic from the store. Keep fetch/read/load state ownership in the store.

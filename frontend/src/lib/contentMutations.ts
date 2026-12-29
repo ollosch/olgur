@@ -1,5 +1,23 @@
+import { markRaw } from 'vue'
+import type { ApiResult } from '@/lib/http'
+import {
+  buildIndexEntryUpdateRequest,
+  buildRuleAmendRequest,
+  buildRuleUpdateRequest,
+} from '@/lib/contentEditPayloads'
+import type { IndexEntryEditValues, RuleUpdateValues } from '@/lib/contentEditPayloads'
+import { toDisplayContent, toWireContent } from '@/lib/contentText'
 import type { ContentKind } from '@/lib/contentKinds'
-import type { ContentMode, IndexEntry, Rule, RuleDeletionMode } from '@/types/domain'
+import type {
+  AmendVersionRequest,
+  ApiResource,
+  ContentMode,
+  IndexEntry,
+  Rule,
+  RuleDeletionMode,
+  UpdateIndexEntryRequest,
+  UpdateRuleRequest,
+} from '@/types/domain'
 
 /** The content kinds a mutation can locate and replace by stable id. */
 export type MutatedKind = Extract<ContentKind, 'rules' | 'index'>
@@ -92,12 +110,6 @@ export interface EntityEdit<T> {
   saved: EntityChange<T>
 }
 
-/** Options for a Rule deletion. */
-export interface RuleDeletionOptions extends MutationSource {
-  /** Whether the reader displays the written source, so the loaded subtree goes too. */
-  live: boolean
-}
-
 /** What the mutation seam reads and writes; the content store supplies it. */
 export interface ContentMutationDeps {
   /** The loaded Rules for one Module, or undefined when it has none loaded. */
@@ -120,14 +132,55 @@ export interface ContentMutationDeps {
     change: (items: T[]) => T[],
     expectedVersionId?: string,
   ): Promise<void>
+  /** Whether this reader may only read content saved on the device. */
+  isReadOnly(): boolean
+  /** Whether the API permission map grants Draft reading for this Module. */
+  canViewDraft(moduleId: string): boolean
+  /** Whether the reader currently displays a Module's Draft source. */
+  usesDraftContent(moduleId: string): boolean
+  /** Refresh the manifest after a Released amendment. */
+  refreshManifest(systemId: string): Promise<void>
+  /** Authenticated HTTP write helpers supplied by the content store. */
+  put<T, D = unknown>(url: string, data: D): Promise<ApiResult<T>>
+  patch<T, D = unknown>(url: string, data: D): Promise<ApiResult<T>>
+  del<T, D = unknown>(url: string, data?: D): Promise<ApiResult<T>>
 }
 
 /**
- * The one path a successful content write takes: locate the entity by id in the
- * displayed source, apply the change, and mirror it to the device's saved copy
- * of the written source. No caller holds the entity it edits.
+ * The one path every content write takes. The seam owns the permission/read-only
+ * guard, request body, HTTP write, response normalization, and the live-versus-
+ * saved mirroring rule; a caller supplies only domain values and identifiers.
+ * No caller holds the entity it edits or decides which source is patched.
  */
 export interface ContentMutationSeam {
+  updateRule(
+    systemId: string,
+    moduleId: string,
+    ruleId: string,
+    values: RuleUpdateValues,
+  ): Promise<ApiResult<Rule>>
+  amendReleasedRule(
+    systemId: string,
+    moduleId: string,
+    versionId: string,
+    snapshotId: string,
+    expectedRevision: number,
+    content: string,
+    liveRuleId?: string | null,
+  ): Promise<ApiResult<{ revision: number }>>
+  updateIndexEntry(
+    systemId: string,
+    moduleId: string,
+    entryId: string,
+    values: IndexEntryEditValues,
+  ): Promise<ApiResult<IndexEntry>>
+  deleteRule(
+    systemId: string,
+    moduleId: string,
+    ruleId: string,
+    mode: RuleDeletionMode,
+  ): Promise<ApiResult<void>>
+  /** Locate-and-replace one Rule in the loaded and saved copies. */
   editRule(
     systemId: string,
     moduleId: string,
@@ -135,19 +188,13 @@ export interface ContentMutationSeam {
     edit: EntityEdit<Rule>,
     source: MutationSource,
   ): Promise<void>
+  /** Locate-and-replace one Index entry in the loaded and saved copies. */
   editIndexEntry(
     systemId: string,
     moduleId: string,
     entryId: string,
     edit: EntityEdit<IndexEntry>,
     source: MutationSource,
-  ): Promise<void>
-  deleteRule(
-    systemId: string,
-    moduleId: string,
-    ruleId: string,
-    mode: RuleDeletionMode,
-    options: RuleDeletionOptions,
   ): Promise<void>
 }
 
@@ -169,52 +216,213 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
     )
   }
 
+  async function applyRuleEdit(
+    systemId: string,
+    moduleId: string,
+    ruleId: string,
+    edit: EntityEdit<Rule>,
+    source: MutationSource,
+  ): Promise<void> {
+    if (edit.live !== undefined) {
+      const loaded = deps.loadedRules(moduleId)
+      if (loaded) {
+        deps.storeRules(moduleId, locateAndReplace(loaded, edit.liveId ?? ruleId, edit.live))
+      }
+    }
+    await mirrorSavedCopy(
+      systemId,
+      moduleId,
+      'rules',
+      (items: Rule[]) => locateAndReplace(items, ruleId, edit.saved),
+      source,
+    )
+  }
+
+  async function applyIndexEdit(
+    systemId: string,
+    moduleId: string,
+    entryId: string,
+    edit: EntityEdit<IndexEntry>,
+    source: MutationSource,
+  ): Promise<void> {
+    if (edit.live !== undefined) {
+      const loaded = deps.loadedIndexEntries(moduleId)
+      if (loaded) deps.storeIndexEntries(moduleId, locateAndReplace(loaded, entryId, edit.live))
+    }
+    await mirrorSavedCopy(
+      systemId,
+      moduleId,
+      'index',
+      (items: IndexEntry[]) => locateAndReplace(items, entryId, edit.saved),
+      source,
+    )
+  }
+
+  async function applyRuleDelete(
+    systemId: string,
+    moduleId: string,
+    ruleId: string,
+    mode: RuleDeletionMode,
+    source: MutationSource,
+    live: boolean,
+  ): Promise<void> {
+    if (live) {
+      const loaded = deps.loadedRules(moduleId)
+      if (loaded) deps.storeRules(moduleId, removeRuleSubtree(loaded, ruleId, mode))
+    }
+    await mirrorSavedCopy(
+      systemId,
+      moduleId,
+      'rules',
+      (items: Rule[]) => removeRuleSubtree(items, ruleId, mode),
+      source,
+    )
+  }
+
   return {
-    async editRule(systemId, moduleId, ruleId, edit, source) {
-      if (edit.live !== undefined) {
-        const loaded = deps.loadedRules(moduleId)
-        if (loaded) {
-          deps.storeRules(
-            moduleId,
-            locateAndReplace(loaded, edit.liveId ?? ruleId, edit.live),
-          )
+    async updateRule(systemId, moduleId, ruleId, values) {
+      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
+        return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
+      }
+
+      const result = await deps.put<ApiResource<Rule>, UpdateRuleRequest>(
+        `/systems/${systemId}/modules/${moduleId}/rules/${ruleId}`,
+        buildRuleUpdateRequest({ sort_order: values.sort_order }, values),
+      )
+
+      if (!result.ok) return result
+
+      const raw = markRaw(result.data.data)
+      const stored = markRaw({
+        ...raw,
+        content: toDisplayContent(raw.content),
+      })
+      await applyRuleEdit(
+        systemId,
+        moduleId,
+        ruleId,
+        {
+          // A Draft edit must not leak into the released snapshot shown to the
+          // reader, so the loaded Rules only change while Draft is displayed.
+          live: deps.usesDraftContent(moduleId) ? stored : undefined,
+          saved: raw,
+        },
+        { source: 'draft' },
+      )
+      return { ok: true, data: stored }
+    },
+
+    async amendReleasedRule(
+      systemId,
+      moduleId,
+      versionId,
+      snapshotId,
+      expectedRevision,
+      content,
+      liveRuleId = null,
+    ) {
+      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
+        return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
+      }
+
+      const result = await deps.patch<ApiResource<{ revision: number }>, AmendVersionRequest>(
+        `/systems/${systemId}/modules/${moduleId}/versions/${versionId}/amend`,
+        buildRuleAmendRequest(snapshotId, expectedRevision, content),
+      )
+
+      if (!result.ok) return { ok: false, errors: result.errors }
+
+      await deps.refreshManifest(systemId)
+
+      // The amended content belongs to the snapshot the reader can switch to,
+      // so patch the saved Released copy when it was cached from that same
+      // version. When Released is the displayed source, also update the reader's
+      // Rule now; a Draft-displayed amendment (the follow-up to a Draft edit)
+      // leaves the Draft view alone. A copy from another release is left to the
+      // offline sync.
+      const releaseIsDisplayed = !deps.usesDraftContent(moduleId)
+      await applyRuleEdit(
+        systemId,
+        moduleId,
+        snapshotId,
+        {
+          live:
+            releaseIsDisplayed && liveRuleId !== null
+              ? (rule) => ({ ...rule, content })
+              : undefined,
+          liveId: liveRuleId ?? undefined,
+          saved: (rule) => ({ ...rule, content: toWireContent(content) }),
+        },
+        { source: 'release', expectedVersionId: versionId },
+      )
+
+      return { ok: true, data: result.data.data }
+    },
+
+    async updateIndexEntry(systemId, moduleId, entryId, values) {
+      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
+        return {
+          ok: false,
+          errors: { form: 'Sign in and reconnect to edit this content.' },
         }
       }
-      await mirrorSavedCopy(
+
+      const result = await deps.put<ApiResource<IndexEntry>, UpdateIndexEntryRequest>(
+        `/systems/${systemId}/modules/${moduleId}/index-entries/${entryId}`,
+        buildIndexEntryUpdateRequest(values),
+      )
+
+      if (!result.ok) return result
+
+      const raw = markRaw(result.data.data)
+      await applyIndexEdit(
         systemId,
         moduleId,
-        'rules',
-        (items: Rule[]) => locateAndReplace(items, ruleId, edit.saved),
-        source,
+        entryId,
+        {
+          live: deps.usesDraftContent(moduleId) ? raw : undefined,
+          saved: raw,
+        },
+        { source: 'draft' },
       )
+      return { ok: true, data: raw }
     },
 
-    async editIndexEntry(systemId, moduleId, entryId, edit, source) {
-      if (edit.live !== undefined) {
-        const loaded = deps.loadedIndexEntries(moduleId)
-        if (loaded) deps.storeIndexEntries(moduleId, locateAndReplace(loaded, entryId, edit.live))
+    async deleteRule(systemId, moduleId, ruleId, mode) {
+      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
+        return {
+          ok: false,
+          errors: { form: 'Sign in and reconnect to delete this content.' },
+        }
       }
-      await mirrorSavedCopy(
-        systemId,
-        moduleId,
-        'index',
-        (items: IndexEntry[]) => locateAndReplace(items, entryId, edit.saved),
-        source,
+
+      const result = await deps.del<void, { mode: RuleDeletionMode }>(
+        `/systems/${systemId}/modules/${moduleId}/rules/${ruleId}`,
+        { mode },
       )
+
+      if (result.ok) {
+        // A deletion is a Draft write: it never removes a Rule from a displayed
+        // Released snapshot. The saved Draft copy applies the same removal rule.
+        await applyRuleDelete(
+          systemId,
+          moduleId,
+          ruleId,
+          mode,
+          { source: 'draft' },
+          deps.usesDraftContent(moduleId),
+        )
+      }
+
+      return result
     },
 
-    async deleteRule(systemId, moduleId, ruleId, mode, options) {
-      if (options.live) {
-        const loaded = deps.loadedRules(moduleId)
-        if (loaded) deps.storeRules(moduleId, removeRuleSubtree(loaded, ruleId, mode))
-      }
-      await mirrorSavedCopy(
-        systemId,
-        moduleId,
-        'rules',
-        (items: Rule[]) => removeRuleSubtree(items, ruleId, mode),
-        options,
-      )
+    editRule(systemId, moduleId, ruleId, edit, source) {
+      return applyRuleEdit(systemId, moduleId, ruleId, edit, source)
+    },
+
+    editIndexEntry(systemId, moduleId, entryId, edit, source) {
+      return applyIndexEdit(systemId, moduleId, entryId, edit, source)
     },
   }
 }
