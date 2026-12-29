@@ -248,7 +248,7 @@ Endpoints: `DELETE /api/systems/{system}/modules/{module}/rules/{rule}` and `DEL
 
 - Service: `backend/app/Services/BrokenLinkLinter.php` (pure, deterministic, no DB access).
 - Reports dangling references: bare `{{L:n}}`, qualified `{{L:slug:n}}`, ranges, and `index_entries.relations.rule_refs` that do not resolve. Index refs support an optional `slug:` prefix (e.g. `o:O.5.1`) and are parsed with the same helper as rule-content tokens. The reserved `core:` qualifier always resolves to the core module, regardless of its slug.
-- Exposed via `GET /api/systems/{system}/lint` (authorized for system admin or any module editor) and the `php artisan lint:broken-links {system}` command.
+- Exposed via `GET /api/systems/{system}/lint` (authorized for a system admin, super admin, or module editor in the system) and the `php artisan lint:broken-links {system}` command. Editor lint is Module-scoped: system admins and super admins see all system Modules, while other editors see only broken references from Modules they may view (Modules they subscribe to / `ContentAuthorization::viewDraft`-visible). Hidden Modules are not scanned, though their slugs and rule numbers still resolve references from visible Modules.
 - Not yet wired as a non-blocking warning into publish.
   
 ### Published Versions

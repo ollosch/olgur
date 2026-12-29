@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Module;
+use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Shared authorization decisions for Draft content (Rules, Index entries, Game
  * data) and Draft changes.
  *
- * The global super_admin bypass lives in Gate::before() and is intentionally
- * not reimplemented here.
+ * Single-module decisions rely on Gate::before() for the global super_admin
+ * bypass. Query-level Module scopes include super_admin explicitly because the
+ * bypass cannot be evaluated per row.
  */
 final readonly class ContentAuthorization
 {
@@ -34,6 +37,28 @@ final readonly class ContentAuthorization
         }
 
         return $module->system?->hasEditorSubscription($user) === true;
+    }
+
+    /**
+     * Modules in the system whose Draft content the user may view.
+     *
+     * System admins and super admins see every Module; other users see the
+     * Modules they subscribe to in that system.
+     *
+     * @return Builder<Module>
+     */
+    public function viewableDraftModules(System $system, User $user): Builder
+    {
+        /** @var Builder<Module> $modules */
+        $modules = $system->modules()->getQuery();
+
+        if ($user->super_admin || $system->isAdmin($user)) {
+            return $modules;
+        }
+
+        return $modules->whereHas('subscriptions', function (Builder $query) use ($user): void {
+            $query->where('user_id', $user->id);
+        });
     }
 
     /**

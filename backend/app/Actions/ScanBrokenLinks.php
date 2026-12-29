@@ -9,41 +9,63 @@ use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\Rule;
 use App\Models\System;
+use App\Models\User;
 use App\Services\BrokenLinkLinter;
+use App\Services\ContentAuthorization;
 
 /**
  * Loads a system's draft content and runs the broken-link lint over it.
  *
  * The lint itself is a pure function ({@see BrokenLinkLinter}); this action is
  * responsible only for loading the system's modules, rules, and index entries
- * and describing them in the shape the linter expects.
+ * and describing them in the shape the linter expects. When a viewer is given,
+ * only Modules whose Draft content that viewer may read are scanned; hidden
+ * Modules still contribute their slugs and rule numbers for reference
+ * resolution without exposing their content.
  */
 final readonly class ScanBrokenLinks
 {
+    public function __construct(private ContentAuthorization $contentAuthorization) {}
+
     /**
      * @return list<BrokenReference>
      */
-    public function execute(System $system): array
+    public function execute(System $system, ?User $viewer = null): array
     {
         $globalRuleNumbers = $system->config?->hasGlobalRuleNumbers() ?? false;
+
+        $viewableModuleIds = $viewer instanceof User
+            ? $this->contentAuthorization
+                ->viewableDraftModules($system, $viewer)
+                ->pluck('id')
+                ->all()
+            : null;
 
         /** @var list<array{slug: string, is_core: bool, numbers: list<string>, rules: list<array{number: string, content: string}>, entries: list<array{term: string, refs: list<string>}>}> $modules */
         $modules = $system->modules()
             ->with(['rules', 'indexEntries'])
             ->get()
-            ->map(fn (Module $module): array => [
-                'slug' => $module->slug,
-                'is_core' => $module->is_core,
-                'numbers' => $module->rules->map(fn (Rule $rule): string => $rule->number)->all(),
-                'rules' => $module->rules->map(fn (Rule $rule): array => [
-                    'number' => $rule->number,
-                    'content' => $rule->content,
-                ])->all(),
-                'entries' => $module->indexEntries->map(fn (IndexEntry $entry): array => [
-                    'term' => $entry->term,
-                    'refs' => $this->ruleRefs($entry),
-                ])->all(),
-            ])
+            ->map(function (Module $module) use ($viewableModuleIds): array {
+                $viewable = $viewableModuleIds === null || in_array($module->id, $viewableModuleIds, true);
+
+                return [
+                    'slug' => $module->slug,
+                    'is_core' => $module->is_core,
+                    'numbers' => $module->rules->map(fn (Rule $rule): string => $rule->number)->all(),
+                    'rules' => $viewable
+                        ? $module->rules->map(fn (Rule $rule): array => [
+                            'number' => $rule->number,
+                            'content' => $rule->content,
+                        ])->all()
+                        : [],
+                    'entries' => $viewable
+                        ? $module->indexEntries->map(fn (IndexEntry $entry): array => [
+                            'term' => $entry->term,
+                            'refs' => $this->ruleRefs($entry),
+                        ])->all()
+                        : [],
+                ];
+            })
             ->values()
             ->all();
 

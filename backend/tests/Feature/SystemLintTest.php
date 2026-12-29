@@ -9,6 +9,8 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -145,4 +147,107 @@ test('super admin can lint a system', function (): void {
     getJson(lintUrl($system))
         ->assertSuccessful()
         ->assertJson(['data' => []]);
+});
+
+// ── module visibility scope ──────────────────────────────────────────────────
+
+test('module editor only sees broken references from modules they can view', function (): void {
+    $editor = User::factory()->create();
+    $system = System::factory()->create();
+    $visible = Module::factory()->for($system)->create(['slug' => 'alpha', 'is_core' => true]);
+    $hidden = Module::factory()->for($system)->create(['slug' => 'hidden']);
+    Subscription::factory()->for($editor)->for($visible)->editor()->create();
+
+    Rule::factory()->for($visible)->create(['number' => '1.1', 'content' => 'See {{L:9.9}}.']);
+    Rule::factory()->for($hidden)->create(['number' => '2.1', 'content' => 'See {{L:8.8}}.']);
+    IndexEntry::factory()->for($hidden)->create(['term' => 'Secret', 'relations' => ['rule_refs' => ['7.7']]]);
+
+    actingAs($editor);
+
+    getJson(lintUrl($system))
+        ->assertSuccessful()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.module', 'alpha')
+        ->assertJsonPath('data.0.location', '1.1')
+        ->assertJsonPath('data.0.reference', '{{L:9.9}}');
+});
+
+test('system admin sees broken references from every module', function (): void {
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    $alpha = Module::factory()->for($system)->create(['slug' => 'alpha', 'is_core' => true]);
+    $hidden = Module::factory()->for($system)->create(['slug' => 'hidden']);
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+
+    Rule::factory()->for($alpha)->create(['number' => '1.1', 'content' => 'See {{L:9.9}}.']);
+    Rule::factory()->for($hidden)->create(['number' => '2.1', 'content' => 'See {{L:8.8}}.']);
+
+    actingAs($admin);
+
+    getJson(lintUrl($system))
+        ->assertSuccessful()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonFragment(['module' => 'alpha', 'location' => '1.1'])
+        ->assertJsonFragment(['module' => 'hidden', 'location' => '2.1']);
+});
+
+test('super admin sees broken references from every module', function (): void {
+    $superAdmin = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $alpha = Module::factory()->for($system)->create(['slug' => 'alpha', 'is_core' => true]);
+    $hidden = Module::factory()->for($system)->create(['slug' => 'hidden']);
+
+    Rule::factory()->for($alpha)->create(['number' => '1.1', 'content' => 'See {{L:9.9}}.']);
+    Rule::factory()->for($hidden)->create(['number' => '2.1', 'content' => 'See {{L:8.8}}.']);
+
+    actingAs($superAdmin);
+
+    getJson(lintUrl($system))
+        ->assertSuccessful()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonFragment(['module' => 'alpha', 'location' => '1.1'])
+        ->assertJsonFragment(['module' => 'hidden', 'location' => '2.1']);
+});
+
+test('editor resolves references into hidden modules without reporting hidden content', function (): void {
+    $editor = User::factory()->create();
+    $system = System::factory()->withGlobalRuleNumbers()->create();
+    $visible = Module::factory()->for($system)->create(['slug' => 'alpha', 'is_core' => true]);
+    $hidden = Module::factory()->for($system)->create(['slug' => 'hidden']);
+    Subscription::factory()->for($editor)->for($visible)->editor()->create();
+
+    Rule::factory()->for($hidden)->create(['number' => '2.1', 'content' => 'See {{L:8.8}}.']);
+    Rule::factory()->for($visible)->create(['number' => '1.1', 'content' => 'See {{L:2.1}} and {{L:hidden:2.1}}.']);
+    IndexEntry::factory()->for($hidden)->create(['term' => 'Secret', 'relations' => ['rule_refs' => ['7.7']]]);
+
+    actingAs($editor);
+
+    getJson(lintUrl($system))
+        ->assertSuccessful()
+        ->assertJsonCount(0, 'data');
+});
+
+test('editor lint authorization and module scope use a constant number of queries', function (): void {
+    $editor = User::factory()->create();
+    $system = System::factory()->create();
+    $modules = collect(range(1, 4))
+        ->map(fn (int $sortOrder): Module => Module::factory()
+            ->for($system)
+            ->create(['sort_order' => $sortOrder]));
+    Subscription::factory()->for($editor)->for($modules->last())->editor()->create();
+
+    actingAs($editor);
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = mb_strtolower($query->sql);
+    });
+
+    getJson(lintUrl($system))->assertSuccessful();
+
+    $subscriptionQueries = collect($queries)->filter(
+        fn (string $sql): bool => str_contains($sql, 'subscriptions'),
+    );
+
+    expect($subscriptionQueries->count())->toBeLessThanOrEqual(2);
 });

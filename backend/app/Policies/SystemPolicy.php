@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
-use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
 
@@ -27,8 +26,7 @@ final class SystemPolicy
             return true;
         }
 
-        return $system->modules()->get()
-            ->contains(fn (Module $module): bool => $module->isEditor($user));
+        return $system->hasEditorSubscription($user);
     }
 
     /**
