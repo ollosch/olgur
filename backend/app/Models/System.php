@@ -60,6 +60,17 @@ final class System extends Model
     }
 
     /**
+     * Whether the system's core module has at least one released version.
+     */
+    public function isPubliclyAvailable(): bool
+    {
+        return self::query()
+            ->whereKey($this->getKey())
+            ->publiclyAvailable()
+            ->exists();
+    }
+
+    /**
      * @return HasMany<Module, $this>
      */
     public function modules(): HasMany

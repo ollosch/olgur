@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\System;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -19,6 +20,11 @@ use Illuminate\Support\Collection;
  */
 final class SystemPresentationResource extends JsonResource
 {
+    public function __construct(System $resource, private readonly bool $isMember)
+    {
+        parent::__construct($resource);
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -28,6 +34,12 @@ final class SystemPresentationResource extends JsonResource
     {
         /** @var Collection<int, Module> $modules */
         $modules = $this->modules;
+
+        if (! $this->isMember) {
+            $modules = $modules
+                ->filter(fn (Module $module): bool => $module->latestReleasedVersion() instanceof ModuleVersion)
+                ->values();
+        }
 
         return [
             'id' => $this->id,

@@ -53,7 +53,7 @@ test('a non-member can load a system presentation', function (): void {
         ->assertJsonPath('data.modules.0.latest_released_version', '1.2.3');
 });
 
-test('a member can still load the presentation', function (): void {
+test('a member can still load the presentation when the system is not publicly available', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     Module::factory()->for($system)->core()->create();
@@ -62,6 +62,17 @@ test('a member can still load the presentation', function (): void {
     actingAs($user);
 
     getJson(sprintf('/api/systems/%s/presentation', $system->id))->assertSuccessful();
+});
+
+test('a non-member receives not found for a system that is not publicly available', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create();
+    ModuleVersion::factory()->for($core)->create(['released_at' => null]);
+
+    actingAs($user);
+
+    getJson(sprintf('/api/systems/%s/presentation', $system->id))->assertNotFound();
 });
 
 test('an unknown system returns not found', function (): void {
@@ -93,8 +104,11 @@ test('presentation exposes no permissions, config, drafts, or content', function
 
 // ── Module release list ──────────────────────────────────────────────────────
 
-test('presentation lists every module with its release status', function (): void {
-    $user = User::factory()->create();
+/**
+ * @return array{System, Module, Module, Module}
+ */
+function presentationSystemFixture(): array
+{
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create([
         'name' => 'Core',
@@ -115,6 +129,39 @@ test('presentation lists every module with its release status', function (): voi
     ModuleVersion::factory()->for($core)->released()->create(['version_string' => '1.0.0']);
     ModuleVersion::factory()->for($released)->released()->create(['version_string' => '0.5.0']);
     ModuleVersion::factory()->for($unreleased)->create(['version_string' => '0.1.0']);
+
+    return [$system, $core, $released, $unreleased];
+}
+
+test('presentation lists only released modules for non-members', function (): void {
+    [$system] = presentationSystemFixture();
+    $user = User::factory()->create();
+
+    actingAs($user);
+
+    $response = getJson(sprintf('/api/systems/%s/presentation', $system->id))->assertSuccessful();
+
+    $modules = $response->json('data.modules');
+
+    expect($modules)->toHaveCount(2)
+        ->and($modules[0])->toMatchArray([
+            'slug' => 'core',
+            'is_core' => true,
+            'released' => true,
+            'latest_released_version' => '1.0.0',
+        ])
+        ->and($modules[1])->toMatchArray([
+            'slug' => 'released-expansion',
+            'is_core' => false,
+            'released' => true,
+            'latest_released_version' => '0.5.0',
+        ]);
+});
+
+test('members see every module with its release status', function (): void {
+    [$system] = presentationSystemFixture();
+    $user = User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
 
     actingAs($user);
 

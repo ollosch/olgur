@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Models\IndexEntry;
 use App\Models\IndexEntryVersion;
+use App\Models\Membership;
 use App\Models\Module;
 use App\Models\ModuleVersion;
+use App\Models\ModuleVersionReleaseNote;
 use App\Models\Rule;
 use App\Models\RuleVersion;
 use App\Models\Subscription;
@@ -37,6 +39,7 @@ test('index returns released versions for the module', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     ModuleVersion::factory()->for($module)->released()->count(3)->create();
 
     actingAs($user);
@@ -51,6 +54,7 @@ test('index does not return unreleased versions', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     ModuleVersion::factory()->for($module)->create(['released_at' => null]);
 
     actingAs($user);
@@ -65,6 +69,7 @@ test('index returns versions ordered by latest released_at first', function (): 
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     ModuleVersion::factory()->for($module)->released()->create(['version_string' => '1.0.0', 'released_at' => now()->subDays(2)]);
     ModuleVersion::factory()->for($module)->released()->create(['version_string' => '3.0.0', 'released_at' => now()]);
     ModuleVersion::factory()->for($module)->released()->create(['version_string' => '2.0.0', 'released_at' => now()->subDay()]);
@@ -83,6 +88,7 @@ test('index does not return versions from other modules', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     ModuleVersion::factory()->for($other)->released()->count(2)->create();
 
     actingAs($user);
@@ -91,6 +97,68 @@ test('index does not return versions from other modules', function (): void {
         ->assertSuccessful();
 
     expect($response->json('data'))->toBeEmpty();
+});
+
+test('a plain subscriber can list released versions with release notes and released_by', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create([
+        'version_string' => '1.0.0',
+        'released_by' => $user->id,
+    ]);
+    ModuleVersionReleaseNote::factory()->for($version)->create([
+        'entity_type' => 'rule',
+        'entity_id' => '01j00000000000000000000000',
+        'note' => 'Movement clarification.',
+    ]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions')
+        ->assertSuccessful();
+
+    $response->assertJsonPath('data.0.version_string', '1.0.0')
+        ->assertJsonPath('data.0.released_by', $user->id)
+        ->assertJsonPath('data.0.release_notes.0.entity_type', 'rule')
+        ->assertJsonPath('data.0.release_notes.0.note', 'Movement clarification.');
+});
+
+test('a system admin can list released versions', function (): void {
+    $admin = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    ModuleVersion::factory()->for($module)->released()->create();
+
+    actingAs($admin);
+
+    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions')
+        ->assertSuccessful();
+});
+
+test('non-members and non-subscribers cannot list module versions or see release metadata', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $releasedBy = User::factory()->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create([
+        'version_string' => '1.0.0',
+        'released_by' => $releasedBy->id,
+    ]);
+    ModuleVersionReleaseNote::factory()->for($version)->create([
+        'note' => 'Private release note.',
+    ]);
+
+    actingAs($user);
+
+    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions')
+        ->assertForbidden();
+
+    expect($response->json())->not->toHaveKey('data')
+        ->and($response->getContent())->not->toContain('Private release note.')
+        ->and($response->getContent())->not->toContain($releasedBy->id);
 });
 
 // ── store ────────────────────────────────────────────────────────────────────

@@ -131,6 +131,28 @@ test('publiclyAvailable scope returns only systems whose core is released', func
         ->and($ids->first())->toBe($released->id);
 });
 
+test('isPubliclyAvailable returns true only when the core module has a released version', function (): void {
+    $released = System::factory()->create();
+    $releasedCore = Module::factory()->for($released)->core()->create();
+    ModuleVersion::factory()->for($releasedCore)->released()->create();
+
+    $unreleased = System::factory()->create();
+    $unreleasedCore = Module::factory()->for($unreleased)->core()->create();
+    ModuleVersion::factory()->for($unreleasedCore)->create();
+
+    $expansionOnly = System::factory()->create();
+    Module::factory()->for($expansionOnly)->core()->create();
+    $expansion = Module::factory()->for($expansionOnly)->create();
+    ModuleVersion::factory()->for($expansion)->released()->create();
+
+    $noCore = System::factory()->create();
+
+    expect($released->isPubliclyAvailable())->toBeTrue()
+        ->and($unreleased->isPubliclyAvailable())->toBeFalse()
+        ->and($expansionOnly->isPubliclyAvailable())->toBeFalse()
+        ->and($noCore->isPubliclyAvailable())->toBeFalse();
+});
+
 // ── SystemConfig ──────────────────────────────────────────────────────────
 
 test('SystemConfig::fromArray uses defaults for missing keys', function (): void {

@@ -26,7 +26,8 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Fields: `slug`, `name`, `description`, `config`.
 - `config` is cast to `App\Data\SystemConfig`, not a raw array.
 - Has many `modules` ordered by `sort_order` and many `memberships`.
-- Helper methods: `isMember(User)`, `isAdmin(User)`.
+- Helper methods: `isMember(User)`, `isAdmin(User)`, `isPubliclyAvailable()`.
+- A System is publicly available iff its core Module has at least one released `ModuleVersion`; `scopePubliclyAvailable()` and `isPubliclyAvailable()` express that single rule, used by discovery, presentation, and public media.
 
 ### Module
 
@@ -308,7 +309,7 @@ Command: `backend/app/Console/Commands/ImportGame.php` (thin argument/reporting 
 | ToolState | own state when system admin or module subscriber | own state save when system admin or module subscriber |
 | Membership | list: system admin | create/update: system admin; delete: system admin or the member themselves |
 | Subscription | list module subscriptions: system admin or module editor | create/update/delete: system admin; future payment integration may grant or revoke entitlements |
-| ModuleVersion | list: any authenticated user; released content: module subscriber or system admin (version must be released) | publish/amend: system admin or module editor |
+| ModuleVersion | list: system admin or module subscriber (release notes and `released_by` stay in the restricted list response); released content: module subscriber or system admin (version must be released) | publish/amend: system admin or module editor |
 | Proofread | list: system admin or proofreader | create: system admin or proofreader (who can view the target entity's module); delete: the owner, who must also be a proofreader/admin and able to view the entity's module |
 
 Important policy files:
@@ -323,6 +324,11 @@ Important policy files:
 - `backend/app/Policies/ModuleVersionPolicy.php`
 - `backend/app/Policies/ProofreadPolicy.php`
 - `backend/app/Policies/ToolStatePolicy.php`
+
+Public entitlement seam for read surfaces:
+
+- `GET /api/systems/{id}/presentation` is available to any authenticated user. Non-members receive `404` unless the System is publicly available and see only Modules with a released version; members keep membership-gated metadata for all Modules, including unreleased Module metadata.
+- `GET /api/systems/{id}/modules/{module}/versions` requires a system admin or module subscriber (`403` otherwise); the restricted response returns released versions with release notes and `released_by`.
 
 Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php`. The content policies are thin adapters to that module, and `ModulePolicy::viewDraft()` delegates to it. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ProofreadPolicy` outcomes, while super_admins get all module permissions. Proofreading behavior is unchanged, and backend policies remain the authoritative enforcement.
 
@@ -376,7 +382,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 
 ### Media Endpoints
 
-- `GET /api/images/{system}/{module}/{category}/{filename}` — public, unauthenticated endpoint implemented by `App\Http\Controllers\MediaController` (registered outside the `auth` route group). `system` and `module` must match `[A-Za-z0-9_-]+`; `category` must be `rules`, `units`, or `tables`; `filename` must match `^[\w.\-]+\.png$` case-insensitively. Invalid path segments or a missing file return `404`. Serves the local disk path `images/{system}/{module}/{category}/{filename}` under `backend/storage/app/private/` with `Content-Type: image/png` and public immutable cache headers (`Cache-Control: public, max-age=31536000, immutable`).
+- `GET /api/images/{system}/{module}/{category}/{filename}` — public, unauthenticated endpoint implemented by `App\Http\Controllers\MediaController` (registered outside the `auth` route group). Resolves the System by `system` slug and the Module by `module` slug within that System; a missing System, Module, or file returns `404`. `system` and `module` must match `[A-Za-z0-9_-]+`; `category` must be `rules`, `units`, or `tables`; `filename` must match `^[\w.\-]+\.png$` case-insensitively. Unauthenticated requests succeed only when the System is publicly available and the owning Module has a released version; authenticated requests may access existing media. Serves the local disk path `images/{system}/{module}/{category}/{filename}` under `backend/storage/app/private/` with `Content-Type: image/png` and `X-Content-Type-Options: nosniff`. Publicly available released media uses public immutable cache headers (`Cache-Control: public, max-age=31536000, immutable`); authenticated-only responses are not publicly cached (`Cache-Control: private, no-store`).
 - Rule `{{I:key}}` images and unit counter images derive URLs from the owning content's System and Module slugs (frontend `mediaImageUrl()` in `frontend/src/lib/renderContent.ts`) rather than any hardcoded system path.
 - Local extracted media assets, untracked extraction scripts/manifests/logs, color-managed rendering requirements, deployment copy notes, and re-extraction commands are documented in [media-image-extraction.md](media-image-extraction.md).
 
@@ -393,6 +399,7 @@ All application routes live under `/api`. Nested resources use `Route::scopeBind
 ## Current Non-Obvious Truths
 
 - `SystemManifestController` returns the latest released snapshot metadata and cached versioned API URLs for rules, index entries, and game data.
+- The public-availability seam is the single rule `System::isPubliclyAvailable()` / `System::scopePubliclyAvailable()` (core Module has a released `ModuleVersion`). Discovery lists publicly available Systems; non-member presentation requires it and returns only released Modules; unauthenticated media requires it plus a released owning Module.
 - The reader is entirely Draft or entirely Released by mode. Draft reads Draft records for modules granted `content.view_draft`; Release reads the latest snapshots. Publishing, draft history, public release notes, and constrained latest-snapshot back-edits follow the versioning workflow above.
 - There is no version-detail route (`GET .../versions/{version}`). Usable versioned content reads are the dedicated rules, index, and game-data endpoints.
 - `content.view_draft` is a read projection: an Editor in a System may read Draft content for every Module they subscribe to there, including Core, but `content.edit`, `module.update`, `version.publish`, and `version.amend_latest` remain scoped to Modules they edit. Ordinary subscribers and proofreaders get no Draft projection. System admins retain all module permissions without a subscription. A module without a released snapshot is unavailable in Release mode. The API returns computed current-user permissions per module for frontend action gating; backend policies enforce the same Draft-read rule authoritatively through `ModulePolicy::viewDraft()`.

@@ -11,11 +11,15 @@ use App\Models\User;
 final class ModuleVersionPolicy
 {
     /**
-     * Any authenticated user can list module versions.
+     * System admins and module subscribers can list a module's released versions.
      */
-    public function viewAny(User $user): bool
+    public function viewAny(User $user, Module $module): bool
     {
-        return true;
+        if ($module->system?->isAdmin($user)) {
+            return true;
+        }
+
+        return $module->isSubscriber($user);
     }
 
     /**

@@ -25,7 +25,7 @@ final class ModuleVersionController
         System $system,
         Module $module
     ): AnonymousResourceCollection {
-        Gate::authorize('viewAny', ModuleVersion::class);
+        Gate::authorize('viewAny', [ModuleVersion::class, $module]);
 
         return ModuleVersionResource::collection(
             ModuleVersion::query()
