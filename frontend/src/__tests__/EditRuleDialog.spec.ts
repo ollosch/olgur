@@ -85,15 +85,16 @@ describe('EditRuleDialog', () => {
 
   it('drives the mutation seam and keeps the live Rule and the saved copy in step', async () => {
     const store = await loadDraftRules([
-      makeRule('r1', { title: 'Old title', content: 'old<br>text' }),
+      makeRule('r1', { title: 'Old title', content: 'old\ntext' }),
     ])
     const rule = store.rulesById.get('r1')!
     contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
       ok: true,
-      data: { data: makeRule('r1', { title: 'New title', content: 'new<br>text' }) },
+      data: { data: makeRule('r1', { title: 'New title', content: 'new\ntext' }) },
     })
 
     const wrapper = mountDialog(rule)
+    expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe('old\ntext')
     await wrapper.find('#rule-title').setValue('New title')
     await wrapper.find('#rule-content').setValue('new\ntext')
     await wrapper.find('form').trigger('submit')
@@ -108,8 +109,8 @@ describe('EditRuleDialog', () => {
       parent_id: null,
       sort_order: 0,
     })
+    expect((write.body as { content: string }).content).not.toContain('<br>')
 
-    // The reader sees display-format line breaks; the saved copy keeps the wire shape.
     expect(store.rulesById.get('r1')).toMatchObject({
       title: 'New title',
       content: 'new\ntext',
@@ -120,7 +121,18 @@ describe('EditRuleDialog', () => {
       'draft',
       'rules',
     )
-    expect(saved?.items[0]).toMatchObject({ title: 'New title', content: 'new<br>text' })
+    expect(saved?.items[0]).toMatchObject({ title: 'New title', content: 'new\ntext' })
+  })
+
+  it('shows legacy <br> text literally instead of rewriting it on display', async () => {
+    const store = await loadDraftRules([
+      makeRule('r1', { title: 'Legacy title', content: 'line1<br>line2' }),
+    ])
+    const wrapper = mountDialog(store.rulesById.get('r1')!)
+
+    expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
+      'line1<br>line2',
+    )
   })
 
   it('sends every Rule field including the full selectable parent id', async () => {
@@ -240,7 +252,7 @@ describe('EditRuleDialog', () => {
 
   it('shows amendment form and base errors in the banner instead of the content field', async () => {
     const store = await loadDraftRules(
-      [makeRule('r1', { rule_id: 'r1', content: 'shared<br>text' })],
+      [makeRule('r1', { rule_id: 'r1', content: 'shared\ntext' })],
       { 'content.view_released': true, 'version.amend_latest': true },
     )
     contentSource.seedManifest({ moduleId: 'mod1', versionId: 'v1', revision: 3 })
@@ -248,7 +260,7 @@ describe('EditRuleDialog', () => {
       source: 'release',
       kind: 'rules',
       versionId: 'v1',
-      items: [makeRule('snap1', { id: 'snap1', rule_id: 'r1', content: 'shared<br>text' })],
+      items: [makeRule('snap1', { id: 'snap1', rule_id: 'r1', content: 'shared\ntext' })],
     })
     await store.fetchManifest('sys1')
     contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
@@ -279,7 +291,7 @@ describe('EditRuleDialog', () => {
 
   it('keeps amendment content errors mapped to the content field', async () => {
     const store = await loadDraftRules(
-      [makeRule('r1', { rule_id: 'r1', content: 'shared<br>text' })],
+      [makeRule('r1', { rule_id: 'r1', content: 'shared\ntext' })],
       { 'content.view_released': true, 'version.amend_latest': true },
     )
     contentSource.seedManifest({ moduleId: 'mod1', versionId: 'v1', revision: 3 })
@@ -287,7 +299,7 @@ describe('EditRuleDialog', () => {
       source: 'release',
       kind: 'rules',
       versionId: 'v1',
-      items: [makeRule('snap1', { id: 'snap1', rule_id: 'r1', content: 'shared<br>text' })],
+      items: [makeRule('snap1', { id: 'snap1', rule_id: 'r1', content: 'shared\ntext' })],
     })
     await store.fetchManifest('sys1')
     contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {

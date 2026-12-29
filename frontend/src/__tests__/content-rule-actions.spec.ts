@@ -114,11 +114,11 @@ describe('content store rule actions', () => {
   describe('updateRule', () => {
     it('sends the full Rule body and applies the saved server response', async () => {
       await seedDraftRules([
-        makeRule('r1', { number: '1.r1', title: 'Old title', content: 'old<br>text' }),
+        makeRule('r1', { number: '1.r1', title: 'Old title', content: 'old\ntext' }),
       ])
       contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
         ok: true,
-        data: { data: makeRule('r1', { title: 'New title', content: 'new<br>text' }) },
+        data: { data: makeRule('r1', { title: 'New title', content: 'new\ntext' }) },
       })
 
       const result = await useContentStore().updateRule('sys1', 'mod1', 'r1', {

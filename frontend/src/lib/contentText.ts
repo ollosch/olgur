@@ -1,13 +1,8 @@
 /**
- * Released and Draft wire content currently encodes line breaks as `<br>`; the
- * reader displays newlines. One conversion keeps normalization, edits, and the
- * back-edit comparison from disagreeing about the saved text.
+ * Canonicalize outgoing Rule content line endings before a write: CRLF and bare
+ * CR become `\n`. Legacy stored `<br>` text is left untouched and is never
+ * converted automatically.
  */
-export function toDisplayContent(content: string): string {
-  return content.split('<br>').join('\n')
-}
-
-/** The inverse used when sending or mirroring edited content back to the API. */
-export function toWireContent(content: string): string {
-  return content.split('\n').join('<br>')
+export function normalizeOutgoingContent(content: string): string {
+  return content.replace(/\r\n?/g, '\n')
 }

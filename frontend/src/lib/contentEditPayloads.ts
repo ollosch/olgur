@@ -4,6 +4,7 @@ import type {
   UpdateIndexEntryRequest,
   UpdateRuleRequest,
 } from '@/types/domain'
+import { normalizeOutgoingContent } from '@/lib/contentText'
 
 /**
  * The fields a Rule edit collects. A Rule update also carries the stored sort
@@ -32,7 +33,7 @@ export function buildRuleUpdateRequest(
   return {
     number: values.number,
     title: values.title,
-    content: values.content,
+    content: normalizeOutgoingContent(values.content),
     parent_id: values.parent_id ?? null,
     sort_order: rule.sort_order,
   }
@@ -48,7 +49,7 @@ export function buildRuleAmendRequest(
     entity_type: 'rule',
     entity_id: snapshotId,
     expected_revision: expectedRevision,
-    content: { content },
+    content: { content: normalizeOutgoingContent(content) },
   }
 }
 

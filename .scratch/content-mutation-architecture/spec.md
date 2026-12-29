@@ -1,6 +1,6 @@
 # Content Mutation Architecture
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-29
 Source: Architecture review cards (`content-kind-descriptor`, `content-kind-seam`, `locking-order`, `write-seam`, `snapshot-format`, `tree-guard`, `rule-number-integrity`, `index-reparent`, `store-request-fields`, `request-semantics`, `single-row-invariant`, `mutable-slugs`, `core-module-invariant`, `dead-code`, `content-policies`, `edit-dialog-scaffold`, `dialog-errors`, `br-wire-format`) plus settled grilling decisions Q2, Q3, Q4, Q6, and Q10.

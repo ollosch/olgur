@@ -65,7 +65,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     await seedModule({ 'content.view_released': true })
     const contentStore = useContentStore()
     await installManifest(contentStore, { versionId: 'v1', revision: 3 })
-    seedReleasedSnapshot([makeSnapshot({ content: 'line1<br>line2' })])
+    seedReleasedSnapshot([makeSnapshot({ content: 'line1\nline2' })])
 
     const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
 
@@ -77,6 +77,17 @@ describe('useContentStore — fetchRuleComparison', () => {
     expect(contentSource.releasedReads('rules', 'mod1')).toBe(0)
   })
 
+  it('leaves legacy <br> literal in the Released comparison content', async () => {
+    await seedModule({ 'content.view_released': true })
+    const contentStore = useContentStore()
+    await installManifest(contentStore, { versionId: 'v1', revision: 3 })
+    seedReleasedSnapshot([makeSnapshot({ content: 'line1<br>line2' })])
+
+    const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
+
+    expect(comparison?.released.content).toBe('line1<br>line2')
+  })
+
   it('falls through to the manifest URL when the cached Released version differs', async () => {
     await seedModule({ 'content.view_released': true })
     const contentStore = useContentStore()
@@ -85,7 +96,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     contentSource.seedReleasedKind({
       moduleId: 'mod1',
       kind: 'rules',
-      items: [makeSnapshot({ id: 'snap-fresh', content: 'fresh<br>text' })],
+      items: [makeSnapshot({ id: 'snap-fresh', content: 'fresh\ntext' })],
     })
 
     const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
@@ -154,7 +165,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     contentSource.seedSavedCopy({
       source: 'draft',
       kind: 'rules',
-      items: [makeRule('rule1', { content: 'draft<br>text' })],
+      items: [makeRule('rule1', { content: 'draft\ntext' })],
     })
 
     const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
@@ -172,7 +183,7 @@ describe('useContentStore — fetchRuleComparison', () => {
     contentSource.seedDraftKind({
       moduleId: 'mod1',
       kind: 'rules',
-      items: [makeRule('rule1', { content: 'draft<br>draft' })],
+      items: [makeRule('rule1', { content: 'draft\ndraft' })],
     })
 
     const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')

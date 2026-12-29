@@ -335,7 +335,21 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentStore.rulesByModule['mod1']).toBeUndefined()
     })
 
-    it('normalises <br> → newline in rule content from released files', async () => {
+    it('loads canonical Markdown newlines in rule content from released files unchanged', async () => {
+      await seedModules({ mod1: { 'content.view_released': true } })
+      const contentStore = useContentStore()
+      await installManifest(contentStore, { moduleId: 'mod1' })
+      contentSource.seedReleasedKind({
+        kind: 'rules',
+        items: [{ ...makeRule('r1'), content: 'line1\nline2' }],
+      })
+
+      await contentStore.fetchRules('sys1', 'mod1')
+
+      expect(contentStore.rulesByModule['mod1']?.[0]?.content).toBe('line1\nline2')
+    })
+
+    it('leaves legacy <br> literal in released rule content instead of normalizing it', async () => {
       await seedModules({ mod1: { 'content.view_released': true } })
       const contentStore = useContentStore()
       await installManifest(contentStore, { moduleId: 'mod1' })
@@ -346,7 +360,7 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.fetchRules('sys1', 'mod1')
 
-      expect(contentStore.rulesByModule['mod1']?.[0]?.content).toBe('line1\nline2')
+      expect(contentStore.rulesByModule['mod1']?.[0]?.content).toBe('line1<br>line2')
     })
 
     it('re-keys released rules by rule_id and remaps snapshot parent_id', async () => {

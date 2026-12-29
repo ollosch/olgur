@@ -171,7 +171,7 @@ const {
   initialValues: () => ({
     number: props.rule.number,
     title: props.rule.title,
-    content: props.rule.content.replaceAll('<br>', '\n'),
+    content: props.rule.content,
     parent_id: props.rule.parent_id,
   }),
   submit: submitValues,

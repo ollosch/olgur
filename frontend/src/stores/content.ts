@@ -23,7 +23,6 @@ import type {
   IndexEntryEditValues,
   RuleUpdateValues,
 } from '@/lib/contentEditPayloads'
-import { toDisplayContent } from '@/lib/contentText'
 import { parseFormationRoster } from '@/lib/formationRoster'
 import { normalizeTerrainChartPreferences } from '@/lib/terrainChartPreferences'
 import { buildRuleTree } from '@/lib/ruleTree'
@@ -75,7 +74,6 @@ function normalizeRules(items: Rule[]): Rule[] {
       id: rule.rule_id ?? rule.id,
       parent_id:
         rule.parent_id === null ? null : (idBySnapshot.get(rule.parent_id) ?? rule.parent_id),
-      content: toDisplayContent(rule.content),
     }),
   )
 }
@@ -1988,11 +1986,9 @@ export const useContentStore = defineStore('content', () => {
       return {
         released: {
           snapshotId: releasedRule.id,
-          content: toDisplayContent(releasedRule.content),
+          content: releasedRule.content,
         },
-        draft: draftRule
-          ? { rule: draftRule, content: toDisplayContent(draftRule.content) }
-          : null,
+        draft: draftRule ? { rule: draftRule, content: draftRule.content } : null,
         expectedRevision: entry.revision ?? 0,
       }
     })

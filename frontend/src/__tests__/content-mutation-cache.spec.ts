@@ -81,13 +81,13 @@ describe('content mutations keep the saved copy current', () => {
 
   it('shows a Draft rule edit after switching to Release and back, without a refetch', async () => {
     const store = await seedLoadedDraft({
-      rules: [makeRule('r1', { title: 'Old title', content: 'old<br>text' })],
+      rules: [makeRule('r1', { title: 'Old title', content: 'old\ntext' })],
       releasedRules: [makeSnapshot('r1')],
     })
     await store.fetchRules('sys1', 'mod1')
     expect(store.rulesById.get('r1')?.title).toBe('Old title')
 
-    const edited: Rule = makeRule('r1', { title: 'New title', content: 'new<br>text' })
+    const edited: Rule = makeRule('r1', { title: 'New title', content: 'new\ntext' })
     contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
       ok: true,
       data: { data: edited },
@@ -103,7 +103,7 @@ describe('content mutations keep the saved copy current', () => {
     expect(result.ok).toBe(true)
     expect(contentSource.savedCopy('draft', 'rules')?.items[0]).toMatchObject({
       title: 'New title',
-      content: 'new<br>text',
+      content: 'new\ntext',
     })
 
     await store.switchViewMode('release')
@@ -117,9 +117,35 @@ describe('content mutations keep the saved copy current', () => {
     expect(contentSource.draftReads('rules', 'mod1')).toBe(0)
   })
 
+  it('normalizes CRLF Rule edits to LF in the request and mirrored Draft copies', async () => {
+    const store = await seedLoadedDraft({
+      rules: [makeRule('r1', { title: 'Old title', content: 'old\ntext' })],
+      releasedRules: [makeSnapshot('r1')],
+    })
+    await store.fetchRules('sys1', 'mod1')
+    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
+      ok: true,
+      data: { data: makeRule('r1', { title: 'New title', content: 'line1\nline2' }) },
+    })
+
+    await store.updateRule('sys1', 'mod1', 'r1', {
+      number: '1.r1',
+      title: 'New title',
+      content: 'line1\r\nline2',
+      parent_id: null,
+      sort_order: 0,
+    })
+
+    expect(contentSource.writes('put')[0]?.body).toMatchObject({ content: 'line1\nline2' })
+    expect(store.rulesById.get('r1')?.content).toBe('line1\nline2')
+    expect(contentSource.savedCopy('draft', 'rules')?.items[0]).toMatchObject({
+      content: 'line1\nline2',
+    })
+  })
+
   it('does not change the displayed or saved Draft Rule when the write fails', async () => {
     const store = await seedLoadedDraft({
-      rules: [makeRule('r1', { title: 'Old title', content: 'old<br>text' })],
+      rules: [makeRule('r1', { title: 'Old title', content: 'old\ntext' })],
       releasedRules: [makeSnapshot('r1')],
     })
     await store.fetchRules('sys1', 'mod1')
@@ -143,7 +169,7 @@ describe('content mutations keep the saved copy current', () => {
     })
     expect(contentSource.savedCopy('draft', 'rules')?.items[0]).toMatchObject({
       title: 'Old title',
-      content: 'old<br>text',
+      content: 'old\ntext',
     })
   })
 
@@ -273,8 +299,8 @@ describe('content mutations keep the saved copy current', () => {
 
   it('shows an amended Released rule after switching to Release', async () => {
     const store = await seedLoadedDraft({
-      rules: [makeRule('r1', { content: 'draft<br>text' })],
-      releasedRules: [makeSnapshot('r1', { content: 'old<br>text' })],
+      rules: [makeRule('r1', { content: 'draft\ntext' })],
+      releasedRules: [makeSnapshot('r1', { content: 'old\ntext' })],
     })
     await store.fetchRules('sys1', 'mod1')
 
@@ -294,7 +320,7 @@ describe('content mutations keep the saved copy current', () => {
     )
     expect(result.ok).toBe(true)
     expect(contentSource.savedCopy('release', 'rules')?.items[0]).toMatchObject({
-      content: 'new<br>content',
+      content: 'new\ncontent',
     })
 
     await store.switchViewMode('release')
@@ -303,8 +329,8 @@ describe('content mutations keep the saved copy current', () => {
 
   it('updates the displayed Released rule immediately after an amendment', async () => {
     const store = await seedLoadedDraft({
-      rules: [makeRule('r1', { content: 'draft<br>text' })],
-      releasedRules: [makeSnapshot('r1', { content: 'old<br>text' })],
+      rules: [makeRule('r1', { content: 'draft\ntext' })],
+      releasedRules: [makeSnapshot('r1', { content: 'old\ntext' })],
     })
     await store.switchViewMode('release')
     expect(store.rulesById.get('r1')?.content).toBe('old\ntext')
@@ -321,21 +347,24 @@ describe('content mutations keep the saved copy current', () => {
       'v1',
       'snap-r1',
       0,
-      'new\ncontent',
+      'new\r\ncontent',
       'r1',
     )
 
     expect(result.ok).toBe(true)
     expect(store.rulesById.get('r1')?.content).toBe('new\ncontent')
     expect(contentSource.savedCopy('release', 'rules')?.items[0]).toMatchObject({
-      content: 'new<br>content',
+      content: 'new\ncontent',
+    })
+    expect(contentSource.writes('patch')[0]?.body).toMatchObject({
+      content: { content: 'new\ncontent' },
     })
   })
 
   it('leaves a Released copy from another version to the sync', async () => {
     const store = await seedLoadedDraft({
       rules: [makeRule('r1')],
-      releasedRules: [makeSnapshot('r1', { content: 'old<br>text' })],
+      releasedRules: [makeSnapshot('r1', { content: 'old\ntext' })],
       versionId: 'v0',
     })
     await store.fetchRules('sys1', 'mod1')
@@ -344,7 +373,7 @@ describe('content mutations keep the saved copy current', () => {
     contentSource.seedReleasedKind({
       moduleId: 'mod1',
       kind: 'rules',
-      items: [makeSnapshot('r1', { content: 'old<br>text' })],
+      items: [makeSnapshot('r1', { content: 'old\ntext' })],
     })
     contentSource.respondTo('patch', '/systems/sys1/modules/mod1/versions/v1/amend', {
       ok: true,
@@ -354,7 +383,7 @@ describe('content mutations keep the saved copy current', () => {
     await store.amendReleasedRule('sys1', 'mod1', 'v1', 'snap-r1', 0, 'new\ncontent')
 
     expect(contentSource.savedCopy('release', 'rules')?.items[0]).toMatchObject({
-      content: 'old<br>text',
+      content: 'old\ntext',
     })
     await store.switchViewMode('release')
     expect(store.rulesById.get('r1')?.content).toBe('old\ntext')

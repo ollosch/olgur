@@ -148,6 +148,30 @@ describe('useContentStore', () => {
     })
   })
 
+  // ── Rule content line breaks ────────────────────────────────────────────────
+
+  describe('Rule content line breaks', () => {
+    it('loads canonical Markdown newlines from Draft Rules as newlines', async () => {
+      await seedModules([{ id: 'mod1', permissions: { 'content.view_draft': true } }])
+      const contentStore = useContentStore()
+      await loadRules(contentStore, 'mod1', [
+        makeRule('r1', { module_id: 'mod1', content: 'line1\nline2' }),
+      ])
+
+      expect(contentStore.rulesById.get('r1')?.content).toBe('line1\nline2')
+    })
+
+    it('leaves legacy <br> text literal when loading Draft Rules', async () => {
+      await seedModules([{ id: 'mod1', permissions: { 'content.view_draft': true } }])
+      const contentStore = useContentStore()
+      await loadRules(contentStore, 'mod1', [
+        makeRule('r1', { module_id: 'mod1', content: 'line1<br>line2' }),
+      ])
+
+      expect(contentStore.rulesById.get('r1')?.content).toBe('line1<br>line2')
+    })
+  })
+
   // ── visibleIndexEntryIds ────────────────────────────────────────────────────
 
   describe('visibleIndexEntryIds', () => {

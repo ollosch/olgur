@@ -4,7 +4,7 @@
 
 **Blocked by:** 14, 15, 16
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add one shared outgoing normalizer (e.g. `frontend/src/lib/contentText.ts`) that canonicalizes Rule content on write (`\r\n`/`\r` become `\n`); do not add read-side legacy `<br>` normalization or renderer tolerance.
 - [ ] Writes: `frontend/src/lib/contentEditPayloads.ts` normalizes outgoing Rule content (including amend payloads) to canonical `\n` so request bodies never emit `<br>`; remove the reverse `toWireContent` (`\n` → `<br>`) conversion from `stores/content.ts`/seam. `updateRule` and `amendReleasedRule` saved-copy mirrors store canonical `\n`. `EditRuleDialog.vue` displays content directly and removes its per-dialog `.replaceAll('<br>', '\n')` workaround; proofreading edits save naturally as newlines.

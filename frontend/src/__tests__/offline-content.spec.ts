@@ -50,7 +50,23 @@ describe('useContentStore — offline cache reads', () => {
     useOnline().online.value = true
   })
 
-  it('reads rules from the cache when offline, normalising <br> to newlines', async () => {
+  it('reads canonical newline rules from the cache when offline unchanged', async () => {
+    useOnline().online.value = false
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      items: [makeRule('r1', { content: 'line1\nline2' })],
+    })
+
+    const store = useContentStore()
+    await store.fetchRules('sys1', 'mod1')
+
+    expect(contentSource.savedReads('release', 'rules')).toBe(1)
+    expect(store.rulesByModule['mod1']?.[0]?.content).toBe('line1\nline2')
+    expect(contentSource.releasedReads()).toBe(0)
+  })
+
+  it('leaves legacy <br> literal in cached rules read offline', async () => {
     useOnline().online.value = false
     contentSource.seedSavedCopy({
       source: 'release',
@@ -61,8 +77,7 @@ describe('useContentStore — offline cache reads', () => {
     const store = useContentStore()
     await store.fetchRules('sys1', 'mod1')
 
-    expect(contentSource.savedReads('release', 'rules')).toBe(1)
-    expect(store.rulesByModule['mod1']?.[0]?.content).toBe('line1\nline2')
+    expect(store.rulesByModule['mod1']?.[0]?.content).toBe('line1<br>line2')
     expect(contentSource.releasedReads()).toBe(0)
   })
 

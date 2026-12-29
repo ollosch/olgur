@@ -6,7 +6,7 @@ import {
   buildRuleUpdateRequest,
 } from '@/lib/contentEditPayloads'
 import type { IndexEntryEditValues, RuleUpdateValues } from '@/lib/contentEditPayloads'
-import { toDisplayContent, toWireContent } from '@/lib/contentText'
+import { normalizeOutgoingContent } from '@/lib/contentText'
 import type { ContentKind } from '@/lib/contentKinds'
 import type {
   AmendVersionRequest,
@@ -295,7 +295,7 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
       const raw = markRaw(result.data.data)
       const stored = markRaw({
         ...raw,
-        content: toDisplayContent(raw.content),
+        content: normalizeOutgoingContent(raw.content),
       })
       await applyRuleEdit(
         systemId,
@@ -305,7 +305,7 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
           // A Draft edit must not leak into the released snapshot shown to the
           // reader, so the loaded Rules only change while Draft is displayed.
           live: deps.usesDraftContent(moduleId) ? stored : undefined,
-          saved: raw,
+          saved: stored,
         },
         { source: 'draft' },
       )
@@ -325,9 +325,10 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
         return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
       }
 
+      const canonicalContent = normalizeOutgoingContent(content)
       const result = await deps.patch<ApiResource<{ revision: number }>, AmendVersionRequest>(
         `/systems/${systemId}/modules/${moduleId}/versions/${versionId}/amend`,
-        buildRuleAmendRequest(snapshotId, expectedRevision, content),
+        buildRuleAmendRequest(snapshotId, expectedRevision, canonicalContent),
       )
 
       if (!result.ok) return { ok: false, errors: result.errors }
@@ -348,10 +349,10 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
         {
           live:
             releaseIsDisplayed && liveRuleId !== null
-              ? (rule) => ({ ...rule, content })
+              ? (rule) => ({ ...rule, content: canonicalContent })
               : undefined,
           liveId: liveRuleId ?? undefined,
-          saved: (rule) => ({ ...rule, content: toWireContent(content) }),
+          saved: (rule) => ({ ...rule, content: canonicalContent }),
         },
         { source: 'release', expectedVersionId: versionId },
       )

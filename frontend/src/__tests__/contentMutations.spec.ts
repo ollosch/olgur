@@ -15,7 +15,7 @@ function makeRule(id: string, parentId: string | null = null, overrides: Partial
     parent_id: parentId,
     number: id,
     title: `Original ${id}`,
-    content: 'old<br>text',
+    content: 'old\ntext',
     sort_order: 0,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
@@ -196,13 +196,13 @@ describe('one Rule removal rule', () => {
 describe('the content mutation seam mirroring rules', () => {
   it('applies a Rule edit to the loaded Rules and the saved Draft copy', async () => {
     const harness = createHarness([makeRule('r1'), makeRule('r2')])
-    const edited = { ...makeRule('r1'), title: 'Edited r1', content: 'wire<br>text' }
+    const edited = { ...makeRule('r1'), title: 'Edited r1', content: 'wire\ntext' }
 
     await harness.seam.editRule(
       'sys1',
       'mod1',
       'r1',
-      { live: { ...edited, content: 'wire\ntext' }, saved: edited },
+      { live: edited, saved: edited },
       { source: 'draft' },
     )
 
@@ -210,7 +210,7 @@ describe('the content mutation seam mirroring rules', () => {
     expect(harness.liveRules['mod1']?.[0]?.content).toBe('wire\ntext')
     expect(harness.savedRules('draft')[0]).toMatchObject({
       title: 'Edited r1',
-      content: 'wire<br>text',
+      content: 'wire\ntext',
     })
     expect(harness.savedCalls).toEqual([
       {
@@ -284,11 +284,11 @@ describe('the content mutation seam full Rule write path', () => {
     expect(harness.savedCalls).toEqual([])
   })
 
-  it('builds the full Rule body, PUTs it, normalizes the response, and mirrors Draft', async () => {
+  it('builds the full Rule body, PUTs it, keeps canonical content, and mirrors Draft', async () => {
     const harness = createHarness([makeRule('r1')])
     harness.respond('put', {
       ok: true,
-      data: { data: makeRule('r1', null, { title: 'Edited r1', content: 'wire<br>text' }) },
+      data: { data: makeRule('r1', null, { title: 'Edited r1', content: 'wire\ntext' }) },
     })
 
     const result = await harness.seam.updateRule('sys1', 'mod1', 'r1', updateValues)
@@ -316,7 +316,7 @@ describe('the content mutation seam full Rule write path', () => {
     })
     expect(harness.savedRules('draft')[0]).toMatchObject({
       title: 'Edited r1',
-      content: 'wire<br>text',
+      content: 'wire\ntext',
     })
     expect(harness.savedCalls).toEqual([
       {
@@ -334,13 +334,30 @@ describe('the content mutation seam full Rule write path', () => {
     harness.setUsesDraftContent(false)
     harness.respond('put', {
       ok: true,
-      data: { data: makeRule('r1', null, { title: 'Edited r1', content: 'wire<br>text' }) },
+      data: { data: makeRule('r1', null, { title: 'Edited r1', content: 'wire\ntext' }) },
     })
 
     await harness.seam.updateRule('sys1', 'mod1', 'r1', updateValues)
 
     expect(harness.liveRules['mod1']?.[0]?.title).toBe('Original r1')
     expect(harness.savedRules('draft')[0]?.title).toBe('Edited r1')
+  })
+
+  it('normalizes CRLF input in the request and saved-copy mirror to LF', async () => {
+    const harness = createHarness([makeRule('r1')])
+    harness.respond('put', {
+      ok: true,
+      data: { data: makeRule('r1', null, { title: 'Edited r1', content: 'first\nsecond' }) },
+    })
+
+    await harness.seam.updateRule('sys1', 'mod1', 'r1', {
+      ...updateValues,
+      content: 'first\r\nsecond',
+    })
+
+    expect(harness.writes[0]?.body).toMatchObject({ content: 'first\nsecond' })
+    expect(harness.liveRules['mod1']?.[0]?.content).toBe('first\nsecond')
+    expect(harness.savedRules('draft')[0]?.content).toBe('first\nsecond')
   })
 
   it('leaves live content and saved copies untouched when updateRule fails', async () => {
@@ -462,7 +479,7 @@ describe('the content mutation seam released amendment path', () => {
   function createAmendHarness(): ReturnType<typeof createHarness> {
     const harness = createHarness([makeRule('r1', null, { content: 'old\ntext' })])
     harness.setSavedRules('release', [
-      makeRule('snap-r1', null, { rule_id: 'r1', content: 'old<br>text' }),
+      makeRule('snap-r1', null, { rule_id: 'r1', content: 'old\ntext' }),
     ])
     return harness
   }
@@ -502,7 +519,7 @@ describe('the content mutation seam released amendment path', () => {
     expect(harness.writes).toEqual([])
     expect(harness.manifestRefreshes).toEqual([])
     expect(harness.liveRules['mod1']?.[0]?.content).toBe('old\ntext')
-    expect(harness.savedRules('release')[0]?.content).toBe('old<br>text')
+    expect(harness.savedRules('release')[0]?.content).toBe('old\ntext')
     expect(harness.savedCalls).toEqual([])
   })
 
@@ -536,7 +553,7 @@ describe('the content mutation seam released amendment path', () => {
     expect(harness.manifestRefreshes).toEqual(['sys1'])
     expect(result).toEqual({ ok: true, data: { revision: 4 } })
     expect(harness.liveRules['mod1']?.[0]?.content).toBe('Corrected\ncontent')
-    expect(harness.savedRules('release')[0]?.content).toBe('Corrected<br>content')
+    expect(harness.savedRules('release')[0]?.content).toBe('Corrected\ncontent')
     expect(harness.savedCalls).toEqual([
       {
         systemId: 'sys1',
@@ -564,11 +581,36 @@ describe('the content mutation seam released amendment path', () => {
     )
 
     expect(harness.liveRules['mod1']?.[0]?.content).toBe('old\ntext')
-    expect(harness.savedRules('release')[0]?.content).toBe('Corrected<br>content')
+    expect(harness.savedRules('release')[0]?.content).toBe('Corrected\ncontent')
     expect(harness.savedCalls[0]).toMatchObject({
       source: 'release',
       expectedVersionId: 'v1',
     })
+  })
+
+  it('normalizes CRLF amend content in the request and mirrored copies to LF', async () => {
+    const harness = createAmendHarness()
+    harness.setUsesDraftContent(false)
+    harness.respond('patch', { ok: true, data: { data: { revision: 5 } } })
+
+    await harness.seam.amendReleasedRule(
+      'sys1',
+      'mod1',
+      'v1',
+      'snap-r1',
+      4,
+      'Corrected\r\ncontent',
+      'r1',
+    )
+
+    expect(harness.writes[0]?.body).toEqual({
+      entity_type: 'rule',
+      entity_id: 'snap-r1',
+      expected_revision: 4,
+      content: { content: 'Corrected\ncontent' },
+    })
+    expect(harness.liveRules['mod1']?.[0]?.content).toBe('Corrected\ncontent')
+    expect(harness.savedRules('release')[0]?.content).toBe('Corrected\ncontent')
   })
 
   it('leaves live content, saved copies, and the manifest untouched when amend fails', async () => {

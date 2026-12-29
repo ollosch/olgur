@@ -44,6 +44,33 @@ describe('buildRuleUpdateRequest', () => {
       sort_order: 3,
     })
   })
+
+  it('normalizes CRLF and bare CR line endings to canonical LF without emitting <br>', () => {
+    const body = buildRuleUpdateRequest(
+      { sort_order: 0 },
+      {
+        number: 'A.1',
+        title: 'Ambush',
+        content: 'First line\r\nSecond line\rThird line',
+      },
+    )
+
+    expect(body.content).toBe('First line\nSecond line\nThird line')
+    expect(body.content).not.toContain('<br>')
+  })
+
+  it('leaves literal <br> text in authored content untouched', () => {
+    const body = buildRuleUpdateRequest(
+      { sort_order: 0 },
+      {
+        number: 'A.1',
+        title: 'Ambush',
+        content: 'Legacy<br>markup',
+      },
+    )
+
+    expect(body.content).toBe('Legacy<br>markup')
+  })
 })
 
 describe('buildRuleAmendRequest', () => {
@@ -56,6 +83,13 @@ describe('buildRuleAmendRequest', () => {
       expected_revision: 3,
       content: { content: 'Corrected content' },
     })
+  })
+
+  it('normalizes CRLF and bare CR line endings to canonical LF without emitting <br>', () => {
+    const body = buildRuleAmendRequest('snap-1', 3, 'First\r\nSecond\rThird')
+
+    expect(body.content).toEqual({ content: 'First\nSecond\nThird' })
+    expect(body.content.content).not.toContain('<br>')
   })
 })
 
