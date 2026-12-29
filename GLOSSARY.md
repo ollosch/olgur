@@ -96,11 +96,19 @@ _Technical encodings_: model `GameDatum` / table `game_data`, released route/man
 _Avoid_: Game item, asset
 
 **Table**:
-A **Module**'s reference table stored as **Game data** and opened as a **System resource**. A **Table** is content; selections and calculations around it belong to a **Tool**.
+A **Module**'s reference table stored as **Game data** and opened as a **System resource**. A **Table** is content; every **Table** is either a **Semi-smart table** or a **Complex table**.
 _Avoid_: Chart, sheet. Exception: the official ASL **Terrain Effects Chart** is a named **Tool**, not a **Table**; "Chart" is part of that proper name.
 
+**Semi-smart table**:
+The default **Table** type: a **Table** stored in the database as **Game data** whose selectable **Modifiers** contribute only through additive buckets/totals. It requires no dedicated **Tool** or bespoke code.
+_Avoid_: Basic table, smart table
+
+**Complex table**:
+A **Table** whose logic exceeds additive **Modifier** summing (for example cross-referencing, column resolution, or conditional DRM) and therefore needs its own code. The ASL IFT is a **Complex table**.
+_Avoid_: Advanced table
+
 **Modifier**:
-A selectable entry in a **Table** whose label and value contribute to a total shown by a **Tool**.
+A selectable entry in a **Semi-smart table** whose label and value contribute to a total shown by the **Table**, or by a **Tool** that composes **Table** data.
 _Avoid_: Bonus, adjustment
 
 **Draft content**:
@@ -119,7 +127,7 @@ A capability for working with a **System** or its **Modules**, such as the Forma
 _Avoid_: Widget, plugin
 
 **Tank Tool**:
-The ASL **Tool** for looking up vehicles and ordnance and calculating a shot's To Hit and To Kill results.
+The ASL **Tool** for looking up vehicles and ordnance and calculating a shot's To Kill ratios.
 _Avoid_: Tank calculator, vehicle browser
 
 **Given hit**:
