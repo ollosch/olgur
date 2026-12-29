@@ -30,18 +30,37 @@ const activeLetter = ref<string | null>(null)
 const showAllRoots = ref(false)
 const expandedKinds = ref<SearchResultKind[]>([])
 
-watch(search, () => {
+// Reset browsing state at the debounced query boundary so typing or clearing
+// the search never flashes an empty letter list before debounced results apply.
+watch(debouncedSearch, () => {
   activeLetter.value = null
   showAllRoots.value = false
   expandedKinds.value = []
 })
 
+function firstLetter(entry: IndexEntry): string {
+  return entry.term.trim().charAt(0).toUpperCase()
+}
+
+function compareIndexEntries(a: IndexEntry, b: IndexEntry): number {
+  return (
+    a.term.trim().localeCompare(b.term.trim()) ||
+    a.module_id.localeCompare(b.module_id) ||
+    a.id.localeCompare(b.id)
+  )
+}
+
+const visibleRootEntries = computed((): IndexEntry[] => {
+  const visibleIds = contentStore.visibleIndexEntryIds
+  return contentStore.allIndexEntries
+    .filter((entry) => entry.parent_id === null && visibleIds.has(entry.id))
+    .sort(compareIndexEntries)
+})
+
 const availableLetters = computed(() => {
   const set = new Set<string>()
-  for (const e of contentStore.allIndexEntries) {
-    if (e.parent_id !== null) continue
-    if (!contentStore.visibleIndexEntryIds.has(e.id)) continue
-    const first = e.term.charAt(0).toUpperCase()
+  for (const entry of visibleRootEntries.value) {
+    const first = firstLetter(entry)
     if (first) set.add(first)
   }
   return [...set].sort()
@@ -74,12 +93,8 @@ const searchItems = computed(() =>
 
 const letterEntries = computed((): IndexEntry[] => {
   if (isSearchMode.value || !activeLetter.value) return []
-  const visibleIds = contentStore.visibleIndexEntryIds
-  return contentStore.allIndexEntries.filter(
-    (e) =>
-      visibleIds.has(e.id) &&
-      e.parent_id === null &&
-      e.term.charAt(0).toUpperCase() === activeLetter.value,
+  return visibleRootEntries.value.filter(
+    (entry) => firstLetter(entry) === activeLetter.value,
   )
 })
 
@@ -123,8 +138,8 @@ usePanelFocus({
       />
     </div>
 
-    <!-- Letter filter (shown when search is empty) -->
-    <div v-if="!search.trim()" class="px-3 pb-2 flex flex-wrap gap-1 shrink-0">
+    <!-- Letter filter (shown when debounced search is empty) -->
+    <div v-if="!isSearchMode" class="px-3 pb-2 flex flex-wrap gap-1 shrink-0">
       <button
         v-for="letter in availableLetters"
         :key="letter"
@@ -145,7 +160,7 @@ usePanelFocus({
         v-if="!hasResults"
         class="text-xs text-muted-foreground py-4 text-center"
       >
-        <span v-if="search.trim() || activeLetter">No results.</span>
+        <span v-if="isSearchMode || activeLetter">No results.</span>
         <span v-else>Select a letter or search above.</span>
       </div>
 
@@ -155,12 +170,7 @@ usePanelFocus({
           :key="item.result.id"
           :entry="item.entry"
           :snippet="item.result.snippet"
-          @see-also-click="
-            (t) => {
-              search = t
-              activeLetter = null
-            }
-          "
+          @see-also-click="(t) => (search = t)"
         />
 
         <button
@@ -177,12 +187,7 @@ usePanelFocus({
           v-for="entry in letterPage.items"
           :key="entry.id"
           :entry="entry"
-          @see-also-click="
-            (t) => {
-              search = t
-              activeLetter = null
-            }
-          "
+          @see-also-click="(t) => (search = t)"
         />
 
         <button

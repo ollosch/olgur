@@ -189,6 +189,18 @@ describe('useContentStore', () => {
       expect(contentStore.visibleIndexEntryIds.has('e1')).toBe(false)
     })
 
+    it('hides an entry whose definition, notes, and relations are whitespace-only', async () => {
+      const contentStore = await loadEntries([
+        emptyIndexEntry('e1', {
+          definition: ' \n\t ',
+          notes: '   ',
+          relations: { rule_refs: [' ', '\t'], see_also: ['\n  '] },
+        }),
+      ])
+
+      expect(contentStore.visibleIndexEntryIds.has('e1')).toBe(false)
+    })
+
     it('shows an entry that has a non-empty definition', async () => {
       const contentStore = await loadEntries([
         emptyIndexEntry('e1', { definition: 'A term that means something.' }),
@@ -239,6 +251,25 @@ describe('useContentStore', () => {
       ])
 
       expect(contentStore.visibleIndexEntryIds.has('parent')).toBe(false)
+      expect(contentStore.visibleIndexEntryIds.has('child')).toBe(false)
+    })
+
+    it('cascades visibility through whitespace-only parents to a real descendant', async () => {
+      const contentStore = await loadEntries([
+        emptyIndexEntry('parent', { definition: '  ' }),
+        emptyIndexEntry('hidden-branch', { parent_id: 'parent', definition: '\t' }),
+        emptyIndexEntry('child', { parent_id: 'parent', definition: '  ' }),
+        emptyIndexEntry('grandchild', {
+          parent_id: 'hidden-branch',
+          definition: 'Real content.',
+        }),
+      ])
+
+      expect([...contentStore.visibleIndexEntryIds].sort()).toEqual([
+        'grandchild',
+        'hidden-branch',
+        'parent',
+      ])
       expect(contentStore.visibleIndexEntryIds.has('child')).toBe(false)
     })
   })

@@ -1246,10 +1246,10 @@ export const useContentStore = defineStore('content', () => {
    * Set of index entry IDs that should be shown to the user.
    *
    * An entry is hidden when it has no meaningful content:
-   *   – definition is blank
-   *   – notes is blank/null
-   *   – rule_refs is empty, including broken references
-   *   – see_also is empty/null
+   *   – definition is blank (trimmed)
+   *   – notes is blank/null (trimmed)
+   *   – rule_refs has no non-blank trimmed values, including broken references
+   *   – see_also has no non-blank trimmed values
    *
    * The check cascades upward: a parent that would otherwise be empty is kept
    * visible as long as at least one of its descendants is visible.
@@ -1263,7 +1263,12 @@ export const useContentStore = defineStore('content', () => {
       // silently make damaged index content disappear.
       const ruleRefs = entry.relations?.rule_refs ?? []
       const seeAlso = entry.relations?.see_also ?? []
-      return !!(entry.definition || entry.notes || ruleRefs.length > 0 || seeAlso.length > 0)
+      return (
+        entry.definition.trim() !== '' ||
+        (entry.notes?.trim() ?? '') !== '' ||
+        ruleRefs.some((ref) => ref.trim() !== '') ||
+        seeAlso.some((ref) => ref.trim() !== '')
+      )
     }
 
     function isVisible(entry: IndexEntry): boolean {

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 
@@ -26,6 +27,7 @@ import IndexEntrySearchInput from '@/components/systems/IndexEntrySearchInput.vu
 import RuleSearchInput from '@/components/systems/RuleSearchInput.vue'
 import { search } from '@/lib/search'
 import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
+import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
 import {
@@ -96,6 +98,10 @@ function entry(
 describe('IndexTab search', () => {
   beforeEach(() => {
     contentSource.reset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('matches Index definitions, passes the snippet, and shows term matches first', async () => {
@@ -240,6 +246,109 @@ describe('IndexTab search', () => {
     const more = wrapper.findAll('button').find((button) => button.text().includes('2 more…'))
     await more!.trigger('click')
     expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(52)
+  })
+
+  it('derives letters from visible top-level entries and sorts letter results deterministically', async () => {
+    const pinia = await seed({
+      modules: [
+        { id: 'core', isCore: true },
+        { id: 'mod-b', isCore: false, sortOrder: 1 },
+        { id: 'mod-a', isCore: false, sortOrder: 2 },
+      ],
+      selectedModuleId: 'mod-b',
+      index: {
+        core: [
+          entry('z-hidden', 'core', 'Zulu', '   '),
+          entry('b-entry', 'core', 'Bravo', 'Bravo definition.'),
+          entry('a-zulu', 'core', 'Apple', 'Apple definition.'),
+          entry('a-root', 'core', '  Alpha  ', 'Alpha definition.'),
+          entry('nested-x', 'core', 'Xylophone', 'Nested definition.', {
+            parent_id: 'a-root',
+          }),
+        ],
+        'mod-b': [
+          entry('a-mod-b', 'mod-b', 'Apple', 'Module B apple.'),
+          entry('a-shared', 'mod-b', 'Ant', 'Ant definition.'),
+        ],
+      },
+    })
+    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+
+    const letters = wrapper
+      .findAll('button')
+      .map((button) => button.text())
+      .filter((text) => /^[A-Z]$/.test(text))
+    expect(letters).toEqual(['A', 'B'])
+
+    const alpha = wrapper.findAll('button').find((button) => button.text() === 'A')
+    await alpha!.trigger('click')
+
+    expect(wrapper.findAllComponents(IndexEntryResult).map((result) => result.props('entry').id)).toEqual([
+      'a-root',
+      'a-shared',
+      'a-zulu',
+      'a-mod-b',
+    ])
+
+    const bravo = wrapper.findAll('button').find((button) => button.text() === 'B')
+    await bravo!.trigger('click')
+    expect(wrapper.findAllComponents(IndexEntryResult).map((result) => result.props('entry').id)).toEqual([
+      'b-entry',
+    ])
+  })
+
+  it('keeps the previous letter results during search debounce and switches mode once debounced', async () => {
+    const pinia = await seed({
+      index: {
+        core: [
+          entry('fire', 'core', 'Fire', 'Resolve an attack.'),
+          entry('alpha', 'core', 'Alpha', 'First entry.'),
+        ],
+      },
+    })
+    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+    vi.useFakeTimers()
+
+    expect(wrapper.text()).toContain('Select a letter or search above.')
+    const alpha = wrapper.findAll('button').find((button) => button.text() === 'A')
+    await alpha!.trigger('click')
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
+
+    await wrapper.find('[data-test="index-search"]').setValue('fire')
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult).map((r) => r.props('entry').id)).toEqual([
+      'alpha',
+    ])
+    expect(wrapper.text()).not.toContain('No results.')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult).map((r) => r.props('entry').id)).toEqual([
+      'fire',
+    ])
+    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(false)
+
+    await wrapper.find('[data-test="index-search"]').setValue('zzzz')
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('No results.')
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(0)
+    expect(wrapper.text()).toContain('No results.')
+
+    await wrapper.find('[data-test="index-search"]').setValue('')
+    await nextTick()
+    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(false)
+    expect(wrapper.text()).toContain('No results.')
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(wrapper.text()).toContain('Select a letter or search above.')
+    expect(wrapper.text()).not.toContain('No results.')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(true)
   })
 })
 

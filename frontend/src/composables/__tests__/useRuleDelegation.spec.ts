@@ -475,6 +475,78 @@ describe('useRuleDelegation', () => {
     expect(content.entries.map((entry) => entry.id)).toEqual(['entry-1', 'entry-2'])
   })
 
+  it('excludes hidden Index entries from acronym popups while keeping visible duplicates', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const entries = [
+      makeIndexEntry('entry-hidden', {
+        module_id: 'mod1',
+        term: 'FIRE',
+        definition: '   ',
+        notes: '  ',
+        relations: { rule_refs: [' '], see_also: ['\t'] },
+      }),
+      makeIndexEntry('entry-visible-1', {
+        module_id: 'mod1',
+        term: 'FIRE',
+        definition: 'First definition.',
+      }),
+      makeIndexEntry('entry-visible-2', {
+        module_id: 'mod1',
+        term: 'FIRE',
+        definition: 'Second definition.',
+      }),
+    ]
+    const { interactionStore } = await mountDelegation(entries)
+    const el = acronymTerm('FIRE')
+    document.body.append(el)
+
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    const content = interactionStore.popupState.content
+    expect(content?.type).toBe('acronym')
+    if (content?.type !== 'acronym') throw new Error('expected acronym popup')
+    expect(content.entries.map((entry) => entry.id)).toEqual([
+      'entry-visible-1',
+      'entry-visible-2',
+    ])
+
+    interactionStore.dismiss()
+    pointerDown(el, 'touch')
+    const touchContent = interactionStore.popupState.content
+    expect(touchContent?.type).toBe('acronym')
+    if (touchContent?.type !== 'acronym') throw new Error('expected acronym popup')
+    expect(touchContent.entries.map((entry) => entry.id)).toEqual([
+      'entry-visible-1',
+      'entry-visible-2',
+    ])
+  })
+
+  it('shows the missing Index entry message when only hidden entries match an acronym', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
+    const entries = [
+      makeIndexEntry('entry-hidden', {
+        module_id: 'mod1',
+        term: 'FIRE',
+        definition: ' ',
+        notes: null,
+        relations: null,
+      }),
+    ]
+    const { interactionStore } = await mountDelegation(entries)
+    const el = acronymTerm('FIRE')
+    document.body.append(el)
+
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(150)
+
+    expect(interactionStore.popupState.visible).toBe(true)
+    expect(interactionStore.popupState.content).toEqual({
+      type: 'message',
+      message: 'No Index entry found for `FIRE`',
+    })
+  })
+
   it('shows the missing Index entry message when only nested entries match an acronym', async () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
     const entries = [

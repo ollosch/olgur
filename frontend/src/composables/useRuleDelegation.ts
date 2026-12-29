@@ -167,10 +167,16 @@ export function useRuleDelegation(options: RuleDelegationOptions): void {
     return resolveTargetForNavigation(target) === null
   }
 
-  /** Top-level Index entries matching an acronym term; nested entries are excluded. */
+  /**
+   * Visible top-level Index entries matching an acronym term; hidden and nested
+   * entries are excluded.
+   */
   function acronymEntries(term: string): IndexEntry[] | null {
     const entries = options.getIndexEntriesMap?.().get(term)
-    const topLevel = entries?.filter((entry) => entry.parent_id === null)
+    const visibleIds = contentStore.visibleIndexEntryIds
+    const topLevel = entries?.filter(
+      (entry) => entry.parent_id === null && visibleIds.has(entry.id),
+    )
     return topLevel && topLevel.length > 0 ? topLevel : null
   }
 
