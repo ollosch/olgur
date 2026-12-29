@@ -11,6 +11,9 @@ use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Cache\Events\KeyWritten;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -18,6 +21,11 @@ use function Pest\Laravel\getJson;
 function versionContentUrl(System $system, Module $module, ModuleVersion $version, string $kind): string
 {
     return sprintf('/api/systems/%s/modules/%s/versions/%s/%s', $system->id, $module->id, $version->id, $kind);
+}
+
+function versionContentCacheKey(string $versionId, int $revision, string $kind): string
+{
+    return sprintf('version-content:%s:%d:%s', $versionId, $revision, $kind);
 }
 
 // ── Unauthenticated ──────────────────────────────────────────────────────────
@@ -313,4 +321,131 @@ test('released payload contains only snapshot content fields', function (): void
         '*' => ['id', 'rule_id', 'module_id', 'module_version_id', 'parent_id', 'number', 'title', 'content', 'sort_order'],
     ])
         ->assertJsonFragment(['module_id' => $module->id]);
+});
+
+// ── cache lifetime and keys ──────────────────────────────────────────────────
+
+test('released content is cached with a 24-hour TTL', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 2]);
+    RuleVersion::factory()->create(['module_version_id' => $version->id]);
+
+    $written = [];
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$written): void {
+        $written[] = $event;
+    });
+
+    actingAs($user);
+
+    getJson(versionContentUrl($system, $module, $version, 'rules'))->assertSuccessful();
+
+    expect($written)->toHaveCount(1)
+        ->and($written[0]->key)->toBe(versionContentCacheKey($version->id, $version->revision, 'rules'))
+        ->and($written[0]->seconds)->toBe(24 * 60 * 60);
+});
+
+test('released content cache hits avoid rereading the snapshot', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    RuleVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'content' => 'Cached content.',
+    ]);
+
+    actingAs($user);
+
+    getJson(versionContentUrl($system, $module, $version, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'Cached content.']);
+
+    RuleVersion::query()->update(['content' => 'Changed after caching.']);
+
+    getJson(versionContentUrl($system, $module, $version, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'Cached content.']);
+
+    expect(Cache::has(versionContentCacheKey($version->id, $version->revision, 'rules')))->toBeTrue();
+});
+
+test('released content cache keys are isolated by version, revision, and kind', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $otherVersion = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+
+    RuleVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'number' => 'A.1',
+    ]);
+    IndexEntryVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'term' => 'Alpha',
+    ]);
+    GameDatumVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'name' => 'Alpha',
+    ]);
+    RuleVersion::factory()->create([
+        'module_version_id' => $otherVersion->id,
+        'number' => 'B.1',
+    ]);
+
+    actingAs($user);
+
+    getJson(versionContentUrl($system, $module, $version, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['number' => 'A.1']);
+    getJson(versionContentUrl($system, $module, $version, 'index'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['term' => 'Alpha']);
+    getJson(versionContentUrl($system, $module, $version, 'game-data'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['name' => 'Alpha']);
+    getJson(versionContentUrl($system, $module, $otherVersion, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['number' => 'B.1']);
+
+    expect(Cache::has(versionContentCacheKey($version->id, 0, 'rules')))->toBeTrue()
+        ->and(Cache::has(versionContentCacheKey($version->id, 0, 'index')))->toBeTrue()
+        ->and(Cache::has(versionContentCacheKey($version->id, 0, 'game-data')))->toBeTrue()
+        ->and(Cache::has(versionContentCacheKey($otherVersion->id, 0, 'rules')))->toBeTrue()
+        ->and(Cache::has(versionContentCacheKey($otherVersion->id, 0, 'index')))->toBeFalse()
+        ->and(Cache::has(versionContentCacheKey($otherVersion->id, 0, 'game-data')))->toBeFalse()
+        ->and(Cache::has(versionContentCacheKey($version->id, 1, 'rules')))->toBeFalse();
+});
+
+test('a new revision misses the previous revision cache and serves updated content', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    RuleVersion::factory()->create([
+        'module_version_id' => $version->id,
+        'content' => 'First revision.',
+    ]);
+
+    actingAs($user);
+
+    getJson(versionContentUrl($system, $module, $version, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'First revision.']);
+
+    $version->increment('revision');
+    RuleVersion::query()->update(['content' => 'Second revision.']);
+
+    getJson(versionContentUrl($system, $module, $version->fresh(), 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'Second revision.']);
+
+    expect(Cache::has(versionContentCacheKey($version->id, 0, 'rules')))->toBeTrue()
+        ->and(Cache::has(versionContentCacheKey($version->id, 1, 'rules')))->toBeTrue();
 });

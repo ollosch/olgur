@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Replace `Cache::rememberForever()` in `backend/app/Http/Controllers/ModuleVersionContentController.php` with a shared cache-key/TTL seam (24-hour TTL) while keeping the key format `version-content:{versionId}:{revision}:{kind}` and cached payload shape/behavior.
 - [ ] Add a forget operation for a version revision's `rules`, `index`, and `game-data` keys; call it after a successful revision increment in `backend/app/Actions/ApplyModuleVersionBackEdit.php` so the superseded revision keys are retired immediately (and handle transaction success ordering so rolled-back amendments do not falsely evict current keys).

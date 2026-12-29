@@ -9,6 +9,7 @@ use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Services\Content\ContentAdapterRegistry;
 use App\Services\Content\ContentWriteLocks;
+use App\Services\ModuleVersionContentCache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,6 +25,7 @@ final readonly class ApplyModuleVersionBackEdit
     public function __construct(
         private ContentWriteLocks $locks,
         private ContentAdapterRegistry $adapters,
+        private ModuleVersionContentCache $cache,
     ) {}
 
     /**
@@ -37,7 +39,7 @@ final readonly class ApplyModuleVersionBackEdit
         int $expectedRevision,
         array $content,
     ): ModuleVersion {
-        return DB::transaction(function () use ($module, $version, $entityType, $entityId, $expectedRevision, $content): ModuleVersion {
+        $updated = DB::transaction(function () use ($module, $version, $entityType, $entityId, $expectedRevision, $content): ModuleVersion {
             $module = $this->locks->lockSystemThenModule($module);
 
             $version = ModuleVersion::query()
@@ -62,6 +64,10 @@ final readonly class ApplyModuleVersionBackEdit
 
             return $version->refresh();
         });
+
+        $this->cache->forgetRevision($updated->id, $expectedRevision);
+
+        return $updated;
     }
 
     /**

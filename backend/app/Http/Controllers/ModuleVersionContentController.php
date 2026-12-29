@@ -8,14 +8,17 @@ use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Services\ModuleVersionContent;
+use App\Services\ModuleVersionContentCache;
 use Closure;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 
 final readonly class ModuleVersionContentController
 {
-    public function __construct(private ModuleVersionContent $content) {}
+    public function __construct(
+        private ModuleVersionContent $content,
+        private ModuleVersionContentCache $cache,
+    ) {}
 
     /**
      * Serve the released rules snapshot for a module version.
@@ -53,11 +56,6 @@ final readonly class ModuleVersionContentController
      */
     private function cached(ModuleVersion $version, string $kind, Closure $resolver): array
     {
-        $key = sprintf('version-content:%s:%d:%s', $version->id, $version->revision, $kind);
-
-        /** @var array<int, array<string, mixed>> $payload */
-        $payload = Cache::rememberForever($key, $resolver);
-
-        return $payload;
+        return $this->cache->remember($version, $kind, $resolver);
     }
 }
