@@ -354,6 +354,11 @@ Public entitlement seam for read surfaces:
 
 Shared content-authorization decisions for Draft reads and content edits (Rules, Index entries, Game data, and Draft changes) live in `backend/app/Services/ContentAuthorization.php` as the single authority. One `backend/app/Policies/ContentPolicy.php` Gate adapter is mapped to `Rule`, `IndexEntry`, `GameDatum`, and `ModuleDraftChange`: `viewAny`/`view` delegate to `viewDraft`, `create`/`update`/`delete` and the dedicated `viewDraftChanges` ability delegate to `edit`, so draft-change review remains editor/system-admin-only. `ModulePolicy::viewDraft()` also delegates to `ContentAuthorization`. The current-user permission map exposed to the frontend is computed by `backend/app/Services/PermissionMap.php`; `PermissionMap::module()` projects those shared content decisions plus the `ModulePolicy` and `ModuleVersionPolicy` outcomes, while super_admins get all module permissions. `PermissionMap::module()` sets `content.proofread` from `ProofreadPolicy::canProofreadModule()`, the same per-Module decision used by proofread create/delete: system admins, Module editors, and explicit proofreaders qualify, but only for Modules the user can view (subscribed Modules, or all Modules for system admins); an explicit proofreader without a subscription gets `false`. Backend policies remain the authoritative enforcement.
 
+Permission-map batching:
+
+- `PermissionMap` exposes batched `systemMaps(User, Collection<System>)` and `moduleMaps(User, System, Collection<Module>)` entry points backed by `App\Services\PermissionInputs`, which resolves current-user memberships, per-Module subscriptions/editor flags, released-version presence, and system editor state once per listing request.
+- `SystemController::index` and `ModuleController::index` pass the precomputed maps to `SystemResource` and `ModuleResource`; `ModuleResource` also receives the known System and never resolves `Module::system()` per row. Single-resource responses compute the same maps once through `PermissionMap::system()` / `module()`, and the batched maps must match single-item policy output for every role.
+
 ## API Shape
 
 Route file: `backend/routes/web.php`
@@ -409,7 +414,7 @@ Draft content listings (`GET .../rules`, `GET .../index-entries`, `GET .../game-
 
 ### Proofread Endpoints
 
-- `GET /api/systems/{system}/proofreads` — returns `{ threshold, proofreads }`, the system's proofread status map. Authorized for system admins, Module editors (system editor subscriptions), or explicit proofreaders. Rows are filtered to entities in Modules the caller can view (all Modules for system admins/super_admins, subscribed Modules for other callers); missing entities are ignored. `proofreads` is keyed by composite `"{entity_type}:{entity_id}"` with `{ count, me }` values, and `me` matches both `entity_type` and `entity_id`. Entity-to-Module mappings are resolved in bulk per entity type rather than per row.
+- `GET /api/systems/{system}/proofreads` — returns `{ threshold, proofreads }`, the system's proofread status map. Authorized for system admins, Module editors (system editor subscriptions), or explicit proofreaders. Rows are filtered to entities in Modules the caller can view (all Modules for system admins/super_admins, subscribed Modules for other callers); missing entities are ignored. `proofreads` is keyed by composite `"{entity_type}:{entity_id}"` with `{ count, me }` values, and `me` matches both `entity_type` and `entity_id`. `ProofreadController::status()` aggregates in SQL (`GROUP BY entity_type, entity_id` with `COUNT(DISTINCT user_id)` and a current-user `me` expression) so query count stays constant as proofread rows or users grow; entity-to-Module mappings are resolved in bulk per entity type rather than per row.
 - `POST /api/systems/{system}/proofreads` — body `{ entity_type, entity_id }`; records the current user's proofread of an entity (idempotent) when the caller has a proofread role (system admin, Module editor, or explicit proofreader) and can view the target entity's Module. Returns the updated filtered status map with `201`.
 - `DELETE /api/systems/{system}/proofreads/{entity_type}/{entity_id}` — removes the current user's own proofread of an entity (`204`) when they still hold a proofread role and can view the entity's Module. `entity_type`/`entity_id` are carried in the route, not the body.
 
@@ -418,6 +423,18 @@ Draft content listings (`GET .../rules`, `GET .../index-entries`, `GET .../game-
 - `GET /api/images/{system}/{module}/{category}/{filename}` — public, unauthenticated endpoint implemented by `App\Http\Controllers\MediaController` (registered outside the `auth` route group). Resolves the System by `system` slug and the Module by `module` slug within that System; a missing System, Module, or file returns `404`. `system` and `module` must match `[A-Za-z0-9_-]+`; `category` must be `rules`, `units`, or `tables`; `filename` must match `^[\w.\-]+\.png$` case-insensitively. Unauthenticated requests succeed only when the System is publicly available and the owning Module has a released version; authenticated requests may access existing media. Serves the local disk path `images/{system}/{module}/{category}/{filename}` under `backend/storage/app/private/` with `Content-Type: image/png` and `X-Content-Type-Options: nosniff`. Publicly available released media uses public immutable cache headers (`Cache-Control: public, max-age=31536000, immutable`); authenticated-only responses are not publicly cached (`Cache-Control: private, no-store`).
 - Rule `{{I:key}}` images and unit counter images derive URLs from the owning content's System and Module slugs (frontend `mediaImageUrl()` in `frontend/src/lib/renderContent.ts`) rather than any hardcoded system path.
 - Local extracted media assets, untracked extraction scripts/manifests/logs, color-managed rendering requirements, deployment copy notes, and re-extraction commands are documented in [media-image-extraction.md](media-image-extraction.md).
+
+## Read-Path Cost Contracts
+
+These read paths are guarded by `backend/tests/Feature/ReadPathCostTest.php`, which asserts flat query counts across small and large fixtures instead of wall-clock timing:
+
+- System/Module listings compute permission maps once per request through `PermissionMap::systemMaps()` / `moduleMaps()` and `PermissionInputs`; resources serialise the supplied maps with no per-row System lookups.
+- `SystemManifestController` eager-loads `releasedVersions` in one bounded query and selects each Module's latest released version deterministically (`released_at desc, created_at desc, id desc`).
+- `DiscoverableSystemsController` eager-loads only released versions (`whereNotNull('released_at')`) in SQL.
+- `SystemPolicy::lint` uses the single-query editor check (`System::hasEditorSubscription()`) and `RuleNumberIntegrity::conflictsWithLatestReleases` resolves all sibling latest-release version IDs in one ranked query before its collation-aware chunked comparison.
+- `ProofreadController::status` uses SQL aggregation with constant query cost as rows/users grow.
+- Released version content is cached for 24 hours by `ModuleVersionContentCache` under `version-content:{versionId}:{revision}:{kind}`; cache hits avoid snapshot queries, and a successful back-edit forgets all three superseded-revision keys. Back-edit query counts stay flat as content rows or Modules grow.
+- Only Draft changes and released Versions listings are paginated; Rules, Index entries, and Game data content endpoints return complete arrays (see Paginated Listings).
 
 ## Architectural Conventions
 

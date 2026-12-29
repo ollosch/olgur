@@ -1,6 +1,6 @@
 # Read-path performance and bounded listings
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-29
 Source: Pre-release architecture review card `read-path-cost` ("Bound and batch the core read paths").
