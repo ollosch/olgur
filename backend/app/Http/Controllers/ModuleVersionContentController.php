@@ -24,8 +24,6 @@ final readonly class ModuleVersionContentController
     {
         Gate::authorize('viewReleased', [ModuleVersion::class, $module, $version]);
 
-        $this->assertVersionBelongsToModule($module, $version);
-
         return response()->json($this->cached($version, 'rules', fn (): array => $this->content->rules($version)));
     }
 
@@ -35,8 +33,6 @@ final readonly class ModuleVersionContentController
     public function index(System $system, Module $module, ModuleVersion $version): JsonResponse
     {
         Gate::authorize('viewReleased', [ModuleVersion::class, $module, $version]);
-
-        $this->assertVersionBelongsToModule($module, $version);
 
         return response()->json($this->cached($version, 'index', fn (): array => $this->content->index($version)));
     }
@@ -48,14 +44,7 @@ final readonly class ModuleVersionContentController
     {
         Gate::authorize('viewReleased', [ModuleVersion::class, $module, $version]);
 
-        $this->assertVersionBelongsToModule($module, $version);
-
         return response()->json($this->cached($version, 'game-data', fn (): array => $this->content->gameData($version)));
-    }
-
-    private function assertVersionBelongsToModule(Module $module, ModuleVersion $version): void
-    {
-        abort_if($version->module_id !== $module->id, 404);
     }
 
     /**

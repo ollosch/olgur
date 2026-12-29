@@ -21,14 +21,6 @@ final class ProofreadPolicy
     }
 
     /**
-     * Proofreading is review-only; viewing the status map requires proofread role.
-     */
-    public function view(User $user, System $system): bool
-    {
-        return $this->viewAny($user, $system);
-    }
-
-    /**
      * System admins, explicit proofreaders, and module editors can proofread a
      * module they can view.
      */

@@ -6,13 +6,14 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ClassifiesDraftChange;
 use App\Http\Requests\Concerns\ResolvesTreeDeletionMode;
+use App\Models\IndexEntry;
 use App\Models\Module;
-use App\Models\Rule as RuleModel;
+use App\Models\Rule;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
-final class DeleteRuleRequest extends FormRequest
+final class DeleteContentRequest extends FormRequest
 {
     use ClassifiesDraftChange;
     use ResolvesTreeDeletionMode;
@@ -28,7 +29,10 @@ final class DeleteRuleRequest extends FormRequest
         /** @var User $user */
         $user = $this->user();
 
-        return $user->can('delete', [RuleModel::class, $system, $module]);
+        /** @var Rule|IndexEntry $target */
+        $target = $this->route('rule') ?? $this->route('index_entry');
+
+        return $user->can('delete', [$target::class, $system, $module]);
     }
 
     /**

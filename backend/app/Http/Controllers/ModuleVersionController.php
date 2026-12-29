@@ -58,7 +58,7 @@ final class ModuleVersionController
         $versionString = $validated['version_string'];
 
         /** @var string $notes */
-        $notes = $validated['notes'] ?? '';
+        $notes = $validated['notes'];
 
         /** @var int $expectedDraftRevision */
         $expectedDraftRevision = $validated['expected_draft_revision'];

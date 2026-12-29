@@ -63,7 +63,7 @@ final readonly class PermissionMap
         // The map does not run through Gate::before(), so project the global
         // super_admin bypass explicitly.
         if ($user->super_admin) {
-            return $this->allModulePermissions(true);
+            return $this->allModulePermissions();
         }
 
         return [
@@ -82,18 +82,18 @@ final readonly class PermissionMap
     /**
      * @return array<string, bool>
      */
-    private function allModulePermissions(bool $value): array
+    private function allModulePermissions(): array
     {
         return [
-            'module.update' => $value,
-            'module.delete' => $value,
-            'content.view_draft' => $value,
-            'content.view_released' => $value,
-            'content.edit' => $value,
-            'content.proofread' => $value,
-            'version.publish' => $value,
-            'version.amend_latest' => $value,
-            'subscription.manage' => $value,
+            'module.update' => true,
+            'module.delete' => true,
+            'content.view_draft' => true,
+            'content.view_released' => true,
+            'content.edit' => true,
+            'content.proofread' => true,
+            'version.publish' => true,
+            'version.amend_latest' => true,
+            'subscription.manage' => true,
         ];
     }
 }

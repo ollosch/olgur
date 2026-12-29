@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Actions\DraftMutation;
-use App\Http\Requests\DeleteRuleRequest;
+use App\Http\Requests\DeleteContentRequest;
 use App\Http\Requests\StoreRuleRequest;
 use App\Http\Requests\UpdateRuleRequest;
 use App\Http\Resources\RuleResource;
@@ -28,7 +28,7 @@ final class RuleController
         Gate::authorize('viewAny', [Rule::class, $system, $module]);
 
         return RuleResource::collection(
-            $module->rules()->with('module')->orderBy('sort_order')->get()
+            $module->rules()->orderBy('sort_order')->get()
         );
     }
 
@@ -91,7 +91,7 @@ final class RuleController
      * parent instead.
      */
     public function destroy(
-        DeleteRuleRequest $request,
+        DeleteContentRequest $request,
         System $system,
         Module $module,
         Rule $rule,

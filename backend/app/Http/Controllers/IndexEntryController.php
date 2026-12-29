@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Actions\DraftMutation;
-use App\Http\Requests\DeleteIndexEntryRequest;
+use App\Http\Requests\DeleteContentRequest;
 use App\Http\Requests\StoreIndexEntryRequest;
 use App\Http\Requests\UpdateIndexEntryRequest;
 use App\Http\Resources\IndexEntryResource;
@@ -78,7 +78,7 @@ final class IndexEntryController
      * parent instead.
      */
     public function destroy(
-        DeleteIndexEntryRequest $request,
+        DeleteContentRequest $request,
         System $system,
         Module $module,
         IndexEntry $indexEntry,

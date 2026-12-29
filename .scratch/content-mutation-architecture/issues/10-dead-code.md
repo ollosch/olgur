@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `backend/app/Http/Controllers/RuleController.php`: remove the unused `with('module')` eager load in `index()` (`RuleResource` does not use the relation).
 - [ ] `backend/app/Policies/ProofreadPolicy.php`: remove `view()` (no route uses it) and delete the corresponding test in `backend/tests/Feature/ProofreadPolicyTest.php`; keep `viewAny`, `create`, `delete` behavior tested. Ensure 100% coverage remains.

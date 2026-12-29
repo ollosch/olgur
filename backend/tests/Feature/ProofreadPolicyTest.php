@@ -61,17 +61,6 @@ test('viewAny denies plain members', function (): void {
     expect((new ProofreadPolicy())->viewAny($user, $system))->toBeFalse();
 });
 
-test('view mirrors the system role', function (): void {
-    $system = System::factory()->create();
-    $proofreader = makePolicyUser($system, proofreader: true);
-    $member = makePolicyUser($system);
-
-    $policy = new ProofreadPolicy();
-
-    expect($policy->view($proofreader, $system))->toBeTrue()
-        ->and($policy->view($member, $system))->toBeFalse();
-});
-
 test('a system admin can proofread a module without a subscription', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -142,7 +131,6 @@ test('super_admin bypasses every proofread policy check through the gate', funct
     ]);
 
     expect(Gate::forUser($superAdmin)->allows('viewAny', [Proofread::class, $system]))->toBeTrue()
-        ->and(Gate::forUser($superAdmin)->allows('view', [Proofread::class, $system]))->toBeTrue()
         ->and(Gate::forUser($superAdmin)->allows('create', [Proofread::class, $system, $module]))->toBeTrue()
         ->and(Gate::forUser($superAdmin)->allows('delete', [Proofread::class, $proofread, $system, $module]))->toBeTrue();
 });
