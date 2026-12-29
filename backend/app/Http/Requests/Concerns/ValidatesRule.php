@@ -29,9 +29,9 @@ trait ValidatesRule
 
         return [
             'parent_id' => ['nullable', 'string', resolve(TreeGuard::class)->parentRule('rules', $module, $ignored?->id)],
-            'number' => ['required', 'string', $number],
-            'title' => ['present', 'string'],
-            'content' => ['present', 'string'],
+            'number' => ['required', 'string', 'max:255', $number],
+            'title' => ['present', 'string', 'max:255'],
+            'content' => ['present', 'string', 'max:65535'],
             'sort_order' => ['required', 'integer'],
             'classification' => $this->draftClassificationRule(),
         ];

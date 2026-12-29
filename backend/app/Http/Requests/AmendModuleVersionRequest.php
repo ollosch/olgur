@@ -34,29 +34,59 @@ final class AmendModuleVersionRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'entity_type' => ['required', 'string', Rule::in(['rule', 'index_entry', 'game_datum'])],
             'entity_id' => ['required', 'string'],
             'expected_revision' => ['required', 'integer', 'min:0'],
             'content' => ['required', 'array'],
         ];
+
+        return match ($this->input('entity_type')) {
+            'rule' => [
+                ...$rules,
+                'content.content' => ['required', 'string', 'max:65535'],
+            ],
+            'index_entry' => [
+                ...$rules,
+                'content.definition' => ['sometimes', 'string', 'max:65535'],
+                'content.notes' => ['sometimes', 'string', 'max:65535'],
+            ],
+            'game_datum' => [
+                ...$rules,
+                'content.content' => ['required', 'array'],
+            ],
+            default => $rules,
+        };
     }
 
     /**
-     * Reject content that would not update a permitted reader-facing field.
+     * Reject content with unknown editable keys or no editable index fields.
      *
      * @return array<callable(Validator): void>
      */
     public function after(): array
     {
         return [function (Validator $validator): void {
-            $allowedFields = match ($this->input('entity_type')) {
+            $entityType = $this->input('entity_type');
+            $content = $this->input('content');
+
+            $allowedFields = match ($entityType) {
                 'rule', 'game_datum' => ['content'],
                 'index_entry' => ['definition', 'notes'],
-                default => [],
+                default => null,
             };
 
-            if (array_intersect(array_keys((array) $this->input('content')), $allowedFields) === []) {
+            if ($allowedFields === null || ! is_array($content)) {
+                return;
+            }
+
+            $keys = array_keys($content);
+
+            if (array_diff($keys, $allowedFields) !== []) {
+                $validator->errors()->add('content', 'Content contains fields that cannot be edited.');
+            }
+
+            if ($entityType === 'index_entry' && array_intersect($keys, $allowedFields) === []) {
                 $validator->errors()->add('content', 'Provide at least one editable content field.');
             }
         }];

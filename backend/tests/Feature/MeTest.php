@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Membership;
+use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
@@ -489,12 +490,13 @@ it('updating a partial config merges with existing config fields', function (): 
 it('saving only terrain_chart preserves sop, bookmarks, and selected module', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
-    $moduleId = 'abcdefghijklmnopqrstuvwxyz';
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     $membership = Membership::factory()->for($user)->for($system)->create([
         'config' => [
             'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
             'sop' => ['hidden_topics' => ['night']],
-            'selected_module_id' => $moduleId,
+            'selected_module_id' => $module->id,
         ],
     ]);
     actingAs($user);
@@ -509,7 +511,7 @@ it('saving only terrain_chart preserves sop, bookmarks, and selected module', fu
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
         'sop' => ['hidden_topics' => ['night']],
         'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
-        'selected_module_id' => $moduleId,
+        'selected_module_id' => $module->id,
     ]);
 
     $fresh = $membership->fresh();
@@ -520,18 +522,19 @@ it('saving only terrain_chart preserves sop, bookmarks, and selected module', fu
             'dto' => false,
             'bookmarks' => ['b-woods'],
         ])
-        ->and($fresh?->config?->selectedModuleId)->toBe($moduleId);
+        ->and($fresh?->config?->selectedModuleId)->toBe($module->id);
 });
 
 it('saving only sop preserves terrain_chart, bookmarks, and selected module', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
-    $moduleId = 'abcdefghijklmnopqrstuvwxyz';
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     $membership = Membership::factory()->for($user)->for($system)->create([
         'config' => [
             'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
             'terrain_chart' => ['pto' => true, 'dto' => true, 'bookmarks' => ['b-woods']],
-            'selected_module_id' => $moduleId,
+            'selected_module_id' => $module->id,
         ],
     ]);
     actingAs($user);
@@ -550,7 +553,7 @@ it('saving only sop preserves terrain_chart, bookmarks, and selected module', fu
             'dto' => true,
             'bookmarks' => ['b-woods'],
         ])
-        ->and($fresh?->config?->selectedModuleId)->toBe($moduleId);
+        ->and($fresh?->config?->selectedModuleId)->toBe($module->id);
 });
 
 it('rejects non-string values in sop hidden topics', function (): void {
@@ -618,27 +621,29 @@ it('rejects invalid terrain_chart shapes on update membership config', function 
         ->assertJsonValidationErrors(['config.terrain_chart.bookmarks.1']);
 });
 
-it('member can set selected_module_id in membership config', function (): void {
+it('member can set selected_module_id to a subscribed module in the system', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     $membership = Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 
-    $moduleId = 'abcdefghijklmnopqrstuvwxyz';
-
     patchJson('/api/me/memberships/'.$system->id, [
-        'config' => ['selected_module_id' => $moduleId],
+        'config' => ['selected_module_id' => $module->id],
     ])->assertSuccessful();
 
     $fresh = $membership->fresh();
-    expect($fresh?->config?->selectedModuleId)->toBe($moduleId);
+    expect($fresh?->config?->selectedModuleId)->toBe($module->id);
 });
 
 it('member can clear selected_module_id by passing null', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->create();
     $membership = Membership::factory()->for($user)->for($system)->create([
-        'config' => ['selected_module_id' => 'abcdefghijklmnopqrstuvwxyz'],
+        'config' => ['selected_module_id' => $module->id],
     ]);
     actingAs($user);
 
@@ -648,6 +653,40 @@ it('member can clear selected_module_id by passing null', function (): void {
 
     $fresh = $membership->fresh();
     expect($fresh?->config?->selectedModuleId)->toBeNull();
+});
+
+it('rejects an unsubscribed selected_module_id in membership config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $membership = Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['selected_module_id' => $module->id],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.selected_module_id']);
+
+    expect($membership->fresh()?->config?->selectedModuleId)->toBeNull();
+});
+
+it('rejects a selected_module_id from another system', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    Subscription::factory()->for($user)->for($otherModule)->create();
+    $membership = Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['selected_module_id' => $otherModule->id],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.selected_module_id']);
+
+    expect($membership->fresh()?->config?->selectedModuleId)->toBeNull();
 });
 
 it('rejects non-string selected_module_id in membership config', function (): void {
@@ -674,4 +713,35 @@ it('rejects selected_module_id longer than 26 characters', function (): void {
     ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['config.selected_module_id']);
+});
+
+it('rejects over-bound membership config arrays', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => [
+            'bookmarks' => array_fill(0, 501, ['type' => 'rule', 'id' => 'abc123']),
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.bookmarks']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => [
+            'sop' => ['hidden_topics' => array_fill(0, 501, 'topic')],
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.sop.hidden_topics']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => [
+            'terrain_chart' => ['bookmarks' => array_fill(0, 501, 'b-woods')],
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.terrain_chart.bookmarks']);
 });

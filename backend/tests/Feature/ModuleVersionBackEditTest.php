@@ -83,7 +83,7 @@ test('amend applies an index entry back-edit', function (): void {
         ->and($version->fresh()->revision)->toBe(1);
 });
 
-test('amend does not change an index entry references field', function (): void {
+test('amend preserves an index entry references field', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -101,7 +101,6 @@ test('amend does not change an index entry references field', function (): void 
         'expected_revision' => 0,
         'content' => [
             'definition' => 'Corrected definition.',
-            'relations' => ['rule_refs' => ['9.9']],
         ],
     ])->assertSuccessful();
 
@@ -244,6 +243,151 @@ test('amend rejects content without an editable field', function (): void {
         'content' => ['title' => 'Not editable'],
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content']);
+
+    expect($version->fresh()->revision)->toBe(0);
+});
+
+test('amend rejects unknown content keys for every entity type', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
+    $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
+    $gameDatum = GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
+    actingAs($user);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'rule',
+        'entity_id' => $ruleVersion->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Corrected.', 'title' => 'Unknown'],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'index_entry',
+        'entity_id' => $entry->id,
+        'expected_revision' => 0,
+        'content' => ['definition' => 'Corrected.', 'relations' => ['rule_refs' => ['9.9']]],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'game_datum',
+        'entity_id' => $gameDatum->id,
+        'expected_revision' => 0,
+        'content' => ['content' => ['new' => true], 'extra' => 'Unknown'],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content']);
+
+    expect($version->fresh()->revision)->toBe(0);
+});
+
+test('amend rejects non-string and wrong-shaped content values', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
+    $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
+    $gameDatum = GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
+    actingAs($user);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'rule',
+        'entity_id' => $ruleVersion->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 123],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content.content']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'index_entry',
+        'entity_id' => $entry->id,
+        'expected_revision' => 0,
+        'content' => ['definition' => 123],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content.definition']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'index_entry',
+        'entity_id' => $entry->id,
+        'expected_revision' => 0,
+        'content' => ['notes' => ['not-a-string']],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content.notes']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'game_datum',
+        'entity_id' => $gameDatum->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'not-an-array'],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content.content']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'rule',
+        'entity_id' => $ruleVersion->id,
+        'expected_revision' => 0,
+        'content' => 'not-an-array',
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content']);
+
+    expect($version->fresh()->revision)->toBe(0);
+});
+
+test('amend requires at least one editable index entry field', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
+    actingAs($user);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'index_entry',
+        'entity_id' => $entry->id,
+        'expected_revision' => 0,
+        'content' => [],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content']);
+
+    expect($version->fresh()->revision)->toBe(0);
+});
+
+test('amend rejects oversized content strings without a database exception', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
+    $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
+    actingAs($user);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'rule',
+        'entity_id' => $ruleVersion->id,
+        'expected_revision' => 0,
+        'content' => ['content' => str_repeat('a', 65536)],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content.content']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'index_entry',
+        'entity_id' => $entry->id,
+        'expected_revision' => 0,
+        'content' => ['definition' => str_repeat('a', 65536)],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content.definition']);
+
+    patchJson(amendUrl($system, $module, $version), [
+        'entity_type' => 'index_entry',
+        'entity_id' => $entry->id,
+        'expected_revision' => 0,
+        'content' => ['notes' => str_repeat('a', 65536)],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['content.notes']);
 
     expect($version->fresh()->revision)->toBe(0);
 });

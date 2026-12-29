@@ -45,7 +45,7 @@ trait ValidatesGameDatum
                 new UniqueModuleSop($module, $ignored),
                 new UniqueModuleFormation($module, $ignored),
             ],
-            'slug' => [$presence, 'string', $slug],
+            'slug' => [$presence, 'string', 'max:255', $slug],
             'name' => [$presence, 'string', 'max:255'],
             'content' => [$presence, 'array'],
             'classification' => $this->draftClassificationRule(),

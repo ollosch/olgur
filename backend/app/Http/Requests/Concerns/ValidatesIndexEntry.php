@@ -36,13 +36,13 @@ trait ValidatesIndexEntry
 
         return [
             'parent_id' => ['nullable', 'string', resolve(TreeGuard::class)->parentRule('index_entries', $module, $ignored?->id)],
-            'term' => ['required', 'string', $term],
-            'definition' => ['present', 'string'],
-            'notes' => ['present', 'string'],
-            'relations.rule_refs' => ['present', 'array'],
-            'relations.rule_refs.*' => ['string'],
-            'relations.see_also' => ['present', 'array'],
-            'relations.see_also.*' => ['string'],
+            'term' => ['required', 'string', 'max:255', $term],
+            'definition' => ['present', 'string', 'max:65535'],
+            'notes' => ['present', 'string', 'max:65535'],
+            'relations.rule_refs' => ['present', 'array', 'max:500'],
+            'relations.rule_refs.*' => ['string', 'max:255'],
+            'relations.see_also' => ['present', 'array', 'max:500'],
+            'relations.see_also.*' => ['string', 'max:255'],
             'classification' => $this->draftClassificationRule(),
         ];
     }

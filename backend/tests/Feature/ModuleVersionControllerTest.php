@@ -464,6 +464,30 @@ test('store requires version_string', function (): void {
         ->assertJsonValidationErrors(['version_string']);
 });
 
+test('store rejects oversize version metadata with 422', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => str_repeat('a', 256),
+        'notes' => str_repeat('a', 65536),
+        'expected_draft_revision' => 0,
+        'release_notes' => [
+            [
+                'entity_type' => 'rule',
+                'entity_id' => '01j00000000000000000000000',
+                'note' => str_repeat('a', 65536),
+            ],
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['version_string', 'notes', 'release_notes.0.note']);
+});
+
 test('store rejects duplicate version_string within the same module', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();

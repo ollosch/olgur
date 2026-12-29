@@ -200,6 +200,37 @@ test('store requires number and title', function (): void {
         ->assertJsonValidationErrors(['number', 'title']);
 });
 
+test('store and update reject oversize rule columns with 422', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $invalid = [
+        'number' => str_repeat('a', 256),
+        'title' => str_repeat('a', 256),
+        'content' => str_repeat('a', 65536),
+        'sort_order' => 1,
+    ];
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['number', 'title', 'content']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['number', 'title', 'content']);
+
+    assertDatabaseHas('rules', [
+        'id' => $rule->id,
+        'number' => $rule->number,
+        'title' => $rule->title,
+        'content' => $rule->content,
+    ]);
+});
+
 test('store rejects duplicate number within the same module', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

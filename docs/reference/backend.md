@@ -65,6 +65,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Model: `backend/app/Models/Rule.php`
 - Hierarchical rule tree inside a module.
 - Fields: `number`, `title`, `content`, `sort_order`, `parent_id`. `title` and `content` are Markdown source.
+- Shared create/update validation (`App\Http\Requests\Concerns\ValidatesRule`) bounds DB-aligned columns: `number` and `title` max 255 characters, `content` max 65535 characters.
 - Parent and child rules stay inside the same module; shared create/update validation (`App\Http\Requests\Concerns\ValidatesRule` via `App\Services\TreeGuard`) rejects a parent that belongs to another module, is the rule itself, or is one of its descendants.
 - DB uniqueness is module-local; cross-module uniqueness is enforced in request validation when required.
 
@@ -74,6 +75,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Hierarchical glossary or index tree inside a module.
 - Fields: `term`, `definition`, `notes`, `relations`, `parent_id`. There is no `sort_order`; module listings and child relationships are ordered by `term`.
 - Terms are unique per `(module_id, parent_id, term)`, including root entries (`parent_id = null`); the same term is allowed under different parents. Shared create/update validation (`App\Http\Requests\Concerns\ValidatesIndexEntry`) enforces this.
+- Shared create/update validation also bounds DB-aligned columns: `term` max 255 characters, `definition` and `notes` max 65535 characters; `relations.rule_refs` and `relations.see_also` accept at most 500 items, each string max 255 characters.
 - Parent validation shares `App\Services\TreeGuard` with Rules: a parent must belong to the same module and cannot be the entry itself or one of its descendants.
 - `relations` holds cross-references such as `rule_refs` and `see_also`.
 
@@ -83,6 +85,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - Structured non-rule content attached to a module.
 - Enum types: `sop`, `table`, `ordnance`, `vehicle`, `formation`. The backend stores data only and knows nothing about tools; active frontend game-data surfaces are documented in [frontend.md](frontend.md). `ordnance` and `vehicle` records are retained as data.
 - Fields: `type`, `slug`, `name`, `content`.
+- Shared create/update validation (`App\Http\Requests\Concerns\ValidatesGameDatum`) bounds `slug` and `name` to max 255 characters and keeps `content` as an array.
 - `slug` is unique per `module_id + type`.
 - A module has at most one `sop` row, enforced by the shared `App\Rules\UniqueModuleSop` rule used by both create and update validation (`App\Http\Requests\Concerns\ValidatesGameDatum`). Update allows keeping the existing SOP record.
 - Generic Table `content` is a block document `{ title, notes, blocks }` with optional top-level `contexts`; its block schema (`modifier_list` and `grid`), optional context/picker metadata, validation status, ASL generic table YAML sources (`ambush.yaml`, `ift.yaml`), and the tracked TS To Hit data module (`frontend/src/data/asl/toHitTable.ts`; `to-hit.yaml` removed) are documented in [table-data.md](table-data.md).
@@ -113,6 +116,8 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - `ModuleVersion` is a released snapshot of ONE module. System admins and that module's editors may publish it.
 - Publishing copies draft `rules`, `index_entries`, and `game_data` into version tables. Rule snapshots copy `number`/`title`/`content`/`sort_order` and remap parents.
 - Only a module's latest released snapshot may receive constrained back-edits for typo-level corrections; the backend enforces this invariant. System admins and that module's editors may amend it. Each request updates one snapshot record atomically and includes the expected snapshot `revision`; a conflict requires the editor to reload before retrying. Publishing immediately makes the new snapshot the sole back-edit target and all earlier snapshots non-editable. Back-edits may change reader-facing text or content data in existing snapshot records, but never their tree structure, identifiers, or references. They create no amendment history or public changelog for now; each increments the snapshot's opaque `revision` cache revision. The frontend's optional draft port is a separate explicit update.
+- `AmendModuleVersionRequest` validates `content` by `entity_type` before `ApplyModuleVersionBackEdit`: `rule` accepts only a `content` string (max 65535 characters), `index_entry` accepts only `definition` and/or `notes` strings (max 65535 characters, at least one present), and `game_datum` accepts only a `content` array. Unknown keys, non-strings, and wrong shapes return `422`.
+- `StoreModuleVersionRequest` bounds publish metadata to DB columns: `version_string` max 255 characters, `notes` max 65535 characters, and each `release_notes.*.note` max 65535 characters.
 - Snapshot records use fresh ULIDs and preserve tree structure through remapped parent IDs.
 - Draft editing creates an append-only, editor-only draft change log for rules, index entries, and game data. Each entry captures the affected record, before and after values, author, timestamp, and an editor-selected `semantic` or `typo` classification. All Draft content create, update, and delete writes go through `backend/app/Actions/DraftMutation.php`, which owns the transaction, before/after snapshots, classification, revision bump, and draft change record; controllers authorize, validate, and delegate. Editors may reclassify changes before publishing. Publishing retains the entries as editor-only provenance linked to the resulting version; subsequent draft changes form the next draft cycle. Module metadata is outside this workflow for now. Modules expose `draft_revision`; `GET .../draft-changes?pending=1` returns only unpublished changes and includes the module's current `draft_revision` as a sibling of `data` for the review UI.
 - Publishing creates the snapshot from all draft changes since the prior release. Semantic draft changes are grouped per affected rule, index entry, or game datum. The **client submits** one release note per semantic group; the backend rejects the publish unless the submitted groups exactly cover the pending semantic groups, and stores the notes verbatim. Typo changes are released but excluded from required notes.
@@ -166,7 +171,7 @@ Current shape in `memberships.config` (typed by `App\Data\MembershipConfig`):
 Important current behavior:
 
 - `PATCH /api/me/memberships/{system}` merges the submitted subset into the stored config (`array_merge`); omitted keys are preserved, so saving only one tool-grouped key preserves the other tool keys, `bookmarks`, and `selected_module_id`. The former top-level `ignored_tags` key is removed pre-production (no migration).
-- `UpdateMembershipConfigRequest` validates the submitted keys: `selected_module_id` is a nullable string (max 26), each bookmark `type` must be one of `rule`, `table`, `unit`, `mode` must be `draft` or `release`, and optional `label` / `sublabel` strings are preserved for display. Tool-grouped keys are validated per their guide; `MembershipConfig::fromArray`/`toArray` normalize missing/invalid keys to safe defaults and round-trip all keys.
+- `UpdateMembershipConfigRequest` validates the submitted keys: `selected_module_id` is a nullable string (max 26) that must reference a Module in the route System to which the authenticated user is subscribed (`422` otherwise); each bookmark `type` must be one of `rule`, `table`, `unit`, `mode` must be `draft` or `release`, and optional `label` / `sublabel` strings are preserved for display. `config.bookmarks`, `config.sop.hidden_topics`, and `config.terrain_chart.bookmarks` accept at most 500 items each, alongside the existing per-item bounds. Tool-grouped keys are validated per their guide; `MembershipConfig::fromArray`/`toArray` normalize missing/invalid keys to safe defaults and round-trip all keys.
 - `selected_module_id` is a frontend display preference, not an entitlement: a subscriber is still entitled to read every module they are subscribed to. The selection only scopes which modules contribute to the composed reading view (core always first, plus the selected module; `null` means Core-only). The backend stores it and nulls it when that module's subscription is revoked.
 
 ## Current Business Rules
@@ -233,7 +238,7 @@ Action: `backend/app/Actions/DraftMutation.php`
 
 - Owns create, update, and delete of Rules, Index entries, and Game data, including the transaction, before/after snapshots, classification, revision bump, and Draft change recording.
 - Controllers authorize, validate, and delegate; they do not open transactions or coordinate snapshot helpers.
-- Each content kind has one shared validation definition used by both Store and Update requests (`App\Http\Requests\Concerns\ValidatesRule`, `ValidatesIndexEntry`, `ValidatesGameDatum`); only update-only optionality (Game data) and the ignored entity differ.
+- Each content kind has one shared validation definition used by both Store and Update requests (`App\Http\Requests\Concerns\ValidatesRule`, `ValidatesIndexEntry`, `ValidatesGameDatum`); only update-only optionality (Game data) and the ignored entity differ. Validation enforces DB-aligned column lengths and array bounds (Rule `number`/`title` 255, `content` 65535; Index `term` 255, `definition`/`notes` 65535, relation lists 500 items of 255 characters; GameDatum `slug`/`name` 255) so oversize payloads return `422` before database errors.
 - Controllers persist only the validated payload (`draftPayload()`, which excludes `classification`) and pass the validated classification separately; they never read raw request input or merge classification into content attributes.
 - Failed writes roll back the content mutation and its Draft change records together.
 

@@ -231,6 +231,78 @@ test('store requires term', function (): void {
         ->assertJsonValidationErrors(['term']);
 });
 
+test('store and update reject oversize index entry columns with 422', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $invalid = [
+        'term' => str_repeat('a', 256),
+        'definition' => str_repeat('a', 65536),
+        'notes' => str_repeat('a', 65536),
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ];
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['term', 'definition', 'notes']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['term', 'definition', 'notes']);
+
+    assertDatabaseHas('index_entries', [
+        'id' => $entry->id,
+        'term' => $entry->term,
+        'definition' => $entry->definition,
+        'notes' => $entry->notes,
+    ]);
+});
+
+test('store and update reject over-bound index entry relations', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $entry = IndexEntry::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $invalid = [
+        'term' => 'Ambush',
+        'definition' => 'Def.',
+        'notes' => '',
+        'relations' => [
+            'rule_refs' => array_fill(0, 501, 'A.1'),
+            'see_also' => array_fill(0, 501, 'Flanking'),
+        ],
+    ];
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['relations.rule_refs', 'relations.see_also']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id, $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['relations.rule_refs', 'relations.see_also']);
+
+    $longRef = str_repeat('a', 256);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'term' => 'Ambush',
+        'definition' => 'Def.',
+        'notes' => '',
+        'relations' => [
+            'rule_refs' => [$longRef],
+            'see_also' => [$longRef],
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['relations.rule_refs.0', 'relations.see_also.0']);
+});
+
 test('store rejects duplicate term within the same module', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

@@ -214,6 +214,36 @@ test('store requires type, slug, and data', function (): void {
         ->assertJsonValidationErrors(['type', 'slug', 'name', 'content']);
 });
 
+test('store and update reject oversize game data columns with 422', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $gameDatum = GameDatum::factory()->for($module)->create();
+
+    actingAs($user);
+
+    $invalid = [
+        'type' => 'table',
+        'slug' => str_repeat('a', 256),
+        'name' => str_repeat('a', 256),
+        'content' => ['rows' => []],
+    ];
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['slug', 'name']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, $invalid)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['slug', 'name']);
+
+    assertDatabaseHas('game_data', [
+        'id' => $gameDatum->id,
+        'slug' => $gameDatum->slug,
+        'name' => $gameDatum->name,
+    ]);
+});
+
 test('store rejects invalid type', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
