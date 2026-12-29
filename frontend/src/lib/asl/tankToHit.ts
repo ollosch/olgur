@@ -1200,8 +1200,8 @@ export function calculateTankToHit(
     markSelected('leadership')
     const leadershipRef = readEntry('leadership', 'fixed')
     if (leadershipRef) {
-      drmRows.push(
-        makeRow(
+      drmRows.push({
+        ...makeRow(
           'leadership',
           leadershipRef,
           leadershipDrm,
@@ -1209,7 +1209,8 @@ export function calculateTankToHit(
           'manual',
           `Leadership DRM ${formatSigned(leadershipDrm)} entered (A.7.5.3.1).`,
         ),
-      )
+        valueText: formatSigned(leadershipDrm),
+      })
     }
   }
 

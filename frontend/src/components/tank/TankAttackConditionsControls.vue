@@ -390,7 +390,7 @@ function setSpottedFire(value: boolean): void {
 
 function setLeadership(value: number): void {
   const parsed = Number.isFinite(value) ? Math.trunc(value) : 0
-  conditions.value.leadership = Math.max(-10, Math.min(10, parsed))
+  conditions.value.leadership = parsed
 }
 
 function stepLeadership(delta: number): void {
@@ -809,7 +809,6 @@ function setStabilized(value: boolean): void {
               type="button"
               data-test="leadership-decrement"
               aria-label="Decrease leadership DRM"
-              :disabled="leadership <= -10"
               class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-45"
               @click="stepLeadership(-1)"
             >
@@ -818,8 +817,6 @@ function setStabilized(value: boolean): void {
             <input
               type="number"
               step="1"
-              min="-10"
-              max="10"
               data-test="leadership-input"
               aria-label="Leadership DRM"
               title="Leadership DRM (A.7.5.3.1)"
@@ -831,7 +828,6 @@ function setStabilized(value: boolean): void {
               type="button"
               data-test="leadership-increment"
               aria-label="Increase leadership DRM"
-              :disabled="leadership >= 10"
               class="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-secondary text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-45"
               @click="stepLeadership(1)"
             >

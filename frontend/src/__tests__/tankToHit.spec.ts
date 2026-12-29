@@ -561,9 +561,9 @@ describe('tank To Hit engine — C5 firer cases', () => {
     expect(rowIds(afphIntensive)).toEqual(['case-b-afph'])
     expect(afphIntensive.warnings.join(' ')).toContain('Advance Fire Phase')
 
-    const sameHex = calc({ range: 0 })
-    expect(rowIds(sameHex)).toEqual(['case-e-within-hex'])
-    expect(sameHex.drmTotal).toBe(2)
+    const withinHex = calc({ range: 0 })
+    expect(rowIds(withinHex)).toEqual(['case-e-within-hex'])
+    expect(withinHex.drmTotal).toBe(2)
 
     const terrain = calc({ range: 0, conditions: { inFirerTerrain: true } })
     expect(terrain.drmTotal).toBe(4)
@@ -1217,6 +1217,7 @@ describe('tank To Hit engine — C5/C6 other modifiers', () => {
           caseId: null,
           label: 'Leadership',
           amount: drm,
+          valueText: drm > 0 ? `+${drm}` : `${drm}`,
           origin: 'manual',
           ruleRefs: ['A.7.5.3.1'],
           detail: expect.stringContaining(`${drm > 0 ? '+' : ''}${drm}`),

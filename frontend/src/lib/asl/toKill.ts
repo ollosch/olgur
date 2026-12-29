@@ -1395,14 +1395,14 @@ function makeToHitBreakdown(result: TankToHitResult): TankKillToHitBreakdown {
 }
 
 function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker | null {
-  const ammoOverride = input.ammo ?? null
+  const requestedAmmo = input.ammo ?? null
   const profile = input.toHitInput?.profile ?? null
   let attacker: TankToKillAttacker | null = input.attacker ?? null
 
   if (!attacker && input.attackerUnit) {
     const unit = input.attackerUnit
     attacker = buildToKillAttackerFromUnit(unit, {
-      ammo: ammoOverride ?? profile?.ammo,
+      ammo: requestedAmmo ?? profile?.ammo,
     })
   } else if (!attacker && profile) {
     const unit = input.attackerUnit
@@ -1411,7 +1411,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
       caliberMm: profile.caliberMm,
       barrel: profile.barrel,
       weaponKind: profile.weaponKind,
-      ammo: ammoOverride ?? profile.ammo,
+      ammo: requestedAmmo ?? profile.ammo,
       nation: unit?.nation ?? '',
       name: unit?.name ?? '',
       apTk: unit?.features.apTk ?? null,
@@ -1422,7 +1422,7 @@ function resolveMatrixAttacker(input: TankKillMatrixInput): TankToKillAttacker |
   }
 
   if (!attacker) return null
-  if (ammoOverride) attacker = { ...attacker, ammo: ammoOverride }
+  if (requestedAmmo) attacker = { ...attacker, ammo: requestedAmmo }
   if (input.attackerUnit) {
     const unit = input.attackerUnit
     attacker = {

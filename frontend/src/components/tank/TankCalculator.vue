@@ -1367,6 +1367,7 @@ function toggleIncludeToHit(): void {
               </div>
 
               <section
+                v-if="thresholdRows.length > 0"
                 data-test="details-thresholds"
                 class="border-t border-border/60 pt-2"
               >
@@ -1375,7 +1376,7 @@ function toggleIncludeToHit(): void {
                 >
                   Result thresholds
                 </h4>
-                <ul v-if="thresholdRows.length > 0" class="space-y-1">
+                <ul class="space-y-1">
                   <li
                     v-for="row in thresholdRows"
                     :key="row.key"
