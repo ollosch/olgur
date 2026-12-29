@@ -1,4 +1,34 @@
 import type { GameDatum } from '@/types/domain'
+import type { SearchToolProvider } from '@/lib/searchProviders'
+
+export const TABLE_TOOL_ID = 'tables'
+
+export interface TableSearchProviderDeps {
+  activeTables: () => readonly GameDatum[]
+  toggleTable: (fallbackTableId: string | null) => void
+}
+
+/**
+ * Tables' Super Search registration: available while active Tables exist and
+ * toggles the shared Table surface using the first active Table as fallback.
+ */
+export function createTableSearchProvider(
+  deps: TableSearchProviderDeps,
+): SearchToolProvider {
+  return {
+    id: TABLE_TOOL_ID,
+    label: 'Tables',
+    names: ['Tables'],
+    isAvailable: () => deps.activeTables().length > 0,
+    runAction: (target) => {
+      if (target.kind !== 'tool' || target.toolId !== TABLE_TOOL_ID) {
+        return false
+      }
+      deps.toggleTable(deps.activeTables()[0]?.id ?? null)
+      return true
+    },
+  }
+}
 
 function normalize(value: string): string {
   return value.trim().toLocaleLowerCase()

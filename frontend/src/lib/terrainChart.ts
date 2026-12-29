@@ -7,6 +7,7 @@ import {
   normalizeTerrainChartPreferences,
   type TerrainChartPreferences,
 } from '@/lib/terrainChartPreferences'
+import type { SearchToolProvider } from '@/lib/searchProviders'
 import type {
   TerrainChart,
   TerrainChartId,
@@ -273,5 +274,45 @@ export function getTerrainChartPublishedGroup(
     id: TERRAIN_CHART_SEARCH_PROVIDER_ID,
     label: TERRAIN_CHART_SEARCH_PROVIDER_LABEL,
     entries: getTerrainChartPublishedEntries(document),
+  }
+}
+
+export interface TerrainChartSearchProviderDeps {
+  systemSlug: () => string | null | undefined
+  clearSelection: () => void
+  openTerrainChart: () => void
+  setTargetRow: (entryId: string) => void
+  document?: TerrainEffectsChartDocument
+}
+
+/**
+ * Terrain Effects Chart's Super Search registration: ASL-only tool entry,
+ * published `Terrain` group, and actions for the tool and its published rows.
+ */
+export function createTerrainChartSearchProvider(
+  deps: TerrainChartSearchProviderDeps,
+): SearchToolProvider {
+  return {
+    id: TERRAIN_CHART_TOOL_ID,
+    label: 'Terrain Effects Chart',
+    names: ['Terrain', 'TEC', 'Terrain Chart'],
+    isAvailable: () => isTerrainChartAvailableSystem(deps.systemSlug()),
+    publishedGroups: () => [getTerrainChartPublishedGroup(deps.document)],
+    runAction: (target) => {
+      if (target.kind === 'tool' && target.toolId === TERRAIN_CHART_TOOL_ID) {
+        deps.clearSelection()
+        deps.openTerrainChart()
+        return true
+      }
+      if (
+        target.kind === 'tool-entry' &&
+        target.toolId === TERRAIN_CHART_TOOL_ID
+      ) {
+        deps.openTerrainChart()
+        deps.setTargetRow(target.entryId)
+        return true
+      }
+      return false
+    },
   }
 }

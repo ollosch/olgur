@@ -6,15 +6,9 @@ import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
-import { useSystemStore } from '@/stores/system'
-import { useTerrainChartStore } from '@/stores/terrainChart'
 import { search } from '@/lib/search'
-import type { SearchGroup, SearchPublishedGroup, SearchResult, SearchTool } from '@/lib/search'
-import {
-  getTerrainChartPublishedGroup,
-  isTerrainChartAvailableSystem,
-  TERRAIN_CHART_TOOL_ID,
-} from '@/lib/terrainChart'
+import type { SearchGroup, SearchResult } from '@/lib/search'
+import { useSearchToolRegistry } from '@/composables/useSearchToolRegistry'
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import type { Rule } from '@/types/domain'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
@@ -23,8 +17,7 @@ import RuleContent from '@/components/RuleContent.vue'
 const shortcutStore = useShortcutStore()
 const contentStore = useContentStore()
 const gameDataPanel = useGameDataPanelStore()
-const systemStore = useSystemStore()
-const terrainChartStore = useTerrainChartStore()
+const searchToolRegistry = useSearchToolRegistry()
 const router = useRouter()
 const route = useRoute()
 const { readTarget, resolveTarget } = useRuleLinkTargets()
@@ -36,10 +29,6 @@ const expandedGroupKeys = ref<string[]>([])
 watch(query, () => {
   expandedGroupKeys.value = []
 })
-
-const isAslSystem = computed((): boolean =>
-  isTerrainChartAvailableSystem(systemStore.currentSystem?.slug),
-)
 
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -62,47 +51,6 @@ watch(
 
 // ── Ranking + search ─────────────────────────────────────────────────────────
 
-const toolEntries = computed((): SearchTool[] => {
-  const tools: SearchTool[] = []
-  if (contentStore.activeTables.length > 0) {
-    tools.push({
-      id: 'tables',
-      label: 'Tables',
-      names: ['Tables'],
-      target: { kind: 'tool', toolId: 'tables' },
-    })
-  }
-  if (contentStore.activeSop) {
-    tools.push({
-      id: 'sop',
-      label: 'Sequence of Play',
-      names: ['SOP', 'Sequence of Play'],
-      target: { kind: 'tool', toolId: 'sop' },
-    })
-  }
-  if (isAslSystem.value) {
-    tools.push({
-      id: TERRAIN_CHART_TOOL_ID,
-      label: 'Terrain Effects Chart',
-      names: ['Terrain', 'TEC', 'Terrain Chart'],
-      target: { kind: 'tool', toolId: TERRAIN_CHART_TOOL_ID },
-    })
-  }
-  if (contentStore.hasTankData) {
-    tools.push({
-      id: 'tank',
-      label: 'Tank Tool',
-      names: ['Tank', 'Tanks', 'Vehicles', 'Ordnance', 'To Hit', 'Tank Kill'],
-      target: { kind: 'tool', toolId: 'tank' },
-    })
-  }
-  return tools
-})
-
-const publishedGroups = computed((): SearchPublishedGroup[] =>
-  isAslSystem.value ? [getTerrainChartPublishedGroup()] : [],
-)
-
 const searchGroups = computed((): SearchGroup[] =>
   search(
     {
@@ -111,8 +59,8 @@ const searchGroups = computed((): SearchGroup[] =>
       indexEntries: contentStore.allIndexEntries,
       tables: contentStore.activeTables,
       sop: contentStore.activeSop,
-      tools: toolEntries.value,
-      publishedGroups: publishedGroups.value,
+      tools: searchToolRegistry.toolEntries(),
+      publishedGroups: searchToolRegistry.publishedGroups(),
       activeModuleIds: contentStore.activeModules.map((module) => module.id),
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
     },
@@ -212,44 +160,14 @@ function handleRuleResultClick(e: MouseEvent, rule: Rule): void {
   if (!handleRuleLink(e)) selectRule(rule)
 }
 
-function performToolAction(toolId: string): void {
-  if (toolId === 'tables') {
-    gameDataPanel.toggleTable(contentStore.activeTables[0]?.id ?? null)
-    return
-  }
-  if (toolId === 'sop' && contentStore.activeSop) {
-    gameDataPanel.toggleSop()
-    return
-  }
-  if (toolId === TERRAIN_CHART_TOOL_ID) {
-    terrainChartStore.clearSelection()
-    gameDataPanel.openTerrainChart()
-    return
-  }
-  if (toolId === 'tank' && contentStore.hasTankData) {
-    gameDataPanel.openTankTool()
-  }
-}
-
-function performToolEntryAction(toolId: string, entryId: string): boolean {
-  if (toolId === TERRAIN_CHART_TOOL_ID) {
-    gameDataPanel.openTerrainChart()
-    terrainChartStore.setTargetRow(entryId)
-    return true
-  }
-  return false
-}
-
 function selectResult(result: SearchResult): void {
   const target = result.target
   if (target.kind === 'table') {
     gameDataPanel.openTable(target.tableId)
   } else if (target.kind === 'sop') {
     gameDataPanel.openSop()
-  } else if (target.kind === 'tool') {
-    performToolAction(target.toolId)
-  } else if (target.kind === 'tool-entry') {
-    if (!performToolEntryAction(target.toolId, target.entryId)) return
+  } else if (target.kind === 'tool' || target.kind === 'tool-entry') {
+    if (!searchToolRegistry.performAction(target)) return
   } else {
     return
   }

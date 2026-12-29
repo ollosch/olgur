@@ -1,0 +1,407 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  createSearchToolRegistry,
+  type SearchToolProvider,
+} from '@/lib/searchProviders'
+import {
+  TABLE_TOOL_ID,
+  createTableSearchProvider,
+} from '@/lib/tableSearch'
+import {
+  SOP_TOOL_ID,
+  createSopSearchProvider,
+} from '@/lib/sopSearch'
+import {
+  TERRAIN_CHART_TOOL_ID,
+  createTerrainChartSearchProvider,
+  getTerrainChartPublishedGroup,
+} from '@/lib/terrainChart'
+import {
+  TANK_TOOL_ID,
+  createTankToolSearchProvider,
+} from '@/lib/asl/tankToolSearch'
+import type { SearchPublishedGroup } from '@/lib/search'
+import { makeGameDatum } from './helpers/fakeContentSource'
+
+const table = (id: string, name = `Table ${id}`) =>
+  makeGameDatum(id, { module_id: 'core', type: 'table', name, slug: id })
+
+const sop = (id = 'sop-1') =>
+  makeGameDatum(id, {
+    module_id: 'core',
+    type: 'sop',
+    name: 'Sequence of Play',
+    slug: 'sop',
+  })
+
+function publishedGroup(id: string): SearchPublishedGroup {
+  return {
+    id,
+    label: id,
+    entries: [
+      {
+        id: `${id}-entry`,
+        label: `${id} entry`,
+        target: { toolId: id, entryId: `${id}-entry` },
+      },
+    ],
+  }
+}
+
+describe('search tool registry', () => {
+  it('collects available tool entries in provider order with tool targets', () => {
+    const providers: SearchToolProvider[] = [
+      {
+        id: 'alpha',
+        label: 'Alpha Tool',
+        names: ['Alpha', 'A'],
+        isAvailable: () => true,
+        runAction: () => true,
+      },
+      {
+        id: 'hidden',
+        label: 'Hidden Tool',
+        names: ['Hidden'],
+        isAvailable: () => false,
+        runAction: () => true,
+      },
+      {
+        id: 'beta',
+        label: 'Beta Tool',
+        names: ['Beta'],
+        isAvailable: () => true,
+        runAction: () => true,
+      },
+    ]
+
+    const registry = createSearchToolRegistry(providers)
+
+    expect(registry.toolEntries()).toEqual([
+      {
+        id: 'alpha',
+        label: 'Alpha Tool',
+        names: ['Alpha', 'A'],
+        target: { kind: 'tool', toolId: 'alpha' },
+      },
+      {
+        id: 'beta',
+        label: 'Beta Tool',
+        names: ['Beta'],
+        target: { kind: 'tool', toolId: 'beta' },
+      },
+    ])
+  })
+
+  it('collects published groups only from available providers in input order', () => {
+    const providers: SearchToolProvider[] = [
+      {
+        id: 'alpha',
+        label: 'Alpha',
+        names: ['Alpha'],
+        isAvailable: () => true,
+        publishedGroups: () => [publishedGroup('alpha')],
+        runAction: () => true,
+      },
+      {
+        id: 'hidden',
+        label: 'Hidden',
+        names: ['Hidden'],
+        isAvailable: () => false,
+        publishedGroups: () => [publishedGroup('hidden')],
+        runAction: () => true,
+      },
+      {
+        id: 'beta',
+        label: 'Beta',
+        names: ['Beta'],
+        isAvailable: () => true,
+        publishedGroups: () => [publishedGroup('beta')],
+        runAction: () => true,
+      },
+    ]
+
+    const registry = createSearchToolRegistry(providers)
+
+    expect(registry.publishedGroups().map((group) => group.id)).toEqual([
+      'alpha',
+      'beta',
+    ])
+  })
+
+  it('dispatches tool and tool-entry targets to the matching available provider', () => {
+    const alphaAction = vi.fn(() => true)
+    const betaAction = vi.fn(() => true)
+    const hiddenAction = vi.fn(() => true)
+    const providers: SearchToolProvider[] = [
+      {
+        id: 'alpha',
+        label: 'Alpha',
+        names: ['Alpha'],
+        isAvailable: () => true,
+        runAction: alphaAction,
+      },
+      {
+        id: 'beta',
+        label: 'Beta',
+        names: ['Beta'],
+        isAvailable: () => true,
+        runAction: betaAction,
+      },
+      {
+        id: 'hidden',
+        label: 'Hidden',
+        names: ['Hidden'],
+        isAvailable: () => false,
+        runAction: hiddenAction,
+      },
+    ]
+    const registry = createSearchToolRegistry(providers)
+
+    const toolTarget = { kind: 'tool' as const, toolId: 'alpha' }
+    const entryTarget = {
+      kind: 'tool-entry' as const,
+      toolId: 'beta',
+      entryId: 'entry-1',
+    }
+
+    expect(registry.performAction(toolTarget)).toBe(true)
+    expect(alphaAction).toHaveBeenCalledWith(toolTarget)
+    expect(betaAction).not.toHaveBeenCalled()
+
+    expect(registry.performAction(entryTarget)).toBe(true)
+    expect(betaAction).toHaveBeenCalledWith(entryTarget)
+
+    expect(
+      registry.performAction({ kind: 'tool', toolId: 'hidden' }),
+    ).toBe(false)
+    expect(hiddenAction).not.toHaveBeenCalled()
+    expect(
+      registry.performAction({ kind: 'tool', toolId: 'missing' }),
+    ).toBe(false)
+  })
+
+  it('returns false for non-tool targets and when a provider declines the target', () => {
+    const decline = vi.fn(() => false)
+    const registry = createSearchToolRegistry([
+      {
+        id: 'alpha',
+        label: 'Alpha',
+        names: ['Alpha'],
+        isAvailable: () => true,
+        runAction: decline,
+      },
+    ])
+
+    expect(
+      registry.performAction({ kind: 'table', tableId: 't1', moduleId: 'core' }),
+    ).toBe(false)
+    expect(decline).not.toHaveBeenCalled()
+
+    expect(
+      registry.performAction({ kind: 'tool', toolId: 'alpha' }),
+    ).toBe(false)
+    expect(decline).toHaveBeenCalled()
+  })
+})
+
+describe('table search provider', () => {
+  it('is available only with active tables and toggles the first active table', () => {
+    let activeTables = [table('t1'), table('t2')]
+    const toggleTable = vi.fn()
+    const provider = createTableSearchProvider({
+      activeTables: () => activeTables,
+      toggleTable,
+    })
+
+    expect(provider.id).toBe(TABLE_TOOL_ID)
+    expect(provider.id).toBe('tables')
+    expect(provider.label).toBe('Tables')
+    expect(provider.names).toEqual(['Tables'])
+    expect(provider.isAvailable()).toBe(true)
+    expect(provider.publishedGroups).toBeUndefined()
+
+    expect(
+      provider.runAction({ kind: 'tool', toolId: TABLE_TOOL_ID }),
+    ).toBe(true)
+    expect(toggleTable).toHaveBeenCalledWith('t1')
+
+    activeTables = []
+    expect(provider.isAvailable()).toBe(false)
+  })
+
+  it('passes null when no active table is available and ignores other targets', () => {
+    const toggleTable = vi.fn()
+    const provider = createTableSearchProvider({
+      activeTables: () => [],
+      toggleTable,
+    })
+
+    expect(provider.runAction({ kind: 'tool', toolId: TABLE_TOOL_ID })).toBe(
+      true,
+    )
+    expect(toggleTable).toHaveBeenCalledWith(null)
+
+    toggleTable.mockClear()
+    expect(provider.runAction({ kind: 'tool', toolId: 'other' })).toBe(false)
+    expect(
+      provider.runAction({
+        kind: 'tool-entry',
+        toolId: TABLE_TOOL_ID,
+        entryId: 'entry',
+      }),
+    ).toBe(false)
+    expect(toggleTable).not.toHaveBeenCalled()
+  })
+})
+
+describe('Sequence of Play search provider', () => {
+  it('is available only with an active SOP and toggles it', () => {
+    let activeSop: ReturnType<typeof sop> | null = sop()
+    const toggleSop = vi.fn()
+    const provider = createSopSearchProvider({
+      activeSop: () => activeSop,
+      toggleSop,
+    })
+
+    expect(provider.id).toBe(SOP_TOOL_ID)
+    expect(provider.id).toBe('sop')
+    expect(provider.label).toBe('Sequence of Play')
+    expect(provider.names).toEqual(['SOP', 'Sequence of Play'])
+    expect(provider.publishedGroups).toBeUndefined()
+    expect(provider.isAvailable()).toBe(true)
+
+    expect(provider.runAction({ kind: 'tool', toolId: SOP_TOOL_ID })).toBe(true)
+    expect(toggleSop).toHaveBeenCalledTimes(1)
+
+    activeSop = null
+    expect(provider.isAvailable()).toBe(false)
+    expect(provider.runAction({ kind: 'tool', toolId: SOP_TOOL_ID })).toBe(false)
+    expect(toggleSop).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Terrain Effects Chart search provider', () => {
+  it('is available only on ASL with exact aliases and the Terrain published group', () => {
+    let slug: string | null | undefined = 'asl'
+    const provider = createTerrainChartSearchProvider({
+      systemSlug: () => slug,
+      clearSelection: vi.fn(),
+      openTerrainChart: vi.fn(),
+      setTargetRow: vi.fn(),
+    })
+
+    expect(provider.id).toBe(TERRAIN_CHART_TOOL_ID)
+    expect(provider.id).toBe('terrain-chart')
+    expect(provider.label).toBe('Terrain Effects Chart')
+    expect(provider.names).toEqual(['Terrain', 'TEC', 'Terrain Chart'])
+    expect(provider.isAvailable()).toBe(true)
+    expect(provider.publishedGroups?.()).toEqual([
+      getTerrainChartPublishedGroup(),
+    ])
+
+    slug = 'bcs'
+    expect(provider.isAvailable()).toBe(false)
+    slug = null
+    expect(provider.isAvailable()).toBe(false)
+  })
+
+  it('clears selection and opens the chart for its tool target', () => {
+    const events: string[] = []
+    const provider = createTerrainChartSearchProvider({
+      systemSlug: () => 'asl',
+      clearSelection: () => events.push('clear-selection'),
+      openTerrainChart: () => events.push('open-chart'),
+      setTargetRow: (entryId) => events.push(`target:${entryId}`),
+    })
+
+    expect(
+      provider.runAction({
+        kind: 'tool',
+        toolId: TERRAIN_CHART_TOOL_ID,
+      }),
+    ).toBe(true)
+    expect(events).toEqual(['clear-selection', 'open-chart'])
+  })
+
+  it('opens the chart and sets the target row for its tool-entry target', () => {
+    const events: string[] = []
+    const provider = createTerrainChartSearchProvider({
+      systemSlug: () => 'asl',
+      clearSelection: () => events.push('clear-selection'),
+      openTerrainChart: () => events.push('open-chart'),
+      setTargetRow: (entryId) => events.push(`target:${entryId}`),
+    })
+
+    expect(
+      provider.runAction({
+        kind: 'tool-entry',
+        toolId: TERRAIN_CHART_TOOL_ID,
+        entryId: 'b-woods',
+      }),
+    ).toBe(true)
+    expect(events).toEqual(['open-chart', 'target:b-woods'])
+  })
+
+  it('ignores other targets', () => {
+    const provider = createTerrainChartSearchProvider({
+      systemSlug: () => 'asl',
+      clearSelection: vi.fn(),
+      openTerrainChart: vi.fn(),
+      setTargetRow: vi.fn(),
+    })
+
+    expect(
+      provider.runAction({
+        kind: 'tool',
+        toolId: 'other',
+      }),
+    ).toBe(false)
+    expect(
+      provider.runAction({
+        kind: 'tool-entry',
+        toolId: 'other',
+        entryId: 'entry',
+      }),
+    ).toBe(false)
+    expect(
+      provider.runAction({
+        kind: 'rule',
+        ruleId: 'r1',
+        moduleId: 'core',
+      }),
+    ).toBe(false)
+  })
+})
+
+describe('Tank Tool search provider', () => {
+  it('is available when tank data exists, preserves aliases, and opens the tool', () => {
+    let hasTankData = true
+    const openTankTool = vi.fn()
+    const provider = createTankToolSearchProvider({
+      hasTankData: () => hasTankData,
+      openTankTool,
+    })
+
+    expect(provider.id).toBe(TANK_TOOL_ID)
+    expect(provider.id).toBe('tank')
+    expect(provider.label).toBe('Tank Tool')
+    expect(provider.names).toEqual([
+      'Tank',
+      'Tanks',
+      'Vehicles',
+      'Ordnance',
+      'To Hit',
+      'Tank Kill',
+    ])
+    expect(provider.publishedGroups).toBeUndefined()
+    expect(provider.isAvailable()).toBe(true)
+
+    expect(provider.runAction({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(true)
+    expect(openTankTool).toHaveBeenCalledTimes(1)
+
+    hasTankData = false
+    expect(provider.isAvailable()).toBe(false)
+    expect(provider.runAction({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(false)
+    expect(openTankTool).toHaveBeenCalledTimes(1)
+  })
+})
