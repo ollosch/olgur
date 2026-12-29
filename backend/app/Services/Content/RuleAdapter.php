@@ -10,13 +10,17 @@ use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\System;
 use App\Services\RuleNumberIntegrity;
+use App\Services\TreeGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 
 final readonly class RuleAdapter extends AbstractContentEntityAdapter implements TreeContentAdapter
 {
-    public function __construct(private RuleNumberIntegrity $ruleNumberIntegrity) {}
+    public function __construct(
+        private RuleNumberIntegrity $ruleNumberIntegrity,
+        private TreeGuard $treeGuard,
+    ) {}
 
     public function entityType(): ContentEntityType
     {
@@ -55,9 +59,11 @@ final readonly class RuleAdapter extends AbstractContentEntityAdapter implements
      */
     public function assertDraftWriteAllowed(Module $module, ?Model $entity, array $attributes): void
     {
+        $rule = $entity instanceof Rule ? $entity : null;
+        $this->treeGuard->assertValidParent($this->entityType(), $module, $attributes['parent_id'] ?? null, $rule?->id);
+
         /** @var string $number */
         $number = $attributes['number'];
-        $rule = $entity instanceof Rule ? $entity : null;
         $system = System::query()->whereKey($module->system_id)->firstOrFail();
 
         if ($this->ruleNumberIntegrity->hasCrossModuleDuplicate($system, $module, $number, $rule)) {

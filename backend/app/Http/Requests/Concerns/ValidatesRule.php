@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Concerns;
 
+use App\Enums\ContentEntityType;
 use App\Models\Module;
 use App\Models\Rule as RuleModel;
 use App\Services\TreeGuard;
@@ -28,7 +29,7 @@ trait ValidatesRule
         }
 
         return [
-            'parent_id' => ['present', 'nullable', 'string', resolve(TreeGuard::class)->parentRule('rules', $module, $ignored?->id)],
+            'parent_id' => ['present', 'nullable', 'string', resolve(TreeGuard::class)->parentRule(ContentEntityType::Rule, $module, $ignored?->id)],
             'number' => ['required', 'string', 'max:255', $number],
             'title' => ['present', 'string', 'max:255'],
             'content' => ['present', 'string', 'max:65535'],

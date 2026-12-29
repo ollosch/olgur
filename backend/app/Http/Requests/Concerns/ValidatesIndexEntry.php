@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Concerns;
 
+use App\Enums\ContentEntityType;
 use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Services\TreeGuard;
@@ -33,7 +34,7 @@ trait ValidatesIndexEntry
         }
 
         return [
-            'parent_id' => ['present', 'nullable', 'string', resolve(TreeGuard::class)->parentRule('index_entries', $module, $ignored?->id)],
+            'parent_id' => ['present', 'nullable', 'string', resolve(TreeGuard::class)->parentRule(ContentEntityType::IndexEntry, $module, $ignored?->id)],
             'term' => ['required', 'string', 'max:255', $term],
             'definition' => ['present', 'string', 'max:65535'],
             'notes' => ['present', 'string', 'max:65535'],

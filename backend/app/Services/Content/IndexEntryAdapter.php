@@ -8,12 +8,15 @@ use App\Enums\ContentEntityType;
 use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\ModuleVersion;
+use App\Services\TreeGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 
 final readonly class IndexEntryAdapter extends AbstractContentEntityAdapter implements TreeContentAdapter
 {
+    public function __construct(private TreeGuard $treeGuard) {}
+
     public function entityType(): ContentEntityType
     {
         return ContentEntityType::IndexEntry;
@@ -51,7 +54,8 @@ final readonly class IndexEntryAdapter extends AbstractContentEntityAdapter impl
      */
     public function assertDraftWriteAllowed(Module $module, ?Model $entity, array $attributes): void
     {
-        // Index entries have no cross-row draft invariant beyond request validation.
+        $indexEntry = $entity instanceof IndexEntry ? $entity : null;
+        $this->treeGuard->assertValidParent($this->entityType(), $module, $attributes['parent_id'] ?? null, $indexEntry?->id);
     }
 
     /**

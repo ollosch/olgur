@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `backend/app/Services/TreeGuard.php`: replace raw table-string parameters (`'rules'`, `'index_entries'`) with `ContentEntityType`/model-keyed parameters and query the model resolved by the descriptor (still scoped to the module). Remove table-string call sites from `backend/app/Rules/ValidTreeParent.php`, `backend/app/Http/Requests/Concerns/ValidatesRule.php`, and `backend/app/Http/Requests/Concerns/ValidatesIndexEntry.php`.
 - [ ] `ValidTreeParent` carries the content entity type/model, not a table string; request validation still returns the ordinary 422 for invalid parents.

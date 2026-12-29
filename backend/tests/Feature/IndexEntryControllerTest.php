@@ -476,7 +476,7 @@ test('store rejects invalid parent_id from a different module', function (): voi
         'relations' => ['rule_refs' => [], 'see_also' => []],
     ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['parent_id']);
+        ->assertJsonValidationErrors(['parent_id' => 'The selected parent is not valid for this tree.']);
 });
 
 test('store accepts valid parent_id within the same module', function (): void {
@@ -625,7 +625,7 @@ test('update rejects a parent from a different module', function (): void {
         'relations' => ['rule_refs' => [], 'see_also' => []],
     ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['parent_id']);
+        ->assertJsonValidationErrors(['parent_id' => 'The selected parent is not valid for this tree.']);
 });
 
 test('update rejects setting an index entry parent to itself', function (): void {
@@ -644,7 +644,7 @@ test('update rejects setting an index entry parent to itself', function (): void
         'relations' => ['rule_refs' => [], 'see_also' => []],
     ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['parent_id']);
+        ->assertJsonValidationErrors(['parent_id' => 'The selected parent is not valid for this tree.']);
 });
 
 test('update rejects setting an index entry parent to one of its descendants', function (): void {
@@ -665,7 +665,7 @@ test('update rejects setting an index entry parent to one of its descendants', f
         'relations' => ['rule_refs' => [], 'see_also' => []],
     ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['parent_id']);
+        ->assertJsonValidationErrors(['parent_id' => 'The selected parent is not valid for this tree.']);
 });
 
 test('update accepts a valid parent from the same module', function (): void {
