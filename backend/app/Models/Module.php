@@ -8,11 +8,13 @@ use App\Data\ModuleConfig;
 use App\Enums\GameDataType;
 use Database\Factories\ModuleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -128,15 +130,20 @@ final class Module extends Model
     }
 
     /**
-     * Released versions ordered latest release first.
+     * The module's latest released version, bounded to one row per module
+     * when eager-loaded. Ordering is deterministic: released_at, then
+     * created_at, then id, all descending, matching
+     * ModuleVersion::orderedByLatestRelease().
      *
-     * @return HasMany<ModuleVersion, $this>
+     * @return HasOne<ModuleVersion, $this>
      */
-    public function releasedVersions(): HasMany
+    public function latestReleasedVersionRecord(): HasOne
     {
-        return $this->hasMany(ModuleVersion::class)
-            ->whereNotNull('released_at')
-            ->orderedByLatestRelease();
+        return $this->hasOne(ModuleVersion::class)
+            ->ofMany(
+                ['released_at' => 'max', 'created_at' => 'max', 'id' => 'max'],
+                fn (Builder $query): Builder => $query->whereNotNull('released_at'),
+            );
     }
 
     /**
@@ -146,15 +153,14 @@ final class Module extends Model
      */
     public function latestReleasedVersion(): ?ModuleVersion
     {
-        if ($this->relationLoaded('releasedVersions')) {
-            /** @var Collection<int, ModuleVersion> $versions */
-            $versions = $this->releasedVersions;
+        if ($this->relationLoaded('latestReleasedVersionRecord')) {
+            $latest = $this->getRelation('latestReleasedVersionRecord');
 
-            return $this->latestReleasedFrom($versions);
+            return $latest instanceof ModuleVersion ? $latest : null;
         }
 
         if (! $this->relationLoaded('versions')) {
-            return $this->releasedVersions()->first();
+            return $this->latestReleasedVersionRecord()->first();
         }
 
         /** @var Collection<int, ModuleVersion> $versions */

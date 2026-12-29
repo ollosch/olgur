@@ -249,6 +249,37 @@ test('manifest returns modules ordered by sort_order', function (): void {
 
 // ── query count ───────────────────────────────────────────────────────────────
 
+test('manifest eager loads only each module latest released version', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    $released = Module::factory()->for($system)->create(['slug' => 'released', 'sort_order' => 1]);
+    $unreleased = Module::factory()->for($system)->create(['slug' => 'unreleased', 'sort_order' => 2]);
+    ModuleVersion::factory()->for($released)->released()->create(['released_at' => now()->subDay()]);
+    $latest = ModuleVersion::factory()->for($released)->released()->create(['released_at' => now()]);
+    ModuleVersion::factory()->for($released)->create(['released_at' => null]);
+    ModuleVersion::factory()->for($unreleased)->create(['released_at' => null]);
+
+    actingAs($user);
+
+    $versionQueries = [];
+    DB::listen(function (QueryExecuted $query) use (&$versionQueries): void {
+        if (str_contains($query->sql, 'module_versions')) {
+            $versionQueries[] = $query->sql;
+        }
+    });
+
+    $response = getJson(sprintf('/api/systems/%s/manifest', $system->id))->assertSuccessful();
+
+    expect($versionQueries)->toHaveCount(1)
+        ->and(mb_strtolower($versionQueries[0]))
+        ->toContain('released_at')
+        ->toContain('is not null')
+        ->toContain('max(')
+        ->and($response->json('data.modules.0.version_id'))->toBe($latest->id)
+        ->and($response->json('data.modules.1.version_id'))->toBeNull();
+});
+
 test('manifest query count stays flat as modules and versions grow', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
@@ -282,6 +313,16 @@ test('manifest query count stays flat as modules and versions grow', function ()
     $response = getJson(sprintf('/api/systems/%s/manifest', $system->id))->assertSuccessful();
     $largeCount = count($queries);
 
+    $versionQueries = array_values(array_filter(
+        $queries,
+        fn (string $sql): bool => str_contains($sql, 'module_versions'),
+    ));
+
     expect($response->json('data.modules'))->toHaveCount(5)
+        ->and($versionQueries)->toHaveCount(1)
+        ->and(mb_strtolower($versionQueries[0]))
+        ->toContain('released_at')
+        ->toContain('is not null')
+        ->toContain('max(')
         ->and($largeCount)->toBe($smallCount);
 });

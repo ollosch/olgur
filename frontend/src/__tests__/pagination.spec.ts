@@ -3,6 +3,7 @@ import {
   collectApiPaginated,
   collectPaginated,
   MAX_PAGINATION_PAGES,
+  normalizePaginationUrl,
   PaginationError,
 } from '@/lib/pagination'
 
@@ -37,6 +38,55 @@ function page<T>(
   }
 }
 
+describe('normalizePaginationUrl', () => {
+  it('leaves relative next links unchanged', () => {
+    expect(normalizePaginationUrl('/items?page=2', 'http://localhost/api')).toBe('/items?page=2')
+    expect(normalizePaginationUrl('items?page=2', 'http://localhost/api')).toBe('items?page=2')
+  })
+
+  it('strips the origin and default API path prefix from absolute links', () => {
+    expect(
+      normalizePaginationUrl('http://localhost/api/items?page=2', 'http://localhost/api'),
+    ).toBe('/items?page=2')
+    expect(
+      normalizePaginationUrl(
+        'https://internal.example.test/api/systems/sys1?pending=1&page=2',
+        'https://public.example.test/api',
+      ),
+    ).toBe('/systems/sys1?pending=1&page=2')
+  })
+
+  it('strips a configured nested base path and proxy prefix', () => {
+    expect(
+      normalizePaginationUrl(
+        'https://proxy.example.test/prefix/api/items?page=2',
+        'https://proxy.example.test/prefix/api',
+      ),
+    ).toBe('/items?page=2')
+    expect(
+      normalizePaginationUrl(
+        'https://internal.example.test/api/items?page=2',
+        'https://public.example.test/prefix/api',
+      ),
+    ).toBe('/items?page=2')
+  })
+
+  it('handles a root API base and preserves only segment-aligned prefixes', () => {
+    expect(
+      normalizePaginationUrl('https://api.example.test/items?page=2', 'https://api.example.test'),
+    ).toBe('/items?page=2')
+    expect(
+      normalizePaginationUrl('https://api.example.test/apis/items?page=2', 'https://api.example.test/api'),
+    ).toBe('/apis/items?page=2')
+  })
+
+  it('normalizes protocol-relative links and keeps the query and hash', () => {
+    expect(
+      normalizePaginationUrl('//other.example.test/api/items?page=2#top', 'http://localhost/api'),
+    ).toBe('/items?page=2#top')
+  })
+})
+
 describe('collectPaginated', () => {
   it('follows links.next through every page, preserving the original query string', async () => {
     const requested: string[] = []
@@ -59,14 +109,14 @@ describe('collectPaginated', () => {
           per_page: 2,
           total: 3,
           // Deliberately omit rev: the helper must preserve it from the first URL.
-          next: 'https://cdn.example.com/mod1/rules.json?page=2',
+          next: '/systems/sys1/modules/mod1/rules.json?page=2',
         },
         { draft_revision: 9 },
       )
     })
 
     const result = await collectPaginated<{ id: string }>(
-      'https://cdn.example.com/mod1/rules.json?rev=4',
+      '/systems/sys1/modules/mod1/rules.json?rev=4',
       fetchPage,
     )
 
@@ -75,9 +125,85 @@ describe('collectPaginated', () => {
     expect(result.meta).toEqual({ current_page: 2, last_page: 2, per_page: 2, total: 3 })
     expect(result.extra).toEqual({ draft_revision: 9 })
     expect(requested).toEqual([
-      'https://cdn.example.com/mod1/rules.json?rev=4',
-      'https://cdn.example.com/mod1/rules.json?page=2&rev=4',
+      '/systems/sys1/modules/mod1/rules.json?rev=4',
+      '/systems/sys1/modules/mod1/rules.json?page=2&rev=4',
     ])
+  })
+
+  it('normalizes absolute Laravel next links to API-relative paths', async () => {
+    const requested: string[] = []
+    const fetchPage = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (url.includes('page=2')) {
+        return page([{ id: '2' }], {
+          current_page: 2,
+          last_page: 2,
+          per_page: 1,
+          total: 2,
+          next: null,
+        })
+      }
+      return page([{ id: '1' }], {
+        current_page: 1,
+        last_page: 2,
+        per_page: 1,
+        total: 2,
+        next: 'http://localhost/api/systems/sys1/modules/mod1/draft-changes?pending=1&page=2',
+      })
+    })
+
+    const result = await collectPaginated<{ id: string }>(
+      '/systems/sys1/modules/mod1/draft-changes?pending=1',
+      fetchPage,
+    )
+
+    expect(result.items).toEqual([{ id: '1' }, { id: '2' }])
+    expect(requested).toEqual([
+      '/systems/sys1/modules/mod1/draft-changes?pending=1',
+      '/systems/sys1/modules/mod1/draft-changes?pending=1&page=2',
+    ])
+  })
+
+  it('normalizes absolute next links that omit the original query string', async () => {
+    const requested: string[] = []
+    const fetchPage = vi.fn(async (url: string) => {
+      requested.push(url)
+      return url.includes('page=2')
+        ? page([{ id: '2' }], { current_page: 2, last_page: 2, total: 2, next: null })
+        : page([{ id: '1' }], {
+            current_page: 1,
+            last_page: 2,
+            total: 2,
+            next: 'https://api.example.test/api/items?page=2',
+          })
+    })
+
+    await collectPaginated('/items?pending=1', fetchPage, {
+      apiBaseUrl: 'https://api.example.test/api',
+    })
+
+    expect(requested).toEqual(['/items?pending=1', '/items?page=2&pending=1'])
+  })
+
+  it('strips a configured API base path prefix from absolute next links', async () => {
+    const requested: string[] = []
+    const fetchPage = vi.fn(async (url: string) => {
+      requested.push(url)
+      return url.includes('page=2')
+        ? page([{ id: '2' }], { current_page: 2, last_page: 2, total: 2, next: null })
+        : page([{ id: '1' }], {
+            current_page: 1,
+            last_page: 2,
+            total: 2,
+            next: 'https://proxy.example.test/prefix/api/items?page=2',
+          })
+    })
+
+    await collectPaginated('/items', fetchPage, {
+      apiBaseUrl: 'https://proxy.example.test/prefix/api',
+    })
+
+    expect(requested).toEqual(['/items', '/items?page=2'])
   })
 
   it('returns an empty collection from a single empty page', async () => {

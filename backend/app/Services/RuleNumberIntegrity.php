@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\System;
 use Illuminate\Support\Facades\DB;
@@ -131,13 +132,17 @@ final class RuleNumberIntegrity
             return [];
         }
 
-        $sql = <<<'SQL'
+        $orderBy = implode(', ', array_map(
+            static fn (string $column): string => 'mv.'.$column.' DESC',
+            ModuleVersion::latestReleaseOrderColumns(),
+        ));
+        $sql = <<<SQL
             SELECT ranked_versions.id
             FROM (
                 SELECT mv.id,
                        ROW_NUMBER() OVER (
                            PARTITION BY mv.module_id
-                           ORDER BY mv.released_at DESC, mv.created_at DESC, mv.id DESC
+                           ORDER BY {$orderBy}
                        ) AS release_rank
                 FROM module_versions mv
                 INNER JOIN modules m ON m.id = mv.module_id

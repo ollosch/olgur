@@ -19,8 +19,8 @@ final class ModuleResource extends JsonResource
      */
     public function __construct(
         Module $resource,
-        private readonly ?array $permissionMap = null,
-        private readonly ?System $system = null,
+        private readonly ?array $permissionMap,
+        private readonly System $system,
     ) {
         parent::__construct($resource);
     }
@@ -59,9 +59,6 @@ final class ModuleResource extends JsonResource
         /** @var Module $module */
         $module = $this->resource;
 
-        $system = $this->system ?? $module->system;
-        assert($system instanceof System);
-
-        return resolve(PermissionMap::class)->module($user, $system, $module);
+        return resolve(PermissionMap::class)->module($user, $this->system, $module);
     }
 }

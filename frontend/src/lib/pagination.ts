@@ -1,5 +1,10 @@
+import { API_BASE_URL } from '@/lib/apiConfig'
 import type { ApiResult } from '@/lib/http'
-import type { ApiPaginationLinks, ApiPaginationMeta } from '@/types/domain'
+import type {
+  ApiPaginatedCollection,
+  ApiPaginationLinks,
+  ApiPaginationMeta,
+} from '@/types/domain'
 
 /**
  * Maximum number of pages one collection fetch may follow.
@@ -36,6 +41,8 @@ export interface CollectPaginatedOptions {
   signal?: AbortSignal
   /** Override the documented safety limit for tests or specialized callers. */
   maxPages?: number
+  /** Override the configured API base URL used to normalize absolute next links. */
+  apiBaseUrl?: string
 }
 
 export type ApiPageGetter = (
@@ -55,10 +62,7 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
 
-interface ParsedEnvelope<T> {
-  data: T[]
-  meta: ApiPaginationMeta
-  links: ApiPaginationLinks
+interface ParsedEnvelope<T> extends ApiPaginatedCollection<T> {
   extra: Record<string, unknown>
 }
 
@@ -128,6 +132,66 @@ function parseEnvelope<T>(payload: unknown, url: string): ParsedEnvelope<T> {
   }
 }
 
+const ABSOLUTE_OR_PROTOCOL_RELATIVE_URL = /^(?:[a-z][a-z\d+.-]*:)?\/\//i
+
+function apiBasePathPrefixes(apiBaseUrl: string): string[] {
+  let basePath: string
+  try {
+    basePath = new URL(apiBaseUrl).pathname.replace(/\/+$/, '')
+  } catch {
+    return []
+  }
+  if (basePath === '') return []
+
+  const segments = basePath.split('/').filter(Boolean)
+  const prefixes: string[] = []
+  for (let index = 0; index < segments.length; index++) {
+    prefixes.push(`/${segments.slice(index).join('/')}`)
+  }
+  return prefixes
+}
+
+/**
+ * Normalize a server-supplied `links.next` value into the API-relative path
+ * expected by axios/`useApi`.
+ *
+ * Laravel paginators often emit absolute URLs (for example
+ * `http://localhost/api/systems/1/draft-changes?page=2`). Passing one straight
+ * to axios bypasses the configured `API_BASE_URL` (including any proxy path
+ * prefix) and its credentials scope, so absolute links are reduced to their
+ * path plus query/hash with the API base path prefix stripped. Origins are
+ * ignored because the server may build links from an internal host. Relative
+ * links are returned unchanged.
+ */
+export function normalizePaginationUrl(
+  nextUrl: string,
+  apiBaseUrl: string = API_BASE_URL,
+): string {
+  if (!ABSOLUTE_OR_PROTOCOL_RELATIVE_URL.test(nextUrl)) return nextUrl
+
+  let parsed: URL
+  try {
+    parsed = new URL(nextUrl, apiBaseUrl)
+  } catch {
+    return nextUrl
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return nextUrl
+
+  let pathname = parsed.pathname
+  for (const prefix of apiBasePathPrefixes(apiBaseUrl)) {
+    if (pathname === prefix) {
+      pathname = '/'
+      break
+    }
+    if (pathname.startsWith(`${prefix}/`)) {
+      pathname = pathname.slice(prefix.length)
+      break
+    }
+  }
+
+  return `${pathname}${parsed.search}${parsed.hash}`
+}
+
 function splitQuery(url: string): { base: string; query: string } {
   const index = url.indexOf('?')
   if (index === -1) return { base: url, query: '' }
@@ -172,6 +236,7 @@ export async function collectPaginated<T>(
   if (!Number.isInteger(maxPages) || maxPages < 1) {
     throw new PaginationError(`Invalid pagination safety limit: ${String(maxPages)}.`)
   }
+  const apiBaseUrl = options.apiBaseUrl ?? API_BASE_URL
 
   const items: T[] = []
   const visited = new Set<string>()
@@ -224,7 +289,10 @@ export async function collectPaginated<T>(
       )
     }
 
-    const nextUrl = preserveQueryParams(page.links.next, firstUrl)
+    const nextUrl = preserveQueryParams(
+      normalizePaginationUrl(page.links.next, apiBaseUrl),
+      firstUrl,
+    )
     if (visited.has(nextUrl)) {
       throw new PaginationError(`Pagination for ${firstUrl} looped back to ${nextUrl}.`)
     }

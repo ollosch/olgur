@@ -21,7 +21,7 @@ final class SystemManifestController
         Gate::authorize('view', $system);
 
         $modules = $system->modules()
-            ->with('releasedVersions')
+            ->with('latestReleasedVersionRecord')
             ->orderBy('sort_order')
             ->get()
             ->map(function (Module $module) use ($system): array {

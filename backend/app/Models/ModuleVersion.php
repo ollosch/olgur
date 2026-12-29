@@ -54,9 +54,22 @@ final class ModuleVersion extends Model
      */
     protected function scopeOrderedByLatestRelease(Builder $query): Builder
     {
-        return $query
-            ->latest('released_at')->latest()
-            ->orderByDesc('id');
+        foreach (self::latestReleaseOrderColumns() as $column) {
+            $query->orderByDesc($column);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Columns defining the deterministic latest-release ordering, all
+     * descending.
+     *
+     * @return array<int, string>
+     */
+    public static function latestReleaseOrderColumns(): array
+    {
+        return ['released_at', 'created_at', 'id'];
     }
 
     /**
@@ -65,15 +78,26 @@ final class ModuleVersion extends Model
      */
     public static function compareLatestRelease(self $left, self $right): int
     {
-        return [
-            $right->released_at?->getTimestamp() ?? 0,
-            $right->created_at?->getTimestamp() ?? 0,
-            $right->id,
-        ] <=> [
-            $left->released_at?->getTimestamp() ?? 0,
-            $left->created_at?->getTimestamp() ?? 0,
-            $left->id,
+        $leftValues = [
+            'released_at' => $left->released_at?->getTimestamp() ?? 0,
+            'created_at' => $left->created_at?->getTimestamp() ?? 0,
+            'id' => $left->id,
         ];
+        $rightValues = [
+            'released_at' => $right->released_at?->getTimestamp() ?? 0,
+            'created_at' => $right->created_at?->getTimestamp() ?? 0,
+            'id' => $right->id,
+        ];
+
+        foreach (self::latestReleaseOrderColumns() as $column) {
+            $comparison = $rightValues[$column] <=> $leftValues[$column];
+
+            if ($comparison !== 0) {
+                return $comparison;
+            }
+        }
+
+        return 0;
     }
 
     /**

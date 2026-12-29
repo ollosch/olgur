@@ -113,7 +113,7 @@ test('excludes expansion modules that have only unreleased versions', function (
         ->toBe(['core']);
 });
 
-test('eager loads only released versions for discoverable systems', function (): void {
+test('eager loads only each module latest released version for discoverable systems', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
@@ -142,7 +142,10 @@ test('eager loads only released versions for discoverable systems', function ():
         ->and($eagerLoadQueries)->not->toBeEmpty();
 
     foreach ($eagerLoadQueries as $sql) {
-        expect($sql)->toContain('released_at')->toContain('is not null');
+        expect(mb_strtolower($sql))
+            ->toContain('released_at')
+            ->toContain('is not null')
+            ->toContain('max(');
     }
 });
 

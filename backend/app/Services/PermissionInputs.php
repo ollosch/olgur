@@ -41,18 +41,10 @@ final readonly class PermissionInputs
      */
     public static function forSystems(User $user, Collection $systems): self
     {
-        $memberships = Membership::query()
-            ->where('user_id', $user->id)
-            ->whereIn('system_id', $systems->pluck('id'))
-            ->get();
+        /** @var array<int, string> $systemIds */
+        $systemIds = $systems->map(static fn (System $system): string => $system->id)->all();
 
-        $membershipsBySystem = [];
-        foreach ($memberships as $membership) {
-            $membershipsBySystem[$membership->system_id] = [
-                'admin' => $membership->admin,
-                'proofreader' => $membership->proofreader,
-            ];
-        }
+        $membershipsBySystem = self::membershipsBySystem($user, $systemIds);
 
         return new self($membershipsBySystem, [], [], []);
     }
@@ -66,18 +58,7 @@ final readonly class PermissionInputs
     {
         $moduleIds = $modules->pluck('id');
 
-        $memberships = Membership::query()
-            ->where('user_id', $user->id)
-            ->where('system_id', $system->id)
-            ->get();
-
-        $membershipsBySystem = [];
-        foreach ($memberships as $membership) {
-            $membershipsBySystem[$membership->system_id] = [
-                'admin' => $membership->admin,
-                'proofreader' => $membership->proofreader,
-            ];
-        }
+        $membershipsBySystem = self::membershipsBySystem($user, [$system->id]);
 
         $subscriptionsByModule = [];
         $subscriptions = Subscription::query()
@@ -89,12 +70,15 @@ final readonly class PermissionInputs
         }
 
         $releasedModules = [];
-        $releasedVersions = ModuleVersion::query()
+        /** @var array<int, string> $releasedModuleIds */
+        $releasedModuleIds = ModuleVersion::query()
             ->whereIn('module_id', $moduleIds)
             ->whereNotNull('released_at')
-            ->get(['module_id']);
-        foreach ($releasedVersions as $version) {
-            $releasedModules[$version->module_id] = true;
+            ->distinct()
+            ->pluck('module_id')
+            ->all();
+        foreach ($releasedModuleIds as $moduleId) {
+            $releasedModules[$moduleId] = true;
         }
 
         return new self(
@@ -133,5 +117,27 @@ final readonly class PermissionInputs
     public function hasReleasedVersion(string $moduleId): bool
     {
         return $this->releasedModules[$moduleId] ?? false;
+    }
+
+    /**
+     * @param  array<int, string>  $systemIds
+     * @return array<string, array{admin: bool, proofreader: bool}>
+     */
+    private static function membershipsBySystem(User $user, array $systemIds): array
+    {
+        $memberships = Membership::query()
+            ->where('user_id', $user->id)
+            ->whereIn('system_id', $systemIds)
+            ->get();
+
+        $membershipsBySystem = [];
+        foreach ($memberships as $membership) {
+            $membershipsBySystem[$membership->system_id] = [
+                'admin' => $membership->admin,
+                'proofreader' => $membership->proofreader,
+            ];
+        }
+
+        return $membershipsBySystem;
     }
 }

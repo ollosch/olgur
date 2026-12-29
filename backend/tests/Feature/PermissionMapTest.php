@@ -395,6 +395,35 @@ test('batched system permission maps use a constant number of queries as systems
     expect($largeCount)->toBe($smallCount);
 });
 
+test('batched module permission maps query distinct released module ids', function (): void {
+    $system = System::factory()->create();
+    $user = User::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    $released = Module::factory()->for($system)->create(['slug' => 'released']);
+    $unreleased = Module::factory()->for($system)->create(['slug' => 'unreleased']);
+    Subscription::factory()->for($user)->for($released)->create(['editor' => false]);
+    Subscription::factory()->for($user)->for($unreleased)->create(['editor' => false]);
+    ModuleVersion::factory()->count(3)->for($released)->released()->create();
+    ModuleVersion::factory()->count(2)->for($unreleased)->create(['released_at' => null]);
+    $permissionMap = resolve(PermissionMap::class);
+
+    $versionQueries = [];
+    DB::listen(function (QueryExecuted $query) use (&$versionQueries): void {
+        if (str_contains($query->sql, 'module_versions')) {
+            $versionQueries[] = $query->sql;
+        }
+    });
+
+    $maps = $permissionMap->moduleMaps($user, $system, collect([$released, $unreleased]));
+
+    expect($versionQueries)->toHaveCount(1)
+        ->and(mb_strtolower($versionQueries[0]))
+        ->toContain('distinct')
+        ->toContain('module_id')
+        ->and($maps[$released->id]['content.view_released'])->toBeTrue()
+        ->and($maps[$unreleased->id]['content.view_released'])->toBeFalse();
+});
+
 test('batched module permission maps use a constant number of queries as modules grow', function (): void {
     $system = System::factory()->create();
     $user = User::factory()->create();

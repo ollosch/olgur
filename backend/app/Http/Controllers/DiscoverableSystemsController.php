@@ -17,7 +17,7 @@ final class DiscoverableSystemsController
     {
         $systems = System::query()
             ->publiclyAvailable()
-            ->with('modules.releasedVersions')
+            ->with('modules.latestReleasedVersionRecord')
             ->orderBy('name')
             ->get();
 
