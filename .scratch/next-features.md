@@ -5,6 +5,9 @@
 - **Legacy `<br>` → newline conversion:** Rule content is canonical newlines; convert remaining legacy `<br>` line breaks manually during proofreading (do not bulk-migrate them in code).
 
 ## Next Features
+### End-to-end tests
+- **Small Playwright smoke suite:** Add browser-level e2e coverage for critical flows the unit/feature suites mock: registration/email verification, password reset session invalidation, post-login redirect sanitization, CSRF cookie/API base behavior, permission-gated UI actions, and public media access (`nosniff`). Keep it a focused smoke set rather than duplicating existing unit/feature coverage; install Playwright when prioritizing this work rather than mid-spec.
+
 ### Tank Tool
 - **HE vs vehicles (HE To Kill procedure):** Add the HE To Kill procedure against vehicles; the current To Kill engine rejects HE/SMOKE.
 - **ATT (Area Target Type) vs vehicles (C.1.5.5 IFT resolution/choice):** Add Area Target Type resolution against vehicles, including C.1.5.5 IFT resolution and the weapon/ammo choice.
