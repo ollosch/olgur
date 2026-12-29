@@ -196,6 +196,15 @@ export function displayRuleReference(ref: string): string {
   return parseRuleReference(ref).number
 }
 
+/**
+ * The RuleContent link token for a stored reference. Navigation keeps the
+ * stored reference unchanged; the visible label uses the shared reader-facing
+ * form (module prefixes stripped) so every surface renders it the same way.
+ */
+export function ruleReferenceContent(ref: string): string {
+  return `{{L:${ref}#${displayRuleReference(ref)}}}`
+}
+
 export interface FormatRuleReferenceOptions {
   globalRuleNumbers: boolean
   entryModuleId: string

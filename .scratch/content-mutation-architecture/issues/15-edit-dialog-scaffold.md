@@ -4,7 +4,7 @@
 
 **Blocked by:** 14
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `frontend/src/composables/useContentEditDialog.ts` (or equivalent shared scaffold) owning vee-validate form setup/reset-on-open, dirty tracking and `useDialogMechanics` discard flow, submit runner, read-only guard, disabled submit state, and mapping of field errors plus `errors.form`/`errors.base` to displayable form errors. It must allow `EditRuleDialog` to keep its Rule-specific comparison/release-propagation flow via a caller callback; `EditRuleDialog` and `EditIndexEntryDialog` keep their entity-specific fields, ParentPicker, search inputs, tags, and discard confirmation.
 - [ ] Add a shared dialog feedback component (e.g. `frontend/src/components/systems/ContentDialogFeedback.vue`) for the read-only/offline notice and non-field form error banner, reusable by Rule/Index edit and Rule delete dialogs; refactor `EditRuleDialog.vue` and `EditIndexEntryDialog.vue` to use it (keeping existing read-only copy/behavior).

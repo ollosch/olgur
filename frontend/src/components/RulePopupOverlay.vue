@@ -5,8 +5,9 @@ import { useInteractionStore } from '@/stores/interaction'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
 import { useRuleLinkTargets, type RuleLinkTarget } from '@/composables/useRuleLinkTargets'
+import { indexEntryModuleLabel } from '@/lib/indexEntryDisplay'
+import { ruleReferenceContent } from '@/lib/ruleReferences'
 import RuleContent from '@/components/RuleContent.vue'
-import type { IndexEntry } from '@/types/domain'
 
 const interaction = useInteractionStore()
 const { popupState: state } = storeToRefs(interaction)
@@ -24,16 +25,6 @@ const style = computed(() => {
   }
   return { ...base, top: `${state.value.y}px` }
 })
-
-function ruleRefContent(ref: string): string {
-  return `{{L:${ref}#${ref}}}`
-}
-
-function moduleLabel(entry: IndexEntry, entries: IndexEntry[]): string | null {
-  const moduleIds = new Set(entries.map((candidate) => candidate.module_id))
-  if (moduleIds.size < 2) return null
-  return contentStore.moduleById.get(entry.module_id)?.name ?? entry.module_id
-}
 
 function showUnavailable(target: RuleLinkTarget): void {
   state.value = {
@@ -158,10 +149,12 @@ function openRange(): void {
             <div class="flex items-baseline gap-1.5 mb-1">
               <p class="font-semibold text-foreground">{{ entry.term }}</p>
               <span
-                v-if="moduleLabel(entry, state.content.entries)"
+                v-if="
+                  indexEntryModuleLabel(entry, state.content.entries, contentStore.moduleById)
+                "
                 class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground"
               >
-                {{ moduleLabel(entry, state.content.entries) }}
+                {{ indexEntryModuleLabel(entry, state.content.entries, contentStore.moduleById) }}
               </span>
             </div>
             <RuleContent
@@ -176,7 +169,10 @@ function openRange(): void {
             <p v-if="entry.relations?.rule_refs?.length" class="text-foreground/60 mb-1">
               <span class="font-medium text-foreground/80">See rules: </span>
               <template v-for="(ref, refIndex) in entry.relations.rule_refs" :key="ref">
-                <RuleContent :content="ruleRefContent(ref)" :module-id="entry.module_id" /><span
+                <RuleContent
+                  :content="ruleReferenceContent(ref)"
+                  :module-id="entry.module_id"
+                /><span
                   v-if="refIndex < (entry.relations.rule_refs?.length ?? 0) - 1"
                   >,
                 </span>

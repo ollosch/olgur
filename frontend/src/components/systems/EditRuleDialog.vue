@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
-import { useForm } from 'vee-validate'
+import { computed, ref } from 'vue'
 import { isRuleComparisonIdentical, useContentStore } from '@/stores/content'
 import type { RuleComparison } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
@@ -20,9 +19,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { useDialogMechanics } from '@/composables/useDialogMechanics'
+import { useContentEditDialog } from '@/composables/useContentEditDialog'
+import type { ContentEditSubmitResult } from '@/composables/useContentEditDialog'
 import { useParentSelection } from '@/composables/useParentSelection'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
+import ContentDialogFeedback from './ContentDialogFeedback.vue'
 import ParentPicker from './ParentPicker.vue'
 import RuleSearchInput from './RuleSearchInput.vue'
 
@@ -31,7 +32,7 @@ interface Props {
   rule: Rule
 }
 
-interface FormValues {
+type FormValues = {
   number: string
   title: string
   content: string
@@ -45,35 +46,6 @@ const emit = defineEmits<{
 
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
-
-const { defineField, handleSubmit, errors, setErrors, setFieldValue, resetForm, meta } =
-  useForm<FormValues>()
-
-const { confirmOpen, submitting, onOpenChange, onCancel, onConfirmDiscard, runSubmit } =
-  useDialogMechanics({
-    open: () => props.open,
-    dirty: () => meta.value.dirty,
-    emitOpen: (open) => emit('update:open', open),
-  })
-
-const [ruleNumber, ruleNumberAttrs] = defineField('number')
-const [title, titleAttrs] = defineField('title')
-const [content, contentAttrs] = defineField('content')
-const [parentId] = defineField('parent_id')
-
-// ---------------------------------------------------------------------------
-// Parent selection
-// ---------------------------------------------------------------------------
-
-const { excludedIds, selectedParent, selectParent, clearParent } = useParentSelection<Rule>({
-  entityId: () => props.rule.id,
-  parentId: () => parentId.value ?? null,
-  childrenOf: (id) => contentStore.childrenMap.get(id) ?? [],
-  entityById: (id) => contentStore.rulesById.get(id),
-  setParentId: (id) => {
-    void setFieldValue('parent_id', id)
-  },
-})
 
 // ---------------------------------------------------------------------------
 // Released-version propagation
@@ -134,85 +106,103 @@ async function loadComparison(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Reset on open
+// Shared edit-dialog lifecycle
 // ---------------------------------------------------------------------------
 
-watch(
-  () => props.open,
-  (val) => {
-    if (val) {
-      resetForm({
-        values: {
-          number: props.rule.number,
-          title: props.rule.title,
-          content: props.rule.content.replaceAll('<br>', '\n'),
-          parent_id: props.rule.parent_id,
-        },
-      })
-      void loadComparison()
-    } else {
-      cancelComparison()
-    }
-  },
-  { immediate: true },
-)
+async function submitValues(values: FormValues): Promise<ContentEditSubmitResult> {
+  const result = await contentStore.updateRule(
+    systemStore.currentSystem?.id ?? '',
+    props.rule.module_id,
+    props.rule.id,
+    {
+      number: values.number,
+      title: values.title,
+      content: values.content,
+      parent_id: values.parent_id ?? null,
+      sort_order: props.rule.sort_order,
+    },
+  )
 
-onUnmounted(cancelComparison)
+  if (!result.ok) return result
 
-// ---------------------------------------------------------------------------
-// Submit
-// ---------------------------------------------------------------------------
-
-const onSubmit = handleSubmit(async (values) => {
-  if (contentStore.readOnly) return
-
-  await runSubmit(async () => {
-    const result = await contentStore.updateRule(
+  if (
+    propagateToRelease.value &&
+    offerReleasePropagation.value &&
+    comparison.value &&
+    versionId.value !== ''
+  ) {
+    const amendment = await contentStore.amendReleasedRule(
       systemStore.currentSystem?.id ?? '',
       props.rule.module_id,
-      props.rule.id,
-      {
-        number: values.number,
-        title: values.title,
-        content: values.content,
-        parent_id: values.parent_id ?? null,
-        sort_order: props.rule.sort_order,
-      },
+      versionId.value,
+      comparison.value.released.snapshotId,
+      comparison.value.expectedRevision,
+      values.content,
     )
 
-    if (!result.ok) {
-      setErrors(result.errors as Partial<Record<keyof FormValues, string>>)
-      return false
-    }
-
-    if (
-      propagateToRelease.value &&
-      offerReleasePropagation.value &&
-      comparison.value &&
-      versionId.value !== ''
-    ) {
-      const amendment = await contentStore.amendReleasedRule(
-        systemStore.currentSystem?.id ?? '',
-        props.rule.module_id,
-        versionId.value,
-        comparison.value.released.snapshotId,
-        comparison.value.expectedRevision,
-        values.content,
-      )
-
-      if (!amendment.ok) {
-        setErrors({
+    if (!amendment.ok) {
+      return {
+        ok: false,
+        errors: {
           content:
             amendment.errors['content'] ??
             amendment.errors['form'] ??
+            amendment.errors['base'] ??
             'Failed to update the released version.',
-        })
-        return false
+        },
       }
     }
+  }
 
-    return true
-  })
+  return { ok: true }
+}
+
+const {
+  defineField,
+  errors,
+  setFieldValue,
+  confirmOpen,
+  submitDisabled,
+  readOnly,
+  formErrors,
+  onSubmit,
+  onOpenChange,
+  onCancel,
+  onConfirmDiscard,
+} = useContentEditDialog<FormValues>({
+  open: () => props.open,
+  emitOpen: (open) => emit('update:open', open),
+  readOnly: () => contentStore.readOnly,
+  initialValues: () => ({
+    number: props.rule.number,
+    title: props.rule.title,
+    content: props.rule.content.replaceAll('<br>', '\n'),
+    parent_id: props.rule.parent_id,
+  }),
+  submit: submitValues,
+  onOpen: () => {
+    void loadComparison()
+  },
+  onClose: cancelComparison,
+})
+
+const [ruleNumber, ruleNumberAttrs] = defineField('number')
+const [title, titleAttrs] = defineField('title')
+const [content, contentAttrs] = defineField('content')
+const [parentId] = defineField('parent_id')
+
+// ---------------------------------------------------------------------------
+// Parent selection
+// ---------------------------------------------------------------------------
+
+const { excludedIds, selectedParent, selectParent, clearParent } = useParentSelection<Rule>({
+  entityId: () => props.rule.id,
+  parentId: () => parentId.value ?? null,
+  childrenOf: (id) => contentStore.childrenMap.get(id) ?? [],
+  entityById: (id) => contentStore.rulesById.get(id),
+  setParentId: (id) => {
+    void setFieldValue('parent_id', id)
+  },
 })
 </script>
 
@@ -300,17 +290,11 @@ const onSubmit = handleSubmit(async (values) => {
           </span>
         </label>
 
-        <p
-          v-if="contentStore.readOnly"
-          class="rounded-md bg-amber-500/15 px-3 py-2 text-xs text-amber-400"
-        >
-          You are offline or signed out. Your changes are kept in this window and have not been
-          saved. Reconnect, then save.
-        </p>
+        <ContentDialogFeedback :read-only="readOnly" :form-errors="formErrors" />
 
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="submitting || contentStore.readOnly">Save</Button>
+          <Button type="submit" :disabled="submitDisabled">Save</Button>
         </DialogFooter>
       </form>
     </DialogContent>

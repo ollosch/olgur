@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { useForm } from 'vee-validate'
+import { computed } from 'vue'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import { formatRuleReference } from '@/lib/ruleReferences'
@@ -24,9 +23,11 @@ import {
   TagsInputItemDelete,
   TagsInputItemText,
 } from '@/components/ui/tags-input'
-import { useDialogMechanics } from '@/composables/useDialogMechanics'
+import { useContentEditDialog } from '@/composables/useContentEditDialog'
+import type { ContentEditSubmitResult } from '@/composables/useContentEditDialog'
 import { useParentSelection } from '@/composables/useParentSelection'
 import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
+import ContentDialogFeedback from './ContentDialogFeedback.vue'
 import IndexEntrySearchInput from './IndexEntrySearchInput.vue'
 import ParentPicker from './ParentPicker.vue'
 import RuleSearchInput from './RuleSearchInput.vue'
@@ -36,7 +37,7 @@ interface Props {
   entry: IndexEntry
 }
 
-interface FormValues {
+type FormValues = {
   term: string
   definition: string
   notes: string
@@ -53,15 +54,65 @@ const emit = defineEmits<{
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
 
-const { defineField, handleSubmit, errors, setErrors, setFieldValue, resetForm, meta } =
-  useForm<FormValues>()
+// ---------------------------------------------------------------------------
+// Shared edit-dialog lifecycle
+// ---------------------------------------------------------------------------
 
-const { confirmOpen, submitting, onOpenChange, onCancel, onConfirmDiscard, runSubmit } =
-  useDialogMechanics({
-    open: () => props.open,
-    dirty: () => meta.value.dirty,
-    emitOpen: (open) => emit('update:open', open),
-  })
+async function submitValues(values: FormValues): Promise<ContentEditSubmitResult> {
+  const result = await contentStore.updateIndexEntry(
+    systemStore.currentSystem?.id ?? '',
+    props.entry.module_id,
+    props.entry.id,
+    {
+      term: values.term,
+      definition: values.definition,
+      notes: values.notes,
+      parent_id: values.parent_id ?? null,
+      rule_refs: values.rule_refs,
+      see_also: values.see_also,
+    },
+  )
+
+  if (!result.ok) return result
+  return { ok: true }
+}
+
+const {
+  defineField,
+  errors,
+  setFieldValue,
+  confirmOpen,
+  submitDisabled,
+  readOnly,
+  formErrors,
+  onSubmit,
+  onOpenChange,
+  onCancel,
+  onConfirmDiscard,
+} = useContentEditDialog<FormValues>({
+  open: () => props.open,
+  emitOpen: (open) => emit('update:open', open),
+  readOnly: () => contentStore.readOnly,
+  initialValues: () => ({
+    term: props.entry.term,
+    definition: props.entry.definition,
+    notes: props.entry.notes ?? '',
+    parent_id: props.entry.parent_id,
+    rule_refs: props.entry.relations?.rule_refs ?? [],
+    see_also: props.entry.relations?.see_also ?? [],
+  }),
+  fieldAliases: {
+    'relations.rule_refs': 'rule_refs',
+    'relations.see_also': 'see_also',
+  },
+  submit: submitValues,
+  onOpen: () => {
+    const systemId = systemStore.currentSystem?.id
+    if (systemId) {
+      void contentStore.fetchMissingModules(systemId, systemStore.modules)
+    }
+  },
+})
 
 const [term, termAttrs] = defineField('term')
 const [definition, definitionAttrs] = defineField('definition')
@@ -120,63 +171,6 @@ function addSeeAlso(entry: IndexEntry): void {
     setFieldValue('see_also', [...current, entry.term])
   }
 }
-
-// ---------------------------------------------------------------------------
-// Reset on open
-// ---------------------------------------------------------------------------
-
-watch(
-  () => props.open,
-  (val) => {
-    if (val) {
-      const systemId = systemStore.currentSystem?.id
-      if (systemId) {
-        void contentStore.fetchMissingModules(systemId, systemStore.modules)
-      }
-
-      resetForm({
-        values: {
-          term: props.entry.term,
-          definition: props.entry.definition,
-          notes: props.entry.notes ?? '',
-          parent_id: props.entry.parent_id,
-          rule_refs: props.entry.relations?.rule_refs ?? [],
-          see_also: props.entry.relations?.see_also ?? [],
-        },
-      })
-    }
-  },
-  { immediate: true },
-)
-
-// ---------------------------------------------------------------------------
-// Submit
-// ---------------------------------------------------------------------------
-
-const onSubmit = handleSubmit(async (values) => {
-  await runSubmit(async () => {
-    const result = await contentStore.updateIndexEntry(
-      systemStore.currentSystem?.id ?? '',
-      props.entry.module_id,
-      props.entry.id,
-      {
-        term: values.term,
-        definition: values.definition,
-        notes: values.notes,
-        parent_id: values.parent_id ?? null,
-        rule_refs: values.rule_refs,
-        see_also: values.see_also,
-      },
-    )
-
-    if (!result.ok) {
-      setErrors(result.errors as Partial<Record<keyof FormValues, string>>)
-      return false
-    }
-
-    return true
-  })
-})
 </script>
 
 <template>
@@ -316,9 +310,11 @@ const onSubmit = handleSubmit(async (values) => {
           </Field>
         </FieldGroup>
 
+        <ContentDialogFeedback :read-only="readOnly" :form-errors="formErrors" />
+
         <DialogFooter>
           <Button variant="ghost" type="button" @click="onCancel"> Cancel </Button>
-          <Button type="submit" :disabled="submitting">Save</Button>
+          <Button type="submit" :disabled="submitDisabled">Save</Button>
         </DialogFooter>
       </form>
     </DialogContent>

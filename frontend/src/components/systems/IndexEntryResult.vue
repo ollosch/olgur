@@ -2,7 +2,8 @@
 import { ref, computed } from 'vue'
 import type { IndexEntry } from '@/types/domain'
 import { ChevronDown, ChevronRight, Pencil } from '@lucide/vue'
-import { displayRuleReference } from '@/lib/ruleReferences'
+import { indexEntryModuleLabel } from '@/lib/indexEntryDisplay'
+import { ruleReferenceContent } from '@/lib/ruleReferences'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useContentStore } from '@/stores/content'
 import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
@@ -42,21 +43,18 @@ const hasChildren = computed(() => children.value.length > 0)
  * Label the source Module when the same term appears in another Module in the
  * active Index, so separate duplicate entries stay distinguishable.
  */
-const moduleLabel = computed((): string | null => {
-  const matches = contentStore.indexEntriesByTerm.get(props.entry.term) ?? []
-  const moduleIds = new Set(matches.map((match) => match.module_id))
-  if (moduleIds.size < 2) return null
-  return contentStore.moduleById.get(props.entry.module_id)?.name ?? props.entry.module_id
-})
+const moduleLabel = computed((): string | null =>
+  indexEntryModuleLabel(
+    props.entry,
+    contentStore.indexEntriesByTerm.get(props.entry.term) ?? [],
+    contentStore.moduleById,
+  ),
+)
 
 function ruleRefs(entry: IndexEntry): string[] {
   // Keep broken references visible so the reader can see the entry is damaged;
   // they render in the disabled state.
   return entry.relations?.rule_refs ?? []
-}
-
-function ruleRefContent(ref: string): string {
-  return `{{L:${ref}#${displayRuleReference(ref)}}}`
 }
 </script>
 
@@ -135,7 +133,7 @@ function ruleRefContent(ref: string): string {
         v-for="ref in ruleRefs(entry)"
         :key="ref"
         class="ml-2 font-mono text-xs"
-        :content="ruleRefContent(ref)"
+        :content="ruleReferenceContent(ref)"
         :module-id="entry.module_id"
       />
     </div>

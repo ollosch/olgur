@@ -4,6 +4,7 @@ import {
   formatRuleReference,
   parseRuleRange,
   parseRuleReference,
+  ruleReferenceContent,
 } from '@/lib/ruleReferences'
 import type { Module, Rule } from '@/types/domain'
 
@@ -94,6 +95,20 @@ describe('displayRuleReference', () => {
 
   it('strips the module prefix from both range endpoints', () => {
     expect(displayRuleReference('o:O.5.1-O.5.3')).toBe('O.5.1-O.5.3')
+  })
+})
+
+describe('ruleReferenceContent', () => {
+  it('keeps a bare reference as both the navigation ref and label', () => {
+    expect(ruleReferenceContent('1.2')).toBe('{{L:1.2#1.2}}')
+  })
+
+  it('keeps the stored qualified ref for navigation and strips the prefix from the label', () => {
+    expect(ruleReferenceContent('o:O.5.1')).toBe('{{L:o:O.5.1#O.5.1}}')
+  })
+
+  it('strips the prefix from both range endpoints in the label only', () => {
+    expect(ruleReferenceContent('o:O.5.1-O.5.3')).toBe('{{L:o:O.5.1-O.5.3#O.5.1-O.5.3}}')
   })
 })
 

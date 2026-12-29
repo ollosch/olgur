@@ -545,6 +545,40 @@ describe('rendered Rule link availability', () => {
     expect(wrapper.text()).toContain('Rule unavailable.')
   })
 
+  it('renders the same reader-facing label for a qualified Rule reference in Index results and the acronym popup', async () => {
+    const entry = makeIndexEntry('idx-ref', {
+      module_id: 'core',
+      term: 'Fire',
+      definition: 'Fire.',
+      relations: { rule_refs: ['exp:E.1'] },
+    })
+
+    const indexWrapper = mount(IndexEntryResult, { props: { entry } })
+    const indexLink = indexWrapper.find('a[data-rule-number="E.1"]')
+    expect(indexLink.exists()).toBe(true)
+    expect(indexLink.text()).toBe('E.1')
+    expect(indexLink.attributes('data-rule-module')).toBe('exp')
+
+    const interactionStore = useInteractionStore()
+    interactionStore.popupState = {
+      visible: true,
+      content: { type: 'acronym', entries: [entry] },
+      x: 0,
+      y: 0,
+      above: false,
+    }
+
+    const popup = mount(RulePopupOverlay, {
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    const popupLink = popup.find('a[data-rule-number="E.1"]')
+    expect(popupLink.exists()).toBe(true)
+    expect(popupLink.text()).toBe('E.1')
+    expect(popupLink.attributes('data-rule-module')).toBe('exp')
+  })
+
   it('keeps an inactive Index rule reference clickable and disables a broken one', () => {
     const entry = makeIndexEntry('idx1', {
       module_id: 'core',
