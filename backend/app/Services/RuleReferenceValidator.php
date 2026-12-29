@@ -76,14 +76,16 @@ final readonly class RuleReferenceValidator
             return null;
         }
 
+        $parsed = RuleReferenceParser::parseReference($reference);
         $range = RuleReferenceParser::parseRange($reference);
         assert($range !== null);
         $from = RuleReferenceParser::parseReference($range['from'])['number'];
         $to = RuleReferenceParser::parseReference($range['to'])['number'];
+        $authoredRange = ($parsed['slug'] === null ? '' : $parsed['slug'].':').$parsed['number'];
 
         return sprintf(
             'Rule range "%s" is reversed: %s comes after %s in document order.',
-            RuleReferenceParser::parseReference($reference)['number'],
+            $authoredRange,
             $from,
             $to,
         );

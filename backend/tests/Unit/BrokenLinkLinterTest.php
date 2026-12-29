@@ -108,7 +108,7 @@ it('does not resolve a bare token in another module without global numbers', fun
 
 it('resolves a qualified token with a known slug and number', function (): void {
     $modules = [
-        module('core', ['1.1'], [['number' => '1.1', 'content' => 'Core.']]),
+        module('core', ['1.1'], [['number' => '1.1', 'content' => 'Core.']], isCore: true),
         module('expansion', ['2.1'], [['number' => '2.1', 'content' => 'See {{L:core:1.1}}.']]),
     ];
 
@@ -147,7 +147,7 @@ it('flags a qualified token whose slug is unknown', function (): void {
 
 it('flags a qualified token whose number is missing from the named module', function (): void {
     $modules = [
-        module('core', ['1.1'], [['number' => '1.1', 'content' => 'See {{L:core:9.9}}.']]),
+        module('core', ['1.1'], [['number' => '1.1', 'content' => 'See {{L:core:9.9}}.']], isCore: true),
     ];
 
     $broken = BrokenLinkLinter::lint(false, $modules);
@@ -247,7 +247,7 @@ it('flags an index entry rule ref in another module without global numbers', fun
 
 it('resolves a qualified index entry rule ref in the named module', function (): void {
     $modules = [
-        module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['core:1.1']]]),
+        module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['core:1.1']]], true),
     ];
 
     expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
@@ -255,7 +255,7 @@ it('resolves a qualified index entry rule ref in the named module', function ():
 
 it('flags a qualified index entry rule ref whose number is missing from the named module', function (): void {
     $modules = [
-        module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['core:9.9']]]),
+        module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['core:9.9']]], true),
     ];
 
     $broken = BrokenLinkLinter::lint(false, $modules);
@@ -282,7 +282,7 @@ it('flags a qualified index entry rule ref whose module is unknown', function ()
 
 it('resolves a qualified index entry range ref when both endpoints exist', function (): void {
     $modules = [
-        module('core', ['C.3.3.2', 'C.3.3.3'], [], [['term' => 'TH vs Multi-Levels', 'refs' => ['core:C.3.3.2-C.3.3.3']]]),
+        module('core', ['C.3.3.2', 'C.3.3.3'], [], [['term' => 'TH vs Multi-Levels', 'refs' => ['core:C.3.3.2-C.3.3.3']]], true),
     ];
 
     expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
@@ -298,7 +298,7 @@ it('applies the qualified prefix to both index entry range endpoints', function 
 
 it('ignores a qualified index entry rule ref into an ignored chapter', function (): void {
     $modules = [
-        module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['core:O.1.2']]]),
+        module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['core:O.1.2']]], true),
     ];
 
     expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
@@ -376,7 +376,7 @@ it('still flags a broken reference into a non-ignored chapter', function (): voi
 
 it('resolves trimmed labeled and case-folded references locally and globally', function (): void {
     $local = [
-        module('core', ['1.1', 'A.1'], [['number' => '1.1', 'content' => 'See {{L:  core : a.1 # Label }}.']]),
+        module('core', ['1.1', 'A.1'], [['number' => '1.1', 'content' => 'See {{L:  core : a.1 # Label }}.']], isCore: true),
     ];
     $global = [
         module('core', ['A.1'], [['number' => 'A.1', 'content' => 'See {{L:a.1}}.']]),
@@ -444,7 +444,7 @@ it('reports cross-module and orphan ranges as invalid_range', function (): void 
             ['number' => '1.9', 'content' => '', 'parent_id' => 'missing-parent', 'sort_order' => 1],
         ], [
             ['term' => 'Alpha', 'refs' => ['core:1.1-exp:E.1']],
-        ]),
+        ], true),
         module('exp', ['E.1']),
     ];
 

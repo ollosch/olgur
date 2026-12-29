@@ -345,7 +345,7 @@ final class RuleReferenceResolver
     private function moduleBySlug(string $slug): ?array
     {
         $moduleId = $slug === 'core'
-            ? ($this->coreModuleId ?? $this->moduleIdBySlug['core'] ?? null)
+            ? $this->coreModuleId
             : ($this->moduleIdBySlug[$slug] ?? null);
 
         if ($moduleId === null) {

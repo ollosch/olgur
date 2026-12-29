@@ -244,7 +244,7 @@ describe('shared rule-reference contract fixture', () => {
 
   it('classifies every shared contract lint vector', () => {
     const lookups = new Map<string, RuleReferenceLookup>()
-    for (const vector of fixture.lint) {
+    const outcomes = fixture.lint.map((vector) => {
       let lookup = lookups.get(vector.system)
       if (!lookup) {
         lookup = makeLookup(fixture.systems[vector.system]!)
@@ -256,15 +256,33 @@ describe('shared rule-reference contract fixture', () => {
         ? parseRuleReference(range.from).number
         : parseRuleReference(vector.reference).number
       const chapter = from.trim().charAt(0).toUpperCase()
-      const ignored = fixture.ignored_chapters.includes(chapter)
-      expect(ignored).toBe(vector.ignored)
 
-      const resolution = resolveRuleReference(
-        vector.reference,
-        contextFromFixture(vector.context),
-        lookup,
-      )
-      expect(ignored ? null : resolution.reason).toBe(vector.reason)
+      return {
+        vector,
+        ignoredByChapter: fixture.ignored_chapters.includes(chapter),
+        resolution: resolveRuleReference(
+          vector.reference,
+          contextFromFixture(vector.context),
+          lookup,
+        ),
+      }
+    })
+
+    for (const { vector, ignoredByChapter } of outcomes) {
+      expect(ignoredByChapter).toBe(vector.ignored)
+    }
+
+    const ignoredOutcomes = outcomes.filter(({ vector }) => vector.ignored)
+    const reportedOutcomes = outcomes.filter(({ vector }) => !vector.ignored)
+
+    expect(ignoredOutcomes.length).toBeGreaterThan(0)
+    expect(ignoredOutcomes.every(({ ignoredByChapter }) => ignoredByChapter)).toBe(true)
+    expect(ignoredOutcomes.every(({ vector }) => vector.reason === null)).toBe(true)
+    // Ignored-chapter suppression is meaningful only if it hides a real resolution failure.
+    expect(ignoredOutcomes.some(({ resolution }) => resolution.reason !== null)).toBe(true)
+
+    for (const { vector, resolution } of reportedOutcomes) {
+      expect(resolution.reason).toBe(vector.reason)
     }
   })
 })

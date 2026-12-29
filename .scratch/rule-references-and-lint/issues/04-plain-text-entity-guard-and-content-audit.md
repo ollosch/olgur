@@ -12,7 +12,7 @@
 - [x] Record the audit result (scanned files, findings, fixes/remaining proofreading notes) in the ticket/commit notes; do not add any new Markdown entity feature or parser change.
 - [x] Verify frontend `bun run test:unit -- --run`, `bun run type-check`, `bun run lint`; if any PHP files/tests change, also run `docker exec olgur-workspace-1 composer test`.
 
-## Completion notes
+## Comments
 
 Audit (2026-12-29): scanned 45 `backend/data/**/*.json` files (28 imported/content files; 17 backups/manifests/work/reports/Counters not edited).
 

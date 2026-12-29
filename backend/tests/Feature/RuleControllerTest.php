@@ -1243,3 +1243,25 @@ test('validates module-local ranges against the owning module order', function (
 
     assertDatabaseMissing('rules', ['number' => 'E.1', 'module_id' => $expansion->id]);
 });
+
+test('rejects a per-endpoint-qualified reversed range with the authored range in the message', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create(['slug' => 'o']);
+    Rule::factory()->for($module)->create(['number' => 'O.1', 'sort_order' => 0]);
+    Rule::factory()->for($module)->create(['number' => 'O.2', 'sort_order' => 1]);
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+        ...$this->payload,
+        'number' => 'O.3',
+        'content' => 'See {{L:o:O.2-o:O.1#Label}}.',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([
+            'content' => 'Rule range "o:O.2-o:O.1" is reversed: O.2 comes after O.1 in document order.',
+        ]);
+
+    assertDatabaseMissing('rules', ['number' => 'O.3', 'module_id' => $module->id]);
+});

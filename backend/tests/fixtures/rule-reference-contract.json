@@ -324,6 +324,22 @@
         }
       ]
     },
+    "core_slug_only": {
+      "global_rule_numbers": false,
+      "modules": [
+        {
+          "id": "core-module",
+          "slug": "core",
+          "is_core": false,
+          "active": true,
+          "load_failed": false,
+          "readable": true,
+          "rules": [
+            { "id": "core-slug-9-9", "number": "9.9", "parent_id": null, "sort_order": 0 }
+          ]
+        }
+      ]
+    },
     "failures": {
       "global_rule_numbers": false,
       "modules": [
@@ -595,6 +611,30 @@
         "state": "unavailable",
         "reason": "unknown_slug",
         "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "reserved core qualifier is unavailable without an is_core module",
+      "system": "core_slug_only",
+      "reference": "core:9.9",
+      "context": {},
+      "expected": {
+        "state": "unavailable",
+        "reason": "unknown_slug",
+        "rule": null,
+        "range": null
+      }
+    },
+    {
+      "name": "unqualified reference resolves inside a non-core module slugged core",
+      "system": "core_slug_only",
+      "reference": "9.9",
+      "context": { "module_id": "core-module" },
+      "expected": {
+        "state": "active",
+        "reason": null,
+        "rule": { "module_id": "core-module", "number": "9.9" },
         "range": null
       }
     },
@@ -1323,6 +1363,14 @@
       "system": "local",
       "reference": "missing:1.1",
       "context": { "module_id": "core" },
+      "ignored": false,
+      "reason": "unknown_slug"
+    },
+    {
+      "name": "reserved core qualifier does not fall back to a non-core module slug",
+      "system": "core_slug_only",
+      "reference": "core:9.9",
+      "context": { "module_id": "core-module" },
       "ignored": false,
       "reason": "unknown_slug"
     },
