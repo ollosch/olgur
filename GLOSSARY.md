@@ -4,6 +4,8 @@ Olgur is a web application for reading and maintaining tabletop and wargame refe
 
 ## Language
 
+New identifiers, UI copy, prose, and tests use the glossary terms below. Existing technical keys (API paths, content-kind strings, manifest/cache keys, model/table names, and TypeScript field names) stay as documented encodings of those terms and are not renamed by terminology passes.
+
 ### Access and roles
 
 **Olgur core**:
@@ -80,8 +82,9 @@ The printed counter artwork representing a vehicle or ordnance record in **Game 
 _Avoid_: Vehicle image, tank image, counter artwork
 
 **Index entry**:
-A term with a definition inside a hierarchical glossary tree in a **Module**.
-_Avoid_: Glossary item
+A term with a definition inside a hierarchical **Index entry** tree in a **Module**.
+_Technical encodings_: model `IndexEntry` / table `index_entries` and wire kind `index_entry`; the `index` content kind and released route/manifest/cache key (`/versions/{version}/index`, `content.index`, `versions.index`) versus the Draft collection route `/index-entries`. Existing keys are not renamed.
+_Avoid_: Glossary item; calling an **Index entry** "index" alone in prose
 
 **Sequence of Play** (SOP):
 A **System**'s ordered pre-game and game phases, supplied by a **Module** as **Game data** and opened from the toolbar in one responsive surface. The selected **Module**'s Sequence of Play takes precedence over the **Core module**'s. Its display title comes from the source content's title; only ASL uses the **Advanced Sequence of Play (ASOP)**.
@@ -89,6 +92,7 @@ _Avoid_: Turn sequence
 
 **Game data**:
 A **Module**'s content other than **Rules** and **Index entries**, including the Sequence of Play, **Scenarios**, and data for **Tools** and tables.
+_Technical encodings_: model `GameDatum` / table `game_data`, released route/manifest/cache key `game-data`, frontend `gameData` maps/adapters, and wire kind `game_datum`. Existing keys are not renamed.
 _Avoid_: Game item, asset
 
 **Table**:
@@ -100,7 +104,7 @@ A selectable entry in a **Table** whose label and value contribute to a total sh
 _Avoid_: Bonus, adjustment
 
 **Draft content**:
-The rules, index entries, and game data that **Editors** modify directly and that are not published yet. An ordinary **Subscription** does not by itself grant access to it.
+The **Rules**, **Index entries**, and **Game data** that **Editors** modify directly and that are not published yet. An ordinary **Subscription** does not by itself grant access to it.
 _Avoid_: Live content, working copy
 
 **Draft change**:
@@ -168,5 +172,9 @@ A per-entity note submitted at publish time describing a semantic change.
 _Avoid_: Changelog
 
 **Manifest**:
-The per-system response telling the frontend which released version and content URLs each module has.
-_Avoid_: Index, catalogue
+The per-system release/content response (`GET /api/systems/{system}/manifest`, `SystemManifestController`, `ManifestEntry`) telling the frontend which released version and content URLs each module has. It is not an importer or compiler input: call the importer input an **Import manifest** and qualify compiler or local inputs explicitly (for example a formation roster manifest).
+_Avoid_: Index, catalogue; unqualified "Manifest" for importer or compiler inputs
+
+**Import manifest**:
+An importer input descriptor (`data/*/index.json`, `App\Data\GameImportManifest`, loaded by `GameImportManifestLoader`) declaring a **System**, its **Modules**, and their Rules, Index entry, and Game data files. Roster and other local compiler inputs are qualified local manifests, not the **Manifest**.
+_Avoid_: Manifest
