@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ContentEntityType;
 use Database\Factories\ProofreadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -31,34 +32,12 @@ final class Proofread extends Model
 
     use HasUlids;
 
-    public const string ENTITY_TYPE_RULE = 'rule';
-
-    public const string ENTITY_TYPE_INDEX_ENTRY = 'index_entry';
-
-    public const string ENTITY_TYPE_GAME_DATUM = 'game_datum';
-
     /**
-     * The entity types a proofread can target.
-     *
-     * @var list<string>
+     * Resolve the target entity for a proofread through the kind descriptor.
      */
-    public const array ENTITY_TYPES = [
-        self::ENTITY_TYPE_RULE,
-        self::ENTITY_TYPE_INDEX_ENTRY,
-        self::ENTITY_TYPE_GAME_DATUM,
-    ];
-
-    /**
-     * Resolve the target entity for a proofread, keyed by entity type.
-     */
-    public static function resolveEntity(string $entityType, string $entityId): Rule|IndexEntry|GameDatum|null
+    public static function resolveEntity(ContentEntityType $entityType, string $entityId): Rule|IndexEntry|GameDatum|null
     {
-        return match ($entityType) {
-            self::ENTITY_TYPE_RULE => Rule::query()->find($entityId),
-            self::ENTITY_TYPE_INDEX_ENTRY => IndexEntry::query()->find($entityId),
-            self::ENTITY_TYPE_GAME_DATUM => GameDatum::query()->find($entityId),
-            default => null,
-        };
+        return $entityType->resolve($entityId);
     }
 
     /**

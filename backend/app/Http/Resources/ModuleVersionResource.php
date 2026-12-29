@@ -34,7 +34,7 @@ final class ModuleVersionResource extends JsonResource
             'updated_at' => $version->updated_at,
             'release_notes' => $version->releaseNotes->map(
                 fn (ModuleVersionReleaseNote $note): array => [
-                    'entity_type' => $note->entity_type,
+                    'entity_type' => $note->entity_type->value,
                     'entity_id' => $note->entity_id,
                     'note' => $note->note,
                 ],

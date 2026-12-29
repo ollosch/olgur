@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Enums\ContentEntityType;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\User;
@@ -46,7 +47,7 @@ final class StoreModuleVersionRequest extends FormRequest
             'notes' => ['present', 'string', 'max:65535'],
             'expected_draft_revision' => ['required', 'integer', 'min:0'],
             'release_notes' => ['present', 'array'],
-            'release_notes.*.entity_type' => ['required', 'string', Rule::in(['rule', 'index_entry', 'game_datum'])],
+            'release_notes.*.entity_type' => ['required', 'string', Rule::enum(ContentEntityType::class)],
             'release_notes.*.entity_id' => ['required', 'string'],
             'release_notes.*.note' => ['present', 'string', 'max:65535'],
         ];

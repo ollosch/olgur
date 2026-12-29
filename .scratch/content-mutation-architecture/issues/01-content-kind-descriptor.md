@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add `backend/app/Enums/ContentEntityType.php` backed string enum (`Rule = 'rule'`, `IndexEntry = 'index_entry'`, `GameDatum = 'game_datum'`) exposing `modelClass()`, `versionModelClass()`, `isTree()`, `resolve(string $id)`, `draftSnapshot(Model $entity)`, `backEditFields(): array<string, 'string'|'array'>` (Rule `content => string`; IndexEntry `definition => string`, `notes => string`; GameDatum `content => array`), released payload/read metadata, and `label()`.
 - [ ] Use `Rule::enum(ContentEntityType::class)` in `backend/app/Http/Requests/AmendModuleVersionRequest.php`, `backend/app/Http/Requests/StoreModuleVersionRequest.php`, and `backend/app/Http/Requests/Concerns/ResolvesProofreadEntity.php`; remove the string `Rule::in([...])` lists and `Proofread::ENTITY_TYPES` string table. Add enum casts for `entity_type` on `backend/app/Models/ModuleDraftChange.php` and `backend/app/Models/ModuleVersionReleaseNote.php`, emitting `->value` from the API resources.

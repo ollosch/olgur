@@ -28,11 +28,12 @@ final readonly class PendingSemanticGroups
 
         foreach ($changes as $change) {
             /** @var ModuleDraftChange $change */
-            $key = $change->entity_type.':'.$change->entity_id;
+            $entityType = $change->entity_type->value;
+            $key = $entityType.':'.$change->entity_id;
 
             if (! array_key_exists($key, $groups)) {
                 $groups[$key] = [
-                    'entity_type' => $change->entity_type,
+                    'entity_type' => $entityType,
                     'entity_id' => $change->entity_id,
                 ];
             }

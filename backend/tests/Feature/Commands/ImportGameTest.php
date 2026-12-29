@@ -2655,7 +2655,7 @@ test('--create-version groups pending semantic changes into one release note per
 
     expect($notes)->toHaveCount(2)
         ->and($notes->pluck('note')->unique()->values()->all())->toBe(['Included in imported release.'])
-        ->and($notes->map(fn (ModuleVersionReleaseNote $note): string => $note->entity_type.':'.$note->entity_id)->sort()->values()->all())
+        ->and($notes->map(fn (ModuleVersionReleaseNote $note): string => $note->entity_type->value.':'.$note->entity_id)->sort()->values()->all())
         ->toBe(collect(['rule:'.$rule->id, 'index_entry:'.$indexEntry->id])->sort()->values()->all());
 
     removeGameDir($dir);

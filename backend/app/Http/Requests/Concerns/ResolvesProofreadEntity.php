@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Concerns;
 
+use App\Enums\ContentEntityType;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
 use App\Models\Proofread;
@@ -27,7 +28,7 @@ trait ResolvesProofreadEntity
     public function proofreadEntityRules(): array
     {
         return [
-            'entity_type' => ['required', Rule::in(Proofread::ENTITY_TYPES)],
+            'entity_type' => ['required', Rule::enum(ContentEntityType::class)],
             'entity_id' => ['required', 'string', 'ulid'],
         ];
     }
@@ -52,7 +53,7 @@ trait ResolvesProofreadEntity
                 $user = $this->user();
 
                 $entity = Proofread::resolveEntity(
-                    $this->string('entity_type')->toString(),
+                    $this->resolvedEntityType(),
                     $this->string('entity_id')->toString(),
                 );
 
@@ -78,12 +79,20 @@ trait ResolvesProofreadEntity
     }
 
     /**
+     * Resolve the validated proofread target entity type descriptor.
+     */
+    public function resolvedEntityType(): ContentEntityType
+    {
+        return ContentEntityType::from($this->string('entity_type')->toString());
+    }
+
+    /**
      * Resolve the validated proofread target entity.
      */
     public function resolvedEntity(): RuleModel|IndexEntry|GameDatum
     {
         $entity = Proofread::resolveEntity(
-            $this->string('entity_type')->toString(),
+            $this->resolvedEntityType(),
             $this->string('entity_id')->toString(),
         );
 

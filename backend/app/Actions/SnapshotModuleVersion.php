@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Enums\ContentEntityType;
 use App\Models\GameDatum;
-use App\Models\GameDatumVersion;
 use App\Models\IndexEntry;
-use App\Models\IndexEntryVersion;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\Rule;
-use App\Models\RuleVersion;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
@@ -31,6 +29,8 @@ final readonly class SnapshotModuleVersion
 
     private function publishRules(Module $module, ModuleVersion $version): void
     {
+        $versionModelClass = ContentEntityType::Rule->versionModelClass();
+
         /** @var array<string, string> $map */
         $map = [];
 
@@ -49,7 +49,7 @@ final readonly class SnapshotModuleVersion
                 'content' => $rule->content,
                 'sort_order' => $rule->sort_order,
             ];
-        })->chunk(500)->each(fn (LazyCollection $chunk) => RuleVersion::query()->insert($chunk->values()->all()));
+        })->chunk(500)->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
 
         /** @var array<string, string> $parentMap */
         $parentMap = [];
@@ -61,13 +61,15 @@ final readonly class SnapshotModuleVersion
         });
 
         if ($parentMap !== []) {
-            $table = (new RuleVersion())->getTable();
+            $table = (new $versionModelClass())->getTable();
             $this->bulkUpdateParents($table, $parentMap);
         }
     }
 
     private function publishIndex(Module $module, ModuleVersion $version): void
     {
+        $versionModelClass = ContentEntityType::IndexEntry->versionModelClass();
+
         /** @var array<string, string> $map */
         $map = [];
 
@@ -86,7 +88,7 @@ final readonly class SnapshotModuleVersion
                 'notes' => $indexEntry->notes,
                 'relations' => json_encode($indexEntry->relations),
             ];
-        })->chunk(500)->each(fn (LazyCollection $chunk) => IndexEntryVersion::query()->insert($chunk->values()->all()));
+        })->chunk(500)->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
 
         /** @var array<string, string> $parentMap */
         $parentMap = [];
@@ -98,13 +100,15 @@ final readonly class SnapshotModuleVersion
         });
 
         if ($parentMap !== []) {
-            $table = (new IndexEntryVersion())->getTable();
+            $table = (new $versionModelClass())->getTable();
             $this->bulkUpdateParents($table, $parentMap);
         }
     }
 
     private function publishGameData(Module $module, ModuleVersion $version): void
     {
+        $versionModelClass = ContentEntityType::GameDatum->versionModelClass();
+
         $module->gameData()->cursor()->map(fn (GameDatum $gameDatum): array => [
             'id' => Str::lower((string) Str::ulid()),
             'game_datum_id' => $gameDatum->id,
@@ -113,7 +117,7 @@ final readonly class SnapshotModuleVersion
             'slug' => $gameDatum->slug,
             'name' => $gameDatum->name,
             'content' => json_encode($gameDatum->content),
-        ])->chunk(500)->each(fn (LazyCollection $chunk) => GameDatumVersion::query()->insert($chunk->values()->all()));
+        ])->chunk(500)->each(fn (LazyCollection $chunk) => $versionModelClass::query()->insert($chunk->values()->all()));
     }
 
     /**

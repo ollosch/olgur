@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use Database\Factories\ModuleDraftChangeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -18,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $module_id
  * @property string|null $module_version_id
- * @property string $entity_type
+ * @property ContentEntityType $entity_type
  * @property string $entity_id
  * @property string $change_type
  * @property DraftChangeClassification $classification
@@ -42,6 +43,7 @@ final class ModuleDraftChange extends Model
     protected function casts(): array
     {
         return [
+            'entity_type' => ContentEntityType::class,
             'classification' => DraftChangeClassification::class,
             'content_before' => 'array',
             'content_after' => 'array',

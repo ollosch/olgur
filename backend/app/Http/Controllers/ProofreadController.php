@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\ContentEntityType;
 use App\Http\Requests\DeleteProofreadRequest;
 use App\Http\Requests\StoreProofreadRequest;
-use App\Models\GameDatum;
-use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\Proofread;
-use App\Models\Rule;
 use App\Models\System;
 use App\Models\User;
 use App\Services\ContentAuthorization;
@@ -58,7 +56,7 @@ final readonly class ProofreadController
         Proofread::query()->firstOrCreate([
             'user_id' => $user->id,
             'system_id' => $system->id,
-            'entity_type' => $validated['entity_type'],
+            'entity_type' => $request->resolvedEntityType()->value,
             'entity_id' => $validated['entity_id'],
         ]);
 
@@ -158,21 +156,16 @@ final readonly class ProofreadController
     {
         $map = [];
 
-        /** @var array<string, class-string<Rule|IndexEntry|GameDatum>> $entityModels */
-        $entityModels = [
-            Proofread::ENTITY_TYPE_RULE => Rule::class,
-            Proofread::ENTITY_TYPE_INDEX_ENTRY => IndexEntry::class,
-            Proofread::ENTITY_TYPE_GAME_DATUM => GameDatum::class,
-        ];
-
-        foreach ($entityModels as $entityType => $modelClass) {
-            $ids = $idsByType[$entityType] ?? [];
+        foreach (ContentEntityType::cases() as $entityType) {
+            $ids = $idsByType[$entityType->value] ?? [];
             if ($ids === []) {
                 continue;
             }
 
+            $modelClass = $entityType->modelClass();
+
             foreach ($modelClass::query()->whereIn('id', $ids)->get(['id', 'module_id']) as $entity) {
-                $map[$entityType.':'.$entity->id] = $entity->module_id;
+                $map[$entityType->value.':'.$entity->id] = $entity->module_id;
             }
         }
 

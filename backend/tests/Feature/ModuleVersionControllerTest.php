@@ -488,6 +488,30 @@ test('store rejects oversize version metadata with 422', function (): void {
         ->assertJsonValidationErrors(['version_string', 'notes', 'release_notes.0.note']);
 });
 
+test('store rejects an unknown release note entity type', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+
+    actingAs($user);
+
+    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
+        'version_string' => '1.0.0',
+        'notes' => 'Release.',
+        'expected_draft_revision' => 0,
+        'release_notes' => [
+            [
+                'entity_type' => 'bogus',
+                'entity_id' => '01j00000000000000000000000',
+                'note' => 'Unknown kind.',
+            ],
+        ],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['release_notes.0.entity_type']);
+});
+
 test('store rejects duplicate version_string within the same module', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();

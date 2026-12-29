@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
@@ -409,7 +410,7 @@ test('publishing stores one release note per semantic draft change group', funct
 
     $note = ModuleVersionReleaseNote::query()->where('module_version_id', $versionId)->first();
 
-    expect($note->entity_type)->toBe('rule')
+    expect($note->entity_type)->toBe(ContentEntityType::Rule)
         ->and($note->entity_id)->toBe($rule->id)
         ->and($note->note)->toBe('Clarified the rule.');
 });

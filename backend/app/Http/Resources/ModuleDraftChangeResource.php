@@ -25,7 +25,7 @@ final class ModuleDraftChangeResource extends JsonResource
             'id' => $change->id,
             'module_id' => $change->module_id,
             'module_version_id' => $change->module_version_id,
-            'entity_type' => $change->entity_type,
+            'entity_type' => $change->entity_type->value,
             'entity_id' => $change->entity_id,
             'change_type' => $change->change_type,
             'classification' => $change->classification->value,

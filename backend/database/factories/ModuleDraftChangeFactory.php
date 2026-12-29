@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
@@ -26,7 +27,7 @@ final class ModuleDraftChangeFactory extends Factory
         return [
             'module_id' => Module::factory(),
             'module_version_id' => null,
-            'entity_type' => 'rule',
+            'entity_type' => ContentEntityType::Rule,
             'entity_id' => Rule::factory(),
             'change_type' => 'update',
             'classification' => DraftChangeClassification::Semantic,

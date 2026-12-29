@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\ContentEntityType;
 use App\Models\Proofread;
 use App\Models\Rule;
 use App\Models\System;
@@ -25,7 +26,7 @@ final class ProofreadFactory extends Factory
         return [
             'user_id' => User::factory(),
             'system_id' => System::factory(),
-            'entity_type' => Proofread::ENTITY_TYPE_RULE,
+            'entity_type' => ContentEntityType::Rule->value,
             'entity_id' => Rule::factory(),
         ];
     }

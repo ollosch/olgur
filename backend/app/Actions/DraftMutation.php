@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use App\Enums\TreeDeletionMode;
 use App\Models\GameDatum;
@@ -41,12 +42,12 @@ final readonly class DraftMutation
             $this->recordChange(
                 $module,
                 $user,
-                'rule',
+                ContentEntityType::Rule,
                 $rule->id,
                 'create',
                 $classification,
                 null,
-                $this->snapshotRule($rule),
+                ContentEntityType::Rule->draftSnapshot($rule),
             );
 
             return $rule;
@@ -66,19 +67,19 @@ final readonly class DraftMutation
         return DB::transaction(function () use ($module, $rule, $attributes, $user, $classification): Rule {
             $this->assertRuleNumberIsAvailable($module, $attributes, $rule);
 
-            $before = $this->snapshotRule($rule);
+            $before = ContentEntityType::Rule->draftSnapshot($rule);
 
             $rule->update($attributes);
 
             $this->recordChange(
                 $module,
                 $user,
-                'rule',
+                ContentEntityType::Rule,
                 $rule->id,
                 'update',
                 $classification,
                 $before,
-                $this->snapshotRule($rule),
+                ContentEntityType::Rule->draftSnapshot($rule),
             );
 
             return $rule;
@@ -120,12 +121,12 @@ final readonly class DraftMutation
             $this->recordChange(
                 $module,
                 $user,
-                'index_entry',
+                ContentEntityType::IndexEntry,
                 $indexEntry->id,
                 'create',
                 $classification,
                 null,
-                $this->snapshotIndexEntry($indexEntry),
+                ContentEntityType::IndexEntry->draftSnapshot($indexEntry),
             );
 
             return $indexEntry;
@@ -143,19 +144,19 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): IndexEntry {
         return DB::transaction(function () use ($module, $indexEntry, $attributes, $user, $classification): IndexEntry {
-            $before = $this->snapshotIndexEntry($indexEntry);
+            $before = ContentEntityType::IndexEntry->draftSnapshot($indexEntry);
 
             $indexEntry->update($attributes);
 
             $this->recordChange(
                 $module,
                 $user,
-                'index_entry',
+                ContentEntityType::IndexEntry,
                 $indexEntry->id,
                 'update',
                 $classification,
                 $before,
-                $this->snapshotIndexEntry($indexEntry),
+                ContentEntityType::IndexEntry->draftSnapshot($indexEntry),
             );
 
             return $indexEntry;
@@ -198,12 +199,12 @@ final readonly class DraftMutation
             $this->recordChange(
                 $module,
                 $user,
-                'game_datum',
+                ContentEntityType::GameDatum,
                 $gameDatum->id,
                 'create',
                 $classification,
                 null,
-                $this->snapshotGameDatum($gameDatum),
+                ContentEntityType::GameDatum->draftSnapshot($gameDatum),
             );
 
             return $gameDatum;
@@ -221,19 +222,19 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): GameDatum {
         return DB::transaction(function () use ($module, $gameDatum, $attributes, $user, $classification): GameDatum {
-            $before = $this->snapshotGameDatum($gameDatum);
+            $before = ContentEntityType::GameDatum->draftSnapshot($gameDatum);
 
             $gameDatum->update($attributes);
 
             $this->recordChange(
                 $module,
                 $user,
-                'game_datum',
+                ContentEntityType::GameDatum,
                 $gameDatum->id,
                 'update',
                 $classification,
                 $before,
-                $this->snapshotGameDatum($gameDatum),
+                ContentEntityType::GameDatum->draftSnapshot($gameDatum),
             );
 
             return $gameDatum;
@@ -247,14 +248,14 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): void {
         DB::transaction(function () use ($module, $gameDatum, $user, $classification): void {
-            $before = $this->snapshotGameDatum($gameDatum);
+            $before = ContentEntityType::GameDatum->draftSnapshot($gameDatum);
 
             $gameDatum->delete();
 
             $this->recordChange(
                 $module,
                 $user,
-                'game_datum',
+                ContentEntityType::GameDatum,
                 $gameDatum->id,
                 'delete',
                 $classification,
@@ -288,19 +289,19 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): void {
         foreach ($rule->children()->get() as $child) {
-            $before = $this->snapshotRule($child);
+            $before = ContentEntityType::Rule->draftSnapshot($child);
 
             $child->update(['parent_id' => $rule->parent_id]);
 
             $this->recordChange(
                 $module,
                 $user,
-                'rule',
+                ContentEntityType::Rule,
                 $child->id,
                 'update',
                 $classification,
                 $before,
-                $this->snapshotRule($child),
+                ContentEntityType::Rule->draftSnapshot($child),
             );
         }
     }
@@ -324,14 +325,14 @@ final readonly class DraftMutation
         User $user,
         DraftChangeClassification $classification,
     ): void {
-        $before = $this->snapshotRule($rule);
+        $before = ContentEntityType::Rule->draftSnapshot($rule);
 
         $rule->delete();
 
         $this->recordChange(
             $module,
             $user,
-            'rule',
+            ContentEntityType::Rule,
             $rule->id,
             'delete',
             $classification,
@@ -378,19 +379,19 @@ final readonly class DraftMutation
         DraftChangeClassification $classification,
     ): void {
         foreach ($indexEntry->children()->get() as $child) {
-            $before = $this->snapshotIndexEntry($child);
+            $before = ContentEntityType::IndexEntry->draftSnapshot($child);
 
             $child->update(['parent_id' => $indexEntry->parent_id]);
 
             $this->recordChange(
                 $module,
                 $user,
-                'index_entry',
+                ContentEntityType::IndexEntry,
                 $child->id,
                 'update',
                 $classification,
                 $before,
-                $this->snapshotIndexEntry($child),
+                ContentEntityType::IndexEntry->draftSnapshot($child),
             );
         }
     }
@@ -414,14 +415,14 @@ final readonly class DraftMutation
         User $user,
         DraftChangeClassification $classification,
     ): void {
-        $before = $this->snapshotIndexEntry($indexEntry);
+        $before = ContentEntityType::IndexEntry->draftSnapshot($indexEntry);
 
         $indexEntry->delete();
 
         $this->recordChange(
             $module,
             $user,
-            'index_entry',
+            ContentEntityType::IndexEntry,
             $indexEntry->id,
             'delete',
             $classification,
@@ -438,7 +439,7 @@ final readonly class DraftMutation
     private function recordChange(
         Module $module,
         User $user,
-        string $entityType,
+        ContentEntityType $entityType,
         string $entityId,
         string $changeType,
         DraftChangeClassification $classification,
@@ -446,7 +447,7 @@ final readonly class DraftMutation
         ?array $contentAfter,
     ): void {
         $module->draftChanges()->create([
-            'entity_type' => $entityType,
+            'entity_type' => $entityType->value,
             'entity_id' => $entityId,
             'change_type' => $changeType,
             'classification' => $classification,
@@ -457,46 +458,5 @@ final readonly class DraftMutation
         ]);
 
         $module->increment('draft_revision');
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function snapshotRule(Rule $rule): array
-    {
-        return [
-            'number' => $rule->number,
-            'title' => $rule->title,
-            'content' => $rule->content,
-            'parent_id' => $rule->parent_id,
-            'sort_order' => $rule->sort_order,
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function snapshotIndexEntry(IndexEntry $indexEntry): array
-    {
-        return [
-            'term' => $indexEntry->term,
-            'definition' => $indexEntry->definition,
-            'notes' => $indexEntry->notes,
-            'relations' => $indexEntry->relations,
-            'parent_id' => $indexEntry->parent_id,
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function snapshotGameDatum(GameDatum $gameDatum): array
-    {
-        return [
-            'type' => $gameDatum->type->value,
-            'slug' => $gameDatum->slug,
-            'name' => $gameDatum->name,
-            'content' => $gameDatum->content,
-        ];
     }
 }

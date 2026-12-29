@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\ApplyModuleVersionBackEdit;
 use App\Actions\PublishModuleVersion;
+use App\Enums\ContentEntityType;
 use App\Http\Requests\AmendModuleVersionRequest;
 use App\Http\Requests\StoreModuleVersionRequest;
 use App\Http\Resources\ModuleVersionResource;
@@ -93,8 +94,10 @@ final class ModuleVersionController
 
         $validated = $request->validated();
 
-        /** @var string $entityType */
-        $entityType = $validated['entity_type'];
+        /** @var string $entityTypeValue */
+        $entityTypeValue = $validated['entity_type'];
+
+        $entityType = ContentEntityType::from($entityTypeValue);
 
         /** @var string $entityId */
         $entityId = $validated['entity_id'];

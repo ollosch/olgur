@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ContentEntityType;
 use Database\Factories\ModuleVersionReleaseNoteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property string $id
  * @property string $module_version_id
- * @property string $entity_type
+ * @property ContentEntityType $entity_type
  * @property string $entity_id
  * @property string $note
  */
@@ -25,6 +26,16 @@ final class ModuleVersionReleaseNote extends Model
     use HasFactory;
 
     use HasUlids;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'entity_type' => ContentEntityType::class,
+        ];
+    }
 
     /**
      * @return BelongsTo<ModuleVersion, $this>

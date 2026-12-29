@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Enums\ContentEntityType;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\User;
@@ -35,60 +36,77 @@ final class AmendModuleVersionRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'entity_type' => ['required', 'string', Rule::in(['rule', 'index_entry', 'game_datum'])],
+            'entity_type' => ['required', 'string', Rule::enum(ContentEntityType::class)],
             'entity_id' => ['required', 'string'],
             'expected_revision' => ['required', 'integer', 'min:0'],
             'content' => ['required', 'array'],
         ];
 
-        return match ($this->input('entity_type')) {
-            'rule' => [
-                ...$rules,
-                'content.content' => ['required', 'string', 'max:65535'],
-            ],
-            'index_entry' => [
-                ...$rules,
-                'content.definition' => ['sometimes', 'string', 'max:65535'],
-                'content.notes' => ['sometimes', 'string', 'max:65535'],
-            ],
-            'game_datum' => [
-                ...$rules,
-                'content.content' => ['required', 'array'],
-            ],
-            default => $rules,
-        };
+        $entityType = $this->contentEntityType();
+
+        if (! $entityType instanceof ContentEntityType) {
+            return $rules;
+        }
+
+        return [
+            ...$rules,
+            ...$this->backEditFieldRules($entityType),
+        ];
     }
 
     /**
-     * Reject content with unknown editable keys or no editable index fields.
+     * Reject content with unknown editable keys or no editable fields.
      *
      * @return array<callable(Validator): void>
      */
     public function after(): array
     {
         return [function (Validator $validator): void {
-            $entityType = $this->input('entity_type');
+            $entityType = $this->contentEntityType();
             $content = $this->input('content');
 
-            $allowedFields = match ($entityType) {
-                'rule', 'game_datum' => ['content'],
-                'index_entry' => ['definition', 'notes'],
-                default => null,
-            };
-
-            if ($allowedFields === null || ! is_array($content)) {
+            if (! $entityType instanceof ContentEntityType || ! is_array($content)) {
                 return;
             }
 
+            $allowedFields = array_keys($entityType->backEditFields());
             $keys = array_keys($content);
 
             if (array_diff($keys, $allowedFields) !== []) {
                 $validator->errors()->add('content', 'Content contains fields that cannot be edited.');
+
+                return;
             }
 
-            if ($entityType === 'index_entry' && array_intersect($keys, $allowedFields) === []) {
+            if (array_intersect($keys, $allowedFields) === []) {
                 $validator->errors()->add('content', 'Provide at least one editable content field.');
             }
         }];
+    }
+
+    private function contentEntityType(): ?ContentEntityType
+    {
+        $entityType = $this->input('entity_type');
+
+        return is_string($entityType) ? ContentEntityType::tryFrom($entityType) : null;
+    }
+
+    /**
+     * Validation rules for the descriptor-declared back-edit fields.
+     *
+     * @return array<string, array<int, string>>
+     */
+    private function backEditFieldRules(ContentEntityType $entityType): array
+    {
+        $rules = [];
+
+        foreach ($entityType->backEditFields() as $field => $type) {
+            $rules['content.'.$field] = match ($type) {
+                'string' => ['sometimes', 'string', 'max:65535'],
+                'array' => ['sometimes', 'array'],
+            };
+        }
+
+        return $rules;
     }
 }
