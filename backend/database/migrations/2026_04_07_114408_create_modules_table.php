@@ -22,11 +22,16 @@ return new class extends Migration
             $table->text('description')->default('');
             $table->json('config')->default('[]');
             $table->boolean('is_core')->default(false);
+            // A numeric generated flag lets a composite unique index enforce "at
+            // most one core" while leaving non-core rows (NULL) unconstrained.
+            // String generated columns cannot be indexed on MariaDB 13.
+            $table->tinyInteger('core_flag')->virtualAs('NULLIF(is_core, 0)');
             $table->unsignedSmallInteger('sort_order')->default(0);
             $table->integer('draft_revision')->default(0);
             $table->timestamps();
 
             $table->unique(['system_id', 'slug']);
+            $table->unique(['system_id', 'core_flag']);
         });
     }
 };

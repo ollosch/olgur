@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Delete `backend/app/Services/CoreModuleInvariant.php` and `backend/database/migrations/2026_11_27_000000_enforce_single_core_module.php`. Write no data-preservation/repair code.
 - [ ] Update `backend/database/migrations/2026_04_07_114408_create_modules_table.php::up()` to define the generated numeric flag `core_flag` (`tinyInteger('core_flag')->virtualAs('NULLIF(is_core, 0)')`, keeping the MariaDB-compatible numeric generated type/comment) and the unique constraint `['system_id', 'core_flag']` in the base table creation so non-core rows remain unconstrained and a system can have at most one core. Remove the old migration's down/up behavior entirely; update any schema expectations/docs that referenced the historical migration.

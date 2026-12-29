@@ -44,6 +44,34 @@ test('same slug is allowed across different systems', function (): void {
     expect($other->exists)->toBeTrue();
 });
 
+test('a system cannot hold two core modules', function (): void {
+    $system = System::factory()->create();
+    Module::factory()->for($system)->core()->create();
+
+    expect(fn () => Module::factory()->for($system)->create([
+        'slug' => 'second-core',
+        'is_core' => true,
+    ]))->toThrow(QueryException::class);
+});
+
+test('a system can hold many non-core modules', function (): void {
+    $system = System::factory()->create();
+    Module::factory()->for($system)->create();
+    Module::factory()->for($system)->create();
+
+    expect($system->modules()->count())->toBe(2);
+});
+
+test('different systems may each have one core module', function (): void {
+    $first = System::factory()->create();
+    $second = System::factory()->create();
+    $firstCore = Module::factory()->for($first)->core()->create();
+    $secondCore = Module::factory()->for($second)->core()->create();
+
+    expect($first->coreModule()?->id)->toBe($firstCore->id)
+        ->and($second->coreModule()?->id)->toBe($secondCore->id);
+});
+
 test('module config retains arbitrary values', function (): void {
     $module = Module::factory()->create([
         'config' => [

@@ -38,7 +38,7 @@ This file is the read-first map for `backend/`. It is meant to save an LLM from 
 - `slug` is creation-only: `StoreModuleRequest` requires a unique `alpha_dash` slug per System (max 255), while `UpdateModuleRequest` accepts no `slug` validation and any submitted `slug` is ignored without changing the stored value. Only the offline import manifest reconciliation path may update a module's slug; no update API path can.
 - Has many `subscriptions`, `rules`, `indexEntries`, `gameData`, `versions`, and `toolStates`.
 - Helper methods: `isSubscriber(User)`, `isEditor(User)`.
-- API-created systems auto-create exactly one core module (`is_core`). It cannot be deleted and `is_core` cannot be changed through `UpdateModuleRequest`; the importer can set/update `is_core` from its manifest.
+- API-created systems auto-create exactly one core module (`is_core`). It cannot be deleted and `is_core` cannot be changed through `UpdateModuleRequest`; the importer can set/update `is_core` from its manifest. The base `modules` table enforces at most one core module per system via the generated `core_flag` column and unique `(system_id, core_flag)` index.
 - First-class game-data singleton accessors: `sop(): ?GameDatum` and `formation(): ?GameDatum` (used by shared Game data validation and singleton checks). Each Module holds at most one of each; the invariant is enforced under the Module-locked Draft mutation seam (`DraftMutation` via `GameDatumAdapter::assertDraftWriteAllowed()`), not by a database constraint.
 
 ### Membership
