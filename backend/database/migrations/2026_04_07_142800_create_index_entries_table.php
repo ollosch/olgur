@@ -17,7 +17,10 @@ return new class extends Migration
         Schema::create('index_entries', function (Blueprint $table): void {
             $table->ulid('id')->primary();
             $table->foreignUlid('module_id')->constrained()->cascadeOnDelete();
-            $table->ulid('parent_id')->nullable()->index();
+            // VARCHAR rather than CHAR: MariaDB 13 rejects generated-column
+            // expressions referencing CHAR columns, and the self-FK accepts
+            // the type and collation match to the CHAR(26) primary key.
+            $table->string('parent_id', 26)->nullable()->index();
 
             // utf8mb4_bin = case-sensitive on MariaDB/MySQL; SQLite is already case-sensitive
             $col = $table->string('term');
