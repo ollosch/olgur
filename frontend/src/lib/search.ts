@@ -8,25 +8,40 @@ import type { GameDatum, IndexEntry, Rule } from '@/types/domain'
 
 export type BuiltInSearchResultKind = 'rule' | 'index' | 'table' | 'sop' | 'tool'
 
-export type SearchResultKind = BuiltInSearchResultKind | 'tool-entry'
+/** Built-in and registered result kinds. Registered providers may add their own. */
+export type SearchResultKind = BuiltInSearchResultKind | 'tool-entry' | (string & {})
 
-/** Fixed group order for built-in groups; empty groups are omitted. */
-export const SEARCH_KIND_ORDER: readonly BuiltInSearchResultKind[] = [
+/**
+ * Data-driven group order slots for every search source. Providers carry their
+ * own order; tool-published groups occupy the `tool-entry` slot.
+ */
+export const SEARCH_GROUP_ORDER: readonly SearchResultKind[] = [
   'rule',
   'index',
   'table',
   'sop',
   'tool',
+  'tool-entry',
 ]
 
+/** Fixed group order for built-in groups derived from SEARCH_GROUP_ORDER. */
+export const SEARCH_KIND_ORDER: readonly BuiltInSearchResultKind[] = SEARCH_GROUP_ORDER.filter(
+  (kind): kind is BuiltInSearchResultKind => kind !== 'tool-entry',
+)
+
 /** Default display labels for built-in and generic result kinds. */
-export const SEARCH_KIND_LABELS: Record<SearchResultKind, string> = {
+export const SEARCH_KIND_LABELS: Record<BuiltInSearchResultKind | 'tool-entry', string> = {
   rule: 'Rules',
   index: 'Index entries',
   table: 'Tables',
   sop: 'Sequence of Play',
   tool: 'Tools',
   'tool-entry': 'Tool entries',
+}
+
+function groupOrder(kind: SearchResultKind): number {
+  const order = SEARCH_GROUP_ORDER.indexOf(kind)
+  return order === -1 ? SEARCH_GROUP_ORDER.length : order
 }
 
 /** Shared default result cap for each search group (overlay and Index tab). */
@@ -121,6 +136,46 @@ export interface SearchOptions {
   expandedKinds?: ReadonlySet<SearchResultKind> | readonly SearchResultKind[]
   /** Expansion by collision-safe group key (works for built-in and published groups). */
   expandedGroupKeys?: ReadonlySet<string> | readonly string[]
+  /** Additional result-kind providers; built-in providers remain registered. */
+  providers?: readonly SearchResultProvider<unknown>[]
+}
+
+/** Shared metadata for every Super Search provider descriptor (kinds and tools). */
+export interface SearchProviderDescriptor {
+  /** Stable provider id. */
+  id: string
+  /** Display label for the provider's group/entry. */
+  label: string
+  /** Result kind produced or owned by the provider. */
+  kind: SearchResultKind
+  /** Optional action for result targets owned by this provider; true when handled. */
+  action?: (target: SearchTarget) => boolean
+}
+
+/**
+ * Pure result-kind provider. Built-in kinds and additive registrations use the
+ * same shape; `search()` sorts them by `order`, ranks matches, converts them
+ * with `toResult`, and applies the shared cap/show-all policy.
+ */
+export interface SearchResultProvider<Match = unknown> extends SearchProviderDescriptor {
+  /** Group order metadata; lower values appear earlier. */
+  order: number
+  /** Collision-safe base group key; defaults to `kind`. */
+  groupKey?: string
+  /** Whether legacy `expandedKinds` can expand this provider (default true). */
+  expandByKind?: boolean
+  /** Availability predicate for the current search input; omitted means available. */
+  isAvailable?: (input: SearchInput) => boolean
+  /** Rank matching input rows for an already-normalized query. */
+  rank(input: SearchInput, query: string): Match[]
+  /** Convert one ranked match into a generic result. */
+  toResult(match: Match): SearchResult
+}
+
+/** Optional store-bound actions attached to built-in result providers. */
+export interface BuiltInSearchProviderActions {
+  table?: (target: Extract<SearchTarget, { kind: 'table' }>) => boolean
+  sop?: (target: Extract<SearchTarget, { kind: 'sop' }>) => boolean
 }
 
 export interface RuleMatch {
@@ -504,12 +559,149 @@ function toPublishedResult(entry: SearchPublishedEntry): SearchResult {
   return result
 }
 
-function uniquePublishedGroupKey(providerId: string, usedKeys: Set<string>): string {
-  const base = `published:${providerId}`
-  let key = base
+function rankActiveIndexEntries(input: SearchInput, query: string): IndexEntryMatch[] {
+  if (!input.indexEntries) return []
+  return rankIndexEntryMatches(
+    input.indexEntries.filter(
+      (entry) =>
+        containsId(input.activeModuleIds, entry.module_id) &&
+        containsId(input.visibleIndexEntryIds, entry.id),
+    ),
+    query,
+  )
+}
+
+function rankActiveSop(input: SearchInput, query: string): SopMatch[] {
+  if (!input.sop || !containsId(input.activeModuleIds, input.sop.module_id)) return []
+  const match = rankSopMatch(input.sop, query)
+  return match ? [match] : []
+}
+
+/**
+ * Built-in result-kind provider registry. Adding a provider descriptor adds
+ * ranking, conversion, ordering, expansion, and optional action handling
+ * without editing `search()` switches.
+ */
+export function createBuiltInSearchProviders(
+  actions: BuiltInSearchProviderActions = {},
+): readonly SearchResultProvider<unknown>[] {
+  const tableAction = actions.table
+  const sopAction = actions.sop
+
+  const ruleProvider: SearchResultProvider<RuleMatch> = {
+    id: 'rule',
+    label: SEARCH_KIND_LABELS.rule,
+    kind: 'rule',
+    order: groupOrder('rule'),
+    isAvailable: (input) => input.rules !== undefined,
+    rank: (input, query) =>
+      input.rules
+        ? rankRuleMatches(
+            input.rules.filter((rule) => containsId(input.activeModuleIds, rule.module_id)),
+            query,
+          )
+        : [],
+    toResult: (match) => toRuleResult(match.rule),
+  }
+
+  const indexProvider: SearchResultProvider<IndexEntryMatch> = {
+    id: 'index',
+    label: SEARCH_KIND_LABELS.index,
+    kind: 'index',
+    order: groupOrder('index'),
+    isAvailable: (input) => input.indexEntries !== undefined,
+    rank: (input, query) => rankActiveIndexEntries(input, query),
+    toResult: toIndexResult,
+  }
+
+  const tableProvider: SearchResultProvider<TableMatch> = {
+    id: 'table',
+    label: SEARCH_KIND_LABELS.table,
+    kind: 'table',
+    order: groupOrder('table'),
+    isAvailable: (input) => input.tables !== undefined,
+    rank: (input, query) =>
+      input.tables
+        ? rankTableMatches(
+            input.tables.filter((table) => containsId(input.activeModuleIds, table.module_id)),
+            query,
+          )
+        : [],
+    toResult: (match) => toTableResult(match.table),
+    action: tableAction
+      ? (target) => target.kind === 'table' && tableAction(target)
+      : undefined,
+  }
+
+  const sopProvider: SearchResultProvider<SopMatch> = {
+    id: 'sop',
+    label: SEARCH_KIND_LABELS.sop,
+    kind: 'sop',
+    order: groupOrder('sop'),
+    isAvailable: (input) => input.sop != null,
+    rank: (input, query) => rankActiveSop(input, query),
+    toResult: (match) => toSopResult(match.sop),
+    action: sopAction
+      ? (target) => target.kind === 'sop' && sopAction(target)
+      : undefined,
+  }
+
+  const toolProvider: SearchResultProvider<ToolMatch> = {
+    id: 'tool',
+    label: SEARCH_KIND_LABELS.tool,
+    kind: 'tool',
+    order: groupOrder('tool'),
+    isAvailable: (input) => input.tools !== undefined,
+    rank: (input, query) => (input.tools ? rankToolMatches(input.tools, query) : []),
+    toResult: (match) => toToolResult(match.tool),
+  }
+
+  const providers: SearchResultProvider<unknown>[] = [
+    ruleProvider,
+    indexProvider,
+    tableProvider,
+    sopProvider,
+    toolProvider,
+  ]
+  return providers
+}
+
+/** Default built-in result-kind providers with no store-bound actions. */
+export const BUILT_IN_SEARCH_PROVIDERS: readonly SearchResultProvider<unknown>[] =
+  createBuiltInSearchProviders()
+
+function createPublishedGroupProvider(
+  group: SearchPublishedGroup,
+): SearchResultProvider<SearchPublishedEntry> {
+  return {
+    id: group.id,
+    label: group.label,
+    kind: 'tool-entry',
+    order: groupOrder('tool-entry'),
+    groupKey: `published:${group.id}`,
+    expandByKind: false,
+    isAvailable: () => true,
+    rank: (_input, query) => rankPublishedEntryMatches(group, query),
+    toResult: toPublishedResult,
+  }
+}
+
+/** Dispatch a target through registered provider actions; true when handled. */
+export function performSearchProviderAction(
+  providers: readonly SearchResultProvider<unknown>[],
+  target: SearchTarget,
+): boolean {
+  for (const provider of providers) {
+    if (provider.action?.(target)) return true
+  }
+  return false
+}
+
+function uniqueGroupKey(baseKey: string, usedKeys: Set<string>): string {
+  let key = baseKey
   let suffix = 2
   while (usedKeys.has(key)) {
-    key = `${base}#${suffix}`
+    key = `${baseKey}#${suffix}`
     suffix += 1
   }
   usedKeys.add(key)
@@ -517,85 +709,41 @@ function uniquePublishedGroupKey(providerId: string, usedKeys: Set<string>): str
 }
 
 /**
- * Search the active scope and return grouped results in fixed kind order.
- * Each group carries its visible results, total matches, and hidden count
- * (zero when expanded). Empty groups are omitted.
+ * Search the active scope and return grouped results ordered by provider
+ * metadata. Each group carries its visible results, total matches, and hidden
+ * count (zero when expanded). Empty groups are omitted.
  */
 export function search(input: SearchInput, options: SearchOptions = {}): SearchGroup[] {
   const q = normalizeQuery(input.query)
   if (!q) return []
 
-  const ruleMatches = input.rules
-    ? rankRuleMatches(
-        input.rules.filter((rule) => containsId(input.activeModuleIds, rule.module_id)),
-        q,
-      )
-    : []
-
-  const indexMatches = input.indexEntries
-    ? rankIndexEntryMatches(
-        input.indexEntries.filter(
-          (entry) =>
-            containsId(input.activeModuleIds, entry.module_id) &&
-            containsId(input.visibleIndexEntryIds, entry.id),
-        ),
-        q,
-      )
-    : []
-
-  const tableMatches = input.tables
-    ? rankTableMatches(
-        input.tables.filter((table) => containsId(input.activeModuleIds, table.module_id)),
-        q,
-      )
-    : []
-
-  const sopMatch =
-    input.sop && containsId(input.activeModuleIds, input.sop.module_id)
-      ? rankSopMatch(input.sop, q)
-      : null
-
-  const toolMatches = input.tools ? rankToolMatches(input.tools, q) : []
-
-  const resultsByKind: Record<BuiltInSearchResultKind, SearchResult[]> = {
-    rule: ruleMatches.map((match) => toRuleResult(match.rule)),
-    index: indexMatches.map(toIndexResult),
-    table: tableMatches.map((match) => toTableResult(match.table)),
-    sop: sopMatch ? [toSopResult(sopMatch.sop)] : [],
-    tool: toolMatches.map((match) => toToolResult(match.tool)),
-  }
+  const providers: SearchResultProvider<unknown>[] = [
+    ...BUILT_IN_SEARCH_PROVIDERS,
+    ...(options.providers ?? []),
+    ...(input.publishedGroups ?? []).map(createPublishedGroupProvider),
+  ]
+  const orderedProviders = providers
+    .map((provider, index) => ({ provider, index }))
+    .sort((a, b) => a.provider.order - b.provider.order || a.index - b.index)
+    .map(({ provider }) => provider)
 
   const groups: SearchGroup[] = []
-  for (const kind of SEARCH_KIND_ORDER) {
-    const results = resultsByKind[kind]
-    if (results.length === 0) continue
-    const page = paginateItems(results, {
-      expanded:
-        collectionContains(options.expandedKinds, kind) ||
-        collectionContains(options.expandedGroupKeys, kind),
-    })
-    groups.push({
-      kind,
-      key: kind,
-      label: SEARCH_KIND_LABELS[kind],
-      results: page.items,
-      total: page.total,
-      hiddenCount: page.hiddenCount,
-    })
-  }
-
-  const usedKeys = new Set(groups.map((group) => group.key))
-  for (const published of input.publishedGroups ?? []) {
-    const matches = rankPublishedEntryMatches(published, q)
+  const usedKeys = new Set<string>()
+  for (const provider of orderedProviders) {
+    if (provider.isAvailable && !provider.isAvailable(input)) continue
+    const matches = provider.rank(input, q)
     if (matches.length === 0) continue
-    const key = uniquePublishedGroupKey(published.id, usedKeys)
-    const page = paginateItems(matches.map(toPublishedResult), {
-      expanded: collectionContains(options.expandedGroupKeys, key),
-    })
+    const results = matches.map((match) => provider.toResult(match))
+    const key = uniqueGroupKey(provider.groupKey ?? provider.kind, usedKeys)
+    const expanded =
+      ((provider.expandByKind ?? true) &&
+        collectionContains(options.expandedKinds, provider.kind)) ||
+      collectionContains(options.expandedGroupKeys, key)
+    const page = paginateItems(results, { expanded })
     groups.push({
-      kind: 'tool-entry',
+      kind: provider.kind,
       key,
-      label: published.label,
+      label: provider.label,
       results: page.items,
       total: page.total,
       hiddenCount: page.hiddenCount,

@@ -295,10 +295,11 @@ export function createTerrainChartSearchProvider(
   return {
     id: TERRAIN_CHART_TOOL_ID,
     label: 'Terrain Effects Chart',
+    kind: 'tool',
     names: ['Terrain', 'TEC', 'Terrain Chart'],
     isAvailable: () => isTerrainChartAvailableSystem(deps.systemSlug()),
     publishedGroups: () => [getTerrainChartPublishedGroup(deps.document)],
-    runAction: (target) => {
+    action: (target) => {
       if (target.kind === 'tool' && target.toolId === TERRAIN_CHART_TOOL_ID) {
         deps.clearSelection()
         deps.openTerrainChart()

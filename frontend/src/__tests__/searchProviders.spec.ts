@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createBuiltInSearchProviders } from '@/lib/search'
 import {
+  createSearchProviderRegistry,
   createSearchToolRegistry,
   type SearchToolProvider,
 } from '@/lib/searchProviders'
@@ -54,23 +56,26 @@ describe('search tool registry', () => {
       {
         id: 'alpha',
         label: 'Alpha Tool',
+        kind: 'tool',
         names: ['Alpha', 'A'],
         isAvailable: () => true,
-        runAction: () => true,
+        action: () => true,
       },
       {
         id: 'hidden',
         label: 'Hidden Tool',
+        kind: 'tool',
         names: ['Hidden'],
         isAvailable: () => false,
-        runAction: () => true,
+        action: () => true,
       },
       {
         id: 'beta',
         label: 'Beta Tool',
+        kind: 'tool',
         names: ['Beta'],
         isAvailable: () => true,
-        runAction: () => true,
+        action: () => true,
       },
     ]
 
@@ -97,26 +102,29 @@ describe('search tool registry', () => {
       {
         id: 'alpha',
         label: 'Alpha',
+        kind: 'tool',
         names: ['Alpha'],
         isAvailable: () => true,
         publishedGroups: () => [publishedGroup('alpha')],
-        runAction: () => true,
+        action: () => true,
       },
       {
         id: 'hidden',
         label: 'Hidden',
+        kind: 'tool',
         names: ['Hidden'],
         isAvailable: () => false,
         publishedGroups: () => [publishedGroup('hidden')],
-        runAction: () => true,
+        action: () => true,
       },
       {
         id: 'beta',
         label: 'Beta',
+        kind: 'tool',
         names: ['Beta'],
         isAvailable: () => true,
         publishedGroups: () => [publishedGroup('beta')],
-        runAction: () => true,
+        action: () => true,
       },
     ]
 
@@ -136,23 +144,26 @@ describe('search tool registry', () => {
       {
         id: 'alpha',
         label: 'Alpha',
+        kind: 'tool',
         names: ['Alpha'],
         isAvailable: () => true,
-        runAction: alphaAction,
+        action: alphaAction,
       },
       {
         id: 'beta',
         label: 'Beta',
+        kind: 'tool',
         names: ['Beta'],
         isAvailable: () => true,
-        runAction: betaAction,
+        action: betaAction,
       },
       {
         id: 'hidden',
         label: 'Hidden',
+        kind: 'tool',
         names: ['Hidden'],
         isAvailable: () => false,
-        runAction: hiddenAction,
+        action: hiddenAction,
       },
     ]
     const registry = createSearchToolRegistry(providers)
@@ -186,9 +197,10 @@ describe('search tool registry', () => {
       {
         id: 'alpha',
         label: 'Alpha',
+        kind: 'tool',
         names: ['Alpha'],
         isAvailable: () => true,
-        runAction: decline,
+        action: decline,
       },
     ])
 
@@ -204,6 +216,40 @@ describe('search tool registry', () => {
   })
 })
 
+describe('search provider registry', () => {
+  it('composes result-kind providers and tool providers behind generic actions', () => {
+    const tableAction = vi.fn(() => true)
+    const toolAction = vi.fn(
+      (target: { kind: string; toolId?: string }) =>
+        target.kind === 'tool' && target.toolId === 'alpha',
+    )
+    const resultProviders = createBuiltInSearchProviders({ table: tableAction })
+    const registry = createSearchProviderRegistry({
+      resultProviders,
+      toolProviders: [
+        {
+          id: 'alpha',
+          label: 'Alpha',
+          kind: 'tool',
+          names: ['Alpha'],
+          isAvailable: () => true,
+          action: toolAction,
+        },
+      ],
+    })
+    const tableTarget = { kind: 'table' as const, tableId: 't1', moduleId: 'core' }
+
+    expect(registry.providers).toBe(resultProviders)
+    expect(registry.toolEntries().map((entry) => entry.id)).toEqual(['alpha'])
+    expect(registry.performAction(tableTarget)).toBe(true)
+    expect(tableAction).toHaveBeenCalledWith(tableTarget)
+    expect(registry.performAction({ kind: 'tool', toolId: 'alpha' })).toBe(true)
+    expect(toolAction).toHaveBeenCalledTimes(1)
+    expect(registry.performAction({ kind: 'sop', sopId: 'sop-1' })).toBe(false)
+    expect(registry.performAction({ kind: 'tool', toolId: 'missing' })).toBe(false)
+  })
+})
+
 describe('table search provider', () => {
   it('is available only with active tables and toggles the first active table', () => {
     let activeTables = [table('t1'), table('t2')]
@@ -216,12 +262,13 @@ describe('table search provider', () => {
     expect(provider.id).toBe(TABLE_TOOL_ID)
     expect(provider.id).toBe('tables')
     expect(provider.label).toBe('Tables')
+    expect(provider.kind).toBe('tool')
     expect(provider.names).toEqual(['Tables'])
     expect(provider.isAvailable()).toBe(true)
     expect(provider.publishedGroups).toBeUndefined()
 
     expect(
-      provider.runAction({ kind: 'tool', toolId: TABLE_TOOL_ID }),
+      provider.action({ kind: 'tool', toolId: TABLE_TOOL_ID }),
     ).toBe(true)
     expect(toggleTable).toHaveBeenCalledWith('t1')
 
@@ -236,15 +283,15 @@ describe('table search provider', () => {
       toggleTable,
     })
 
-    expect(provider.runAction({ kind: 'tool', toolId: TABLE_TOOL_ID })).toBe(
+    expect(provider.action({ kind: 'tool', toolId: TABLE_TOOL_ID })).toBe(
       true,
     )
     expect(toggleTable).toHaveBeenCalledWith(null)
 
     toggleTable.mockClear()
-    expect(provider.runAction({ kind: 'tool', toolId: 'other' })).toBe(false)
+    expect(provider.action({ kind: 'tool', toolId: 'other' })).toBe(false)
     expect(
-      provider.runAction({
+      provider.action({
         kind: 'tool-entry',
         toolId: TABLE_TOOL_ID,
         entryId: 'entry',
@@ -266,16 +313,17 @@ describe('Sequence of Play search provider', () => {
     expect(provider.id).toBe(SOP_TOOL_ID)
     expect(provider.id).toBe('sop')
     expect(provider.label).toBe('Sequence of Play')
+    expect(provider.kind).toBe('tool')
     expect(provider.names).toEqual(['SOP', 'Sequence of Play'])
     expect(provider.publishedGroups).toBeUndefined()
     expect(provider.isAvailable()).toBe(true)
 
-    expect(provider.runAction({ kind: 'tool', toolId: SOP_TOOL_ID })).toBe(true)
+    expect(provider.action({ kind: 'tool', toolId: SOP_TOOL_ID })).toBe(true)
     expect(toggleSop).toHaveBeenCalledTimes(1)
 
     activeSop = null
     expect(provider.isAvailable()).toBe(false)
-    expect(provider.runAction({ kind: 'tool', toolId: SOP_TOOL_ID })).toBe(false)
+    expect(provider.action({ kind: 'tool', toolId: SOP_TOOL_ID })).toBe(false)
     expect(toggleSop).toHaveBeenCalledTimes(1)
   })
 })
@@ -293,6 +341,7 @@ describe('Terrain Effects Chart search provider', () => {
     expect(provider.id).toBe(TERRAIN_CHART_TOOL_ID)
     expect(provider.id).toBe('terrain-chart')
     expect(provider.label).toBe('Terrain Effects Chart')
+    expect(provider.kind).toBe('tool')
     expect(provider.names).toEqual(['Terrain', 'TEC', 'Terrain Chart'])
     expect(provider.isAvailable()).toBe(true)
     expect(provider.publishedGroups?.()).toEqual([
@@ -315,7 +364,7 @@ describe('Terrain Effects Chart search provider', () => {
     })
 
     expect(
-      provider.runAction({
+      provider.action({
         kind: 'tool',
         toolId: TERRAIN_CHART_TOOL_ID,
       }),
@@ -333,7 +382,7 @@ describe('Terrain Effects Chart search provider', () => {
     })
 
     expect(
-      provider.runAction({
+      provider.action({
         kind: 'tool-entry',
         toolId: TERRAIN_CHART_TOOL_ID,
         entryId: 'b-woods',
@@ -351,20 +400,20 @@ describe('Terrain Effects Chart search provider', () => {
     })
 
     expect(
-      provider.runAction({
+      provider.action({
         kind: 'tool',
         toolId: 'other',
       }),
     ).toBe(false)
     expect(
-      provider.runAction({
+      provider.action({
         kind: 'tool-entry',
         toolId: 'other',
         entryId: 'entry',
       }),
     ).toBe(false)
     expect(
-      provider.runAction({
+      provider.action({
         kind: 'rule',
         ruleId: 'r1',
         moduleId: 'core',
@@ -385,6 +434,7 @@ describe('Tank Tool search provider', () => {
     expect(provider.id).toBe(TANK_TOOL_ID)
     expect(provider.id).toBe('tank')
     expect(provider.label).toBe('Tank Tool')
+    expect(provider.kind).toBe('tool')
     expect(provider.names).toEqual([
       'Tank',
       'Tanks',
@@ -396,12 +446,12 @@ describe('Tank Tool search provider', () => {
     expect(provider.publishedGroups).toBeUndefined()
     expect(provider.isAvailable()).toBe(true)
 
-    expect(provider.runAction({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(true)
+    expect(provider.action({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(true)
     expect(openTankTool).toHaveBeenCalledTimes(1)
 
     hasTankData = false
     expect(provider.isAvailable()).toBe(false)
-    expect(provider.runAction({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(false)
+    expect(provider.action({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(false)
     expect(openTankTool).toHaveBeenCalledTimes(1)
   })
 })

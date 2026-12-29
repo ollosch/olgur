@@ -4,46 +4,50 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { dialogStubs } from './helpers/dialogStubs'
 
-vi.mock('@/lib/search', () => ({
-  search: vi.fn(() => [
-    {
-      kind: 'table',
-      key: 'table',
-      label: 'Tables',
-      results: [
-        {
-          kind: 'table',
-          id: 'table-1',
-          label: 'Fire Table',
-          snippet: 'built-in snippet must stay hidden',
-          target: { kind: 'table', tableId: 'table-1', moduleId: 'mod1' },
-        },
-      ],
-      total: 1,
-      hiddenCount: 0,
-    },
-    {
-      kind: 'tool-entry',
-      key: 'published:terrain',
-      label: 'Terrain',
-      results: [
-        {
-          kind: 'tool-entry',
-          id: 'b-woods',
-          label: 'Woods',
-          snippet: 'B · 13. · Woods',
-          target: {
-            kind: 'tool-entry',
-            toolId: 'terrain-chart',
-            entryId: 'b-woods',
+vi.mock('@/lib/search', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/search')>()
+  return {
+    ...actual,
+    search: vi.fn(() => [
+      {
+        kind: 'table',
+        key: 'table',
+        label: 'Tables',
+        results: [
+          {
+            kind: 'table',
+            id: 'table-1',
+            label: 'Fire Table',
+            snippet: 'built-in snippet must stay hidden',
+            target: { kind: 'table', tableId: 'table-1', moduleId: 'mod1' },
           },
-        },
-      ],
-      total: 1,
-      hiddenCount: 0,
-    },
-  ]),
-}))
+        ],
+        total: 1,
+        hiddenCount: 0,
+      },
+      {
+        kind: 'tool-entry',
+        key: 'published:terrain',
+        label: 'Terrain',
+        results: [
+          {
+            kind: 'tool-entry',
+            id: 'b-woods',
+            label: 'Woods',
+            snippet: 'B · 13. · Woods',
+            target: {
+              kind: 'tool-entry',
+              toolId: 'terrain-chart',
+              entryId: 'b-woods',
+            },
+          },
+        ],
+        total: 1,
+        hiddenCount: 0,
+      },
+    ]),
+  }
+})
 
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
 

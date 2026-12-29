@@ -1,9 +1,12 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
+  BUILT_IN_SEARCH_PROVIDERS,
   INDEX_LETTER_BROWSE_CAP,
   SEARCH_RESULT_CAP,
+  createBuiltInSearchProviders,
   createDefinitionSnippet,
   paginateItems,
+  performSearchProviderAction,
   rankIndexEntryMatches,
   rankMatchLower,
   rankRule,
@@ -11,6 +14,7 @@ import {
   search,
   type SearchPublishedGroup,
   type SearchResultKind,
+  type SearchResultProvider,
   type SearchTool,
 } from '@/lib/search'
 import { makeGameDatum, makeIndexEntry, makeRule } from './helpers/fakeContentSource'
@@ -923,6 +927,149 @@ describe('tool-published search results', () => {
     expect(groups[1]?.key).toContain('terrain')
     expect(groups[2]?.key).toContain('other')
     expect(groups.map((group) => group.label)).toEqual(['Terrain A', 'Terrain B', 'Other'])
+  })
+})
+
+describe('search provider registry', () => {
+  it('exposes built-in kind providers with label, order, availability, and pure rank/toResult', () => {
+    expect(
+      BUILT_IN_SEARCH_PROVIDERS.map((provider) => ({
+        id: provider.id,
+        kind: provider.kind,
+        label: provider.label,
+        order: provider.order,
+      })),
+    ).toEqual([
+      { id: 'rule', kind: 'rule', label: 'Rules', order: 0 },
+      { id: 'index', kind: 'index', label: 'Index entries', order: 1 },
+      { id: 'table', kind: 'table', label: 'Tables', order: 2 },
+      { id: 'sop', kind: 'sop', label: 'Sequence of Play', order: 3 },
+      { id: 'tool', kind: 'tool', label: 'Tools', order: 4 },
+    ])
+
+    const ruleProvider = BUILT_IN_SEARCH_PROVIDERS.find(
+      (provider) => provider.kind === 'rule',
+    )!
+    const input = {
+      query: 'fire',
+      rules: [rule('r1', '1.2', 'Fire')],
+      activeModuleIds: ['core'],
+    }
+    const matches = ruleProvider.rank(input, 'fire')
+
+    expect(matches).toHaveLength(1)
+    expect(ruleProvider.toResult(matches[0])).toEqual({
+      kind: 'rule',
+      id: 'r1',
+      label: '1.2 Fire',
+      target: { kind: 'rule', ruleId: 'r1', moduleId: 'core' },
+    })
+    expect(ruleProvider.isAvailable?.(input)).toBe(true)
+    expect(ruleProvider.isAvailable?.({ query: 'fire' })).toBe(false)
+  })
+
+  it('adds a registered provider additively with its label, order, rank/toResult, and availability', () => {
+    const customProvider: SearchResultProvider<string> = {
+      id: 'custom',
+      label: 'Custom',
+      kind: 'custom',
+      order: 1.5,
+      isAvailable: (input) => input.query.includes('fire'),
+      rank: (input) => (input.query.includes('fire') ? ['custom-entry'] : []),
+      toResult: (entry) => ({
+        kind: 'custom',
+        id: entry,
+        label: 'Custom entry',
+        target: { kind: 'tool', toolId: 'custom' },
+      }),
+    }
+
+    const groups = search(
+      {
+        query: 'fire',
+        rules: [rule('r1', '1.2', 'Fire Rule')],
+        indexEntries: [entry('i1', 'Fire')],
+        tables: [table('t1', 'Fire Table')],
+        activeModuleIds: ['core'],
+        visibleIndexEntryIds: new Set(['i1']),
+      },
+      { providers: [customProvider] },
+    )
+
+    expect(groups.map((group) => group.kind)).toEqual([
+      'rule',
+      'index',
+      'custom',
+      'table',
+    ])
+    expect(groups[2]).toMatchObject({
+      key: 'custom',
+      label: 'Custom',
+      total: 1,
+      hiddenCount: 0,
+    })
+    expect(groups[2]?.results[0]).toMatchObject({
+      kind: 'custom',
+      id: 'custom-entry',
+      label: 'Custom entry',
+    })
+
+    const hidden = search(
+      {
+        query: 'table',
+        tables: [table('t1', 'Table')],
+      },
+      { providers: [customProvider] },
+    )
+    expect(hidden.map((group) => group.kind)).toEqual(['table'])
+  })
+
+  it('dispatches provider actions generically including built-in Table and SOP actions', () => {
+    const tableAction = vi.fn(() => true)
+    const sopAction = vi.fn(() => false)
+    const providers = createBuiltInSearchProviders({
+      table: tableAction,
+      sop: sopAction,
+    })
+    const tableTarget = {
+      kind: 'table' as const,
+      tableId: 'table-1',
+      moduleId: 'core',
+    }
+    const sopTarget = { kind: 'sop' as const, sopId: 'sop-1' }
+
+    expect(performSearchProviderAction(providers, tableTarget)).toBe(true)
+    expect(tableAction).toHaveBeenCalledWith(tableTarget)
+    expect(performSearchProviderAction(providers, sopTarget)).toBe(false)
+    expect(sopAction).toHaveBeenCalledWith(sopTarget)
+
+    const customAction = vi.fn(
+      (target: { kind: string; toolId?: string }) =>
+        target.kind === 'tool' && target.toolId === 'custom',
+    )
+    const customProvider: SearchResultProvider<string> = {
+      id: 'custom',
+      label: 'Custom',
+      kind: 'custom',
+      order: 5,
+      isAvailable: () => true,
+      rank: () => [],
+      toResult: () => ({
+        kind: 'custom',
+        id: 'custom-entry',
+        label: 'Custom entry',
+        target: { kind: 'tool', toolId: 'custom' },
+      }),
+      action: customAction,
+    }
+    const target = { kind: 'tool' as const, toolId: 'custom' }
+
+    const customProviders = [...providers, customProvider]
+    expect(performSearchProviderAction(customProviders, target)).toBe(true)
+    expect(customAction).toHaveBeenCalledWith(target)
+    expect(
+      performSearchProviderAction(customProviders, { kind: 'tool', toolId: 'missing' }),
+    ).toBe(false)
   })
 })
 

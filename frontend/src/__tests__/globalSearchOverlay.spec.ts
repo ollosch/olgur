@@ -23,6 +23,8 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
+import { search } from '@/lib/search'
+import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useInteractionStore } from '@/stores/interaction'
@@ -730,6 +732,66 @@ describe('GlobalSearchOverlay — results', () => {
     expect(result.text()).toContain('Movement')
     expect(result.text()).toContain('fire')
     expect(result.text()).toContain('…')
+  })
+
+  it('renders Index rows matching the shared assembly and hydration pipeline', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      index: {
+        core: [
+          makeIndexEntry('idx-term', {
+            module_id: 'core',
+            term: 'Fire',
+            definition: 'Resolve an attack.',
+          }),
+          makeIndexEntry('idx-def', {
+            module_id: 'core',
+            term: 'Movement',
+            definition: 'A unit may use fire while moving.',
+          }),
+        ],
+      },
+    })
+    const store = useContentStore()
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, buildRouter()],
+        stubs: {
+          ...dialogStubs(),
+          IndexEntryResult: {
+            props: ['entry', 'snippet'],
+            template: '<div data-test="index-result">{{ entry.term }}|{{ snippet ?? "" }}</div>',
+          },
+        },
+      },
+    })
+
+    await wrapper.find('input').setValue('fire')
+
+    const expected = hydrateSearchGroups(
+      search(
+        assembleSearchInput({
+          query: 'fire',
+          rules: store.allRules,
+          indexEntries: store.allIndexEntries,
+          tables: store.activeTables,
+          sop: store.activeSop,
+          activeModuleIds: store.activeModules.map((module) => module.id),
+          visibleIndexEntryIds: store.visibleIndexEntryIds,
+        }),
+      ),
+      { rulesById: store.rulesById, indexEntriesById: store.indexEntriesById },
+    ).find((group) => group.kind === 'index')
+    const renderedRows = wrapper
+      .findAll('[data-test="index-result"]')
+      .map((node) => node.text().split('|'))
+
+    expect(renderedRows).toEqual(
+      expected?.results.map((item) => [item.result.label, item.result.snippet ?? '']),
+    )
   })
 
   it('caps groups at the shared limit, expands a group, and resets expansion on query change', async () => {

@@ -5,9 +5,9 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
-import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { search } from '@/lib/search'
 import type { SearchGroup, SearchResult } from '@/lib/search'
+import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useSearchToolRegistry } from '@/composables/useSearchToolRegistry'
 import { useRuleLinkTargets } from '@/composables/useRuleLinkTargets'
 import type { Rule } from '@/types/domain'
@@ -16,8 +16,7 @@ import RuleContent from '@/components/RuleContent.vue'
 
 const shortcutStore = useShortcutStore()
 const contentStore = useContentStore()
-const gameDataPanel = useGameDataPanelStore()
-const searchToolRegistry = useSearchToolRegistry()
+const searchRegistry = useSearchToolRegistry()
 const router = useRouter()
 const route = useRoute()
 const { readTarget, resolveTarget } = useRuleLinkTargets()
@@ -53,39 +52,25 @@ watch(
 
 const searchGroups = computed((): SearchGroup[] =>
   search(
-    {
+    assembleSearchInput({
       query: query.value,
       rules: contentStore.allRules,
       indexEntries: contentStore.allIndexEntries,
       tables: contentStore.activeTables,
       sop: contentStore.activeSop,
-      tools: searchToolRegistry.toolEntries(),
-      publishedGroups: searchToolRegistry.publishedGroups(),
       activeModuleIds: contentStore.activeModules.map((module) => module.id),
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
-    },
+      toolRegistry: searchRegistry,
+    }),
     { expandedGroupKeys: expandedGroupKeys.value },
   ),
 )
 
 const displayGroups = computed(() =>
-  searchGroups.value.map((group) => ({
-    kind: group.kind,
-    key: group.key,
-    label: group.label,
-    hiddenCount: group.hiddenCount,
-    results: group.results.map((result) => ({
-      result,
-      rule:
-        result.target.kind === 'rule'
-          ? contentStore.rulesById.get(result.target.ruleId)
-          : undefined,
-      entry:
-        result.target.kind === 'index'
-          ? contentStore.indexEntriesById.get(result.target.entryId)
-          : undefined,
-    })),
-  })),
+  hydrateSearchGroups(searchGroups.value, {
+    rulesById: contentStore.rulesById,
+    indexEntriesById: contentStore.indexEntriesById,
+  }),
 )
 
 const hasResults = computed((): boolean => searchGroups.value.length > 0)
@@ -161,16 +146,7 @@ function handleRuleResultClick(e: MouseEvent, rule: Rule): void {
 }
 
 function selectResult(result: SearchResult): void {
-  const target = result.target
-  if (target.kind === 'table') {
-    gameDataPanel.openTable(target.tableId)
-  } else if (target.kind === 'sop') {
-    gameDataPanel.openSop()
-  } else if (target.kind === 'tool' || target.kind === 'tool-entry') {
-    if (!searchToolRegistry.performAction(target)) return
-  } else {
-    return
-  }
+  if (!searchRegistry.performAction(result.target)) return
   shortcutStore.overlayOpen = false
 }
 

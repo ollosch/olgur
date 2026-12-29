@@ -17,9 +17,10 @@ export function createTankToolSearchProvider(
   return {
     id: TANK_TOOL_ID,
     label: 'Tank Tool',
+    kind: 'tool',
     names: ['Tank', 'Tanks', 'Vehicles', 'Ordnance', 'To Hit', 'Tank Kill'],
     isAvailable: () => deps.hasTankData(),
-    runAction: (target) => {
+    action: (target) => {
       if (target.kind !== 'tool' || target.toolId !== TANK_TOOL_ID) {
         return false
       }

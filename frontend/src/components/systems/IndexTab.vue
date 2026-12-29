@@ -7,9 +7,9 @@ import {
   INDEX_LETTER_BROWSE_CAP,
   paginateItems,
   search as runSearch,
-  type SearchGroup,
   type SearchResultKind,
 } from '@/lib/search'
+import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useContentStore } from '@/stores/content'
 import { usePanelFocus } from '@/composables/usePanelFocus'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
@@ -49,25 +49,27 @@ const availableLetters = computed(() => {
 
 const isSearchMode = computed(() => debouncedSearch.value.trim().length > 0)
 
-const indexGroup = computed((): SearchGroup | null => {
+const hydratedIndexGroup = computed(() => {
   const groups = runSearch(
-    {
+    assembleSearchInput({
       query: debouncedSearch.value,
       indexEntries: contentStore.allIndexEntries,
       activeModuleIds: contentStore.activeModules.map((module) => module.id),
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
-    },
+    }),
     { expandedKinds: expandedKinds.value },
   )
-  return groups.find((group) => group.kind === 'index') ?? null
+  const hydrated = hydrateSearchGroups(groups, {
+    indexEntriesById: contentStore.indexEntriesById,
+  })
+  return hydrated.find((group) => group.kind === 'index') ?? null
 })
 
 const searchItems = computed(() =>
-  (indexGroup.value?.results ?? []).flatMap((result) => {
-    if (result.target.kind !== 'index') return []
-    const entry = contentStore.indexEntriesById.get(result.target.entryId)
-    return entry ? [{ result, entry }] : []
-  }),
+  (hydratedIndexGroup.value?.results ?? []).filter(
+    (item): item is typeof item & { entry: NonNullable<typeof item.entry> } =>
+      item.entry !== undefined,
+  ),
 )
 
 const letterEntries = computed((): IndexEntry[] => {
@@ -162,11 +164,11 @@ usePanelFocus({
         />
 
         <button
-          v-if="indexGroup && indexGroup.hiddenCount > 0"
+          v-if="hydratedIndexGroup && hydratedIndexGroup.hiddenCount > 0"
           class="w-full px-1 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
           @click="expandIndexResults"
         >
-          {{ indexGroup.hiddenCount }} more…
+          {{ hydratedIndexGroup.hiddenCount }} more…
         </button>
       </template>
 
