@@ -19,7 +19,7 @@ Current boot order:
 
 `authStore.bootstrap()` (in `frontend/src/stores/auth.ts`) runs:
 
-- `fetchCsrfCookie()` — a `network` failure flips the app into offline mode.
+- `fetchCsrfCookie()` — GETs the shared validated `CSRF_COOKIE_URL` from `frontend/src/lib/apiConfig.ts`; a `network` failure flips the app into offline mode.
 - `fetchUser()` — a `network` failure also flips into offline mode; an `auth` failure just leaves the user logged out; any other (server) error shows an error toast and retries `fetchUser()` once before giving up.
 - On offline, `useOnline().online.value = false`.
 - `cacheStore.loadRegistry()` — loads the cached-system registry so the router guard can admit pinned systems while offline.
@@ -29,6 +29,7 @@ Current boot order:
 Important implications:
 
 - Auth state lives only in memory in `authStore.user`.
+- `VITE_API_BASE_URL` and `VITE_COOKIE_URL` resolve once in `frontend/src/lib/apiConfig.ts`: trailing slashes are trimmed from the API base, HTTP requests and media URLs share `API_BASE_URL`, and `CSRF_COOKIE_URL` must be an absolute `http`/`https` URL. Production builds fail clearly on missing, malformed, or mixed-content config; dev/test use documented localhost fallbacks.
 - Router guards depend on `authStore.user`.
 - The `beforeEach` guard waits for `authStore.initialized` before applying the shared access decision (`frontend/src/router/accessDecision.ts`), so the initial navigation always sees the real auth state.
 - A network failure during bootstrap leaves `user` null but does NOT redirect to login; the app boots offline and may serve cached content.
@@ -40,6 +41,7 @@ Important implications:
 
 File: `frontend/src/lib/http.ts`
 
+- `baseURL` is the shared normalized `API_BASE_URL` from `frontend/src/lib/apiConfig.ts` (no local fallback)
 - `withCredentials: true`
 - `withXSRFToken: true`
 - JSON API requests only
@@ -105,7 +107,7 @@ Content splits into two separately cached sources:
 
 `pinSystem(systemId)` fetches the system, its modules, its manifest, and the versioned content for every viewable module, including inactive Modules, then writes them to IndexedDB and records a `meta` registry entry. It returns a `PinOutcome`: `'pinned'` on success, `'skipped'` when a pin is already running, `'request-failed'` when the initial metadata fetch fails, and `'no-content'` when no viewable module has released content. `syncSystem(systemId, targets)` is the automatic entry point: each target is a readable released Module and its manifest `version_id` and `revision`. It pins an uncached system, repairs a copy that is missing any target Module/content, refreshes one whose target version or revision changed (`'pinned'`), or returns `'up-to-date'`. It compares the device copy rather than a deduplicated version-label string, so a newly readable Module is cached even when it shares another Module's version label. Opening a System while signed in and online runs it in the background; signed-out and offline readers skip it. `pinSystem` merges current Module metadata over the existing cached Modules and keeps previously cached Modules/readability/content when the current account has narrower access. Content-download/storage/write failures leave the older copy intact because all records are written in one IndexedDB transaction, and surface in a `SystemView` banner instead of being reported as missing content. `syncDraftSystem(systemId, moduleIds)` is the Draft counterpart: it requests every Module the account may read Draft, writes successful Modules to `draftContent` in one transaction, and returns `'pinned'`, `'partial'`, `'no-content'`, or `'request-failed'`. `partial` means some Modules were written while at least one failed. A failed Module keeps its earlier Draft records; Released records are never touched; a partial refresh keeps the visible failure banner instead of reporting full success. After a successful refresh, `recordDraftSystemCopy()` writes reopenable System/Module metadata and the `cachedDraftModules` registry ids, so a Draft-only System can be opened after a cold restart. `CachedSystemMeta` requires `cachedReleases`, `cachedRevisions`, and `cachedDraftModules` (empty maps/arrays for sources a System does not cache); incomplete metadata is discarded rather than repaired, matching the schema-upgrade discard rule. Released pinning and Draft syncing both collect Rules, Index entries, and Game data through one internal per-kind collector while keeping their separate record stores. `unpinSystem(systemId)` removes everything under the `systemId:` key prefix from all content stores.
 
-Media images (`/api/images/...`) are cached offline via a workbox `runtimeCaching` `CacheFirst` rule (`media-images`, max 500 entries, 30 days) in `frontend/vite.config.ts`.
+Media images (`${API_BASE_URL}/images/...`, using the same base as HTTP requests) are cached offline via a workbox `runtimeCaching` `CacheFirst` rule (`media-images`, max 500 entries, 30 days) in `frontend/vite.config.ts`.
 
 ### Offline Boot And Data-Source Fallback
 
@@ -123,7 +125,7 @@ Media images (`/api/images/...`) are cached offline via a workbox `runtimeCachin
 Composable: `frontend/src/composables/useOnline.ts`
 
 - Module-level reactive `online` ref (seeded from `navigator.onLine`, updated by `online`/`offline` window events) and a derived `offline` computed.
-- `probe()` performs a HEAD request (to `VITE_COOKIE_URL`) to re-check connectivity and is run on the window `online` event before flipping online.
+- `probe()` performs a HEAD request to the shared validated `CSRF_COOKIE_URL` from `frontend/src/lib/apiConfig.ts` (not a `/` fallback) to re-check connectivity and is run on the window `online` event before flipping online.
 - `setOnline(value)` sets the connectivity flag.
 - Reconnect does not run callbacks or refresh content: `SystemView` deliberately preserves an already-open reader without checking or refreshing content.
 - `OfflineBanner.vue` distinguishes a preserved in-memory Draft from cold offline browsing of a saved Draft or Released copy.

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useOnline } from '@/composables/useOnline'
+import { CSRF_COOKIE_URL } from '@/lib/apiConfig'
 
 describe('useOnline', () => {
   beforeEach(() => {
@@ -26,5 +27,18 @@ describe('useOnline', () => {
     await useOnline().probe()
 
     expect(useOnline().online.value).toBe(true)
+  })
+
+  it('probes the shared CSRF cookie URL instead of a root fallback', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await useOnline().probe()
+
+    expect(fetchMock).toHaveBeenCalledWith(CSRF_COOKIE_URL, {
+      method: 'HEAD',
+      cache: 'no-store',
+    })
+    expect(CSRF_COOKIE_URL).not.toBe('/')
   })
 })

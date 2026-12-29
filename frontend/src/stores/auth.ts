@@ -6,6 +6,7 @@ import { useApi } from '@/composables/useApi'
 import { useOnline } from '@/composables/useOnline'
 import { useCacheStore } from '@/stores/cacheStore'
 import { useSystemStore } from '@/stores/system'
+import { CSRF_COOKIE_URL } from '@/lib/apiConfig'
 import type { ApiResult, ApiError } from '@/lib/http'
 import type {
   User,
@@ -58,7 +59,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function fetchCsrfCookie() {
-    await get(import.meta.env.VITE_COOKIE_URL)
+    await get(CSRF_COOKIE_URL)
   }
 
   /**

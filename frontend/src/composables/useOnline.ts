@@ -1,5 +1,7 @@
 import { computed, ref } from 'vue'
 
+import { CSRF_COOKIE_URL } from '@/lib/apiConfig'
+
 const online = ref<boolean>(
   typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
     ? navigator.onLine
@@ -20,9 +22,8 @@ if (typeof window !== 'undefined') {
 }
 
 async function probe(): Promise<boolean> {
-  const url = (import.meta.env.VITE_COOKIE_URL as string | undefined) ?? '/'
   try {
-    await fetch(url, { method: 'HEAD', cache: 'no-store' })
+    await fetch(CSRF_COOKIE_URL, { method: 'HEAD', cache: 'no-store' })
     setOnline(true)
   } catch {
     setOnline(false)

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mediaImageUrl, renderContent } from '@/lib/renderContent'
+import { API_BASE_URL } from '@/lib/apiConfig'
 
 describe('renderContent', () => {
   it('returns empty string for empty input', () => {
@@ -119,6 +120,17 @@ describe('renderContent', () => {
       ).toMatch(/\/api\/images\/asl\/core\/units\/german_pzkpfw_ib\.png$/)
       expect(mediaImageUrl(undefined, 'units', 'german_pzkpfw_ib.png')).toBeNull()
       expect(mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'units', '')).toBeNull()
+    })
+
+    it('uses the shared API base URL for media image URLs', () => {
+      expect(
+        mediaImageUrl({ systemSlug: 'asl', moduleSlug: 'core' }, 'rules', 'battle-mat.png'),
+      ).toBe(`${API_BASE_URL}/images/asl/core/rules/battle-mat.png`)
+
+      const html = renderContent('{{I:battle-mat}}', {
+        imageContext: { systemSlug: 'asl', moduleSlug: 'core' },
+      })
+      expect(html).toContain(`src="${API_BASE_URL}/images/asl/core/rules/battle-mat.png"`)
     })
 
     it('hides rule images when showImages is false', () => {

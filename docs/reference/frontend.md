@@ -24,14 +24,16 @@ The documentation is split across this index and focused maps in `docs/reference
 - Toasts: `vue-sonner`
 - Tests: Vitest 4
 
-Important environment variables:
+Important environment variables (resolved and validated in `frontend/src/lib/apiConfig.ts`):
 
 | Variable | Meaning |
 |---|---|
-| `VITE_API_BASE_URL` | Axios base URL, defaults to `http://localhost/api` in `src/lib/http.ts` |
-| `VITE_COOKIE_URL` | CSRF cookie endpoint used before auth mutations |
+| `VITE_API_BASE_URL` | Absolute `http`/`https` API base URL shared by Axios and media image URLs; trailing slashes are trimmed; required in production, with a documented `http://localhost/api` fallback only in dev/test |
+| `VITE_COOKIE_URL` | Absolute `http`/`https` CSRF cookie and connectivity-probe URL; required in production (dev/test fallback `http://localhost/sanctum/csrf-cookie`); rejected when `http` while the API base is `https` (mixed content) |
 | `VITE_APP_DEBUG` | Enables extra `console.error` output in the global error handler |
 | `VITE_REGISTRATION_ENABLED` | Exposes the `/register` route and sign-up link when set to `'true'`; defaults to false |
+
+Invalid or mixed-content URL configuration throws a clear error at startup; production builds never silently fall back to `http://localhost`.
 
 ## Document Map
 
@@ -66,7 +68,7 @@ Important environment variables:
 
 ## Read These Files First
 
-- Boot and auth: `frontend/src/main.ts`, `frontend/src/stores/auth.ts`, `frontend/src/lib/http.ts`, `frontend/src/lib/globalErrorHandler.ts`, `frontend/src/composables/useApi.ts`
+- Boot and auth: `frontend/src/main.ts`, `frontend/src/stores/auth.ts`, `frontend/src/lib/apiConfig.ts`, `frontend/src/lib/http.ts`, `frontend/src/lib/globalErrorHandler.ts`, `frontend/src/composables/useApi.ts`
 - Routing: `frontend/src/router/index.ts`, `frontend/src/router/auth.ts`
 - System session flow: `frontend/src/views/SystemView.vue`, `frontend/src/stores/readerEntry.ts`, `frontend/src/stores/readerSession.ts`, `frontend/src/stores/system.ts`, `frontend/src/stores/content.ts`, `frontend/src/stores/membership.ts`
 - Domain types: `frontend/src/types/domain.ts`

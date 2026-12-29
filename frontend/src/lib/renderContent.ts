@@ -22,6 +22,7 @@
 import MarkdownIt from 'markdown-it'
 import sup from 'markdown-it-sup'
 import DOMPurify from 'dompurify'
+import { API_BASE_URL } from '@/lib/apiConfig'
 import { markdownDirectives } from '@/lib/markdownDirectives'
 import type { RuleLinkContext, RuleLinkState, RuleLinkStateResolver } from '@/lib/ruleReferences'
 
@@ -67,7 +68,7 @@ export function mediaImageUrl(
 ): string | null {
   if (!context?.systemSlug || !context.moduleSlug || filename.trim() === '') return null
 
-  return `${apiBase}/images/${encodeURIComponent(context.systemSlug)}/${encodeURIComponent(context.moduleSlug)}/${category}/${encodeURIComponent(filename)}`
+  return `${API_BASE_URL}/images/${encodeURIComponent(context.systemSlug)}/${encodeURIComponent(context.moduleSlug)}/${category}/${encodeURIComponent(filename)}`
 }
 
 const PLAIN_ENTITIES: Record<string, string> = {
@@ -140,9 +141,6 @@ export interface RenderContentOptions {
 
 export type RuleLinkModifiers = RuleLinkContext
 export type { RuleLinkState }
-
-const apiBase: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost/api'
 
 const RULE_LINK_CLASS =
   'underline decoration-dotted cursor-pointer text-primary font-medium hover:text-primary/80 transition-colors'

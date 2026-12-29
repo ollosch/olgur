@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // ─── Capture the interceptor error handler via hoisted mock ───────────────────
-const { capturedInterceptorError } = vi.hoisted(() => {
+const { capturedInterceptorError, createCalls } = vi.hoisted(() => {
   let _capturedError: ((e: unknown) => Promise<unknown>) | null = null
   return {
     capturedInterceptorError: {
@@ -10,6 +10,7 @@ const { capturedInterceptorError } = vi.hoisted(() => {
         _capturedError = fn
       },
     },
+    createCalls: [] as unknown[],
   }
 })
 
@@ -27,12 +28,28 @@ vi.mock('axios', () => {
   }
   return {
     default: {
-      create: vi.fn(() => mockInstance),
+      create: (config: unknown) => {
+        createCalls.push(config)
+        return mockInstance
+      },
     },
   }
 })
 
 import { handleHttpErrors } from '@/lib/http'
+import { API_BASE_URL } from '@/lib/apiConfig'
+
+describe('axios client configuration', () => {
+  it('uses the shared normalized API base URL', () => {
+    expect(createCalls).toContainEqual(
+      expect.objectContaining({
+        baseURL: API_BASE_URL,
+        withCredentials: true,
+        withXSRFToken: true,
+      }),
+    )
+  })
+})
 
 // ─── handleHttpErrors ─────────────────────────────────────────────────────────
 

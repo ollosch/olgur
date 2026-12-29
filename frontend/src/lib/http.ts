@@ -1,6 +1,8 @@
 import axios from 'axios'
 import type { AxiosError, AxiosRequestConfig } from 'axios'
 
+import { API_BASE_URL } from '@/lib/apiConfig'
+
 export interface ResponseErrors {
   [key: string]: string
 }
@@ -40,7 +42,7 @@ export function isApiError(value: unknown): value is ApiError {
 }
 
 const axiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost/api',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',

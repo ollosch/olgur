@@ -41,6 +41,7 @@ vi.mock('@/stores/system', () => ({
 
 import { useAuthStore } from '@/stores/auth'
 import { useOnline } from '@/composables/useOnline'
+import { CSRF_COOKIE_URL } from '@/lib/apiConfig'
 
 const mockUser = {
   id: '01abc',
@@ -306,6 +307,18 @@ describe('useAuthStore', () => {
 
       expect(mockPost).toHaveBeenCalledWith('/email/verification-notification')
       expect(result).toEqual({ ok: true, data: undefined })
+    })
+  })
+
+  // ── fetchCsrfCookie ───────────────────────────────────────────────────────────
+  describe('fetchCsrfCookie', () => {
+    it('gets the shared validated CSRF cookie URL', async () => {
+      mockGet.mockResolvedValue({ ok: true, data: undefined })
+
+      const auth = useAuthStore()
+      await auth.fetchCsrfCookie()
+
+      expect(mockGet).toHaveBeenCalledWith(CSRF_COOKIE_URL)
     })
   })
 
