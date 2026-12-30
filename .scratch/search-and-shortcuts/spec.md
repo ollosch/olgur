@@ -1,6 +1,6 @@
 # Search Modes, Matching Rules, Tool Providers, And Global Shortcuts
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: Owner grilling session on 2026-12-30 (questions Q2, and features F03, F10, F13, F15, F16, F17).

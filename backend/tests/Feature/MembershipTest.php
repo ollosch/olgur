@@ -87,6 +87,7 @@ test('MembershipConfig::fromArray applies defaults and filters malformed legacy 
     expect($defaults->bookmarks)->toBe([])
         ->and($defaults->sop)->toBe(['hidden_topics' => []])
         ->and($defaults->terrainChart)->toBe(['pto' => false, 'dto' => false, 'bookmarks' => []])
+        ->and($defaults->quickslots)->toBe([])
         ->and($defaults->selectedModuleId)->toBeNull();
 
     $validDraft = ['type' => 'rule', 'id' => 'abc123', 'mode' => 'draft', 'label' => 'Draft rule', 'sublabel' => '1.1'];
@@ -134,4 +135,43 @@ test('MembershipConfig::fromArray applies defaults and filters malformed legacy 
 
     expect($malformedTopics->sop)->toBe(['hidden_topics' => []])
         ->and($malformedTopics->terrainChart)->toBe(['pto' => true, 'dto' => true, 'bookmarks' => []]);
+});
+
+test('MembershipConfig::fromArray normalizes quickslot bindings and serializes them as a JSON object', function (): void {
+    $toolBinding = ['type' => 'tool', 'target' => 'tables'];
+    $tableBinding = ['type' => 'table', 'target' => 'ambush'];
+    $config = MembershipConfig::fromArray([
+        'quickslots' => [
+            '0' => $toolBinding,
+            '9' => $tableBinding,
+            '2' => ['type' => 'rule', 'target' => 'tables'],
+            '3' => ['type' => 'tool', 'target' => 123],
+            '4' => ['type' => 'tool', 'target' => ''],
+            '5' => ['type' => 'tool', 'target' => str_repeat('a', 256)],
+            '6' => 'not-an-array',
+            '10' => ['type' => 'tool', 'target' => 'sop'],
+            'x' => ['type' => 'tool', 'target' => 'sop'],
+        ],
+    ]);
+
+    expect($config->quickslots)->toBe([
+        0 => $toolBinding,
+        9 => $tableBinding,
+    ])
+        ->and($config->toArray()['quickslots'])->toBe([
+            0 => $toolBinding,
+            9 => $tableBinding,
+        ])
+        ->and(json_encode($config->toJsonArray()))->toContain('"quickslots":{"0":');
+
+    $objectConfig = MembershipConfig::fromArray([
+        'quickslots' => (object) ['2' => $toolBinding],
+    ]);
+
+    expect($objectConfig->quickslots)->toBe([2 => $toolBinding]);
+
+    $malformed = MembershipConfig::fromArray(['quickslots' => 'invalid']);
+
+    expect($malformed->quickslots)->toBe([])
+        ->and(json_encode($malformed->toJsonArray()))->toContain('"quickslots":{}');
 });

@@ -7,6 +7,7 @@ import type { ApiResult } from '@/lib/http'
 import type {
   AdminMembership,
   Membership,
+  QuickslotBindings,
   Subscription,
   UserSubscription,
   ApiCollection,
@@ -30,6 +31,9 @@ export const useMembershipStore = defineStore('membership', () => {
       ? (membershipsBySystem.value[systemStore.currentSystem.id] ?? null)
       : null,
   )
+
+  /** Per-System number-row quickslot bindings from the current membership. */
+  const quickslots = computed((): QuickslotBindings => membership.value?.config?.quickslots ?? {})
 
   // ── Computed shortcuts for home view ──────────────────────────────────────────
   const sortedSystems = computed(() =>
@@ -179,6 +183,14 @@ export const useMembershipStore = defineStore('membership', () => {
     return result
   }
 
+  /** Persist the System's number-row quickslot bindings in membership config. */
+  async function updateQuickslots(
+    systemId: string,
+    bindings: QuickslotBindings,
+  ): Promise<ApiResult<void>> {
+    return updateMembership(systemId, { quickslots: bindings })
+  }
+
   return {
     // state
     membershipsBySystem,
@@ -187,6 +199,7 @@ export const useMembershipStore = defineStore('membership', () => {
     loading,
     // computed
     membership,
+    quickslots,
     sortedSystems,
     memberSystems,
     otherSystems,
@@ -200,6 +213,7 @@ export const useMembershipStore = defineStore('membership', () => {
     updateMembership,
     setMembership,
     selectModule,
+    updateQuickslots,
     resetAccount,
   }
 })

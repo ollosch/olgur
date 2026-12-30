@@ -163,10 +163,20 @@ export interface UserSubscription {
   editor: boolean
 }
 
+export type QuickslotDigit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
+
+export interface QuickslotBinding {
+  type: 'tool' | 'table'
+  target: string
+}
+
+export type QuickslotBindings = Partial<Record<QuickslotDigit, QuickslotBinding>>
+
 export interface MembershipConfig {
   bookmarks?: BookmarkEntry[]
   sop?: { hidden_topics?: string[] }
   terrain_chart?: TerrainChartPreferenceState
+  quickslots?: QuickslotBindings
   selected_module_id?: string | null
 }
 

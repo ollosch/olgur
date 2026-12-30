@@ -115,6 +115,7 @@ it('returns the authenticated user personal membership config', function (): voi
             'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
             'sop' => ['hidden_topics' => ['night']],
             'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+            'quickslots' => ['3' => ['type' => 'table', 'target' => 'ift']],
             'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
         ],
     ]);
@@ -126,6 +127,7 @@ it('returns the authenticated user personal membership config', function (): voi
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
         'sop' => ['hidden_topics' => ['night']],
         'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+        'quickslots' => ['3' => ['type' => 'table', 'target' => 'ift']],
         'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
     ]);
 });
@@ -472,6 +474,7 @@ it('membership config updates merge with existing fields', function (array $inco
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
         'sop' => ['hidden_topics' => ['night']],
         'terrain_chart' => ['pto' => true, 'dto' => true, 'bookmarks' => ['b-woods']],
+        'quickslots' => ['0' => ['type' => 'tool', 'target' => 'tables']],
         'selected_module_id' => $module->id,
     ];
     $membership = Membership::factory()->for($user)->for($system)->create(['config' => $base]);
@@ -487,7 +490,91 @@ it('membership config updates merge with existing fields', function (array $inco
 })->with([
     'sop' => [['sop' => ['hidden_topics' => ['topic-alpha']]]],
     'terrain chart' => [['terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']]]],
+    'quickslots' => [['quickslots' => ['1' => ['type' => 'table', 'target' => 'ambush']]]],
 ]);
+
+it('member can update quickslot bindings in membership config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    $membership = Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    $response = patchJson('/api/me/memberships/'.$system->id, [
+        'config' => [
+            'quickslots' => [
+                '0' => ['type' => 'tool', 'target' => 'tables'],
+                '9' => ['type' => 'table', 'target' => 'ambush'],
+            ],
+        ],
+    ])->assertSuccessful();
+
+    $response->assertJsonPath('data.config.quickslots', [
+        '0' => ['type' => 'tool', 'target' => 'tables'],
+        '9' => ['type' => 'table', 'target' => 'ambush'],
+    ]);
+    expect($response->getContent())->toContain('"quickslots":{"0":');
+
+    $fresh = $membership->fresh();
+    expect($fresh?->config?->quickslots)->toBe([
+        0 => ['type' => 'tool', 'target' => 'tables'],
+        9 => ['type' => 'table', 'target' => 'ambush'],
+    ]);
+});
+
+it('rejects invalid quickslot bindings on update membership config', function (): void {
+    $user = User::factory()->create();
+    $system = System::factory()->create();
+    Membership::factory()->for($user)->for($system)->create();
+    actingAs($user);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => 'tables'],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => ['a' => ['type' => 'tool', 'target' => 'tables']]],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => ['10' => ['type' => 'tool', 'target' => 'tables']]],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => ['0' => ['type' => 'rule', 'target' => 'tables']]],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots.0.type']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => ['0' => ['type' => 'tool', 'target' => 123]]],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots.0.target']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => ['0' => ['type' => 'tool', 'target' => '']]],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots.0.target']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => ['0' => ['type' => 'tool', 'target' => str_repeat('a', 256)]]],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots.0.target']);
+
+    patchJson('/api/me/memberships/'.$system->id, [
+        'config' => ['quickslots' => array_fill(0, 11, ['type' => 'tool', 'target' => 'tables'])],
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.quickslots']);
+});
 
 it('rejects non-string values in sop hidden topics', function (): void {
     $user = User::factory()->create();

@@ -274,12 +274,17 @@ describe('useMembershipStore', () => {
 
     it('patches only terrain_chart and retains the other config keys returned by the server', async () => {
       const terrainChart = { pto: true, dto: false, bookmarks: ['b-woods'] }
+      const quickslots = {
+        '0': { type: 'tool' as const, target: 'tables' },
+        '9': { type: 'table' as const, target: 'ambush' },
+      }
       const updated = {
         ...sharedMembership('sys1', { bookmarks: [] }),
         config: {
           bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
           sop: { hidden_topics: ['night'] },
           terrain_chart: terrainChart,
+          quickslots,
         },
       }
       mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
@@ -297,6 +302,42 @@ describe('useMembershipStore', () => {
         bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
         sop: { hidden_topics: ['night'] },
         terrain_chart: terrainChart,
+        quickslots,
+      })
+    })
+
+    it('patches only quickslots and retains the other config keys returned by the server', async () => {
+      const quickslots = {
+        '0': { type: 'tool' as const, target: 'tables' },
+        '9': { type: 'table' as const, target: 'ambush' },
+      }
+      const updated = {
+        ...sharedMembership('sys1', { bookmarks: [] }),
+        config: {
+          bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
+          sop: { hidden_topics: ['night'] },
+          terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+          quickslots,
+        },
+      }
+      mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
+
+      const membershipStore = useMembershipStore()
+      const systemStore = useSystemStore()
+      systemStore.currentSystem = sharedSystem('sys1')
+
+      const result = await membershipStore.updateQuickslots('sys1', quickslots)
+
+      expect(result.ok).toBe(true)
+      expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
+        config: { quickslots },
+      })
+      expect(membershipStore.quickslots).toEqual(quickslots)
+      expect(membershipStore.membershipsBySystem['sys1']?.config).toEqual({
+        bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
+        sop: { hidden_topics: ['night'] },
+        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+        quickslots,
       })
     })
 

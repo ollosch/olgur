@@ -15,7 +15,7 @@
 - Tool-grouped membership config key `sop` has shape `{ hidden_topics: string[] }`: topic slugs the player has hidden.
 - `UpdateMembershipConfigRequest` validates `config.sop` as an optional array/object with optional `hidden_topics` array of strings.
 - `MembershipConfig::fromArray`/`toArray` normalize missing/invalid values to the safe default `sop.hidden_topics: []` and round-trip all keys.
-- `PATCH /api/me/memberships/{system}` merges the submitted subset into stored config, so saving only `sop` preserves `terrain_chart`, `bookmarks`, and `selected_module_id`; the former top-level `ignored_tags` key is removed pre-production (no migration).
+- `PATCH /api/me/memberships/{system}` merges the submitted subset into stored config, so saving only `sop` preserves `terrain_chart`, `quickslots`, `bookmarks`, and `selected_module_id`; the former top-level `ignored_tags` key is removed pre-production (no migration).
 - Frontend `SopPreferenceState` exposes the same data as `{ hiddenTopics }`; viewer save sends `{ sop: { hidden_topics } }` (see [frontend/ui-shell.md](frontend/ui-shell.md)).
 
 ## Key Files

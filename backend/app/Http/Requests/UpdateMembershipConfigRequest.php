@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use App\Models\System;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -60,6 +61,27 @@ final class UpdateMembershipConfigRequest extends FormRequest
             'config.terrain_chart.dto' => ['sometimes', 'boolean'],
             'config.terrain_chart.bookmarks' => ['sometimes', 'array', 'max:500'],
             'config.terrain_chart.bookmarks.*' => ['string'],
+            'config.quickslots' => [
+                'sometimes',
+                'array',
+                'max:10',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! is_array($value)) {
+                        return;
+                    }
+
+                    foreach (array_keys($value) as $key) {
+                        if (! in_array((string) $key, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], true)) {
+                            $fail('The quickslots keys must be single digits from 0 to 9.');
+
+                            return;
+                        }
+                    }
+                },
+            ],
+            'config.quickslots.*' => ['array'],
+            'config.quickslots.*.type' => ['required_with:config.quickslots', 'string', 'in:tool,table'],
+            'config.quickslots.*.target' => ['required_with:config.quickslots', 'string', 'min:1', 'max:255'],
             'config.selected_module_id' => ['sometimes', 'nullable', 'string', 'max:26', $selectableModuleIdRule],
         ];
     }

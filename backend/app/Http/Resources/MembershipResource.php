@@ -24,7 +24,7 @@ final class MembershipResource extends JsonResource
             'user_id' => $this->user_id,
             'admin' => $this->admin,
             'proofreader' => $this->proofreader,
-            'config' => $this->config->toArray(),
+            'config' => $this->config->toJsonArray(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
