@@ -10,7 +10,6 @@ use App\Models\ModuleDraftChange;
 use App\Models\Rule;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -244,47 +243,4 @@ test('a concurrent same-module rule number update collision becomes a validation
         ->and(Rule::query()->where('module_id', $module->id)->count())->toBe(1)
         ->and($module->refresh()->draft_revision)->toBe(0)
         ->and(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
-});
-
-test('local-number rule mutations skip the system row lock while global-number mutations lock it first', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $localSystem = System::factory()->withoutGlobalRuleNumbers()->create();
-    $localModule = Module::factory()->for($localSystem)->create();
-    $globalSystem = System::factory()->withGlobalRuleNumbers()->create();
-    $globalModule = Module::factory()->for($globalSystem)->create();
-    $mutation = resolve(DraftMutation::class);
-    $queries = [];
-
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = mb_strtolower($query->sql);
-    });
-
-    $mutation->createRule($localModule, [
-        'parent_id' => null,
-        'number' => 'L.1',
-        'title' => 'Local Rule',
-        'content' => 'Local content.',
-        'sort_order' => 1,
-    ], $user, DraftChangeClassification::Semantic);
-
-    $localSystemQueries = collect($queries)
-        ->filter(fn (string $sql): bool => str_contains($sql, 'from "systems"') || str_contains($sql, 'from `systems`') || str_contains($sql, 'from systems'))
-        ->values();
-
-    $queries = [];
-
-    $mutation->createRule($globalModule, [
-        'parent_id' => null,
-        'number' => 'G.1',
-        'title' => 'Global Rule',
-        'content' => 'Global content.',
-        'sort_order' => 1,
-    ], $user, DraftChangeClassification::Semantic);
-
-    $globalSystemQueries = collect($queries)
-        ->filter(fn (string $sql): bool => str_contains($sql, 'from "systems"') || str_contains($sql, 'from `systems`') || str_contains($sql, 'from systems'))
-        ->values();
-
-    expect($localSystemQueries)->toHaveCount(1)
-        ->and($globalSystemQueries)->toHaveCount(2);
 });

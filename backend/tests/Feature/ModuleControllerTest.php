@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 use App\Models\Membership;
 use App\Models\Module;
-use App\Models\ModuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -174,39 +171,6 @@ test('index returns 404 for unknown system', function (): void {
 
     getJson('/api/systems/nonexistent-id/modules')
         ->assertNotFound();
-});
-
-test('index query count stays flat as module rows grow', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    Membership::factory()->for($user)->for($system)->create();
-    $first = Module::factory()->for($system)->core()->create(['slug' => 'core']);
-    Subscription::factory()->for($user)->for($first)->create(['editor' => false]);
-    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create();
-    actingAs($user);
-
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
-
-    getJson('/api/systems/'.$system->id.'/modules')->assertSuccessful();
-    $smallCount = count($queries);
-
-    foreach (range(1, 4) as $index) {
-        $module = Module::factory()->for($system)->create(['slug' => 'extra-module-'.$index, 'sort_order' => $index]);
-        Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
-        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-    }
-
-    $queries = [];
-    $response = getJson('/api/systems/'.$system->id.'/modules')->assertSuccessful();
-    $largeCount = count($queries);
-
-    expect($response->json('data'))->toHaveCount(5)
-        ->and($largeCount)->toBe($smallCount);
 });
 
 // ── store ────────────────────────────────────────────────────────────────────

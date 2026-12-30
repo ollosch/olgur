@@ -9,8 +9,6 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Services\PermissionMap;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -366,92 +364,3 @@ test('batched permission maps match single-item maps for every role', function (
     'proofreader',
     'super admin',
 ]);
-
-test('batched system permission maps use a constant number of queries as systems grow', function (): void {
-    $user = User::factory()->create();
-    $first = System::factory()->create();
-    Membership::factory()->for($user)->for($first)->create();
-    $permissionMap = resolve(PermissionMap::class);
-
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = $query->sql;
-    });
-
-    $permissionMap->systemMaps($user, collect([$first]));
-    $smallCount = count($queries);
-
-    $systems = collect([$first]);
-    foreach (range(1, 4) as $index) {
-        $system = System::factory()->create(['slug' => 'extra-system-'.$index]);
-        Membership::factory()->for($user)->for($system)->create();
-        $systems->push($system);
-    }
-
-    $queries = [];
-    $permissionMap->systemMaps($user, $systems);
-    $largeCount = count($queries);
-
-    expect($largeCount)->toBe($smallCount);
-});
-
-test('batched module permission maps query distinct released module ids', function (): void {
-    $system = System::factory()->create();
-    $user = User::factory()->create();
-    Membership::factory()->for($user)->for($system)->create();
-    $released = Module::factory()->for($system)->create(['slug' => 'released']);
-    $unreleased = Module::factory()->for($system)->create(['slug' => 'unreleased']);
-    Subscription::factory()->for($user)->for($released)->create(['editor' => false]);
-    Subscription::factory()->for($user)->for($unreleased)->create(['editor' => false]);
-    ModuleVersion::factory()->count(3)->state(['module_id' => $released->id])->released()->create();
-    ModuleVersion::factory()->count(2)->state(['module_id' => $unreleased->id])->create(['released_at' => null]);
-    $permissionMap = resolve(PermissionMap::class);
-
-    $versionQueries = [];
-    DB::listen(function (QueryExecuted $query) use (&$versionQueries): void {
-        if (str_contains($query->sql, 'module_versions')) {
-            $versionQueries[] = $query->sql;
-        }
-    });
-
-    $maps = $permissionMap->moduleMaps($user, $system, collect([$released, $unreleased]));
-
-    expect($versionQueries)->toHaveCount(1)
-        ->and(mb_strtolower($versionQueries[0]))
-        ->toContain('distinct')
-        ->toContain('module_id')
-        ->and($maps[$released->id]['content.view_released'])->toBeTrue()
-        ->and($maps[$unreleased->id]['content.view_released'])->toBeFalse();
-});
-
-test('batched module permission maps use a constant number of queries as modules grow', function (): void {
-    $system = System::factory()->create();
-    $user = User::factory()->create();
-    Membership::factory()->for($user)->for($system)->create();
-    $first = Module::factory()->for($system)->create(['slug' => 'first']);
-    Subscription::factory()->for($user)->for($first)->create(['editor' => false]);
-    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create();
-    $permissionMap = resolve(PermissionMap::class);
-
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = $query->sql;
-    });
-
-    $permissionMap->moduleMaps($user, $system, collect([$first]));
-    $smallCount = count($queries);
-
-    $modules = collect([$first]);
-    foreach (range(1, 4) as $index) {
-        $module = Module::factory()->for($system)->create(['slug' => 'extra-module-'.$index]);
-        Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
-        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-        $modules->push($module);
-    }
-
-    $queries = [];
-    $permissionMap->moduleMaps($user, $system, $modules);
-    $largeCount = count($queries);
-
-    expect($largeCount)->toBe($smallCount);
-});

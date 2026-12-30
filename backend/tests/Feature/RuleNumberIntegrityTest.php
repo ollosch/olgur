@@ -8,8 +8,6 @@ use App\Models\Rule;
 use App\Models\RuleVersion;
 use App\Models\System;
 use App\Services\RuleNumberIntegrity;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 
 test('duplicate detection returns no conflicts for a system without modules', function (): void {
     $system = System::factory()->withGlobalRuleNumbers()->create();
@@ -149,43 +147,4 @@ test('latest release conflicts break ties by release time then created time then
 
     expect($integrity->conflictsWithLatestReleases($module, ['OLD.1', 'LATEST.1']))
         ->toBe(['LATEST.1']);
-});
-
-test('latest release conflict query count stays flat as sibling modules grow', function (): void {
-    $system = System::factory()->withGlobalRuleNumbers()->create();
-    $module = Module::factory()->for($system)->create();
-    $sibling = Module::factory()->for($system)->create();
-    $siblingVersion = ModuleVersion::factory()->state(['module_id' => $sibling->id])->released()->create();
-    RuleVersion::factory()->create([
-        'rule_id' => null,
-        'module_version_id' => $siblingVersion->id,
-        'number' => 'A.1',
-    ]);
-    $integrity = resolve(RuleNumberIntegrity::class);
-
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = $query->sql;
-    });
-
-    $smallConflicts = $integrity->conflictsWithLatestReleases($module, ['A.1']);
-    $smallCount = count($queries);
-
-    foreach (range(1, 4) as $index) {
-        $extraSibling = Module::factory()->for($system)->create();
-        $extraVersion = ModuleVersion::factory()->state(['module_id' => $extraSibling->id])->released()->create();
-        RuleVersion::factory()->create([
-            'rule_id' => null,
-            'module_version_id' => $extraVersion->id,
-            'number' => 'B.'.$index,
-        ]);
-    }
-
-    $queries = [];
-    $largeConflicts = $integrity->conflictsWithLatestReleases($module, ['A.1', 'B.1']);
-    $largeCount = count($queries);
-
-    expect($smallConflicts)->toBe(['A.1'])
-        ->and($largeConflicts)->toEqualCanonicalizing(['A.1', 'B.1'])
-        ->and($largeCount)->toBe($smallCount);
 });

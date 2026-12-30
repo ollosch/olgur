@@ -539,46 +539,20 @@ test('amend returns 404 for an entity_id not belonging to the version', function
 
 // ── authorization ────────────────────────────────────────────────────────────
 
-test('regular user cannot amend', function (): void {
-    $user = User::factory()->create();
+test('amending a version requires module edit rights', function (string $role, int $status): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-
-    actingAs($user);
-
-    patchJson(amendUrl($system, $module, $version), [
-        'entity_type' => 'rule',
-        'entity_id' => 'any-id',
-        'expected_revision' => 0,
-        'content' => ['content' => 'x'],
-    ])->assertForbidden();
-});
-
-test('module subscriber cannot amend', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-
-    actingAs($user);
-
-    patchJson(amendUrl($system, $module, $version), [
-        'entity_type' => 'rule',
-        'entity_id' => 'any-id',
-        'expected_revision' => 0,
-        'content' => ['content' => 'x'],
-    ])->assertForbidden();
-});
-
-test('module editor can amend', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    Subscription::factory()->for($user)->for($module)->editor()->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
+    $user = User::factory()->create();
+
+    match ($role) {
+        'regular user' => null,
+        'module subscriber' => Subscription::factory()->for($user)->for($module)->create(),
+        'module editor' => Subscription::factory()->for($user)->for($module)->editor()->create(),
+        'system admin' => Membership::factory()->for($user)->for($system)->admin()->create(),
+        default => throw new InvalidArgumentException('Unknown amend authorization role: '.$role),
+    };
 
     actingAs($user);
 
@@ -587,26 +561,13 @@ test('module editor can amend', function (): void {
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
         'content' => ['content' => 'Fixed.'],
-    ])->assertSuccessful();
-});
-
-test('system admin can amend', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    Membership::factory()->for($user)->for($system)->admin()->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-    $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
-
-    actingAs($user);
-
-    patchJson(amendUrl($system, $module, $version), [
-        'entity_type' => 'rule',
-        'entity_id' => $ruleVersion->id,
-        'expected_revision' => 0,
-        'content' => ['content' => 'Fixed.'],
-    ])->assertSuccessful();
-});
+    ])->assertStatus($status);
+})->with([
+    'regular user' => ['regular user', 403],
+    'module subscriber' => ['module subscriber', 403],
+    'module editor' => ['module editor', 200],
+    'system admin' => ['system admin', 200],
+]);
 
 // ── cache invalidation ───────────────────────────────────────────────────────
 

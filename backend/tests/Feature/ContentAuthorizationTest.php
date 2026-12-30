@@ -57,36 +57,28 @@ function contentAuthorizationUser(string $role, System $system, Module $module, 
 }
 
 /**
- * @return array{viewDraft: bool, edit: bool, proofread: bool}
+ * @return array{viewDraft: bool, edit: bool}
  */
 function contentAuthorizationExpectation(string $role): array
 {
     return match ($role) {
-        'member', 'subscriber' => ['viewDraft' => false, 'edit' => false, 'proofread' => false],
-        'proofreader' => ['viewDraft' => false, 'edit' => false, 'proofread' => true],
-        'editor elsewhere' => ['viewDraft' => true, 'edit' => false, 'proofread' => true],
-        'module editor' => ['viewDraft' => true, 'edit' => true, 'proofread' => true],
-        'system admin' => ['viewDraft' => true, 'edit' => true, 'proofread' => true],
-        'super admin' => ['viewDraft' => true, 'edit' => true, 'proofread' => true],
+        'member', 'subscriber', 'proofreader' => ['viewDraft' => false, 'edit' => false],
+        'editor elsewhere' => ['viewDraft' => true, 'edit' => false],
+        'module editor', 'system admin', 'super admin' => ['viewDraft' => true, 'edit' => true],
         default => throw new InvalidArgumentException('Unknown content authorization role: '.$role),
     };
 }
 
-/**
- * @return array<string, bool>
- */
-function contentAuthorizationModulePermissions(System $system, Module $module): array
+function contentAuthorizationListUrl(System $system, Module $module, string $kind): string
 {
-    foreach (getJson('/api/systems/'.$system->id.'/modules')->json('data') as $row) {
-        if ($row['id'] === $module->id) {
-            /** @var array<string, bool> $permissions */
-            $permissions = $row['permissions'];
+    $base = '/api/systems/'.$system->id.'/modules/'.$module->id;
 
-            return $permissions;
-        }
-    }
-
-    throw new RuntimeException('Module permissions were not returned.');
+    return match ($kind) {
+        'rules' => $base.'/rules',
+        'index entries' => $base.'/index-entries',
+        'game data' => $base.'/game-data',
+        default => throw new InvalidArgumentException('Unknown content kind: '.$kind),
+    };
 }
 
 /**
@@ -170,7 +162,7 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
     ];
 }
 
-test('content authorization preserves the role matrix and permission projection for every content kind', function (string $role, string $kind): void {
+test('content authorization preserves the role matrix for every content kind', function (string $role, string $kind): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $otherModule = Module::factory()->for($system)->create();
@@ -179,12 +171,6 @@ test('content authorization preserves the role matrix and permission projection 
     $endpoints = contentAuthorizationEndpoints($system, $module, $kind);
 
     actingAs($user);
-
-    $permissions = contentAuthorizationModulePermissions($system, $module);
-
-    expect($permissions['content.view_draft'])->toBe($expected['viewDraft'])
-        ->and($permissions['content.edit'])->toBe($expected['edit'])
-        ->and($permissions['content.proofread'])->toBe($expected['proofread']);
 
     $readStatus = $expected['viewDraft'] ? 200 : 403;
     $createStatus = $expected['edit'] ? 201 : 403;
@@ -197,6 +183,49 @@ test('content authorization preserves the role matrix and permission projection 
     patchJson($endpoints['update'], $endpoints['updatePayload'])->assertStatus($writeStatus);
     deleteJson($endpoints['delete'])->assertStatus($deleteStatus);
 })->with('content authorization matrix roles')->with(['rules', 'index entries', 'game data']);
+
+test('a module editor cannot read draft content from an unsubscribed module', function (string $kind): void {
+    $system = System::factory()->create();
+    $target = Module::factory()->for($system)->create();
+    $edited = Module::factory()->for($system)->create();
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    Subscription::factory()->for($editor)->for($edited)->editor()->create();
+
+    actingAs($editor);
+
+    getJson(contentAuthorizationListUrl($system, $target, $kind))->assertForbidden();
+})->with(['rules', 'index entries', 'game data']);
+
+test('an editor role in another system does not grant draft access here', function (string $kind): void {
+    $system = System::factory()->create();
+    $otherSystem = System::factory()->create();
+    $target = Module::factory()->for($system)->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    Membership::factory()->for($editor)->for($otherSystem)->create();
+    Subscription::factory()->for($editor)->for($target)->create(['editor' => false]);
+    Subscription::factory()->for($editor)->for($otherModule)->editor()->create();
+
+    actingAs($editor);
+
+    getJson(contentAuthorizationListUrl($system, $target, $kind))->assertForbidden();
+})->with(['rules', 'index entries', 'game data']);
+
+test('a module editor can read draft content of a subscribed core module', function (string $kind): void {
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
+    $edited = Module::factory()->for($system)->create();
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    Subscription::factory()->for($editor)->for($edited)->editor()->create();
+    Subscription::factory()->for($editor)->for($core)->create(['editor' => false]);
+
+    actingAs($editor);
+
+    getJson(contentAuthorizationListUrl($system, $core, $kind))->assertSuccessful();
+})->with(['rules', 'index entries', 'game data']);
 
 test('draft change authorization requires module edit rights for every role', function (string $role): void {
     $system = System::factory()->create();

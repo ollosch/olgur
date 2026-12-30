@@ -8,9 +8,8 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\DB;
+use Tests\Support\QueryCounter;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -107,28 +106,27 @@ test('index exposes role and user fields without personal membership config', fu
         ]);
 });
 
-test('index eager-loads users without per-member queries', function (): void {
+test('index query count stays flat as memberships grow', function (): void {
     $system = System::factory()->create();
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
-    Membership::factory()->for($system)->count(5)->create();
     actingAs($admin);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = mb_strtolower($query->sql);
-    });
+    $queries = new QueryCounter();
 
+    getJson('/api/systems/'.$system->id.'/memberships')
+        ->assertSuccessful()
+        ->assertJsonCount(1, 'data');
+    $smallCount = $queries->count();
+
+    Membership::factory()->for($system)->count(5)->create();
+
+    $queries->reset();
     $response = getJson('/api/systems/'.$system->id.'/memberships')
         ->assertSuccessful();
 
-    expect($response->json('data'))->toHaveCount(6);
-
-    $userQueries = collect($queries)->filter(fn (string $sql): bool => str_contains($sql, 'from "users"')
-        || str_contains($sql, 'from `users`')
-        || str_contains($sql, 'from users'));
-
-    expect($userQueries)->toHaveCount(1);
+    expect($response->json('data'))->toHaveCount(6)
+        ->and($queries->count())->toBe($smallCount);
 });
 
 test('index is forbidden for non-admin members', function (): void {

@@ -6,8 +6,6 @@ use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -111,74 +109,6 @@ test('excludes expansion modules that have only unreleased versions', function (
         ->and($response->json('data.0.release_summary.released_module_count'))->toBe(1)
         ->and(collect($response->json('data.0.release_summary.released_modules'))->pluck('slug')->all())
         ->toBe(['core']);
-});
-
-test('eager loads only each module latest released version for discoverable systems', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $core = Module::factory()->for($system)->core()->create();
-    $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
-    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
-    ModuleVersion::factory()->state(['module_id' => $core->id])->create(['released_at' => null]);
-    ModuleVersion::factory()->state(['module_id' => $expansion->id])->create(['released_at' => null]);
-
-    actingAs($user);
-
-    $moduleVersionQueries = [];
-    DB::listen(function (QueryExecuted $query) use (&$moduleVersionQueries): void {
-        if (str_contains($query->sql, 'module_versions')) {
-            $moduleVersionQueries[] = $query->sql;
-        }
-    });
-
-    getJson('/api/systems/discoverable')->assertSuccessful();
-
-    $eagerLoadQueries = array_values(array_filter(
-        $moduleVersionQueries,
-        fn (string $sql): bool => str_contains($sql, 'module_id') && str_contains($sql, ' in ('),
-    ));
-
-    expect($moduleVersionQueries)->not->toBeEmpty()
-        ->and($eagerLoadQueries)->not->toBeEmpty();
-
-    foreach ($eagerLoadQueries as $sql) {
-        expect(mb_strtolower($sql))
-            ->toContain('released_at')
-            ->toContain('is not null')
-            ->toContain('max(');
-    }
-});
-
-test('discoverable query count stays flat as unreleased versions grow', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
-
-    actingAs($user);
-
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
-
-    getJson('/api/systems/discoverable')->assertSuccessful();
-    $smallCount = count($queries);
-
-    foreach (range(1, 4) as $index) {
-        $module = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
-        ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
-        ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
-    }
-
-    $queries = [];
-    $response = getJson('/api/systems/discoverable')->assertSuccessful();
-    $largeCount = count($queries);
-
-    expect($response->json('data.0.release_summary.released_module_count'))->toBe(1)
-        ->and($largeCount)->toBe($smallCount);
 });
 
 test('returns redacted systems without permissions or full config', function (): void {

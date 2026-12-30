@@ -10,9 +10,7 @@ use App\Models\ModuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 
 test('a module can be created with factory defaults', function (): void {
     $module = Module::factory()->create();
@@ -251,47 +249,6 @@ test('latestReleasedVersion reads the eager-loaded relation when present', funct
     $module->load('versions');
 
     expect($module->latestReleasedVersion()?->id)->toBe($released->id);
-});
-
-test('latestReleasedVersionRecord eager loads only the latest released version per module', function (): void {
-    $first = Module::factory()->create();
-    $second = Module::factory()->create();
-    ModuleVersion::factory()->state(['module_id' => $first->id])->create(['released_at' => now()->subDays(2)]);
-    $latest = ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()]);
-    ModuleVersion::factory()->state(['module_id' => $first->id])->create(['released_at' => null]);
-    ModuleVersion::factory()->state(['module_id' => $second->id])->create(['released_at' => null]);
-
-    $versionQueries = [];
-    DB::listen(function (QueryExecuted $query) use (&$versionQueries): void {
-        if (str_contains($query->sql, 'module_versions')) {
-            $versionQueries[] = $query->sql;
-        }
-    });
-
-    $modules = Module::query()->with('latestReleasedVersionRecord')->get()->keyBy('id');
-
-    expect($versionQueries)->toHaveCount(1)
-        ->and($modules[$first->id]->latestReleasedVersionRecord?->id)->toBe($latest->id)
-        ->and($modules[$first->id]->latestReleasedVersion()?->id)->toBe($latest->id)
-        ->and($modules[$second->id]->latestReleasedVersionRecord)->toBeNull()
-        ->and($modules[$second->id]->latestReleasedVersion())->toBeNull();
-
-    expect(mb_strtolower($versionQueries[0]))
-        ->toContain('released_at')
-        ->toContain('is not null')
-        ->toContain('max(');
-
-    foreach (range(1, 3) as $index) {
-        $extra = Module::factory()->create();
-        ModuleVersion::factory()->state(['module_id' => $extra->id])->released()->create(['released_at' => now()->subDay()]);
-        ModuleVersion::factory()->state(['module_id' => $extra->id])->released()->create(['released_at' => now()]);
-    }
-
-    $versionQueries = [];
-    $modules = Module::query()->with('latestReleasedVersionRecord')->get();
-
-    expect($versionQueries)->toHaveCount(1)
-        ->and($modules)->toHaveCount(5);
 });
 
 test('latestReleasedVersion returns null when nothing is released', function (): void {

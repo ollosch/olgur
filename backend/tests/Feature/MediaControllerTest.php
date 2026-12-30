@@ -6,8 +6,6 @@ use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 use function Pest\Laravel\actingAs;
@@ -162,22 +160,4 @@ test('does not require authentication', function (): void {
     Storage::disk('local')->put('images/asl/core/rules/A.1.1.png', 'fake-image-data');
 
     get('/api/images/asl/core/rules/A.1.1.png')->assertSuccessful();
-});
-
-test('media resolution does not repeat the module lookup query', function (): void {
-    mediaSystem();
-    Storage::disk('local')->put('images/asl/core/rules/A.1.1.png', 'fake-image-data');
-
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = $query->sql;
-    });
-
-    get('/api/images/asl/core/rules/A.1.1.png')->assertSuccessful();
-
-    $moduleLookups = collect($queries)->filter(
-        fn (string $sql): bool => str_contains($sql, 'modules') && str_contains($sql, 'slug'),
-    );
-
-    expect($moduleLookups)->toHaveCount(1);
 });

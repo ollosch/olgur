@@ -6,6 +6,7 @@ use App\Models\GameDatum;
 use App\Models\GameDatumVersion;
 use App\Models\IndexEntry;
 use App\Models\IndexEntryVersion;
+use App\Models\Membership;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\Rule;
@@ -469,66 +470,35 @@ test('store allows same version_string in a different module', function (): void
 
 // ── Authorization ─────────────────────────────────────────────────────────────
 
-test('regular user cannot publish a version', function (): void {
-    $user = User::factory()->create();
+test('publishing a version requires module edit rights', function (string $role, int $status): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
+    $user = $role === 'super_admin'
+        ? User::factory()->superAdmin()->create()
+        : User::factory()->create();
+
+    match ($role) {
+        'regular user' => null,
+        'editor elsewhere' => [
+            Subscription::factory()->for($user)->for(Module::factory()->for($system)->create())->editor()->create(),
+            Subscription::factory()->for($user)->for($module)->create(['editor' => false]),
+        ],
+        'system admin' => Membership::factory()->for($user)->for($system)->admin()->create(),
+        'super_admin' => null,
+        default => throw new InvalidArgumentException('Unknown publish authorization role: '.$role),
+    };
 
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
         'version_string' => '1.0.0',
-        'notes' => 'Initial release.',
+        'notes' => 'Authorization release.',
         'expected_draft_revision' => 0,
         'release_notes' => [],
-    ])->assertForbidden();
-});
-
-test('an editor cannot publish a version for a module they only subscribe to', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $edited = Module::factory()->for($system)->create();
-    $subscribed = Module::factory()->for($system)->create();
-    Subscription::factory()->for($user)->for($edited)->editor()->create();
-    Subscription::factory()->for($user)->for($subscribed)->create(['editor' => false]);
-
-    actingAs($user);
-
-    postJson('/api/systems/'.$system->id.'/modules/'.$subscribed->id.'/versions', [
-        'version_string' => '1.0.0',
-        'notes' => 'Initial release.',
-        'expected_draft_revision' => 0,
-        'release_notes' => [],
-    ])->assertForbidden();
-});
-
-test('system admin can publish a version', function (): void {
-    $admin = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $system->memberships()->create(['user_id' => $admin->id, 'admin' => true]);
-
-    actingAs($admin);
-
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
-        'version_string' => '1.0.0',
-        'notes' => 'Admin release.',
-        'expected_draft_revision' => 0,
-        'release_notes' => [],
-    ])->assertCreated();
-});
-
-test('super_admin can publish a version', function (): void {
-    $superAdmin = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-
-    actingAs($superAdmin);
-
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
-        'version_string' => '1.0.0',
-        'notes' => 'Super admin release.',
-        'expected_draft_revision' => 0,
-        'release_notes' => [],
-    ])->assertCreated();
-});
+    ])->assertStatus($status);
+})->with([
+    'regular user' => ['regular user', 403],
+    'editor elsewhere' => ['editor elsewhere', 403],
+    'system admin' => ['system admin', 201],
+    'super_admin' => ['super_admin', 201],
+]);

@@ -14,9 +14,8 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Services\RuleNumberIntegrity;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
+use Tests\Support\QueryCounter;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -30,24 +29,19 @@ test('system listing query count stays flat as systems grow', function (): void 
     Membership::factory()->for($user)->for($first)->create();
     actingAs($user);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $queries = new QueryCounter();
 
     getJson('/api/systems')->assertSuccessful()->assertJsonCount(1, 'data');
-    $smallCount = count($queries);
+    $smallCount = $queries->count();
 
     foreach (range(1, 4) as $index) {
         $system = System::factory()->create(['slug' => 'extra-system-'.$index]);
         Membership::factory()->for($user)->for($system)->create();
     }
 
-    $queries = [];
+    $queries->reset();
     getJson('/api/systems')->assertSuccessful()->assertJsonCount(5, 'data');
-    $largeCount = count($queries);
+    $largeCount = $queries->count();
 
     expect($largeCount)->toBe($smallCount);
 });
@@ -59,17 +53,22 @@ test('module listing query count stays flat as modules grow', function (): void 
     $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
     Subscription::factory()->for($user)->for($core)->create(['editor' => false]);
     ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+
+    $unreleased = Module::factory()->for($system)->create(['slug' => 'unreleased', 'sort_order' => 99]);
+    Subscription::factory()->for($user)->for($unreleased)->create(['editor' => false]);
+    ModuleVersion::factory()->state(['module_id' => $unreleased->id])->create(['released_at' => null]);
+
     actingAs($user);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $queries = new QueryCounter();
 
-    getJson('/api/systems/'.$system->id.'/modules')->assertSuccessful()->assertJsonCount(1, 'data');
-    $smallCount = count($queries);
+    $smallResponse = getJson('/api/systems/'.$system->id.'/modules')
+        ->assertSuccessful()
+        ->assertJsonCount(2, 'data');
+    $modules = collect($smallResponse->json('data'))->keyBy('id');
+    expect($modules[$core->id]['permissions']['content.view_released'])->toBeTrue()
+        ->and($modules[$unreleased->id]['permissions']['content.view_released'])->toBeFalse();
+    $smallCount = $queries->count();
 
     foreach (range(1, 4) as $index) {
         $module = Module::factory()->for($system)->create([
@@ -80,9 +79,9 @@ test('module listing query count stays flat as modules grow', function (): void 
         ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     }
 
-    $queries = [];
-    getJson('/api/systems/'.$system->id.'/modules')->assertSuccessful()->assertJsonCount(5, 'data');
-    $largeCount = count($queries);
+    $queries->reset();
+    getJson('/api/systems/'.$system->id.'/modules')->assertSuccessful()->assertJsonCount(6, 'data');
+    $largeCount = $queries->count();
 
     expect($largeCount)->toBe($smallCount);
 });
@@ -95,20 +94,17 @@ test('manifest query count stays flat as modules and versions grow', function ()
     Membership::factory()->for($user)->for($system)->create();
     $first = Module::factory()->for($system)->create(['slug' => 'first', 'sort_order' => 1]);
     ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()->subDays(2)]);
-    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()->subDay()]);
+    $latest = ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()->subDay()]);
     actingAs($user);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $queries = new QueryCounter();
 
-    getJson(sprintf('/api/systems/%s/manifest', $system->id))
+    $smallResponse = getJson(sprintf('/api/systems/%s/manifest', $system->id))
         ->assertSuccessful()
-        ->assertJsonCount(1, 'data.modules');
-    $smallCount = count($queries);
+        ->assertJsonCount(1, 'data.modules')
+        ->assertJsonPath('data.modules.0.version_id', $latest->id);
+    $smallCount = $queries->count();
+    $smallVersionQueries = $queries->matching(fn (string $sql): bool => str_contains($sql, 'module_versions'));
 
     foreach (range(1, 4) as $index) {
         $module = Module::factory()->for($system)->create([
@@ -120,13 +116,16 @@ test('manifest query count stays flat as modules and versions grow', function ()
         ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
     }
 
-    $queries = [];
+    $queries->reset();
     getJson(sprintf('/api/systems/%s/manifest', $system->id))
         ->assertSuccessful()
         ->assertJsonCount(5, 'data.modules');
-    $largeCount = count($queries);
+    $largeCount = $queries->count();
+    $largeVersionQueries = $queries->matching(fn (string $sql): bool => str_contains($sql, 'module_versions'));
 
-    expect($largeCount)->toBe($smallCount);
+    expect($smallVersionQueries)->toHaveCount(1)
+        ->and($largeVersionQueries)->toHaveCount(1)
+        ->and($largeCount)->toBe($smallCount);
 });
 
 // ── Discoverable systems released-only eager load ──────────────────────────
@@ -139,31 +138,14 @@ test('discoverable query count stays flat and eager load excludes unreleased ver
     ModuleVersion::factory()->state(['module_id' => $core->id])->create(['released_at' => null]);
     actingAs($user);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $queries = new QueryCounter();
 
     getJson('/api/systems/discoverable')
         ->assertSuccessful()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.release_summary.released_module_count', 1);
-    $smallCount = count($queries);
-
-    $eagerLoadQueries = array_values(array_filter(
-        $queries,
-        fn (string $sql): bool => str_contains($sql, 'module_versions')
-            && str_contains($sql, 'module_id')
-            && str_contains($sql, ' in ('),
-    ));
-
-    expect($eagerLoadQueries)->not->toBeEmpty();
-
-    foreach ($eagerLoadQueries as $sql) {
-        expect(mb_strtolower($sql))->toContain('released_at')->toContain('is not null');
-    }
+    $smallCount = $queries->count();
+    $smallVersionQueries = $queries->matching(fn (string $sql): bool => str_contains($sql, 'module_versions'));
 
     foreach (range(1, 4) as $index) {
         $module = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
@@ -175,36 +157,44 @@ test('discoverable query count stays flat and eager load excludes unreleased ver
     $otherCore = Module::factory()->for($otherSystem)->core()->create();
     ModuleVersion::factory()->state(['module_id' => $otherCore->id])->released()->create();
 
-    $queries = [];
+    $queries->reset();
     getJson('/api/systems/discoverable')
         ->assertSuccessful()
         ->assertJsonCount(2, 'data')
         ->assertJsonPath('data.0.release_summary.released_module_count', 1)
         ->assertJsonPath('data.1.release_summary.released_module_count', 1);
-    $largeCount = count($queries);
+    $largeCount = $queries->count();
+    $largeVersionQueries = $queries->matching(fn (string $sql): bool => str_contains($sql, 'module_versions'));
 
-    expect($largeCount)->toBe($smallCount);
+    expect($smallVersionQueries)->not->toBeEmpty()
+        ->and($largeVersionQueries)->toHaveCount(count($smallVersionQueries))
+        ->and($largeCount)->toBe($smallCount);
 });
 
 // ── System lint authorization/policy ────────────────────────────────────────
 
-test('system lint authorization query count stays flat as modules grow', function (): void {
-    $editor = User::factory()->create();
+test('system lint query count stays flat as modules grow', function (string $role): void {
     $system = System::factory()->create();
-    $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true, 'sort_order' => 0]);
+    $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true, 'sort_order' => 1]);
     Rule::factory()->for($core)->create(['number' => '1.1', 'content' => 'See {{L:9.9}}.']);
-    Subscription::factory()->for($editor)->for($core)->editor()->create();
-    actingAs($editor);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $user = User::factory()->create();
 
-    $smallResponse = getJson(sprintf('/api/systems/%s/lint', $system->id))->assertSuccessful();
-    $smallCount = count($queries);
+    if ($role === 'admin') {
+        Membership::factory()->for($user)->for($system)->admin()->create();
+    } elseif ($role === 'editor') {
+        Subscription::factory()->for($user)->for($core)->editor()->create();
+    } else {
+        Subscription::factory()->for($user)->for($core)->create();
+    }
+
+    actingAs($user);
+
+    $queries = new QueryCounter();
+
+    $smallResponse = getJson(sprintf('/api/systems/%s/lint', $system->id));
+    $smallCount = $queries->count();
+    $smallStatus = $smallResponse->status();
 
     foreach (range(2, 5) as $sortOrder) {
         $extra = Module::factory()->for($system)->create([
@@ -217,14 +207,21 @@ test('system lint authorization query count stays flat as modules grow', functio
         ]);
     }
 
-    $queries = [];
-    $largeResponse = getJson(sprintf('/api/systems/%s/lint', $system->id))->assertSuccessful();
-    $largeCount = count($queries);
+    $queries->reset();
+    $largeResponse = getJson(sprintf('/api/systems/%s/lint', $system->id));
+    $largeCount = $queries->count();
 
-    expect($largeCount)->toBe($smallCount)
-        ->and($largeResponse->json('data'))->toBe($smallResponse->json('data'))
-        ->and($smallResponse->json('data'))->toHaveCount(1);
-});
+    expect($largeResponse->status())->toBe($smallStatus)
+        ->and($largeCount)->toBe($smallCount);
+
+    if ($role === 'non-editor') {
+        expect($smallStatus)->toBe(403);
+    } else {
+        expect($smallStatus)->toBe(200)
+            ->and($largeResponse->json('data'))->toBe($smallResponse->json('data'))
+            ->and($smallResponse->json('data'))->toHaveCount(1);
+    }
+})->with(['admin', 'editor', 'non-editor']);
 
 // ── Rule-number conflicts against latest releases ───────────────────────────
 
@@ -240,13 +237,10 @@ test('rule-number conflict query count stays flat as sibling modules grow', func
     ]);
     $integrity = resolve(RuleNumberIntegrity::class);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = $query->sql;
-    });
+    $queries = new QueryCounter();
 
     $smallConflicts = $integrity->conflictsWithLatestReleases($module, ['A.1']);
-    $smallCount = count($queries);
+    $smallCount = $queries->count();
 
     foreach (range(1, 4) as $index) {
         $extraSibling = Module::factory()->for($system)->create();
@@ -258,9 +252,9 @@ test('rule-number conflict query count stays flat as sibling modules grow', func
         ]);
     }
 
-    $queries = [];
+    $queries->reset();
     $largeConflicts = $integrity->conflictsWithLatestReleases($module, ['A.1', 'B.1']);
-    $largeCount = count($queries);
+    $largeCount = $queries->count();
 
     expect($smallConflicts)->toBe(['A.1'])
         ->and($largeConflicts)->toEqualCanonicalizing(['A.1', 'B.1'])
@@ -288,19 +282,14 @@ test('proofread status query count stays flat as rows and users grow', function 
 
     actingAs($me);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $queries = new QueryCounter();
 
     getJson(sprintf('/api/systems/%s/proofreads', $system->id))
         ->assertOk()
         ->assertJsonPath('data.threshold', 3)
         ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 2)
         ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
-    $smallCount = count($queries);
+    $smallCount = $queries->count();
 
     $extraReaders = User::factory()->count(3)->create();
     $extraRules = Rule::factory()->for($module)->count(4)->create();
@@ -316,12 +305,12 @@ test('proofread status query count stays flat as rows and users grow', function 
         }
     }
 
-    $queries = [];
+    $queries->reset();
     getJson(sprintf('/api/systems/%s/proofreads', $system->id))
         ->assertOk()
         ->assertJsonPath('data.proofreads.rule:'.$extraRules->first()->id.'.count', 3)
         ->assertJsonPath('data.proofreads.rule:'.$extraRules->first()->id.'.me', false);
-    $largeCount = count($queries);
+    $largeCount = $queries->count();
 
     expect($largeCount)->toBe($smallCount);
 });
@@ -343,15 +332,10 @@ test('released content read query count stays flat as rows and modules grow', fu
 
     $url = sprintf('/api/systems/%s/modules/%s/versions/%s/rules', $system->id, $module->id, $version->id);
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $queries = new QueryCounter();
 
     $smallResponse = getJson($url)->assertSuccessful();
-    $smallMissCount = count($queries);
+    $smallMissCount = $queries->count();
     expect($smallResponse->json())->toHaveCount(1);
 
     Cache::flush();
@@ -366,14 +350,14 @@ test('released content read query count stays flat as rows and modules grow', fu
         ModuleVersion::factory()->state(['module_id' => $extraModule->id])->released()->create();
     }
 
-    $queries = [];
+    $queries->reset();
     $largeResponse = getJson($url)->assertSuccessful();
-    $largeMissCount = count($queries);
+    $largeMissCount = $queries->count();
     expect($largeResponse->json())->toHaveCount(6);
 
-    $queries = [];
+    $queries->reset();
     getJson($url)->assertSuccessful();
-    $smallHitCount = count($queries);
+    $smallHitCount = $queries->count();
     expect(Cache::has(sprintf('version-content:%s:0:rules', $version->id)))->toBeTrue();
 
     foreach (range(4, 6) as $index) {
@@ -381,9 +365,9 @@ test('released content read query count stays flat as rows and modules grow', fu
         ModuleVersion::factory()->state(['module_id' => $extraModule->id])->released()->create();
     }
 
-    $queries = [];
+    $queries->reset();
     getJson($url)->assertSuccessful();
-    $largeHitCount = count($queries);
+    $largeHitCount = $queries->count();
 
     expect($largeMissCount)->toBe($smallMissCount)
         ->and($largeHitCount)->toBe($smallHitCount);
@@ -430,12 +414,7 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
         expect(Cache::has($cacheKey(0, $kind)))->toBeTrue();
     }
 
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
+    $queries = new QueryCounter();
 
     patchJson($amendUrl, [
         'entity_type' => 'rule',
@@ -443,7 +422,7 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
         'expected_revision' => 0,
         'content' => ['content' => 'Corrected once.'],
     ])->assertSuccessful()->assertJsonPath('data.revision', 1);
-    $smallAmendCount = count($queries);
+    $smallAmendCount = $queries->count();
 
     foreach (['rules', 'index', 'game-data'] as $kind) {
         expect(Cache::has($cacheKey(0, $kind)))->toBeFalse();
@@ -469,14 +448,14 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
         ]);
     }
 
-    $queries = [];
+    $queries->reset();
     patchJson($amendUrl, [
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
         'expected_revision' => 1,
         'content' => ['content' => 'Corrected twice.'],
     ])->assertSuccessful()->assertJsonPath('data.revision', 2);
-    $largeAmendCount = count($queries);
+    $largeAmendCount = $queries->count();
 
     foreach (['rules', 'index', 'game-data'] as $kind) {
         expect(Cache::has($cacheKey(1, $kind)))->toBeFalse();

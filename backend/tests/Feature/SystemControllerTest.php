@@ -7,8 +7,6 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -64,35 +62,6 @@ test('index returns systems as resource collection', function (): void {
     ]);
 
     expect($response->json('data.0.id'))->toBe($system->id);
-});
-
-test('index query count stays flat as system rows grow', function (): void {
-    $user = User::factory()->create();
-    $first = System::factory()->create();
-    Membership::factory()->for($user)->for($first)->create();
-    actingAs($user);
-
-    $queries = [];
-    DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        if (! str_contains(mb_strtolower($query->sql), 'sessions')) {
-            $queries[] = $query->sql;
-        }
-    });
-
-    getJson('/api/systems')->assertSuccessful();
-    $smallCount = count($queries);
-
-    foreach (range(1, 4) as $index) {
-        $system = System::factory()->create(['slug' => 'extra-system-'.$index]);
-        Membership::factory()->for($user)->for($system)->create();
-    }
-
-    $queries = [];
-    $response = getJson('/api/systems')->assertSuccessful();
-    $largeCount = count($queries);
-
-    expect($response->json('data'))->toHaveCount(5)
-        ->and($largeCount)->toBe($smallCount);
 });
 
 // ── store ────────────────────────────────────────────────────────────────────
