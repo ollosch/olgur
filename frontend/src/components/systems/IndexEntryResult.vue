@@ -156,6 +156,7 @@ function ruleRefs(entry: IndexEntry): string[] {
   </div>
 
   <EditIndexEntryDialog
+    v-if="editDialogOpen"
     :open="editDialogOpen"
     :entry="entry"
     @update:open="editDialogOpen = $event"

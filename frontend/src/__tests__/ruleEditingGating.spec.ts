@@ -17,6 +17,7 @@ vi.mock('@/composables/useApi', () => ({
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
+import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import {
@@ -134,6 +135,17 @@ describe('authoring controls consume capability reads', () => {
       vi.mocked(contentStore.canEditContent).mockReturnValue(false)
 
       expect(mountIndex().find('button[title="Edit entry"]').exists()).toBe(false)
+    })
+
+    it('mounts the edit dialog only after opening it', async () => {
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'canEditContent').mockReturnValue(true)
+
+      const wrapper = mountIndex()
+      expect(wrapper.findComponent(EditIndexEntryDialog).exists()).toBe(false)
+
+      await wrapper.find('button[title="Edit entry"]').trigger('click')
+      expect(wrapper.findComponent(EditIndexEntryDialog).exists()).toBe(true)
     })
 
     it('shows the proofread toggle on root Index entries only when the store grants proofreading', () => {
