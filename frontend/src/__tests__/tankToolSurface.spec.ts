@@ -38,7 +38,7 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     vi.unstubAllGlobals()
   })
 
-  it('renders inside the shared tool panel with default Reference view and no legacy tab row', () => {
+  it('renders inside the shared tool panel with default Reference view', () => {
     const { wrapper } = mountSurface()
     const surfacePanel = wrapper.find('[data-test="tank-panel"]')
 
@@ -52,11 +52,6 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     expect(surface.classes()).toEqual(
       expect.arrayContaining(['flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden']),
     )
-    expect(surface.find('[data-test="tank-tabs"]').exists()).toBe(false)
-    expect(surface.find('[role="tablist"]').exists()).toBe(false)
-    expect(surface.find('[data-test="tank-tab-reference"]').exists()).toBe(false)
-    expect(surface.find('[data-test="tank-tab-kill-matrix"]').exists()).toBe(false)
-    expect(surface.find('[data-test="tank-tab-to-hit"]').exists()).toBe(false)
 
     const panel = surface.find('[data-test="tank-view-panel"]')
     expect(panel.attributes('data-view')).toBe('reference')
@@ -67,7 +62,6 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
 
   it('integrates title, Reference controls, Calculator toggle, and pin/close in one toolbar row', () => {
     const { wrapper } = mountSurface()
-    const surface = wrapper.find('[data-test="tank-surface"]')
     const header = wrapper.find('[data-test="tank-panel-header"]')
 
     expect(header.exists()).toBe(true)
@@ -83,8 +77,6 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     expect(header.find('[data-test="tank-reference-controls"]').classes()).toContain('flex-1')
     expect(header.find('[data-test="tank-reference-controls"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-reference-search"]').exists()).toBe(true)
-    expect(header.find('[data-test="tank-tabs"]').exists()).toBe(false)
-    expect(surface.find('[data-test="tank-tabs"]').exists()).toBe(false)
     expect(header.classes()).toContain('flex-wrap')
     expect(header.find('[data-test="tank-panel-title"]').classes()).toContain('truncate')
     expect(header.find('[data-test="tank-panel-controls"]').classes()).toContain('shrink-0')

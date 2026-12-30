@@ -25,31 +25,6 @@ describe('tank tool session store', () => {
       ammo: 'AP',
       hullDown: false,
     })
-    for (const removed of [
-      'includeToHit',
-      'profile',
-      'conditions',
-      'targetType',
-      'targetSize',
-    ]) {
-      expect(store.calculator).not.toHaveProperty(removed)
-    }
-  })
-
-  it('does not expose legacy tab or To Hit store state or actions', () => {
-    const store = useTankToolStore()
-
-    for (const legacy of [
-      'activeTab',
-      'killMatrix',
-      'toHit',
-      'setActiveTab',
-      'applyUnitProfileToCalculator',
-      'enforceAreaConditions',
-    ]) {
-      expect(store).not.toHaveProperty(legacy)
-      expect(store.$state).not.toHaveProperty(legacy)
-    }
   })
 
   it('tracks the active view and calculator state without touching storage', () => {

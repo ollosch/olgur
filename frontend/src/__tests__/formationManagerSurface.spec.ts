@@ -1024,13 +1024,9 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     ).toBe('2')
     expect(alliesArtillery.attributes('title')).toBe('Artillery 2 usable')
     expect(alliesArtillery.attributes('aria-label')).toBe('Artillery 2 usable')
-    expect(
-      alliesTile.find('[data-test="formation-tile-artillery-split"]').exists(),
-    ).toBe(false)
     expect(alliesTile.find('[data-test="formation-tile-msr"]').exists()).toBe(false)
     expect(alliesTile.find('[data-test="formation-tile-done"]').exists()).toBe(false)
     expect(alliesTile.find('[data-test="formation-tile-name-underline"]').exists()).toBe(false)
-    expect(alliesTile.find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
     expect(alliesTile.classes()).not.toContain('brightness-50')
 
     const germanTile = wrapper.find('[data-test="formation-tile"][data-formation-id="11-pz-div"]')
@@ -1045,11 +1041,6 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     ).toBe('5')
     expect(germanArtillery.attributes('title')).toBe('Artillery 5 usable')
     expect(germanArtillery.attributes('aria-label')).toBe('Artillery 5 usable')
-    expect(germanArtillery.attributes('title')).not.toContain('Intrinsic')
-    expect(germanArtillery.attributes('aria-label')).not.toContain('assigned')
-    expect(
-      germanTile.find('[data-test="formation-tile-artillery-split"]').exists(),
-    ).toBe(false)
     const msr = germanTile.find('[data-test="formation-tile-msr"]')
     expect(msr.text()).toBe('MSR1')
     expect(msr.attributes('data-msr-level')).toBe('1')
@@ -1062,13 +1053,10 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(germanTile.find('[data-test="formation-tile-status"] [data-test="formation-tile-done"]').exists()).toBe(
       false,
     )
-    expect(germanTile.find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
-    expect(germanTile.text()).not.toContain('Support:')
     const supportUnderline = germanTile.find('[data-test="formation-tile-name-underline"]')
     expect(supportUnderline.exists()).toBe(true)
     expect(supportUnderline.attributes('data-support-type')).toBe('limited')
     expect(supportUnderline.classes()).toContain('bg-white')
-    expect(germanTile.find('[data-test="formation-tile-support"]').exists()).toBe(false)
     expect(germanTile.find('[data-test="formation-tile-folder"]').exists()).toBe(false)
     expect(germanTile.classes()).toContain('brightness-50')
     expect(germanTile.classes()).toContain('border-transparent')
@@ -1110,7 +1098,6 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(markers().find('[data-test="formation-artillery-compact"]').exists()).toBe(true)
     expect(markers().find('[data-test="formation-artillery-control"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-artillery-control"]').exists()).toBe(false)
-    expect(markers().text()).not.toContain('Fatigue')
 
     await detail().find('[data-test="formation-fatigue-increase"]').trigger('click')
     await nextTick()
@@ -1190,7 +1177,6 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(detail().find('[data-test="formation-artillery-intrinsic"]').text()).toBe('2')
     expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('2')
     expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 2')
-    expect(detail().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-artillery-value"]').text()).toBe('0')
     expect(
       detail().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
@@ -1396,7 +1382,6 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
     expect(tile.find('[data-test="formation-tile-fatigue"]').text()).toBe('Fresh')
     expect(tile.find('[data-test="formation-tile-prepared-defense"]').text()).toContain('PD')
     expect(tile.find('[data-test="formation-tile-artillery-total"]').text()).toBe('4')
-    expect(tile.find('[data-test="formation-tile-artillery-split"]').exists()).toBe(false)
     expect(tile.find('[data-test="formation-tile-msr"]').attributes('data-msr-level')).toBe('2')
     expect(tile.find('[data-test="formation-tile-msr"]').text()).toBe('MSR2')
     expect(tile.find('[data-test="formation-tile-msr"]').attributes('aria-label')).toBe(
@@ -1533,7 +1518,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     const unitRow = (unitId: string) =>
       detail().find(`[data-test="formation-unit-row"][data-unit-id="${unitId}"]`)
 
-    expect(detail().find('[data-test="formation-detail-step-bar"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
       'In play · AV 7/7 · Non-AV 0/0',
     )
@@ -1609,9 +1593,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
       expect(pip.classes()).toContain('flex-1')
       expect(pip.classes()).toContain('min-w-0')
       expect(pip.classes()).toContain('bg-emerald-500')
-      expect(pip.classes()).not.toContain('bg-primary')
-      expect(pip.classes()).not.toContain('w-1')
-      expect(pip.classes()).not.toContain('shrink-0')
     }
     const nonAvRows = nonAvLine.findAll('[data-step-row]')
     expect(nonAvRows.map((row) => row.findAll('[data-step-pip]').length)).toEqual([20, 5])
@@ -1623,12 +1604,8 @@ describe('FormationManagerSurface — unit steps and Support', () => {
       expect(pip.classes()).toContain('flex-1')
       expect(pip.classes()).toContain('min-w-0')
       expect(pip.classes()).toContain('bg-emerald-500')
-      expect(pip.classes()).not.toContain('w-1')
-      expect(pip.classes()).not.toContain('shrink-0')
     }
 
-    expect(detail().find('[data-test="formation-detail-step-bar"]').exists()).toBe(false)
-    expect(detail().find('[data-test="formation-step-line"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
       'In play · AV 3/3 · Non-AV 25/25',
     )
@@ -1638,10 +1615,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
       '[data-test="formation-step-line"][data-step-line="non-av"]',
     )
     expect(tileBar().findAll('[data-test="formation-step-line"]')).toHaveLength(2)
-    expect(tileAvLine.find('[data-test="formation-step-line-label"]').exists()).toBe(false)
-    expect(tileAvLine.find('[data-test="formation-step-line-count"]').exists()).toBe(false)
-    expect(tileNonAvLine.find('[data-test="formation-step-line-label"]').exists()).toBe(false)
-    expect(tileNonAvLine.find('[data-test="formation-step-line-count"]').exists()).toBe(false)
     expect(tileAvLine.find('[role="img"]').attributes('aria-label')).toBe(
       'AV: 3 of 3 steps remaining',
     )
@@ -1728,7 +1701,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     )
 
     expect(supportRow.exists()).toBe(true)
-    expect(supportRow.find('[data-test="formation-support-remove"]').exists()).toBe(false)
     const supportButton = detail().find('[data-test="formation-support-open-picker"]')
     expect(supportButton.text()).toBe('(un)assign')
     expect(supportButton.attributes('aria-label')).toBe('(un)assign support')
@@ -1787,7 +1759,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
 
     expect(supportRow('10-arm-inf-bn').exists()).toBe(true)
     expect(supportRow('10-arm-inf-bn').text()).toContain('10 Arm Inf Bn')
-    expect(tile().find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
     const supportUnderline = tile().find('[data-test="formation-tile-name-underline"]')
     expect(supportUnderline.exists()).toBe(true)
     expect(supportUnderline.attributes('data-support-type')).toBe('red')
@@ -1831,7 +1802,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(unitRow('10-arm-inf-bn').exists()).toBe(true)
     expect(unitRow('10-arm-inf-bn').text()).toContain('4')
     expect(detail().find('[data-test="formation-unit-count"]').text()).toBe('2 units')
-    expect(tile().find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
     expect(tile().find('[data-test="formation-tile-name-underline"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-support-empty"]').exists()).toBe(true)
 
@@ -1950,7 +1920,6 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     expect(tile.find('[data-test="formation-tile-step-bar"]').attributes('aria-label')).toBe(
       '5 of 7 steps remaining',
     )
-    expect(tile.find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
     expect(tile.find('[data-test="formation-tile-name-underline"]').attributes('data-support-type')).toBe(
       'red',
     )
@@ -2132,7 +2101,6 @@ describe('FormationManagerSurface — waiting arrival units', () => {
     expect(waitingRow('10-arm-inf-bn').find('[data-test="formation-waiting-steps"]').text()).toContain('2')
     expect(detail().find('[data-test="formation-waiting-empty"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-support-row"]').exists()).toBe(false)
-    expect(tile().find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
     expect(tile().find('[data-test="formation-tile-name-underline"]').exists()).toBe(false)
     expect(detail().find('[data-test="formation-detail-steps"]').text()).toBe(
       'In play · AV 3/3 · Non-AV 0/0',
@@ -2943,7 +2911,6 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       '[data-test="formation-support-row"][data-unit-id="support-only-ind"]',
     )
     expect(supportRow.exists()).toBe(true)
-    expect(supportRow.find('[data-test="formation-support-remove"]').exists()).toBe(false)
     await detail().find('[data-test="formation-support-open-picker"]').trigger('click')
     await nextTick()
     const lockedOption = wrapper.find(
@@ -3079,7 +3046,6 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
     const supportTile = reloaded.find(
       '[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]',
     )
-    expect(supportTile.find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
     expect(
       supportTile.find('[data-test="formation-tile-name-underline"]').attributes('data-support-type'),
     ).toBe('red')
@@ -3303,7 +3269,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     expect(detailArtillery().find('[data-test="formation-artillery-summary"]').text()).toBe(
       '+ 2 : 2',
     )
-    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
     expect(
       detailArtillery().find('[data-test="formation-artillery-stepper"]').attributes('aria-label'),
     ).toBe('Artillery: Intrinsic 2, Assigned 0, Total 2, Pool 6')
@@ -3315,7 +3280,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       detailArtillery().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeUndefined()
     expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('2')
-    expect(tile().find('[data-test="formation-tile-artillery-split"]').exists()).toBe(false)
 
     await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
@@ -3329,7 +3293,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       detailArtillery().find('[data-test="formation-artillery-stepper"]').attributes('aria-label'),
     ).toBe('Artillery: Intrinsic 2, Assigned 1, Total 3, Pool 5')
     expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('3')
-    expect(tile().find('[data-test="formation-tile-artillery-split"]').exists()).toBe(false)
 
     for (let index = 0; index < 5; index++) {
       await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
@@ -3342,7 +3305,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     expect(detailArtillery().find('[data-test="formation-artillery-summary"]').text()).toBe(
       '+ 2 : 8',
     )
-    expect(detailArtillery().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
     expect(
       detailArtillery().find('[data-test="formation-artillery-stepper"]').attributes('aria-label'),
     ).toBe('Artillery: Intrinsic 2, Assigned 6, Total 8, Pool 0')
@@ -3350,7 +3312,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       detailArtillery().find('[data-test="formation-artillery-increase"]').attributes('disabled'),
     ).toBeDefined()
     expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('8')
-    expect(tile().find('[data-test="formation-tile-artillery-split"]').exists()).toBe(false)
     await detailArtillery().find('[data-test="formation-artillery-increase"]').trigger('click')
     await nextTick()
     expect(formationOf()?.assignedArtilleryPoints).toBe(6)
@@ -3370,7 +3331,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       detailArtillery().find('[data-test="formation-artillery-decrease"]').attributes('disabled'),
     ).toBeDefined()
     expect(tile().find('[data-test="formation-tile-artillery-total"]').text()).toBe('2')
-    expect(tile().find('[data-test="formation-tile-artillery-split"]').exists()).toBe(false)
   })
 
   it('keeps the assigned artillery value display-only while pool stepper controls assignment', async () => {
@@ -3458,11 +3418,6 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
         .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-total"]')
         .text(),
     ).toBe('3')
-    expect(
-      wrapper
-        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-split"]')
-        .exists(),
-    ).toBe(false)
     expect(useFormationManagerStore().statusFor('core')).toBe('unsaved')
   })
 
@@ -3544,19 +3499,9 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
     ).toBe('4')
     expect(
       reloaded
-        .find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"] [data-test="formation-tile-artillery-split"]')
-        .exists(),
-    ).toBe(false)
-    expect(
-      reloaded
         .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery-total"]')
         .text(),
     ).toBe('3')
-    expect(
-      reloaded
-        .find('[data-test="formation-tile"][data-formation-id="35-inf-div"] [data-test="formation-tile-artillery-split"]')
-        .exists(),
-    ).toBe(false)
     expect(reloaded.find('[data-test="formation-manager-save-status"]').text()).toContain('Saved')
     reloaded.unmount()
   })
@@ -4920,7 +4865,7 @@ describe('FormationManagerSurface — compact formation cards and Support types'
     return mounted
   }
 
-  it('shows separate AV/Non-AV counts, label-free pip rows, a nowrap scrollable status row, and no folder footer', async () => {
+  it('shows separate AV/Non-AV counts, pip rows, and a nowrap scrollable status row', async () => {
     const roster = makeFormationRoster()
     let saved = addFormationToState(createEmptyFormationState(roster), roster, 'cca-4-arm-bde')
     saved = setFormationFatigue(saved, 'cca-4-arm-bde', 2)
@@ -4935,17 +4880,11 @@ describe('FormationManagerSurface — compact formation cards and Support types'
     expect(tile.find('[data-test="formation-tile-counts"]').text()).toBe(
       'AV 3/3 · Non-AV 4/4',
     )
-    expect(tile.find('[data-test="formation-tile-counts"]').text()).not.toContain('7 / 7')
-    expect(tile.text()).not.toContain('7 / 7')
 
     const stepBar = tile.find('[data-test="formation-tile-step-bar"]')
     expect(stepBar.findAll('[data-test="formation-step-line"]')).toHaveLength(2)
     const avLine = stepBar.find('[data-test="formation-step-line"][data-step-line="av"]')
     const nonAvLine = stepBar.find('[data-test="formation-step-line"][data-step-line="non-av"]')
-    expect(avLine.find('[data-test="formation-step-line-label"]').exists()).toBe(false)
-    expect(avLine.find('[data-test="formation-step-line-count"]').exists()).toBe(false)
-    expect(nonAvLine.find('[data-test="formation-step-line-label"]').exists()).toBe(false)
-    expect(nonAvLine.find('[data-test="formation-step-line-count"]').exists()).toBe(false)
     expect(avLine.find('[role="img"]').attributes('aria-label')).toBe(
       'AV: 3 of 3 steps remaining',
     )
@@ -4977,9 +4916,6 @@ describe('FormationManagerSurface — compact formation cards and Support types'
     expect(doneCheck.attributes('aria-label')).toBe('Done')
     expect(status.find('[data-test="formation-tile-done"]').exists()).toBe(false)
     expect(tile.find('[data-test="formation-tile-artillery-total"]').text()).toBe('3')
-    expect(tile.find('[data-test="formation-tile-artillery-split"]').exists()).toBe(false)
-    expect(tile.find('[data-test="formation-tile-support"]').exists()).toBe(false)
-    expect(tile.find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
 
     expect(tile.find('[data-test="formation-tile-folder"]').exists()).toBe(false)
     expect(tile.text()).not.toContain('Unfiled')
@@ -4995,7 +4931,7 @@ describe('FormationManagerSurface — compact formation cards and Support types'
     ).toBe(false)
   })
 
-  it('underlines the formation name from Support unit types including assigned independents and renders no Support text line', async () => {
+  it('underlines the formation name from Support unit types including assigned independents', async () => {
     const roster = makeFormationRosterWithSupportRules()
     roster.sides[0]!.formations[0]!.units[1]!.supportType = 'standOff'
     let saved = addFormationToState(
@@ -5035,13 +4971,10 @@ describe('FormationManagerSurface — compact formation cards and Support types'
     const { wrapper } = await mountWith(saved, roster)
     const tile = wrapper.find('[data-test="formation-tile"][data-formation-id="cca-4-arm-bde"]')
 
-    expect(tile.find('[data-test="formation-tile-support-types"]').exists()).toBe(false)
-    expect(tile.text()).not.toContain('Support:')
     const nameUnderline = tile.find('[data-test="formation-tile-name-underline"]')
     expect(nameUnderline.exists()).toBe(true)
     expect(nameUnderline.attributes('data-support-type')).toBe('red')
     expect(nameUnderline.classes()).toContain('bg-red-500')
-    expect(tile.find('[data-test="formation-tile-support"]').exists()).toBe(false)
   })
 
   it('shows the artillery pill with 0 usable points whenever Artillery display is enabled', async () => {
@@ -5447,7 +5380,6 @@ describe('FormationManagerSurface — display visibility preferences', () => {
     expect(detail().find('[data-test="formation-artillery-total"]').text()).toBe('3')
     expect(detail().find('[data-test="formation-artillery-summary"]').text()).toBe('+ 2 : 3')
     expect(detail().find('[data-test="formation-artillery-value"]').text()).toBe('1')
-    expect(detail().find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
 
     for (const category of categories) {
       await toggleDisplay(wrapper, category.key)

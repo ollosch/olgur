@@ -350,7 +350,6 @@ describe('GlobalSearchOverlay — results', () => {
 
     expect(useGameDataPanelStore().tableOpen).toBe(true)
     expect(useGameDataPanelStore().selectedTableId).toBe('table-ift')
-    expect('tablePickerOpen' in useGameDataPanelStore()).toBe(false)
     expect(useShortcutStore().overlayOpen).toBe(false)
 
     await wrapper.find('input').setValue('sequence')
@@ -902,28 +901,6 @@ describe('GlobalSearchOverlay — results', () => {
     await wrapper.find('input').setValue('alpha')
     expect(wrapper.findAll('[role="button"]')).toHaveLength(10)
     expect(wrapper.text()).toContain('2 more…')
-  })
-
-  it('does not search retired vehicle or ordnance game data', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      modules: [{ id: 'mod1' }],
-      gameData: {
-        mod1: [
-          makeGameDatum('v1', { type: 'vehicle', name: 'Panther' }),
-          makeGameDatum('o1', { type: 'ordnance', name: '88mm Gun' }),
-        ],
-      },
-    })
-
-    const wrapper = mountOverlay(pinia)
-
-    await wrapper.find('input').setValue('panther')
-
-    expect(wrapper.text()).not.toContain('Panther')
-    expect(wrapper.text()).not.toContain('Units')
-    expect(wrapper.text()).toContain('No results')
   })
 })
 

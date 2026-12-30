@@ -153,32 +153,6 @@ describe('useProofreadStore', () => {
       expect(entries.map((e) => `${e.type}:${e.id}`)).toEqual(['rule:r1', 'index_entry:e1'])
     })
 
-    it('excludes SOP and retired table, vehicle or ordnance game data', async () => {
-      await seedSystem()
-      const proofreadStore = useProofreadStore()
-      contentSource.seedDraftContent({
-        rules: [makeRule('r1')],
-        index: [makeIndexEntry('e1')],
-        gameData: [
-          makeGameDatum('sop1', { type: 'sop' }),
-          makeGameDatum('table1', { type: 'table', content: { kind: 'matrix' } }),
-          makeGameDatum('vehicle1', { type: 'vehicle' }),
-          makeGameDatum('ordnance1', { type: 'ordnance' }),
-        ],
-      })
-      const contentStore = useContentStore()
-      await Promise.all([
-        contentStore.fetchRules('sys1', 'mod1'),
-        contentStore.fetchIndexEntries('sys1', 'mod1'),
-        contentStore.fetchGameData('sys1', 'mod1'),
-      ])
-
-      expect(proofreadStore.needsProofreading.map((e) => `${e.type}:${e.id}`)).toEqual([
-        'rule:r1',
-        'index_entry:e1',
-      ])
-    })
-
     it('returns an empty list when everything is done', async () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()

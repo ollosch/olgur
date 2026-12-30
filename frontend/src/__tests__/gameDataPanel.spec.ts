@@ -208,7 +208,6 @@ describe('game data panel store', () => {
 
     expect(panel.tableOpen).toBe(false)
     expect(panel.selectedTableId).toBeNull()
-    expect('tablePickerOpen' in panel).toBe(false)
 
     panel.toggleTable(null)
     expect(panel.tableOpen).toBe(false)

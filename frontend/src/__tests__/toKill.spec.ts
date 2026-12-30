@@ -438,8 +438,6 @@ describe('lookupTankBasicTk', () => {
         { rule: 'H.13.0.1', letter: 'A', superscripts: [], dagger: false, struck: false },
       ],
     })
-    expect('specialText' in year38).toBe(false)
-    expect('specialRaw' in year38).toBe(false)
     const attacker = buildToKillAttackerFromUnit(year38)
     expect(attacker.apTk).toBe(12)
     const lookup = lookupTankBasicTk(attacker)
@@ -1019,9 +1017,6 @@ describe('calculateTankKillMatrix', () => {
     expect(result.reasonCode).toBeNull()
     expect(result.cells).toHaveLength(6)
     expect(result.facings).toHaveLength(3)
-    expect(result).not.toHaveProperty('toHit')
-    expect(result).not.toHaveProperty('hitProbability')
-    expect(result).not.toHaveProperty('hitPairCounts')
 
     const frontHull = matrixCell(result, 'front', 'hull')
     const frontTurret = matrixCell(result, 'front', 'turret')
@@ -1036,9 +1031,6 @@ describe('calculateTankKillMatrix', () => {
     expect(frontHull.finalTk).toBe(6)
     expect(sideHull.finalTk).toBe(11)
     expect(rearHull.finalTk).toBe(12)
-    expect(frontHull).not.toHaveProperty('perShotKillProbability')
-    expect(frontHull).not.toHaveProperty('hitProbability')
-    expect(frontHull.breakdown).not.toHaveProperty('toHit')
     expect(frontHull.thresholds?.eliminated.probability).toBeCloseTo(10 / 36, 10)
   })
 

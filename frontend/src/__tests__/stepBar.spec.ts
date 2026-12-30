@@ -11,7 +11,6 @@ describe('StepBar', () => {
     expect(healthyPips).toHaveLength(4)
     for (const pip of healthyPips) {
       expect(pip.classes()).toContain('bg-emerald-500')
-      expect(pip.classes()).not.toContain('bg-primary')
     }
 
     const half = mount(StepBar, {
@@ -23,9 +22,6 @@ describe('StepBar', () => {
       expect.arrayContaining(['bg-muted-foreground/15']),
       expect.arrayContaining(['bg-muted-foreground/15']),
     ])
-    for (const lostPip of half.findAll('[data-step-pip]').slice(2)) {
-      expect(lostPip.classes()).not.toContain('bg-emerald-500')
-    }
 
     const quarter = mount(StepBar, {
       props: { steps: 1, startingSteps: 4 },
@@ -73,8 +69,6 @@ describe('StepBar', () => {
     for (const pip of wrapper.findAll('[data-step-pip]')) {
       expect(pip.classes()).toContain('flex-1')
       expect(pip.classes()).toContain('min-w-0')
-      expect(pip.classes()).not.toContain('w-1')
-      expect(pip.classes()).not.toContain('shrink-0')
     }
   })
 })

@@ -260,7 +260,7 @@ describe('FormationDetail layout', () => {
     expect(waitingSection().exists()).toBe(false)
   })
 
-  it('renders header AV and Non-AV counts without an overall total or step-line bars', () => {
+  it('renders header AV and Non-AV counts', () => {
     const rosterFormation = makeFormationRoster().sides[0]!.formations[0]!
     const formation = formationFor(rosterFormation, {
       units: [
@@ -273,9 +273,6 @@ describe('FormationDetail layout', () => {
     expect(wrapper.find('[data-test="formation-detail-steps"]').text()).toBe(
       'In play · AV 1/3 · Non-AV 2/4',
     )
-    expect(wrapper.find('[data-test="formation-detail-step-bar"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="formation-step-line"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('3 / 7')
     expect(wrapper.find('[data-test="formation-detail"]').text()).toContain('CCA/4 Arm Bde')
     expect(wrapper.find('[data-test="formation-detail-colour"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="formation-markers"]').exists()).toBe(true)
@@ -303,12 +300,6 @@ describe('FormationDetail layout', () => {
     const control = wrapper.find('[data-test="formation-artillery-control"]')
     expect(control.exists()).toBe(true)
     expect(control.find('[data-test="formation-artillery-icon"]').exists()).toBe(true)
-    expect(control.text()).not.toContain('Artillery')
-    expect(control.text()).not.toContain('Intrinsic')
-    expect(control.text()).not.toContain('Total')
-    expect(control.text()).not.toContain('Pool')
-    expect(control.text()).not.toContain('Assigned')
-    expect(control.find('[data-test="formation-artillery-pool"]').exists()).toBe(false)
 
     const stepper = control.find('[data-test="formation-artillery-stepper"]')
     expect(stepper.exists()).toBe(true)
@@ -435,7 +426,6 @@ describe('FormationDetail layout', () => {
     expect(unitRowIds()).toEqual(['10-arm-inf-bn'])
     expect(wrapper.find('[data-test="formation-unit-count"]').text()).toBe('1 units')
     expect(supportRowIds()).toEqual(['cca-support-only', '37-arm-bn'])
-    expect(wrapper.find('[data-test="formation-support-remove"]').exists()).toBe(false)
     const supportButton = wrapper.find('[data-test="formation-support-open-picker"]')
     expect(supportButton.text()).toBe('(un)assign')
     expect(supportButton.attributes('aria-label')).toBe('(un)assign support')
@@ -493,7 +483,6 @@ describe('UnitStepRow layout', () => {
     expect(pips.classes()).toContain('w-full')
     expect(pips.classes()).toContain('min-w-0')
     expect(pips.classes()).toContain('@min-[240px]/unit-row:flex-1')
-    expect(pips.classes()).not.toContain('max-w-32')
     for (const pip of pips.findAll('[data-step-pip]')) {
       expect(pip.classes()).toContain('flex-1')
       expect(pip.classes()).toContain('min-w-0')

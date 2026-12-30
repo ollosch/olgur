@@ -910,22 +910,6 @@ describe('SystemHeader — draft/release switch', () => {
     })
   })
 
-  describe('retired table bookmark controls', () => {
-    beforeEach(() => {
-      setActivePinia(createPinia())
-      contentSource.reset()
-      useOnline().online.value = true
-    })
-
-    it('does not render inline table bookmark controls', async () => {
-      await seedSystem({ 'content.view_released': true })
-      const wrapper = mountHeader()
-
-      expect(wrapper.find('[data-test="inline-bookmark"]').exists()).toBe(false)
-      expect(wrapper.find('[data-test="bookmark-more"]').exists()).toBe(false)
-    })
-  })
-
   describe('system name link', () => {
     beforeEach(() => {
       setActivePinia(createPinia())

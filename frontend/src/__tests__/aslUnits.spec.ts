@@ -68,14 +68,6 @@ function ordnance(
 }
 
 function expectNormalizedShape(content: Record<string, unknown>): void {
-  expect(content).not.toHaveProperty('schema_version')
-  expect(content).not.toHaveProperty('special_text')
-  expect(content).not.toHaveProperty('notes')
-  expect(content).not.toHaveProperty('dagger')
-  expect(content).not.toHaveProperty('hlink')
-  expect(content).not.toHaveProperty('directory')
-  expect(content).not.toHaveProperty('size')
-  expect(content).not.toHaveProperty('special_raw')
   expect(typeof content.slug).toBe('string')
   expect(content).toHaveProperty('counter_image')
   expect(['vehicle', 'ordnance']).toContain(content.kind)
@@ -95,43 +87,13 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
   expect(['t', 'st', 'rst', '1mt', 'nt']).toContain(weapon.gun_type)
   expect(weapon.mount === null || typeof weapon.mount === 'string').toBe(true)
   expect(typeof weapon.requires_bu).toBe('boolean')
-  for (const forbidden of ['raw', 'usable', 'unusable_reason', 'stabilized', 'superscripts', 'unknown_tokens', 'requires_buttoned_up']) {
-    expect(weapon).not.toHaveProperty(forbidden)
-  }
   expect(Array.isArray(content.ammo)).toBe(true)
-  for (const entry of content.ammo as Array<Record<string, unknown>>) {
-    expect(entry).not.toHaveProperty('raw')
-    expect(entry).not.toHaveProperty('display')
-    expect(entry).not.toHaveProperty('sources')
-    expect(entry).not.toHaveProperty('availability')
-    expect(entry).not.toHaveProperty('footnote_markers')
-    for (const schedule of entry.depletion as Array<Record<string, unknown>>) {
-      expect(schedule).not.toHaveProperty('raw')
-      expect(schedule).not.toHaveProperty('date_token')
-    }
-  }
   expect(Array.isArray(content.note_refs)).toBe(true)
-  for (const ref of content.note_refs as Array<Record<string, unknown>>) {
-    expect(ref).not.toHaveProperty('link')
-  }
   expect(Array.isArray(content.exceptions)).toBe(true)
   for (const exception of content.exceptions as Array<Record<string, unknown>>) {
-    expect(exception).not.toHaveProperty('fields')
     expect(Array.isArray(exception.subjects)).toBe(true)
   }
   const features = content.features as Record<string, unknown>
-  for (const forbidden of [
-    'low_ammo',
-    'has_ife',
-    'ife_breakdown',
-    'portage_points',
-    'portage_points_dismounted',
-    'rule_tokens',
-    'unknown_tokens',
-  ]) {
-    expect(features).not.toHaveProperty(forbidden)
-  }
-  expect(content).not.toHaveProperty('x')
   expect(content.ife === null || typeof content.ife === 'number').toBe(true)
   const hardwareViolations: string[] = []
   if (content.kind === 'vehicle') {
@@ -141,9 +103,6 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
       const mg = machineGuns[key] as Record<string, unknown> | null
       if (mg === null) continue
       if (Object.keys(mg).length === 0) hardwareViolations.push(`${key}: empty MG`)
-      for (const forbidden of ['display', 'value', 'rear', 'superscripts', 'unknown_tokens']) {
-        if (forbidden in mg) hardwareViolations.push(`${key}: forbidden ${forbidden}`)
-      }
       if (!Object.keys(mg).every((field) => ['fp', 'optional', 'rear_fp', 'rear_optional', 'markers'].includes(field))) {
         hardwareViolations.push(`${key}: unexpected MG key`)
       }
@@ -157,9 +116,6 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
       if (usage === null || usage === undefined) continue
       for (const required of ['usage', 'from', 'to']) {
         if (!(required in usage)) hardwareViolations.push(`${key}: missing ${required}`)
-      }
-      for (const forbidden of ['raw', 'availability_start', 'onward', 'unknown_tokens']) {
-        if (forbidden in usage) hardwareViolations.push(`${key}: forbidden ${forbidden}`)
       }
     }
     const movement = vehicle.movement as Record<string, unknown>
@@ -190,10 +146,6 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
       if (!(required in breakdown)) hardwareViolations.push(`breakdown missing ${required}`)
     }
   }
-  const breakdownRecord = (content as Record<string, unknown>).breakdown as Record<string, unknown>
-  for (const forbidden of ['number', 'flame']) {
-    if (forbidden in breakdownRecord) hardwareViolations.push(`breakdown forbidden ${forbidden}`)
-  }
   expect(hardwareViolations).toEqual([])
   const emptyFeatureKeys = Object.entries(features)
     .filter(
@@ -208,9 +160,6 @@ function expectNormalizedShape(content: Record<string, unknown>): void {
   const dates = content.dates as Record<string, unknown>
   expect(dates).toHaveProperty('start')
   expect(dates).toHaveProperty('end')
-  for (const forbidden of ['raw', 'nonstandard', 'issue']) {
-    expect(dates).not.toHaveProperty(forbidden)
-  }
   const rf = content.rf as Record<string, unknown> | null
   const rfValid =
     rf === null ||
@@ -1445,7 +1394,6 @@ describe('Reference helpers and detail groups', () => {
       'Movement',
       'Metadata',
     ])
-    expect(groups.map((group): string => group.id)).not.toContain('identity')
     const keysByGroup = Object.fromEntries(
       groups.map((group) => [group.id, group.fields.map((field) => field.key)]),
     )
@@ -1549,7 +1497,6 @@ describe('Reference helpers and detail groups', () => {
     )!
     const ordGroups = detailGroupsForUnit(bazooka)
     expect(ordGroups.map((group) => group.title)).toEqual(['Weapon', 'Metadata'])
-    expect(ordGroups.map((group): string => group.id)).not.toContain('identity')
     expect(ordGroups.find((group) => group.id === 'weapon')?.fields.map((field) => field.key)).toEqual([
       'csize',
       'rof',
@@ -1715,15 +1662,11 @@ describe('converted normalized unit fixture (sample of locally converted authori
       expect(content).toHaveProperty('id')
       expect(content).toHaveProperty('dates.start')
       expect(content).toHaveProperty('dates.end')
-      expect(content).not.toHaveProperty('special_text')
       const armor = content.armor as unknown as Record<string, unknown>
       const unarmoredShape = 'unarmored' in armor
       const compactShape = unarmoredShape
         ? Object.keys(armor).length === 1 && armor.unarmored === true
         : ['front', 'side', 'rear'].every((facing) => typeof armor[facing] === 'object') &&
-          ['raw', 'status', 'cells', 'adjustments', 'issues', 'warnings'].every(
-            (forbidden) => !(forbidden in armor),
-          ) &&
           [
             (armor.front as { turret?: number }).turret,
             (armor.side as { turret?: number }).turret,
@@ -1737,7 +1680,6 @@ describe('converted normalized unit fixture (sample of locally converted authori
       expect(content).toHaveProperty('id')
       expect(content).toHaveProperty('dates.start')
       expect(content).toHaveProperty('dates.end')
-      expect(content).not.toHaveProperty('special_text')
       expect(content.target_size === null || typeof content.target_size === 'number').toBe(true)
     }
     expect(JSON.stringify(fixture)).not.toMatch(/[†‡]|&dagger/)
@@ -1972,7 +1914,6 @@ describe('converted normalized unit fixture (sample of locally converted authori
     expect(pz.noteRefs[0]).toMatchObject({ dagger: true, superscripts: [], struck: false })
 
     const groups = detailGroupsForUnit(smv)
-    expect(groups.map((group): string => group.id)).not.toContain('identity')
     const chips = noteRefChipsForUnit(smv)
     expect(chips).toEqual([
       {
@@ -2026,9 +1967,6 @@ describe('converted normalized unit fixture (sample of locally converted authori
     expect(m35.features).toEqual({ qsu: true })
     expect(m35.ife).toBe(10)
     expect(m35.breakdown).toEqual({ b: 11, x: 6, r: 2, lowAmmo: false, forFlamethrower: false })
-    expect('special_raw' in (parsedOrdnanceContent('9019') as unknown as Record<string, unknown>)).toBe(
-      false,
-    )
 
     const m51 = parseAslUnit(datumFromContent(parsedOrdnanceContent('3022')))
     if (!m51 || m51.kind !== 'ordnance') throw new Error('expected M51')

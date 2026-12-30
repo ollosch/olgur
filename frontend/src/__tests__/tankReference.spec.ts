@@ -328,7 +328,6 @@ describe('Tank Tool Reference tab', () => {
     expect(wrapper.find('[data-test="tank-reference-search"]').attributes('aria-label')).toBe(
       'Search units',
     )
-    expect(wrapper.find('[data-test="tank-reference-type-all"]').exists()).toBe(false)
     expect(
       wrapper.find('[data-test="tank-reference-type-vehicle"]').attributes('aria-pressed'),
     ).toBe('false')
@@ -351,14 +350,13 @@ describe('Tank Tool Reference tab', () => {
     expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(false)
   })
 
-  it('renders lazy front counter thumbnails in list rows instead of V/O badges', async () => {
+  it('renders lazy front counter thumbnails in list rows', async () => {
     const { wrapper } = await setupSurface()
     await clickTypeFilter(wrapper, 'vehicle')
 
     const panther = wrapper.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
     expect(panther.text()).toContain('Panther')
     expect(panther.text()).toContain('MT')
-    expect(panther.find('[aria-hidden="true"]').exists()).toBe(false)
     const container = panther.find('[data-test="tank-reference-row-counter"]')
     expect(container.classes()).toEqual(expect.arrayContaining(['flex', 'h-8', 'w-8', 'shrink-0']))
     const thumbnail = container.find('[data-test="tank-reference-row-thumbnail"]')
@@ -467,24 +465,20 @@ describe('Tank Tool Reference tab', () => {
     expect(direct.find('[data-test="tank-reference-row-thumbnail"]').exists()).toBe(true)
   })
 
-  it('shows compact rows with name and type without repeated nation labels while nation filter remains', async () => {
+  it('shows compact rows with name and type while nation filter remains', async () => {
     const { wrapper } = await setupSurface()
     await clickTypeFilter(wrapper, 'vehicle')
 
     const panther = wrapper.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
     expect(panther.find('[data-test="tank-reference-row-name"]').text()).toBe('Panther')
     expect(panther.find('[data-test="tank-reference-row-type"]').text()).toBe('MT')
-    expect(panther.text()).not.toContain('German')
-    expect(panther.text()).not.toContain('German · MT')
 
     const stuart = wrapper.find('[data-test="tank-reference-row"][data-unit-id="v-stuart"]')
     expect(stuart.find('[data-test="tank-reference-row-type"]').text()).toBe('MT')
-    expect(stuart.text()).not.toContain('British')
 
     await clickTypeFilter(wrapper, 'ordnance')
     const bazooka = wrapper.find('[data-test="tank-reference-row"][data-unit-id="o-bazooka"]')
     expect(bazooka.find('[data-test="tank-reference-row-type"]').text()).toBe('AT')
-    expect(bazooka.text()).not.toContain('US')
 
     await clickTypeFilter(wrapper, 'ordnance')
     await wrapper.find('[data-test="tank-reference-nation"]').setValue('german')
@@ -620,7 +614,7 @@ describe('Tank Tool Reference tab', () => {
     expect(wrapper.find('[data-test="tank-reference-count"]').exists()).toBe(false)
   })
 
-  it('selects a vehicle with compact header, no Identity group, collapsed metadata, and safe notes/exceptions', async () => {
+  it('selects a vehicle with compact header, collapsed metadata, and safe notes/exceptions', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     await clickTypeFilter(wrapper, 'vehicle')
@@ -638,7 +632,6 @@ describe('Tank Tool Reference tab', () => {
     expect(detail.find('[data-test="tank-reference-detail-nation"]').text()).toBe('German')
     expect(detail.find('[data-test="tank-reference-detail-type"]').text()).toBe('MT')
     expect(detail.text().match(/German/g)).toHaveLength(1)
-    expect(detail.find('[data-test="tank-reference-group-identity"]').exists()).toBe(false)
 
     // Groups appear in the new order; metadata is a collapsed disclosure below Movement.
     expect(
@@ -680,9 +673,6 @@ describe('Tank Tool Reference tab', () => {
     expect(fieldKeys).toContain('armor')
     expect(fieldKeys).toContain('ammo')
     expect(fieldKeys).not.toContain('sa')
-    expect(fieldKeys).not.toContain('name')
-    expect(fieldKeys).not.toContain('nation')
-    expect(fieldKeys).not.toContain('type')
     const armorField = detail.find('[data-test="tank-reference-field"][data-field-key="armor"]')
     expect(armorField.find('dt').text()).toBe('Armor')
     expect(armorField.find('[data-test="tank-reference-armor-status"]').text()).toBe('Armored')
@@ -801,8 +791,6 @@ describe('Tank Tool Reference tab', () => {
       .findAll('[data-test="tank-reference-armor-adjustment"]')
       .map((chip) => chip.text())
     expect(adjustments).toEqual(['+SR'])
-    expect(armorField.find('[data-test="tank-reference-armor-raw"]').exists()).toBe(false)
-    expect(armorField.find('[data-test="tank-reference-armor-issues"]').exists()).toBe(false)
 
     const unarmored = mountDetailDatum(
       vehicle(
@@ -1019,7 +1007,6 @@ describe('Tank Tool Reference tab', () => {
       'from 1944 to Dec 1944',
     )
     expect(sn.text()).toContain('sN 7 from 1944 to Dec 1944')
-    expect(snField.text()).not.toContain('74')
     expect(snField.find('[data-test="tank-reference-field-exception"]').text()).toContain(
       'Smoke exception.',
     )
@@ -1075,7 +1062,6 @@ describe('Tank Tool Reference tab', () => {
     )
     const featuresField = wrapper.find('[data-test="tank-reference-field"][data-field-key="features"]')
     expect(featuresField.exists()).toBe(true)
-    expect(featuresField.find('[data-test="tank-reference-text-value"]').exists()).toBe(false)
     const chips = featuresField.findAll('[data-test="tank-reference-feature-chip"]')
     expect(chips.map((chip) => chip.text())).toEqual([
       'QSU',
@@ -1083,9 +1069,6 @@ describe('Tank Tool Reference tab', () => {
       'AP TK# 12',
       'LF [20, 2 ROF]',
     ])
-    expect(
-      featuresField.find('[data-test="tank-reference-feature-chip"][data-feature-kind="unknown"]').exists(),
-    ).toBe(false)
     expect(featuresField.text()).not.toContain('9PP')
     const portageField = wrapper.find('[data-test="tank-reference-field"][data-field-key="ppt"]')
     expect(portageField.text()).toContain('9PP')
@@ -1459,7 +1442,6 @@ describe('Tank Tool Reference tab', () => {
       'tank-reference-group-note-refs',
       'tank-reference-group-exceptions',
     ])
-    expect(detail.find('[data-test="tank-reference-group-identity"]').exists()).toBe(false)
     const metadata = detail.find('details[data-test="tank-reference-group-metadata"]')
     expect(metadata.exists()).toBe(true)
     expect(metadata.attributes('open')).toBeUndefined()

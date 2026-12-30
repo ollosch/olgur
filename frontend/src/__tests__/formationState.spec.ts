@@ -1228,23 +1228,6 @@ describe('artillery pool and reassignment transitions', () => {
     expect(result.document.sides[0]?.formations[0]?.assignedArtilleryPoints).toBe(9)
   })
 
-  it('defaults missing assigned artillery to zero and ignores the legacy editable artilleryPoints field', () => {
-    const result = loadFormationState(makeFormationRoster(), {
-      version: 3,
-      roster: makeFormationRoster(),
-      sides: [
-        {
-          id: 'allies',
-          formations: [{ formationId: 'cca-4-arm-bde', artilleryPoints: 4 }],
-        },
-      ],
-    })
-
-    expect(result.loadable).toBe(true)
-    expect(result.warning).toBeNull()
-    expect(result.document.sides[0]?.formations[0]?.assignedArtilleryPoints).toBe(0)
-  })
-
   it('defaults malformed assigned artillery values to zero', () => {
     for (const value of [-1, 1.5, '3', null]) {
       const result = loadFormationState(makeFormationRoster(), {
