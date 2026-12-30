@@ -89,6 +89,11 @@ final readonly class PermissionInputs
         );
     }
 
+    public function isMember(string $systemId): bool
+    {
+        return array_key_exists($systemId, $this->membershipsBySystem);
+    }
+
     public function isAdmin(string $systemId): bool
     {
         return $this->membershipsBySystem[$systemId]['admin'] ?? false;

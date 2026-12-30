@@ -15,10 +15,8 @@ import { useRuleContentRenderer } from '@/composables/useRuleContentRenderer'
 import RuleContent from '@/components/RuleContent.vue'
 import BookmarksTab from '@/components/systems/BookmarksTab.vue'
 import HistoryTab from '@/components/systems/HistoryTab.vue'
-import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import { useContentStore } from '@/stores/content'
 import { useHistoryStore } from '@/stores/history'
-import { dialogStubs } from './helpers/dialogStubs'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeMembership, makeRule } from './helpers/fakeContentSource'
@@ -382,16 +380,6 @@ describe('Rule-link surfaces', () => {
     })
 
     const wrapper = mount(BookmarksTab, { global: { plugins: [await makeRouter()] } })
-
-    expect(wrapper.text()).toContain('See')
-    expectCoreContextLink(wrapper)
-  })
-
-  it('renders a proofreading label in the Module that owns the entry', async () => {
-    const wrapper = mount(ProofreadDialog, {
-      props: { open: true },
-      global: { plugins: [await makeRouter()], stubs: dialogStubs() },
-    })
 
     expect(wrapper.text()).toContain('See')
     expectCoreContextLink(wrapper)

@@ -789,13 +789,16 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Mark a Rule, Index entry, or game datum as proofread. Proofreading follows
-   * the permission rather than the displayed source: the backend authorizes it
-   * against the target entity's Module, so a proofreader may review Released
-   * content without Draft read access.
+   * Mark a Rule, root Index entry, or game datum as proofread. Proofreading
+   * applies only while Released content is displayed; Draft view exposes no
+   * proofreading controls.
    */
   function canProofread(moduleId: string): boolean {
-    return !readOnly.value && grants(moduleId, 'content.proofread')
+    return (
+      !readOnly.value &&
+      effectiveViewMode.value === 'release' &&
+      grants(moduleId, 'content.proofread')
+    )
   }
 
   /** Whether at least one Module permits proofreading for this reader. */
@@ -803,11 +806,6 @@ export const useContentStore = defineStore('content', () => {
     (): boolean =>
       !readOnly.value &&
       systemStore.modules.some((m) => m.permissions?.['content.proofread'] ?? false),
-  )
-
-  /** The system-wide proofread list, offered when any Module can be proofread now. */
-  const canProofreadSystem = computed((): boolean =>
-    systemStore.modules.some((m) => canProofread(m.id)),
   )
 
   /** Amend the latest Released snapshot from the Released view (back-edit). */
@@ -2197,7 +2195,6 @@ export const useContentStore = defineStore('content', () => {
     canDeleteContent,
     canProofread,
     canProofreadAnyModule,
-    canProofreadSystem,
     canAmendLatestRelease,
     canPropagateToRelease,
     canManageModule,

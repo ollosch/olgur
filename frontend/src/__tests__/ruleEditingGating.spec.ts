@@ -24,7 +24,7 @@ import {
   makeModule,
   makeRule,
 } from './helpers/fakeContentSource'
-import type { Rule } from '@/types/domain'
+import type { IndexEntry, Rule } from '@/types/domain'
 
 function mountRule() {
   return shallowMount(RuleDetailChildren, {
@@ -36,8 +36,13 @@ function mountRule() {
   })
 }
 
-function mountIndex() {
-  return shallowMount(IndexEntryResult, { props: { entry: makeIndexEntry('idx1', { module_id: 'mod1', term: 'Term', definition: 'Definition' }) } })
+function mountIndex(overrides: Partial<IndexEntry> = {}, depth = 0) {
+  return shallowMount(IndexEntryResult, {
+    props: {
+      entry: makeIndexEntry('idx1', { module_id: 'mod1', term: 'Term', definition: 'Definition', ...overrides }),
+      depth,
+    },
+  })
 }
 
 /**
@@ -131,7 +136,7 @@ describe('authoring controls consume capability reads', () => {
       expect(mountIndex().find('button[title="Edit entry"]').exists()).toBe(false)
     })
 
-    it('shows the proofread toggle only when the store grants proofreading', () => {
+    it('shows the proofread toggle on root Index entries only when the store grants proofreading', () => {
       const contentStore = useContentStore()
       vi.spyOn(contentStore, 'canProofread').mockReturnValue(true)
 
@@ -140,6 +145,15 @@ describe('authoring controls consume capability reads', () => {
       vi.mocked(contentStore.canProofread).mockReturnValue(false)
 
       expect(mountIndex().findComponent(ProofreadToggle).exists()).toBe(false)
+    })
+
+    it('never shows the proofread toggle on child Index entries', () => {
+      const contentStore = useContentStore()
+      vi.spyOn(contentStore, 'canProofread').mockReturnValue(true)
+
+      expect(mountIndex({ parent_id: 'root' }, 0).findComponent(ProofreadToggle).exists()).toBe(false)
+      expect(mountIndex({ parent_id: 'root' }, 1).findComponent(ProofreadToggle).exists()).toBe(false)
+      expect(mountIndex({}, 1).findComponent(ProofreadToggle).exists()).toBe(false)
     })
   })
 })

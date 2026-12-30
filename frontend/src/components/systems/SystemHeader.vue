@@ -34,7 +34,6 @@ import {
 import { toast } from 'vue-sonner'
 import ManageMembersDialog from '@/components/systems/ManageMembersDialog.vue'
 import BrokenLinksDialog from '@/components/systems/BrokenLinksDialog.vue'
-import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import { ref, computed } from 'vue'
 
 const router = useRouter()
@@ -50,7 +49,6 @@ const { selectedRule } = useRuleSelection()
 
 const manageMembersOpen = ref(false)
 const brokenLinksOpen = ref(false)
-const proofreadOpen = ref(false)
 const retryingConnection = ref(false)
 
 async function retryConnection(): Promise<void> {
@@ -115,8 +113,6 @@ const canManageMembers = computed(
     !contentStore.readOnly &&
     Boolean(systemStore.currentSystem?.permissions?.['membership.manage']),
 )
-
-const canProofread = computed(() => contentStore.canProofreadSystem)
 
 /**
  * The "currently played" module selector. Only the non-core modules are
@@ -372,12 +368,7 @@ async function logout(): Promise<void> {
             <TriangleAlert class="w-4 h-4" />
             Broken Links
           </DropdownMenuItem>
-          <DropdownMenuItem v-if="canProofread" @click="proofreadOpen = true">
-            Proofread
-          </DropdownMenuItem>
-          <DropdownMenuSeparator
-            v-if="canManageMembers || contentStore.canLint || canProofread"
-          />
+          <DropdownMenuSeparator v-if="canManageMembers || contentStore.canLint" />
           <template v-if="authStore.user">
             <DropdownMenuItem @click="router.push({ name: 'profile' })">
               User Profile
@@ -427,7 +418,4 @@ async function logout(): Promise<void> {
 
   <!-- Broken Links Dialog -->
   <BrokenLinksDialog v-if="systemStore.currentSystem" v-model:open="brokenLinksOpen" />
-
-  <!-- Proofread Dialog -->
-  <ProofreadDialog v-if="systemStore.currentSystem" v-model:open="proofreadOpen" />
 </template>

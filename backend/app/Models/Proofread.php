@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Enums\ContentEntityType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -30,12 +29,4 @@ final class Proofread extends Model
     use HasFactory;
 
     use HasUlids;
-
-    /**
-     * Resolve the target entity for a proofread through the kind descriptor.
-     */
-    public static function resolveEntity(ContentEntityType $entityType, string $entityId): Rule|IndexEntry|GameDatum|null
-    {
-        return $entityType->resolve($entityId);
-    }
 }

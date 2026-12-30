@@ -17,6 +17,7 @@ use App\Services\RuleNumberIntegrity;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\ApiUrls;
 use Tests\Support\ModelFixtures;
+use Tests\Support\ProofreadFixtures;
 use Tests\Support\QueryCounter;
 
 use function Pest\Laravel\actingAs;
@@ -268,6 +269,7 @@ test('rule-number conflict query count stays flat as sibling modules grow', func
 test('proofread status query count stays flat as rows and users grow', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $me = User::factory()->create();
     Membership::factory()->for($me)->for($system)->admin()->create();
     $other = User::factory()->create();
@@ -294,6 +296,7 @@ test('proofread status query count stays flat as rows and users grow', function 
 
     $extraReaders = User::factory()->count(3)->create();
     $extraRules = Rule::factory()->for($module)->count(4)->create();
+    ProofreadFixtures::release($module);
 
     foreach ($extraRules as $extraRule) {
         foreach ($extraReaders as $reader) {

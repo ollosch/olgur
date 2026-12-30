@@ -7,18 +7,36 @@ import type { ProofreadEntityType } from '@/types/domain'
 interface Props {
   entityType: ProofreadEntityType
   entityId: string
-  actionLabel?: string
 }
 
-const props = withDefaults(defineProps<Props>(), { actionLabel: '' })
+type ProofreadBand = 'red' | 'yellow' | 'green'
+
+const props = defineProps<Props>()
 
 const proofreadStore = useProofreadStore()
 
 const count = computed(() => proofreadStore.countFor(props.entityType, props.entityId))
 const marked = computed(() => proofreadStore.hasMarked(props.entityType, props.entityId))
-const done = computed(() => proofreadStore.isDone(props.entityType, props.entityId))
 
-const label = computed(() => (marked.value ? 'Remove' : props.actionLabel))
+const band = computed((): ProofreadBand => {
+  const threshold = proofreadStore.threshold
+  if (count.value >= threshold) return 'green'
+  if (count.value * 2 < threshold) return 'red'
+  return 'yellow'
+})
+
+const bandClass = computed(
+  (): string =>
+    ({
+      red: 'text-red-500',
+      yellow: 'text-yellow-500',
+      green: 'text-green-500',
+    })[band.value],
+)
+
+const accessibleLabel = computed((): string =>
+  marked.value ? 'Remove proofread mark' : 'Add proofread mark',
+)
 
 function toggle(): void {
   if (marked.value) {
@@ -32,15 +50,15 @@ function toggle(): void {
 <template>
   <button
     type="button"
-    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors shrink-0"
-    :class="
-      marked || done ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-muted/40'
-    "
-    :title="marked ? 'Remove proofread' : actionLabel"
+    class="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] font-mono transition-colors hover:bg-muted/40 shrink-0"
+    :class="bandClass"
+    :title="accessibleLabel"
+    :aria-label="accessibleLabel"
+    :aria-pressed="marked"
+    :data-proofread-band="band"
     @click.stop="toggle"
   >
-    <Check class="w-3 h-3" :class="done ? 'text-green-500' : ''" />
-    <span>{{ label }}</span>
-    <span class="font-mono text-muted-foreground">{{ count }}/{{ proofreadStore.threshold }}</span>
+    <Check class="w-3 h-3" />
+    <span>{{ count }}</span>
   </button>
 </template>

@@ -1,24 +1,30 @@
 <?php
 
 declare(strict_types=1);
+
+use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\Proofread;
 use App\Models\Rule;
+use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Tests\Support\ModelFixtures;
+use Tests\Support\ProofreadFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\assertDatabaseMissing;
 use function Pest\Laravel\deleteJson;
 use function Pest\Laravel\getJson;
+use function Pest\Laravel\patchJson;
 use function Pest\Laravel\postJson;
 
 /**
@@ -61,6 +67,7 @@ test('index aggregates counts and flags the current user', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $ruleA = Rule::factory()->for($module)->create();
     $ruleB = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $me = proofreaderFor($system, $module);
     $other = proofreaderFor($system, $module);
 
@@ -99,6 +106,8 @@ test('index excludes proofreads from modules the caller cannot view', function (
     $hiddenModule = Module::factory()->for($system)->create();
     $viewedRule = Rule::factory()->for($viewedModule)->create();
     $hiddenRule = Rule::factory()->for($hiddenModule)->create();
+    ProofreadFixtures::release($viewedModule);
+    ProofreadFixtures::release($hiddenModule);
     $user = User::factory()->create();
     Membership::factory()->for($user)->for($system)->create([
         'proofreader' => $role === 'proofreader',
@@ -125,12 +134,40 @@ test('index excludes proofreads from modules the caller cannot view', function (
         ->assertJsonMissingPath('data.proofreads.rule:'.$hiddenRule->id);
 })->with(['proofreader', 'editor']);
 
+test('index includes marks from a subscribed module for an editor of another module', function (): void {
+    $system = System::factory()->create();
+    $editedModule = Module::factory()->for($system)->create();
+    $subscribedModule = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($subscribedModule)->create();
+    ProofreadFixtures::release($subscribedModule);
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    Subscription::factory()->for($editor)->for($editedModule)->editor()->create();
+    Subscription::factory()->for($editor)->for($subscribedModule)->create();
+    $other = proofreaderFor($system, $subscribedModule);
+
+    Proofread::query()->create([
+        'user_id' => $other->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+
+    actingAs($editor);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1);
+});
+
 test('index shows proofreads from every system module to admins and super admins', function (string $role): void {
     $system = System::factory()->create();
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
     $ruleA = Rule::factory()->for($moduleA)->create();
     $ruleB = Rule::factory()->for($moduleB)->create();
+    ProofreadFixtures::release($moduleA);
+    ProofreadFixtures::release($moduleB);
     $other = proofreaderFor($system, $moduleA);
 
     foreach ([$ruleA, $ruleB] as $rule) {
@@ -162,6 +199,7 @@ test('index groups proofreads by entity type and entity id', function (): void {
     $entry = Model::unguarded(
         fn (): IndexEntry => IndexEntry::factory()->for($module)->create(['id' => $rule->id]),
     );
+    ProofreadFixtures::release($module);
     $me = proofreaderFor($system, $module);
     $other = proofreaderFor($system, $module);
 
@@ -191,6 +229,7 @@ test('index groups proofreads by entity type and entity id', function (): void {
 test('index includes proofreads for game data in viewable modules', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $datum = GameDatum::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $proofreader = proofreaderFor($system, $module);
 
     Proofread::query()->create([
@@ -208,9 +247,43 @@ test('index includes proofreads for game data in viewable modules', function ():
         ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.me', true);
 });
 
+test('index excludes marks for child index entries and draft-only targets', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $root = IndexEntry::factory()->for($module)->create(['term' => 'Root']);
+    $child = IndexEntry::factory()->for($module)->create([
+        'term' => 'Child',
+        'parent_id' => $root->id,
+    ]);
+    ProofreadFixtures::release($module);
+    $draftOnly = Rule::factory()->for($module)->create();
+    $proofreader = proofreaderFor($system, $module);
+
+    foreach ([
+        ['index_entry', $root->id],
+        ['index_entry', $child->id],
+        ['rule', $draftOnly->id],
+    ] as [$type, $id]) {
+        Proofread::query()->create([
+            'user_id' => $proofreader->id,
+            'system_id' => $system->id,
+            'entity_type' => $type,
+            'entity_id' => $id,
+        ]);
+    }
+
+    actingAs($proofreader);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.index_entry:'.$root->id.'.count', 1)
+        ->assertJsonMissingPath('data.proofreads.index_entry:'.$child->id)
+        ->assertJsonMissingPath('data.proofreads.rule:'.$draftOnly->id);
+});
+
 test('index returns an empty status map for a proofreader without a subscription', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $other = proofreaderFor($system, $module);
     $proofreader = User::factory()->create();
     Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
@@ -231,6 +304,8 @@ test('index returns an empty status map for a proofreader without a subscription
 
 test('index ignores proofreads whose entity no longer exists', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $proofreader = proofreaderFor($system, $module);
 
     Proofread::query()->create([
@@ -250,6 +325,7 @@ test('index ignores proofreads whose entity no longer exists', function (): void
 test('index reports a proofread repeated by the same user once', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $me = proofreaderFor($system, $module);
     $other = proofreaderFor($system, $module);
 
@@ -293,9 +369,10 @@ test('index returns 404 for unknown system', function (): void {
 
 // ── store ────────────────────────────────────────────────────────────────────
 
-test('a proofreader can proofread a rule', function (): void {
+test('a proofreader can proofread a released rule', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $proofreader = proofreaderFor($system, $module);
     actingAs($proofreader);
 
@@ -317,6 +394,7 @@ test('a proofreader can proofread a rule', function (): void {
 test('proofreading is idempotent', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $proofreader = proofreaderFor($system, $module);
     actingAs($proofreader);
 
@@ -337,6 +415,7 @@ test('proofreading is idempotent', function (): void {
 test('a module editor can proofread their module', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $editor = User::factory()->create();
     Membership::factory()->for($editor)->for($system)->create();
     Subscription::factory()->for($editor)->for($module)->editor()->create();
@@ -350,9 +429,25 @@ test('a module editor can proofread their module', function (): void {
         ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
 });
 
+test('a system admin can proofread without a subscription', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1);
+});
+
 test('a super admin can proofread without a membership', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     actingAs(ModelFixtures::superAdmin());
 
     postJson('/api/systems/'.$system->id.'/proofreads', [
@@ -361,9 +456,41 @@ test('a super admin can proofread without a membership', function (): void {
     ])->assertCreated();
 });
 
+test('an editor of another module is forbidden from proofreading a subscribed module', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $other = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    Subscription::factory()->for($editor)->for($module)->create();
+    Subscription::factory()->for($editor)->for($other)->editor()->create();
+    actingAs($editor);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertForbidden();
+});
+
+test('a flagged proofreader without a subscription is forbidden', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $proofreader = User::factory()->create();
+    Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
+    actingAs($proofreader);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertForbidden();
+});
+
 test('store is forbidden for subscribers who are not proofreaders', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $subscriber = User::factory()->create();
     Membership::factory()->for($subscriber)->for($system)->create();
     Subscription::factory()->for($subscriber)->for($module)->create();
@@ -375,9 +502,151 @@ test('store is forbidden for subscribers who are not proofreaders', function ():
     ])->assertForbidden();
 });
 
+test('store accepts any released rule including parent and child rules independently', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $parent = Rule::factory()->for($module)->create(['number' => '1']);
+    $child = Rule::factory()->for($module)->create(['number' => '1.1', 'parent_id' => $parent->id]);
+    ProofreadFixtures::release($module);
+    $proofreader = proofreaderFor($system, $module);
+    actingAs($proofreader);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $parent->id,
+    ])->assertCreated()
+        ->assertJsonPath('data.proofreads.rule:'.$parent->id.'.count', 1)
+        ->assertJsonMissingPath('data.proofreads.rule:'.$child->id);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $child->id,
+    ])->assertCreated()
+        ->assertJsonPath('data.proofreads.rule:'.$parent->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$child->id.'.count', 1);
+});
+
+test('store accepts a root index entry', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $root = IndexEntry::factory()->for($module)->create(['term' => 'Root']);
+    ProofreadFixtures::release($module);
+    $proofreader = proofreaderFor($system, $module);
+    actingAs($proofreader);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'index_entry',
+        'entity_id' => $root->id,
+    ])->assertCreated()
+        ->assertJsonPath('data.proofreads.index_entry:'.$root->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.index_entry:'.$root->id.'.me', true);
+});
+
+test('store rejects a child index entry', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $root = IndexEntry::factory()->for($module)->create(['term' => 'Root']);
+    $child = IndexEntry::factory()->for($module)->create([
+        'term' => 'Child',
+        'parent_id' => $root->id,
+    ]);
+    ProofreadFixtures::release($module);
+    actingAs(proofreaderFor($system, $module));
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'index_entry',
+        'entity_id' => $child->id,
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['entity_id']);
+
+    assertDatabaseMissing('proofreads', [
+        'entity_type' => 'index_entry',
+        'entity_id' => $child->id,
+    ]);
+});
+
+test('store accepts every released game data type', function (GameDataType $type): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $datum = GameDatum::factory()->for($module)->create([
+        'type' => $type,
+        'slug' => 'datum-'.$type->value,
+    ]);
+    ProofreadFixtures::release($module);
+    $proofreader = proofreaderFor($system, $module);
+    actingAs($proofreader);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'game_datum',
+        'entity_id' => $datum->id,
+    ])->assertCreated()
+        ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.me', true);
+})->with(GameDataType::cases());
+
+test('store rejects draft-only targets', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    ProofreadFixtures::release($module);
+    $draftRule = Rule::factory()->for($module)->create();
+    $draftIndex = IndexEntry::factory()->for($module)->create();
+    $draftGameDatum = GameDatum::factory()->for($module)->create();
+    actingAs(proofreaderFor($system, $module));
+
+    foreach ([
+        ['rule', $draftRule->id],
+        ['index_entry', $draftIndex->id],
+        ['game_datum', $draftGameDatum->id],
+    ] as [$type, $id]) {
+        postJson('/api/systems/'.$system->id.'/proofreads', [
+            'entity_type' => $type,
+            'entity_id' => $id,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['entity_id']);
+    }
+
+    expect(Proofread::query()->count())->toBe(0);
+});
+
+test('store rejects an entity absent from the latest released snapshot', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    $older = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
+        'released_at' => now()->subDay(),
+    ]);
+    RuleVersion::factory()->create([
+        'rule_id' => $rule->id,
+        'module_version_id' => $older->id,
+    ]);
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
+        'released_at' => now(),
+    ]);
+    actingAs(proofreaderFor($system, $module));
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['entity_id']);
+});
+
+test('store rejects a target from another system', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $otherSystem = System::factory()->create();
+    $otherModule = Module::factory()->for($otherSystem)->create();
+    $otherRule = Rule::factory()->for($otherModule)->create();
+    ProofreadFixtures::release($otherModule);
+    $proofreader = proofreaderFor($system, $module);
+    actingAs($proofreader);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $otherRule->id,
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['entity_id']);
+
+    expect(Proofread::query()->count())->toBe(0);
+});
+
 test('store rejects an invalid entity type', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     actingAs(proofreaderFor($system, $module));
 
     postJson('/api/systems/'.$system->id.'/proofreads', [
@@ -387,46 +656,9 @@ test('store rejects an invalid entity type', function (): void {
         ->assertJsonValidationErrors(['entity_type']);
 });
 
-test('store rejects an unknown entity id', function (): void {
+test('store rejects malformed target fields', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
-    actingAs(proofreaderFor($system, $module));
-
-    postJson('/api/systems/'.$system->id.'/proofreads', [
-        'entity_type' => 'rule',
-        'entity_id' => Str::ulid(),
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['entity_id']);
-});
-
-test('store rejects an entity outside the system', function (): void {
-    [$system, $module] = ModelFixtures::systemWithModule();
-    $otherSystem = System::factory()->create();
-    $otherModule = Module::factory()->for($otherSystem)->create();
-    $foreignRule = Rule::factory()->for($otherModule)->create();
-    actingAs(proofreaderFor($system, $module));
-
-    postJson('/api/systems/'.$system->id.'/proofreads', [
-        'entity_type' => 'rule',
-        'entity_id' => $foreignRule->id,
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['entity_id']);
-});
-
-test('store is forbidden for a proofreader who cannot view the entity module', function (): void {
-    [$system, $module] = ModelFixtures::systemWithModule();
-    $rule = Rule::factory()->for($module)->create();
-    $proofreader = User::factory()->create();
-    Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
-    actingAs($proofreader);
-
-    postJson('/api/systems/'.$system->id.'/proofreads', [
-        'entity_type' => 'rule',
-        'entity_id' => $rule->id,
-    ])->assertForbidden();
-});
-
-test('store rejects non-string proofread target values', function (): void {
-    [$system, $module] = ModelFixtures::systemWithModule();
+    ProofreadFixtures::release($module);
     actingAs(proofreaderFor($system, $module));
 
     postJson('/api/systems/'.$system->id.'/proofreads', [
@@ -436,77 +668,154 @@ test('store rejects non-string proofread target values', function (): void {
         ->assertJsonValidationErrors(['entity_id']);
 });
 
-test('store returns 404 for unknown system', function (): void {
-    actingAs(ModelFixtures::superAdmin());
+test('store rejects an unknown entity id', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    ProofreadFixtures::release($module);
+    actingAs(proofreaderFor($system, $module));
 
-    postJson('/api/systems/nonexistent/proofreads', [
+    postJson('/api/systems/'.$system->id.'/proofreads', [
         'entity_type' => 'rule',
         'entity_id' => Str::ulid(),
-    ])->assertNotFound();
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['entity_id']);
 });
 
-// ── destroy ──────────────────────────────────────────────────────────────────
+// ── persistence ──────────────────────────────────────────────────────────────
 
-test('a proofreader can remove their own proofread', function (): void {
+test('marks survive draft edits and new module releases', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
-    $rule = Rule::factory()->for($module)->create();
-    $proofreader = proofreaderFor($system, $module);
-    Proofread::query()->create([
-        'user_id' => $proofreader->id,
-        'system_id' => $system->id,
+    $rule = Rule::factory()->for($module)->create(['content' => 'Original.']);
+    ProofreadFixtures::release($module);
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
-    ]);
-    actingAs($proofreader);
+    ])->assertCreated();
 
+    $rule->update(['content' => 'Draft edit.']);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
+
+    ProofreadFixtures::release($module);
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
+});
+
+test('marks survive a back-edit', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create(['content' => 'Original.']);
+    $version = ProofreadFixtures::release($module);
+    $snapshot = RuleVersion::query()
+        ->where('module_version_id', $version->id)
+        ->where('rule_id', $rule->id)
+        ->sole();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated();
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions/'.$version->id.'/amend', [
+        'entity_type' => 'rule',
+        'entity_id' => $snapshot->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Back-edited.'],
+    ])->assertSuccessful();
+
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
+});
+
+// ── delete ───────────────────────────────────────────────────────────────────
+
+test('delete removes only the caller mark and returns 404 when no mark remains', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $me = proofreaderFor($system, $module);
+    $other = proofreaderFor($system, $module);
+
+    actingAs($me);
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated();
+
+    actingAs($other);
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated();
+
+    actingAs($me);
     deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$rule->id)
         ->assertNoContent();
 
     assertDatabaseMissing('proofreads', [
-        'user_id' => $proofreader->id,
-        'entity_id' => $rule->id,
-    ]);
-});
-
-test('destroy returns 404 when the user has no proofread for the entity', function (): void {
-    [$system, $module] = ModelFixtures::systemWithModule();
-    $rule = Rule::factory()->for($module)->create();
-    actingAs(proofreaderFor($system, $module));
-
-    deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$rule->id)
-        ->assertNotFound();
-});
-
-test('destroy is forbidden for a proofreader who cannot view the entity module', function (): void {
-    [$system, $module] = ModelFixtures::systemWithModule();
-    $rule = Rule::factory()->for($module)->create();
-    $proofreader = User::factory()->create();
-    Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
-    Proofread::query()->create([
-        'user_id' => $proofreader->id,
-        'system_id' => $system->id,
+        'user_id' => $me->id,
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
     ]);
+
+    actingAs($other);
+    getJson('/api/systems/'.$system->id.'/proofreads')
+        ->assertOk()
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 1)
+        ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.me', true);
+
+    actingAs($me);
+    deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$rule->id)
+        ->assertNotFound();
+});
+
+test('delete validates the released target', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    ProofreadFixtures::release($module);
+    $draftOnly = Rule::factory()->for($module)->create();
+    actingAs(proofreaderFor($system, $module));
+
+    deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$draftOnly->id)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['entity_id']);
+});
+
+test('delete is forbidden when the caller no longer qualifies to proofread', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $proofreader = proofreaderFor($system, $module);
     actingAs($proofreader);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated();
+
+    Membership::query()
+        ->where('user_id', $proofreader->id)
+        ->where('system_id', $system->id)
+        ->update(['proofreader' => false]);
 
     deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$rule->id)
         ->assertForbidden();
-});
 
-test('destroy validates the route entity type', function (): void {
-    [$system, $module] = ModelFixtures::systemWithModule();
-    $rule = Rule::factory()->for($module)->create();
-    actingAs(proofreaderFor($system, $module));
-
-    deleteJson('/api/systems/'.$system->id.'/proofreads/bogus/'.$rule->id)
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['entity_type']);
-});
-
-test('destroy returns 404 for unknown system', function (): void {
-    actingAs(ModelFixtures::superAdmin());
-
-    deleteJson('/api/systems/nonexistent/proofreads/rule/'.Str::ulid())
-        ->assertNotFound();
+    assertDatabaseHas('proofreads', [
+        'user_id' => $proofreader->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
 });

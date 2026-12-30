@@ -1019,13 +1019,14 @@ describe('useContentStore', () => {
 
     it.each<CapabilityCase>([
       {
-        name: 'grants proofreading when content.proofread is granted in Draft view',
+        name: 'denies proofreading while Draft content is displayed',
         permissions: { 'content.proofread': true },
-        expected: true,
+        expected: false,
       },
       {
         name: 'denies proofreading without content.proofread',
-        permissions: { 'content.proofread': false },
+        permissions: { 'content.proofread': false, 'content.view_released': true },
+        display: 'release',
         expected: false,
       },
       {
@@ -1036,8 +1037,16 @@ describe('useContentStore', () => {
       },
       {
         name: 'denies proofreading while offline',
-        permissions: { 'content.proofread': true },
+        permissions: { 'content.proofread': true, 'content.view_released': true },
+        display: 'release',
         offline: true,
+        expected: false,
+      },
+      {
+        name: 'denies proofreading for a signed-out device reader',
+        permissions: { 'content.proofread': true, 'content.view_released': true },
+        display: 'release',
+        localReader: true,
         expected: false,
       },
     ])('canProofread $name', async (testCase) => {
@@ -1047,42 +1056,40 @@ describe('useContentStore', () => {
     })
 
     it('denies proofreading when the module has no permissions map', async () => {
-      await seedModule({ 'content.proofread': true })
+      await seedModule({ 'content.proofread': true, 'content.view_released': true })
+      displaySource('release')
       useSystemStore().modulesBySystem['sys1']![0]!.permissions = undefined as never
 
       expect(useContentStore().canProofread('mod1')).toBe(false)
     })
 
-    it('offers the system proofread surface in either displayed source', async () => {
+    it('keeps proofread status eligibility in either displayed source', async () => {
       await seedModule({ 'content.proofread': true, 'content.view_released': true })
       const contentStore = useContentStore()
 
       expect(contentStore.canProofreadAnyModule).toBe(true)
-      expect(contentStore.canProofreadSystem).toBe(true)
 
       displaySource('release')
 
       expect(contentStore.canProofreadAnyModule).toBe(true)
-      expect(contentStore.canProofreadSystem).toBe(true)
     })
 
     it.each<CapabilityCase>([
       {
-        name: 'denies both reads when no Module grants content.proofread',
+        name: 'denies proofread status eligibility when no Module grants content.proofread',
         permissions: { 'content.proofread': false },
         expected: false,
       },
       {
-        name: 'denies both reads while offline',
+        name: 'denies proofread status eligibility while offline',
         permissions: { 'content.proofread': true },
         offline: true,
         expected: false,
       },
-    ])('$name for the system proofread surface', async (testCase) => {
+    ])('$name', async (testCase) => {
       await prepareCapability(testCase)
 
       expect(useContentStore().canProofreadAnyModule).toBe(testCase.expected)
-      expect(useContentStore().canProofreadSystem).toBe(testCase.expected)
     })
 
     it.each<CapabilityCase>([

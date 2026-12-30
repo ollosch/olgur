@@ -1,10 +1,12 @@
 <?php
 
 declare(strict_types=1);
+use App\Models\Module;
 use App\Models\Proofread;
 use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
+use App\Models\User;
 use App\Policies\ProofreadPolicy;
 use App\Services\PermissionMap;
 use Illuminate\Support\Facades\Gate;
@@ -40,6 +42,21 @@ test('viewAny denies plain members', function (): void {
     expect((new ProofreadPolicy())->viewAny($user, $system))->toBeFalse();
 });
 
+test('viewAny denies plain subscribers', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $user = RoleFixtures::policyUser($system, module: $module);
+
+    expect((new ProofreadPolicy())->viewAny($user, $system))->toBeFalse();
+});
+
+test('viewAny requires membership even with an editor subscription', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $user = User::factory()->create();
+    Subscription::factory()->for($user)->for($module)->editor()->create();
+
+    expect((new ProofreadPolicy())->viewAny($user, $system))->toBeFalse();
+});
+
 test('a system admin can proofread a module without a subscription', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $user = RoleFixtures::policyUser($system, admin: true);
@@ -65,6 +82,39 @@ test('create allows a proofreader who can view the module', function (): void {
     expect((new ProofreadPolicy())->create($user, $system, $module))->toBeTrue();
 });
 
+test('a flagged subscriber can proofread a subscribed module even while editing another', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $other = Module::factory()->for($system)->create();
+    $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
+    Subscription::factory()->for($user)->for($other)->editor()->create();
+
+    expect((new ProofreadPolicy())->create($user, $system, $module))->toBeTrue();
+});
+
+test('an editor of another module cannot proofread a subscribed module without the flag', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $other = Module::factory()->for($system)->create();
+    $user = RoleFixtures::policyUser($system, module: $module);
+    Subscription::factory()->for($user)->for($other)->editor()->create();
+
+    expect((new ProofreadPolicy())->canProofreadModule($user, $system, $module))->toBeFalse()
+        ->and((new ProofreadPolicy())->create($user, $system, $module))->toBeFalse()
+        ->and(resolve(PermissionMap::class)->module($user, $system, $module)['content.proofread'])->toBeFalse();
+});
+
+test('an editor loses implicit proofreading when the editor role is removed without the flag', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $user = RoleFixtures::policyUser($system, module: $module);
+    Subscription::query()->where('user_id', $user->id)->update(['editor' => true]);
+    $policy = new ProofreadPolicy();
+
+    expect($policy->create($user, $system, $module))->toBeTrue();
+
+    Subscription::query()->where('user_id', $user->id)->update(['editor' => false]);
+
+    expect($policy->create($user, $system, $module))->toBeFalse();
+});
+
 test('an explicit proofreader without a subscription gets no proofread capability', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $user = RoleFixtures::policyUser($system, proofreader: true);
@@ -82,6 +132,14 @@ test('a plain subscriber cannot proofread', function (): void {
 
     expect($policy->canProofreadModule($user, $system, $module))->toBeFalse()
         ->and($policy->create($user, $system, $module))->toBeFalse();
+});
+
+test('a non-member with a subscription cannot proofread', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $user = User::factory()->create();
+    Subscription::factory()->for($user)->for($module)->create();
+
+    expect((new ProofreadPolicy())->canProofreadModule($user, $system, $module))->toBeFalse();
 });
 
 test('create denies a proofreader who cannot view the module', function (): void {

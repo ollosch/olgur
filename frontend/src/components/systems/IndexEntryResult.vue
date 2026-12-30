@@ -23,8 +23,11 @@ const contentStore = useContentStore()
 
 const canEdit = computed((): boolean => contentStore.canEditContent(props.entry.module_id))
 
-const canProofread = computed((): boolean =>
-  contentStore.canProofread(props.entry.module_id),
+const canProofread = computed(
+  (): boolean =>
+    props.depth === 0 &&
+    props.entry.parent_id === null &&
+    contentStore.canProofread(props.entry.module_id),
 )
 
 const expanded = ref(false)

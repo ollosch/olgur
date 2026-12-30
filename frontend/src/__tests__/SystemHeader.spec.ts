@@ -95,10 +95,6 @@ vi.mock('@/components/systems/BrokenLinksDialog.vue', () => ({
   default: passthrough('BrokenLinksDialogStub'),
 }))
 
-vi.mock('@/components/systems/ProofreadDialog.vue', () => ({
-  default: passthrough('ProofreadDialogStub'),
-}))
-
 import SystemHeader from '@/components/systems/SystemHeader.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -360,15 +356,19 @@ describe('SystemHeader — draft/release switch', () => {
       await seedSystem({ 'content.view_released': true })
     })
 
-    it('shows Proofread when the store offers the system proofread surface', async () => {
-      await seedSystem({ 'content.view_draft': true, 'content.proofread': true })
+    it('never shows a Proofread menu item, even when the user can proofread', async () => {
+      await seedSystem({
+        'content.view_draft': true,
+        'content.view_released': true,
+        'content.proofread': true,
+      })
 
       const wrapper = mountHeader()
 
-      expect(wrapper.text()).toContain('Proofread')
+      expect(wrapper.text()).not.toContain('Proofread')
     })
 
-    it('hides Proofread when the store does not offer it', async () => {
+    it('hides Proofread when the store does not offer proofreading', async () => {
       await seedSystem({ 'content.view_draft': true, 'content.proofread': false })
 
       const wrapper = mountHeader()

@@ -49,6 +49,18 @@ enum ContentEntityType: string
         };
     }
 
+    /**
+     * The snapshot column carrying the stable content entity id.
+     */
+    public function stableIdColumn(): string
+    {
+        return match ($this) {
+            self::Rule => 'rule_id',
+            self::IndexEntry => 'index_entry_id',
+            self::GameDatum => 'game_datum_id',
+        };
+    }
+
     public function resolve(string $id): Rule|IndexEntry|GameDatum|null
     {
         $modelClass = $this->modelClass();

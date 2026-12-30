@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Enforce Released-only proofread targets in the backend: any Rule in the latest released snapshot accepted, root Index entries accepted, child Index entries rejected, Draft-only and out-of-System targets rejected, all Game data record types accepted as targets.
 - [ ] Enforce permissions for target Module: System admin (no Subscription required), Editor on that Module’s Subscription, or per-System `proofreader` flag plus Module view. Deny plain subscribers, Editors who only edit another Module, and flagged members without a Subscription. Project the same decision as `content.proofread`.

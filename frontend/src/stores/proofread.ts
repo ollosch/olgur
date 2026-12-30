@@ -12,16 +12,6 @@ import type {
   ProofreadStatusKey,
 } from '@/types/domain'
 
-export interface NeedsProofreadingEntry {
-  type: ProofreadEntityType
-  id: string
-  moduleId: string
-  label: string
-  sublabel: string | null
-  sortKey: string
-  count: number
-}
-
 export const useProofreadStore = defineStore('proofread', () => {
   const systemStore = useSystemStore()
   const contentStore = useContentStore()
@@ -35,8 +25,9 @@ export const useProofreadStore = defineStore('proofread', () => {
   }
 
   /**
-   * Whether the current user can proofread at least one module of this system.
-   * The content store owns the permission and read-only conjunction.
+   * Whether proofread status is worth fetching: the current user can proofread
+   * at least one module of this system. The content store owns the permission
+   * and read-only conjunction.
    */
   const canProofread = computed((): boolean => contentStore.canProofreadAnyModule)
 
@@ -106,41 +97,6 @@ export const useProofreadStore = defineStore('proofread', () => {
     return statusMap.value[statusKey(entityType, entityId)]?.me ?? false
   }
 
-  const needsProofreading = computed((): NeedsProofreadingEntry[] => {
-    const entries: NeedsProofreadingEntry[] = []
-    const t = threshold.value
-
-    for (const rule of contentStore.allRules) {
-      const count = countFor('rule', rule.id)
-      if (count >= t) continue
-      entries.push({
-        type: 'rule',
-        id: rule.id,
-        moduleId: rule.module_id,
-        label: rule.title,
-        sublabel: rule.number,
-        sortKey: rule.number,
-        count,
-      })
-    }
-
-    for (const entry of contentStore.allIndexEntries) {
-      const count = countFor('index_entry', entry.id)
-      if (count >= t) continue
-      entries.push({
-        type: 'index_entry',
-        id: entry.id,
-        moduleId: entry.module_id,
-        label: entry.term,
-        sublabel: null,
-        sortKey: entry.term.toLowerCase(),
-        count,
-      })
-    }
-
-    return entries.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
-  })
-
   function clear(): void {
     statusMap.value = {}
     threshold.value = 3
@@ -156,7 +112,6 @@ export const useProofreadStore = defineStore('proofread', () => {
     countFor,
     isDone,
     hasMarked,
-    needsProofreading,
     clear,
   }
 })

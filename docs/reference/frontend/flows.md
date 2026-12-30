@@ -76,7 +76,7 @@ Main shell: `frontend/src/views/SystemView.vue`
 When a system is opened:
 
 - `readerEntryStore.enter(systemId)` is the one entry operation. It starts the reader session, unloads a previously open System when actually switching, shows a complete device copy before any network work (local-first), restores the saved content source, and expands the loaded Modules. `SystemView` calls it on mount, on a direct URL System change, and for both explicit Retry buttons (with `{ retry: true }`).
-- On a first online visit, the operation enters the System, fetches the Manifest, initializes the source, waits for Rules, Index entries, and Game data from **every readable module** (including inactive ones) so cross-module Rule links resolve, then loads proofreading status. A failed module load is shown as a load error, not as unavailable content.
+- On a first online visit, the operation enters the System, fetches the Manifest, initializes the source, waits for Rules, Index entries, and Game data from **every readable module** (including inactive ones) so cross-module Rule links resolve, then loads the per-entity Released-content proofreading status (there is no proofread list/dialog state to populate). A failed module load is shown as a load error, not as unavailable content.
 - When a device copy was shown, the server refresh runs in the background and adopts only successfully written content. A failed refresh keeps the shown copy and its failure banner. The entry returns nothing; the reader chrome derives the shown copy, its refresh, and every failure from the content and session state.
 - Active modules are expanded in the left panel.
 - The shell stays mounted while child routes change between Rule detail and Game data detail.

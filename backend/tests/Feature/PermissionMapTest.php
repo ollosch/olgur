@@ -127,13 +127,13 @@ test('an editor reads draft content for every subscribed module but only edits a
 
     expect($permissions[$core->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$core->id]['content.edit'])->toBeFalse()
-        ->and($permissions[$core->id]['content.proofread'])->toBeTrue()
+        ->and($permissions[$core->id]['content.proofread'])->toBeFalse()
         ->and($permissions[$core->id]['module.update'])->toBeFalse()
         ->and($permissions[$core->id]['version.publish'])->toBeFalse()
         ->and($permissions[$core->id]['version.amend_latest'])->toBeFalse()
         ->and($permissions[$subscribed->id]['content.view_draft'])->toBeTrue()
         ->and($permissions[$subscribed->id]['content.edit'])->toBeFalse()
-        ->and($permissions[$subscribed->id]['content.proofread'])->toBeTrue()
+        ->and($permissions[$subscribed->id]['content.proofread'])->toBeFalse()
         ->and($permissions[$subscribed->id]['module.update'])->toBeFalse()
         ->and($permissions[$subscribed->id]['version.publish'])->toBeFalse()
         ->and($permissions[$subscribed->id]['version.amend_latest'])->toBeFalse()
@@ -196,6 +196,38 @@ test('a proofreader without a subscription receives no proofread permission', fu
     $permissions = modulePermissions($system, $module);
 
     expect($permissions['content.proofread'])->toBeFalse();
+});
+
+test('an editor of another module cannot proofread a subscribed module without the flag', function (): void {
+    $system = System::factory()->create();
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($editor)->for($module)->create(['editor' => false]);
+    Subscription::factory()->for($editor)->for($other)->editor()->create();
+    actingAs($editor);
+
+    $permissions = modulePermissionsById($system);
+
+    expect($permissions[$module->id]['content.proofread'])->toBeFalse()
+        ->and($permissions[$other->id]['content.proofread'])->toBeTrue();
+});
+
+test('an editor granted the proofreader flag can proofread another subscribed module', function (): void {
+    $system = System::factory()->create();
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->proofreader()->create();
+    $module = Module::factory()->for($system)->create();
+    $other = Module::factory()->for($system)->create();
+    Subscription::factory()->for($editor)->for($module)->create(['editor' => false]);
+    Subscription::factory()->for($editor)->for($other)->editor()->create();
+    actingAs($editor);
+
+    $permissions = modulePermissionsById($system);
+
+    expect($permissions[$module->id]['content.proofread'])->toBeTrue()
+        ->and($permissions[$other->id]['content.proofread'])->toBeTrue();
 });
 
 test('a plain subscriber reads released content but cannot view or edit draft content', function (): void {

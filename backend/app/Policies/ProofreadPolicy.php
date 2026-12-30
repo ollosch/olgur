@@ -22,16 +22,28 @@ final class ProofreadPolicy
     }
 
     /**
-     * System admins, explicit proofreaders, and module editors can proofread a
-     * module they can view.
+     * System admins, editors of the target Module, and explicit proofreaders
+     * can proofread a Module they can view.
      */
     public function canProofreadModule(User $user, System $system, Module $module, ?PermissionInputs $inputs = null): bool
     {
-        if (! $this->hasProofreadRole($user, $system, $inputs)) {
+        if (! $this->isMember($user, $system, $inputs)) {
             return false;
         }
 
-        return $this->canViewModule($user, $system, $module, $inputs);
+        if (! $this->canViewModule($user, $system, $module, $inputs)) {
+            return false;
+        }
+
+        if ($this->isAdmin($user, $system, $inputs)) {
+            return true;
+        }
+
+        if ($this->isEditor($user, $module, $inputs)) {
+            return true;
+        }
+
+        return $this->isProofreader($user, $system, $inputs);
     }
 
     /**
@@ -55,25 +67,49 @@ final class ProofreadPolicy
         return $this->canProofreadModule($user, $system, $module);
     }
 
-    private function hasProofreadRole(User $user, System $system, ?PermissionInputs $inputs = null): bool
+    private function hasProofreadRole(User $user, System $system): bool
     {
-        if ($inputs?->isAdmin($system->id) ?? $system->isAdmin($user)) {
+        if (! $system->isMember($user)) {
+            return false;
+        }
+
+        if ($system->isAdmin($user)) {
             return true;
         }
 
-        if ($inputs?->isProofreader($system->id) ?? $system->isProofreader($user)) {
+        if ($system->isProofreader($user)) {
             return true;
         }
 
-        return $inputs?->hasEditorSubscription($system->id) ?? $system->hasEditorSubscription($user);
+        return $system->hasEditorSubscription($user);
     }
 
-    private function canViewModule(User $user, System $system, Module $module, ?PermissionInputs $inputs = null): bool
+    private function isMember(User $user, System $system, ?PermissionInputs $inputs): bool
     {
-        if ($inputs?->isSubscriber($module->id) ?? $module->isSubscriber($user)) {
+        return $inputs?->isMember($system->id) ?? $system->isMember($user);
+    }
+
+    private function isAdmin(User $user, System $system, ?PermissionInputs $inputs): bool
+    {
+        return $inputs?->isAdmin($system->id) ?? $system->isAdmin($user);
+    }
+
+    private function isProofreader(User $user, System $system, ?PermissionInputs $inputs): bool
+    {
+        return $inputs?->isProofreader($system->id) ?? $system->isProofreader($user);
+    }
+
+    private function isEditor(User $user, Module $module, ?PermissionInputs $inputs): bool
+    {
+        return $inputs?->isEditor($module->id) ?? $module->isEditor($user);
+    }
+
+    private function canViewModule(User $user, System $system, Module $module, ?PermissionInputs $inputs): bool
+    {
+        if ($this->isAdmin($user, $system, $inputs)) {
             return true;
         }
 
-        return $inputs?->isAdmin($system->id) ?? $system->isAdmin($user);
+        return $inputs?->isSubscriber($module->id) ?? $module->isSubscriber($user);
     }
 }

@@ -6,8 +6,8 @@ namespace App\Http\Requests\Concerns;
 
 use App\Enums\ContentEntityType;
 use App\Models\Module;
-use App\Models\Proofread;
 use App\Models\System;
+use App\Services\ProofreadTargets;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -18,7 +18,9 @@ trait ResolvesProofreadEntity
 {
     /**
      * Resolve the proofread target entity's module, or null when the payload
-     * does not identify an existing content entity.
+     * does not identify an existing content entity. Released targets resolve
+     * from the latest Released snapshot; the Draft model is only a fallback so
+     * unauthorized Draft-only callers keep receiving 403 before validation.
      */
     protected function proofreadTargetModule(): ?Module
     {
@@ -33,6 +35,16 @@ trait ResolvesProofreadEntity
 
         if (! $entityType instanceof ContentEntityType) {
             return null;
+        }
+
+        $system = $this->route('system');
+
+        if ($system instanceof System) {
+            $module = resolve(ProofreadTargets::class)->validTargetModule($system, $entityType, $entityId);
+
+            if ($module instanceof Module) {
+                return $module;
+            }
         }
 
         $entity = $entityType->resolve($entityId);
@@ -60,7 +72,7 @@ trait ResolvesProofreadEntity
     }
 
     /**
-     * Post-validation checks that the target resolves to an entity in the system.
+     * Post-validation checks that the target is a valid Released target in the system.
      *
      * @return array<int, callable>
      */
@@ -75,21 +87,14 @@ trait ResolvesProofreadEntity
                 /** @var System $system */
                 $system = $this->route('system');
 
-                $entity = Proofread::resolveEntity(
+                $module = resolve(ProofreadTargets::class)->validTargetModule(
+                    $system,
                     $this->resolvedEntityType(),
                     $this->string('entity_id')->toString(),
                 );
 
-                if ($entity === null) {
-                    $validator->errors()->add('entity_id', 'The selected entity does not exist.');
-
-                    return;
-                }
-
-                $module = $entity->module()->first();
-
-                if ($module === null || $module->system_id !== $system->id) {
-                    $validator->errors()->add('entity_id', 'The selected entity does not belong to this system.');
+                if (! $module instanceof Module) {
+                    $validator->errors()->add('entity_id', 'The selected entity is not a valid proofread target.');
                 }
             },
         ];

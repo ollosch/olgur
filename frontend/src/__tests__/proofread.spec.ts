@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { flushPromises, mount, shallowMount } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
@@ -13,22 +12,21 @@ vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentS
 
 import { useProofreadStore } from '@/stores/proofread'
 import { useContentStore } from '@/stores/content'
-import { useShortcutStore } from '@/stores/shortcut'
+import { useReaderContextStore } from '@/stores/readerContext'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
-import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
-import { dialogStubs } from './helpers/dialogStubs'
-import {
-  contentSource,
-  makeGameDatum,
-  makeIndexEntry,
-  makeRule,
-} from './helpers/fakeContentSource'
+import { contentSource, makeRule } from './helpers/fakeContentSource'
 import type { ModulePermissions, Rule } from '@/types/domain'
 
-const draftProofreader: Partial<ModulePermissions> = {
+const releasedProofreader: Partial<ModulePermissions> = {
   'content.view_draft': true,
+  'content.view_released': true,
   'content.proofread': true,
+}
+
+function displaySource(mode: 'draft' | 'release'): void {
+  useReaderContextStore().setSourceMode('sys1', mode)
+  useContentStore().initializeSourceMode()
 }
 
 async function seedSystem(proofread = true): Promise<void> {
@@ -36,24 +34,10 @@ async function seedSystem(proofread = true): Promise<void> {
     modules: [
       {
         id: 'mod1',
-        permissions: { ...draftProofreader, 'content.proofread': proofread },
+        permissions: { ...releasedProofreader, 'content.proofread': proofread },
       },
     ],
   })
-}
-
-async function seedContent(): Promise<void> {
-  contentSource.seedDraftContent({
-    rules: [makeRule('r1'), makeRule('r2')],
-    index: [makeIndexEntry('e1')],
-    gameData: [makeGameDatum('gd1', { type: 'sop', name: 'Game data gd1' })],
-  })
-  const contentStore = useContentStore()
-  await Promise.all([
-    contentStore.fetchRules('sys1', 'mod1'),
-    contentStore.fetchIndexEntries('sys1', 'mod1'),
-    contentStore.fetchGameData('sys1', 'mod1'),
-  ])
 }
 
 // ─── Store tests ──────────────────────────────────────────────────────────────
@@ -122,36 +106,6 @@ describe('useProofreadStore', () => {
       expect(proofreadStore.isDone('index_entry', 'shared')).toBe(false)
       expect(proofreadStore.hasMarked('rule', 'shared')).toBe(true)
       expect(proofreadStore.hasMarked('index_entry', 'shared')).toBe(false)
-    })
-  })
-
-  describe('needsProofreading', () => {
-    it('lists only rules and index entries below the threshold', async () => {
-      await seedSystem()
-      const proofreadStore = useProofreadStore()
-      await seedContent()
-
-      proofreadStore.threshold = 3
-      proofreadStore.statusMap = {
-        'rule:r1': { count: 1, me: false },
-        'rule:r2': { count: 3, me: false },
-        'game_datum:gd1': { count: 0, me: false },
-      }
-
-      const entries = proofreadStore.needsProofreading
-      expect(entries.map((e) => `${e.type}:${e.id}`)).toEqual(['rule:r1', 'index_entry:e1'])
-    })
-
-    it('returns an empty list when everything is done', async () => {
-      await seedSystem()
-      const proofreadStore = useProofreadStore()
-      contentSource.seedDraftContent({ rules: [makeRule('r1')] })
-      await useContentStore().fetchRules('sys1', 'mod1')
-
-      proofreadStore.threshold = 3
-      proofreadStore.statusMap = { 'rule:r1': { count: 3, me: true } }
-
-      expect(proofreadStore.needsProofreading).toEqual([])
     })
   })
 
@@ -232,65 +186,9 @@ describe('useProofreadStore', () => {
       expect(proofreadStore.statusMap['rule:r1']).toBeUndefined()
     })
   })
-
 })
 
-// ─── Component gating tests ───────────────────────────────────────────────────
-
-describe('ProofreadDialog', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    contentSource.reset()
-  })
-
-  it('lists only Rules and Index entries and exposes no SOP navigation', async () => {
-    await seedSystem()
-    contentSource.seedDraftContent({
-      rules: [makeRule('r1', { title: 'Rule one' })],
-      index: [makeIndexEntry('e1', { term: 'Index one', definition: 'Definition.' })],
-      gameData: [makeGameDatum('sop1', { type: 'sop', name: 'SOP only label' })],
-    })
-    const contentStore = useContentStore()
-    await Promise.all([
-      contentStore.fetchRules('sys1', 'mod1'),
-      contentStore.fetchIndexEntries('sys1', 'mod1'),
-      contentStore.fetchGameData('sys1', 'mod1'),
-    ])
-
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: '/systems/:systemId', name: 'system', component: { template: '<div />' } },
-        {
-          path: '/systems/:systemId/rule/:ruleId',
-          name: 'system-rule',
-          component: { template: '<div />' },
-        },
-      ],
-    })
-    await router.push('/systems/sys1')
-    await router.isReady()
-    const push = vi.spyOn(router, 'push')
-
-    const wrapper = mount(ProofreadDialog, {
-      props: { open: true },
-      global: { plugins: [router], stubs: dialogStubs() },
-    })
-
-    expect(wrapper.text()).toContain('Rule one')
-    expect(wrapper.text()).toContain('Index one')
-    expect(wrapper.text()).not.toContain('SOP only label')
-    expect(useProofreadStore().needsProofreading.every((e) => e.type !== 'game_datum')).toBe(true)
-
-    const indexEntry = wrapper.findAll('button').find((b) => b.text().includes('Index one'))
-    await indexEntry!.trigger('click')
-    await wrapper.vm.$nextTick()
-
-    expect(push).not.toHaveBeenCalled()
-    expect(useShortcutStore().overlayOpen).toBe(true)
-    expect(useShortcutStore().searchScope).toBe('index')
-  })
-})
+// ─── Component apperance and actions ─────────────────────────────────────────
 
 describe('ProofreadToggle', () => {
   beforeEach(() => {
@@ -298,7 +196,58 @@ describe('ProofreadToggle', () => {
     contentSource.reset()
   })
 
-  it('reads status and removes by both entity type and entity id', async () => {
+  it('shows only a checkmark and the raw integer count', async () => {
+    await seedSystem()
+    const proofreadStore = useProofreadStore()
+    proofreadStore.threshold = 3
+    proofreadStore.statusMap = { 'rule:r1': { count: 2, me: false } }
+
+    const wrapper = mount(ProofreadToggle, {
+      props: { entityType: 'rule', entityId: 'r1' },
+    })
+
+    expect(wrapper.find('svg').exists()).toBe(true)
+    expect(wrapper.text()).toBe('2')
+    expect(wrapper.text()).not.toContain('/')
+    expect(wrapper.text()).not.toContain('Mark')
+    expect(wrapper.text()).not.toContain('Remove')
+  })
+
+  it('exposes an accessible add label and POSTs when unmarked', async () => {
+    await seedSystem()
+    const proofreadStore = useProofreadStore()
+    proofreadStore.threshold = 3
+    contentSource.respondTo('post', '/systems/sys1/proofreads', {
+      ok: true,
+      data: {
+        data: {
+          threshold: 3,
+          proofreads: { 'rule:r1': { count: 1, me: true } },
+        },
+      },
+    })
+
+    const wrapper = shallowMount(ProofreadToggle, {
+      props: { entityType: 'rule', entityId: 'r1' },
+    })
+    const button = wrapper.find('button')
+
+    expect(button.attributes('aria-label')).toBe('Add proofread mark')
+    expect(button.attributes('title')).toBe('Add proofread mark')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.text()).toBe('0')
+
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('post')[0]?.body).toEqual({
+      entity_type: 'rule',
+      entity_id: 'r1',
+    })
+    expect(proofreadStore.statusMap['rule:r1']).toEqual({ count: 1, me: true })
+  })
+
+  it('exposes an accessible remove label and DELETEs when marked', async () => {
     await seedSystem()
     const proofreadStore = useProofreadStore()
     proofreadStore.threshold = 3
@@ -322,15 +271,42 @@ describe('ProofreadToggle', () => {
       props: { entityType: 'index_entry', entityId: 'shared' },
     })
 
-    expect(ruleToggle.text()).toContain('3/3')
-    expect(entryToggle.text()).toContain('1/3')
+    expect(ruleToggle.find('button').attributes('aria-label')).toBe('Remove proofread mark')
+    expect(ruleToggle.find('button').attributes('aria-pressed')).toBe('true')
+    expect(ruleToggle.text()).toBe('3')
+    expect(entryToggle.text()).toBe('1')
 
     await ruleToggle.find('button').trigger('click')
     await flushPromises()
 
     expect(contentSource.writes('del')[0]?.url).toBe('/systems/sys1/proofreads/rule/shared')
   })
+
+  it.each([
+    [0, 'red', 'text-red-500'],
+    [2, 'yellow', 'text-yellow-500'],
+    [3, 'yellow', 'text-yellow-500'],
+    [4, 'green', 'text-green-500'],
+  ])(
+    'colors count %i against threshold 4 as %s',
+    async (count, band, colorClass) => {
+      await seedSystem()
+      const proofreadStore = useProofreadStore()
+      proofreadStore.threshold = 4
+      proofreadStore.statusMap = { 'rule:r1': { count, me: false } }
+
+      const wrapper = shallowMount(ProofreadToggle, {
+        props: { entityType: 'rule', entityId: 'r1' },
+      })
+      const button = wrapper.find('button')
+
+      expect(button.attributes('data-proofread-band')).toBe(band)
+      expect(button.classes()).toContain(colorClass)
+    },
+  )
 })
+
+// ─── Component gating tests ───────────────────────────────────────────────────
 
 describe('RuleDetailChildren proofread gating', () => {
   beforeEach(() => {
@@ -338,8 +314,9 @@ describe('RuleDetailChildren proofread gating', () => {
     contentSource.reset()
   })
 
-  async function mountChildren(rule: Rule, proofread = false) {
+  async function mountChildren(rule: Rule, proofread = false, mode: 'draft' | 'release' = 'release') {
     await seedSystem(proofread)
+    displaySource(mode)
 
     return shallowMount(RuleDetailChildren, {
       props: {
@@ -350,32 +327,38 @@ describe('RuleDetailChildren proofread gating', () => {
     })
   }
 
-  it('shows the proofread toggle when the module grants content.proofread', async () => {
-    const wrapper = await mountChildren(makeRule('r1'), true)
+  it('shows the proofread toggle for Released content when the module grants content.proofread', async () => {
+    const wrapper = await mountChildren(makeRule('r1'), true, 'release')
 
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(true)
   })
 
-  it('hides the proofread toggle for a plain player', async () => {
-    const wrapper = await mountChildren(makeRule('r1'), false)
+  it('hides the proofread toggle in Draft view even when proofreading is granted', async () => {
+    const wrapper = await mountChildren(makeRule('r1'), true, 'draft')
 
     expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
   })
 
-  it('shows the proofread toggle for a proofreader reading released content', async () => {
-    await contentSource.seedSystem({
-      modules: [
-        {
-          id: 'mod1',
-          permissions: {
-            'content.view_draft': false,
-            'content.view_released': true,
-            'content.proofread': true,
-          },
-        },
-      ],
-    })
+  it('hides the proofread toggle for a plain player', async () => {
+    const wrapper = await mountChildren(makeRule('r1'), false, 'release')
 
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+  })
+
+  it('shows the proofread toggle for parent and child Rules independently', async () => {
+    const parent = makeRule('parent', { parent_id: null })
+    const child = makeRule('child', { parent_id: parent.id })
+
+    const parentWrapper = await mountChildren(parent, true, 'release')
+    const childWrapper = await mountChildren(child, true, 'release')
+
+    expect(parentWrapper.findComponent(ProofreadToggle).exists()).toBe(true)
+    expect(childWrapper.findComponent(ProofreadToggle).exists()).toBe(true)
+  })
+
+  it('shows the bookmark button while the module serves draft content', async () => {
+    await seedSystem(false)
+    displaySource('draft')
     const wrapper = shallowMount(RuleDetailChildren, {
       props: {
         rule: makeRule('r1'),
@@ -383,12 +366,6 @@ describe('RuleDetailChildren proofread gating', () => {
         depth: 0,
       },
     })
-
-    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(true)
-  })
-
-  it('shows the bookmark button while the module serves draft content', async () => {
-    const wrapper = await mountChildren(makeRule('r1'), false)
 
     expect(wrapper.find('button[title="Bookmark rule"]').exists()).toBe(true)
   })

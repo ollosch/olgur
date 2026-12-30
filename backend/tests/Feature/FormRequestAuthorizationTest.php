@@ -17,6 +17,7 @@ use Illuminate\Auth\Access\Events\GateEvaluated;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\ModelFixtures;
+use Tests\Support\ProofreadFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\deleteJson;
@@ -234,6 +235,7 @@ test('unauthorized writes with malformed payloads are forbidden before validatio
 test('proofread create and delete authorize once with the create and delete abilities', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
     $proofreader = User::factory()->create();
     Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
     Subscription::factory()->for($proofreader)->for($module)->create();
