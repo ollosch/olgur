@@ -9,7 +9,6 @@
 
 ## Next Features and Issues
 - **Info Page** when a system is loaded and no rule displayed, that shows the current keyboard shortcuts. Clicking the System name in the upper left corner shows this screen again.
-- **Remove conversion scripts and tests** from commits 31d98019 and the one after it. They were one offs.
 - **Data manifests:** Check if we can Update `data/*/index.json` to a better format. Investigate Holland '44 import/index issues before using its data.
 - **TEC deferred items:** PTO terrain conversion behavior and broader tool bookmarks/favourites remain deferred; membership config + device copy is the current TEC persistence shape.
 - **Name-first sign-in:** Explore asking for the user's name first, then showing available offline Systems when offline or asking for a password when online. Decide how user selection and offline identity relate to device-owned cached content.
