@@ -228,6 +228,8 @@ describe('hydrateSearchGroups', () => {
     const hydratedIndexOnly = hydrateSearchGroups(indexOnly, lookups)
 
     expect(hydratedFullIndex).toEqual(hydratedIndexOnly)
-    expect(hydratedIndexOnly[0]?.results[1]?.result.snippet).toContain('fire')
+    expect(hydratedIndexOnly[0]?.results).toHaveLength(1)
+    expect(hydratedIndexOnly[0]?.results[0]?.result.id).toBe('idx-term')
+    expect(hydratedIndexOnly[0]?.results[0]?.result.snippet).toBeUndefined()
   })
 })

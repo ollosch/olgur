@@ -100,16 +100,29 @@ describe('searchTables', () => {
     ])
   })
 
-  it('trims, lowercases, matches names/slugs, and ranks exact, prefix, contains, then alphabetical', () => {
-    expect(searchTables(tables, '  FiRe  ').map((table) => table.name)).toEqual([
+  it('trims, matches names/slugs case-insensitively for lowercase queries, and ranks exact, prefix, contains, then alphabetical', () => {
+    expect(searchTables(tables, '  fire  ').map((table) => table.name)).toEqual([
       'Fire',
       'Fire Table',
       'Slugmatcher',
       'Another Fire',
       'Camouflaged Fire',
     ])
-    expect(searchTables(tables, 'IFT').map((table) => table.name)).toEqual(['Fire Table'])
+    expect(searchTables(tables, 'ift').map((table) => table.name)).toEqual(['Fire Table'])
     expect(searchTables(tables, 'ambush')).toEqual([])
+    expect(searchTables(tables, 'f').map((table) => table.name)).toContain('Fire')
+  })
+
+  it('follows the shared case rule for uppercase and mixed-case queries', () => {
+    expect(searchTables(tables, 'Fire').map((table) => table.name)).toEqual([
+      'Fire',
+      'Fire Table',
+      'Another Fire',
+      'Camouflaged Fire',
+    ])
+    expect(searchTables(tables, 'FIRE')).toEqual([])
+    expect(searchTables(tables, 'FiRe')).toEqual([])
+    expect(searchTables(tables, 'IFT')).toEqual([])
   })
 })
 
@@ -159,7 +172,7 @@ describe('TablePicker', () => {
     expect(optionNames(wrapper as unknown as ReturnType<typeof mountPicker>)).toHaveLength(6)
     expect(wrapper.find('[data-test="table-picker-count"]').text()).toBe('6 tables')
 
-    await input.setValue('  fiRe  ')
+    await input.setValue('  fire  ')
     await nextTick()
     expect(optionNames(wrapper as unknown as ReturnType<typeof mountPicker>)).toEqual([
       'Fire',
@@ -170,7 +183,7 @@ describe('TablePicker', () => {
     ])
     expect(wrapper.find('[data-test="table-picker-count"]').text()).toBe('5 tables')
 
-    await input.setValue('  IFT ')
+    await input.setValue('  ift ')
     await nextTick()
     expect(optionNames(wrapper as unknown as ReturnType<typeof mountPicker>)).toEqual([
       'Fire Table',

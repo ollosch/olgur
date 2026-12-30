@@ -323,11 +323,11 @@ describe('terrain chart in-tool search', () => {
     expect(preferences).toEqual(snapshot)
   })
 
-  it('ranks label matches exact, then prefix, then contains, case-insensitively', () => {
+  it('ranks label matches exact, then prefix, then contains, case-insensitively for lowercase queries', () => {
     const preferences = defaultTerrainChartPreferences()
 
     expect(
-      searchTerrainChart(terrainEffectsChart, preferences, 'wooDS').matches.map(
+      searchTerrainChart(terrainEffectsChart, preferences, 'woods').matches.map(
         (row) => row.label,
       ),
     ).toEqual(['Woods', 'Light Woods', 'Stream-Woods'])
@@ -352,6 +352,38 @@ describe('terrain chart in-tool search', () => {
       'b-woods',
       'b-light-woods',
       'b-stream-woods',
+    ])
+  })
+
+  it('applies the shared case rule to terrain labels and secondary fields', () => {
+    const preferences = defaultTerrainChartPreferences()
+
+    expect(searchTerrainChart(terrainEffectsChart, preferences, 'WOODS').matches).toEqual([])
+    expect(searchTerrainChart(terrainEffectsChart, preferences, 'WoOdS').matches).toEqual([])
+    expect(
+      searchTerrainChart(terrainEffectsChart, preferences, 'Woods').matches.map((row) => row.id),
+    ).toEqual(['b-woods', 'b-light-woods', 'b-stream-woods'])
+    expect(
+      searchTerrainChart(terrainEffectsChart, preferences, 'B9.6').hiddenChartHints,
+    ).toEqual([
+      {
+        chartId: 'F',
+        chartTitle: 'F. DESERT TERRAIN CHART',
+        chartKind: 'dto',
+        count: 1,
+        rowIds: ['f-hillside-wall-hedge'],
+      },
+    ])
+    expect(
+      searchTerrainChart(terrainEffectsChart, preferences, 'b9.6').hiddenChartHints,
+    ).toEqual([
+      {
+        chartId: 'F',
+        chartTitle: 'F. DESERT TERRAIN CHART',
+        chartKind: 'dto',
+        count: 1,
+        rowIds: ['f-hillside-wall-hedge'],
+      },
     ])
   })
 

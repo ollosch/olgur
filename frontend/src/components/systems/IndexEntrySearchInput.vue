@@ -31,7 +31,6 @@ const results = computed((): IndexEntry[] => {
   )
 
   return rankIndexEntryMatches(candidates, search.value, {
-    matchDefinitions: false,
     rootFirst: false,
   }).map((match) => match.entry)
 })

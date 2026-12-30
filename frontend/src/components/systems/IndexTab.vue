@@ -169,7 +169,6 @@ usePanelFocus({
           v-for="item in searchItems"
           :key="item.result.id"
           :entry="item.entry"
-          :snippet="item.result.snippet"
           @see-also-click="(t) => (search = t)"
         />
 

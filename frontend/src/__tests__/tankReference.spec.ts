@@ -570,14 +570,14 @@ describe('Tank Tool Reference tab', () => {
     expect(rowNames(wrapper)).toEqual([])
   })
 
-  it('debounces case-insensitive search and ranks prefix matches before contains matches', async () => {
+  it('debounces case-insensitive lowercase search and ranks prefix matches before contains matches', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     const search = wrapper.find('[data-test="tank-reference-search"]')
     vi.useFakeTimers()
 
-    await search.setValue('STUART')
-    expect(store.reference.searchQuery).toBe('STUART')
+    await search.setValue('stuart')
+    expect(store.reference.searchQuery).toBe('stuart')
     // Debounced: the default empty list has not changed yet.
     expect(rowNames(wrapper)).toEqual([])
 
@@ -593,6 +593,30 @@ describe('Tank Tool Reference tab', () => {
     expect(store.reference.searchQuery).toBe('')
     expect(rowNames(wrapper)).toEqual([])
     expect(wrapper.find('[data-test="tank-reference-count"]').exists()).toBe(false)
+  })
+
+  it('applies the shared case rule to tank reference search', async () => {
+    const { wrapper } = await setupSurface()
+    const search = wrapper.find('[data-test="tank-reference-search"]')
+    vi.useFakeTimers()
+
+    await search.setValue('STUART')
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(rowNames(wrapper)).toEqual([])
+    expect(wrapper.find('[data-test="tank-reference-empty"]').text()).toBe(
+      'No units match your search.',
+    )
+
+    await search.setValue('Stuart')
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(rowNames(wrapper)).toEqual(['Stuart III(a)', 'Super Stuart'])
+
+    await search.setValue('sTuArT')
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+    expect(rowNames(wrapper)).toEqual([])
   })
 
   it('selects a vehicle with compact header, collapsed metadata, and safe notes/exceptions', async () => {

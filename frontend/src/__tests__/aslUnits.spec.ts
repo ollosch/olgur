@@ -1320,7 +1320,7 @@ describe('Reference helpers and detail groups', () => {
     ).toEqual(['Big Tank', 'Super Tiger', 'Tiger'])
 
     expect(
-      filterReferenceUnits(units, { query: 'TIGER', typeFilter: 'ordnance', nation: 'us' }).map(
+      filterReferenceUnits(units, { query: 'tiger', typeFilter: 'ordnance', nation: 'us' }).map(
         (unit) => unit.name,
       ),
     ).toEqual(['Tiger', 'Tiger Killer', 'Super Tiger'])
@@ -1336,6 +1336,25 @@ describe('Reference helpers and detail groups', () => {
         (unit) => unit.name,
       ),
     ).toEqual(['Bazooka'])
+  })
+
+  it('applies the shared case rule to unit name search', () => {
+    expect(
+      filterReferenceUnits(units, { query: 'TIGER', typeFilter: null, nation: null }),
+    ).toEqual([])
+    expect(
+      filterReferenceUnits(units, { query: 'tIgEr', typeFilter: null, nation: null }),
+    ).toEqual([])
+    expect(
+      filterReferenceUnits(units, { query: 'Tiger', typeFilter: null, nation: null }).map(
+        (unit) => unit.name,
+      ),
+    ).toEqual(['Tiger', 'Tiger Killer', 'Super Tiger'])
+    expect(
+      filterReferenceUnits(units, { query: 't', typeFilter: null, nation: null }).map(
+        (unit) => unit.name,
+      ),
+    ).toContain('Tiger')
   })
 
   it('builds vehicle detail groups with named sizes, structured armor/ammo/features and hidden absent fields', () => {

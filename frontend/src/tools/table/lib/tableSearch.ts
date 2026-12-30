@@ -1,4 +1,5 @@
 import type { GameDatum } from '@/types/domain'
+import { createSearchQuery, type SearchQuery } from '@/lib/search'
 import type { SearchToolProvider } from '@/lib/searchProviders'
 
 export const TABLE_TOOL_ID = 'tables'
@@ -32,22 +33,13 @@ export function createTableSearchProvider(
   }
 }
 
-function normalize(value: string): string {
-  return value.trim().toLocaleLowerCase()
-}
+const TABLE_SEARCH_RANK_OPTIONS = { singleCharacterExactOnly: false }
 
-function fieldRank(field: string, query: string): number | null {
-  const normalized = field.toLocaleLowerCase()
-  if (normalized === query) return 0
-  if (normalized.startsWith(query)) return 1
-  if (normalized.includes(query)) return 2
-  return null
-}
-
-function tableRank(table: GameDatum, query: string): number | null {
-  const ranks = [fieldRank(table.name, query), fieldRank(table.slug, query)].filter(
-    (rank): rank is number => rank !== null,
-  )
+function tableRank(table: GameDatum, query: SearchQuery): number | null {
+  const ranks = [
+    query.rank(table.name, TABLE_SEARCH_RANK_OPTIONS),
+    query.rank(table.slug, TABLE_SEARCH_RANK_OPTIONS),
+  ].filter((rank) => rank < 3)
   return ranks.length > 0 ? Math.min(...ranks) : null
 }
 
@@ -57,18 +49,18 @@ function compareTables(a: GameDatum, b: GameDatum): number {
 
 /**
  * Filter and order active tables for the inline Table picker. Matching is
- * immediate, case-insensitive, and trimmed against table names and slugs,
- * ranked exact → prefix → contains, then alphabetical by name/id. An empty
- * query lists every table alphabetically.
+ * immediate, trimmed, and follows the shared case rule against table names and
+ * slugs, ranked exact → prefix → contains, then alphabetical by name/id. An
+ * empty query lists every table alphabetically.
  */
 export function searchTables(tables: readonly GameDatum[], query: string): GameDatum[] {
-  const normalized = normalize(query)
+  const matcher = createSearchQuery(query)
   const ordered = [...tables].sort(compareTables)
-  if (normalized === '') return ordered
+  if (matcher.isEmpty) return ordered
 
   const matches: Array<{ table: GameDatum; rank: number }> = []
   for (const table of tables) {
-    const rank = tableRank(table, normalized)
+    const rank = tableRank(table, matcher)
     if (rank !== null) matches.push({ table, rank })
   }
   matches.sort((a, b) => a.rank - b.rank || compareTables(a.table, b.table))

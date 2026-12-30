@@ -190,7 +190,7 @@ describe('TankUnitPicker', () => {
     const wrapper = mountPicker()
     const input = await openPicker(wrapper)
 
-    await input.setValue('  pAnThEr  ')
+    await input.setValue('  panther  ')
     await nextTick()
     expect(optionNames(wrapper)).toEqual([
       'Panther',
@@ -199,6 +199,14 @@ describe('TankUnitPicker', () => {
       'Camouflaged Panther',
     ])
     expect(wrapper.find('[data-test="tank-unit-picker-count"]').text()).toBe('4 units')
+
+    await input.setValue('PANTHER')
+    await nextTick()
+    expect(optionNames(wrapper)).toEqual([])
+
+    await input.setValue('pAnThEr')
+    await nextTick()
+    expect(optionNames(wrapper)).toEqual([])
 
     await input.setValue('german')
     await nextTick()

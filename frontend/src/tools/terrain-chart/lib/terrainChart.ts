@@ -1,7 +1,10 @@
 import { terrainEffectsChart } from '@/tools/terrain-chart/data/terrainEffectsChart'
-import type {
-  SearchPublishedEntry,
-  SearchPublishedGroup,
+import {
+  createSearchQuery,
+  type SearchPublishedEntry,
+  type SearchPublishedGroup,
+  type SearchQuery,
+  type SearchRankOptions,
 } from '@/lib/search'
 import {
   normalizeTerrainChartPreferences,
@@ -148,32 +151,38 @@ export interface TerrainChartSearchResult {
   hiddenChartHints: TerrainChartHiddenChartHint[]
 }
 
+const TERRAIN_SINGLE_CHARACTER_RANKING: SearchRankOptions = {
+  singleCharacterExactOnly: false,
+}
+
+function terrainFieldRank(field: string, query: SearchQuery, offset: number): number {
+  const rank = query.rank(field, TERRAIN_SINGLE_CHARACTER_RANKING)
+  return rank < 3 ? rank + offset : -1
+}
+
 /**
  * Match priority: 0 label exact, 1 label prefix, 2 label contains,
  * 3 rule/crossRef exact, 4 rule/crossRef prefix, 5 rule/crossRef contains.
- * Returns -1 when the row does not match.
+ * Returns -1 when the row does not match. Matching follows the shared case rule.
  */
-function rankTerrainRowMatch(row: TerrainRow, q: string): number {
-  const label = row.label.toLowerCase()
-  if (label === q) return 0
-  if (label.startsWith(q)) return 1
-  if (label.includes(q)) return 2
+function rankTerrainRowMatch(row: TerrainRow, query: SearchQuery): number {
+  const labelRank = terrainFieldRank(row.label, query, 0)
+  if (labelRank >= 0) return labelRank
 
   for (const field of [row.rule, row.crossRef]) {
     if (!field) continue
-    const lower = field.toLowerCase()
-    if (lower === q) return 3
-    if (lower.startsWith(q)) return 4
-    if (lower.includes(q)) return 5
+    const fieldRank = terrainFieldRank(field, query, 3)
+    if (fieldRank >= 0) return fieldRank
   }
   return -1
 }
 
 /**
  * Pure in-tool terrain search. Label matches outrank rule/crossRef matches;
- * equal ranks preserve the bookmark-first alphabetical list order. Hidden
- * chart hints are always computed (for disabled DTO/PTO charts) and list rows
- * that would become visible if the owning chart were enabled.
+ * equal ranks preserve the bookmark-first alphabetical list order. Matching
+ * follows the shared case rule. Hidden chart hints are always computed (for
+ * disabled DTO/PTO charts) and list rows that would become visible if the
+ * owning chart were enabled.
  */
 export function searchTerrainChart(
   document: TerrainEffectsChartDocument,
@@ -181,10 +190,10 @@ export function searchTerrainChart(
   query: string,
 ): TerrainChartSearchResult {
   const normalized = normalizeTerrainChartPreferences(preferences, document)
-  const q = query.trim().toLowerCase()
+  const matcher = createSearchQuery(query)
   const visibleRows = getVisibleTerrainRows(document, normalized)
 
-  if (!q) {
+  if (matcher.isEmpty) {
     return {
       matches: visibleRows,
       matchCount: visibleRows.length,
@@ -193,7 +202,7 @@ export function searchTerrainChart(
   }
 
   const rankedMatches = visibleRows
-    .map((row, index) => ({ row, index, rank: rankTerrainRowMatch(row, q) }))
+    .map((row, index) => ({ row, index, rank: rankTerrainRowMatch(row, matcher) }))
     .filter((match) => match.rank >= 0)
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map((match) => match.row)
@@ -202,7 +211,7 @@ export function searchTerrainChart(
   for (const chart of document.charts) {
     if (chart.kind === 'base' || isTerrainChartEnabled(chart, normalized)) continue
     const rowIds = chart.rows
-      .filter((row) => rankTerrainRowMatch(row, q) >= 0)
+      .filter((row) => rankTerrainRowMatch(row, matcher) >= 0)
       .map((row) => row.id)
     if (rowIds.length > 0) {
       hiddenChartHints.push({

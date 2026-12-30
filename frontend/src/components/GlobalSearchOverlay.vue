@@ -239,7 +239,6 @@ function onKeyDown(e: KeyboardEvent): void {
                   <IndexEntryResult
                     v-if="item.entry"
                     :entry="item.entry"
-                    :snippet="item.result.snippet"
                     @see-also-click="
                       (t) => {
                         query = t

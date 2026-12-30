@@ -2,10 +2,9 @@ import { describe, it, expect } from 'vitest'
 import {
   INDEX_LETTER_BROWSE_CAP,
   SEARCH_RESULT_CAP,
-  createDefinitionSnippet,
+  createSearchQuery,
   paginateItems,
   rankIndexEntryMatches,
-  rankMatchLower,
   rankRule,
   rankRuleMatches,
   search,
@@ -59,10 +58,10 @@ function table(
   })
 }
 
-// ── rankMatchLower ─────────────────────────────────────────────────────────────
+// ── createSearchQuery ──────────────────────────────────────────────────────────
 
-describe('rankMatchLower', () => {
-  it('ranks exact, prefix, and substring matches, with single-character queries matching only exactly', () => {
+describe('createSearchQuery', () => {
+  it('ranks exact, prefix, and substring matches, with single-character queries matching only exactly by default', () => {
     const cases: Array<[string, string, number]> = [
       ['foo', 'foo', 0],
       ['foobar', 'foo', 1],
@@ -72,7 +71,48 @@ describe('rankMatchLower', () => {
       ['f', 'f', 0],
     ]
     for (const [value, query, expected] of cases) {
-      expect(rankMatchLower(value, query)).toBe(expected)
+      expect(createSearchQuery(query).rank(value)).toBe(expected)
+    }
+
+    expect(createSearchQuery('f').rank('foobar', { singleCharacterExactOnly: false })).toBe(1)
+  })
+
+  it('matches case-insensitively for lowercase queries and case-sensitively when any letter is uppercase', () => {
+    const lower = createSearchQuery('  fire  ')
+    expect(lower.text).toBe('fire')
+    expect(lower.caseSensitive).toBe(false)
+    expect(lower.rank('Fire')).toBe(0)
+    expect(lower.rank('FIRE')).toBe(0)
+    expect(lower.rank('Fire Attack')).toBe(1)
+    expect(lower.rank('A Fire Attack')).toBe(2)
+    expect(lower.contains('A Fire Attack')).toBe(true)
+
+    const uppercase = createSearchQuery('FIRE')
+    expect(uppercase.caseSensitive).toBe(true)
+    expect(uppercase.rank('FIRE')).toBe(0)
+    expect(uppercase.rank('Fire')).toBe(3)
+    expect(uppercase.contains('Fire')).toBe(false)
+
+    const capitalized = createSearchQuery('Fire')
+    expect(capitalized.caseSensitive).toBe(true)
+    expect(capitalized.rank('Fire Attack')).toBe(1)
+    expect(capitalized.rank('fire attack')).toBe(3)
+
+    const mixed = createSearchQuery('FiRe')
+    expect(mixed.caseSensitive).toBe(true)
+    expect(mixed.rank('FiRe')).toBe(0)
+    expect(mixed.rank('fire')).toBe(3)
+    expect(createSearchQuery('fIrE').contains('A fIrE Attack')).toBe(true)
+    expect(createSearchQuery('fIrE').contains('A fire Attack')).toBe(false)
+  })
+
+  it('reports empty trimmed queries and never matches them', () => {
+    for (const raw of ['', '   ', '\t']) {
+      const query = createSearchQuery(raw)
+      expect(query.isEmpty).toBe(true)
+      expect(query.caseSensitive).toBe(false)
+      expect(query.rank('foo')).toBe(3)
+      expect(query.contains('foo')).toBe(false)
     }
   })
 })
@@ -106,12 +146,23 @@ describe('rankRule', () => {
       expect(rankRule(ruleInput, query)).toBe(expected)
     }
   })
+
+  it('applies the shared case rule to number and title matches', () => {
+    const ruleInput = { number: 'A1', title: 'Fire' }
+
+    expect(rankRule(ruleInput, 'a1')).toBe(0)
+    expect(rankRule(ruleInput, 'A1')).toBe(0)
+    expect(rankRule(ruleInput, 'Fire')).toBe(3)
+    expect(rankRule(ruleInput, 'fire')).toBe(3)
+    expect(rankRule(ruleInput, 'FIRE')).toBe(6)
+    expect(rankRule(ruleInput, 'FiRe')).toBe(6)
+  })
 })
 
 // ── ranked Index helpers ───────────────────────────────────────────────────────
 
 describe('rankIndexEntryMatches', () => {
-  it('matches terms and definitions, ranks term matches first, and snippets definition matches', () => {
+  it('matches Index terms only and ignores definitions', () => {
     const definitionMatch = entry(
       'definition',
       'Movement',
@@ -121,19 +172,19 @@ describe('rankIndexEntryMatches', () => {
 
     const matches = rankIndexEntryMatches([definitionMatch, termMatch], 'fire')
 
-    expect(matches.map((match) => match.entry.id)).toEqual(['term', 'definition'])
-    expect(matches[0]).toMatchObject({ match: 'term', rank: 1 })
-    expect(matches[0]?.snippet).toBeUndefined()
-    expect(matches[1]).toMatchObject({ match: 'definition', rank: 5 })
-    expect(matches[1]?.snippet).toContain('fire')
+    expect(matches.map((match) => match.entry.id)).toEqual(['term'])
+    expect(matches[0]).toMatchObject({ rank: 1 })
+    expect(matches[0]).not.toHaveProperty('snippet')
   })
 
-  it('can exclude definition matches for term-only pickers', () => {
-    const definitionOnly = entry('definition', 'Movement', 'Use fire while moving.')
+  it('applies the shared case rule to Index terms', () => {
+    const fire = entry('fire', 'Fire')
 
-    expect(
-      rankIndexEntryMatches([definitionOnly], 'fire', { matchDefinitions: false }),
-    ).toEqual([])
+    expect(rankIndexEntryMatches([fire], 'fire')).toHaveLength(1)
+    expect(rankIndexEntryMatches([fire], 'Fire')).toHaveLength(1)
+    expect(rankIndexEntryMatches([fire], 'FIRE')).toEqual([])
+    expect(rankIndexEntryMatches([entry('mixed', 'FiRe')], 'FiRe')).toHaveLength(1)
+    expect(rankIndexEntryMatches([entry('mixed-lower', 'fire')], 'FiRe')).toEqual([])
   })
 
   it('orders root entries before nested, then match quality, then alphabetically', () => {
@@ -163,29 +214,10 @@ describe('rankIndexEntryMatches', () => {
     })
 
     const matches = rankIndexEntryMatches([rootPrefix, nestedExact], 'fire', {
-      matchDefinitions: false,
       rootFirst: false,
     })
 
     expect(matches.map((match) => match.entry.id)).toEqual(['nested-exact', 'root-prefix'])
-  })
-})
-
-describe('createDefinitionSnippet', () => {
-  it('returns a short window around the matching definition text', () => {
-    const definition =
-      'Alpha bravo charlie delta echo fire foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo'
-
-    const snippet = createDefinitionSnippet(definition, 'fire', 50)
-
-    expect(snippet).toContain('fire')
-    expect(snippet?.startsWith('…')).toBe(true)
-    expect(snippet?.endsWith('…')).toBe(true)
-    expect(snippet?.length).toBeLessThan(definition.length)
-  })
-
-  it('returns null when the definition does not contain the query', () => {
-    expect(createDefinitionSnippet('Nothing here.', 'fire')).toBeNull()
   })
 })
 
@@ -195,9 +227,22 @@ describe('rankRuleMatches', () => {
     const numberMatch = rule('number', 'FIRE', 'Other')
     const noMatch = rule('none', '2.2', 'Nothing', { content: 'fire in the body' })
 
-    const matches = rankRuleMatches([titleMatch, numberMatch, noMatch], '  FIRE ')
+    const matches = rankRuleMatches([titleMatch, numberMatch, noMatch], '  fire ')
 
     expect(matches.map((match) => match.rule.id)).toEqual(['number', 'title'])
+  })
+
+  it('applies the shared case rule to Rule matches', () => {
+    const titleMatch = rule('title', '9.9', 'Fire')
+    const numberMatch = rule('number', 'FIRE', 'Other')
+
+    expect(rankRuleMatches([titleMatch, numberMatch], 'FIRE').map((match) => match.rule.id)).toEqual([
+      'number',
+    ])
+    expect(rankRuleMatches([titleMatch, numberMatch], 'Fire').map((match) => match.rule.id)).toEqual([
+      'title',
+    ])
+    expect(rankRuleMatches([titleMatch], 'FiRe')).toEqual([])
   })
 
   it('orders equal-rank matches top-level first, then number by default', () => {
@@ -249,7 +294,7 @@ describe('Sequence of Play search', () => {
   it('matches the active SOP title/name, content title, and toolbar aliases', () => {
     const active = sop('sop-1', 'Advanced Sequence of Play')
 
-    const byTitle = search({ query: '  ADVANCED ', sop: active, activeModuleIds: ['core'] })
+    const byTitle = search({ query: '  advanced ', sop: active, activeModuleIds: ['core'] })
     expect(byTitle.map((group) => group.kind)).toEqual(['sop'])
     expect(byTitle[0]?.results[0]).toMatchObject({
       kind: 'sop',
@@ -257,6 +302,8 @@ describe('Sequence of Play search', () => {
       label: 'Advanced Sequence of Play',
       target: { kind: 'sop', sopId: 'sop-1' },
     })
+
+    expect(search({ query: 'ADVANCED', sop: active, activeModuleIds: ['core'] })).toEqual([])
 
     const byAlias = search({ query: 'sop', sop: active, activeModuleIds: ['core'] })
     expect(byAlias[0]?.results.map((result) => result.id)).toEqual(['sop-1'])
@@ -392,10 +439,10 @@ describe('search', () => {
     }
   })
 
-  it('returns generic result fields with stable ids, labels, snippets, and targets', () => {
+  it('returns generic result fields with stable ids, labels, optional snippets, and targets', () => {
     const rules = [rule('core-1', '1.1', 'Fire Rule', { module_id: 'core' })]
     const indexEntries = [
-      entry('idx-1', 'Movement', 'Units use fire while moving.', { module_id: 'exp' }),
+      entry('idx-1', 'Fire Movement', 'Units use fire while moving.', { module_id: 'exp' }),
     ]
 
     const groups = search({
@@ -411,10 +458,10 @@ describe('search', () => {
     expect(indexResult).toMatchObject({
       kind: 'index',
       id: 'idx-1',
-      label: 'Movement',
+      label: 'Fire Movement',
       target: { kind: 'index', entryId: 'idx-1', moduleId: 'exp' },
     })
-    expect(indexResult.snippet).toContain('fire')
+    expect(indexResult.snippet).toBeUndefined()
 
     const ruleResult = groups[1]!.results[0]!
     expect(ruleResult).toMatchObject({
@@ -452,7 +499,7 @@ describe('search', () => {
     expect(search({ query: 'secret', rules, activeModuleIds: ['core'] })).toEqual([])
   })
 
-  it('matches Index terms and definitions, ranking term matches before definition matches', () => {
+  it('matches Index terms only and never matches definitions', () => {
     const indexEntries = [
       entry('definition', 'Movement', 'A unit may use fire while moving.'),
       entry('term', 'Fire Attack', 'Resolve an attack.'),
@@ -467,8 +514,32 @@ describe('search', () => {
 
     expect(groups).toHaveLength(1)
     expect(groups[0]?.kind).toBe('index')
-    expect(groups[0]?.results.map((result) => result.id)).toEqual(['term', 'definition'])
-    expect(groups[0]?.results[1]?.snippet).toContain('fire')
+    expect(groups[0]?.results.map((result) => result.id)).toEqual(['term'])
+    expect(groups[0]?.results[0]?.snippet).toBeUndefined()
+  })
+
+  it('matches Index terms case-insensitively for lowercase queries and case-sensitively for uppercase queries', () => {
+    const indexEntries = [
+      entry('fire', 'Fire'),
+      entry('mixed', 'FiRe'),
+    ]
+    const input = {
+      indexEntries,
+      activeModuleIds: ['core'],
+      visibleIndexEntryIds: new Set(['fire', 'mixed']),
+    }
+
+    expect(search({ query: 'fire', ...input })[0]?.results.map((result) => result.id)).toEqual([
+      'fire',
+      'mixed',
+    ])
+    expect(search({ query: 'Fire', ...input })[0]?.results.map((result) => result.id)).toEqual([
+      'fire',
+    ])
+    expect(search({ query: 'FiRe', ...input })[0]?.results.map((result) => result.id)).toEqual([
+      'mixed',
+    ])
+    expect(search({ query: 'FIRE', ...input })).toEqual([])
   })
 
   it('excludes Rules and Index entries from inactive Modules', () => {
@@ -670,12 +741,21 @@ describe('search', () => {
     expect(groups[1]?.results.map((result) => result.id)).toEqual(['r1'])
   })
 
-  it('normalizes query casing and surrounding whitespace', () => {
+  it('trims surrounding whitespace and applies the shared case rule', () => {
     const rules = [rule('core-1', '1.1', 'Alpha')]
 
-    const groups = search({ query: '  ALPHA  ', rules, activeModuleIds: ['core'] })
-
-    expect(groups[0]?.results.map((result) => result.id)).toEqual(['core-1'])
+    expect(
+      search({ query: '  alpha  ', rules, activeModuleIds: ['core'] })[0]?.results.map(
+        (result) => result.id,
+      ),
+    ).toEqual(['core-1'])
+    expect(
+      search({ query: '  Alpha  ', rules, activeModuleIds: ['core'] })[0]?.results.map(
+        (result) => result.id,
+      ),
+    ).toEqual(['core-1'])
+    expect(search({ query: '  ALPHA  ', rules, activeModuleIds: ['core'] })).toEqual([])
+    expect(search({ query: '  AlPhA  ', rules, activeModuleIds: ['core'] })).toEqual([])
   })
 })
 
@@ -759,7 +839,7 @@ describe('tool-published search results', () => {
       publishedEntry('prefix-a', 'Woods A'),
     ])
 
-    const groups = search({ query: '  WOODS ', publishedGroups: [group] })
+    const groups = search({ query: '  woods ', publishedGroups: [group] })
 
     expect(groups[0]?.results.map((result) => result.id)).toEqual([
       'alias-exact',
@@ -769,6 +849,26 @@ describe('tool-published search results', () => {
       'prefix-b',
       'contains',
     ])
+  })
+
+  it('applies the shared case rule to published entries', () => {
+    const group = publishedGroup('terrain', 'Terrain', [
+      publishedEntry('title-case', 'Woods'),
+      publishedEntry('mixed-case', 'bUSH'),
+      publishedEntry('lowercase', 'fire'),
+    ])
+
+    expect(search({ query: 'WOODS', publishedGroups: [group] })).toEqual([])
+    expect(
+      search({ query: 'Woods', publishedGroups: [group] })[0]?.results.map((result) => result.id),
+    ).toEqual(['title-case'])
+    expect(
+      search({ query: 'bUSH', publishedGroups: [group] })[0]?.results.map((result) => result.id),
+    ).toEqual(['mixed-case'])
+    expect(search({ query: 'FIRE', publishedGroups: [group] })).toEqual([])
+    expect(
+      search({ query: 'fire', publishedGroups: [group] })[0]?.results.map((result) => result.id),
+    ).toEqual(['lowercase'])
   })
 
   it('applies the shared cap and expands built-in and published groups independently', () => {

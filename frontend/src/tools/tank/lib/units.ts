@@ -1,4 +1,5 @@
 import type { GameDatum } from '@/types/domain'
+import { createSearchQuery, type SearchQuery } from '@/lib/search'
 import { formatSigned as formatSignedNumber } from '@/tools/tank/lib/util'
 import { AF_SEQUENCE } from '@/tools/tank/lib/toKillTables'
 import type {
@@ -627,29 +628,26 @@ function compareUnits(a: AslUnit, b: AslUnit): number {
   return a.id.localeCompare(b.id)
 }
 
-function nameMatchRank(name: string, query: string): number | null {
-  const normalizedName = name.toLocaleLowerCase()
-  const normalizedQuery = query.trim().toLocaleLowerCase()
-  if (normalizedQuery === '') return 0
-  if (normalizedName === normalizedQuery) return 0
-  if (normalizedName.startsWith(normalizedQuery)) return 1
-  if (normalizedName.includes(normalizedQuery)) return 2
-  return null
+const UNIT_SEARCH_RANK_OPTIONS = { singleCharacterExactOnly: false }
+
+function nameMatchRank(name: string, query: SearchQuery): number | null {
+  const rank = query.rank(name, UNIT_SEARCH_RANK_OPTIONS)
+  return rank < 3 ? rank : null
 }
 
 /**
- * Search units by display name only, ignoring metadata. Matching is
- * case-insensitive and trimmed, ranked exact → prefix → contains, then
+ * Search units by display name only, ignoring metadata. Matching is trimmed
+ * and follows the shared case rule, ranked exact → prefix → contains, then
  * alphabetical by name/nation/id. An empty query returns every unit sorted
  * alphabetically.
  */
 export function searchUnitsByName(units: readonly AslUnit[], query: string): AslUnit[] {
-  const trimmed = query.trim()
-  if (trimmed === '') return [...units].sort(compareUnits)
+  const matcher = createSearchQuery(query)
+  if (matcher.isEmpty) return [...units].sort(compareUnits)
 
   const matches: Array<{ unit: AslUnit; rank: number }> = []
   for (const unit of units) {
-    const rank = nameMatchRank(unit.name, trimmed)
+    const rank = nameMatchRank(unit.name, matcher)
     if (rank === null) continue
     matches.push({ unit, rank })
   }

@@ -664,7 +664,7 @@ describe('GlobalSearchOverlay — results', () => {
     }
   })
 
-  it('searches Index definitions and passes the definition snippet to Index results', async () => {
+  it('searches Index terms only in Super Search and never matches definitions', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     await seedSearch({
@@ -673,11 +673,16 @@ describe('GlobalSearchOverlay — results', () => {
       rules: { core: [rule('core-1', 'core', '1.1', 'Fire')] },
       index: {
         core: [
-          makeIndexEntry('idx-fire', {
+          makeIndexEntry('idx-definition', {
             module_id: 'core',
             term: 'Movement',
             definition:
               'Alpha bravo charlie delta echo fire foxtrot golf hotel india juliet kilo lima mike november oscar',
+          }),
+          makeIndexEntry('idx-term', {
+            module_id: 'core',
+            term: 'Fire Attack',
+            definition: 'Resolve an attack.',
           }),
         ],
       },
@@ -688,8 +693,8 @@ describe('GlobalSearchOverlay — results', () => {
         stubs: {
           ...dialogStubs(),
           IndexEntryResult: {
-            props: ['entry', 'snippet'],
-            template: '<div data-test="index-result">{{ entry.term }}|{{ snippet ?? "" }}</div>',
+            props: ['entry'],
+            template: '<div data-test="index-result">{{ entry.term }}</div>',
           },
         },
       },
@@ -697,10 +702,9 @@ describe('GlobalSearchOverlay — results', () => {
 
     await wrapper.find('input').setValue('fire')
 
-    const result = wrapper.find('[data-test="index-result"]')
-    expect(result.text()).toContain('Movement')
-    expect(result.text()).toContain('fire')
-    expect(result.text()).toContain('…')
+    const results = wrapper.findAll('[data-test="index-result"]')
+    expect(results).toHaveLength(1)
+    expect(results[0]?.text()).toBe('Fire Attack')
   })
 
   it('caps groups at the shared limit, expands a group, and resets expansion on query change', async () => {

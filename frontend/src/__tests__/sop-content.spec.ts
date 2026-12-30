@@ -379,6 +379,17 @@ describe('line and container filtering', () => {
     ).toBe(true)
   })
 
+  it('applies the shared case rule to line search', () => {
+    const lines: SopLine[] = [[{ type: 'text', content: 'Always visible.' }]]
+
+    expect(filterSopLines(lines, 'always', hidden())).toEqual(lines)
+    expect(filterSopLines(lines, 'Always', hidden())).toEqual(lines)
+    expect(filterSopLines(lines, 'ALWAYS', hidden())).toEqual([])
+    expect(filterSopLines(lines, 'AlWaYs', hidden())).toEqual([])
+    expect(filterSopLines(lines, 'AlWaYs visible.', hidden())).toEqual([])
+    expect(filterSopLines(lines, 'Always visible.', hidden())).toEqual(lines)
+  })
+
   it('filters phases to matching lines during search', () => {
     const result = filterSopPhase(phase, 'Always visible', hidden())
 

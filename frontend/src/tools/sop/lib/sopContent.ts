@@ -3,6 +3,7 @@
  * punctuation, and visible-container filtering. No Vue imports.
  */
 
+import { createSearchQuery } from '@/lib/search'
 import type {
   SopCondition,
   SopDocument,
@@ -226,7 +227,8 @@ export function lineHasContent(line: SopLine, visibility: SopVisibilityContext):
 
 /**
  * Whether a line is visible and contains the search query. List item text
- * always participates so nested-list items remain findable.
+ * always participates so nested-list items remain findable. Matching follows
+ * the shared case rule.
  */
 export function matchesQuery(
   line: SopLine,
@@ -234,9 +236,9 @@ export function matchesQuery(
   visibility: SopVisibilityContext,
 ): boolean {
   if (!lineHasContent(line, visibility)) return false
-  const normalized = query.trim().toLowerCase()
-  if (normalized === '') return true
-  return lineText(line, visibility).toLowerCase().includes(normalized)
+  const matcher = createSearchQuery(query)
+  if (matcher.isEmpty) return true
+  return matcher.contains(lineText(line, visibility))
 }
 
 export function filterSopLines(

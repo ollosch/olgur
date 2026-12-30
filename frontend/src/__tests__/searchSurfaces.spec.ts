@@ -92,7 +92,7 @@ describe('IndexTab search', () => {
     vi.useRealTimers()
   })
 
-  it('matches visible Index definitions, passes the snippet, and shows term matches first', async () => {
+  it('matches visible Index terms only, ignores definitions, and still displays definitions', async () => {
     const pinia = await seed({
       index: {
         core: [
@@ -111,15 +111,43 @@ describe('IndexTab search', () => {
 
     await wrapper.find('[data-test="index-search"]').setValue('fire')
     await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(2)
+      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
     })
 
     const results = wrapper.findAllComponents(IndexEntryResult)
     expect(results[0]?.props('entry').term).toBe('Fire')
-    expect(results[0]?.props('snippet')).toBeUndefined()
-    expect(results[1]?.props('entry').term).toBe('Movement')
-    expect(results[1]?.props('snippet')).toContain('fire')
-    expect(wrapper.text()).toContain('…')
+    expect(wrapper.text()).toContain('Resolve an attack.')
+    expect(wrapper.text()).not.toContain('Movement')
+    expect(wrapper.text()).not.toContain('…')
+  })
+
+  it('follows the shared case rule for Index search', async () => {
+    const pinia = await seed({
+      index: {
+        core: [
+          entry('idx-fire', 'core', 'Fire', 'Resolve an attack.'),
+          entry('idx-mixed', 'core', 'FiRe', 'Mixed casing.'),
+        ],
+      },
+    })
+    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+
+    await wrapper.find('[data-test="index-search"]').setValue('fire')
+    await vi.waitFor(() => {
+      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(2)
+    })
+
+    await wrapper.find('[data-test="index-search"]').setValue('Fire')
+    await vi.waitFor(() => {
+      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
+    })
+    expect(wrapper.findAllComponents(IndexEntryResult)[0]?.props('entry').id).toBe('idx-fire')
+
+    await wrapper.find('[data-test="index-search"]').setValue('FIRE')
+    await vi.waitFor(() => {
+      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(0)
+    })
+    expect(wrapper.text()).toContain('No results.')
   })
 
   it('uses the shared cap/show-all policy and resets expansion when the query changes', async () => {
@@ -385,6 +413,27 @@ describe('IndexEntrySearchInput', () => {
 
     await wrapper.find('input').setValue('moving')
     expect(wrapper.text()).toContain('No matching entries')
+  })
+
+  it('follows the shared case rule when matching terms', async () => {
+    const pinia = await seed({
+      index: {
+        core: [entry('root-fire', 'core', 'Fire', 'Burning.')],
+      },
+    })
+    const wrapper = mount(IndexEntrySearchInput, {
+      props: { moduleId: 'core' },
+      global: { plugins: [pinia] },
+    })
+
+    await wrapper.find('input').setValue('fire')
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Fire'])
+
+    await wrapper.find('input').setValue('FIRE')
+    expect(wrapper.text()).toContain('No matching entries')
+
+    await wrapper.find('input').setValue('Fire')
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Fire'])
   })
 
   it('keeps rootOnly and exclusion behavior', async () => {

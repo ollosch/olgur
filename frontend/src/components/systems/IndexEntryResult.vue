@@ -13,8 +13,6 @@ import RuleContent from '@/components/RuleContent.vue'
 interface Props {
   entry: IndexEntry
   depth?: number
-  /** Short definition excerpt for a definition match; omitted for term/letter results. */
-  snippet?: string
 }
 
 const props = withDefaults(defineProps<Props>(), { depth: 0 })
@@ -103,15 +101,7 @@ function ruleRefs(entry: IndexEntry): string[] {
         </button>
       </div>
     </div>
-    <p
-      v-if="snippet"
-      class="text-xs text-foreground/70 leading-relaxed mt-0.5"
-      data-test="index-definition-snippet"
-    >
-      {{ snippet }}
-    </p>
     <RuleContent
-      v-else
       as="p"
       block
       class="text-xs text-foreground/70 leading-relaxed mt-0.5"
