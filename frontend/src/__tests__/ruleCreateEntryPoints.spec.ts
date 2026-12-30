@@ -165,7 +165,6 @@ describe('Rule creation entry points', () => {
           TabsContent: passthrough('TabsContent'),
           ScrollArea: passthrough('ScrollArea'),
           RuleTreeNode: true,
-          IndexTab: true,
           BookmarksTab: true,
           HistoryTab: true,
           CreateRuleDialog: CreateRuleDialogStub,

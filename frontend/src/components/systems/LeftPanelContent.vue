@@ -6,11 +6,10 @@ import { usePanelFocus } from '@/composables/usePanelFocus'
 import { useRuleSelection } from '@/composables/useRuleSelection'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, Plus, X, TreePine, NotebookText } from '@lucide/vue'
+import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, Plus, X, TreePine } from '@lucide/vue'
 import type { Rule } from '@/types/domain'
 import CreateRuleDialog from '@/components/systems/CreateRuleDialog.vue'
 import RuleTreeNode from '@/components/systems/RuleTreeNode.vue'
-import IndexTab from '@/components/systems/IndexTab.vue'
 import HistoryTab from '@/components/systems/HistoryTab.vue'
 import BookmarksTab from '@/components/systems/BookmarksTab.vue'
 
@@ -128,9 +127,6 @@ watch(
       <TabsTrigger value="tree" class="text-xs px-2 h-7" aria-label="Tree" title="Tree">
         <TreePine class="w-3 h-3" />
       </TabsTrigger>
-      <TabsTrigger value="index" class="text-xs px-2 h-7" aria-label="Index" title="Index">
-        <NotebookText class="w-3 h-3" />
-      </TabsTrigger>
       <TabsTrigger value="bookmarks" class="text-xs px-2 h-7" aria-label="Bookmarks" title="Bookmarks">
         <Bookmark class="w-3 h-3" />
       </TabsTrigger>
@@ -209,11 +205,6 @@ watch(
         </div>
       </ScrollArea>
       </div>
-    </TabsContent>
-
-    <!-- Index tab -->
-    <TabsContent value="index" class="flex-1 overflow-hidden mt-0">
-      <IndexTab :focus-target="focusTarget" @select-rule="selectRule" />
     </TabsContent>
 
     <!-- Bookmarks tab -->

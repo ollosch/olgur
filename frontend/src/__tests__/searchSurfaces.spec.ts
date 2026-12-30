@@ -11,15 +11,17 @@ vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeCon
 
 vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
-import IndexTab from '@/components/systems/IndexTab.vue'
+import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import IndexEntrySearchInput from '@/components/systems/IndexEntrySearchInput.vue'
 import RuleSearchInput from '@/components/systems/RuleSearchInput.vue'
-import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
+import { useShortcutStore } from '@/stores/shortcut'
+import { dialogStubs } from './helpers/dialogStubs'
 import {
   contentSource,
+  createTestRouter,
   makeIndexEntry,
   makeMembership,
   makeRule,
@@ -32,7 +34,7 @@ const draftReader: Partial<ModulePermissions> = {
 }
 
 interface SeedOptions {
-  modules?: { id: string; isCore?: boolean; sortOrder?: number }[]
+  modules?: { id: string; name?: string; isCore?: boolean; sortOrder?: number }[]
   selectedModuleId?: string | null
   rules?: Record<string, Rule[]>
   index?: Record<string, IndexEntry[]>
@@ -83,7 +85,7 @@ function entry(
   return makeIndexEntry(id, { module_id: moduleId, term, definition, ...overrides })
 }
 
-describe('IndexTab search', () => {
+describe('Super Search — index scope', () => {
   beforeEach(() => {
     contentSource.reset()
   })
@@ -91,6 +93,20 @@ describe('IndexTab search', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
+
+  async function mountIndexScope(pinia: ReturnType<typeof createPinia>) {
+    const router = createTestRouter([
+      { path: '/', name: 'home', component: { template: '<div />' } },
+    ])
+    await router.isReady()
+    useShortcutStore(pinia).openSearch('index')
+    return mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, router],
+        stubs: dialogStubs(),
+      },
+    })
+  }
 
   it('matches visible Index terms only, ignores definitions, and still displays definitions', async () => {
     const pinia = await seed({
@@ -107,18 +123,16 @@ describe('IndexTab search', () => {
         ],
       },
     })
-    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+    const wrapper = await mountIndexScope(pinia)
 
-    await wrapper.find('[data-test="index-search"]').setValue('fire')
-    await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
-    })
+    await wrapper.find('input').setValue('fire')
+    await nextTick()
 
     const results = wrapper.findAllComponents(IndexEntryResult)
+    expect(results).toHaveLength(1)
     expect(results[0]?.props('entry').term).toBe('Fire')
     expect(wrapper.text()).toContain('Resolve an attack.')
     expect(wrapper.text()).not.toContain('Movement')
-    expect(wrapper.text()).not.toContain('…')
   })
 
   it('follows the shared case rule for Index search', async () => {
@@ -130,24 +144,21 @@ describe('IndexTab search', () => {
         ],
       },
     })
-    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+    const wrapper = await mountIndexScope(pinia)
 
-    await wrapper.find('[data-test="index-search"]').setValue('fire')
-    await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(2)
-    })
+    await wrapper.find('input').setValue('fire')
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(2)
 
-    await wrapper.find('[data-test="index-search"]').setValue('Fire')
-    await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
-    })
+    await wrapper.find('input').setValue('Fire')
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
     expect(wrapper.findAllComponents(IndexEntryResult)[0]?.props('entry').id).toBe('idx-fire')
 
-    await wrapper.find('[data-test="index-search"]').setValue('FIRE')
-    await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(0)
-    })
-    expect(wrapper.text()).toContain('No results.')
+    await wrapper.find('input').setValue('FIRE')
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(0)
+    expect(wrapper.text()).toContain('No results')
   })
 
   it('uses the shared cap/show-all policy and resets expansion when the query changes', async () => {
@@ -171,24 +182,22 @@ describe('IndexTab search', () => {
       )
     }
     const pinia = await seed({ index: { core: index } })
-    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+    const wrapper = await mountIndexScope(pinia)
 
-    await wrapper.find('[data-test="index-search"]').setValue('fire')
-    await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(10)
-      expect(wrapper.text()).toContain('2 more…')
-    })
+    await wrapper.find('input').setValue('fire')
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(10)
+    expect(wrapper.text()).toContain('2 more…')
 
     const more = wrapper.findAll('button').find((button) => button.text().includes('2 more…'))
     await more!.trigger('click')
     expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(12)
     expect(wrapper.text()).not.toContain('2 more…')
 
-    await wrapper.find('[data-test="index-search"]').setValue('alpha')
-    await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(10)
-      expect(wrapper.text()).toContain('2 more…')
-    })
+    await wrapper.find('input').setValue('alpha')
+    await nextTick()
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(10)
+    expect(wrapper.text()).toContain('2 more…')
   })
 
   it('keeps letter browsing separate with its own 50-entry cap', async () => {
@@ -201,9 +210,11 @@ describe('IndexTab search', () => {
       ),
     )
     const pinia = await seed({ index: { core: index } })
-    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+    const wrapper = await mountIndexScope(pinia)
 
-    const letter = wrapper.findAll('button').find((button) => button.text() === 'A')
+    const letter = wrapper
+      .findAll('[data-test="index-letter"]')
+      .find((button) => button.text() === 'A')
     await letter!.trigger('click')
 
     expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(50)
@@ -238,32 +249,32 @@ describe('IndexTab search', () => {
         ],
       },
     })
-    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
+    const wrapper = await mountIndexScope(pinia)
 
     const letters = wrapper
-      .findAll('button')
+      .findAll('[data-test="index-letter"]')
       .map((button) => button.text())
-      .filter((text) => /^[A-Z]$/.test(text))
     expect(letters).toEqual(['A', 'B'])
 
-    const alpha = wrapper.findAll('button').find((button) => button.text() === 'A')
+    const alpha = wrapper
+      .findAll('[data-test="index-letter"]')
+      .find((button) => button.text() === 'A')
     await alpha!.trigger('click')
 
-    expect(wrapper.findAllComponents(IndexEntryResult).map((result) => result.props('entry').id)).toEqual([
-      'a-root',
-      'a-shared',
-      'a-zulu',
-      'a-mod-b',
-    ])
+    expect(
+      wrapper.findAllComponents(IndexEntryResult).map((result) => result.props('entry').id),
+    ).toEqual(['a-root', 'a-shared', 'a-zulu', 'a-mod-b'])
 
-    const bravo = wrapper.findAll('button').find((button) => button.text() === 'B')
+    const bravo = wrapper
+      .findAll('[data-test="index-letter"]')
+      .find((button) => button.text() === 'B')
     await bravo!.trigger('click')
-    expect(wrapper.findAllComponents(IndexEntryResult).map((result) => result.props('entry').id)).toEqual([
-      'b-entry',
-    ])
+    expect(
+      wrapper.findAllComponents(IndexEntryResult).map((result) => result.props('entry').id),
+    ).toEqual(['b-entry'])
   })
 
-  it('keeps the previous letter results during search debounce and switches mode once debounced', async () => {
+  it('switches between letter browsing and typed search and resets the active letter', async () => {
     const pinia = await seed({
       index: {
         core: [
@@ -272,49 +283,27 @@ describe('IndexTab search', () => {
         ],
       },
     })
-    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
-    vi.useFakeTimers()
+    const wrapper = await mountIndexScope(pinia)
 
     expect(wrapper.text()).toContain('Select a letter or search above.')
-    const alpha = wrapper.findAll('button').find((button) => button.text() === 'A')
+    const alpha = wrapper
+      .findAll('[data-test="index-letter"]')
+      .find((button) => button.text() === 'A')
     await alpha!.trigger('click')
     expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
+    expect(wrapper.findAllComponents(IndexEntryResult)[0]?.props('entry').id).toBe('alpha')
 
-    await wrapper.find('[data-test="index-search"]').setValue('fire')
-    await nextTick()
-    expect(wrapper.findAllComponents(IndexEntryResult).map((r) => r.props('entry').id)).toEqual([
-      'alpha',
-    ])
-    expect(wrapper.text()).not.toContain('No results.')
-    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(true)
-
-    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
-    await nextTick()
-    expect(wrapper.findAllComponents(IndexEntryResult).map((r) => r.props('entry').id)).toEqual([
-      'fire',
-    ])
-    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(false)
-
-    await wrapper.find('[data-test="index-search"]').setValue('zzzz')
+    await wrapper.find('input').setValue('fire')
     await nextTick()
     expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
-    expect(wrapper.text()).not.toContain('No results.')
+    expect(wrapper.findAllComponents(IndexEntryResult)[0]?.props('entry').id).toBe('fire')
+    expect(wrapper.find('[data-test="index-letter-bar"]').exists()).toBe(false)
 
-    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await wrapper.find('input').setValue('')
     await nextTick()
     expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(0)
-    expect(wrapper.text()).toContain('No results.')
-
-    await wrapper.find('[data-test="index-search"]').setValue('')
-    await nextTick()
-    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(false)
-    expect(wrapper.text()).toContain('No results.')
-
-    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
-    await nextTick()
+    expect(wrapper.find('[data-test="index-letter-bar"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Select a letter or search above.')
-    expect(wrapper.text()).not.toContain('No results.')
-    expect(wrapper.findAll('button').some((button) => button.text() === 'A')).toBe(true)
   })
 })
 

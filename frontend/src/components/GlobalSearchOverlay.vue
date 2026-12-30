@@ -6,7 +6,14 @@ import { Search } from '@lucide/vue'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useContentStore } from '@/stores/content'
 import { useInteractionStore } from '@/stores/interaction'
-import { search } from '@/lib/search'
+import {
+  INDEX_LETTER_BROWSE_CAP,
+  indexBrowseLetters,
+  indexEntriesForLetter,
+  paginateItems,
+  search,
+  visibleRootIndexEntries,
+} from '@/lib/search'
 import type { SearchGroup, SearchResult } from '@/lib/search'
 import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useSearchToolRegistry } from '@/composables/useSearchToolRegistry'
@@ -29,10 +36,30 @@ const { readTarget, resolveTarget, unavailableMessage } = useRuleLinkTargets()
 // Persistent state — survives open/close cycles
 const query = ref('')
 const expandedGroupKeys = ref<string[]>([])
+const activeLetter = ref<string | null>(null)
+const showAllLetterEntries = ref(false)
+
+const isIndexScope = computed((): boolean => shortcutStore.searchScope === 'index')
+const trimmedQuery = computed((): string => query.value.trim())
+const hasQuery = computed((): boolean => trimmedQuery.value.length > 0)
+const activeModuleIds = computed((): string[] =>
+  contentStore.activeModules.map((module) => module.id),
+)
 
 watch(query, () => {
   expandedGroupKeys.value = []
+  activeLetter.value = null
+  showAllLetterEntries.value = false
 })
+
+watch(
+  () => shortcutStore.searchScope,
+  () => {
+    expandedGroupKeys.value = []
+    activeLetter.value = null
+    showAllLetterEntries.value = false
+  },
+)
 
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -49,13 +76,15 @@ watch(
       }
     } else {
       savedScrollTop.value = listRef.value?.scrollTop ?? 0
+      activeLetter.value = null
+      showAllLetterEntries.value = false
     }
   },
 )
 
 // ── Ranking + search ─────────────────────────────────────────────────────────
 
-const searchGroups = computed((): SearchGroup[] =>
+const fullSearchGroups = computed((): SearchGroup[] =>
   search(
     assembleSearchInput({
       query: query.value,
@@ -63,7 +92,7 @@ const searchGroups = computed((): SearchGroup[] =>
       indexEntries: contentStore.allIndexEntries,
       tables: contentStore.activeTables,
       sop: contentStore.activeSop,
-      activeModuleIds: contentStore.activeModules.map((module) => module.id),
+      activeModuleIds: activeModuleIds.value,
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
       toolRegistry: searchRegistry,
     }),
@@ -73,6 +102,46 @@ const searchGroups = computed((): SearchGroup[] =>
     },
   ),
 )
+
+const indexScopeGroups = computed((): SearchGroup[] =>
+  search(
+    assembleSearchInput({
+      query: query.value,
+      indexEntries: contentStore.allIndexEntries,
+      activeModuleIds: activeModuleIds.value,
+      visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
+    }),
+    { expandedGroupKeys: expandedGroupKeys.value },
+  ),
+)
+
+const searchGroups = computed((): SearchGroup[] =>
+  isIndexScope.value ? indexScopeGroups.value : fullSearchGroups.value,
+)
+
+const rootIndexEntries = computed(() =>
+  visibleRootIndexEntries(contentStore.allIndexEntries, {
+    activeModuleIds: activeModuleIds.value,
+    visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
+  }),
+)
+
+const availableLetters = computed((): string[] => indexBrowseLetters(rootIndexEntries.value))
+
+const letterEntries = computed(() =>
+  activeLetter.value ? indexEntriesForLetter(rootIndexEntries.value, activeLetter.value) : [],
+)
+
+const letterPage = computed(() =>
+  paginateItems(letterEntries.value, {
+    expanded: showAllLetterEntries.value,
+    limit: INDEX_LETTER_BROWSE_CAP,
+  }),
+)
+
+function toggleLetter(letter: string): void {
+  activeLetter.value = activeLetter.value === letter ? null : letter
+}
 
 const displayGroups = computed(() =>
   hydrateSearchGroups(searchGroups.value, {
@@ -210,16 +279,52 @@ function onKeyDown(e: KeyboardEvent): void {
           ref="inputRef"
           v-model="query"
           type="text"
-          placeholder="Search rules, index, tables &amp; tools…"
+          :placeholder="
+            isIndexScope
+              ? 'Search index…'
+              : 'Search rules, index, tables & tools…'
+          "
           class="flex-1 bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground"
           @keydown="onKeyDown"
         />
+        <span
+          v-if="isIndexScope"
+          data-test="search-scope"
+          class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+        >
+          Index
+        </span>
+      </div>
+
+      <!-- Index letter bar (empty query in Index scope) -->
+      <div
+        v-if="isIndexScope && !hasQuery && availableLetters.length > 0"
+        data-test="index-letter-bar"
+        class="flex flex-wrap gap-1 border-b border-border px-4 py-2 shrink-0"
+      >
+        <button
+          v-for="letter in availableLetters"
+          :key="letter"
+          type="button"
+          data-test="index-letter"
+          :data-letter="letter"
+          :aria-pressed="activeLetter === letter"
+          :class="[
+            'w-6 h-6 text-xs rounded font-mono transition-colors',
+            activeLetter === letter
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-muted/50 hover:bg-muted text-foreground/70',
+          ]"
+          @click="toggleLetter(letter)"
+        >
+          {{ letter }}
+        </button>
       </div>
 
       <!-- Results -->
       <div ref="listRef" class="overflow-y-auto max-h-[70vh] py-2">
         <!-- Has results -->
-        <template v-if="query.trim() && hasResults">
+        <template v-if="hasQuery && hasResults">
           <template
             v-for="(group, groupIndex) in displayGroups"
             :key="group.key"
@@ -324,11 +429,56 @@ function onKeyDown(e: KeyboardEvent): void {
 
         <!-- No results -->
         <div
-          v-else-if="query.trim() && !hasResults"
+          v-else-if="hasQuery && !hasResults"
           class="px-4 py-8 text-xs text-muted-foreground text-center"
         >
-          No results for "{{ query.trim() }}"
+          No results for "{{ trimmedQuery }}"
         </div>
+
+        <!-- Index scope with an empty query -->
+        <template v-else-if="isIndexScope">
+          <template v-if="activeLetter">
+            <div class="mx-2" @click="handleEntryClick">
+              <IndexEntryResult
+                v-for="entry in letterPage.items"
+                :key="entry.id"
+                :entry="entry"
+                @see-also-click="
+                  (t) => {
+                    query = t
+                  }
+                "
+              />
+            </div>
+
+            <button
+              v-if="letterPage.hiddenCount > 0"
+              data-test="index-letter-more"
+              class="w-full px-4 py-1.5 text-[11px] text-muted-foreground hover:text-foreground text-left transition-colors"
+              @click="showAllLetterEntries = true"
+            >
+              {{ letterPage.hiddenCount }} more…
+            </button>
+
+            <div
+              v-if="letterPage.items.length === 0"
+              class="px-4 py-8 text-xs text-muted-foreground text-center"
+            >
+              No results.
+            </div>
+          </template>
+
+          <div
+            v-else-if="availableLetters.length === 0"
+            class="px-4 py-8 text-xs text-muted-foreground text-center"
+          >
+            No Index entries.
+          </div>
+
+          <div v-else class="px-4 py-8 text-xs text-muted-foreground text-center">
+            Select a letter or search above.
+          </div>
+        </template>
 
         <!-- Empty state (no query) -->
         <div v-else class="px-4 py-8 text-xs text-muted-foreground text-center">

@@ -50,10 +50,10 @@ function groupOrder(kind: SearchResultKind): number {
   return order === -1 ? SEARCH_GROUP_ORDER.length : order
 }
 
-/** Shared default result cap for each search group (overlay and Index tab). */
+/** Shared default result cap for each search group. */
 export const SEARCH_RESULT_CAP = 10
 
-/** Separate cap for Index-tab letter browsing (not text search). */
+/** Separate cap for Index-scope letter browsing (not text search). */
 export const INDEX_LETTER_BROWSE_CAP = 50
 
 type IdCollection = ReadonlySet<string> | readonly string[]
@@ -479,7 +479,65 @@ function rankPublishedEntryMatches(
   ).map((match) => match.entry)
 }
 
-/** Shared pagination helper for search groups and Index-tab letter browsing. */
+/** First display letter for Index letter browsing (trimmed, uppercase; '' when blank). */
+export function indexEntryLetter(entry: IndexEntry): string {
+  return entry.term.trim().charAt(0).toUpperCase()
+}
+
+function compareIndexBrowseEntries(a: IndexEntry, b: IndexEntry): number {
+  return (
+    a.term.trim().localeCompare(b.term.trim()) ||
+    a.module_id.localeCompare(b.module_id) ||
+    a.id.localeCompare(b.id)
+  )
+}
+
+export interface IndexBrowseOptions {
+  /** Only entries from these Modules are eligible; omitted means all. */
+  activeModuleIds?: IdCollection
+  /** Only entries in this visible-entry projection are eligible; omitted means all. */
+  visibleIndexEntryIds?: IdCollection
+}
+
+/**
+ * Visible top-level active Index entries for letter browsing, sorted
+ * deterministically by trimmed term, Module id, and entry id.
+ */
+export function visibleRootIndexEntries(
+  entries: readonly IndexEntry[],
+  options: IndexBrowseOptions = {},
+): IndexEntry[] {
+  return entries
+    .filter(
+      (entry) =>
+        entry.parent_id === null &&
+        containsId(options.activeModuleIds, entry.module_id) &&
+        containsId(options.visibleIndexEntryIds, entry.id),
+    )
+    .sort(compareIndexBrowseEntries)
+}
+
+/** Sorted unique first letters for visible top-level Index entries. */
+export function indexBrowseLetters(entries: readonly IndexEntry[]): string[] {
+  const letters = new Set<string>()
+  for (const entry of entries) {
+    const letter = indexEntryLetter(entry)
+    if (letter) letters.add(letter)
+  }
+  return [...letters].sort()
+}
+
+/** Top-level Index entries whose trimmed term starts with the letter. */
+export function indexEntriesForLetter(
+  entries: readonly IndexEntry[],
+  letter: string,
+): IndexEntry[] {
+  const target = letter.trim().toUpperCase()
+  if (!target) return []
+  return entries.filter((entry) => indexEntryLetter(entry) === target)
+}
+
+/** Shared pagination helper for search groups and Index letter browsing. */
 export function paginateItems<T>(
   items: readonly T[],
   options: { expanded?: boolean; limit?: number } = {},

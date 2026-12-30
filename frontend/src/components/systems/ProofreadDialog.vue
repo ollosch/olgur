@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { useLeftPanelStore } from '@/stores/leftPanel'
+import { useShortcutStore } from '@/stores/shortcut'
 import { useProofreadStore, type NeedsProofreadingEntry } from '@/stores/proofread'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import RuleContent from '@/components/RuleContent.vue'
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 const router = useRouter()
 const route = useRoute()
 const panelStore = useLeftPanelStore()
+const shortcutStore = useShortcutStore()
 const proofreadStore = useProofreadStore()
 
 useModalShortcutGuard(() => props.open)
@@ -41,7 +43,7 @@ function navigate(entry: NeedsProofreadingEntry): void {
   if (entry.type === 'rule') {
     router.push({ name: 'system-rule', params: { systemId, ruleId: entry.id } })
   } else {
-    panelStore.openToTab('index')
+    shortcutStore.openSearch('index')
   }
 
   panelStore.closeOverlay()

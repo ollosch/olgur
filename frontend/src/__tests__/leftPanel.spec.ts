@@ -164,11 +164,11 @@ describe('left panel store', () => {
     installViewportMatchMedia(600)
     const store = useLeftPanelStore()
 
-    store.openToTab('index')
+    store.openToTab('bookmarks')
     store.close()
     expect(store.visibility).toBe('hidden')
 
-    store.openToTab('index')
+    store.openToTab('bookmarks')
     store.togglePin()
     store.close()
     expect(store.pinned).toBe(true)
@@ -182,18 +182,18 @@ describe('left panel store', () => {
     expect(store.activeTab).toBe('tree')
     expect(store.visibility).toBe('hidden')
 
-    store.openToTab('index')
-    expect(store.activeTab).toBe('index')
-    expect(store.visibility).toBe('hover')
-
-    expect(store.toggleTab('bookmarks')).toBe(true)
+    store.openToTab('bookmarks')
     expect(store.activeTab).toBe('bookmarks')
     expect(store.visibility).toBe('hover')
 
-    expect(store.toggleTab('bookmarks')).toBe(false)
+    expect(store.toggleTab('history')).toBe(true)
+    expect(store.activeTab).toBe('history')
+    expect(store.visibility).toBe('hover')
+
+    expect(store.toggleTab('history')).toBe(false)
     expect(store.visibility).toBe('hidden')
 
-    expect(store.toggleTab('bookmarks')).toBe(true)
+    expect(store.toggleTab('history')).toBe(true)
     expect(store.visibility).toBe('hover')
   })
 

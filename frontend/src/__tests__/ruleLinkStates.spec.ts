@@ -13,7 +13,6 @@ vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentS
 
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
-import IndexTab from '@/components/systems/IndexTab.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
 import { useInteractionStore } from '@/stores/interaction'
@@ -439,45 +438,6 @@ describe('rendered Rule link availability', () => {
       'exp',
     )
     expect(broken.attributes('data-rule-disabled')).toBe('true')
-  })
-
-  it('shows separate Index entries with Module labels when terms match', async () => {
-    await contentSource.seedSystem({
-      modules: [
-        { ...modules[0]!, name: 'Core Rules' },
-        { ...modules[1]!, name: 'Arracourt' },
-      ],
-      config: { global_rule_numbers: false },
-    })
-    useMembershipStore().setMembership('sys1', makeMembership('sys1', { selected_module_id: 'exp' }))
-    contentSource.seedDraftContent({
-      moduleId: 'core',
-      index: [makeIndexEntry('idx-core-fire', { module_id: 'core', term: 'Fire', definition: 'Core fire.' })],
-    })
-    contentSource.seedDraftContent({
-      moduleId: 'exp',
-      index: [
-        makeIndexEntry('idx-exp-fire', {
-          module_id: 'exp',
-          term: 'Fire',
-          definition: 'Arracourt fire.',
-        }),
-      ],
-    })
-    await useContentStore().fetchIndexEntries('sys1', 'core')
-    await useContentStore().fetchIndexEntries('sys1', 'exp')
-
-    const wrapper = mount(IndexTab)
-    const fireButton = wrapper.findAll('button').find((button) => button.text() === 'F')
-    expect(fireButton).toBeDefined()
-    await fireButton!.trigger('click')
-
-    const results = wrapper.findAllComponents(IndexEntryResult)
-    expect(results).toHaveLength(2)
-    expect(wrapper.text()).toContain('Core Rules')
-    expect(wrapper.text()).toContain('Arracourt')
-    expect(wrapper.text()).toContain('Core fire.')
-    expect(wrapper.text()).toContain('Arracourt fire.')
   })
 
   it('renders module-labelled acronym definitions with local clickable and disabled links', async () => {

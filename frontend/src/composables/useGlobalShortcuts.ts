@@ -22,7 +22,7 @@ export function useGlobalShortcuts(): void {
     if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
       if (isFocusInInput()) return
       e.preventDefault()
-      shortcutStore.overlayOpen = true
+      shortcutStore.openSearch('all')
       return
     }
 
@@ -51,11 +51,11 @@ export function useGlobalShortcuts(): void {
     switch (e.key) {
       case 'f':
         e.preventDefault()
-        shortcutStore.overlayOpen = true
+        shortcutStore.openSearch('all')
         break
       case 'i':
         e.preventDefault()
-        panelStore.toggleTab('index')
+        shortcutStore.openSearch('index')
         break
       case 'b':
         e.preventDefault()

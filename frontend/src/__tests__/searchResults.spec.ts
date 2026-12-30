@@ -85,7 +85,7 @@ describe('assembleSearchInput', () => {
     expect(publishedGroupsSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('assembles the Index-only subset without other projections or tool providers', () => {
+  it('assembles the Index-scope-only subset without other projections or tool providers', () => {
     const indexEntries = [
       makeIndexEntry('idx-1', {
         module_id: 'core',
@@ -178,7 +178,7 @@ describe('hydrateSearchGroups', () => {
     expect(hydrated[1]?.results[0]?.result.id).toBe('rule-1')
   })
 
-  it('keeps overlay-style and Index-only assembly/hydration parity for the Index group', () => {
+  it('keeps overlay-style and Index-scope assembly/hydration parity for the Index group', () => {
     const indexEntries = [
       makeIndexEntry('idx-term', {
         module_id: 'core',

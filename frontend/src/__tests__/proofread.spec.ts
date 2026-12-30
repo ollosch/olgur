@@ -13,7 +13,7 @@ vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentS
 
 import { useProofreadStore } from '@/stores/proofread'
 import { useContentStore } from '@/stores/content'
-import { useLeftPanelStore } from '@/stores/leftPanel'
+import { useShortcutStore } from '@/stores/shortcut'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
@@ -287,7 +287,8 @@ describe('ProofreadDialog', () => {
     await wrapper.vm.$nextTick()
 
     expect(push).not.toHaveBeenCalled()
-    expect(useLeftPanelStore().activeTab).toBe('index')
+    expect(useShortcutStore().overlayOpen).toBe(true)
+    expect(useShortcutStore().searchScope).toBe('index')
   })
 })
 

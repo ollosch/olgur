@@ -5,7 +5,7 @@ import { useScreenSizeStore } from '@/stores/screenSize'
 import { loadNumber } from '@/lib/storage'
 import { LEFT_PANEL_DEFAULT_WIDTH } from '@/lib/panelWidths'
 
-export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history'
+export type PanelTab = 'tree' | 'bookmarks' | 'history'
 export type LeftPanelSurface = 'docked' | 'overlay'
 export type LeftPanelVisibility = 'side' | 'hover' | 'hidden'
 

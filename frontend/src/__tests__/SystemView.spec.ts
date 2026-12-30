@@ -25,8 +25,6 @@ import SystemView from '@/views/SystemView.vue'
 import TerrainChartSurface from '@/tools/terrain-chart/components/TerrainChartSurface.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
-import IndexTab from '@/components/systems/IndexTab.vue'
-import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import { makeVehicleContent } from './helpers/aslUnitFixtures'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -580,26 +578,6 @@ describe('SystemView content loading', () => {
       vi.unstubAllGlobals()
     }
 
-    const index = mount(IndexTab, { global: { plugins: [pinia] } })
-    const cButton = index.findAll('button').find((button) => button.text() === 'C')
-    expect(cButton).toBeDefined()
-    await cButton!.trigger('click')
-
-    const roots = index.findAllComponents(IndexEntryResult)
-    expect(roots).toHaveLength(2)
-    expect(index.text()).toContain('Core Rules')
-    expect(index.text()).toContain('Selected Module')
-    expect(index.text()).not.toContain('Inactive Module')
-
-    for (const root of roots) {
-      await root.find('button').trigger('click')
-    }
-
-    expect(index.text()).toContain('Core fire definition.')
-    expect(index.text()).toContain('Selected fire definition.')
-    expect(index.text()).not.toContain('Inactive fire definition.')
-
-    index.unmount()
     wrapper.unmount()
     document.body.replaceChildren()
   })
@@ -1741,7 +1719,7 @@ describe('SystemView content loading', () => {
     )
     const contentStore = useContentStore()
     const panelStore = useLeftPanelStore()
-    panelStore.activeTab = 'index'
+    panelStore.activeTab = 'bookmarks'
     panelStore.expandedModuleIds.add('core')
     panelStore.expandedRuleIds.add('exp-1')
     panelStore.panelOpen = true
@@ -1765,7 +1743,7 @@ describe('SystemView content loading', () => {
     expect(scrollElement.scrollTop).toBe(420)
     expect(contentStore.selectedModuleId).toBe('exp')
     expect(contentStore.rulesById.get('exp-1')?.title).toBe('Rule E.1')
-    expect(panelStore.activeTab).toBe('index')
+    expect(panelStore.activeTab).toBe('bookmarks')
     expect(panelStore.expandedModuleIds.has('core')).toBe(true)
     expect(panelStore.expandedRuleIds.has('exp-1')).toBe(true)
     expect(panelStore.panelOpen).toBe(true)
@@ -1778,7 +1756,7 @@ describe('SystemView content loading', () => {
     expect(wrapper.find('[data-test="rule-scroll"]').element).toBe(scrollElement)
     expect(scrollElement.scrollTop).toBe(420)
     expect(contentStore.selectedModuleId).toBe('exp')
-    expect(panelStore.activeTab).toBe('index')
+    expect(panelStore.activeTab).toBe('bookmarks')
     expect(panelStore.expandedModuleIds.has('core')).toBe(true)
   })
 })
@@ -2130,7 +2108,8 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     expect(panelStore.visibility).toBe('side')
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
 
-    panelStore.activeTab = 'index'
+    panelStore.activeTab = 'bookmarks'
+    expect(leftPanel(wrapper).find('button[aria-label="Index"]').exists()).toBe(false)
     const treeTab = leftPanel(wrapper).find('button[aria-label="Tree"]')
     expect(treeTab).toBeDefined()
     await treeTab!.trigger('mousedown')
@@ -2159,7 +2138,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     })
     const panelStore = useLeftPanelStore(pinia)
 
-    panelStore.openToTab('index')
+    panelStore.openToTab('bookmarks')
     expect(panelStore.panelOpen).toBe(true)
     expect(panelStore.surface).toBe('overlay')
     expect(panelStore.visibility).toBe('hover')
@@ -2233,31 +2212,6 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     const right = wrapper.find('[data-test="sop-panel"]')
     expect(right.exists()).toBe(true)
     expect(right.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
-  })
-
-  it('focuses the Index search input when the Index tab opens and refocuses on reopen', async () => {
-    installViewportMatchMedia(1200)
-    mockSystemLoad()
-    const pinia = createPinia()
-    const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), true, {
-      realLeftPanel: true,
-    })
-    const panelStore = useLeftPanelStore(pinia)
-
-    panelStore.openToTab('index')
-    await flushPromises()
-    await nextTick()
-
-    const search = leftPanel(wrapper).find('[data-test="index-search"]').element
-    expect(document.activeElement).toBe(search)
-
-    panelStore.panelOpen = false
-    await flushPromises()
-    panelStore.panelOpen = true
-    await flushPromises()
-    await nextTick()
-
-    expect(document.activeElement).toBe(search)
   })
 
   it('focuses the first available bookmark or history entry and navigates with arrow keys', async () => {
@@ -2519,33 +2473,30 @@ describe('SystemView — left hover overlay through the real header', () => {
     ).toBeLessThanOrEqual(1)
   })
 
-  it('keeps local tab state and one content instance across docked and overlay transitions', async () => {
-    const viewport = installViewportMatchMedia(600)
+  it('keeps one content instance across docked and overlay transitions', async () => {
+    installViewportMatchMedia(600)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
     const panelStore = useLeftPanelStore(pinia)
-
-    panelStore.openToTab('index')
+    panelStore.openToTab('tree')
     await flushPromises()
-    const overlayInput = openOverlay()!.querySelector<HTMLInputElement>(
-      '[data-test="index-search"]',
-    )
-    expect(overlayInput).not.toBeNull()
-    overlayInput!.value = 'terrain'
-    overlayInput!.dispatchEvent(new Event('input', { bubbles: true }))
     await nextTick()
-    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
+
+    const overlayNode = openOverlay()!.querySelector<HTMLElement>(
+      'button[data-tree-node][data-rule-id="core-1"]',
+    )
+    expect(overlayNode).not.toBeNull()
     expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
 
     openOverlay()!.querySelector<HTMLElement>('button[title="Pin panel"]')!.click()
     await flushPromises()
 
-    const dockedInput = wrapper.find(
-      '[data-test="left-panel"] [data-test="index-search"]',
+    const dockedNode = wrapper.find(
+      '[data-test="left-panel"] button[data-tree-node][data-rule-id="core-1"]',
     )
-    expect((dockedInput.element as HTMLInputElement).value).toBe('terrain')
-    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
+    expect(dockedNode.exists()).toBe(true)
+    expect(dockedNode.element).toBe(overlayNode)
     expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
 
     wrapper.find('[data-test="left-panel"] button[title="Unpin panel"]').element
@@ -2554,20 +2505,11 @@ describe('SystemView — left hover overlay through the real header', () => {
     await nextTick()
 
     expect(isOverlayOpen(wrapper)).toBe(true)
-    const restoredOverlayInput = openOverlay()!.querySelector<HTMLInputElement>(
-      '[data-test="index-search"]',
-    )
-    expect(restoredOverlayInput?.value).toBe('terrain')
-    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
-    expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
-
-    viewport.setWidth(1200)
-    await flushPromises()
-    await nextTick()
-
-    const largeInput = wrapper.find('[data-test="left-panel"] [data-test="index-search"]')
-    expect((largeInput.element as HTMLInputElement).value).toBe('terrain')
-    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
+    expect(
+      openOverlay()!.querySelector<HTMLElement>(
+        'button[data-tree-node][data-rule-id="core-1"]',
+      ),
+    ).toBe(overlayNode)
     expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
   })
 
@@ -2811,7 +2753,7 @@ describe('SystemView — left hover overlay through the real header', () => {
     expect(document.activeElement).toBe(treeNodes()[0])
 
     treeNodes()[1]?.focus()
-    panelStore.openToTab('index')
+    panelStore.openToTab('bookmarks')
     await flushPromises()
     await nextTick()
     panelStore.openToTab('tree')
@@ -3087,7 +3029,6 @@ describe('SystemView — left hover overlay through the real header', () => {
     const panelStore = useLeftPanelStore(pinia)
 
     for (const [key, tab] of [
-      ['i', 'index'],
       ['b', 'bookmarks'],
       ['h', 'history'],
     ] as const) {
@@ -3103,13 +3044,33 @@ describe('SystemView — left hover overlay through the real header', () => {
       expect(panelStore.panelOpen).toBe(false)
     }
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }))
     await flushPromises()
     ;(document.activeElement as HTMLElement | null)?.blur()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }))
     await flushPromises()
     expect(panelStore.activeTab).toBe('history')
     expect(panelStore.panelOpen).toBe(true)
+  })
+
+  it('opens Super Search in Index scope with the i shortcut and resets scope on close', async () => {
+    installViewportMatchMedia(600)
+    mockSystemLoad()
+    const pinia = createPinia()
+    await mountRealShell(pinia, '/systems/sys1/rule/core-1', { withGlobalShortcuts: true })
+    const panelStore = useLeftPanelStore(pinia)
+    const shortcutStore = useShortcutStore(pinia)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', bubbles: true }))
+    await flushPromises()
+
+    expect(shortcutStore.overlayOpen).toBe(true)
+    expect(shortcutStore.searchScope).toBe('index')
+    expect(panelStore.panelOpen).toBe(false)
+
+    shortcutStore.overlayOpen = false
+    await flushPromises()
+    expect(shortcutStore.searchScope).toBe('all')
   })
 
   it('toggles the Tree shortcut closed without requesting a new tree activation', async () => {

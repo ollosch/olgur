@@ -24,7 +24,8 @@ export interface SearchInputSource {
 
 /**
  * One assembly path for every search surface. The overlay passes all content
- * projections plus its tool registry; IndexTab passes only the Index subset.
+ * projections plus its tool registry; its Index scope passes only the Index
+ * subset.
  */
 export function assembleSearchInput(source: SearchInputSource): SearchInput {
   const input: SearchInput = { query: source.query }
@@ -76,7 +77,7 @@ function hydrateSearchResult(
   }
 }
 
-/** One hydration path from SearchGroup results to view rows for overlay and IndexTab. */
+/** One hydration path from SearchGroup results to view rows for the overlay and its Index scope. */
 export function hydrateSearchGroups(
   groups: readonly SearchGroup[],
   lookups: SearchResultLookups,

@@ -3,11 +3,15 @@ import {
   INDEX_LETTER_BROWSE_CAP,
   SEARCH_RESULT_CAP,
   createSearchQuery,
+  indexBrowseLetters,
+  indexEntriesForLetter,
+  indexEntryLetter,
   paginateItems,
   rankIndexEntryMatches,
   rankRule,
   rankRuleMatches,
   search,
+  visibleRootIndexEntries,
   type SearchPublishedGroup,
   type SearchResultProvider,
   type SearchTool,
@@ -1100,6 +1104,55 @@ describe('search provider registration', () => {
     const tableGroups = groups.filter((group) => group.kind === 'table')
     expect(tableGroups).toHaveLength(1)
     expect(tableGroups[0]?.results.map((result) => result.id)).toEqual(['override-entry'])
+  })
+})
+
+describe('Index letter browsing', () => {
+  it('derives the first letter from the trimmed term without content', () => {
+    expect(indexEntryLetter(entry('a', '  alpha  '))).toBe('A')
+    expect(indexEntryLetter(entry('b', 'bravo'))).toBe('B')
+    expect(indexEntryLetter(entry('empty', '   '))).toBe('')
+  })
+
+  it('filters and sorts visible top-level active entries deterministically', () => {
+    const indexEntries = [
+      entry('trims', '  Alpha  ', '', { module_id: 'core' }),
+      entry('hidden', 'Zulu', '', { module_id: 'core' }),
+      entry('nested', 'Apple', '', { module_id: 'core', parent_id: 'trims' }),
+      entry('inactive', 'Bravo', '', { module_id: 'exp' }),
+      entry('mod-b', 'Apple', '', { module_id: 'mod-b' }),
+      entry('shared', 'Ant', '', { module_id: 'mod-b' }),
+      entry('apple-core', 'Apple', '', { module_id: 'core' }),
+    ]
+
+    const roots = visibleRootIndexEntries(indexEntries, {
+      activeModuleIds: ['core', 'mod-b'],
+      visibleIndexEntryIds: new Set(['trims', 'nested', 'mod-b', 'shared', 'apple-core']),
+    })
+
+    expect(roots.map((item) => item.id)).toEqual([
+      'trims',
+      'shared',
+      'apple-core',
+      'mod-b',
+    ])
+  })
+
+  it('derives sorted unique letters and filters entries for a selected letter', () => {
+    const roots = [
+      entry('bravo', 'Bravo'),
+      entry('alpha-2', '  Alpha  '),
+      entry('antenna', 'Antenna'),
+      entry('empty', '   '),
+      entry('echo', 'Echo'),
+    ]
+
+    expect(indexBrowseLetters(roots)).toEqual(['A', 'B', 'E'])
+    expect(indexEntriesForLetter(roots, 'a').map((item) => item.id)).toEqual([
+      'alpha-2',
+      'antenna',
+    ])
+    expect(indexEntriesForLetter(roots, '  ')).toEqual([])
   })
 })
 

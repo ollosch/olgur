@@ -13,6 +13,7 @@ vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeCon
 vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
+import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useInteractionStore } from '@/stores/interaction'
@@ -59,7 +60,7 @@ function buildRouter() {
 
 interface SeedSearchOptions {
   slug?: string
-  modules?: { id: string; isCore?: boolean; sortOrder?: number }[]
+  modules?: { id: string; name?: string; isCore?: boolean; sortOrder?: number }[]
   membership?: ReturnType<typeof makeMembership> | null
   rules?: Record<string, Rule[]>
   index?: Record<string, IndexEntry[]>
@@ -983,6 +984,144 @@ describe('GlobalSearchOverlay — single navigation path with document delegatio
       wrapper.unmount()
       delegation.unmount()
     }
+  })
+})
+
+describe('GlobalSearchOverlay — Index scope', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    localStorage.clear()
+  })
+
+  it('shows Index letter buttons and resets scope to all when closed', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [
+        { id: 'core', isCore: true },
+        { id: 'exp', isCore: false, sortOrder: 1 },
+      ],
+      membership: makeMembership('sys1', { selected_module_id: 'exp' }),
+      index: {
+        core: [
+          makeIndexEntry('core-alpha', {
+            module_id: 'core',
+            term: 'Alpha',
+            definition: 'Alpha core.',
+          }),
+          makeIndexEntry('core-able', {
+            module_id: 'core',
+            term: 'Able',
+            definition: 'Nested entry.',
+            parent_id: 'core-alpha',
+          }),
+        ],
+        exp: [
+          makeIndexEntry('exp-bravo', {
+            module_id: 'exp',
+            term: 'Bravo',
+            definition: 'Bravo expansion.',
+          }),
+        ],
+      },
+    })
+
+    const shortcutStore = useShortcutStore()
+    shortcutStore.openSearch('index')
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, buildRouter()],
+        stubs: dialogStubs(),
+      },
+    })
+
+    expect(wrapper.find('[data-test="search-scope"]').text()).toBe('Index')
+    expect(
+      wrapper.findAll('[data-test="index-letter"]').map((button) => button.text()),
+    ).toEqual(['A', 'B'])
+    expect(wrapper.text()).toContain('Select a letter or search above.')
+
+    await wrapper.find('[data-test="index-letter"][data-letter="A"]').trigger('click')
+    expect(wrapper.text()).toContain('Alpha core.')
+    expect(wrapper.text()).not.toContain('Nested entry.')
+
+    shortcutStore.overlayOpen = false
+    await nextTick()
+    expect(shortcutStore.searchScope).toBe('all')
+
+    shortcutStore.overlayOpen = true
+    await nextTick()
+    expect(wrapper.find('[data-test="search-scope"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Type to search rules, index, tables, and tools…')
+  })
+
+  it('renders hierarchical Index results with module labels and See also sets the query', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [
+        { id: 'core', name: 'Core Rules', isCore: true },
+        { id: 'exp', name: 'Arracourt', isCore: false, sortOrder: 1 },
+      ],
+      membership: makeMembership('sys1', { selected_module_id: 'exp' }),
+      index: {
+        core: [
+          makeIndexEntry('core-fire', {
+            module_id: 'core',
+            term: 'Fire',
+            definition: 'Core fire.',
+            relations: { see_also: ['Movement'] },
+          }),
+          makeIndexEntry('core-fire-child', {
+            module_id: 'core',
+            term: 'Fire Attack',
+            definition: 'Child fire.',
+            parent_id: 'core-fire',
+          }),
+          makeIndexEntry('core-movement', {
+            module_id: 'core',
+            term: 'Movement',
+            definition: 'Move through terrain.',
+          }),
+        ],
+        exp: [
+          makeIndexEntry('exp-fire', {
+            module_id: 'exp',
+            term: 'Fire',
+            definition: 'Arracourt fire.',
+          }),
+        ],
+      },
+    })
+
+    useShortcutStore().openSearch('index')
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, buildRouter()],
+        stubs: dialogStubs(),
+      },
+    })
+
+    await wrapper.find('[data-test="index-letter"][data-letter="F"]').trigger('click')
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(2)
+    expect(wrapper.text()).toContain('Core Rules')
+    expect(wrapper.text()).toContain('Arracourt')
+    expect(wrapper.text()).toContain('Core fire.')
+    expect(wrapper.text()).not.toContain('Child fire.')
+
+    const coreRoot = wrapper
+      .findAllComponents(IndexEntryResult)
+      .find((result) => result.props('entry').id === 'core-fire')!
+    await coreRoot.find('button').trigger('click')
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(3)
+    expect(wrapper.text()).toContain('Child fire.')
+
+    const seeAlso = coreRoot.findAll('button').find((button) => button.text() === 'Movement')
+    await seeAlso!.trigger('click')
+    expect((wrapper.find('input').element as HTMLInputElement).value).toBe('Movement')
+    expect(wrapper.text()).toContain('Move through terrain.')
+    expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
   })
 })
 

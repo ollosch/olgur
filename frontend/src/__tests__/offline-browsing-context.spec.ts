@@ -16,7 +16,6 @@ import SystemView from '@/views/SystemView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import BookmarksTab from '@/components/systems/BookmarksTab.vue'
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
-import IndexTab from '@/components/systems/IndexTab.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import { useAuthStore } from '@/stores/auth'
 import { useBookmarkStore } from '@/stores/bookmarks'
@@ -25,6 +24,7 @@ import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
 import { useReaderContextStore, type DeviceReaderContext } from '@/stores/readerContext'
+import { useShortcutStore } from '@/stores/shortcut'
 import { useSystemStore } from '@/stores/system'
 import {
   contentSource,
@@ -495,8 +495,17 @@ describe('signed-out and offline reader', () => {
     expect(wrapper.text()).toContain('Shared Expansion Rule')
     expect(wrapper.text()).not.toContain('Shared Inactive Rule')
 
-    const index = mount(IndexTab, { global: { plugins: [pinia] } })
-    const alpha = index.findAll('button').find((button) => button.text() === 'A')
+    const router = buildRouter()
+    useShortcutStore(pinia).openSearch('index')
+    const index = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, router],
+        stubs: dialogStubs(),
+      },
+    })
+    const alpha = index
+      .findAll('[data-test="index-letter"]')
+      .find((button) => button.text() === 'A')
     expect(alpha).toBeDefined()
     await alpha!.trigger('click')
 
@@ -504,10 +513,11 @@ describe('signed-out and offline reader', () => {
     expect(index.text()).toContain('Alpha Expansion')
     expect(index.text()).not.toContain('Alpha Inactive')
     index.unmount()
+    useShortcutStore(pinia).closeSearch()
 
     const search = mount(GlobalSearchOverlay, {
       global: {
-        plugins: [pinia, buildRouter()],
+        plugins: [pinia, router],
         stubs: { ...dialogStubs(), IndexEntryResult: true },
       },
     })
