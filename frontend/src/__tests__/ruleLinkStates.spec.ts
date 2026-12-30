@@ -557,6 +557,57 @@ describe('rendered Rule link availability', () => {
     expect(popupLink.attributes('data-rule-module')).toBe('exp')
   })
 
+  it('labels a single acronym rule reference as singular', async () => {
+    const entry = makeIndexEntry('idx-single', {
+      module_id: 'core',
+      term: 'FFE',
+      definition: 'Fire for effect.',
+      relations: { rule_refs: ['1.1'] },
+    })
+    useInteractionStore().popupState = {
+      visible: true,
+      content: { type: 'acronym', entries: [entry] },
+      x: 0,
+      y: 0,
+      above: false,
+    }
+
+    const popup = mount(RulePopupOverlay, {
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    expect(popup.text()).toContain('See rule:')
+    expect(popup.text()).not.toContain('See rules:')
+    expect(popup.find('a[data-rule-number="1.1"]').exists()).toBe(true)
+  })
+
+  it('labels multiple acronym rule references as plural', async () => {
+    const entry = makeIndexEntry('idx-multiple', {
+      module_id: 'core',
+      term: 'FFE',
+      definition: 'Fire for effect.',
+      relations: { rule_refs: ['1.1', 'E.1'] },
+    })
+    useInteractionStore().popupState = {
+      visible: true,
+      content: { type: 'acronym', entries: [entry] },
+      x: 0,
+      y: 0,
+      above: false,
+    }
+
+    const popup = mount(RulePopupOverlay, {
+      global: { stubs: { Teleport: true } },
+    })
+    await flushPromises()
+
+    expect(popup.text()).toContain('See rules:')
+    expect(popup.text()).not.toContain('See rule:')
+    expect(popup.find('a[data-rule-number="1.1"]').exists()).toBe(true)
+    expect(popup.find('a[data-rule-number="E.1"]').exists()).toBe(true)
+  })
+
   it('keeps an inactive Index rule reference clickable and disables a broken one', () => {
     const entry = makeIndexEntry('idx1', {
       module_id: 'core',

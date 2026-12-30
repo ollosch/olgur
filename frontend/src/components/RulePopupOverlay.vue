@@ -167,7 +167,9 @@ function openRange(): void {
               :module-id="entry.module_id"
             />
             <p v-if="entry.relations?.rule_refs?.length" class="text-foreground/60 mb-1">
-              <span class="font-medium text-foreground/80">See rules: </span>
+              <span class="font-medium text-foreground/80">{{
+                entry.relations.rule_refs.length === 1 ? 'See rule: ' : 'See rules: '
+              }}</span>
               <template v-for="(ref, refIndex) in entry.relations.rule_refs" :key="ref">
                 <RuleContent
                   :content="ruleReferenceContent(ref)"

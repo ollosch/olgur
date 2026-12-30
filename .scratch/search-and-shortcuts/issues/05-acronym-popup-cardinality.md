@@ -4,8 +4,12 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Update `RulePopupOverlay.vue` acronym branch to render `See rule:` when `entry.relations.rule_refs.length === 1` and `See rules:` when greater than one; keep root-only/top-level visible entry filtering unchanged (no parent path, no nested entries).
-- [ ] Add/adjust component/delegation tests: single ref singular copy, multiple refs plural copy, nested entries excluded from acronym lookup.
-- [ ] Run `bun run type-check`, `bun run lint`, and Vitest unit suite (`useRuleDelegation`, rule popup tests).
+- [x] Update `RulePopupOverlay.vue` acronym branch to render `See rule:` when `entry.relations.rule_refs.length === 1` and `See rules:` when greater than one; keep root-only/top-level visible entry filtering unchanged (no parent path, no nested entries).
+- [x] Add/adjust component/delegation tests: single ref singular copy, multiple refs plural copy, nested entries excluded from acronym lookup.
+- [x] Run `bun run type-check`, `bun run lint`, and Vitest unit suite (`useRuleDelegation`, rule popup tests).
+
+## Comments
+
+Resolved: acronym popup rule-reference label now uses `See rule:` for one `rule_refs` entry and `See rules:` for multiple; root-only/top-level visible entry filtering unchanged. Added singular/plural component tests; existing delegation tests cover nested exclusion. Frontend type-check, lint, and Vitest (134 files, 1902 tests) passed.
