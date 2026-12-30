@@ -147,6 +147,10 @@ A player's saved reference to a **Rule**. It does not occupy a **Bookmark slot**
 **Bookmark slot**:
 A player's numbered bookmark to a **System resource**, scoped to a **System** rather than a **Module**.
 
+**Quickslot**:
+A numbered keyboard binding (`0`–`9`) to a **System resource**, scoped to a **System** and stored in **Membership preferences**.
+_Avoid_: Hotkey, macro
+
 **Game state**:
 A **System**-scoped collection of **Save sections** that a player can load. A **Scenario** is a **Module**-provided Game state template; a **Save game** is a player-owned Game state.
 
