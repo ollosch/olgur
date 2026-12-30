@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\ContentEntityType;
+use App\Enums\GameDataType;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
@@ -15,8 +16,8 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * Proofread marks attach to stable content entity ids and only latest Released
  * content is eligible. Rule targets are any released Rule (including parent
- * and container Rules), Index entry targets are root entries only, and every
- * released Game data record is eligible.
+ * and container Rules), Index entry targets are root entries only, and Game
+ * data targets are released Table, Vehicle, and Ordnance records only.
  */
 final readonly class ProofreadTargets
 {
@@ -78,6 +79,10 @@ final readonly class ProofreadTargets
 
             if ($entityType === ContentEntityType::IndexEntry) {
                 $query->whereNull('parent_id');
+            }
+
+            if ($entityType === ContentEntityType::GameDatum) {
+                $query->whereIn('type', GameDataType::proofreadableValues());
             }
 
             foreach ($query->get(['module_version_id', $column]) as $row) {

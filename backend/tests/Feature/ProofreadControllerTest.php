@@ -226,9 +226,12 @@ test('index groups proofreads by entity type and entity id', function (): void {
         ->assertJsonPath('data.proofreads.index_entry:'.$entry->id.'.me', false);
 });
 
-test('index includes proofreads for game data in viewable modules', function (): void {
+test('index includes proofreads for proofreadable game data in viewable modules', function (GameDataType $type): void {
     [$system, $module] = ModelFixtures::systemWithModule();
-    $datum = GameDatum::factory()->for($module)->create();
+    $datum = GameDatum::factory()->for($module)->create([
+        'type' => $type,
+        'slug' => 'datum-'.$type->value,
+    ]);
     ProofreadFixtures::release($module);
     $proofreader = proofreaderFor($system, $module);
 
@@ -245,7 +248,11 @@ test('index includes proofreads for game data in viewable modules', function ():
         ->assertOk()
         ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.count', 1)
         ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.me', true);
-});
+})->with([
+    GameDataType::Table,
+    GameDataType::Vehicle,
+    GameDataType::Ordnance,
+]);
 
 test('index excludes marks for child index entries and draft-only targets', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
@@ -253,6 +260,11 @@ test('index excludes marks for child index entries and draft-only targets', func
     $child = IndexEntry::factory()->for($module)->create([
         'term' => 'Child',
         'parent_id' => $root->id,
+    ]);
+    $sop = GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'sop']);
+    $formation = GameDatum::factory()->for($module)->create([
+        'type' => GameDataType::Formation,
+        'slug' => 'formation',
     ]);
     ProofreadFixtures::release($module);
     $draftOnly = Rule::factory()->for($module)->create();
@@ -262,6 +274,8 @@ test('index excludes marks for child index entries and draft-only targets', func
         ['index_entry', $root->id],
         ['index_entry', $child->id],
         ['rule', $draftOnly->id],
+        ['game_datum', $sop->id],
+        ['game_datum', $formation->id],
     ] as [$type, $id]) {
         Proofread::query()->create([
             'user_id' => $proofreader->id,
@@ -277,7 +291,9 @@ test('index excludes marks for child index entries and draft-only targets', func
         ->assertOk()
         ->assertJsonPath('data.proofreads.index_entry:'.$root->id.'.count', 1)
         ->assertJsonMissingPath('data.proofreads.index_entry:'.$child->id)
-        ->assertJsonMissingPath('data.proofreads.rule:'.$draftOnly->id);
+        ->assertJsonMissingPath('data.proofreads.rule:'.$draftOnly->id)
+        ->assertJsonMissingPath('data.proofreads.game_datum:'.$sop->id)
+        ->assertJsonMissingPath('data.proofreads.game_datum:'.$formation->id);
 });
 
 test('index returns an empty status map for a proofreader without a subscription', function (): void {
@@ -562,7 +578,7 @@ test('store rejects a child index entry', function (): void {
     ]);
 });
 
-test('store accepts every released game data type', function (GameDataType $type): void {
+test('store accepts released table, vehicle, and ordnance game data', function (GameDataType $type): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $datum = GameDatum::factory()->for($module)->create([
         'type' => $type,
@@ -578,7 +594,35 @@ test('store accepts every released game data type', function (GameDataType $type
     ])->assertCreated()
         ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.count', 1)
         ->assertJsonPath('data.proofreads.game_datum:'.$datum->id.'.me', true);
-})->with(GameDataType::cases());
+})->with([
+    GameDataType::Table,
+    GameDataType::Vehicle,
+    GameDataType::Ordnance,
+]);
+
+test('store rejects released sop and formation game data', function (GameDataType $type): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $datum = GameDatum::factory()->for($module)->create([
+        'type' => $type,
+        'slug' => 'datum-'.$type->value,
+    ]);
+    ProofreadFixtures::release($module);
+    actingAs(proofreaderFor($system, $module));
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'game_datum',
+        'entity_id' => $datum->id,
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['entity_id']);
+
+    assertDatabaseMissing('proofreads', [
+        'entity_type' => 'game_datum',
+        'entity_id' => $datum->id,
+    ]);
+})->with([
+    GameDataType::Sop,
+    GameDataType::Formation,
+]);
 
 test('store rejects draft-only targets', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();

@@ -9,7 +9,7 @@ Source: Owner grilling session on 2026-12-30 (Q1–Q17).
 
 Proofreading currently overlaps the wrong content source and surface: it can be applied in either Draft or Released view, covers only Rules and Index entries, and offers a system-wide Proofread list that is ugly and not useful. Its permission model treats System admins and Module editors as implicit proofreaders across any subscribed Module, while plain members need an explicit flag, and the toggle shows action words (“Mark done”, “Remove”) plus a `count/threshold` label rather than a clean review control.
 
-Proofreading only makes sense for content players can actually read. Review marks should represent confidence in Released content, survive edits, back-edits, and new releases unless an admin deliberately resets them per Module, and be available on every proofreadable content kind — Rules, root Index entries, and all Game data records — without exposing Draft content or requiring a broader permission redesign.
+Proofreading only makes sense for content players can actually read. Review marks should represent confidence in Released content, survive edits, back-edits, and new releases unless an admin deliberately resets them per Module, and be available on the proofreadable content kinds — Rules, root Index entries, generic Tables, and the ASL Vehicle and Ordnance records — without exposing Draft content or requiring a broader permission redesign. SOP and Formation Manager records are not proofreadable.
 
 ## Solution
 
@@ -17,7 +17,7 @@ Make proofreading a **Released-content-only** review feature with per-entity tog
 
 - Every **Rule** is independently proofreadable.
 - Only **root Index entries** are proofreadable; marking a root implies its whole subtree. Child Index entries have no marks, toggles, or list rows.
-- Every **Game data** record (`GameDatum`) is proofreadable as one entity across all types: SOP, Table, Vehicle, Ordnance, and Formation. Per-record toggles appear on the Released surfaces where those records are viewed.
+- **Game data** records (`GameDatum`) are proofreadable as one entity only for type **Table**, **Vehicle**, and **Ordnance**. Generic Tables, plus the ASL-specific Vehicle and Ordnance records, are in scope; SOP and Formation records are not proofreadable. Per-record toggles appear on the Released surfaces where those records are viewed.
 - Marks attach to the stable content entity id, not a released snapshot id, so they survive Draft edits, **Back-edits**, new revisions, and new releases. Nothing resets automatically.
 - A **System admin** can manually reset all proofread marks for one **Module**.
 - Permission to proofread a Module requires viewing it and qualifying as a System admin, an Editor of that Module, or a holder of the per-System `proofreader` flag. The flag never grants Module access, edit rights, or Draft content access.
@@ -33,11 +33,11 @@ Make proofreading a **Released-content-only** review feature with per-entity tog
 5. As a reviewer, I want a parent Rule’s mark not to imply anything about its child Rules, and vice versa, so that Rule reviews remain independent.
 6. As a reviewer, I want only root Index entries to have proofread controls, so that proofreading a root entry covers its whole subtree without redundant child marks.
 7. As a reviewer, I want child Index entries to show no proofread mark or toggle, so that implied coverage is clear.
-8. As a reviewer, I want every Game data record to be proofreadable as one entity, including SOP, Table, Vehicle, Ordnance, and Formation records, so that all Game data content can be reviewed.
+8. As a reviewer, I want proofreadable Game data to include generic Tables and, as an ASL special, Vehicle and Ordnance records, so that those content entities can be reviewed without adding proofreading to SOP or Formation.
 9. As a reviewer of a Table, I want the proofread toggle to mark the Table’s `GameDatum` record, not each internal table row, so that review attaches to the content entity that can be proofread.
 10. As a Tank Tool user, I want a proofread toggle on each Vehicle and Ordnance record in Released content, so that I can mark individual unit records.
-11. As a Formation Manager user, I want a proofread toggle for the Formation roster record in Released content, so that the roster can be reviewed.
-12. As an SOP viewer, I want a proofread toggle for the SOP record in Released content, so that the Sequence of Play can be reviewed.
+11. As a user viewing SOP or Formation Manager, I want no proofread toggle or proofread treatment, so that those surfaces stay free of review controls.
+12. As a developer, I want proofread requests for SOP or Formation `GameDatum` records rejected by the backend, so that UI omission matches backend enforcement.
 13. As a reviewer clicking an unmarked entity’s toggle, I want my mark added immediately, so that reviewing takes one click.
 14. As a reviewer clicking an already-marked entity’s toggle, I want my mark removed, so that I can retract my own review.
 15. As a reviewer, I want the toggle to show only a checkmark and the raw integer count, so that the control is compact and free of action words.
@@ -71,7 +71,7 @@ Make proofreading a **Released-content-only** review feature with per-entity tog
 43. As a System admin, I want the System’s `proofread_threshold` (default 3) to continue controlling the green threshold and toggle progress colors, so that Systems can tune required review confidence.
 44. As a developer, I want the proofread policy and the frontend `content.proofread` projection to agree, so that UI visibility matches backend enforcement.
 45. As a developer, I want the existing released-content identity normalization to keep proofread marks aligned with Draft and Released entities, so that marks do not depend on released snapshot identifiers.
-46. As a developer, I want proofreading coverage tests across Rules, root Index entries, and all Game data types, so that future surfaces cannot silently lose proofread support.
+46. As a developer, I want proofreading coverage tests across Rules, root Index entries, Tables, and ASL Vehicle/Ordnance records, plus rejection/absence for SOP and Formation, so that future surfaces cannot silently lose or add proofread support.
 47. As a developer, I want no data-preservation or compatibility layer for the old proofreading direction, so that the implementation can be clean pre-production.
 
 ## Implementation Decisions
@@ -82,8 +82,8 @@ Make proofreading a **Released-content-only** review feature with per-entity tog
 - The latest released snapshot of each Module is the source of truth for whether an entity is currently proofreadable.
 - **Rule:** every Rule in Released content is proofreadable independently; parent/container Rules are included and there is no parent/child rollup.
 - **Index entry:** only root Index entries (released entries with no parent in the released snapshot) are proofreadable. A mark on a root implies its subtree; child Index entries are never valid proofread targets and expose no toggle.
-- **Game data:** every `GameDatum` record is proofreadable as one entity, regardless of type: SOP, Table, Vehicle, Ordnance, and Formation. Internal rows of a Table are not separate proofread targets. Non-GameDatum surfaces such as the hardcoded TEC are not proofreadable under this spec.
-- Backend validation rejects proofread marks for Draft-only entities, entities outside the caller’s System, non-root Index entries, and entities absent from the latest Released snapshot.
+- **Game data:** only `GameDatum` records of type **Table**, **Vehicle**, and **Ordnance** are proofreadable as one entity. SOP and Formation records are not proofreadable. Internal rows of a Table are not separate proofread targets. Non-GameDatum surfaces such as the hardcoded TEC are not proofreadable under this spec.
+- Backend validation rejects proofread marks for Draft-only entities, entities outside the caller’s System, non-root Index entries, SOP and Formation records, and entities absent from the latest Released snapshot.
 
 ### Mark identity and persistence
 
@@ -121,10 +121,9 @@ Make proofreading a **Released-content-only** review feature with per-entity tog
   - `>= 50%` and below the threshold: yellow
   - `>= 100%` (threshold reached): green
 - Game data proofread toggles attach to the record’s surface:
-  - SOP surface header for the SOP `GameDatum` record.
   - Table surface header for the currently selected Table `GameDatum` record.
-  - Formation Manager surface header for the Formation roster `GameDatum` record.
   - Tank Tool unit detail view for each Vehicle and Ordnance `GameDatum` record.
+- SOP and Formation Manager surfaces expose no proofread toggles or marks.
 - Rules and root Index entries continue to show toggles where they are displayed in Released content; child Index entries never show one.
 
 ### API contracts
@@ -146,7 +145,7 @@ Make proofreading a **Released-content-only** review feature with per-entity tog
 A good test asserts externally observable behavior at the highest available seam, not implementation shape: HTTP status/validation/database effects for backend proofread behavior, permission-map outcomes for projected capabilities, and rendered toggle visibility/content/color/actions for frontend surfaces. Avoid tests that only inspect private store internals or component implementation details.
 
 - **Backend HTTP feature seam:** extend proofread controller/policy/permission-map feature coverage for:
-  - Released-only target eligibility: Draft-only content rejected, any released Rule accepted, root Index accepted, child Index rejected, every Game data type accepted, out-of-System target rejected.
+  - Released-only target eligibility: Draft-only content rejected, any released Rule accepted, root Index accepted, child Index rejected, Table/Vehicle/Ordnance Game data accepted, SOP/Formation Game data rejected, out-of-System target rejected.
   - Permission matrix: System admin without Subscription, Editor of target Module, Editor of another Module denied, `proofreader`-flagged subscriber accepted, `proofreader` flag without Subscription denied, plain subscriber denied, and `content.proofread` matching those outcomes.
   - Mark semantics: one mark per user/entity, distinct-user count, add/remove behavior, status filtering to viewable Modules.
   - Persistence across Back-edit and new release: marks on stable content ids remain counted after a Back-edit and after publishing a new Module release.
@@ -156,7 +155,7 @@ A good test asserts externally observable behavior at the highest available seam
 - **Frontend component/service surface tests:** verify:
   - Toggle visible content is only checkmark + integer count; accessible add/remove label; click adds/removes; red/yellow/green boundaries including 0%, 50%, just below threshold, and threshold reached.
   - Rule toggle available in Released view for any Rule, hidden in Draft view; root Index toggle shown, child Index toggle absent.
-  - Game data toggles present on Released SOP, selected Table, Formation Manager roster, and Tank Tool Vehicle/Ordnance detail views, and hidden in Draft.
+  - Game data toggles present on the selected Table and Tank Tool Vehicle/Ordnance detail surfaces, hidden in Draft, and absent from SOP and Formation Manager surfaces.
   - System menu no longer exposes Proofread; removed list behavior is not reintroduced.
   - Membership manager shows proofreader toggle for non-admin members including Editors and shows System admins as automatic proofreaders.
   - Per-Module reset action appears only for System admins and requires confirmation before clearing.
@@ -172,6 +171,7 @@ A good test asserts externally observable behavior at the highest available seam
 - Offline proofreading or an offline write queue.
 - A separate Module admin role.
 - Proofreading individual child Index entries or internal rows of a Table.
+- Proofreading SOP or Formation Manager records.
 - Proofreading non-GameDatum content such as hardcoded TEC data.
 - Authoring-mode/chrome separation and broader permission-system redesign.
 - Data-preservation or compatibility code for old proofreading behavior.
@@ -181,6 +181,6 @@ A good test asserts externally observable behavior at the highest available seam
 - Owner confirmed proofreading should be kept and redesigned, not dropped.
 - Owner confirmed the Proofread list should be removed for now; it is ugly and not functional.
 - Owner explicitly left the decision of when to reset a Module’s proofreading to the System admin/designer; the system must not reset automatically.
-- All five `GameDatum` types are in scope; the hardcoded TEC is not a `GameDatum`.
+- Only Table, Vehicle, and Ordnance `GameDatum` types are in scope; SOP and Formation records and the hardcoded TEC are not proofreadable.
 - The conflict between transparent editor proofreading and editors needing the flag for other Modules is resolved by showing the proofreader toggle to all non-admin members including Editors, while System admins see automatic proofreading.
 - No implementation is included in this spec; tickets below implement it.
