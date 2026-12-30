@@ -276,7 +276,6 @@ async function mountSystem(
         ...dialogStubs(),
         SystemHeader: SystemHeaderStub,
         ...(options.realSopSurface ? {} : { SopSurface: true }),
-        VersionStatusBadge: true,
       },
     },
   })

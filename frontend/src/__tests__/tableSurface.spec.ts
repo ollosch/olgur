@@ -479,7 +479,6 @@ describe('SystemView minimal table surface', () => {
           stubs: {
             ...dialogStubs(),
             LeftPanelContent: true,
-            VersionStatusBadge: true,
           },
         },
       },
@@ -604,7 +603,6 @@ describe('SystemView minimal table surface', () => {
           stubs: {
             ...dialogStubs(),
             LeftPanelContent: true,
-            VersionStatusBadge: true,
           },
         },
       },
@@ -835,7 +833,6 @@ describe('SystemView minimal table surface', () => {
           stubs: {
             ...dialogStubs(),
             LeftPanelContent: true,
-            VersionStatusBadge: true,
           },
         },
       },
@@ -948,7 +945,6 @@ describe('SystemView minimal table surface', () => {
           stubs: {
             ...dialogStubs(),
             LeftPanelContent: true,
-            VersionStatusBadge: true,
           },
         },
       },

@@ -503,7 +503,6 @@ async function mountSystemView(
         ...dialogStubs(),
         ...(options.realSystemHeader ? {} : { SystemHeader: SystemHeaderStub }),
         ...(options.realLeftPanel ? {} : { LeftPanelContent: true }),
-        VersionStatusBadge: true,
         ...(options.realSopSurface ? {} : { SopSurface: true }),
       },
     },
@@ -4036,10 +4035,9 @@ describe('SystemView root TOC', () => {
     ])
     const rows = reader.findAll('button')
     expect(rows.map((row) => row.find('span').text())).toEqual(['1.1', '1.2', 'E.1'])
-    expect(reader.findAll('version-status-badge-stub')).toHaveLength(0)
   })
 
-  it('renders the flat TOC across active Modules with a badge on every row', async () => {
+  it('renders the flat TOC across active Modules', async () => {
     mockRootTocLoad(true)
     const wrapper = await mountSystemView(
       createPinia(),
@@ -4051,7 +4049,6 @@ describe('SystemView root TOC', () => {
     expect(reader.findAll('h2')).toHaveLength(0)
     const rows = reader.findAll('button')
     expect(rows.map((row) => row.find('span').text())).toEqual(['1.1', '1.2', 'E.1'])
-    expect(reader.findAll('version-status-badge-stub')).toHaveLength(3)
   })
 
   it('renders the grouped tree from each Module root list in the real shell', async () => {

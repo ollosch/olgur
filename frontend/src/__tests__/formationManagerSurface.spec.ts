@@ -669,7 +669,6 @@ describe('SystemView Formation Manager workspace integration', () => {
           stubs: {
             ...dialogStubs(),
             LeftPanelContent: true,
-            VersionStatusBadge: true,
           },
         },
       },

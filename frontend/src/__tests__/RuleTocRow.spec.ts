@@ -19,17 +19,10 @@ function makeRule(overrides: Partial<Rule> = {}): Rule {
   }
 }
 
-const badgeStub = {
-  props: { moduleId: String, showDetails: Boolean },
-  template:
-    '<span data-test="badge" :data-module-id="moduleId" :data-details="String(showDetails)" />',
-}
-
-function mountRow(rule: Rule, props: { showVersionBadge?: boolean } = {}) {
+function mountRow(rule: Rule) {
   setActivePinia(createPinia())
   return mount(RuleTocRow, {
-    props: { rule, ...props },
-    global: { stubs: { VersionStatusBadge: badgeStub } },
+    props: { rule },
   })
 }
 
@@ -43,24 +36,5 @@ describe('RuleTocRow', () => {
 
     await wrapper.trigger('click')
     expect(wrapper.emitted('select')?.[0]).toEqual([rule])
-  })
-
-  it('renders no badge and leaves the title at its natural width by default', () => {
-    const wrapper = mountRow(makeRule())
-
-    expect(wrapper.find('[data-test="badge"]').exists()).toBe(false)
-    const title = wrapper.findAll('span')[1]!
-    expect(title.classes()).not.toContain('flex-1')
-    expect(title.classes()).not.toContain('min-w-0')
-  })
-
-  it('adds the release-status badge and stretches the title when asked', () => {
-    const wrapper = mountRow(makeRule({ module_id: 'exp' }), { showVersionBadge: true })
-
-    const badge = wrapper.get('[data-test="badge"]')
-    expect(badge.attributes('data-module-id')).toBe('exp')
-    expect(badge.attributes('data-details')).toBe('true')
-    const title = wrapper.findAll('span')[1]!
-    expect(title.classes()).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']))
   })
 })

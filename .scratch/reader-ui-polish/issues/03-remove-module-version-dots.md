@@ -4,8 +4,8 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Remove the colored dot indicator from `VersionStatusBadge.vue` and its usages after module names (left tree module headers in `LeftPanelContent.vue`, `RuleTocRow.vue`, module detail views). Keep textual version details only where `ModuleDetailView` shows module status; if the badge component has no remaining use, delete it and its imports/stubs.
-- [ ] Update/replace affected specs and stubs (`LeftPanel`, `RuleTocRow`, `ModuleDetailView`, `SystemView`, `offline-browsing-context`, etc.) and any docs describing the dots.
-- [ ] Run `bun run type-check`, `bun run lint`, and Vitest unit suite.
+- [x] Remove the colored dot indicator from `VersionStatusBadge.vue` and its usages after module names (left tree module headers in `LeftPanelContent.vue`, `RuleTocRow.vue`, module detail views). Keep textual version details only where `ModuleDetailView` shows module status; if the badge component has no remaining use, delete it and its imports/stubs.
+- [x] Update/replace affected specs and stubs (`LeftPanel`, `RuleTocRow`, `ModuleDetailView`, `SystemView`, `offline-browsing-context`, etc.) and any docs describing the dots.
+- [x] Run `bun run type-check`, `bun run lint`, and Vitest unit suite.

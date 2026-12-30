@@ -389,6 +389,31 @@ describe('ModuleDetailView', () => {
     expect(metadata.text()).not.toContain('https://example.com/expansion.png')
   })
 
+  it('shows textual release version details for a member', async () => {
+    const module = makeModule('expansion', {
+      name: 'Expansion Pack',
+      permissions: { ...noModulePermissions, 'content.view_draft': true },
+    })
+    mockDetailApi({
+      modules: [module],
+      subscribedModuleIds: ['expansion'],
+      manifest: [
+        {
+          module_id: 'expansion',
+          version_id: 'ver-1',
+          version_string: '1.2',
+          released_at: '2024-05-01T12:00:00Z',
+          revision: 2,
+          content: { rules: '/rules', index: '/index', 'game-data': '/game-data' },
+        },
+      ],
+    })
+
+    const { wrapper } = await mountView()
+
+    expect(wrapper.text()).toContain('v1.2 rev2 · 2024-05-01')
+  })
+
   it('omits the cover image when the module has none', async () => {
     mockDetailApi({ modules: [makeModule('expansion', { config: null })] })
 

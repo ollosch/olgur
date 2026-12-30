@@ -16,11 +16,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 import SimulatedJoinDialog from '@/components/systems/SimulatedJoinDialog.vue'
 import { ArrowLeft } from '@lucide/vue'
 import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { useSimulatedJoin } from '@/composables/useSimulatedJoin'
+import { useVersionStatus } from '@/composables/useVersionStatus'
 import type { PresentationSystem } from '@/types/domain'
 
 interface MetadataEntry {
@@ -103,6 +103,14 @@ const releasedLabel = computed((): string | null => {
     ? `Released v${redacted.latest_released_version}`
     : 'Released'
 })
+
+const { isDraftContent, hasReleasedVersion, displayVersion, releasedAt } = useVersionStatus(
+  () => displayModule.value?.id ?? '',
+)
+
+const versionReleasedDate = computed((): string | null =>
+  releasedAt.value ? releasedAt.value.slice(0, 10) : null,
+)
 
 function humanize(key: string): string {
   return key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase())
@@ -273,7 +281,13 @@ function goToDetails(): void {
                 {{ displayModule.name }}
               </h1>
               <Badge v-if="displayModule.isCore" variant="secondary" class="text-xs">core</Badge>
-              <VersionStatusBadge v-if="isMember" :module-id="displayModule.id" show-details />
+              <span
+                v-if="isMember && isDraftContent && hasReleasedVersion && versionReleasedDate"
+                data-test="module-version-details"
+                class="text-xs text-muted-foreground"
+              >
+                {{ displayVersion }} · {{ versionReleasedDate }}
+              </span>
               <Badge v-else-if="releasedLabel" variant="secondary" class="text-xs">
                 {{ releasedLabel }}
               </Badge>

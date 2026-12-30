@@ -11,7 +11,6 @@ import RuleTreeNode from '@/components/systems/RuleTreeNode.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
 import HistoryTab from '@/components/systems/HistoryTab.vue'
 import BookmarksTab from '@/components/systems/BookmarksTab.vue'
-import VersionStatusBadge from '@/components/versions/VersionStatusBadge.vue'
 
 const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
@@ -149,7 +148,6 @@ watch(
                   class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <span class="text-xs text-primary font-semibold uppercase tracking-wide">
                   {{ mod.name }}
-                  <VersionStatusBadge :module-id="mod.id" />
                 </span>
               </button>
 

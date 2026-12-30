@@ -445,7 +445,6 @@ async function saveTerrainChartPreferences(state: TerrainChartPreferences): Prom
                       v-for="rule in contentStore.flatRootRules"
                       :key="rule.id"
                       :rule="rule"
-                      show-version-badge
                       @select="selectRule"
                     />
                   </template>
