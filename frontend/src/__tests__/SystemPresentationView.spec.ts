@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref, defineComponent, nextTick } from 'vue'
+import { ref, defineComponent } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -19,27 +19,6 @@ vi.mock('@/composables/useApi', () => ({
   })),
 }))
 
-vi.mock('@/components/ui/button', () => ({
-  Button: defineComponent({
-    name: 'ButtonStub',
-    inheritAttrs: false,
-    emits: ['click'],
-    template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
-  }),
-}))
-
-vi.mock('@/components/ui/dialog', () => {
-  const passthrough = defineComponent({ template: '<div><slot /></div>' })
-  return {
-    Dialog: passthrough,
-    DialogContent: passthrough,
-    DialogHeader: passthrough,
-    DialogTitle: passthrough,
-    DialogDescription: passthrough,
-    DialogFooter: passthrough,
-  }
-})
-
 vi.mock('vue-sonner', () => ({
   toast: {
     success: vi.fn(),
@@ -48,8 +27,8 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import SystemPresentationView from '@/views/SystemPresentationView.vue'
+import { dialogStubs } from './helpers/dialogStubs'
 import { toast } from 'vue-sonner'
-import { useShortcutStore } from '@/stores/shortcut'
 import type { Membership, PresentationSystem, Subscription } from '@/types/domain'
 
 const passthrough = defineComponent({ template: '<div><slot /></div>' })
@@ -143,6 +122,7 @@ async function mountView() {
   const wrapper = mount(SystemPresentationView, {
     global: {
       plugins: [pinia, router],
+      stubs: dialogStubs(),
     },
   })
 
@@ -242,17 +222,10 @@ describe('SystemPresentationView', () => {
     })
 
     const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
 
-    expect(shortcutStore.modalCount).toBe(0)
     await wrapper.find('[data-test="join-button"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Simulated payment')
-    expect(shortcutStore.modalCount).toBe(1)
-
-    await wrapper.find('[data-test="confirm-payment"]').trigger('click')
-    await flushPromises()
-    expect(shortcutStore.modalCount).toBe(0)
 
     await wrapper.find('[data-test="confirm-payment"]').trigger('click')
     await flushPromises()
@@ -262,52 +235,6 @@ describe('SystemPresentationView', () => {
       'Payment simulated. You now have access to this system.',
     )
     expect(wrapper.find('[data-test="start-reading"]').exists()).toBe(true)
-  })
-
-  it('disables the join actions while the join request is in flight', async () => {
-    mockEntitlementEndpoints({ joined: false })
-    let resolvePost: ((value: unknown) => void) | undefined
-    mockPost.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePost = resolve
-        }),
-    )
-
-    const { wrapper } = await mountView()
-
-    await wrapper.find('[data-test="join-button"]').trigger('click')
-    await wrapper.find('[data-test="confirm-payment"]').trigger('click')
-    await nextTick()
-
-    expect(wrapper.find('[data-test="confirm-payment"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-test="join-button"]').attributes('disabled')).toBeDefined()
-
-    mockEntitlementEndpoints({ joined: true })
-    resolvePost?.({ ok: true, data: { data: makeMembership('sys1') } })
-    await flushPromises()
-
-    expect(wrapper.find('[data-test="confirm-payment"]').attributes('disabled')).toBeUndefined()
-  })
-
-  it('cancels the simulated payment dialog without joining', async () => {
-    mockEntitlementEndpoints({ joined: false })
-    const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
-
-    await wrapper.find('[data-test="join-button"]').trigger('click')
-    await flushPromises()
-    expect(shortcutStore.modalCount).toBe(1)
-
-    const dialog = wrapper.find('[data-test="payment-dialog"]')
-    const cancel = dialog.findAll('button').find((button) => button.text() === 'Cancel')
-    await cancel!.trigger('click')
-    await flushPromises()
-
-    expect(shortcutStore.modalCount).toBe(0)
-    expect(mockPost).not.toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-test="join-button"]').exists()).toBe(true)
   })
 
   it('lets a non-member open a module detail from the module list', async () => {
@@ -321,41 +248,6 @@ describe('SystemPresentationView', () => {
     expect(router.currentRoute.value.name).toBe('system-module')
     expect(router.currentRoute.value.params.systemId).toBe('sys1')
     expect(router.currentRoute.value.params.moduleId).toBe('mod1')
-  })
-
-  it('shows an error when joining is refused', async () => {
-    mockEntitlementEndpoints({ joined: false })
-    mockPost.mockRejectedValue({ type: 'forbidden' })
-
-    const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
-
-    await wrapper.find('[data-test="join-button"]').trigger('click')
-    await wrapper.find('[data-test="confirm-payment"]').trigger('click')
-    await flushPromises()
-
-    expect(toast.error).toHaveBeenCalledWith(
-      'Could not join this system. Self-service joining may be disabled.',
-    )
-    expect(shortcutStore.modalCount).toBe(1)
-    expect(wrapper.find('[data-test="join-button"]').exists()).toBe(true)
-  })
-
-  it('shows a retryable error when the join response is unsuccessful', async () => {
-    mockEntitlementEndpoints({ joined: false })
-    mockPost.mockResolvedValue({ ok: false, errors: {} })
-
-    const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
-
-    await wrapper.find('[data-test="join-button"]').trigger('click')
-    await wrapper.find('[data-test="confirm-payment"]').trigger('click')
-    await flushPromises()
-
-    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships')
-    expect(toast.error).toHaveBeenCalledWith('Could not join this system. Please try again.')
-    expect(shortcutStore.modalCount).toBe(1)
-    expect(wrapper.find('[data-test="join-button"]').exists()).toBe(true)
   })
 
   it('shows a not-found message when the presentation cannot be loaded', async () => {

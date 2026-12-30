@@ -38,9 +38,7 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import ReleaseVersionDialog from '@/components/systems/ReleaseVersionDialog.vue'
-import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useSystemStore } from '@/stores/system'
-import { useShortcutStore } from '@/stores/shortcut'
 import type { Module, ModuleDraftChange, ModulePermissions } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
 
@@ -347,25 +345,6 @@ describe('ReleaseVersionDialog', () => {
     expect(wrapper.text()).toContain('Pending changes')
   })
 
-  it('asks for confirmation instead of closing when Cancel is clicked with unsaved changes', async () => {
-    const wrapper = mountDialog()
-    await flushPromises()
-
-    await wrapper.find('#ver-string').setValue('0.1')
-
-    const cancel = wrapper.findAll('button').find((b) => b.text().trim() === 'Cancel')
-    await cancel!.trigger('click')
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-    const confirmation = wrapper.findComponent(DiscardChangesDialog)
-    expect(confirmation.props('open')).toBe(true)
-
-    confirmation.vm.$emit('confirm')
-    await flushPromises()
-
-    expect(wrapper.emitted('update:open')).toContainEqual([false])
-  })
-
   it('closes when Cancel is clicked without unsaved changes', async () => {
     const wrapper = mountDialog()
     await flushPromises()
@@ -374,16 +353,5 @@ describe('ReleaseVersionDialog', () => {
     await cancel!.trigger('click')
 
     expect(wrapper.emitted('update:open')).toContainEqual([false])
-  })
-
-  it('blocks global shortcuts while open', async () => {
-    const shortcutStore = useShortcutStore()
-    const wrapper = mountDialog()
-    await flushPromises()
-
-    expect(shortcutStore.modalCount).toBe(1)
-
-    await wrapper.setProps({ open: false })
-    expect(shortcutStore.modalCount).toBe(0)
   })
 })

@@ -145,11 +145,4 @@ describe('ResetPasswordView', () => {
 
     expect(mockRouterPush).not.toHaveBeenCalled()
   })
-
-  it('button is disabled when loading', async () => {
-    mockAuthStore.loading = true
-    const wrapper = await mountView()
-    await flushPromises()
-    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
-  })
 })

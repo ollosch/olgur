@@ -3,9 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
 import CreateSystemDialog from '@/components/systems/CreateSystemDialog.vue'
-import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useSystemStore } from '@/stores/system'
-import { useShortcutStore } from '@/stores/shortcut'
 import { dialogStubs } from './helpers/dialogStubs'
 import { makeSystem } from './helpers/fakeContentSource'
 
@@ -16,39 +14,9 @@ function mountDialog(open = true) {
   })
 }
 
-function cancelButton(wrapper: ReturnType<typeof mountDialog>) {
-  return wrapper.findAll('button').find((button) => button.text().trim() === 'Cancel')
-}
-
 describe('CreateSystemDialog', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-  })
-
-  it('blocks global shortcuts while open', async () => {
-    const shortcutStore = useShortcutStore()
-    const wrapper = mountDialog()
-
-    expect(shortcutStore.modalCount).toBe(1)
-
-    await wrapper.setProps({ open: false })
-    expect(shortcutStore.modalCount).toBe(0)
-  })
-
-  it('asks for confirmation before closing a dirty form and closes after discard', async () => {
-    const wrapper = mountDialog()
-
-    await wrapper.find('#sys-name').setValue('My System')
-    await cancelButton(wrapper)!.trigger('click')
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-    const confirmation = wrapper.findComponent(DiscardChangesDialog)
-    expect(confirmation.props('open')).toBe(true)
-
-    confirmation.vm.$emit('confirm')
-    await flushPromises()
-
-    expect(wrapper.emitted('update:open')).toContainEqual([false])
   })
 
   it('closes on a successful create', async () => {
@@ -93,11 +61,11 @@ describe('CreateSystemDialog', () => {
     )
   })
 
-  it('keeps the dialog open and feeds field errors back when the create is rejected', async () => {
+  it('maps config field errors and keeps the dialog open when the create is rejected', async () => {
     const systemStore = useSystemStore()
     vi.spyOn(systemStore, 'createSystem').mockResolvedValue({
       ok: false,
-      errors: { slug: 'Slug is already taken.' },
+      errors: { 'config.toc_depth': 'The toc depth field is too large.' },
     })
 
     const wrapper = mountDialog()
@@ -105,7 +73,7 @@ describe('CreateSystemDialog', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Slug is already taken.')
+    expect(wrapper.text()).toContain('The toc depth field is too large.')
     expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 })

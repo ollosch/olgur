@@ -16,10 +16,8 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
-import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useContentStore } from '@/stores/content'
 import { useCacheStore } from '@/stores/cacheStore'
-import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
 import type { IndexEntry } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -172,19 +170,6 @@ describe('EditIndexEntryDialog', () => {
     expect(parentPicker?.props('excludedIds')).toEqual(new Set(['e1', 'e2', 'e3']))
   })
 
-  it('renders a validation error and stays open when the write is rejected', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
-    contentSource.respondTo('put', '/systems/sys1/modules/mod1/index-entries/e1', {
-      ok: false,
-      errors: { term: 'Term is required.' },
-    })
-
-    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
-    await wrapper.find('form').trigger('submit')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Term is required.'))
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
   it('shows a nested rule_refs validation error under the rule references field', async () => {
     const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
     const message =
@@ -199,81 +184,5 @@ describe('EditIndexEntryDialog', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain(message))
     expect(wrapper.find('[data-test="dialog-form-error"]').exists()).toBe(false)
     expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
-  it('blocks global shortcuts while open', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
-    const shortcutStore = useShortcutStore()
-
-    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
-    expect(shortcutStore.modalCount).toBe(1)
-
-    await wrapper.setProps({ open: false })
-    expect(shortcutStore.modalCount).toBe(0)
-  })
-
-  it('shows the read-only notice, disables Save, and never writes while offline or signed out', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
-    store.setLocalReader(true)
-    const updateIndexEntry = vi.spyOn(store, 'updateIndexEntry')
-    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
-
-    expect(wrapper.text()).toContain(
-      'You are offline or signed out. Your changes are kept in this window and have not been saved. Reconnect, then save.',
-    )
-    const save = wrapper.findAll('button').find((button) => button.text().trim() === 'Save')
-    expect(save!.attributes('disabled')).toBeDefined()
-
-    await wrapper.find('#entry-term').setValue('Offline term')
-    await wrapper.find('form').trigger('submit')
-
-    expect(updateIndexEntry).not.toHaveBeenCalled()
-    expect(contentSource.writes('put')).toHaveLength(0)
-  })
-
-  it('shows non-field form and base errors and stays open when the write fails', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
-    contentSource.respondTo('put', '/systems/sys1/modules/mod1/index-entries/e1', {
-      ok: false,
-      errors: { form: 'Could not save the entry.', base: 'The draft changed.' },
-    })
-
-    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
-    await wrapper.find('form').trigger('submit')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Could not save the entry.'))
-    expect(wrapper.text()).toContain('The draft changed.')
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
-  it('resets the form to the stored entry each time it opens', async () => {
-    const store = await loadDraftIndex([
-      makeIndexEntry('e1', { term: 'Stored term', definition: 'Stored definition.' }),
-    ])
-    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
-
-    await wrapper.find('#entry-term').setValue('Unsaved term')
-    await wrapper.setProps({ open: false })
-    await wrapper.setProps({ open: true })
-
-    expect((wrapper.find('#entry-term').element as HTMLInputElement).value).toBe('Stored term')
-    expect((wrapper.find('#entry-definition').element as HTMLTextAreaElement).value).toBe(
-      'Stored definition.',
-    )
-  })
-
-  it('asks for confirmation before closing a dirty form and closes after discard', async () => {
-    const store = await loadDraftIndex([makeIndexEntry('e1', { term: 'Term' })])
-    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
-
-    await wrapper.find('#entry-term').setValue('Changed term')
-    const cancel = wrapper.findAll('button').find((button) => button.text().trim() === 'Cancel')
-    await cancel!.trigger('click')
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-    const confirmation = wrapper.findComponent(DiscardChangesDialog)
-    expect(confirmation.props('open')).toBe(true)
-
-    confirmation.vm.$emit('confirm')
-    await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
   })
 })

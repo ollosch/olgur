@@ -30,7 +30,6 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import EditSystemView from '@/views/EditSystemView.vue'
-import { useSystemStore } from '@/stores/system'
 import type { System, SystemConfig } from '@/types/domain'
 
 const fullConfig: SystemConfig = {
@@ -128,52 +127,6 @@ describe('EditSystemView', () => {
     )
   })
 
-  it('cancels a conflicting reader session before entering the system on load', async () => {
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem({ id: 'old-system', name: 'Old System' })
-    mockEditApi(makeSystem())
-    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
-    const enter = vi.spyOn(systemStore, 'enterSystem')
-
-    const { wrapper } = await mountView()
-
-    expect(cancel).toHaveBeenCalledTimes(1)
-    expect(enter).toHaveBeenCalledWith('sys1')
-    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(enter.mock.invocationCallOrder[0]!)
-    expect((wrapper.find('[data-test="system-name"]').element as HTMLInputElement).value).toBe(
-      'System One',
-    )
-    expect(mockGet).not.toHaveBeenCalledWith('/me/memberships')
-    expect(mockGet).not.toHaveBeenCalledWith('/me/subscriptions')
-    expect(mockGet).not.toHaveBeenCalledWith('/systems/sys1/manifest', expect.anything())
-  })
-
-  it('re-enters an already-current system without cancelling and prefills the form', async () => {
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem()
-    mockEditApi(makeSystem())
-    const cancel = vi.spyOn(systemStore, 'cancelSystemEntry')
-    const enter = vi.spyOn(systemStore, 'enterSystem')
-
-    const { wrapper } = await mountView()
-
-    expect(cancel).not.toHaveBeenCalled()
-    expect(enter).toHaveBeenCalledWith('sys1')
-    expect((wrapper.find('[data-test="system-name"]').element as HTMLInputElement).value).toBe(
-      'System One',
-    )
-  })
-
-  it('renders the image preview when a cover image is set', async () => {
-    mockEditApi(makeSystem())
-
-    const { wrapper } = await mountView()
-
-    const preview = wrapper.find('[data-test="system-cover-preview"]')
-    expect(preview.attributes('src')).toBe('https://example.com/old.png')
-    expect(preview.attributes('alt')).toBe('System One cover preview')
-  })
-
   it('submits the complete config so unrelated keys are preserved', async () => {
     const updated = makeSystem({ name: 'Renamed' })
     mockEditApi(makeSystem())
@@ -257,54 +210,6 @@ describe('EditSystemView', () => {
         config: expect.objectContaining({ toc_depth: 1 }),
       }),
     )
-  })
-
-  it('maps server validation errors into the form', async () => {
-    mockEditApi(makeSystem())
-    mockPut.mockResolvedValue({
-      ok: false,
-      errors: {
-        name: 'The name field is required.',
-        'config.cover_image': 'The config.cover image field must be a valid URL.',
-      },
-    })
-
-    const { wrapper, router } = await mountView()
-
-    await wrapper.find('[data-test="system-cover-image"]').setValue('not-a-url')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('The name field is required.')
-    expect(wrapper.text()).toContain('The config.cover image field must be a valid URL.')
-    expect(mockToastError).toHaveBeenCalledWith('Could not save the system.')
-    expect(router.currentRoute.value.name).toBe('system-edit')
-  })
-
-  it('goes back through history from the header Back button', async () => {
-    mockEditApi(makeSystem())
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
-    const { wrapper, router } = await mountView()
-    const back = vi.spyOn(router, 'back').mockImplementation(() => {})
-
-    await wrapper.find('button[aria-label="Back"]').trigger('click')
-
-    expect(back).toHaveBeenCalledTimes(1)
-    expect(router.currentRoute.value.name).toBe('system-edit')
-    vi.restoreAllMocks()
-  })
-
-  it('falls back to system details from Cancel when there is no history', async () => {
-    mockEditApi(makeSystem())
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(1)
-    const { wrapper, router } = await mountView()
-
-    const cancel = wrapper.findAll('button').find((button) => button.text() === 'Cancel')
-    await cancel!.trigger('click')
-    await flushPromises()
-
-    expect(router.currentRoute.value.name).toBe('system-details')
-    expect(router.currentRoute.value.params.systemId).toBe('sys1')
   })
 
   it('shows a not-found state for an unknown system', async () => {

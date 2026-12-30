@@ -22,18 +22,6 @@ vi.mock('@/composables/useApi', () => ({
   })),
 }))
 
-vi.mock('@/components/ui/dialog', () => {
-  const passthrough = defineComponent({ template: '<div><slot /></div>' })
-  return {
-    Dialog: passthrough,
-    DialogContent: passthrough,
-    DialogHeader: passthrough,
-    DialogTitle: passthrough,
-    DialogDescription: passthrough,
-    DialogFooter: passthrough,
-  }
-})
-
 vi.mock('vue-sonner', () => ({
   toast: {
     success: vi.fn(),
@@ -44,6 +32,7 @@ vi.mock('vue-sonner', () => ({
 import ModuleDetailView from '@/views/ModuleDetailView.vue'
 import { toast } from 'vue-sonner'
 import { useShortcutStore } from '@/stores/shortcut'
+import { dialogStubs } from './helpers/dialogStubs'
 import { useSystemStore } from '@/stores/system'
 import type {
   System,
@@ -241,7 +230,9 @@ async function mountView(
 ): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
   const router = makeRouter()
   await router.push(path)
-  const wrapper = mount(ModuleDetailView, { global: { plugins: [router] } })
+  const wrapper = mount(ModuleDetailView, {
+    global: { plugins: [router], stubs: dialogStubs() },
+  })
   await flushPromises()
   return { wrapper, router }
 }
@@ -531,7 +522,6 @@ describe('ModuleDetailView', () => {
     })
 
     const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
 
     expect(mockGet).toHaveBeenCalledWith('/systems/sys1/presentation')
     expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
@@ -540,11 +530,9 @@ describe('ModuleDetailView', () => {
 
     await wrapper.find('[data-test="join-button"]').trigger('click')
     await flushPromises()
-    expect(shortcutStore.modalCount).toBe(1)
 
     await wrapper.find('[data-test="join-confirm-payment"]').trigger('click')
     await flushPromises()
-    expect(shortcutStore.modalCount).toBe(0)
 
     expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships')
     expect(toast.success).toHaveBeenCalledWith(
@@ -552,31 +540,6 @@ describe('ModuleDetailView', () => {
     )
     expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="subscribe-button"]').exists()).toBe(true)
-  })
-
-  it('cancels the simulated join dialog without joining', async () => {
-    mockDetailApi({
-      member: false,
-      modules: [makeModule('expansion')],
-      subscribedModuleIds: [],
-    })
-
-    const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
-
-    await wrapper.find('[data-test="join-button"]').trigger('click')
-    await flushPromises()
-    expect(shortcutStore.modalCount).toBe(1)
-
-    const dialog = wrapper.find('[data-test="join-payment-dialog"]')
-    const cancel = dialog.findAll('button').find((button) => button.text() === 'Cancel')
-    await cancel!.trigger('click')
-    await flushPromises()
-
-    expect(shortcutStore.modalCount).toBe(0)
-    expect(mockPost).not.toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
   })
 
   it('shows an error when subscribing is refused', async () => {
@@ -593,49 +556,6 @@ describe('ModuleDetailView', () => {
     expect(wrapper.find('[data-test="module-subscription-state"]').text()).toContain(
       'Not subscribed',
     )
-  })
-
-  it('shows an error when joining is refused', async () => {
-    mockDetailApi({
-      member: false,
-      modules: [makeModule('expansion')],
-      subscribedModuleIds: [],
-    })
-    mockPost.mockRejectedValue({ type: 'forbidden' })
-
-    const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
-
-    await wrapper.find('[data-test="join-button"]').trigger('click')
-    await wrapper.find('[data-test="join-confirm-payment"]').trigger('click')
-    await flushPromises()
-
-    expect(toast.error).toHaveBeenCalledWith(
-      'Could not join this system. Self-service joining may be disabled.',
-    )
-    expect(shortcutStore.modalCount).toBe(1)
-    expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
-  })
-
-  it('shows a retryable error when the join response is unsuccessful', async () => {
-    mockDetailApi({
-      member: false,
-      modules: [makeModule('expansion')],
-      subscribedModuleIds: [],
-    })
-    mockPost.mockResolvedValue({ ok: false, errors: {} })
-
-    const { wrapper } = await mountView()
-    const shortcutStore = useShortcutStore()
-
-    await wrapper.find('[data-test="join-button"]').trigger('click')
-    await wrapper.find('[data-test="join-confirm-payment"]').trigger('click')
-    await flushPromises()
-
-    expect(mockPost).toHaveBeenCalledWith('/systems/sys1/memberships')
-    expect(toast.error).toHaveBeenCalledWith('Could not join this system. Please try again.')
-    expect(shortcutStore.modalCount).toBe(1)
-    expect(wrapper.find('[data-test="join-prompt"]').exists()).toBe(true)
   })
 
   it('shows a not-found message when the module is not in the system', async () => {

@@ -106,4 +106,38 @@ describe('useSimulatedJoin', () => {
     expect(join.joining.value).toBe(false)
     expect(mockToastError).not.toHaveBeenCalled()
   })
+
+  it('reports a rejected join and keeps the dialog open', async () => {
+    const membershipStore = useMembershipStore()
+    vi.spyOn(membershipStore, 'joinSystem').mockRejectedValue(new Error('forbidden'))
+    const onJoined = vi.fn()
+    const { join } = mountJoin({ systemId: 'sys1', onJoined })
+
+    join.openJoin()
+    await join.confirmJoin()
+
+    expect(mockToastError).toHaveBeenCalledWith(
+      'Could not join this system. Self-service joining may be disabled.',
+    )
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(join.joinOpen.value).toBe(true)
+    expect(join.joining.value).toBe(false)
+    expect(onJoined).not.toHaveBeenCalled()
+  })
+
+  it('reports an unsuccessful join response and keeps the dialog open', async () => {
+    const membershipStore = useMembershipStore()
+    vi.spyOn(membershipStore, 'joinSystem').mockResolvedValue({ ok: false, errors: {} })
+    const onJoined = vi.fn()
+    const { join } = mountJoin({ systemId: 'sys1', onJoined })
+
+    join.openJoin()
+    await join.confirmJoin()
+
+    expect(mockToastError).toHaveBeenCalledWith('Could not join this system. Please try again.')
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(join.joinOpen.value).toBe(true)
+    expect(join.joining.value).toBe(false)
+    expect(onJoined).not.toHaveBeenCalled()
+  })
 })

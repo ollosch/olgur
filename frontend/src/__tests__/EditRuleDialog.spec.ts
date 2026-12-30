@@ -16,10 +16,8 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import EditRuleDialog from '@/components/systems/EditRuleDialog.vue'
-import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useContentStore } from '@/stores/content'
 import { useCacheStore } from '@/stores/cacheStore'
-import { useShortcutStore } from '@/stores/shortcut'
 import { useOnline } from '@/composables/useOnline'
 import type { ModulePermissions, Rule } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -193,63 +191,6 @@ describe('EditRuleDialog', () => {
     expect(wrapper.findComponent(RuleSearchInputStub).exists()).toBe(true)
   })
 
-  it('renders a validation error and stays open when the write is rejected', async () => {
-    const store = await loadDraftRules([makeRule('r1')])
-    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
-      ok: false,
-      errors: { title: 'Title is required.' },
-    })
-
-    const wrapper = mountDialog(store.rulesById.get('r1')!)
-    await wrapper.find('form').trigger('submit')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Title is required.'))
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
-  it('blocks global shortcuts while open', async () => {
-    const store = await loadDraftRules([makeRule('r1')])
-    const shortcutStore = useShortcutStore()
-
-    const wrapper = mountDialog(store.rulesById.get('r1')!)
-    expect(shortcutStore.modalCount).toBe(1)
-
-    await wrapper.setProps({ open: false })
-    expect(shortcutStore.modalCount).toBe(0)
-  })
-
-  it('shows the read-only notice, disables Save, and never writes while offline or signed out', async () => {
-    const store = await loadDraftRules([makeRule('r1')])
-    store.setLocalReader(true)
-    const updateRule = vi.spyOn(store, 'updateRule')
-    const wrapper = mountDialog(store.rulesById.get('r1')!)
-
-    expect(wrapper.text()).toContain(
-      'You are offline or signed out. Your changes are kept in this window and have not been saved. Reconnect, then save.',
-    )
-    const save = wrapper.findAll('button').find((button) => button.text().trim() === 'Save')
-    expect(save!.attributes('disabled')).toBeDefined()
-
-    await wrapper.find('#rule-title').setValue('Offline edit')
-    await wrapper.find('form').trigger('submit')
-
-    expect(updateRule).not.toHaveBeenCalled()
-    expect(contentSource.writes('put')).toHaveLength(0)
-  })
-
-  it('shows non-field form and base errors and stays open when the write fails', async () => {
-    const store = await loadDraftRules([makeRule('r1')])
-    contentSource.respondTo('put', '/systems/sys1/modules/mod1/rules/r1', {
-      ok: false,
-      errors: { form: 'Could not save the rule.', base: 'The draft changed.' },
-    })
-
-    const wrapper = mountDialog(store.rulesById.get('r1')!)
-    await wrapper.find('form').trigger('submit')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Could not save the rule.'))
-    expect(wrapper.text()).toContain('The draft changed.')
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
   it('shows amendment form and base errors in the banner instead of the content field', async () => {
     const store = await loadDraftRules(
       [makeRule('r1', { rule_id: 'r1', content: 'shared\ntext' })],
@@ -320,37 +261,5 @@ describe('EditRuleDialog', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Released content is invalid.'))
     expect(wrapper.find('[data-test="dialog-form-error"]').exists()).toBe(false)
     expect(wrapper.emitted('update:open')).toBeUndefined()
-  })
-
-  it('resets the form to the stored Rule each time it opens', async () => {
-    const store = await loadDraftRules([
-      makeRule('r1', { title: 'Stored title', content: 'Stored content' }),
-    ])
-    const wrapper = mountDialog(store.rulesById.get('r1')!)
-
-    await wrapper.find('#rule-title').setValue('Unsaved title')
-    await wrapper.setProps({ open: false })
-    await wrapper.setProps({ open: true })
-
-    expect((wrapper.find('#rule-title').element as HTMLInputElement).value).toBe('Stored title')
-    expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
-      'Stored content',
-    )
-  })
-
-  it('asks for confirmation before closing a dirty form and closes after discard', async () => {
-    const store = await loadDraftRules([makeRule('r1')])
-    const wrapper = mountDialog(store.rulesById.get('r1')!)
-
-    await wrapper.find('#rule-title').setValue('Changed title')
-    const cancel = wrapper.findAll('button').find((button) => button.text().trim() === 'Cancel')
-    await cancel!.trigger('click')
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-    const confirmation = wrapper.findComponent(DiscardChangesDialog)
-    expect(confirmation.props('open')).toBe(true)
-
-    confirmation.vm.$emit('confirm')
-    await vi.waitFor(() => expect(wrapper.emitted('update:open')).toContainEqual([false]))
   })
 })

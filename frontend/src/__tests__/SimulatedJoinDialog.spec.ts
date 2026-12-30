@@ -1,21 +1,9 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
-vi.mock('@/components/ui/dialog', () => {
-  const passthrough = defineComponent({ template: '<div><slot /></div>' })
-  return {
-    Dialog: passthrough,
-    DialogContent: passthrough,
-    DialogHeader: passthrough,
-    DialogTitle: passthrough,
-    DialogDescription: passthrough,
-    DialogFooter: passthrough,
-  }
-})
-
 import SimulatedJoinDialog from '@/components/systems/SimulatedJoinDialog.vue'
+import { dialogStubs } from './helpers/dialogStubs'
 import { useShortcutStore } from '@/stores/shortcut'
 
 function mountDialog(overrides: Record<string, unknown> = {}) {
@@ -30,7 +18,7 @@ function mountDialog(overrides: Record<string, unknown> = {}) {
       confirmTest: 'confirm-payment',
       ...overrides,
     },
-    global: { plugins: [pinia] },
+    global: { plugins: [pinia], stubs: dialogStubs() },
   })
 }
 

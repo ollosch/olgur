@@ -80,17 +80,13 @@ describe('ResetPasswordRequestView', () => {
     })
   }
 
-  it('renders email input', async () => {
+  it('renders the email form', async () => {
     const wrapper = await mountView()
     expect(wrapper.find('input[type="email"]').exists()).toBe(true)
-  })
-
-  it('renders submit button', async () => {
-    const wrapper = await mountView()
     expect(wrapper.find('button[type="submit"]').exists()).toBe(true)
   })
 
-  it('calls auth.sendResetLink with email on submit', async () => {
+  it('calls auth.sendResetLink once with the email on submit', async () => {
     mockSendResetLink.mockResolvedValue({ ok: true, data: undefined })
     const wrapper = await mountView()
 
@@ -98,18 +94,7 @@ describe('ResetPasswordRequestView', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(mockSendResetLink).toHaveBeenCalledWith({ email: 'user@example.com' })
-  })
-
-  it('calls sendResetLink once per submit', async () => {
-    mockSendResetLink.mockResolvedValue({ ok: true, data: undefined })
-    const wrapper = await mountView()
-
-    await wrapper.find('input[type="email"]').setValue('user@example.com')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(mockSendResetLink).toHaveBeenCalledOnce()
+    expect(mockSendResetLink).toHaveBeenCalledExactlyOnceWith({ email: 'user@example.com' })
   })
 
   it('button is disabled when loading', async () => {

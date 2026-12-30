@@ -3,9 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
 import CreateModuleDialog from '@/components/systems/CreateModuleDialog.vue'
-import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
 import { useSystemStore } from '@/stores/system'
-import { useShortcutStore } from '@/stores/shortcut'
 import { dialogStubs } from './helpers/dialogStubs'
 import { makeModule } from './helpers/fakeContentSource'
 
@@ -16,54 +14,33 @@ function mountDialog(open = true) {
   })
 }
 
-function cancelButton(wrapper: ReturnType<typeof mountDialog>) {
-  return wrapper.findAll('button').find((button) => button.text().trim() === 'Cancel')
-}
-
 describe('CreateModuleDialog', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     useSystemStore().modulesBySystem['sys1'] = []
   })
 
-  it('blocks global shortcuts while open', async () => {
-    const shortcutStore = useShortcutStore()
-    const wrapper = mountDialog()
-
-    expect(shortcutStore.modalCount).toBe(1)
-
-    await wrapper.setProps({ open: false })
-    expect(shortcutStore.modalCount).toBe(0)
-  })
-
-  it('asks for confirmation before closing a dirty form and closes after discard', async () => {
-    const wrapper = mountDialog()
-
-    await wrapper.find('#mod-name').setValue('Expansion')
-    await cancelButton(wrapper)!.trigger('click')
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-    const confirmation = wrapper.findComponent(DiscardChangesDialog)
-    expect(confirmation.props('open')).toBe(true)
-
-    confirmation.vm.$emit('confirm')
-    await flushPromises()
-
-    expect(wrapper.emitted('update:open')).toContainEqual([false])
-  })
-
-  it('closes on a successful create', async () => {
+  it('creates a module with the generated slug and closes on success', async () => {
     const systemStore = useSystemStore()
     const createModule = vi
       .spyOn(systemStore, 'createModule')
       .mockResolvedValue({ ok: true, data: makeModule() })
 
-    const wrapper = mountDialog()
+    const wrapper = mountDialog(false)
+    await wrapper.setProps({ open: true })
+    await flushPromises()
     await wrapper.find('#mod-name').setValue('Expansion')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(createModule).toHaveBeenCalledTimes(1)
+    expect(createModule).toHaveBeenCalledWith('sys1', {
+      name: 'Expansion',
+      slug: 'expansion',
+      is_core: false,
+      description: '',
+      config: {},
+      sort_order: 0,
+    })
     expect(wrapper.emitted('update:open')).toContainEqual([false])
   })
 

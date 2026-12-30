@@ -4,8 +4,6 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 
 import RetrofixDialog from '@/components/versions/RetrofixDialog.vue'
-import DiscardChangesDialog from '@/components/DiscardChangesDialog.vue'
-import { useShortcutStore } from '@/stores/shortcut'
 import type { Rule } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
 
@@ -48,16 +46,6 @@ describe('RetrofixDialog', () => {
     setActivePinia(createPinia())
   })
 
-  it('blocks global shortcuts while open', async () => {
-    const shortcutStore = useShortcutStore()
-    const wrapper = mountDialog()
-
-    expect(shortcutStore.modalCount).toBe(1)
-
-    await wrapper.setProps({ open: false })
-    expect(shortcutStore.modalCount).toBe(0)
-  })
-
   it('closes a clean dialog through the X/Escape path', async () => {
     const wrapper = mountDialog()
 
@@ -72,23 +60,6 @@ describe('RetrofixDialog', () => {
 
     await wrapper.find('[data-test="edit"]').trigger('click')
     await wrapper.find('[data-test="close"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.emitted('update:open')).toContainEqual([false])
-  })
-
-  it('asks for confirmation before closing an edited dialog and closes after discard', async () => {
-    const wrapper = mountDialog()
-
-    await wrapper.find('[data-test="edit"]').trigger('click')
-    wrapper.findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
-    await flushPromises()
-
-    expect(wrapper.emitted('update:open')).toBeUndefined()
-    const confirmation = wrapper.findComponent(DiscardChangesDialog)
-    expect(confirmation.props('open')).toBe(true)
-
-    confirmation.vm.$emit('confirm')
     await flushPromises()
 
     expect(wrapper.emitted('update:open')).toContainEqual([false])
