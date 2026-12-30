@@ -3,7 +3,7 @@
 Status: ready-for-agent
 Type: spec
 Date: 2026-12-30
-Source: ADR-0003 (`docs/adr/0003-table-model.md`) and owner direction in the ADR discussion.
+Source: ADR-0003 (`docs/adr/0003-table-model.md`) and owner direction in the ADR discussion, updated by the Table modifier buckets decision moved from `.scratch/next-features.md`.
 
 ## Problem Statement
 
@@ -13,7 +13,7 @@ The Tank Tool currently owns a full To Hit process: wave of Attack Conditions, c
 
 ## Solution
 
-Introduce the semi-smart basic table model as the default for all database-backed tables: a Table is stored as Game data, rendered by the generic Table surface, and may contain selectable Modifier entries whose signed numeric values contribute to named additive totals/buckets. The reader toggles Modifiers and sees the sums. The model contains no cross-referencing, column resolution, dependent visibility, auto-selection, or conditional logic.
+Introduce the semi-smart basic table model as the default for all database-backed tables: a Table is stored as Game data, rendered by the generic Table surface, and may contain selectable Modifier entries whose signed numeric values contribute to named **Modifier buckets** (for example Firepower or Die Roll Modifier). Clicking a Modifier adds it to its matching bucket, and the reader sees the bucket sums. Generic Tables support only Modifier buckets; there is no other logic beyond this UI chrome, with no cross-referencing, column resolution, dependent visibility, auto-selection, conditional logic, or rules evaluation.
 
 Make the ASL To Hit and To Kill tables basic semi-smart Tables. They appear in the Table picker alongside other active Tables, with their reference grids, notes, rule links, and selectable additive modifier rows.
 
@@ -61,14 +61,15 @@ Move the ASL Infantry Fire Table (IFT) out of the generic database Table path an
 ### Table classes and boundaries
 
 - Follow ADR-0003: every Table is either a **semi-smart table** (basic table model) or a **complex table**.
-- Semi-smart tables are database-backed Game data and use the generic Table surface. They support reference blocks plus additive Modifier selection and named totals/buckets only.
+- Semi-smart tables are database-backed Game data and use the generic Table surface. They support reference blocks plus Modifier bucket selection and additive bucket sums only.
 - Complex tables own their data/rendering/logic in code and are surfaced as System resources alongside basic tables. They do not use the generic additive renderer for their logic.
 - Tools remain separate from table classes. The TEC tool is unchanged, and the Tank Tool remains a data browser with one narrow given-hit TK ratio calculation seam.
-- The generic table model must not grow triggers, conditional visibility, automatic selection, cross-reference lookup, column resolution, or rules evaluation.
+- The generic table model must not grow triggers, conditional visibility, automatic selection, cross-reference lookup, column resolution, rules evaluation, or any other logic beyond Modifier buckets and their UI chrome.
 
 ### Basic semi-smart table contract
 
-- A semi-smart table's content declares one or more named additive totals/buckets and Modifier entries that may contribute an explicit signed integer amount to a declared bucket.
+- A semi-smart table's content declares one or more named Modifier buckets (for example Firepower, Die Roll Modifier) and Modifier entries that may contribute an explicit signed integer amount to a declared bucket.
+- Clicking a Modifier adds it to its matching Modifier bucket and clicking it again removes it; the only behavior is this UI chrome plus the bucket sums. No other logic exists beyond Modifier buckets.
 - Display strings remain display-only. Numeric contribution comes from explicit structured data, never from parsing labels or display values such as "+2" or "+x".
 - Entries without an explicit additive contribution stay passive reference content.
 - The reader can toggle eligible Modifier entries on/off, and the Table surface displays each bucket's current sum. A reset/clear action clears selections for the open table.
