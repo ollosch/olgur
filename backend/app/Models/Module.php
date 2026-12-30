@@ -95,29 +95,16 @@ final class Module extends Model
     }
 
     /**
-     * The module's sequence-of-play row, if it defines one.
+     * The module's row of a Game data type, if it defines one.
      *
-     * A module has at most one SOP, enforced under the Module-locked Draft
-     * mutation seam (with early request validation for ordinary 422s).
-     */
-    public function sop(): ?GameDatum
-    {
-        return $this->gameData()
-            ->where('type', GameDataType::Sop->value)
-            ->first();
-    }
-
-    /**
-     * The module's formation roster row, if it defines one.
-     *
-     * A module has at most one formation roster, enforced under the
+     * Singleton kinds are limited to one row per Module under the
      * Module-locked Draft mutation seam (with early request validation for
      * ordinary 422s).
      */
-    public function formation(): ?GameDatum
+    public function gameDatumOfType(GameDataType $type): ?GameDatum
     {
         return $this->gameData()
-            ->where('type', GameDataType::Formation->value)
+            ->where('type', $type->value)
             ->first();
     }
 

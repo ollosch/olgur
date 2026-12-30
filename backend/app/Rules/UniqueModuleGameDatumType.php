@@ -11,7 +11,7 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Translation\PotentiallyTranslatedString;
 
-final readonly class UniqueModuleSop implements ValidationRule
+final readonly class UniqueModuleGameDatumType implements ValidationRule
 {
     public function __construct(
         private Module $module,
@@ -25,14 +25,17 @@ final readonly class UniqueModuleSop implements ValidationRule
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if ($value !== GameDataType::Sop->value) {
+        $type = is_string($value) ? GameDataType::tryFrom($value) : null;
+        $message = $type?->singletonMessage();
+
+        if ($type === null || $message === null) {
             return;
         }
 
-        $existing = $this->module->sop();
+        $existing = $this->module->gameDatumOfType($type);
 
         if ($existing instanceof GameDatum && (! $this->ignored instanceof GameDatum || ! $existing->is($this->ignored))) {
-            $fail('This module already has a sequence of play.');
+            $fail($message);
         }
     }
 }

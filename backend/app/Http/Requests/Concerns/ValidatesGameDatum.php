@@ -7,8 +7,7 @@ namespace App\Http\Requests\Concerns;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\Module;
-use App\Rules\UniqueModuleFormation;
-use App\Rules\UniqueModuleSop;
+use App\Rules\UniqueModuleGameDatumType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
@@ -38,8 +37,7 @@ trait ValidatesGameDatum
             'type' => [
                 'required',
                 Rule::enum(GameDataType::class),
-                new UniqueModuleSop($module, $ignored),
-                new UniqueModuleFormation($module, $ignored),
+                new UniqueModuleGameDatumType($module, $ignored),
             ],
             'slug' => ['required', 'string', 'max:255', $slug],
             'name' => ['required', 'string', 'max:255'],

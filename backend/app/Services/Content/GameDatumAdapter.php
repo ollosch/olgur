@@ -33,20 +33,16 @@ final readonly class GameDatumAdapter extends AbstractContentEntityAdapter
      */
     public function assertDraftWriteAllowed(Module $module, ?Model $entity, array $attributes): void
     {
-        /** @var string $type */
-        $type = $attributes['type'];
+        /** @var string $typeValue */
+        $typeValue = $attributes['type'];
+        $type = GameDataType::tryFrom($typeValue);
+        $message = $type?->singletonMessage();
 
-        $message = match ($type) {
-            GameDataType::Sop->value => 'This module already has a sequence of play.',
-            GameDataType::Formation->value => 'This module already has a formation roster.',
-            default => null,
-        };
-
-        if ($message === null) {
+        if ($type === null || $message === null) {
             return;
         }
 
-        $query = $module->gameData()->where('type', $type);
+        $query = $module->gameData()->where('type', $type->value);
 
         if ($entity instanceof GameDatum) {
             $query->whereKeyNot($entity->id);

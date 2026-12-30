@@ -8,7 +8,7 @@
 - SOP source data is a single JSON object and must follow the standard `SopDocument` schema used by the frontend viewer (`frontend/src/tools/sop/types.ts`, summarized in [frontend/types.md](frontend/types.md)); the backend stores it opaquely and the frontend owns viewer parsing.
 - The SOP source JSON `title` (trimmed) becomes the imported `game_data.name`; when the title is absent or empty the name falls back to `Sequence of Play`.
 - The imported record keeps the known `id` `asop` and slug `sop-asop`.
-- A module has at most one `sop` row (enforced by `App\Rules\UniqueModuleSop`; see [backend.md](backend.md)).
+- A module has at most one `sop` row (declared by `GameDataType::singletonMessage()` and enforced by `App\Rules\UniqueModuleGameDatumType`; see [backend.md](backend.md)).
 
 ## Membership SOP Preferences
 
@@ -20,6 +20,6 @@
 
 ## Key Files
 
-- Import: `backend/app/Services/Import/GameImportModuleProcessor.php`, `backend/app/Services/Import/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `backend/app/Rules/UniqueModuleSop.php`
+- Import: `backend/app/Services/Import/GameImportModuleProcessor.php`, `backend/app/Services/Import/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `backend/app/Rules/UniqueModuleGameDatumType.php`
 - Preferences: `backend/app/Data/MembershipConfig.php`, `backend/app/Http/Requests/UpdateMembershipConfigRequest.php`
 - Frontend SOP contract/viewer: `frontend/src/tools/sop/types.ts`, `frontend/src/tools/sop/components/SequenceOfPlay.vue`, `frontend/src/tools/sop/lib/sopContent.ts`

@@ -586,7 +586,7 @@ test('update allows changing a non-sop datum into the module sop when none exist
         'content' => ['phases' => []],
     ])->assertSuccessful()->assertJsonPath('data.type', 'sop');
 
-    expect($module->sop()?->is($table))->toBeTrue();
+    expect($module->gameDatumOfType(GameDataType::Sop)?->is($table))->toBeTrue();
 });
 
 test('update allows changing a datum to a non-sop type', function (): void {
