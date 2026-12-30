@@ -5,6 +5,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import type { Pinia } from 'pinia'
 
 import SopSurface from '@/components/game-data/SopSurface.vue'
+import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useShortcutStore } from '@/stores/shortcut'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -74,6 +75,20 @@ function mountSurface(options: { pinia?: Pinia; open?: boolean; sop?: GameDatum 
     },
   )
   return { wrapper, open, sop, pinia }
+}
+
+async function search(
+  wrapper: ReturnType<typeof mountSurface>['wrapper'],
+  value: string,
+): Promise<void> {
+  vi.useFakeTimers()
+  try {
+    await wrapper.find('[data-sop-search]').setValue(value)
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+  } finally {
+    vi.useRealTimers()
+  }
 }
 
 describe('SopSurface — responsive surfaces', () => {
@@ -497,7 +512,7 @@ describe('SopSurface — retained session state', () => {
     const { wrapper, open } = mountSurface()
 
     await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
-    await wrapper.find('[data-sop-search]').setValue('Rally')
+    await search(wrapper, 'Rally')
 
     expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'true',
@@ -576,7 +591,7 @@ describe('SopSurface — retained session state', () => {
     const { wrapper, sop } = mountSurface()
 
     await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
-    await wrapper.find('[data-sop-search]').setValue('Rally')
+    await search(wrapper, 'Rally')
 
     sop.value = makeSop('sop-2', 'Second Sequence of Play')
     await nextTick()

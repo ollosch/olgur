@@ -15,6 +15,7 @@ import {
   filterSopPreGame,
   isConditionVisible,
 } from '@/lib/sopContent'
+import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import type { SopDocument, SopPhase, SopPreferenceState, SopViewerState } from '@/types/sop'
 
 type SaveSopPreferences = (state: SopPreferenceState) => boolean | Promise<boolean>
@@ -57,6 +58,29 @@ const searchQuery = computed({
   },
 })
 
+// Typing updates the input immediately but only re-renders the filtered SOP
+// after a short pause; a matching query can mount hundreds of rule links.
+const debouncedQuery = ref(searchQuery.value.trim())
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+function cancelSearchDebounce(): void {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
+}
+
+watch(
+  () => searchQuery.value.trim(),
+  (value) => {
+    cancelSearchDebounce()
+    searchDebounceTimer = setTimeout(() => {
+      searchDebounceTimer = null
+      debouncedQuery.value = value
+    }, SEARCH_DEBOUNCE_MS)
+  },
+)
+
 // The viewer owns only an editable serializable copy. Persistence is a
 // separate adapter supplied by the surface so Scenario/Tool hooks can replace
 // membership storage later.
@@ -97,14 +121,19 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   saveScrollPosition()
+  cancelSearchDebounce()
   document.removeEventListener('keydown', onKeyDown, { capture: true })
 })
 
 // Switching to another SOP while the surface stays open supplies a different
-// viewer state; restore its offset after the new content has rendered.
+// viewer state; apply its saved query and restore its offset immediately.
 watch(
   () => viewerState.value,
-  restoreScrollPosition,
+  () => {
+    cancelSearchDebounce()
+    debouncedQuery.value = searchQuery.value.trim()
+    restoreScrollPosition()
+  },
   { flush: 'post' },
 )
 
@@ -179,7 +208,7 @@ function toggleGroupExpanded(slug: string): void {
   viewerState.value.expandedGroups = next
 }
 
-const query = computed(() => searchQuery.value.trim())
+const query = computed(() => debouncedQuery.value.trim())
 
 const introLines = computed(() =>
   filterSopLines(props.content.intro ?? [], query.value, visibility.value),

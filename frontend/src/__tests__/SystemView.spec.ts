@@ -32,6 +32,7 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import SystemView from '@/views/SystemView.vue'
+import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import TerrainChartSurface from '@/components/game-data/TerrainChartSurface.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
@@ -1798,7 +1799,14 @@ describe('SystemView content loading', () => {
 
     await wrapper.find('[data-sop-section="pre-game"]').trigger('click')
     await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
-    await wrapper.find('[data-sop-search]').setValue('Rally')
+    vi.useFakeTimers()
+    try {
+      await wrapper.find('[data-sop-search]').setValue('Rally')
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+      await nextTick()
+    } finally {
+      vi.useRealTimers()
+    }
 
     await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
     await nextTick()
@@ -1813,7 +1821,14 @@ describe('SystemView content loading', () => {
       'true',
     )
 
-    await search.setValue('')
+    vi.useFakeTimers()
+    try {
+      await search.setValue('')
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+      await nextTick()
+    } finally {
+      vi.useRealTimers()
+    }
     expect(wrapper.find('[data-sop-section="pre-game"]').attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
       'true',

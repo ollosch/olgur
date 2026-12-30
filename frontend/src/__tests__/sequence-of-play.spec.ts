@@ -13,6 +13,7 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import SequenceOfPlay from '@/components/game-data/SequenceOfPlay.vue'
+import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import type {
   SopDocument,
   SopPreferenceState,
@@ -241,6 +242,17 @@ function section(wrapper: ReturnType<typeof mountSop>, key: string) {
 
 async function expandPhase(wrapper: ReturnType<typeof mountSop>, index = 0): Promise<void> {
   await section(wrapper, `phase:${index}`).trigger('click')
+}
+
+async function search(wrapper: ReturnType<typeof mountSop>, value: string): Promise<void> {
+  vi.useFakeTimers()
+  try {
+    await wrapper.find('[data-sop-search]').setValue(value)
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+    await nextTick()
+  } finally {
+    vi.useRealTimers()
+  }
 }
 
 function paragraphs(wrapper: ReturnType<typeof mountSop>): string[] {
@@ -752,9 +764,29 @@ describe('SequenceOfPlay', () => {
     expect(wrapper.text()).toContain('START of RPh')
   })
 
+  it('debounces filtering while the search input updates immediately', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountSop()
+      const input = wrapper.find('[data-sop-search]')
+      await input.setValue('PF markers')
+
+      expect((input.element as HTMLInputElement).value).toBe('PF markers')
+      expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('false')
+      expect(wrapper.text()).not.toContain('Remove PF markers')
+
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
+      await nextTick()
+      expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
+      expect(paragraph(wrapper, 'Remove PF markers')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('finds a phase description in search and expands the phase', async () => {
     const wrapper = mountSop()
-    await wrapper.find('[data-sop-search]').setValue('Rally phase note')
+    await search(wrapper, 'Rally phase note')
 
     expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('[data-sop-phase-description]').text()).toContain('Rally phase note.')
@@ -763,7 +795,7 @@ describe('SequenceOfPlay', () => {
 
   it('auto-expands matching phases during search and filters out other lines', async () => {
     const wrapper = mountSop()
-    await wrapper.find('[data-sop-search]').setValue('PF markers')
+    await search(wrapper, 'PF markers')
 
     expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
     expect(paragraph(wrapper, 'Remove PF markers')).toBeTruthy()
@@ -773,7 +805,7 @@ describe('SequenceOfPlay', () => {
 
   it('auto-expands matching pre-game content during search', async () => {
     const wrapper = mountSop()
-    await wrapper.find('[data-sop-search]').setValue('Base setup')
+    await search(wrapper, 'Base setup')
 
     expect(section(wrapper, 'pre-game').attributes('aria-expanded')).toBe('true')
     expect(paragraph(wrapper, 'Base setup.')).toBeTruthy()
@@ -785,10 +817,10 @@ describe('SequenceOfPlay', () => {
     await expandPhase(wrapper)
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeTruthy()
 
-    await wrapper.find('[data-sop-search]').setValue('PF markers')
+    await search(wrapper, 'PF markers')
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeUndefined()
 
-    await wrapper.find('[data-sop-search]').setValue('')
+    await search(wrapper, '')
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeTruthy()
     expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
   })
@@ -805,23 +837,23 @@ describe('SequenceOfPlay', () => {
     expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
     expect(paragraph(wrapper, 'Roll for reinforcements')).toBeTruthy()
 
-    await wrapper.find('[data-sop-search]').setValue('PF markers')
+    await search(wrapper, 'PF markers')
     expect(viewerState.searchQuery).toBe('PF markers')
 
-    await wrapper.find('[data-sop-search]').setValue('')
+    await search(wrapper, '')
     await section(wrapper, 'phase:0').trigger('click')
     expect(viewerState.expandedSections.has('phase:0')).toBe(false)
   })
 
   it('search ignores hidden-topic text and finds nested-list item text', async () => {
     const hidden = mountSop({ preferences: preferences(['night']) })
-    await hidden.find('[data-sop-search]').setValue('Cloaking')
+    await search(hidden, 'Cloaking')
 
     expect(hidden.find('[data-sop-empty]').exists()).toBe(true)
     expect(hidden.find('[data-sop-empty]').text()).toContain('No sequence of play data available.')
 
     const visible = mountSop({ preferences: preferences([]) })
-    await visible.find('[data-sop-search]').setValue('Cloaking')
+    await search(visible, 'Cloaking')
 
     expect(section(visible, 'phase:0').exists()).toBe(true)
     expect(paragraph(visible, 'Set up')!.text()).toContain('Cloaking')
