@@ -208,7 +208,11 @@ function toggleGroupExpanded(slug: string): void {
   viewerState.value.expandedGroups = next
 }
 
-const query = computed(() => debouncedQuery.value.trim())
+const MIN_SEARCH_LENGTH = 2
+const query = computed(() => {
+  const value = debouncedQuery.value.trim()
+  return value.length >= MIN_SEARCH_LENGTH ? value : ''
+})
 
 const introLines = computed(() =>
   filterSopLines(props.content.intro ?? [], query.value, visibility.value),

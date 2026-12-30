@@ -784,6 +784,19 @@ describe('SequenceOfPlay', () => {
     }
   })
 
+  it('ignores single-character search queries', async () => {
+    const wrapper = mountSop()
+    await search(wrapper, 'P')
+
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('false')
+    expect(section(wrapper, 'phase:1').exists()).toBe(true)
+    expect(paragraph(wrapper, 'Remove PF markers')).toBeUndefined()
+
+    await search(wrapper, 'PF')
+    expect(section(wrapper, 'phase:0').attributes('aria-expanded')).toBe('true')
+    expect(paragraph(wrapper, 'Remove PF markers')).toBeTruthy()
+  })
+
   it('finds a phase description in search and expands the phase', async () => {
     const wrapper = mountSop()
     await search(wrapper, 'Rally phase note')
