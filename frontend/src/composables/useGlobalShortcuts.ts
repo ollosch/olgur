@@ -7,7 +7,7 @@ import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useSystemStore } from '@/stores/system'
 import { useSearchToolRegistry } from '@/composables/useSearchToolRegistry'
 import { isTerrainChartAvailableSystem } from '@/tools/terrain-chart/lib/terrainChart'
-import type { QuickslotBinding, QuickslotDigit } from '@/types/domain'
+import type { QuickslotDigit } from '@/types/domain'
 
 export function useGlobalShortcuts(): void {
   const shortcutStore = useShortcutStore()
@@ -43,6 +43,10 @@ export function useGlobalShortcuts(): void {
         if (!isTerrainChartAvailableSystem(systemStore.currentSystem?.slug)) return false
         gameDataPanel.toggleTerrainChart()
         return true
+      case 'formation-manager':
+        if (!contentStore.activeFormationRoster) return false
+        gameDataPanel.toggleFormationManager()
+        return true
       case 'tank':
         if (!contentStore.hasTankData) return false
         gameDataPanel.toggleTankTool()
@@ -64,12 +68,10 @@ export function useGlobalShortcuts(): void {
   }
 
   function dispatchQuickslot(digit: string): boolean {
-    const binding = membershipStore.membership?.config?.quickslots?.[digit as QuickslotDigit]
+    const binding = membershipStore.quickslots[digit as QuickslotDigit]
     if (!binding) return false
-    const candidate = binding as Partial<QuickslotBinding>
-    if (typeof candidate.target !== 'string' || candidate.target === '') return false
-    if (candidate.type === 'tool') return dispatchToolQuickslot(candidate.target)
-    if (candidate.type === 'table') return dispatchTableQuickslot(candidate.target)
+    if (binding.type === 'tool') return dispatchToolQuickslot(binding.target)
+    if (binding.type === 'table') return dispatchTableQuickslot(binding.target)
     return false
   }
 

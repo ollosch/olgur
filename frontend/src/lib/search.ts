@@ -246,9 +246,15 @@ export interface PaginatedItems<T> {
 export interface SearchRankOptions {
   /**
    * Defaults to true. Surfaces that allow single-character prefix/contains
-   * matches (the Terrain Effects Chart) pass false.
+   * matches (the Table picker, Tank unit search, and Terrain Effects Chart)
+   * pass false via SINGLE_CHARACTER_PREFIX_RANK_OPTIONS.
    */
   singleCharacterExactOnly?: boolean
+}
+
+/** Rank options for pickers and surfaces that allow single-character matches. */
+export const SINGLE_CHARACTER_PREFIX_RANK_OPTIONS: SearchRankOptions = {
+  singleCharacterExactOnly: false,
 }
 
 /** Shared query matcher carrying the lowercase-case-insensitive / uppercase-case-sensitive rule. */

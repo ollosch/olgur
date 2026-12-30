@@ -1062,6 +1062,60 @@ describe('GlobalSearchOverlay — Index scope', () => {
     expect(wrapper.text()).toContain('Type to search rules, index, tables, and tools…')
   })
 
+  it('resets Index letter show-all when switching or clearing the selected letter', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const entries = (letter: string, label: string) =>
+      Array.from({ length: 52 }, (_, index) =>
+        makeIndexEntry(`${letter.toLowerCase()}-${index}`, {
+          module_id: 'core',
+          term: `${label} ${String(index).padStart(2, '0')}`,
+          definition: `${label} definition ${index}.`,
+        }),
+      )
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      index: { core: [...entries('A', 'Alpha'), ...entries('B', 'Bravo')] },
+    })
+
+    useShortcutStore().openSearch('index')
+    const wrapper = mount(GlobalSearchOverlay, {
+      global: {
+        plugins: [pinia, buildRouter()],
+        stubs: {
+          ...dialogStubs(),
+          IndexEntryResult: {
+            props: ['entry'],
+            template: '<div data-test="index-result">{{ entry.term }}</div>',
+          },
+        },
+      },
+    })
+
+    await wrapper.find('[data-test="index-letter"][data-letter="A"]').trigger('click')
+    expect(wrapper.findAll('[data-test="index-result"]')).toHaveLength(50)
+    expect(wrapper.find('[data-test="index-letter-more"]').text()).toContain('2 more…')
+
+    await wrapper.find('[data-test="index-letter-more"]').trigger('click')
+    expect(wrapper.findAll('[data-test="index-result"]')).toHaveLength(52)
+    expect(wrapper.find('[data-test="index-letter-more"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="index-letter"][data-letter="B"]').trigger('click')
+    expect(wrapper.findAll('[data-test="index-result"]')).toHaveLength(50)
+    expect(wrapper.find('[data-test="index-letter-more"]').text()).toContain('2 more…')
+
+    await wrapper.find('[data-test="index-letter-more"]').trigger('click')
+    expect(wrapper.findAll('[data-test="index-result"]')).toHaveLength(52)
+    await wrapper.find('[data-test="index-letter"][data-letter="B"]').trigger('click')
+    expect(wrapper.findAll('[data-test="index-result"]')).toHaveLength(0)
+    expect(wrapper.text()).toContain('Select a letter or search above.')
+
+    await wrapper.find('[data-test="index-letter"][data-letter="A"]').trigger('click')
+    expect(wrapper.findAll('[data-test="index-result"]')).toHaveLength(50)
+    expect(wrapper.find('[data-test="index-letter-more"]').exists()).toBe(true)
+  })
+
   it('renders hierarchical Index results with module labels and See also sets the query', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)

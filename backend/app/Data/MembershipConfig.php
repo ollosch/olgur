@@ -16,6 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 final readonly class MembershipConfig implements Castable
 {
+    /** Valid quickslot digit keys, shared by request validation and normalization. */
+    public const array QUICKSLOT_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
     /**
      * @param  array<int, array{type: 'rule', id: string, mode: 'draft'|'release', label: string, sublabel: string|null}>  $bookmarks
      * @param  array{hidden_topics: array<int, string>}  $sop
@@ -110,7 +113,7 @@ final readonly class MembershipConfig implements Castable
         if (is_array($quickslotsRaw)) {
             foreach ($quickslotsRaw as $digit => $entry) {
                 $digitKey = is_int($digit) ? (string) $digit : $digit;
-                if (! in_array($digitKey, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], true)) {
+                if (! in_array($digitKey, self::QUICKSLOT_DIGITS, true)) {
                     continue;
                 }
 

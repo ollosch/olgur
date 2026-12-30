@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Data\MembershipConfig;
 use App\Models\System;
 use App\Models\User;
 use Closure;
@@ -71,7 +72,7 @@ final class UpdateMembershipConfigRequest extends FormRequest
                     }
 
                     foreach (array_keys($value) as $key) {
-                        if (! in_array((string) $key, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], true)) {
+                        if (! in_array((string) $key, MembershipConfig::QUICKSLOT_DIGITS, true)) {
                             $fail('The quickslots keys must be single digits from 0 to 9.');
 
                             return;

@@ -15,7 +15,7 @@ import {
   search,
   visibleRootIndexEntries,
 } from '@/lib/search'
-import type { SearchGroup, SearchResult } from '@/lib/search'
+import type { SearchGroup, SearchResult, SearchScope } from '@/lib/search'
 import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useSearchToolRegistry } from '@/composables/useSearchToolRegistry'
 import {
@@ -40,33 +40,33 @@ const expandedGroupKeys = ref<string[]>([])
 const activeLetter = ref<string | null>(null)
 const showAllLetterEntries = ref(false)
 
+const SEARCH_PLACEHOLDERS: Record<SearchScope, string> = {
+  all: 'Search rules, index, tables & tools…',
+  index: 'Search index…',
+  'tables-tools': 'Search tables & tools…',
+  units: 'Search units…',
+}
+const EMPTY_MESSAGES: Record<SearchScope, string> = {
+  all: 'Type to search rules, index, tables, and tools…',
+  index: 'Type to search rules, index, tables, and tools…',
+  'tables-tools': 'Type to search tables and tools…',
+  units: 'Type to search units…',
+}
+
 const isIndexScope = computed((): boolean => shortcutStore.searchScope === 'index')
 const isAllScope = computed((): boolean => shortcutStore.searchScope === 'all')
 const scopeLabel = computed((): string => SEARCH_SCOPE_LABELS[shortcutStore.searchScope])
 const unitsAvailable = computed((): boolean =>
   searchRegistry.availableIntents().includes('units'),
 )
-const searchPlaceholder = computed((): string => {
-  switch (shortcutStore.searchScope) {
-    case 'index':
-      return 'Search index…'
-    case 'tables-tools':
-      return 'Search tables & tools…'
-    case 'units':
-      return 'Search units…'
-    default:
-      return 'Search rules, index, tables & tools…'
-  }
-})
+const searchPlaceholder = computed((): string =>
+  SEARCH_PLACEHOLDERS[shortcutStore.searchScope],
+)
 const emptyMessage = computed((): string => {
-  switch (shortcutStore.searchScope) {
-    case 'tables-tools':
-      return 'Type to search tables and tools…'
-    case 'units':
-      return unitsAvailable.value ? 'Type to search units…' : 'No units available.'
-    default:
-      return 'Type to search rules, index, tables, and tools…'
+  if (shortcutStore.searchScope === 'units' && !unitsAvailable.value) {
+    return 'No units available.'
   }
+  return EMPTY_MESSAGES[shortcutStore.searchScope]
 })
 const trimmedQuery = computed((): string => query.value.trim())
 const hasQuery = computed((): boolean => trimmedQuery.value.length > 0)
@@ -74,20 +74,19 @@ const activeModuleIds = computed((): string[] =>
   contentStore.activeModules.map((module) => module.id),
 )
 
-watch(query, () => {
-  expandedGroupKeys.value = []
+function resetLetterBrowse(): void {
   activeLetter.value = null
   showAllLetterEntries.value = false
-})
+}
 
-watch(
-  () => shortcutStore.searchScope,
-  () => {
-    expandedGroupKeys.value = []
-    activeLetter.value = null
-    showAllLetterEntries.value = false
-  },
-)
+function resetBrowseState(): void {
+  expandedGroupKeys.value = []
+  resetLetterBrowse()
+}
+
+watch(query, resetBrowseState)
+
+watch(() => shortcutStore.searchScope, resetBrowseState)
 
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -104,8 +103,7 @@ watch(
       }
     } else {
       savedScrollTop.value = listRef.value?.scrollTop ?? 0
-      activeLetter.value = null
-      showAllLetterEntries.value = false
+      resetLetterBrowse()
     }
   },
 )
@@ -156,6 +154,7 @@ const letterPage = computed(() =>
 
 function toggleLetter(letter: string): void {
   activeLetter.value = activeLetter.value === letter ? null : letter
+  showAllLetterEntries.value = false
 }
 
 const displayGroups = computed(() =>

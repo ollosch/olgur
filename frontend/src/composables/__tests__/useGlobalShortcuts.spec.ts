@@ -17,6 +17,7 @@ import {
   makeModule,
   makeSystem,
 } from '@/__tests__/helpers/fakeContentSource'
+import { makeFormationDatum } from '@/__tests__/helpers/formationFixtures'
 import type { QuickslotBindings } from '@/types/domain'
 
 const registryState = vi.hoisted(() => ({
@@ -78,9 +79,16 @@ function seedActiveResources(
     tables?: boolean
     sop?: boolean
     tank?: boolean
+    formation?: boolean
   } = {},
 ): void {
-  const { slug = 'sys1', tables = true, sop = true, tank = false } = options
+  const {
+    slug = 'sys1',
+    tables = true,
+    sop = true,
+    tank = false,
+    formation = false,
+  } = options
   stores.systemStore.currentSystem = makeSystem('sys1', { slug })
   stores.systemStore.modulesBySystem = {
     sys1: [makeModule({ id: 'core', isCore: true })],
@@ -121,6 +129,9 @@ function seedActiveResources(
         name: 'Tank',
       }),
     )
+  }
+  if (formation) {
+    gameData.push(makeFormationDatum())
   }
   stores.contentStore.gameDataByModule = { core: gameData }
 }
@@ -168,6 +179,7 @@ function expectNoShortcutAction(
   expect(stores.gameDataPanel.tableOpen).toBe(false)
   expect(stores.gameDataPanel.selectedTableId).toBeNull()
   expect(stores.gameDataPanel.terrainChartOpen).toBe(false)
+  expect(stores.gameDataPanel.formationManagerOpen).toBe(false)
   expect(stores.gameDataPanel.tankToolOpen).toBe(false)
 }
 
@@ -475,6 +487,30 @@ describe('useGlobalShortcuts', () => {
     press('0')
     expect(stores.gameDataPanel.tableOpen).toBe(true)
     expect(stores.gameDataPanel.sopOpen).toBe(false)
+  })
+
+  it('opens and toggles the Formation Manager quickslot only when a roster is active', () => {
+    const stores = setUp()
+    seedActiveResources(stores, { slug: 'bcs', tables: false, sop: false })
+    seedQuickslots(stores, { '6': { type: 'tool', target: 'formation-manager' } })
+
+    const unavailable = press('6')
+    expect(unavailable.defaultPrevented).toBe(false)
+    expectNoShortcutAction(stores)
+
+    seedActiveResources(stores, {
+      slug: 'bcs',
+      tables: false,
+      sop: false,
+      formation: true,
+    })
+    const opened = press('6')
+    expect(opened.defaultPrevented).toBe(true)
+    expect(stores.gameDataPanel.formationManagerOpen).toBe(true)
+
+    const closed = press('6')
+    expect(closed.defaultPrevented).toBe(true)
+    expect(stores.gameDataPanel.formationManagerOpen).toBe(false)
   })
 
   it('opens and toggles a specific active Table by slug from a quickslot', () => {

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import type { SearchScope } from '@/lib/search'
 
 export type { SearchScope }
@@ -11,8 +11,6 @@ export const useShortcutStore = defineStore('shortcut', () => {
   const searchScope = ref<SearchScope>('all')
   /** Incremented when any dialog (other than search overlay) is open */
   const modalCount = ref(0)
-
-  const shortcutsBlocked = computed(() => overlayOpen.value || modalCount.value > 0)
 
   watch(
     overlayOpen,
@@ -45,7 +43,6 @@ export const useShortcutStore = defineStore('shortcut', () => {
   return {
     overlayOpen,
     searchScope,
-    shortcutsBlocked,
     modalCount,
     openSearch,
     closeSearch,

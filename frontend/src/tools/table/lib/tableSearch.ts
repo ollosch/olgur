@@ -1,5 +1,9 @@
 import type { GameDatum } from '@/types/domain'
-import { createSearchQuery, type SearchQuery } from '@/lib/search'
+import {
+  SINGLE_CHARACTER_PREFIX_RANK_OPTIONS,
+  createSearchQuery,
+  type SearchQuery,
+} from '@/lib/search'
 import type { SearchToolProvider } from '@/lib/searchProviders'
 
 export const TABLE_TOOL_ID = 'tables'
@@ -33,12 +37,10 @@ export function createTableSearchProvider(
   }
 }
 
-const TABLE_SEARCH_RANK_OPTIONS = { singleCharacterExactOnly: false }
-
 function tableRank(table: GameDatum, query: SearchQuery): number | null {
   const ranks = [
-    query.rank(table.name, TABLE_SEARCH_RANK_OPTIONS),
-    query.rank(table.slug, TABLE_SEARCH_RANK_OPTIONS),
+    query.rank(table.name, SINGLE_CHARACTER_PREFIX_RANK_OPTIONS),
+    query.rank(table.slug, SINGLE_CHARACTER_PREFIX_RANK_OPTIONS),
   ].filter((rank) => rank < 3)
   return ranks.length > 0 ? Math.min(...ranks) : null
 }

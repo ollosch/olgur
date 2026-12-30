@@ -1,5 +1,9 @@
 import type { GameDatum } from '@/types/domain'
-import { createSearchQuery, type SearchQuery } from '@/lib/search'
+import {
+  SINGLE_CHARACTER_PREFIX_RANK_OPTIONS,
+  createSearchQuery,
+  type SearchQuery,
+} from '@/lib/search'
 import { formatSigned as formatSignedNumber } from '@/tools/tank/lib/util'
 import { AF_SEQUENCE } from '@/tools/tank/lib/toKillTables'
 import type {
@@ -628,10 +632,8 @@ function compareUnits(a: AslUnit, b: AslUnit): number {
   return a.id.localeCompare(b.id)
 }
 
-const UNIT_SEARCH_RANK_OPTIONS = { singleCharacterExactOnly: false }
-
 function nameMatchRank(name: string, query: SearchQuery): number | null {
-  const rank = query.rank(name, UNIT_SEARCH_RANK_OPTIONS)
+  const rank = query.rank(name, SINGLE_CHARACTER_PREFIX_RANK_OPTIONS)
   return rank < 3 ? rank : null
 }
 

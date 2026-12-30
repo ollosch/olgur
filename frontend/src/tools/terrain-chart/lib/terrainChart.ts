@@ -1,10 +1,10 @@
 import { terrainEffectsChart } from '@/tools/terrain-chart/data/terrainEffectsChart'
 import {
+  SINGLE_CHARACTER_PREFIX_RANK_OPTIONS,
   createSearchQuery,
   type SearchPublishedEntry,
   type SearchPublishedGroup,
   type SearchQuery,
-  type SearchRankOptions,
 } from '@/lib/search'
 import {
   normalizeTerrainChartPreferences,
@@ -151,12 +151,8 @@ export interface TerrainChartSearchResult {
   hiddenChartHints: TerrainChartHiddenChartHint[]
 }
 
-const TERRAIN_SINGLE_CHARACTER_RANKING: SearchRankOptions = {
-  singleCharacterExactOnly: false,
-}
-
 function terrainFieldRank(field: string, query: SearchQuery, offset: number): number {
-  const rank = query.rank(field, TERRAIN_SINGLE_CHARACTER_RANKING)
+  const rank = query.rank(field, SINGLE_CHARACTER_PREFIX_RANK_OPTIONS)
   return rank < 3 ? rank + offset : -1
 }
 
