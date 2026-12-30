@@ -4,9 +4,12 @@
 
 ## Ollo's Todos
 - **ASOP content review:** Manually review the 9 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import; `asop_converter.py` is a one-shot generator that overwrites it.
-- **Legacy `<br>` → newline conversion:** Rule content is canonical newlines; convert remaining legacy `<br>` line breaks manually during proofreading (do not bulk-migrate them in code).
-
 ## Next Features
+### Draft these specs first after cleanup
+- **Proofreading redesign:** Decide the full proofreading model/permissions. Current direction: ANY Rule, root Index entry (children are implied; only root Index entries are proofread), and Game data row can be proofread. Backend `game_datum` proofread support is retained meanwhile.
+- **Table modifier buckets:** Generic Tables support only modifier buckets (e.g. Firepower, Die Roll Modifier); clicking a modifier adds it to its matching bucket. No other logic beyond UI chrome. Replace/update the outdated `.scratch/semi-smart-tables/spec.md` direction.
+- **Content markup cleanup:** Replace `<ex>…</ex>` and `[ex]…[/ex]` with canonical `[example]…[/example]`; convert `<br>` to canonical newlines and `<i>/<b>` to `_italic_`/`__bold__` across ASL/BCS/ZOC-BOND data; keep other tags (`<sup>`, `<u>`, `<sub>`) for manual cleanup, with existing `<sup>` handling kept for now.
+
 ### End-to-end tests
 - **Small Playwright smoke suite:** Add browser-level e2e coverage for critical flows the unit/feature suites mock: registration/email verification, password reset session invalidation, post-login redirect sanitization, CSRF cookie/API base behavior, permission-gated UI actions, and public media access (`nosniff`). Keep it a focused smoke set rather than duplicating existing unit/feature coverage; install Playwright when prioritizing this work rather than mid-spec.
 
