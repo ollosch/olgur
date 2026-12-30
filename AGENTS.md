@@ -45,6 +45,14 @@ docker exec olgur-workspace-1 <command>
 
 The working directory inside the container is `/var/www/backend`.
 
+For long-running suites (especially `composer test`), capture only the tail from the start so tool output is not truncated and you do not need to rerun:
+
+```bash
+set -o pipefail; docker exec olgur-workspace-1 composer test 2>&1 | tail -n 80
+```
+
+Keep `pipefail` (or otherwise preserve the command's exit status) so failures are not masked by `tail`.
+
 ---
 
 ### Composer Scripts
