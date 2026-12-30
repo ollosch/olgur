@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Models\Membership;
 use App\Models\Module;
 use App\Models\Proofread;
 use App\Models\Rule;
@@ -113,6 +114,49 @@ test('an editor loses implicit proofreading when the editor role is removed with
     Subscription::query()->where('user_id', $user->id)->update(['editor' => false]);
 
     expect($policy->create($user, $system, $module))->toBeFalse();
+});
+
+test('a demoted editor with the explicit proofreader flag keeps proofreading their subscribed module', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
+    $subscription = Subscription::query()->where('user_id', $user->id)->firstOrFail();
+    Subscription::query()->whereKey($subscription->id)->update(['editor' => true]);
+    $policy = new ProofreadPolicy();
+
+    expect($policy->create($user, $system, $module))->toBeTrue();
+
+    Subscription::query()->whereKey($subscription->id)->update(['editor' => false]);
+
+    expect(Membership::query()->where('user_id', $user->id)->where('system_id', $system->id)->value('proofreader'))->toBeTrue()
+        ->and($policy->canProofreadModule($user, $system, $module))->toBeTrue()
+        ->and($policy->create($user, $system, $module))->toBeTrue()
+        ->and(resolve(PermissionMap::class)->module($user, $system, $module)['content.proofread'])->toBeTrue();
+});
+
+test('an explicit proofreader flag does not grant module access after the subscription is removed', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
+    $subscription = Subscription::query()->where('user_id', $user->id)->firstOrFail();
+    $policy = new ProofreadPolicy();
+
+    expect($policy->create($user, $system, $module))->toBeTrue();
+
+    $subscription->delete();
+
+    expect(Membership::query()->where('user_id', $user->id)->where('system_id', $system->id)->value('proofreader'))->toBeTrue()
+        ->and($policy->canProofreadModule($user, $system, $module))->toBeFalse()
+        ->and($policy->create($user, $system, $module))->toBeFalse()
+        ->and(resolve(PermissionMap::class)->module($user, $system, $module)['content.proofread'])->toBeFalse();
+});
+
+test('a system admin is treated as an automatic proofreader without the stored flag', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $user = RoleFixtures::policyUser($system, admin: true, proofreader: false);
+    $policy = new ProofreadPolicy();
+
+    expect(Membership::query()->where('user_id', $user->id)->where('system_id', $system->id)->value('proofreader'))->toBeFalse()
+        ->and($policy->canProofreadModule($user, $system, $module))->toBeTrue()
+        ->and($policy->create($user, $system, $module))->toBeTrue();
 });
 
 test('an explicit proofreader without a subscription gets no proofread capability', function (): void {

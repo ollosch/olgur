@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Membership management shows the proofreader toggle for non-admin members, including Editors, so they can be granted the flag to proofread other subscribed Modules without edit rights.
 - [ ] System admins are shown as automatic proofreaders rather than receiving an editable proofreader flag control.

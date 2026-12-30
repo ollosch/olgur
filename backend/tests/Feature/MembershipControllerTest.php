@@ -465,6 +465,129 @@ test('system admin can grant and revoke proofreader without changing admin', fun
     ]);
 });
 
+test('system admin can grant and revoke proofreader for a non-admin member', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $member = User::factory()->create();
+    $membership = Membership::factory()->for($member)->for($system)->create([
+        'admin' => false,
+        'proofreader' => false,
+    ]);
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => true])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', false)
+        ->assertJsonPath('data.proofreader', true);
+    assertDatabaseHas('memberships', [
+        'id' => $membership->id,
+        'admin' => false,
+        'proofreader' => true,
+    ]);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => false])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', false)
+        ->assertJsonPath('data.proofreader', false);
+    assertDatabaseHas('memberships', [
+        'id' => $membership->id,
+        'admin' => false,
+        'proofreader' => false,
+    ]);
+});
+
+test('system admin can grant and revoke proofreader for an editor without changing editor role', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->create();
+    $editor = User::factory()->create();
+    $membership = Membership::factory()->for($editor)->for($system)->create([
+        'admin' => false,
+        'proofreader' => false,
+    ]);
+    $subscription = Subscription::factory()->for($editor)->for($module)->editor()->create();
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => true])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', false)
+        ->assertJsonPath('data.proofreader', true);
+    assertDatabaseHas('memberships', [
+        'id' => $membership->id,
+        'admin' => false,
+        'proofreader' => true,
+    ]);
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id, 'editor' => true]);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$membership->id, ['proofreader' => false])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', false)
+        ->assertJsonPath('data.proofreader', false);
+    assertDatabaseHas('memberships', [
+        'id' => $membership->id,
+        'admin' => false,
+        'proofreader' => false,
+    ]);
+    assertDatabaseHas('subscriptions', ['id' => $subscription->id, 'editor' => true]);
+});
+
+test('updating admin role does not auto-set or clear the stored proofreader flag', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $explicitProofreader = Membership::factory()->for($system)->create([
+        'admin' => false,
+        'proofreader' => true,
+    ]);
+    $withoutProofreader = Membership::factory()->for($system)->create([
+        'admin' => false,
+        'proofreader' => false,
+    ]);
+    actingAs($admin);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$explicitProofreader->id, ['admin' => true])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', true)
+        ->assertJsonPath('data.proofreader', true);
+    assertDatabaseHas('memberships', [
+        'id' => $explicitProofreader->id,
+        'admin' => true,
+        'proofreader' => true,
+    ]);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$explicitProofreader->id, ['admin' => false])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', false)
+        ->assertJsonPath('data.proofreader', true);
+    assertDatabaseHas('memberships', [
+        'id' => $explicitProofreader->id,
+        'admin' => false,
+        'proofreader' => true,
+    ]);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$withoutProofreader->id, ['admin' => true])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', true)
+        ->assertJsonPath('data.proofreader', false);
+    assertDatabaseHas('memberships', [
+        'id' => $withoutProofreader->id,
+        'admin' => true,
+        'proofreader' => false,
+    ]);
+
+    patchJson('/api/systems/'.$system->id.'/memberships/'.$withoutProofreader->id, ['admin' => false])
+        ->assertSuccessful()
+        ->assertJsonPath('data.admin', false)
+        ->assertJsonPath('data.proofreader', false);
+    assertDatabaseHas('memberships', [
+        'id' => $withoutProofreader->id,
+        'admin' => false,
+        'proofreader' => false,
+    ]);
+});
+
 test('update requires at least one role field', function (): void {
     $admin = ModelFixtures::superAdmin();
     $system = System::factory()->create();

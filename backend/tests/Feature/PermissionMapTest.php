@@ -82,6 +82,21 @@ test('a system admin sees management permissions for a module', function (): voi
         ->and($permissions['subscription.manage'])->toBeTrue();
 });
 
+test('a system admin without the stored proofreader flag is treated as an automatic proofreader', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    $membership = Membership::factory()->for($admin)->for($system)->admin()->create([
+        'proofreader' => false,
+    ]);
+    $module = Module::factory()->for($system)->create();
+    actingAs($admin);
+
+    $permissions = modulePermissions($system, $module);
+
+    expect($membership->fresh()?->proofreader)->toBeFalse()
+        ->and($permissions['content.proofread'])->toBeTrue();
+});
+
 test('a module editor loads draft content and can publish but cannot manage subscriptions', function (): void {
     $system = System::factory()->create();
     $editor = User::factory()->create();

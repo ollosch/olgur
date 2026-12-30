@@ -290,6 +290,61 @@ test('system admin can demote a subscription from editor', function (): void {
     assertDatabaseHas('subscriptions', ['id' => $subscription->id, 'editor' => false]);
 });
 
+test('updating editor role does not auto-set or clear the stored proofreader flag', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->core()->create();
+
+    $withoutFlag = User::factory()->create();
+    $withoutFlagMembership = Membership::factory()->for($withoutFlag)->for($system)->create([
+        'admin' => false,
+        'proofreader' => false,
+    ]);
+    $withoutFlagSubscription = Subscription::factory()->for($withoutFlag)->for($module)->create([
+        'editor' => false,
+    ]);
+
+    $explicitFlag = User::factory()->create();
+    $explicitFlagMembership = Membership::factory()->for($explicitFlag)->for($system)->create([
+        'admin' => false,
+        'proofreader' => true,
+    ]);
+    $explicitFlagSubscription = Subscription::factory()->for($explicitFlag)->for($module)->create([
+        'editor' => false,
+    ]);
+
+    actingAs($admin);
+
+    patchJson(subscriptionUrl($system, $module, $withoutFlagSubscription), ['editor' => true])
+        ->assertSuccessful();
+    assertDatabaseHas('memberships', [
+        'id' => $withoutFlagMembership->id,
+        'proofreader' => false,
+    ]);
+
+    patchJson(subscriptionUrl($system, $module, $withoutFlagSubscription), ['editor' => false])
+        ->assertSuccessful();
+    assertDatabaseHas('memberships', [
+        'id' => $withoutFlagMembership->id,
+        'proofreader' => false,
+    ]);
+
+    patchJson(subscriptionUrl($system, $module, $explicitFlagSubscription), ['editor' => true])
+        ->assertSuccessful();
+    assertDatabaseHas('memberships', [
+        'id' => $explicitFlagMembership->id,
+        'proofreader' => true,
+    ]);
+
+    patchJson(subscriptionUrl($system, $module, $explicitFlagSubscription), ['editor' => false])
+        ->assertSuccessful();
+    assertDatabaseHas('memberships', [
+        'id' => $explicitFlagMembership->id,
+        'proofreader' => true,
+    ]);
+});
+
 test('update requires editor field', function (): void {
     $system = System::factory()->create();
     $admin = User::factory()->create();

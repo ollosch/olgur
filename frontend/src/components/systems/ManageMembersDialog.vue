@@ -2,6 +2,7 @@
 import { watch } from 'vue'
 import { useSystemStore } from '@/stores/system'
 import { useMemberManagementStore } from '@/stores/memberManagement'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -64,6 +65,7 @@ const modules = () => systemStore.modulesBySystem[props.systemId] ?? []
           <div
             v-for="m in memberManagementStore.adminMemberships"
             :key="m.id"
+            :data-test="`membership-row-${m.id}`"
             class="flex items-center justify-between rounded-md px-3 py-2 hover:bg-muted/30"
           >
             <div class="min-w-0">
@@ -80,7 +82,16 @@ const modules = () => systemStore.modulesBySystem[props.systemId] ?? []
               >
                 {{ m.admin ? 'Remove Admin' : 'Make Admin' }}
               </Button>
+              <Badge
+                v-if="m.admin"
+                variant="outline"
+                class="text-xs font-normal"
+                :data-test="`automatic-proofreader-${m.id}`"
+              >
+                Automatic proofreader
+              </Badge>
               <Button
+                v-else
                 variant="outline"
                 size="sm"
                 :disabled="memberManagementStore.loading"
@@ -113,6 +124,7 @@ const modules = () => systemStore.modulesBySystem[props.systemId] ?? []
           <div
             v-for="sub in memberManagementStore.adminSubscriptionsByModule[mod.id] ?? []"
             :key="sub.id"
+            :data-test="`subscription-row-${sub.id}`"
             class="flex items-center justify-between rounded-md px-3 py-2 hover:bg-muted/30"
           >
             <div class="min-w-0">
