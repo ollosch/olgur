@@ -1,11 +1,11 @@
 # Content Markup Cleanup
 
-Status: tentative
+Status: ready-for-agent
 Type: spec
 Date: 2026-12-30
-Source: Cleanup audit grilling session (Q12/Q13/Q15/Q17); owner direction on non-HTML markup.
+Source: Cleanup audit grilling session (Q12/Q13/Q15/Q17), followed by content-markup-cleanup grilling (Q1–Q5).
 
-> **Tentative.** This captures the current direction and is expected to be expanded/grilled before implementation. It has no implementation tickets yet.
+> This spec has been grilled and captures the agreed direction. No implementation tickets have been created yet.
 
 ## Problem Statement
 
@@ -31,14 +31,14 @@ No bulk migration code is kept in the application. Converting the local content 
 ## Captured Decisions
 
 - **Canonical example syntax:** `[example]…[/example]`, chosen over keeping `[ex]` or using attribute-bearing syntax like `[color:name]`. No attributes are needed; example collapse remains System-config driven.
-- **Example block behavior:** Preserve the current `[ex]` block semantics (examples may contain lists/tables/inline tokens and render as block content). The existing `EX:` label/example-block presentation stays unless revisited during grilling.
+- **Example block behavior:** `[example]…[/example]` renders as a block fragment like current `[ex]` (supports nested lists/tables/inline tokens and renders as block content). `collapse_examples` still controls collapsed `<details>` rendering with `EX:` summary. Backslash-escaped `\[example\]` stays literal, and unmatched/malformed `[example]` stays literal text. Keep the visible `EX:` label.
 - **No `<ex>`/`[ex]` compatibility:** Remove both old forms from the renderer and all code/tests/docs rather than translating them at read time.
 - **All `<br>` code removed:** Convert all stored `<br>` variants to `\n`; remove `<br>` conversion/plain-text handling from `renderContent.ts`, `tools/tank/lib/units.ts` (`stripHtml`/`prepareAslRuleContent`), and related docs/comments. Keep CRLF/CR → `\n` normalization for outgoing Rule writes; that is line-ending normalization, not `<br>` handling.
-- **`<i>`/`<b>` → `_`/`__`:** Owner prefers underscore emphasis. Convert stored `<i>`/`<b>` tags to Markdown underscores and remove `<b>`/`<i>` conversion from unit-note preparation. Raw HTML remains escaped by the strict Markdown renderer (`html: false`).
+- **`<i>`/`<b>` → `_`/`__`:** Owner prefers underscore emphasis. Convert balanced `<i>`/`<b>` pairs to `_…_`/`__…__` and nested bold+italic to `___…___` where valid Markdown (verify with markdown-it), then remove `<b>`/`<i>` conversion from unit-note preparation. Manually inspect/fix the two known unclosed `<b>` occurrences (`asl_rules_o.json`, `asl_vehicles.json`) and any markdown emphasis edge cases (punctuation/intraword boundaries) after running the conversion script. Raw HTML remains escaped by the strict Markdown renderer (`html: false`).
 - **Leave other tags for manual cleanup:** Keep `<sup>`, `<u>`, `<sub>`, etc. in data; do not implement a generic HTML-tag cleanup in this spec. Keep existing `<sup>` conversion in unit-note preparation for now; the owner will grep remaining tags manually.
 - **Data scope:** Convert all local content data under `backend/data/asl`, `backend/data/bcs`, and `backend/data/zoc-bond` (rules, index/index entries, unit/vehicle/ordnance data, sidecar/report data where applicable), plus tracked frontend fixtures containing stored prose (notably `frontend/src/__tests__/fixtures/asl-normalized-units.json`). Known ASL files with markup include `asl_rules*.json`, `asl_index.json`, `asl_vehicles.json`, `asl_ordnance.json`, and `unit_schema_report.json`; inspect all three Systems' JSON data rather than assuming only rules need conversion.
-- **Ignored local scripts:** Local ignored extraction/normalization scripts that parse or reintroduce old tags (for example `backend/data/asl/scripts/extract_rule_images.py` for `<ex>` blocks and `normalize_asl_units.py` for `<br>`) should be updated or noted so re-running them does not revive old markup. They are not committed repo code.
-- **One-off conversion, not committed migration code:** Do not commit a migration script or runtime conversion layer. Do not delete ignored source data or backups as part of the conversion.
+- **Ignored local scripts:** Update local ignored extraction/normalization scripts that parse or reintroduce old tags (`backend/data/asl/scripts/extract_rule_images.py` to match `[example]`, `normalize_asl_units.py` to emit canonical newlines/underscore emphasis instead of `<br>`/HTML tags) so re-running them does not revive old markup. They are not committed repo code.
+- **One-off conversion, not committed migration code:** Do not commit a migration script or runtime conversion layer; put the one-off helper outside the repo (e.g. `/tmp`) or in ignored scripts without committing it. Leave existing ignored backups under `backend/data/asl/backups/` untouched.
 - **Malformed input:** Local data includes edge cases (unclosed `<b>` tags in some rule/vehicle files, stray `</br>` in a rules file). The one-off conversion must preserve text and handle these safely, with manual verification/grepping of results.
 - **No removed-feature absence tests:** Do not add tests asserting that `<ex>`/`<br>`/`<i>`/`<b>` remain unsupported. Test positive canonical behavior only and update existing tests/docs to the new markup.
 
@@ -66,9 +66,9 @@ No bulk migration code is kept in the application. Converting the local content 
 - Committing local data conversions, backups, or scripts.
 - Data-preservation/backwards-compatibility paths or removed-feature absence tests.
 
-## Open Questions To Expand Later
+## Resolved Decisions
 
-- Keep the `EX:` example label as-is, or rename it now that syntax is `[example]`? (Current direction: keep unless owner changes it.)
-- How to handle malformed/unclosed `<i>`/`<b>` occurrences found during conversion: fix manually in local data vs script best-effort conversion; verify converted underscore emphasis renders correctly in edge cases (punctuation/intraword boundaries).
-- Whether to update ignored extraction/normalization scripts in place and whether to keep any one-off conversion helper outside the repo for reproducibility.
-- Whether `unit_schema_report.json` and other generated report artifacts are converted directly, regenerated from updated scripts, or left as historical reports.
+- `EX:` label stays.
+- `[example]` uses block-fragment semantics like `[ex]`, supports `\[example\]` escaping, and leaves malformed/unmatched syntax literal.
+- Balanced `<i>`/`<b>` tags convert to underscore Markdown including nested bold+italic; malformed tags are fixed manually after conversion and checked with markdown-it.
+- Active local ASL/BCS/ZOC-BOND JSON content and sidecar reports are converted; ignored extraction/normalization scripts are updated; backups are left untouched; one-off conversion helper stays outside the repo/ignored and uncommitted.
