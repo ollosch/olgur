@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Resolve each Tank Tool Vehicle and Ordnance unit to its stable `GameDatum` content entity id and show the proofread toggle in the unit detail view.
 - [ ] Show toggles only in Released view for released Vehicles and Ordnance when the caller has `content.proofread` and Module visibility; hide in Draft.

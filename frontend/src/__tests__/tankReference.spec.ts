@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -14,9 +14,12 @@ vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentS
 import TankToolSurface from '@/tools/tank/components/TankToolSurface.vue'
 import TankListCounterThumbnail from '@/tools/tank/components/TankListCounterThumbnail.vue'
 import TankUnitDetail from '@/tools/tank/components/TankUnitDetail.vue'
+import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { parseAslUnit } from '@/tools/tank/lib/units'
 import { useContentStore } from '@/stores/content'
+import { useProofreadStore } from '@/stores/proofread'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useTankToolStore } from '@/tools/tank/store/tankTool'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeGameDatum, makeRule } from './helpers/fakeContentSource'
@@ -1713,4 +1716,314 @@ describe('Tank Tool Reference tab', () => {
     expect(target.attributes('aria-label')).toContain('Ordnance')
     expect(target.attributes('aria-label')).toContain('vehicles only')
   })
+})
+
+function releasedVehicle(snapshotId: string, stableId: string, name: string): GameDatum {
+  return makeGameDatum(snapshotId, {
+    game_datum_id: stableId,
+    module_id: 'core',
+    type: 'vehicle',
+    slug: stableId,
+    name,
+    content: makeVehicleContent({
+      id: stableId,
+      name,
+      nation: 'german',
+      slug: stableId,
+    }) as unknown as Record<string, unknown>,
+  })
+}
+
+function releasedOrdnance(snapshotId: string, stableId: string, name: string): GameDatum {
+  return makeGameDatum(snapshotId, {
+    game_datum_id: stableId,
+    module_id: 'core',
+    type: 'ordnance',
+    slug: stableId,
+    name,
+    content: makeOrdnanceContent({
+      id: stableId,
+      name,
+      nation: 'us',
+      slug: stableId,
+    }) as unknown as Record<string, unknown>,
+  })
+}
+
+describe('Tank Tool Reference proofreading', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    contentSource.reset()
+    useOnline().online.value = true
+    installViewportMatchMedia(1600)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function seedReleasedTankReader(
+    options: { proofread?: boolean; viewReleased?: boolean; mode?: 'draft' | 'release' } = {},
+  ) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const releasedUnits = [
+      releasedVehicle('snap-panther', 'datum-panther', 'Panther'),
+      releasedOrdnance('snap-bazooka', 'datum-bazooka', 'Bazooka'),
+    ]
+    const draftUnits = [
+      vehicle('datum-panther', { name: 'Panther', nation: 'german', slug: 'datum-panther' }, 'Panther'),
+      ordnance('datum-bazooka', { name: 'Bazooka', nation: 'us', slug: 'datum-bazooka' }, 'Bazooka'),
+    ]
+    await contentSource.seedSystem({
+      id: 'sys1',
+      slug: 'asl',
+      modules: [
+        {
+          id: 'core',
+          slug: 'core',
+          isCore: true,
+          sortOrder: 0,
+          permissions: {
+            'content.view_draft': true,
+            'content.view_released': options.viewReleased ?? true,
+            'content.proofread': options.proofread ?? true,
+          },
+        } as unknown as Record<string, unknown>,
+      ],
+    })
+    contentSource.seedReleasedContent({ moduleId: 'core', gameData: releasedUnits })
+    contentSource.seedDraftContent({ moduleId: 'core', gameData: draftUnits })
+    const contentStore = useContentStore()
+    await contentStore.fetchManifest('sys1')
+    useReaderContextStore().setSourceMode('sys1', options.mode ?? 'release')
+    contentStore.initializeSourceMode()
+    await contentStore.fetchGameData('sys1', 'core')
+
+    const open = ref(true)
+    const wrapper = mount(
+      defineComponent({
+        components: { TankToolSurface },
+        setup: () => ({ open }),
+        template: `<TankToolSurface :open="open" @close="open = false" />`,
+      }),
+      {
+        global: {
+          plugins: [pinia],
+          stubs: { ...dialogStubs() },
+        },
+      },
+    )
+    await nextTick()
+    return { wrapper, pinia, contentStore }
+  }
+
+  async function seedProofreadStatus(
+    threshold: number,
+    proofreads: Record<string, { count: number; me: boolean }>,
+  ): Promise<void> {
+    contentSource.respondTo('get', '/systems/sys1/proofreads', {
+      ok: true,
+      data: { data: { threshold, proofreads } },
+    })
+    await useProofreadStore().fetchStatus('sys1')
+  }
+
+  it('shows the shared toggle for Released Vehicle and Ordnance records using stable game_datum ids', async () => {
+    const { wrapper } = await seedReleasedTankReader()
+    await seedProofreadStatus(4, {
+      'game_datum:datum-panther': { count: 1, me: false },
+      'game_datum:datum-bazooka': { count: 4, me: true },
+    })
+
+    await clickTypeFilter(wrapper, 'vehicle')
+    await wrapper
+      .find('[data-test="tank-reference-row"][data-unit-id="datum-panther"]')
+      .trigger('click')
+    await nextTick()
+
+    let detail = wrapper.find('[data-test="tank-reference-detail"]')
+    let toggle = detail.findComponent(ProofreadToggle)
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.props('entityType')).toBe('game_datum')
+    expect(toggle.props('entityId')).toBe('datum-panther')
+    let button = toggle.find('button')
+    expect(button.text()).toBe('1')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(button.attributes('aria-label')).toBe('Add proofread mark')
+    expect(button.attributes('data-proofread-band')).toBe('red')
+
+    await clickTypeFilter(wrapper, 'ordnance')
+    await wrapper
+      .find('[data-test="tank-reference-row"][data-unit-id="datum-bazooka"]')
+      .trigger('click')
+    await nextTick()
+
+    detail = wrapper.find('[data-test="tank-reference-detail"]')
+    toggle = detail.findComponent(ProofreadToggle)
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.props('entityType')).toBe('game_datum')
+    expect(toggle.props('entityId')).toBe('datum-bazooka')
+    button = toggle.find('button')
+    expect(button.text()).toBe('4')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    expect(button.attributes('aria-label')).toBe('Remove proofread mark')
+    expect(button.attributes('data-proofread-band')).toBe('green')
+  })
+
+  it('hides the toggle in Draft view even when the module grants proofreading', async () => {
+    const { wrapper } = await seedReleasedTankReader({ mode: 'draft' })
+
+    await clickTypeFilter(wrapper, 'vehicle')
+    await wrapper
+      .find('[data-test="tank-reference-row"][data-unit-id="datum-panther"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-reference-detail-name"]').text()).toBe('Panther')
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+    expect(wrapper.find('[data-proofread-band]').exists()).toBe(false)
+  })
+
+  it('hides the toggle when the caller lacks content.proofread', async () => {
+    const { wrapper } = await seedReleasedTankReader({ proofread: false })
+
+    await clickTypeFilter(wrapper, 'vehicle')
+    await wrapper
+      .find('[data-test="tank-reference-row"][data-unit-id="datum-panther"]')
+      .trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(true)
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+    expect(wrapper.find('[data-proofread-band]').exists()).toBe(false)
+  })
+
+  it('hides the toggle when the module lacks Released visibility', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await contentSource.seedSystem({
+      id: 'sys1',
+      slug: 'asl',
+      modules: [
+        {
+          id: 'core',
+          slug: 'core',
+          isCore: true,
+          sortOrder: 0,
+          permissions: {
+            'content.view_released': false,
+            'content.proofread': true,
+          },
+        } as unknown as Record<string, unknown>,
+      ],
+    })
+    useReaderContextStore().setSourceMode('sys1', 'release')
+    useContentStore().initializeSourceMode()
+    const unit = parseAslUnit(releasedVehicle('snap-panther', 'datum-panther', 'Panther'))
+    if (!unit) throw new Error('expected parsed unit')
+
+    const wrapper = mount(TankUnitDetail, {
+      props: { unit },
+      global: { plugins: [pinia] },
+    })
+
+    expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(true)
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+    expect(wrapper.find('[data-proofread-band]').exists()).toBe(false)
+  })
+
+  it('adds and removes the caller mark for the selected Vehicle via POST and DELETE', async () => {
+    const { wrapper } = await seedReleasedTankReader()
+    await seedProofreadStatus(3, {})
+    contentSource.respondTo('post', '/systems/sys1/proofreads', {
+      ok: true,
+      data: {
+        data: {
+          threshold: 3,
+          proofreads: { 'game_datum:datum-panther': { count: 1, me: true } },
+        },
+      },
+    })
+
+    await clickTypeFilter(wrapper, 'vehicle')
+    await wrapper
+      .find('[data-test="tank-reference-row"][data-unit-id="datum-panther"]')
+      .trigger('click')
+    await nextTick()
+
+    let button = wrapper
+      .find('[data-test="tank-reference-detail"]')
+      .findComponent(ProofreadToggle)
+      .find('button')
+    expect(button.text()).toBe('0')
+    expect(button.attributes('aria-label')).toBe('Add proofread mark')
+
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('post')[0]?.body).toEqual({
+      entity_type: 'game_datum',
+      entity_id: 'datum-panther',
+    })
+    button = wrapper
+      .find('[data-test="tank-reference-detail"]')
+      .findComponent(ProofreadToggle)
+      .find('button')
+    expect(button.text()).toBe('1')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    expect(button.attributes('aria-label')).toBe('Remove proofread mark')
+
+    contentSource.respondTo('del', '/systems/sys1/proofreads/game_datum/datum-panther', {
+      ok: true,
+      data: undefined,
+    })
+    contentSource.respondTo('get', '/systems/sys1/proofreads', {
+      ok: true,
+      data: { data: { threshold: 3, proofreads: {} } },
+    })
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('del')[0]?.url).toBe(
+      '/systems/sys1/proofreads/game_datum/datum-panther',
+    )
+    button = wrapper
+      .find('[data-test="tank-reference-detail"]')
+      .findComponent(ProofreadToggle)
+      .find('button')
+    expect(button.text()).toBe('0')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(button.attributes('aria-label')).toBe('Add proofread mark')
+  })
+
+  it.each([
+    [0, 'red', 'text-red-500'],
+    [2, 'yellow', 'text-yellow-500'],
+    [3, 'yellow', 'text-yellow-500'],
+    [4, 'green', 'text-green-500'],
+  ])(
+    'colors the selected Vehicle count %i against threshold 4 as %s',
+    async (count, band, colorClass) => {
+      const { wrapper } = await seedReleasedTankReader()
+      await seedProofreadStatus(4, {
+        'game_datum:datum-panther': { count, me: false },
+      })
+
+      await clickTypeFilter(wrapper, 'vehicle')
+      await wrapper
+        .find('[data-test="tank-reference-row"][data-unit-id="datum-panther"]')
+        .trigger('click')
+      await nextTick()
+
+      const button = wrapper
+        .find('[data-test="tank-reference-detail"]')
+        .findComponent(ProofreadToggle)
+        .find('button')
+      expect(button.text()).toBe(String(count))
+      expect(button.attributes('data-proofread-band')).toBe(band)
+      expect(button.classes()).toContain(colorClass)
+    },
+  )
 })

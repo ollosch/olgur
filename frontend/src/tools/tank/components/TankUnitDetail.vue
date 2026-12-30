@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import { ArrowLeft } from '@lucide/vue'
 import RuleContent from '@/components/RuleContent.vue'
+import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
+import { useContentStore } from '@/stores/content'
 import TankAmmoDetail from '@/tools/tank/components/TankAmmoDetail.vue'
 import TankArmorDetail from '@/tools/tank/components/TankArmorDetail.vue'
 import TankFeatureChips from '@/tools/tank/components/TankFeatureChips.vue'
@@ -25,6 +27,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: []
 }>()
+
+const contentStore = useContentStore()
+const canProofread = computed((): boolean => contentStore.canProofread(props.unit.moduleId))
+const proofreadEntityId = computed(
+  (): string => props.unit.source.game_datum_id ?? props.unit.source.id,
+)
 
 const groups = computed(() => detailGroupsForUnit(props.unit))
 
@@ -105,6 +113,11 @@ function fieldClasses(field: AslDetailField): string {
           </span>
         </div>
       </div>
+      <ProofreadToggle
+        v-if="canProofread"
+        entity-type="game_datum"
+        :entity-id="proofreadEntityId"
+      />
       <TankReferenceQuickActions :unit="props.unit" />
       <div
         v-if="showCounters"
