@@ -21,27 +21,22 @@ dataset('draft content kinds', [
 ]);
 
 /**
- * Seed one draft record and return the list and show URLs for the given kind.
- *
- * @return array{list: string, show: string}
+ * Seed one draft record and return the draft collection URL for the given kind.
  */
-function draftContentEndpointUrls(System $system, Module $module, string $kind): array
+function draftContentEndpointUrl(System $system, Module $module, string $kind): string
 {
     $base = '/api/systems/'.$system->id.'/modules/'.$module->id;
 
+    match ($kind) {
+        'rules' => Rule::factory()->for($module)->create(),
+        'index entries' => IndexEntry::factory()->for($module)->create(),
+        'game data' => GameDatum::factory()->for($module)->create(),
+    };
+
     return match ($kind) {
-        'rules' => [
-            'list' => $base.'/rules',
-            'show' => $base.'/rules/'.Rule::factory()->for($module)->create()->id,
-        ],
-        'index entries' => [
-            'list' => $base.'/index-entries',
-            'show' => $base.'/index-entries/'.IndexEntry::factory()->for($module)->create()->id,
-        ],
-        'game data' => [
-            'list' => $base.'/game-data',
-            'show' => $base.'/game-data/'.GameDatum::factory()->for($module)->create()->id,
-        ],
+        'rules' => $base.'/rules',
+        'index entries' => $base.'/index-entries',
+        'game data' => $base.'/game-data',
     };
 }
 
@@ -54,10 +49,9 @@ test('an ordinary subscriber cannot read draft content', function (string $kind)
 
     actingAs($subscriber);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
+    $list = draftContentEndpointUrl($system, $module, $kind);
 
     getJson($list)->assertForbidden();
-    getJson($show)->assertForbidden();
 })->with('draft content kinds');
 
 test('a module editor can read draft content in the module they edit', function (string $kind): void {
@@ -69,10 +63,9 @@ test('a module editor can read draft content in the module they edit', function 
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
+    $list = draftContentEndpointUrl($system, $module, $kind);
 
     getJson($list)->assertSuccessful();
-    getJson($show)->assertSuccessful();
 })->with('draft content kinds');
 
 test('an editor can read draft content in another module they subscribe to', function (string $kind): void {
@@ -86,10 +79,9 @@ test('an editor can read draft content in another module they subscribe to', fun
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $target, $kind);
+    $list = draftContentEndpointUrl($system, $target, $kind);
 
     getJson($list)->assertSuccessful();
-    getJson($show)->assertSuccessful();
 })->with('draft content kinds');
 
 test('an editor can read draft content in the Core module', function (string $kind): void {
@@ -103,10 +95,9 @@ test('an editor can read draft content in the Core module', function (string $ki
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $core, $kind);
+    $list = draftContentEndpointUrl($system, $core, $kind);
 
     getJson($list)->assertSuccessful();
-    getJson($show)->assertSuccessful();
 })->with('draft content kinds');
 
 test('an editor role in another system does not grant draft access here', function (string $kind): void {
@@ -122,10 +113,9 @@ test('an editor role in another system does not grant draft access here', functi
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $target, $kind);
+    $list = draftContentEndpointUrl($system, $target, $kind);
 
     getJson($list)->assertForbidden();
-    getJson($show)->assertForbidden();
 })->with('draft content kinds');
 
 test('an editor cannot read draft content in an unsubscribed module', function (string $kind): void {
@@ -138,10 +128,9 @@ test('an editor cannot read draft content in an unsubscribed module', function (
 
     actingAs($editor);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $target, $kind);
+    $list = draftContentEndpointUrl($system, $target, $kind);
 
     getJson($list)->assertForbidden();
-    getJson($show)->assertForbidden();
 })->with('draft content kinds');
 
 test('a legacy proofreader flag grants no draft read', function (string $kind): void {
@@ -153,10 +142,9 @@ test('a legacy proofreader flag grants no draft read', function (string $kind): 
 
     actingAs($proofreader);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
+    $list = draftContentEndpointUrl($system, $module, $kind);
 
     getJson($list)->assertForbidden();
-    getJson($show)->assertForbidden();
 })->with('draft content kinds');
 
 test('a system admin without a subscription can read draft content', function (string $kind): void {
@@ -167,10 +155,9 @@ test('a system admin without a subscription can read draft content', function (s
 
     actingAs($admin);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
+    $list = draftContentEndpointUrl($system, $module, $kind);
 
     getJson($list)->assertSuccessful();
-    getJson($show)->assertSuccessful();
 })->with('draft content kinds');
 
 test('a super admin can read draft content', function (string $kind): void {
@@ -180,10 +167,9 @@ test('a super admin can read draft content', function (string $kind): void {
 
     actingAs($admin);
 
-    ['list' => $list, 'show' => $show] = draftContentEndpointUrls($system, $module, $kind);
+    $list = draftContentEndpointUrl($system, $module, $kind);
 
     getJson($list)->assertSuccessful();
-    getJson($show)->assertSuccessful();
 })->with('draft content kinds');
 
 test('a module without a release never falls back to draft content', function (): void {

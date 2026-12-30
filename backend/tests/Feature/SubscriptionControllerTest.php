@@ -604,7 +604,7 @@ test('unsubscribing preserves other config keys like bookmarks', function (): vo
     $system = System::factory()->create();
     $expansion = Module::factory()->for($system)->create();
     $subscription = Subscription::factory()->for($member)->for($expansion)->create();
-    $bookmark = ['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz'];
+    $bookmark = ['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1'];
     Membership::factory()->for($member)->for($system)->create([
         'config' => ['bookmarks' => [$bookmark]],
     ]);

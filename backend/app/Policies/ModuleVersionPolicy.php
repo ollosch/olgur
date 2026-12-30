@@ -12,18 +12,6 @@ use App\Services\PermissionInputs;
 final class ModuleVersionPolicy
 {
     /**
-     * System admins and module subscribers can list a module's released versions.
-     */
-    public function viewAny(User $user, Module $module): bool
-    {
-        if ($module->system?->isAdmin($user)) {
-            return true;
-        }
-
-        return $module->isSubscriber($user);
-    }
-
-    /**
      * Whether the module has released content the user may read: a released
      * snapshot must exist, and the user must be a system admin or subscriber.
      */

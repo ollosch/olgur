@@ -39,7 +39,7 @@ function backEditContentCacheKey(string $versionId, int $revision, string $kind)
 test('amend: unauthenticated requests are rejected', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     patchJson(amendUrl($system, $module, $version), [])->assertUnauthorized();
 });
@@ -50,7 +50,7 @@ test('amend applies a rule back-edit and increments revision', function (): void
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'content' => 'Original content.',
@@ -75,7 +75,7 @@ test('amend applies an index entry back-edit', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $entry = IndexEntryVersion::factory()->create([
         'module_version_id' => $version->id,
         'definition' => 'Old definition.',
@@ -101,7 +101,7 @@ test('amend preserves an index entry references field', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $entry = IndexEntryVersion::factory()->create([
         'module_version_id' => $version->id,
         'relations' => ['rule_refs' => ['1.1']],
@@ -126,7 +126,7 @@ test('amend applies a game datum back-edit', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $gameDatum = GameDatumVersion::factory()->create([
         'module_version_id' => $version->id,
         'content' => ['old' => true],
@@ -149,7 +149,7 @@ test('amend leaves the version string unchanged', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['version_string' => '1.4']);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '1.4']);
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
@@ -168,7 +168,7 @@ test('amend leaves the version string unchanged', function (): void {
 test('action applies only descriptor-declared fields with matching types', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'content' => 'Original content.',
@@ -206,7 +206,7 @@ test('amend rejects a stale expected revision without changing content', functio
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 3]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 3]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'content' => 'Original.',
@@ -229,11 +229,11 @@ test('amend rejects a non-latest version', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $older = ModuleVersion::factory()->for($module)->released()->create([
+    $older = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'version_string' => '1.0.0',
         'released_at' => now()->subDay(),
     ]);
-    ModuleVersion::factory()->for($module)->released()->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'version_string' => '2.0.0',
         'released_at' => now(),
     ]);
@@ -256,13 +256,13 @@ test('amend uses created_at then id tie-breakers for equal released_at', functio
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $releasedAt = '2026-01-01 12:00:00';
-    $createdEarlier = ModuleVersion::factory()->for($module)->create([
+    $createdEarlier = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
         'version_string' => '1.0.0',
         'released_at' => $releasedAt,
         'created_at' => '2026-01-01 10:00:00',
     ]);
-    $createdLater = ModuleVersion::factory()->for($module)->create([
+    $createdLater = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
         'version_string' => '2.0.0',
         'released_at' => $releasedAt,
@@ -293,13 +293,13 @@ test('amend breaks equal released_at and created_at ties by id', function (): vo
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $releasedAt = '2026-01-01 12:00:00';
-    $lowerId = ModuleVersion::factory()->for($module)->create([
+    $lowerId = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
         'version_string' => '1.0.0',
         'released_at' => $releasedAt,
         'created_at' => $releasedAt,
     ]);
-    $higherId = ModuleVersion::factory()->for($module)->create([
+    $higherId = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
         'version_string' => '2.0.0',
         'released_at' => $releasedAt,
@@ -331,7 +331,7 @@ test('amend returns 422 for an invalid entity_type', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
@@ -348,7 +348,7 @@ test('amend returns 422 when required fields are missing', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
@@ -361,7 +361,7 @@ test('amend rejects content without an editable field', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
 
@@ -380,7 +380,7 @@ test('amend rejects unknown content keys for every entity type', function (): vo
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     $gameDatum = GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
@@ -417,7 +417,7 @@ test('amend rejects non-string and wrong-shaped content values', function (): vo
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     $gameDatum = GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
@@ -470,7 +470,7 @@ test('amend requires at least one editable index entry field', function (): void
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
 
@@ -489,7 +489,7 @@ test('amend rejects oversized content strings without a database exception', fun
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
@@ -525,7 +525,7 @@ test('amend returns 404 for an entity_id not belonging to the version', function
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
@@ -543,7 +543,7 @@ test('regular user cannot amend', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
@@ -560,7 +560,7 @@ test('module subscriber cannot amend', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
@@ -577,7 +577,7 @@ test('module editor can amend', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->editor()->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
@@ -595,7 +595,7 @@ test('system admin can amend', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Membership::factory()->for($user)->for($system)->admin()->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
@@ -614,11 +614,11 @@ test('successful back-edit forgets superseded revision content cache keys only',
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $otherVersion = ModuleVersion::factory()->for($module)->released()->create([
+    $otherVersion = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'revision' => 0,
         'released_at' => now()->subDay(),
     ]);
-    $version = ModuleVersion::factory()->for($module)->released()->create([
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'revision' => 0,
         'released_at' => now(),
     ]);
@@ -666,7 +666,7 @@ test('rolled-back back-edit does not forget superseded revision cache keys', fun
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'content' => 'Original content.',

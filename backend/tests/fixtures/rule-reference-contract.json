@@ -1,5 +1,4 @@
 {
-  "ignored_chapters": ["F", "O", "P", "Q", "R", "S", "T"],
   "parse": [
     {
       "name": "bare number",
@@ -1319,19 +1318,19 @@
       "reason": null
     },
     {
-      "name": "whole-prefix range into ignored chapter is suppressed",
+      "name": "whole-prefix range into chapter O resolves",
       "system": "local",
       "reference": "o:O.1-O.2",
       "context": { "module_id": "core" },
-      "ignored": true,
+      "ignored": false,
       "reason": null
     },
     {
-      "name": "trimmed labeled case-folded range into ignored chapter is suppressed",
+      "name": "trimmed labeled case-folded range into chapter O resolves",
       "system": "local",
       "reference": " o : o.1 - O.2 #Label ",
       "context": { "module_id": "core" },
-      "ignored": true,
+      "ignored": false,
       "reason": null
     },
     {
@@ -1439,7 +1438,7 @@
       "reason": "invalid_range"
     },
     {
-      "name": "non-ignored chapter reference",
+      "name": "chapter C reference",
       "system": "local",
       "reference": "C.9.9",
       "context": { "module_id": "core" },
@@ -1447,100 +1446,100 @@
       "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter F",
+      "name": "chapter F reference",
       "system": "local",
       "reference": "F.9",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter O uppercase",
+      "name": "chapter O uppercase reference",
       "system": "local",
       "reference": "O.1.2",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter O lowercase",
+      "name": "chapter O lowercase reference",
       "system": "local",
       "reference": "o.1.2",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter with qualifier and label",
+      "name": "chapter O qualified labeled reference",
       "system": "local",
       "reference": "core:O.1.2#Label",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter P",
+      "name": "chapter P reference",
       "system": "local",
       "reference": "P.9",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter Q",
+      "name": "chapter Q reference",
       "system": "local",
       "reference": "Q.9",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter R",
+      "name": "chapter R reference",
       "system": "local",
       "reference": "R.9",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter S",
+      "name": "chapter S reference",
       "system": "local",
       "reference": "S.9",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored chapter T",
+      "name": "chapter T reference",
       "system": "local",
       "reference": "T.9",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored range chapter",
+      "name": "chapter T range reference",
       "system": "local",
       "reference": "T.1-T.2",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored reversed range is suppressed",
+      "name": "chapter T reversed range reports unknown number",
       "system": "local",
       "reference": "T.2-T.1",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     },
     {
-      "name": "ignored qualified range chapter",
+      "name": "chapter T qualified range reference",
       "system": "local",
       "reference": "core:T.1-T.2",
       "context": { "module_id": "core" },
-      "ignored": true,
-      "reason": null
+      "ignored": false,
+      "reason": "unknown_number"
     }
   ]
 }

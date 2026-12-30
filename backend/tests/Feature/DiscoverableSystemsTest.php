@@ -25,16 +25,16 @@ test('returns only systems whose core module has a released version', function (
 
     $released = System::factory()->create(['name' => 'Released Game', 'slug' => 'released-game']);
     $releasedCore = Module::factory()->for($released)->core()->create();
-    ModuleVersion::factory()->for($releasedCore)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $releasedCore->id])->released()->create();
 
     $unreleased = System::factory()->create(['name' => 'Unreleased Game', 'slug' => 'unreleased-game']);
     $unreleasedCore = Module::factory()->for($unreleased)->core()->create();
-    ModuleVersion::factory()->for($unreleasedCore)->create();
+    ModuleVersion::factory()->state(['module_id' => $unreleasedCore->id])->create();
 
     $expansionOnly = System::factory()->create(['name' => 'Expansion Only', 'slug' => 'expansion-only']);
     Module::factory()->for($expansionOnly)->core()->create();
     $expansion = Module::factory()->for($expansionOnly)->create();
-    ModuleVersion::factory()->for($expansion)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $expansion->id])->released()->create();
 
     actingAs($user);
 
@@ -64,9 +64,9 @@ test('includes a release summary of released modules', function (): void {
         'sort_order' => 2,
     ]);
 
-    ModuleVersion::factory()->for($core)->released()->create();
-    ModuleVersion::factory()->for($releasedExpansion)->released()->create();
-    ModuleVersion::factory()->for($unreleasedExpansion)->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $releasedExpansion->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $unreleasedExpansion->id])->create();
 
     actingAs($user);
 
@@ -99,8 +99,8 @@ test('excludes expansion modules that have only unreleased versions', function (
         'slug' => 'unreleased-expansion',
         'sort_order' => 1,
     ]);
-    ModuleVersion::factory()->for($core)->released()->create();
-    ModuleVersion::factory()->for($unreleasedExpansion)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $unreleasedExpansion->id])->create(['released_at' => null]);
 
     actingAs($user);
 
@@ -118,9 +118,9 @@ test('eager loads only each module latest released version for discoverable syst
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
-    ModuleVersion::factory()->for($core)->released()->create();
-    ModuleVersion::factory()->for($core)->create(['released_at' => null]);
-    ModuleVersion::factory()->for($expansion)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $expansion->id])->create(['released_at' => null]);
 
     actingAs($user);
 
@@ -153,7 +153,7 @@ test('discoverable query count stays flat as unreleased versions grow', function
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
 
     actingAs($user);
 
@@ -169,8 +169,8 @@ test('discoverable query count stays flat as unreleased versions grow', function
 
     foreach (range(1, 4) as $index) {
         $module = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
-        ModuleVersion::factory()->for($module)->create(['released_at' => null]);
-        ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
     }
 
     $queries = [];
@@ -185,7 +185,7 @@ test('returns redacted systems without permissions or full config', function ():
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
 
     actingAs($user);
 
@@ -212,7 +212,7 @@ test('returns the system cover image from config', function (): void {
         'config' => ['cover_image' => 'https://example.com/cover.png'],
     ]);
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
 
     actingAs($user);
 

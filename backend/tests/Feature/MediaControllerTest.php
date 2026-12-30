@@ -24,7 +24,7 @@ function mediaSystem(string $slug = 'asl', bool $released = true): array
 {
     $system = System::factory()->create(['slug' => $slug]);
     $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
-    $version = ModuleVersion::factory()->for($core);
+    $version = ModuleVersion::factory()->state(['module_id' => $core->id]);
 
     if ($released) {
         $version = $version->released();
@@ -115,7 +115,7 @@ test('returns 404 when the system or module does not exist', function (): void {
 test('unauthenticated callers receive not found for an unreleased module', function (): void {
     [$system] = mediaSystem();
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
-    ModuleVersion::factory()->for($expansion)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $expansion->id])->create(['released_at' => null]);
     Storage::disk('local')->put('images/asl/expansion/rules/A.1.1.png', 'fake-image-data');
 
     get('/api/images/asl/expansion/rules/A.1.1.png')->assertNotFound();
@@ -131,7 +131,7 @@ test('unauthenticated callers receive not found for a system without a released 
 test('authenticated callers may access media from an unreleased module', function (): void {
     [$system] = mediaSystem();
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
-    ModuleVersion::factory()->for($expansion)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $expansion->id])->create(['released_at' => null]);
     Storage::disk('local')->put('images/asl/expansion/rules/A.1.1.png', 'fake-image-data');
 
     actingAs(User::factory()->create());

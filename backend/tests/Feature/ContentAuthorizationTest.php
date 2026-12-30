@@ -94,7 +94,6 @@ function contentAuthorizationModulePermissions(System $system, Module $module): 
  *
  * @return array{
  *     list: string,
- *     show: string,
  *     create: string,
  *     update: string,
  *     delete: string,
@@ -116,7 +115,6 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
 
         return [
             'list' => $base.'/rules',
-            'show' => $base.'/rules/'.$rule->id,
             'create' => $base.'/rules',
             'update' => $base.'/rules/'.$rule->id,
             'delete' => $base.'/rules/'.$rule->id,
@@ -135,7 +133,6 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
 
         return [
             'list' => $base.'/index-entries',
-            'show' => $base.'/index-entries/'.$entry->id,
             'create' => $base.'/index-entries',
             'update' => $base.'/index-entries/'.$entry->id,
             'delete' => $base.'/index-entries/'.$entry->id,
@@ -165,7 +162,6 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
 
     return [
         'list' => $base.'/game-data',
-        'show' => $base.'/game-data/'.$gameDatum->id,
         'create' => $base.'/game-data',
         'update' => $base.'/game-data/'.$gameDatum->id,
         'delete' => $base.'/game-data/'.$gameDatum->id,
@@ -196,7 +192,6 @@ test('content authorization preserves the role matrix and permission projection 
     $deleteStatus = $expected['edit'] ? 204 : 403;
 
     getJson($endpoints['list'])->assertStatus($readStatus);
-    getJson($endpoints['show'])->assertStatus($readStatus);
 
     postJson($endpoints['create'], $endpoints['createPayload'])->assertStatus($createStatus);
     patchJson($endpoints['update'], $endpoints['updatePayload'])->assertStatus($writeStatus);

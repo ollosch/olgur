@@ -738,7 +738,7 @@ test('draft changes can be filtered to pending changes', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
 
     ModuleDraftChange::factory()->create([
@@ -813,7 +813,7 @@ test('draft changes returns a standard paginated envelope with a default per_pag
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['draft_revision' => 3]);
     $rule = Rule::factory()->for($module)->create();
-    ModuleDraftChange::factory()->for($module)->count(3)->create(['entity_id' => $rule->id]);
+    ModuleDraftChange::factory()->state(['module_id' => $module->id])->count(3)->create(['entity_id' => $rule->id]);
 
     actingAs($user);
 
@@ -1054,7 +1054,7 @@ test('a published draft change cannot be reclassified', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
 
     $change = ModuleDraftChange::factory()->create([
@@ -1095,7 +1095,7 @@ test('manifest files URLs include revision query param when revision is greater 
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create([
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'version_string' => '1.0',
         'revision' => 3,
     ]);
@@ -1117,7 +1117,7 @@ test('manifest files URLs do not include revision query param when revision is z
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'version_string' => '1.0',
         'revision' => 0,
     ]);
@@ -1140,7 +1140,7 @@ test('draft changes resource includes all required fields', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $rule = Rule::factory()->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     ModuleDraftChange::factory()->create([
         'module_id' => $module->id,
@@ -1207,34 +1207,6 @@ test('multiple rule updates each record their own draft change', function (): vo
 });
 
 // ── model relationships ───────────────────────────────────────────────────────
-
-test('draft change belongs to its module', function (): void {
-    $module = Module::factory()->create();
-    $change = ModuleDraftChange::factory()->create(['module_id' => $module->id]);
-
-    expect($change->module->id)->toBe($module->id);
-});
-
-test('draft change belongs to a module version when stamped', function (): void {
-    $version = ModuleVersion::factory()->released()->create();
-    $change = ModuleDraftChange::factory()->create(['module_version_id' => $version->id]);
-
-    expect($change->moduleVersion->id)->toBe($version->id);
-});
-
-test('draft change belongs to the user who changed it', function (): void {
-    $user = User::factory()->create();
-    $change = ModuleDraftChange::factory()->create(['changed_by' => $user->id]);
-
-    expect($change->changedBy->id)->toBe($user->id);
-});
-
-test('release note belongs to its module version', function (): void {
-    $version = ModuleVersion::factory()->released()->create();
-    $note = ModuleVersionReleaseNote::factory()->create(['module_version_id' => $version->id]);
-
-    expect($note->moduleVersion->id)->toBe($version->id);
-});
 
 test('module version has many release notes', function (): void {
     $version = ModuleVersion::factory()->released()->create();

@@ -296,12 +296,17 @@ it('applies the qualified prefix to both index entry range endpoints', function 
     expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
 });
 
-it('ignores a qualified index entry rule ref into an ignored chapter', function (): void {
+it('reports a qualified index entry rule ref into chapter O as unknown', function (): void {
     $modules = [
         module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['core:O.1.2']]], true),
     ];
 
-    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
+    $broken = BrokenLinkLinter::lint(false, $modules);
+
+    expect($broken)->toHaveCount(1)
+        ->and($broken[0]->kind)->toBe(BrokenReferenceKind::Index)
+        ->and($broken[0]->reference)->toBe('core:O.1.2')
+        ->and($broken[0]->reason)->toBe(BrokenReferenceReason::UnknownNumber);
 });
 
 it('reports every broken reference across rules and entries', function (): void {
@@ -339,31 +344,30 @@ it('flags an index entry range ref when an endpoint is missing', function (): vo
         ->and($broken[0]->reason)->toBe(BrokenReferenceReason::UnknownNumber);
 });
 
-it('ignores a broken rule reference into an ignored chapter', function (): void {
+it('reports broken rule, index, and range references in every chapter', function (): void {
     $modules = [
-        module('core', ['1.1'], [['number' => '1.1', 'content' => 'See {{L:O.1.2}}.']]),
+        module('core', ['1.1'], [
+            ['number' => '1.1', 'content' => 'See {{L:F.9}} and {{L:T.1-T.2}}.'],
+        ], [
+            ['term' => 'Alpha', 'refs' => ['S.9.9']],
+        ]),
     ];
 
-    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
+    $broken = BrokenLinkLinter::lint(false, $modules);
+
+    expect($broken)->toHaveCount(3)
+        ->and($broken[0]->kind)->toBe(BrokenReferenceKind::Rule)
+        ->and($broken[0]->reference)->toBe('{{L:F.9}}')
+        ->and($broken[0]->reason)->toBe(BrokenReferenceReason::UnknownNumber)
+        ->and($broken[1]->kind)->toBe(BrokenReferenceKind::Rule)
+        ->and($broken[1]->reference)->toBe('{{L:T.1-T.2}}')
+        ->and($broken[1]->reason)->toBe(BrokenReferenceReason::UnknownNumber)
+        ->and($broken[2]->kind)->toBe(BrokenReferenceKind::Index)
+        ->and($broken[2]->reference)->toBe('S.9.9')
+        ->and($broken[2]->reason)->toBe(BrokenReferenceReason::UnknownNumber);
 });
 
-it('ignores a broken index reference into an ignored chapter', function (): void {
-    $modules = [
-        module('core', ['1.1'], [], [['term' => 'Alpha', 'refs' => ['S.9.9']]]),
-    ];
-
-    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
-});
-
-it('ignores a broken range reference into an ignored chapter', function (): void {
-    $modules = [
-        module('core', ['1.1'], [['number' => '1.1', 'content' => 'See {{L:T.1-T.2}}.']]),
-    ];
-
-    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
-});
-
-it('still flags a broken reference into a non-ignored chapter', function (): void {
+it('reports a broken reference into chapter C', function (): void {
     $modules = [
         module('core', ['1.1'], [['number' => '1.1', 'content' => 'See {{L:C.9.9}}.']]),
     ];
@@ -394,10 +398,6 @@ it('resolves a trimmed labeled range with whole-range prefix propagation', funct
     ];
 
     expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
-});
-
-it('keeps the ignored chapter list hardcoded for the linter', function (): void {
-    expect(BrokenLinkLinter::ignoredChapters())->toBe(['F', 'O', 'P', 'Q', 'R', 'S', 'T']);
 });
 
 it('reports a reversed same-module rule range token as reversed_range', function (): void {
@@ -459,7 +459,7 @@ it('reports cross-module and orphan ranges as invalid_range', function (): void 
         ->and($broken[2]->reason)->toBe(BrokenReferenceReason::InvalidRange);
 });
 
-it('suppresses reversed ranges into ignored chapters in rules and index refs', function (): void {
+it('reports reversed ranges in every chapter in rules and index refs', function (): void {
     $modules = [
         module('core', ['T.1', 'T.2'], [
             ['number' => 'T.1', 'content' => '', 'sort_order' => 0],
@@ -469,5 +469,11 @@ it('suppresses reversed ranges into ignored chapters in rules and index refs', f
         ]),
     ];
 
-    expect(BrokenLinkLinter::lint(false, $modules))->toBe([]);
+    $broken = BrokenLinkLinter::lint(false, $modules);
+
+    expect($broken)->toHaveCount(2)
+        ->and($broken[0]->kind)->toBe(BrokenReferenceKind::Rule)
+        ->and($broken[0]->reason)->toBe(BrokenReferenceReason::ReversedRange)
+        ->and($broken[1]->kind)->toBe(BrokenReferenceKind::Index)
+        ->and($broken[1]->reason)->toBe(BrokenReferenceReason::ReversedRange);
 });

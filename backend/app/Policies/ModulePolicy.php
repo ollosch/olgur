@@ -23,22 +23,6 @@ final readonly class ModulePolicy
     }
 
     /**
-     * System members can view a module.
-     */
-    public function view(User $user, Module $module): bool
-    {
-        return (bool) $module->system?->isMember($user);
-    }
-
-    /**
-     * Whether the user may read this module's Draft content.
-     */
-    public function viewDraft(User $user, Module $module): bool
-    {
-        return $this->contentAuthorization->viewDraft($user, $module);
-    }
-
-    /**
      * System admins can create modules within their system.
      */
     public function create(User $user, System $system, ?PermissionInputs $inputs = null): bool

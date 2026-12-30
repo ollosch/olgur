@@ -163,11 +163,6 @@ it('resolves every shared contract resolution vector', function (): void {
 
 it('classifies every shared contract lint vector through the linter', function (): void {
     $fixture = ruleReferenceContractFixture();
-    /** @var list<string> $ignoredChapters */
-    $ignoredChapters = $fixture['ignored_chapters'];
-
-    expect(BrokenLinkLinter::ignoredChapters())->toBe($ignoredChapters);
-
     /** @var array<string, array{global_rule_numbers: bool, modules: list<array<string, mixed>>}> $systems */
     $systems = $fixture['systems'];
     /** @var list<array{name: string, system: string, reference: string, context: array{module_id?: string, module_slug?: string}, ignored: bool, reason: string|null}> $vectors */
@@ -198,7 +193,7 @@ it('classifies every shared contract lint vector through the linter', function (
         $modules = contractLintModulesFor($system, $contextModuleId, $vector['reference']);
         $broken = BrokenLinkLinter::lint($system['global_rule_numbers'], $modules);
 
-        if ($vector['ignored'] || $vector['reason'] === null) {
+        if ($vector['reason'] === null) {
             expect($broken)->toBe([], $vector['name']);
         } else {
             expect($broken)->toHaveCount(1, $vector['name'])

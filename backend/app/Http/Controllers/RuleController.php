@@ -54,18 +54,6 @@ final class RuleController
     }
 
     /**
-     * Display the specified rule.
-     */
-    public function show(System $system, Module $module, Rule $rule): RuleResource
-    {
-        Gate::authorize('view', [Rule::class, $system, $module]);
-
-        $rule->setRelation('module', $module);
-
-        return new RuleResource($rule);
-    }
-
-    /**
      * Update the specified rule.
      */
     public function update(

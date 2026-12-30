@@ -40,14 +40,13 @@ final readonly class GameImportManifestLoader
             $tocDepth = $rawTocDepth;
         }
 
-        // Determine system slug: index.json slug → fallback to directory basename
-        $systemSlug = is_string($manifest['slug'] ?? null) && $manifest['slug'] !== ''
-            ? $manifest['slug']
-            : basename($gameDir);
+        $systemSlug = $manifest['slug'] ?? null;
 
-        $systemName = is_string($manifest['name'] ?? null) && $manifest['name'] !== ''
-            ? $manifest['name']
-            : $systemSlug;
+        throw_if(! is_string($systemSlug) || mb_trim($systemSlug) === '', DomainException::class, 'Invalid index.json: slug must be a non-empty string.');
+
+        $systemName = $manifest['name'] ?? null;
+
+        throw_if(! is_string($systemName) || mb_trim($systemName) === '', DomainException::class, 'Invalid index.json: name must be a non-empty string.');
 
         /** @var array<int, array<string, mixed>> $rawModules */
         $rawModules = is_array($manifest['modules'] ?? null) ? $manifest['modules'] : [];
@@ -73,10 +72,7 @@ final readonly class GameImportManifestLoader
 
         foreach ($rawModules as $moduleDef) {
             $moduleSlug = $this->moduleSlug($moduleDef);
-
-            $moduleName = is_string($moduleDef['name'] ?? null) && $moduleDef['name'] !== ''
-                ? $moduleDef['name']
-                : $moduleSlug;
+            $moduleName = $this->moduleName($moduleDef);
 
             $isCore = is_string($moduleDef['type'] ?? null) && $moduleDef['type'] === 'core';
 
@@ -128,8 +124,22 @@ final readonly class GameImportManifestLoader
      */
     private function moduleSlug(array $moduleDef): string
     {
-        return is_string($moduleDef['slug'] ?? null) && $moduleDef['slug'] !== ''
-            ? $moduleDef['slug']
-            : (is_string($moduleDef['type'] ?? null) ? $moduleDef['type'] : 'module');
+        $slug = $moduleDef['slug'] ?? null;
+
+        throw_if(! is_string($slug) || mb_trim($slug) === '', DomainException::class, 'Invalid module definition: slug must be a non-empty string.');
+
+        return $slug;
+    }
+
+    /**
+     * @param  array<string, mixed>  $moduleDef
+     */
+    private function moduleName(array $moduleDef): string
+    {
+        $name = $moduleDef['name'] ?? null;
+
+        throw_if(! is_string($name) || mb_trim($name) === '', DomainException::class, 'Invalid module definition: name must be a non-empty string.');
+
+        return $name;
     }
 }

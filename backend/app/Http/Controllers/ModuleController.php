@@ -60,16 +60,6 @@ final readonly class ModuleController
     }
 
     /**
-     * Display the specified module.
-     */
-    public function show(System $system, Module $module): ModuleResource
-    {
-        Gate::authorize('view', $module);
-
-        return new ModuleResource($module, null, $system);
-    }
-
-    /**
      * Update the specified module.
      */
     public function update(UpdateModuleRequest $request, System $system, Module $module): ModuleResource

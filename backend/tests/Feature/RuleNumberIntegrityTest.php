@@ -80,21 +80,21 @@ test('latest release conflicts use global numbers, latest sibling release, and c
     $module = Module::factory()->for($system)->create();
     $sibling = Module::factory()->for($system)->create();
 
-    $ownVersion = ModuleVersion::factory()->for($module)->released()->create();
+    $ownVersion = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $ownVersion->id,
         'number' => 'OWN.1',
     ]);
 
-    $superseded = ModuleVersion::factory()->for($sibling)->released()->create(['released_at' => now()->subDay()]);
+    $superseded = ModuleVersion::factory()->state(['module_id' => $sibling->id])->released()->create(['released_at' => now()->subDay()]);
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $superseded->id,
         'number' => 'OLD.1',
     ]);
 
-    $latest = ModuleVersion::factory()->for($sibling)->released()->create(['released_at' => now()]);
+    $latest = ModuleVersion::factory()->state(['module_id' => $sibling->id])->released()->create(['released_at' => now()]);
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $latest->id,
@@ -110,7 +110,7 @@ test('latest release conflicts use global numbers, latest sibling release, and c
     $localSystem = System::factory()->withoutGlobalRuleNumbers()->create();
     $localModule = Module::factory()->for($localSystem)->create();
     $localSibling = Module::factory()->for($localSystem)->create();
-    $localVersion = ModuleVersion::factory()->for($localSibling)->released()->create();
+    $localVersion = ModuleVersion::factory()->state(['module_id' => $localSibling->id])->released()->create();
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $localVersion->id,
@@ -131,14 +131,14 @@ test('latest release conflicts break ties by release time then created time then
     $sibling = Module::factory()->for($system)->create();
     $releasedAt = now()->subHour();
 
-    $first = ModuleVersion::factory()->for($sibling)->released()->create(['released_at' => $releasedAt]);
+    $first = ModuleVersion::factory()->state(['module_id' => $sibling->id])->released()->create(['released_at' => $releasedAt]);
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $first->id,
         'number' => 'OLD.1',
     ]);
 
-    $second = ModuleVersion::factory()->for($sibling)->released()->create(['released_at' => $releasedAt]);
+    $second = ModuleVersion::factory()->state(['module_id' => $sibling->id])->released()->create(['released_at' => $releasedAt]);
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $second->id,
@@ -155,7 +155,7 @@ test('latest release conflict query count stays flat as sibling modules grow', f
     $system = System::factory()->withGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();
     $sibling = Module::factory()->for($system)->create();
-    $siblingVersion = ModuleVersion::factory()->for($sibling)->released()->create();
+    $siblingVersion = ModuleVersion::factory()->state(['module_id' => $sibling->id])->released()->create();
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $siblingVersion->id,
@@ -173,7 +173,7 @@ test('latest release conflict query count stays flat as sibling modules grow', f
 
     foreach (range(1, 4) as $index) {
         $extraSibling = Module::factory()->for($system)->create();
-        $extraVersion = ModuleVersion::factory()->for($extraSibling)->released()->create();
+        $extraVersion = ModuleVersion::factory()->state(['module_id' => $extraSibling->id])->released()->create();
         RuleVersion::factory()->create([
             'rule_id' => null,
             'module_version_id' => $extraVersion->id,

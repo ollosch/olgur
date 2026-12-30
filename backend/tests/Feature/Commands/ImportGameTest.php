@@ -265,49 +265,109 @@ test('happy path: creates system, modules, rules and index from index.json', fun
     GameImportTestHelpers::removeGameDir($dir);
 });
 
-test('system slug falls back to directory basename when absent from index.json', function () use ($simpleGameRules): void {
-    $dir = GameImportTestHelpers::makeGameDir(
-        [
-            'name' => 'Battalion Combat Series',
-            'modules' => [
-                ['type' => 'core', 'name' => 'Series Rules', 'path' => 'rules.json', 'index' => 'idx.json'],
-            ],
-        ],
-        [
-            'rules.json' => $simpleGameRules,
-            'idx.json' => [],
-        ]
-    );
+test('manifest requires a non-empty system slug', function (mixed $slug): void {
+    $manifest = [
+        'name' => 'Battalion Combat Series',
+        'modules' => [],
+    ];
 
-    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    if ($slug !== null) {
+        $manifest['slug'] = $slug;
+    }
 
-    $slug = basename($dir);
-    expect(System::query()->where('slug', $slug)->exists())->toBeTrue();
+    $dir = GameImportTestHelpers::makeGameDir($manifest);
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('Invalid index.json: slug must be a non-empty string.');
 
     GameImportTestHelpers::removeGameDir($dir);
-});
+})->with([
+    'missing' => null,
+    'empty' => '',
+    'non-string' => 123,
+]);
 
-test('module slug falls back to type when slug absent from module definition', function () use ($simpleGameRules): void {
-    $dir = GameImportTestHelpers::makeGameDir(
-        [
-            'name' => 'Some Game',
-            'slug' => 'some-game',
-            'modules' => [
-                ['type' => 'core', 'name' => 'Core Rules', 'path' => 'rules.json', 'index' => 'idx.json'],
-            ],
-        ],
-        [
-            'rules.json' => $simpleGameRules,
-            'idx.json' => [],
-        ]
-    );
+test('manifest requires a non-empty system name', function (mixed $name): void {
+    $manifest = [
+        'slug' => 'nameless-game',
+        'modules' => [],
+    ];
 
-    artisan('import:game', ['path' => $dir])->assertSuccessful();
+    if ($name !== null) {
+        $manifest['name'] = $name;
+    }
 
-    expect(Module::query()->where('slug', 'core')->exists())->toBeTrue();
+    $dir = GameImportTestHelpers::makeGameDir($manifest);
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('Invalid index.json: name must be a non-empty string.');
 
     GameImportTestHelpers::removeGameDir($dir);
-});
+})->with([
+    'missing' => null,
+    'empty' => '',
+    'non-string' => 123,
+]);
+
+test('module definition requires a non-empty slug', function (mixed $slug): void {
+    $moduleDef = [
+        'type' => 'core',
+        'name' => 'Core Rules',
+        'path' => 'rules.json',
+        'index' => 'idx.json',
+    ];
+
+    if ($slug !== null) {
+        $moduleDef['slug'] = $slug;
+    }
+
+    $dir = GameImportTestHelpers::makeGameDir([
+        'name' => 'Some Game',
+        'slug' => 'some-game',
+        'modules' => [$moduleDef],
+    ]);
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('Invalid module definition: slug must be a non-empty string.');
+
+    GameImportTestHelpers::removeGameDir($dir);
+})->with([
+    'missing' => null,
+    'empty' => '',
+    'non-string' => 123,
+]);
+
+test('module definition requires a non-empty name', function (mixed $name): void {
+    $moduleDef = [
+        'type' => 'core',
+        'slug' => 'core',
+        'path' => 'rules.json',
+        'index' => 'idx.json',
+    ];
+
+    if ($name !== null) {
+        $moduleDef['name'] = $name;
+    }
+
+    $dir = GameImportTestHelpers::makeGameDir([
+        'name' => 'Named Game',
+        'slug' => 'named-game',
+        'modules' => [$moduleDef],
+    ]);
+
+    artisan('import:game', ['path' => $dir])
+        ->assertFailed()
+        ->expectsOutputToContain('Invalid module definition: name must be a non-empty string.');
+
+    GameImportTestHelpers::removeGameDir($dir);
+})->with([
+    'missing' => null,
+    'empty' => '',
+    'non-string' => 123,
+]);
 
 test('--fresh flag wipes existing rules and index entries before reimporting', function () use ($simpleGameRules, $simpleGameIndex): void {
     $dir = GameImportTestHelpers::makeGameDir(
@@ -675,51 +735,6 @@ test('directory exists but has no index.json exits with failure', function (): v
         ->expectsOutputToContain('index.json not found');
 
     rmdir($dir);
-});
-
-test('manifest with no name field uses slug as system name', function () use ($simpleGameRules): void {
-    $dir = GameImportTestHelpers::makeGameDir(
-        [
-            'slug' => 'nameless-game',
-            'modules' => [
-                ['type' => 'core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
-            ],
-        ],
-        [
-            'rules.json' => $simpleGameRules,
-            'idx.json' => [],
-        ]
-    );
-
-    artisan('import:game', ['path' => $dir])->assertSuccessful();
-
-    $system = System::query()->where('slug', 'nameless-game')->first();
-    expect($system->name)->toBe('nameless-game');
-
-    GameImportTestHelpers::removeGameDir($dir);
-});
-
-test('module with no name field uses slug as module name', function () use ($simpleGameRules): void {
-    $dir = GameImportTestHelpers::makeGameDir(
-        [
-            'name' => 'Named Game',
-            'slug' => 'named-game',
-            'modules' => [
-                ['type' => 'core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
-            ],
-        ],
-        [
-            'rules.json' => $simpleGameRules,
-            'idx.json' => [],
-        ]
-    );
-
-    artisan('import:game', ['path' => $dir])->assertSuccessful();
-
-    $module = Module::query()->where('slug', 'core')->first();
-    expect($module->name)->toBe('core');
-
-    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('manifest with no index key skips index import with warning', function () use ($simpleGameRules): void {
@@ -2334,15 +2349,6 @@ test('table import accepts nested table JSON without nested validation', functio
     $content = [
         'title' => 'Trusted Table',
         'notes' => [['id' => 'Bad_ID', 'text' => 'See {{L:}}']],
-        'contexts' => [[
-            'id' => 'range-band',
-            'label' => 'Range',
-            'type' => 'choice',
-            'choices' => [
-                ['value' => 'Band_A', 'label' => 'A', 'min' => 0, 'max' => 6],
-                ['value' => 'band-b', 'label' => 'B', 'min' => 8, 'max' => 12],
-            ],
-        ]],
         'blocks' => [[
             'id' => 'drm',
             'kind' => 'modifier_list',
@@ -2356,7 +2362,6 @@ test('table import accepts nested table JSON without nested validation', functio
                 'label' => 'See {{L:}}',
                 'value' => '+1',
                 'refs' => ['missing'],
-                'picker' => ['type' => 'fixed', 'value' => '1'],
             ]],
         ]],
     ];
@@ -2643,7 +2648,7 @@ test('--create-version releases an existing module with pending draft changes', 
     $rule = $module->rules()->firstOrFail();
 
     $module->increment('draft_revision');
-    ModuleDraftChange::factory()->for($module)->create([
+    ModuleDraftChange::factory()->state(['module_id' => $module->id])->create([
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
         'classification' => DraftChangeClassification::Semantic,
@@ -2694,7 +2699,7 @@ test('--create-version groups pending semantic changes into one release note per
     $rule = $module->rules()->firstOrFail();
     $indexEntry = $module->indexEntries()->firstOrFail();
 
-    $publishedVersion = ModuleVersion::factory()->for($module)->released()->create(['version_string' => '0.9']);
+    $publishedVersion = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '0.9']);
 
     foreach ([
         ['entity_type' => 'rule', 'entity_id' => $rule->id, 'classification' => DraftChangeClassification::Semantic],
@@ -2703,13 +2708,13 @@ test('--create-version groups pending semantic changes into one release note per
         ['entity_type' => 'index_entry', 'entity_id' => $indexEntry->id, 'classification' => DraftChangeClassification::Semantic],
         ['entity_type' => 'index_entry', 'entity_id' => $indexEntry->id, 'classification' => DraftChangeClassification::Semantic],
     ] as $change) {
-        ModuleDraftChange::factory()->for($module)->create([
+        ModuleDraftChange::factory()->state(['module_id' => $module->id])->create([
             ...$change,
             'changed_by' => $user->id,
         ]);
     }
 
-    ModuleDraftChange::factory()->for($module)->create([
+    ModuleDraftChange::factory()->state(['module_id' => $module->id])->create([
         'module_version_id' => $publishedVersion->id,
         'entity_type' => 'index_entry',
         'entity_id' => $indexEntry->id,
@@ -2770,7 +2775,7 @@ test('--fresh-with-versions deletes releases and pending drafts before reimporti
     $rule = $module->rules()->firstOrFail();
 
     $module->increment('draft_revision');
-    ModuleDraftChange::factory()->for($module)->create([
+    ModuleDraftChange::factory()->state(['module_id' => $module->id])->create([
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
         'classification' => DraftChangeClassification::Semantic,

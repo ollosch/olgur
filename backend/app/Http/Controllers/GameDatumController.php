@@ -51,16 +51,6 @@ final class GameDatumController
     }
 
     /**
-     * Display the specified game datum.
-     */
-    public function show(System $system, Module $module, GameDatum $gameDatum): GameDatumResource
-    {
-        Gate::authorize('view', [GameDatum::class, $system, $module]);
-
-        return new GameDatumResource($gameDatum);
-    }
-
-    /**
      * Update the specified game datum.
      */
     public function update(

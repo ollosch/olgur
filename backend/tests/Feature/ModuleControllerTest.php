@@ -30,7 +30,6 @@ test('unauthenticated requests are rejected', function (string $method, string $
 })->with([
     'index' => ['getJson',    '/api/systems/{system}/modules'],
     'store' => ['postJson',   '/api/systems/{system}/modules'],
-    'show' => ['getJson',    '/api/systems/{system}/modules/{module}'],
     'update' => ['patchJson',  '/api/systems/{system}/modules/{module}'],
     'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}'],
 ]);
@@ -183,7 +182,7 @@ test('index query count stays flat as module rows grow', function (): void {
     Membership::factory()->for($user)->for($system)->create();
     $first = Module::factory()->for($system)->core()->create(['slug' => 'core']);
     Subscription::factory()->for($user)->for($first)->create(['editor' => false]);
-    ModuleVersion::factory()->for($first)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create();
     actingAs($user);
 
     $queries = [];
@@ -199,7 +198,7 @@ test('index query count stays flat as module rows grow', function (): void {
     foreach (range(1, 4) as $index) {
         $module = Module::factory()->for($system)->create(['slug' => 'extra-module-'.$index, 'sort_order' => $index]);
         Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
-        ModuleVersion::factory()->for($module)->released()->create();
+        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     }
 
     $queries = [];
@@ -290,38 +289,11 @@ test('store returns 404 for unknown system', function (): void {
         ->assertNotFound();
 });
 
-// ── show ─────────────────────────────────────────────────────────────────────
-
-test('show returns a single module', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create(['draft_revision' => 4]);
-    Membership::factory()->for($user)->for($system)->create();
-    actingAs($user);
-
-    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id)->assertSuccessful();
-
-    $response->assertJsonPath('data.id', $module->id);
-    $response->assertJsonPath('data.system_id', $system->id);
-    $response->assertJsonPath('data.draft_revision', 4);
-});
-
 test('index is forbidden for non-members', function (): void {
     $system = System::factory()->create();
     actingAs(User::factory()->create());
 
     getJson('/api/systems/'.$system->id.'/modules')->assertForbidden();
-});
-
-test('show returns 404 for module belonging to a different system', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $other = System::factory()->create();
-    $module = Module::factory()->for($other)->create();
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id)
-        ->assertNotFound();
 });
 
 // ── update ───────────────────────────────────────────────────────────────────

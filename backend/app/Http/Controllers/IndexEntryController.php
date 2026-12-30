@@ -50,16 +50,6 @@ final class IndexEntryController
     }
 
     /**
-     * Display the specified index entry.
-     */
-    public function show(System $system, Module $module, IndexEntry $indexEntry): IndexEntryResource
-    {
-        Gate::authorize('view', [IndexEntry::class, $system, $module]);
-
-        return new IndexEntryResource($indexEntry);
-    }
-
-    /**
      * Update the specified index entry.
      */
     public function update(UpdateIndexEntryRequest $request, System $system, Module $module, IndexEntry $indexEntry, DraftMutation $draftMutation): IndexEntryResource

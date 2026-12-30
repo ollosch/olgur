@@ -5,15 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Requests\Concerns;
 
 use App\Enums\ContentEntityType;
-use App\Models\GameDatum;
-use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\Proofread;
-use App\Models\Rule as RuleModel;
 use App\Models\System;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Shared validation for the polymorphic proofread target ({entity_type, entity_id}).
@@ -105,20 +101,5 @@ trait ResolvesProofreadEntity
     public function resolvedEntityType(): ContentEntityType
     {
         return ContentEntityType::from($this->string('entity_type')->toString());
-    }
-
-    /**
-     * Resolve the validated proofread target entity.
-     */
-    public function resolvedEntity(): RuleModel|IndexEntry|GameDatum
-    {
-        $entity = Proofread::resolveEntity(
-            $this->resolvedEntityType(),
-            $this->string('entity_id')->toString(),
-        );
-
-        throw_if($entity === null, NotFoundHttpException::class, 'The requested entity could not be found.');
-
-        return $entity;
     }
 }

@@ -58,7 +58,7 @@ test('module listing query count stays flat as modules grow', function (): void 
     Membership::factory()->for($user)->for($system)->create();
     $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
     Subscription::factory()->for($user)->for($core)->create(['editor' => false]);
-    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
     actingAs($user);
 
     $queries = [];
@@ -77,7 +77,7 @@ test('module listing query count stays flat as modules grow', function (): void 
             'sort_order' => $index,
         ]);
         Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
-        ModuleVersion::factory()->for($module)->released()->create();
+        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     }
 
     $queries = [];
@@ -94,8 +94,8 @@ test('manifest query count stays flat as modules and versions grow', function ()
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
     $first = Module::factory()->for($system)->create(['slug' => 'first', 'sort_order' => 1]);
-    ModuleVersion::factory()->for($first)->released()->create(['released_at' => now()->subDays(2)]);
-    ModuleVersion::factory()->for($first)->released()->create(['released_at' => now()->subDay()]);
+    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()->subDays(2)]);
+    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()->subDay()]);
     actingAs($user);
 
     $queries = [];
@@ -115,9 +115,9 @@ test('manifest query count stays flat as modules and versions grow', function ()
             'slug' => 'extra-'.$index,
             'sort_order' => $index + 1,
         ]);
-        ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDays(2)]);
-        ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDay()]);
-        ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['released_at' => now()->subDays(2)]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['released_at' => now()->subDay()]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
     }
 
     $queries = [];
@@ -135,8 +135,8 @@ test('discoverable query count stays flat and eager load excludes unreleased ver
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->released()->create();
-    ModuleVersion::factory()->for($core)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->create(['released_at' => null]);
     actingAs($user);
 
     $queries = [];
@@ -167,13 +167,13 @@ test('discoverable query count stays flat and eager load excludes unreleased ver
 
     foreach (range(1, 4) as $index) {
         $module = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
-        ModuleVersion::factory()->for($module)->create(['released_at' => null]);
-        ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
     }
 
     $otherSystem = System::factory()->create();
     $otherCore = Module::factory()->for($otherSystem)->core()->create();
-    ModuleVersion::factory()->for($otherCore)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $otherCore->id])->released()->create();
 
     $queries = [];
     getJson('/api/systems/discoverable')
@@ -232,7 +232,7 @@ test('rule-number conflict query count stays flat as sibling modules grow', func
     $system = System::factory()->withGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();
     $sibling = Module::factory()->for($system)->create();
-    $siblingVersion = ModuleVersion::factory()->for($sibling)->released()->create();
+    $siblingVersion = ModuleVersion::factory()->state(['module_id' => $sibling->id])->released()->create();
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $siblingVersion->id,
@@ -250,7 +250,7 @@ test('rule-number conflict query count stays flat as sibling modules grow', func
 
     foreach (range(1, 4) as $index) {
         $extraSibling = Module::factory()->for($system)->create();
-        $extraVersion = ModuleVersion::factory()->for($extraSibling)->released()->create();
+        $extraVersion = ModuleVersion::factory()->state(['module_id' => $extraSibling->id])->released()->create();
         RuleVersion::factory()->create([
             'rule_id' => null,
             'module_version_id' => $extraVersion->id,
@@ -333,7 +333,7 @@ test('released content read query count stays flat as rows and modules grow', fu
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->admin()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $version->id,
@@ -363,7 +363,7 @@ test('released content read query count stays flat as rows and modules grow', fu
 
     foreach (range(1, 3) as $index) {
         $extraModule = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
-        ModuleVersion::factory()->for($extraModule)->released()->create();
+        ModuleVersion::factory()->state(['module_id' => $extraModule->id])->released()->create();
     }
 
     $queries = [];
@@ -378,7 +378,7 @@ test('released content read query count stays flat as rows and modules grow', fu
 
     foreach (range(4, 6) as $index) {
         $extraModule = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
-        ModuleVersion::factory()->for($extraModule)->released()->create();
+        ModuleVersion::factory()->state(['module_id' => $extraModule->id])->released()->create();
     }
 
     $queries = [];
@@ -394,7 +394,7 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->admin()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $rule = RuleVersion::factory()->create([
         'rule_id' => null,
         'module_version_id' => $version->id,
@@ -462,7 +462,7 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
 
     foreach (range(1, 3) as $index) {
         $extraModule = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
-        $extraVersion = ModuleVersion::factory()->for($extraModule)->released()->create();
+        $extraVersion = ModuleVersion::factory()->state(['module_id' => $extraModule->id])->released()->create();
         RuleVersion::factory()->create([
             'rule_id' => null,
             'module_version_id' => $extraVersion->id,

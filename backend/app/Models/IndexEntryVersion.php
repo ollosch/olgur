@@ -10,8 +10,6 @@ use Illuminate\Database\Eloquent\Attributes\WithoutTimestamps;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property string $id
@@ -42,37 +40,5 @@ final class IndexEntryVersion extends Model
         return [
             'relations' => 'array',
         ];
-    }
-
-    /**
-     * @return BelongsTo<IndexEntry, $this>
-     */
-    public function indexEntry(): BelongsTo
-    {
-        return $this->belongsTo(IndexEntry::class);
-    }
-
-    /**
-     * @return BelongsTo<ModuleVersion, $this>
-     */
-    public function moduleVersion(): BelongsTo
-    {
-        return $this->belongsTo(ModuleVersion::class);
-    }
-
-    /**
-     * @return BelongsTo<IndexEntryVersion, $this>
-     */
-    public function parent(): BelongsTo
-    {
-        return $this->belongsTo(self::class, 'parent_id');
-    }
-
-    /**
-     * @return HasMany<IndexEntryVersion, $this>
-     */
-    public function children(): HasMany
-    {
-        return $this->hasMany(self::class, 'parent_id')->orderBy('term');
     }
 }

@@ -12,7 +12,6 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Policies\ContentPolicy;
-use App\Policies\ModulePolicy;
 use Illuminate\Support\Facades\Gate;
 
 dataset('content models', [
@@ -67,15 +66,6 @@ test('content policy grants draft reads, content mutations, and draft-change rev
         ->and($policy->update($user, $system, $module))->toBe($edit)
         ->and($policy->delete($user, $system, $module))->toBe($edit)
         ->and($policy->viewDraftChanges($user, $system, $module))->toBe($edit);
-})->with('content policy roles');
-
-test('module policy viewDraft delegates the shared draft read decision', function (string $role, bool $viewDraft): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $otherModule = Module::factory()->for($system)->create();
-    $user = contentPolicyUser($role, $system, $module, $otherModule);
-
-    expect(resolve(ModulePolicy::class)->viewDraft($user, $module))->toBe($viewDraft);
 })->with('content policy roles');
 
 test('content models are mapped to the content policy through the gate', function (string $modelClass): void {

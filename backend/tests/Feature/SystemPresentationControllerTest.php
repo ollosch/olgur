@@ -34,7 +34,7 @@ test('a non-member can load a system presentation', function (): void {
         'slug' => 'core',
         'sort_order' => 0,
     ]);
-    ModuleVersion::factory()->for($core)->create([
+    ModuleVersion::factory()->state(['module_id' => $core->id])->create([
         'version_string' => '1.2.3',
         'released_at' => now(),
     ]);
@@ -68,7 +68,7 @@ test('a non-member receives not found for a system that is not publicly availabl
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $core->id])->create(['released_at' => null]);
 
     actingAs($user);
 
@@ -87,7 +87,7 @@ test('presentation exposes no permissions, config, drafts, or content', function
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
 
     actingAs($user);
 
@@ -126,9 +126,9 @@ function presentationSystemFixture(): array
         'sort_order' => 2,
     ]);
 
-    ModuleVersion::factory()->for($core)->released()->create(['version_string' => '1.0.0']);
-    ModuleVersion::factory()->for($released)->released()->create(['version_string' => '0.5.0']);
-    ModuleVersion::factory()->for($unreleased)->create(['version_string' => '0.1.0']);
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create(['version_string' => '1.0.0']);
+    ModuleVersion::factory()->state(['module_id' => $released->id])->released()->create(['version_string' => '0.5.0']);
+    ModuleVersion::factory()->state(['module_id' => $unreleased->id])->create(['version_string' => '0.1.0']);
 
     return [$system, $core, $released, $unreleased];
 }
@@ -195,11 +195,11 @@ test('presentation reports the latest released version', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->create([
+    ModuleVersion::factory()->state(['module_id' => $core->id])->create([
         'version_string' => '0.9.0',
         'released_at' => now()->subDay(),
     ]);
-    ModuleVersion::factory()->for($core)->create([
+    ModuleVersion::factory()->state(['module_id' => $core->id])->create([
         'version_string' => '1.1.0',
         'released_at' => now(),
     ]);
@@ -221,7 +221,7 @@ test('presentation exposes system and module cover images', function (): void {
     $core = Module::factory()->for($system)->core()->create([
         'config' => ['cover_image' => 'https://example.com/core.png'],
     ]);
-    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
 
     actingAs($user);
 
@@ -235,7 +235,7 @@ test('presentation returns null cover images when absent', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
-    ModuleVersion::factory()->for($core)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
 
     actingAs($user);
 

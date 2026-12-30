@@ -53,26 +53,10 @@ final class Rule extends Model
     }
 
     /**
-     * @return BelongsTo<Rule, $this>
-     */
-    public function parent(): BelongsTo
-    {
-        return $this->belongsTo(self::class, 'parent_id');
-    }
-
-    /**
      * @return HasMany<Rule, $this>
      */
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id')->orderBy('sort_order');
-    }
-
-    /**
-     * @return HasMany<RuleVersion, $this>
-     */
-    public function ruleVersions(): HasMany
-    {
-        return $this->hasMany(RuleVersion::class);
     }
 }

@@ -42,7 +42,6 @@ test('unauthenticated requests are rejected', function (string $method, string $
 })->with([
     'index' => ['getJson',    '/api/systems/{system}/modules/{module}/rules'],
     'store' => ['postJson',   '/api/systems/{system}/modules/{module}/rules'],
-    'show' => ['getJson',    '/api/systems/{system}/modules/{module}/rules/{rule}'],
     'update' => ['patchJson',  '/api/systems/{system}/modules/{module}/rules/{rule}'],
     'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}/rules/{rule}'],
 ]);
@@ -492,36 +491,6 @@ test('update accepts a valid parent from the same module', function (): void {
         ->assertJsonPath('data.parent_id', $parent->id);
 });
 
-// ── show ─────────────────────────────────────────────────────────────────────
-
-test('show returns a single rule', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($module)->create();
-
-    actingAs($user);
-
-    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id)
-        ->assertSuccessful();
-
-    $response->assertJsonPath('data.id', $rule->id);
-    $response->assertJsonPath('data.module_id', $module->id);
-});
-
-test('show returns 404 for rule belonging to a different module', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $other = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($other)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id)
-        ->assertNotFound();
-});
-
 // ── update ───────────────────────────────────────────────────────────────────
 
 test('update modifies a rule', function (): void {
@@ -715,18 +684,6 @@ test('regular user cannot list rules', function (): void {
         ->assertForbidden();
 });
 
-test('regular user cannot view a rule', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($module)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id)
-        ->assertForbidden();
-});
-
 test('regular user cannot create a rule', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
@@ -784,19 +741,6 @@ test('module subscriber cannot list draft rules', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules')
-        ->assertForbidden();
-});
-
-test('module subscriber cannot view a draft rule', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($module)->create();
-    Subscription::factory()->for($user)->for($module)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id)
         ->assertForbidden();
 });
 

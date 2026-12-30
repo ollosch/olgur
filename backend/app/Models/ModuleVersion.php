@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -98,46 +97,6 @@ final class ModuleVersion extends Model
         }
 
         return 0;
-    }
-
-    /**
-     * @return BelongsTo<Module, $this>
-     */
-    public function module(): BelongsTo
-    {
-        return $this->belongsTo(Module::class);
-    }
-
-    /**
-     * @return HasMany<GameDatumVersion, $this>
-     */
-    public function gameDatumVersions(): HasMany
-    {
-        return $this->hasMany(GameDatumVersion::class);
-    }
-
-    /**
-     * @return BelongsTo<User, $this>
-     */
-    public function releasedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'released_by');
-    }
-
-    /**
-     * @return HasMany<RuleVersion, $this>
-     */
-    public function ruleVersions(): HasMany
-    {
-        return $this->hasMany(RuleVersion::class);
-    }
-
-    /**
-     * @return HasMany<IndexEntryVersion, $this>
-     */
-    public function indexEntryVersions(): HasMany
-    {
-        return $this->hasMany(IndexEntryVersion::class);
     }
 
     /**

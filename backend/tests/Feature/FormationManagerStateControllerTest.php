@@ -23,7 +23,7 @@ function formationManagerStateUrlFor(System $system, Module $module): string
 
 function formationManagerSubscriberFor(System $system, Module $module): User
 {
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     $user = User::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
@@ -228,7 +228,7 @@ test('rows for another tool id do not leak into formation manager state', functi
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $user = formationManagerSubscriberFor($system, $module);
-    $other = ToolState::factory()->for($user)->for($module)->create([
+    $other = ToolState::factory()->state(['user_id' => $user->id])->state(['module_id' => $module->id])->create([
         'tool' => 'another-tool',
         'name' => 'Other Tool',
         'content' => ['other' => true],
@@ -340,7 +340,7 @@ test('a user with no membership or subscription is forbidden', function (): void
 test('a subscriber on a module with no released version is forbidden', function (string $method): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create();
     $user = User::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
@@ -374,7 +374,7 @@ test('a system admin cannot read or save a module with no released version', fun
 test('a system admin can read and save without a module subscription', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
 
@@ -454,15 +454,11 @@ test('deleting a user cascades their tool states', function (): void {
     assertDatabaseMissing('tool_states', ['id' => $response->json('data.id')]);
 });
 
-test('tool state casts content to an array and exposes user and module relations', function (): void {
+test('tool state casts content to an array', function (): void {
     $state = ToolState::factory()->create([
         'tool' => 'formation-manager',
         'content' => ['version' => 1, 'sides' => []],
     ]);
 
-    expect($state->content)->toBe(['version' => 1, 'sides' => []])
-        ->and($state->user->id)->toBe($state->user_id)
-        ->and($state->module->id)->toBe($state->module_id)
-        ->and($state->user->toolStates->pluck('id')->all())->toContain($state->id)
-        ->and($state->module->toolStates->pluck('id')->all())->toContain($state->id);
+    expect($state->content)->toBe(['version' => 1, 'sides' => []]);
 });

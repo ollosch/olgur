@@ -210,8 +210,8 @@ test('unauthorized module version writes with malformed and duplicate payloads a
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create(['version_string' => '1.0.0']);
-    $version = ModuleVersion::factory()->for($module)->released()->create(['version_string' => '1.1.0']);
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '1.0.0']);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '1.1.0']);
 
     actingAs($user);
 
@@ -268,7 +268,7 @@ test('authorized writes evaluate the gate once per request', function (): void {
     $newMember = User::factory()->create();
     $versionModule = Module::factory()->for($system)->create(['slug' => 'version-module']);
     $formationModule = Module::factory()->for($system)->create(['slug' => 'formation-module']);
-    ModuleVersion::factory()->for($formationModule)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $formationModule->id])->released()->create();
 
     actingAs($admin);
 
@@ -471,7 +471,7 @@ test('unauthorized tool state update with malformed content is forbidden before 
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 

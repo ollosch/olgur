@@ -33,7 +33,7 @@ function versionContentCacheKey(string $versionId, int $revision, string $kind):
 test('unauthenticated requests are rejected', function (string $kind): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     getJson(versionContentUrl($system, $module, $version, $kind))->assertUnauthorized();
 })->with([
@@ -49,7 +49,7 @@ test('rules endpoint reads the rules snapshot table', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'number' => 'A.1',
@@ -72,7 +72,7 @@ test('index endpoint reads the index snapshot table', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     IndexEntryVersion::factory()->create([
         'module_version_id' => $version->id,
         'term' => 'Firepower',
@@ -92,7 +92,7 @@ test('game-data endpoint reads the game data snapshot table', function (): void 
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     GameDatumVersion::factory()->create([
         'module_version_id' => $version->id,
         'name' => 'PzKpfw IB',
@@ -113,7 +113,7 @@ test('released content endpoints return all snapshot records as a bare array', f
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     match ($kind) {
         'rules' => RuleVersion::factory()->count(3)->create(['module_version_id' => $version->id]),
@@ -136,7 +136,7 @@ test('released rules are ordered by sort_order then id', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
         'module_version_id' => $version->id,
@@ -170,7 +170,7 @@ test('released index entries are ordered by term then id', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     IndexEntryVersion::factory()->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
         'module_version_id' => $version->id,
@@ -202,7 +202,7 @@ test('released game data is ordered by type then slug then id', function (): voi
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     GameDatumVersion::factory()->create([
         'module_version_id' => $version->id,
         'type' => 'vehicle',
@@ -238,7 +238,7 @@ test('returns 404 when the version does not belong to the module', function (str
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($moduleA)->create();
-    $version = ModuleVersion::factory()->for($moduleB)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $moduleB->id])->released()->create();
 
     actingAs($user);
 
@@ -256,7 +256,7 @@ test('a subscriber can read released content', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
@@ -269,7 +269,7 @@ test('a system admin can read released content without a subscription', function
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($admin);
@@ -281,7 +281,7 @@ test('a user without membership or subscription is forbidden', function (): void
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
@@ -294,7 +294,7 @@ test('an unreleased version is forbidden', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
@@ -309,7 +309,7 @@ test('released payload contains only snapshot content fields', function (): void
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
@@ -330,7 +330,7 @@ test('released content is cached with a 24-hour TTL', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 2]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 2]);
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     $written = [];
@@ -352,7 +352,7 @@ test('released content cache hits avoid rereading the snapshot', function (): vo
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'content' => 'Cached content.',
@@ -378,8 +378,8 @@ test('released content cache keys are isolated by version, revision, and kind', 
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
-    $otherVersion = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
+    $otherVersion = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
 
     RuleVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -427,7 +427,7 @@ test('a new revision misses the previous revision cache and serves updated conte
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['revision' => 0]);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'content' => 'First revision.',

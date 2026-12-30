@@ -42,13 +42,6 @@ test('rule belongs to a module', function (): void {
     expect($rule->module->id)->toBe($module->id);
 });
 
-test('rule can have a parent rule', function (): void {
-    $parent = Rule::factory()->create();
-    $child = Rule::factory()->create(['parent_id' => $parent->id]);
-
-    expect($child->parent->id)->toBe($parent->id);
-});
-
 test('rule can have children', function (): void {
     $parent = Rule::factory()->create();
     Rule::factory()->count(3)->create(['parent_id' => $parent->id]);

@@ -268,26 +268,14 @@ test('canonicalizes optional keys and grid shapes', function (): void {
     rmdir($dir);
 });
 
-test('compiles context inputs, picker metadata, row refs, and multi-part cells canonically', function (): void {
+test('compiles row refs and multi-part cells canonically', function (): void {
     $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
     mkdir($dir, 0o755, true);
-    writeTableSource($dir.'/picker.yaml', [
-        'slug' => 'picker-table',
+    writeTableSource($dir.'/refs.yaml', [
+        'slug' => 'refs-table',
         'name' => 'Picker Table',
         'title' => 'Picker Table',
         'notes' => [['id' => 'night', 'marker' => '†', 'text' => 'Night note']],
-        'contexts' => [
-            [
-                'id' => 'range-band',
-                'label' => 'Range band',
-                'type' => 'choice',
-                'choices' => [
-                    ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
-                    ['value' => 'band-b', 'label' => 'B', 'min' => 7],
-                ],
-            ],
-            ['id' => 'count', 'label' => 'Count', 'type' => 'number', 'min' => 0],
-        ],
         'blocks' => [
             [
                 'id' => 'drm',
@@ -298,32 +286,21 @@ test('compiles context inputs, picker metadata, row refs, and multi-part cells c
                     ['field' => 'value', 'label' => 'DRM'],
                 ],
                 'entries' => [
-                    ['id' => 'fixed', 'label' => 'Fixed', 'value' => 1, 'picker' => ['type' => 'fixed', 'value' => 1]],
-                    ['id' => 'choice', 'label' => 'Choice', 'value' => '+1/+2', 'picker' => [
-                        'type' => 'choice',
-                        'options' => [['id' => 'one', 'label' => '+1', 'value' => 1]],
-                    ]],
-                    ['id' => 'quantity', 'label' => 'Quantity', 'value' => 'each', 'picker' => ['type' => 'quantity', 'per_unit' => 2]],
-                    ['id' => 'lookup', 'label' => 'Lookup', 'value' => '+1/+2', 'refs' => [], 'picker' => [
-                        'type' => 'context_lookup',
-                        'context' => 'range-band',
-                        'values' => ['band-a' => 1, 'band-b' => 2],
-                    ]],
+                    ['id' => 'one', 'label' => 'One', 'value' => '+1', 'refs' => ['night']],
                 ],
             ],
             [
                 'id' => 'grid',
                 'kind' => 'grid',
                 'title' => 'Grid',
-                'columns' => ['band-a', 'band-b'],
-                'header' => [['label' => 'R', 'cells' => [['col' => 'band-a', 'value' => 'A']]]],
+                'columns' => ['col-a', 'col-b'],
+                'header' => [['label' => 'R', 'cells' => [['col' => 'col-a', 'value' => 'A']]]],
                 'rows' => [
                     [
-                        'id' => 'lookup-row',
+                        'id' => 'ref-row',
                         'label' => 'Row',
                         'refs' => ['night'],
                         'style' => 'orange',
-                        'picker' => ['type' => 'context_lookup', 'context' => 'range-band'],
                         'cells' => [1, 2],
                     ],
                     [
@@ -344,41 +321,18 @@ test('compiles context inputs, picker metadata, row refs, and multi-part cells c
 
     $table = (new TableSourceCompiler())->compilePath($dir)[0];
 
-    expect($table['content']['contexts'])->toBe([
-        [
-            'id' => 'range-band',
-            'label' => 'Range band',
-            'type' => 'choice',
-            'choices' => [
-                ['value' => 'band-a', 'label' => 'A', 'min' => 0, 'max' => 6],
-                ['value' => 'band-b', 'label' => 'B', 'min' => 7],
-            ],
-        ],
-        ['id' => 'count', 'label' => 'Count', 'type' => 'number', 'min' => 0],
+    expect($table['content']['blocks'][0]['entries'][0])->toBe([
+        'id' => 'one',
+        'label' => 'One',
+        'value' => '+1',
+        'refs' => ['night'],
     ])
-        ->and($table['content']['blocks'][0]['entries'][0]['picker'])->toBe(['type' => 'fixed', 'value' => 1])
-        ->and($table['content']['blocks'][0]['entries'][1]['picker'])->toBe([
-            'type' => 'choice',
-            'options' => [['id' => 'one', 'label' => '+1', 'value' => 1]],
-        ])
-        ->and($table['content']['blocks'][0]['entries'][2]['picker'])->toBe(['type' => 'quantity', 'per_unit' => 2])
-        ->and($table['content']['blocks'][0]['entries'][3])->toBe([
-            'id' => 'lookup',
-            'label' => 'Lookup',
-            'value' => '+1/+2',
-            'picker' => [
-                'type' => 'context_lookup',
-                'context' => 'range-band',
-                'values' => ['band-a' => 1, 'band-b' => 2],
-            ],
-        ])
         ->and($table['content']['blocks'][1]['rows'][0])->toBe([
-            'id' => 'lookup-row',
+            'id' => 'ref-row',
             'label' => 'Row',
             'cells' => [1, 2],
             'refs' => ['night'],
             'style' => 'orange',
-            'picker' => ['type' => 'context_lookup', 'context' => 'range-band'],
         ])
         ->and($table['content']['blocks'][1]['rows'][1]['cells'])->toBe([
             ['parts' => [
@@ -388,7 +342,7 @@ test('compiles context inputs, picker metadata, row refs, and multi-part cells c
             ['value' => 3, 'style' => 'blue', 'refs' => ['night']],
         ]);
 
-    unlink($dir.'/picker.yaml');
+    unlink($dir.'/refs.yaml');
     rmdir($dir);
 });
 
@@ -400,15 +354,6 @@ test('accepts nested table JSON without nested content validation', function ():
         'name' => 'Trusted Table',
         'title' => 'Trusted Table',
         'notes' => [['id' => 'Bad_ID', 'text' => 'See {{L:}}']],
-        'contexts' => [[
-            'id' => 'range-band',
-            'label' => 'Range',
-            'type' => 'choice',
-            'choices' => [
-                ['value' => 'Bad_Value', 'label' => 'A', 'min' => 0, 'max' => 6],
-                ['value' => 'band-b', 'label' => 'B', 'min' => 8, 'max' => 12],
-            ],
-        ]],
         'blocks' => [[
             'id' => 'drm',
             'kind' => 'modifier_list',
@@ -422,7 +367,6 @@ test('accepts nested table JSON without nested content validation', function ():
                 'label' => 'See {{L:}}',
                 'value' => '+1',
                 'refs' => ['missing'],
-                'picker' => ['type' => 'fixed', 'value' => '1'],
             ]],
         ]],
     ]);
@@ -430,13 +374,11 @@ test('accepts nested table JSON without nested content validation', function ():
     $table = (new TableSourceCompiler())->compilePath($dir)[0];
 
     expect($table['content']['notes'])->toBe([['id' => 'Bad_ID', 'text' => 'See {{L:}}']])
-        ->and($table['content']['contexts'][0]['choices'][1]['min'])->toBe(8)
         ->and($table['content']['blocks'][0]['entries'][0])->toBe([
             'id' => 'one',
             'label' => 'See {{L:}}',
             'value' => '+1',
             'refs' => ['missing'],
-            'picker' => ['type' => 'fixed', 'value' => '1'],
         ]);
 
     unlink($dir.'/trusted.yaml');
@@ -480,6 +422,10 @@ test('rejects invalid table sources with clear errors', function (): void {
         'unknown-key' => [
             [...portableTableSource(), 'extra' => true],
             'unknown key "extra"',
+        ],
+        'retired-contexts' => [
+            [...portableTableSource(), 'contexts' => []],
+            'unknown key "contexts"',
         ],
         'missing-slug' => [
             (function (): array {

@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\Attributes\WithoutTimestamps;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * @property string $id
@@ -40,21 +39,5 @@ final class GameDatumVersion extends Model
             'type' => GameDataType::class,
             'content' => 'array',
         ];
-    }
-
-    /**
-     * @return BelongsTo<GameDatum, $this>
-     */
-    public function gameDatum(): BelongsTo
-    {
-        return $this->belongsTo(GameDatum::class);
-    }
-
-    /**
-     * @return BelongsTo<ModuleVersion, $this>
-     */
-    public function moduleVersion(): BelongsTo
-    {
-        return $this->belongsTo(ModuleVersion::class);
     }
 }

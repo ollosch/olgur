@@ -31,10 +31,10 @@ test('manifest returns all modules with their latest version', function (): void
     $moduleA = Module::factory()->for($system)->create(['name' => 'Core', 'sort_order' => 1]);
     $moduleB = Module::factory()->for($system)->create(['name' => 'Expansion', 'sort_order' => 2, 'slug' => 'expansion']);
 
-    ModuleVersion::factory()->for($moduleA)->released()->create(['version_string' => '1.0', 'released_at' => now()->subDays(2)]);
-    $versionA2 = ModuleVersion::factory()->for($moduleA)->released()->create(['version_string' => '2.0', 'released_at' => now()]);
-    ModuleVersion::factory()->for($moduleA)->create(['version_string' => '3.0', 'released_at' => null]);
-    $versionB1 = ModuleVersion::factory()->for($moduleB)->released()->create(['version_string' => '1.0', 'released_at' => now()->subDay()]);
+    ModuleVersion::factory()->state(['module_id' => $moduleA->id])->released()->create(['version_string' => '1.0', 'released_at' => now()->subDays(2)]);
+    $versionA2 = ModuleVersion::factory()->state(['module_id' => $moduleA->id])->released()->create(['version_string' => '2.0', 'released_at' => now()]);
+    ModuleVersion::factory()->state(['module_id' => $moduleA->id])->create(['version_string' => '3.0', 'released_at' => null]);
+    $versionB1 = ModuleVersion::factory()->state(['module_id' => $moduleB->id])->released()->create(['version_string' => '1.0', 'released_at' => now()->subDay()]);
 
     actingAs($user);
 
@@ -60,19 +60,19 @@ test('manifest breaks equal released_at ties by created_at then id', function ()
     Membership::factory()->for($user)->for($system)->create();
     $module = Module::factory()->for($system)->create();
     $releasedAt = '2026-01-01 12:00:00';
-    ModuleVersion::factory()->for($module)->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
         'version_string' => '1.0',
         'released_at' => $releasedAt,
         'created_at' => '2026-01-01 10:00:00',
     ]);
-    ModuleVersion::factory()->for($module)->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
         'version_string' => '2.0',
         'released_at' => $releasedAt,
         'created_at' => '2026-01-01 11:00:00',
     ]);
-    $expected = ModuleVersion::factory()->for($module)->create([
+    $expected = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
         'version_string' => '3.0',
         'released_at' => $releasedAt,
@@ -96,7 +96,7 @@ test('manifest includes modules with no released version', function (): void {
     Membership::factory()->for($user)->for($system)->create();
     $module = Module::factory()->for($system)->create(['name' => 'No Version', 'sort_order' => 1]);
     Module::factory()->for($system)->create(['name' => 'Unreleased', 'sort_order' => 2, 'slug' => 'unreleased']);
-    ModuleVersion::factory()->for($module)->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'version_string' => '2.0',
         'released_at' => null,
     ]);
@@ -120,7 +120,7 @@ test('manifest content URLs reference correct version ids', function (): void {
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
     $module = Module::factory()->for($system)->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create(['version_string' => '1.0']);
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '1.0']);
 
     actingAs($user);
 
@@ -202,7 +202,7 @@ test('manifest modules include required fields', function (): void {
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create(['version_string' => '1.0']);
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '1.0']);
 
     actingAs($user);
 
@@ -255,10 +255,10 @@ test('manifest eager loads only each module latest released version', function (
     Membership::factory()->for($user)->for($system)->create();
     $released = Module::factory()->for($system)->create(['slug' => 'released', 'sort_order' => 1]);
     $unreleased = Module::factory()->for($system)->create(['slug' => 'unreleased', 'sort_order' => 2]);
-    ModuleVersion::factory()->for($released)->released()->create(['released_at' => now()->subDay()]);
-    $latest = ModuleVersion::factory()->for($released)->released()->create(['released_at' => now()]);
-    ModuleVersion::factory()->for($released)->create(['released_at' => null]);
-    ModuleVersion::factory()->for($unreleased)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $released->id])->released()->create(['released_at' => now()->subDay()]);
+    $latest = ModuleVersion::factory()->state(['module_id' => $released->id])->released()->create(['released_at' => now()]);
+    ModuleVersion::factory()->state(['module_id' => $released->id])->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $unreleased->id])->create(['released_at' => null]);
 
     actingAs($user);
 
@@ -285,8 +285,8 @@ test('manifest query count stays flat as modules and versions grow', function ()
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
     $first = Module::factory()->for($system)->create(['slug' => 'first', 'sort_order' => 1]);
-    ModuleVersion::factory()->for($first)->released()->create(['released_at' => now()->subDays(2)]);
-    ModuleVersion::factory()->for($first)->released()->create(['released_at' => now()->subDay()]);
+    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()->subDays(2)]);
+    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()->subDay()]);
 
     actingAs($user);
 
@@ -305,8 +305,8 @@ test('manifest query count stays flat as modules and versions grow', function ()
             'slug' => 'extra-'.$index,
             'sort_order' => $index + 1,
         ]);
-        ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDays(2)]);
-        ModuleVersion::factory()->for($module)->released()->create(['released_at' => now()->subDay()]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['released_at' => now()->subDays(2)]);
+        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['released_at' => now()->subDay()]);
     }
 
     $queries = [];

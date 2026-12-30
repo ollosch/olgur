@@ -28,39 +28,9 @@ test('game_datum_version uses ulid primary key', function (): void {
     expect($gameDatumVersion->id)->toBeString()->toHaveLength(26);
 });
 
-test('game_datum_version belongs to a game_datum', function (): void {
-    $gameDatum = GameDatum::factory()->create();
-    $gameDatumVersion = GameDatumVersion::factory()->for($gameDatum)->create();
-
-    expect($gameDatumVersion->gameDatum->id)->toBe($gameDatum->id);
-});
-
-test('game_datum_version belongs to a module_version', function (): void {
-    $moduleVersion = ModuleVersion::factory()->create();
-    $gameDatumVersion = GameDatumVersion::factory()->for($moduleVersion)->create();
-
-    expect($gameDatumVersion->moduleVersion->id)->toBe($moduleVersion->id);
-});
-
-test('game_datum has many game_datum_versions', function (): void {
-    $gameDatum = GameDatum::factory()->create();
-    GameDatumVersion::factory()->for($gameDatum)->count(3)->create();
-
-    expect($gameDatum->gameDatumVersions)->toHaveCount(3)
-        ->and($gameDatum->gameDatumVersions->first())->toBeInstanceOf(GameDatumVersion::class);
-});
-
-test('module_version has many game_datum_versions', function (): void {
-    $moduleVersion = ModuleVersion::factory()->create();
-    GameDatumVersion::factory()->for($moduleVersion)->count(3)->create();
-
-    expect($moduleVersion->gameDatumVersions)->toHaveCount(3)
-        ->and($moduleVersion->gameDatumVersions->first())->toBeInstanceOf(GameDatumVersion::class);
-});
-
 test('deleting a game_datum nullifies game_datum_id on its versions', function (): void {
     $gameDatum = GameDatum::factory()->create();
-    $gameDatumVersion = GameDatumVersion::factory()->for($gameDatum)->create();
+    $gameDatumVersion = GameDatumVersion::factory()->state(['game_datum_id' => $gameDatum->id])->create();
 
     $gameDatum->delete();
 
@@ -70,7 +40,7 @@ test('deleting a game_datum nullifies game_datum_id on its versions', function (
 
 test('deleting a module_version cascades to its game_datum_versions', function (): void {
     $moduleVersion = ModuleVersion::factory()->create();
-    $gameDatumVersion = GameDatumVersion::factory()->for($moduleVersion)->create();
+    $gameDatumVersion = GameDatumVersion::factory()->state(['module_version_id' => $moduleVersion->id])->create();
 
     $moduleVersion->delete();
 

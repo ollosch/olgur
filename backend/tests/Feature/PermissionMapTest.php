@@ -48,8 +48,8 @@ function permissionMapScenario(string $role): array
     $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
     $subscribed = Module::factory()->for($system)->create(['slug' => 'subscribed']);
     $unsubscribed = Module::factory()->for($system)->create(['slug' => 'unsubscribed']);
-    ModuleVersion::factory()->for($core)->released()->create();
-    ModuleVersion::factory()->for($subscribed)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $subscribed->id])->released()->create();
 
     $user = $role === 'super admin' ? User::factory()->superAdmin()->create() : User::factory()->create();
     Membership::factory()->for($user)->for($system)->create([
@@ -84,7 +84,7 @@ function permissionMapScenario(string $role): array
 test('a super admin receives every module permission', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs(User::factory()->superAdmin()->create());
 
     $permissions = modulePermissions($system, $module);
@@ -107,7 +107,7 @@ test('a system admin sees management permissions for a module', function (): voi
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs($admin);
 
     $permissions = modulePermissions($system, $module);
@@ -129,7 +129,7 @@ test('a module editor loads draft content and can publish but cannot manage subs
     Membership::factory()->for($editor)->for($system)->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($editor)->for($module)->editor()->create();
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs($editor);
 
     $permissions = modulePermissions($system, $module);
@@ -159,8 +159,8 @@ test('an editor reads draft content for every subscribed module but only edits a
     Subscription::factory()->for($editor)->for($assigned)->editor()->create();
     Subscription::factory()->for($editor)->for($subscribed)->create(['editor' => false]);
 
-    ModuleVersion::factory()->for($core)->released()->create();
-    ModuleVersion::factory()->for($subscribed)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $subscribed->id])->released()->create();
 
     actingAs($editor);
 
@@ -245,7 +245,7 @@ test('a plain subscriber reads released content but cannot view or edit draft co
     Membership::factory()->for($subscriber)->for($system)->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($subscriber)->for($module)->create(['editor' => false]);
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs($subscriber);
 
     $permissions = modulePermissions($system, $module);
@@ -279,7 +279,7 @@ test('a member without a subscription receives no content permissions', function
     $member = User::factory()->create();
     Membership::factory()->for($member)->for($system)->create();
     $module = Module::factory()->for($system)->create();
-    ModuleVersion::factory()->for($module)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs($member);
 
     $permissions = modulePermissions($system, $module);
@@ -403,8 +403,8 @@ test('batched module permission maps query distinct released module ids', functi
     $unreleased = Module::factory()->for($system)->create(['slug' => 'unreleased']);
     Subscription::factory()->for($user)->for($released)->create(['editor' => false]);
     Subscription::factory()->for($user)->for($unreleased)->create(['editor' => false]);
-    ModuleVersion::factory()->count(3)->for($released)->released()->create();
-    ModuleVersion::factory()->count(2)->for($unreleased)->create(['released_at' => null]);
+    ModuleVersion::factory()->count(3)->state(['module_id' => $released->id])->released()->create();
+    ModuleVersion::factory()->count(2)->state(['module_id' => $unreleased->id])->create(['released_at' => null]);
     $permissionMap = resolve(PermissionMap::class);
 
     $versionQueries = [];
@@ -430,7 +430,7 @@ test('batched module permission maps use a constant number of queries as modules
     Membership::factory()->for($user)->for($system)->create();
     $first = Module::factory()->for($system)->create(['slug' => 'first']);
     Subscription::factory()->for($user)->for($first)->create(['editor' => false]);
-    ModuleVersion::factory()->for($first)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create();
     $permissionMap = resolve(PermissionMap::class);
 
     $queries = [];
@@ -445,7 +445,7 @@ test('batched module permission maps use a constant number of queries as modules
     foreach (range(1, 4) as $index) {
         $module = Module::factory()->for($system)->create(['slug' => 'extra-module-'.$index]);
         Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
-        ModuleVersion::factory()->for($module)->released()->create();
+        ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
         $modules->push($module);
     }
 

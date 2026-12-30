@@ -58,7 +58,7 @@ test('index exposes role and user fields without personal membership config', fu
     Membership::factory()->for($member)->for($system)->create([
         'proofreader' => true,
         'config' => [
-            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
             'sop' => ['hidden_topics' => ['night']],
             'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
             'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
@@ -222,7 +222,7 @@ test('store response redacts personal membership config for existing self-join',
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->create([
         'config' => [
-            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
             'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
         ],
     ]);
@@ -426,7 +426,7 @@ test('system admin can promote a member to admin', function (): void {
     $membership = Membership::factory()->for($member)->for($system)->create([
         'admin' => false,
         'config' => [
-            'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+            'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
             'sop' => ['hidden_topics' => ['night']],
             'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
             'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',
@@ -445,7 +445,7 @@ test('system admin can promote a member to admin', function (): void {
     expect($response->json('data'))->not->toHaveKey('config');
     assertDatabaseHas('memberships', ['id' => $membership->id, 'admin' => true]);
     expect($membership->fresh()?->config->toArray())->toMatchArray([
-        'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+        'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
         'sop' => ['hidden_topics' => ['night']],
         'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
         'selected_module_id' => 'abcdefghijklmnopqrstuvwxyz',

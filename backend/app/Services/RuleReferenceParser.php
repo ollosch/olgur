@@ -30,16 +30,6 @@ final class RuleReferenceParser
     }
 
     /**
-     * Extract every rule-link token in content as a parsed reference.
-     *
-     * @return list<array{slug: string|null, number: string, label: string|null}>
-     */
-    public static function extractReferences(string $content): array
-    {
-        return array_map(self::parseReference(...), self::extractReferenceKeys($content));
-    }
-
-    /**
      * @return array{slug: string|null, number: string, label: string|null}
      */
     public static function parseReference(string $key): array

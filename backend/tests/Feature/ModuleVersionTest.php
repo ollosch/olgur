@@ -42,23 +42,9 @@ test('released state sets released_by user', function (): void {
     expect($moduleVersion->released_by)->toBeString()->toHaveLength(26);
 });
 
-test('module_version belongs to a module', function (): void {
-    $module = Module::factory()->create();
-    $moduleVersion = ModuleVersion::factory()->for($module)->create();
-
-    expect($moduleVersion->module->id)->toBe($module->id);
-});
-
-test('module_version belongs to a user via released_by', function (): void {
-    $user = User::factory()->create();
-    $moduleVersion = ModuleVersion::factory()->released()->create(['released_by' => $user->id]);
-
-    expect($moduleVersion->releasedBy->id)->toBe($user->id);
-});
-
 test('module has many module_versions', function (): void {
     $module = Module::factory()->create();
-    ModuleVersion::factory()->for($module)->count(3)->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->count(3)->create();
 
     expect($module->versions)->toHaveCount(3)
         ->and($module->versions->first())->toBeInstanceOf(ModuleVersion::class);
@@ -196,7 +182,7 @@ test('publishing snapshots large rule and index trees with remapped parent ids',
 
 test('deleting a module cascades to its module_versions', function (): void {
     $module = Module::factory()->create();
-    $moduleVersion = ModuleVersion::factory()->for($module)->create();
+    $moduleVersion = ModuleVersion::factory()->state(['module_id' => $module->id])->create();
 
     $module->delete();
 

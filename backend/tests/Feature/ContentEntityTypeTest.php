@@ -24,38 +24,28 @@ test('content entity type metadata is declared per kind', function (
     ContentEntityType $type,
     string $modelClass,
     string $versionModelClass,
-    bool $isTree,
-    string $label,
     array $backEditFields,
 ): void {
     expect($type->modelClass())->toBe($modelClass)
         ->and($type->versionModelClass())->toBe($versionModelClass)
-        ->and($type->isTree())->toBe($isTree)
-        ->and($type->label())->toBe($label)
         ->and($type->backEditFields())->toBe($backEditFields);
 })->with([
     'rule' => [
         ContentEntityType::Rule,
         Rule::class,
         RuleVersion::class,
-        true,
-        'Rule',
         ['content' => 'string'],
     ],
     'index entry' => [
         ContentEntityType::IndexEntry,
         IndexEntry::class,
         IndexEntryVersion::class,
-        true,
-        'Index entry',
         ['definition' => 'string', 'notes' => 'string'],
     ],
     'game data' => [
         ContentEntityType::GameDatum,
         GameDatum::class,
         GameDatumVersion::class,
-        false,
-        'Game data',
         ['content' => 'array'],
     ],
 ]);
@@ -129,7 +119,7 @@ test('draftSnapshot returns the game datum snapshot fields', function (): void {
 
 test('releasedContent returns the ordered rule payload', function (): void {
     $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $second = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
         'sort_order' => 20,
@@ -169,7 +159,7 @@ test('releasedContent returns the ordered rule payload', function (): void {
 
 test('releasedContent returns the ordered index payload', function (): void {
     $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $zebra = IndexEntryVersion::factory()->create([
         'module_version_id' => $version->id,
         'term' => 'Zebra',
@@ -209,7 +199,7 @@ test('releasedContent returns the ordered index payload', function (): void {
 
 test('releasedContent returns the game data payload', function (): void {
     $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $datum = GameDatumVersion::factory()->create([
         'module_version_id' => $version->id,
         'type' => GameDataType::Vehicle,
@@ -234,7 +224,7 @@ test('releasedContent returns the game data payload', function (): void {
 
 test('releasedContent uses deterministic id tie-breakers and orders game data by type then slug', function (): void {
     $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->for($module)->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     RuleVersion::factory()->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',

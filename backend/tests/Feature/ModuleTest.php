@@ -179,15 +179,15 @@ test('isEditor returns false when user is not an editor', function (): void {
 
 test('latestReleasedVersion returns the most recently released version', function (): void {
     $module = Module::factory()->create();
-    ModuleVersion::factory()->for($module)->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'version_string' => '0.9.0',
         'released_at' => now()->subDay(),
     ]);
-    $latest = ModuleVersion::factory()->for($module)->create([
+    $latest = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'version_string' => '1.1.0',
         'released_at' => now(),
     ]);
-    ModuleVersion::factory()->for($module)->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'version_string' => '2.0.0',
         'released_at' => null,
     ]);
@@ -200,13 +200,13 @@ test('latestReleasedVersion returns the most recently released version', functio
 test('latestReleasedVersion breaks equal released_at ties by created_at then id', function (): void {
     $module = Module::factory()->create();
     $releasedAt = '2026-01-01 12:00:00';
-    $createdEarlier = ModuleVersion::factory()->for($module)->create([
+    $createdEarlier = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
         'version_string' => '1.0.0',
         'released_at' => $releasedAt,
         'created_at' => '2026-01-01 10:00:00',
     ]);
-    $createdLater = ModuleVersion::factory()->for($module)->create([
+    $createdLater = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
         'version_string' => '2.0.0',
         'released_at' => $releasedAt,
@@ -224,13 +224,13 @@ test('latestReleasedVersion breaks equal released_at ties by created_at then id'
 test('latestReleasedVersion breaks equal released_at and created_at ties by id', function (): void {
     $module = Module::factory()->create();
     $releasedAt = '2026-01-01 12:00:00';
-    ModuleVersion::factory()->for($module)->create([
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
         'version_string' => '1.0.0',
         'released_at' => $releasedAt,
         'created_at' => $releasedAt,
     ]);
-    $higherId = ModuleVersion::factory()->for($module)->create([
+    $higherId = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
         'version_string' => '2.0.0',
         'released_at' => $releasedAt,
@@ -246,7 +246,7 @@ test('latestReleasedVersion breaks equal released_at and created_at ties by id',
 
 test('latestReleasedVersion reads the eager-loaded relation when present', function (): void {
     $module = Module::factory()->create();
-    $released = ModuleVersion::factory()->for($module)->released()->create();
+    $released = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     $module->load('versions');
 
@@ -256,10 +256,10 @@ test('latestReleasedVersion reads the eager-loaded relation when present', funct
 test('latestReleasedVersionRecord eager loads only the latest released version per module', function (): void {
     $first = Module::factory()->create();
     $second = Module::factory()->create();
-    ModuleVersion::factory()->for($first)->create(['released_at' => now()->subDays(2)]);
-    $latest = ModuleVersion::factory()->for($first)->released()->create(['released_at' => now()]);
-    ModuleVersion::factory()->for($first)->create(['released_at' => null]);
-    ModuleVersion::factory()->for($second)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $first->id])->create(['released_at' => now()->subDays(2)]);
+    $latest = ModuleVersion::factory()->state(['module_id' => $first->id])->released()->create(['released_at' => now()]);
+    ModuleVersion::factory()->state(['module_id' => $first->id])->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $second->id])->create(['released_at' => null]);
 
     $versionQueries = [];
     DB::listen(function (QueryExecuted $query) use (&$versionQueries): void {
@@ -283,8 +283,8 @@ test('latestReleasedVersionRecord eager loads only the latest released version p
 
     foreach (range(1, 3) as $index) {
         $extra = Module::factory()->create();
-        ModuleVersion::factory()->for($extra)->released()->create(['released_at' => now()->subDay()]);
-        ModuleVersion::factory()->for($extra)->released()->create(['released_at' => now()]);
+        ModuleVersion::factory()->state(['module_id' => $extra->id])->released()->create(['released_at' => now()->subDay()]);
+        ModuleVersion::factory()->state(['module_id' => $extra->id])->released()->create(['released_at' => now()]);
     }
 
     $versionQueries = [];
@@ -296,13 +296,13 @@ test('latestReleasedVersionRecord eager loads only the latest released version p
 
 test('latestReleasedVersion returns null when nothing is released', function (): void {
     $module = Module::factory()->create();
-    ModuleVersion::factory()->for($module)->create(['released_at' => null]);
+    ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
 
     expect($module->latestReleasedVersion())->toBeNull();
 });
 
 test('latestReleasedVersion comparator matches the shared ordering columns for identical versions', function (): void {
-    $version = ModuleVersion::factory()->for(Module::factory())->released()->create();
+    $version = ModuleVersion::factory()->state(['module_id' => Module::factory()])->released()->create();
 
     expect(ModuleVersion::latestReleaseOrderColumns())->toBe(['released_at', 'created_at', 'id'])
         ->and(ModuleVersion::compareLatestRelease($version, $version))->toBe(0);

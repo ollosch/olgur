@@ -74,7 +74,7 @@ final class MeController
         /** @var User $user */
         $user = $request->user();
 
-        return SubscriptionResource::collection($user->subscriptions()->with('module')->oldest()->get());
+        return SubscriptionResource::collection($user->subscriptions()->oldest()->get());
     }
 
     /**

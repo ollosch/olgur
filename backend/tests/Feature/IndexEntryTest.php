@@ -42,13 +42,6 @@ test('index entry belongs to a module', function (): void {
     expect($entry->module->id)->toBe($module->id);
 });
 
-test('index entry can have a parent entry', function (): void {
-    $parent = IndexEntry::factory()->create();
-    $child = IndexEntry::factory()->create(['parent_id' => $parent->id]);
-
-    expect($child->parent->id)->toBe($parent->id);
-});
-
 test('index entry can have children', function (): void {
     $parent = IndexEntry::factory()->create();
     IndexEntry::factory()->count(3)->create(['parent_id' => $parent->id]);

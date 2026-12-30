@@ -22,8 +22,6 @@ final class MembershipResource extends JsonResource
             'id' => $this->id,
             'system_id' => $this->system_id,
             'user_id' => $this->user_id,
-            'user_name' => $this->whenLoaded('user', fn () => $this->user?->name),
-            'user_email' => $this->whenLoaded('user', fn () => $this->user?->email),
             'admin' => $this->admin,
             'proofreader' => $this->proofreader,
             'config' => $this->config->toArray(),

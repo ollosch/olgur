@@ -53,26 +53,10 @@ final class IndexEntry extends Model
     }
 
     /**
-     * @return BelongsTo<IndexEntry, $this>
-     */
-    public function parent(): BelongsTo
-    {
-        return $this->belongsTo(self::class, 'parent_id');
-    }
-
-    /**
      * @return HasMany<IndexEntry, $this>
      */
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id')->orderBy('term');
-    }
-
-    /**
-     * @return HasMany<IndexEntryVersion, $this>
-     */
-    public function indexEntryVersions(): HasMany
-    {
-        return $this->hasMany(IndexEntryVersion::class);
     }
 }

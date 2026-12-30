@@ -166,33 +166,26 @@ test('MembershipConfig::fromArray uses defaults for missing keys', function (): 
         ->and($config->selectedModuleId)->toBeNull();
 });
 
-test('MembershipConfig::fromArray filters malformed bookmarks', function (): void {
+test('MembershipConfig::fromArray filters malformed and legacy bookmarks', function (): void {
+    $validDraft = ['type' => 'rule', 'id' => 'abc123', 'mode' => 'draft', 'label' => 'Draft rule', 'sublabel' => '1.1'];
+    $validNullSublabel = ['type' => 'rule', 'id' => 'def456', 'mode' => 'release', 'label' => 'Release rule', 'sublabel' => null];
+
     $config = MembershipConfig::fromArray([
         'bookmarks' => [
-            ['type' => 'rule', 'id' => 'abc123'],
-            ['type' => 123, 'id' => 'abc123'],
-            ['type' => 'rule', 'id' => 123],
+            $validDraft,
+            $validNullSublabel,
+            ['type' => 123, 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule', 'sublabel' => null],
+            ['type' => 'rule', 'id' => 123, 'mode' => 'release', 'label' => 'Rule', 'sublabel' => null],
+            ['type' => 'table', 'id' => 'table-1', 'mode' => 'release', 'label' => 'Firepower Table', 'sublabel' => null],
+            ['type' => 'rule', 'id' => 'abc123', 'mode' => 'invalid', 'label' => 'Rule', 'sublabel' => null],
+            ['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 123, 'sublabel' => null],
+            ['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule'],
+            ['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule', 'sublabel' => 123],
             'not-an-array',
         ],
     ]);
 
-    expect($config->bookmarks)->toBe([['type' => 'rule', 'id' => 'abc123']]);
-});
-
-test('MembershipConfig::fromArray preserves bookmark mode and labels', function (): void {
-    $config = MembershipConfig::fromArray([
-        'bookmarks' => [
-            ['type' => 'rule', 'id' => 'abc123', 'mode' => 'draft', 'label' => 'Draft rule', 'sublabel' => '1.1'],
-            ['type' => 'table', 'id' => 'table-1', 'mode' => 'release', 'label' => 'Firepower Table'],
-            ['type' => 'unit', 'id' => 'unit-1', 'mode' => 'invalid'],
-        ],
-    ]);
-
-    expect($config->bookmarks)->toBe([
-        ['type' => 'rule', 'id' => 'abc123', 'mode' => 'draft', 'label' => 'Draft rule', 'sublabel' => '1.1'],
-        ['type' => 'table', 'id' => 'table-1', 'mode' => 'release', 'label' => 'Firepower Table'],
-        ['type' => 'unit', 'id' => 'unit-1'],
-    ]);
+    expect($config->bookmarks)->toBe([$validDraft, $validNullSublabel]);
 });
 
 test('MembershipConfig::fromArray filters non-string SOP hidden topics', function (): void {
@@ -243,13 +236,13 @@ test('MembershipConfig::fromArray preserves terrain chart preferences', function
 
 test('MembershipConfig::toArray serialises to the expected shape', function (): void {
     $config = MembershipConfig::fromArray([
-        'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+        'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
         'sop' => ['hidden_topics' => ['tag-a']],
         'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
     ]);
 
     expect($config->toArray())->toBe([
-        'bookmarks' => [['type' => 'rule', 'id' => 'abc123']],
+        'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
         'sop' => ['hidden_topics' => ['tag-a']],
         'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
         'selected_module_id' => null,

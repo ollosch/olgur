@@ -114,16 +114,16 @@ test('coreModule returns null when there is no core module', function (): void {
 test('publiclyAvailable scope returns only systems whose core is released', function (): void {
     $released = System::factory()->create();
     $releasedCore = Module::factory()->for($released)->core()->create();
-    ModuleVersion::factory()->for($releasedCore)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $releasedCore->id])->released()->create();
 
     $unreleased = System::factory()->create();
     $unreleasedCore = Module::factory()->for($unreleased)->core()->create();
-    ModuleVersion::factory()->for($unreleasedCore)->create();
+    ModuleVersion::factory()->state(['module_id' => $unreleasedCore->id])->create();
 
     $expansionOnly = System::factory()->create();
     Module::factory()->for($expansionOnly)->core()->create();
     $expansion = Module::factory()->for($expansionOnly)->create();
-    ModuleVersion::factory()->for($expansion)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $expansion->id])->released()->create();
 
     $ids = System::query()->publiclyAvailable()->pluck('id');
 
@@ -134,16 +134,16 @@ test('publiclyAvailable scope returns only systems whose core is released', func
 test('isPubliclyAvailable returns true only when the core module has a released version', function (): void {
     $released = System::factory()->create();
     $releasedCore = Module::factory()->for($released)->core()->create();
-    ModuleVersion::factory()->for($releasedCore)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $releasedCore->id])->released()->create();
 
     $unreleased = System::factory()->create();
     $unreleasedCore = Module::factory()->for($unreleased)->core()->create();
-    ModuleVersion::factory()->for($unreleasedCore)->create();
+    ModuleVersion::factory()->state(['module_id' => $unreleasedCore->id])->create();
 
     $expansionOnly = System::factory()->create();
     Module::factory()->for($expansionOnly)->core()->create();
     $expansion = Module::factory()->for($expansionOnly)->create();
-    ModuleVersion::factory()->for($expansion)->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $expansion->id])->released()->create();
 
     $noCore = System::factory()->create();
 

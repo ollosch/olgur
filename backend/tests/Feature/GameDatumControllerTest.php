@@ -33,7 +33,6 @@ test('unauthenticated requests are rejected', function (string $method, string $
 })->with([
     'index' => ['getJson',    '/api/systems/{system}/modules/{module}/game-data'],
     'store' => ['postJson',   '/api/systems/{system}/modules/{module}/game-data'],
-    'show' => ['getJson',    '/api/systems/{system}/modules/{module}/game-data/{game_datum}'],
     'update' => ['patchJson',  '/api/systems/{system}/modules/{module}/game-data/{game_datum}'],
     'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}/game-data/{game_datum}'],
 ]);
@@ -406,35 +405,6 @@ test('typed game data endpoints record create update and delete draft changes', 
     expect($changes->pluck('change_type')->all())->toEqualCanonicalizing(['create', 'update', 'delete'])
         ->and($changes->pluck('entity_type')->unique()->all())->toBe([ContentEntityType::GameDatum])
         ->and($module->refresh()->draft_revision)->toBe(3);
-});
-
-// ── show ─────────────────────────────────────────────────────────────────────
-
-test('show returns a single game datum', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create();
-
-    actingAs($user);
-
-    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id)
-        ->assertSuccessful();
-
-    $response->assertJsonPath('data.id', $gameDatum->id);
-});
-
-test('show returns 404 for game datum belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $other = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($other)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id)
-        ->assertNotFound();
 });
 
 // ── update ───────────────────────────────────────────────────────────────────
@@ -933,33 +903,6 @@ test('system admin can create a game datum', function (): void {
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', ['type' => 'table', 'slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => ['rows' => []]])
         ->assertCreated();
-});
-
-test('module subscriber cannot view a draft game datum', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create();
-    Subscription::factory()->for($user)->for($module)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id)
-        ->assertForbidden();
-});
-
-test('system admin can view a single game datum', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create();
-    Membership::factory()->for($user)->for($system)->admin()->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id)
-        ->assertSuccessful()
-        ->assertJsonPath('data.id', $gameDatum->id);
 });
 
 test('module editor can update a game datum', function (): void {

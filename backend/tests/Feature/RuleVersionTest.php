@@ -27,48 +27,9 @@ test('rule_version uses ulid primary key', function (): void {
     expect($ruleVersion->id)->toBeString()->toHaveLength(26);
 });
 
-test('rule_version belongs to a rule', function (): void {
-    $rule = Rule::factory()->create();
-    $ruleVersion = RuleVersion::factory()->for($rule)->create();
-
-    expect($ruleVersion->rule->id)->toBe($rule->id);
-});
-
-test('rule_version belongs to a module_version', function (): void {
-    $moduleVersion = ModuleVersion::factory()->create();
-    $ruleVersion = RuleVersion::factory()->for($moduleVersion)->create();
-
-    expect($ruleVersion->moduleVersion->id)->toBe($moduleVersion->id);
-});
-
-test('rule_version has parent and children relationships', function (): void {
-    $parent = RuleVersion::factory()->create();
-    $child = RuleVersion::factory()->create(['parent_id' => $parent->id]);
-
-    expect($child->parent->id)->toBe($parent->id)
-        ->and($parent->children)->toHaveCount(1)
-        ->and($parent->children->first()->id)->toBe($child->id);
-});
-
-test('rule has many rule_versions', function (): void {
-    $rule = Rule::factory()->create();
-    RuleVersion::factory()->for($rule)->count(3)->create();
-
-    expect($rule->ruleVersions)->toHaveCount(3)
-        ->and($rule->ruleVersions->first())->toBeInstanceOf(RuleVersion::class);
-});
-
-test('module_version has many rule_versions', function (): void {
-    $moduleVersion = ModuleVersion::factory()->create();
-    RuleVersion::factory()->for($moduleVersion)->count(3)->create();
-
-    expect($moduleVersion->ruleVersions)->toHaveCount(3)
-        ->and($moduleVersion->ruleVersions->first())->toBeInstanceOf(RuleVersion::class);
-});
-
 test('deleting a rule nullifies rule_id on its rule_versions', function (): void {
     $rule = Rule::factory()->create();
-    $ruleVersion = RuleVersion::factory()->for($rule)->create();
+    $ruleVersion = RuleVersion::factory()->state(['rule_id' => $rule->id])->create();
 
     $rule->delete();
 
@@ -78,22 +39,11 @@ test('deleting a rule nullifies rule_id on its rule_versions', function (): void
 
 test('deleting a module_version cascades to its rule_versions', function (): void {
     $moduleVersion = ModuleVersion::factory()->create();
-    $ruleVersion = RuleVersion::factory()->for($moduleVersion)->create();
+    $ruleVersion = RuleVersion::factory()->state(['module_version_id' => $moduleVersion->id])->create();
 
     $moduleVersion->delete();
 
     expect(RuleVersion::query()->find($ruleVersion->id))->toBeNull();
-});
-
-test('rule_version children are ordered by sort_order', function (): void {
-    $parent = RuleVersion::factory()->create();
-    $third = RuleVersion::factory()->create(['parent_id' => $parent->id, 'sort_order' => 30]);
-    $first = RuleVersion::factory()->create(['parent_id' => $parent->id, 'sort_order' => 10]);
-    $second = RuleVersion::factory()->create(['parent_id' => $parent->id, 'sort_order' => 20]);
-
-    $children = $parent->children;
-
-    expect($children->pluck('id')->all())->toBe([$first->id, $second->id, $third->id]);
 });
 
 test('rule_version sort_order is cast to integer', function (): void {

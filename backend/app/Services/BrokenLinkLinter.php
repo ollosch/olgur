@@ -20,25 +20,6 @@ use App\Enums\BrokenReferenceReason;
 final class BrokenLinkLinter
 {
     /**
-     * Rule-number chapters whose references are temporarily ignored by the lint.
-     *
-     * These ASL chapters are gradually being (re)admitted; until their content
-     * is complete, references into them are suppressed so the report focuses on
-     * the chapters that are currently expected to be clean.
-     *
-     * @var list<string>
-     */
-    private const array IGNORED_CHAPTERS = ['F', 'O', 'P', 'Q', 'R', 'S', 'T'];
-
-    /**
-     * @return list<string>
-     */
-    public static function ignoredChapters(): array
-    {
-        return self::IGNORED_CHAPTERS;
-    }
-
-    /**
      * @param  list<array{
      *     id?: string,
      *     slug: string,
@@ -69,10 +50,6 @@ final class BrokenLinkLinter
                 foreach (RuleReferenceParser::extractReferenceKeys($rule['content'] ?? '') as $key) {
                     $reference = RuleReferenceParser::parseReference($key);
 
-                    if (self::isIgnoredChapter($reference['number'])) {
-                        continue;
-                    }
-
                     $resolution = $resolver->resolve($key, ['moduleId' => $moduleId]);
                     $reason = self::lintReason($resolution['reason']);
 
@@ -92,12 +69,6 @@ final class BrokenLinkLinter
 
             foreach ($module['entries'] as $entry) {
                 foreach ($entry['refs'] as $ref) {
-                    $reference = RuleReferenceParser::parseReference($ref);
-
-                    if (self::isIgnoredChapter($reference['number'])) {
-                        continue;
-                    }
-
                     $resolution = $resolver->resolve($ref, ['moduleId' => $moduleId]);
                     $reason = self::lintReason($resolution['reason']);
 
@@ -117,19 +88,6 @@ final class BrokenLinkLinter
         }
 
         return $broken;
-    }
-
-    /**
-     * Whether a rule reference's number belongs to a temporarily ignored chapter.
-     *
-     * A range reference is ignored when its leading chapter letter matches; its
-     * endpoints always share the same chapter in practice.
-     */
-    private static function isIgnoredChapter(string $number): bool
-    {
-        $chapter = mb_strtoupper(mb_substr($number, 0, 1));
-
-        return in_array($chapter, self::IGNORED_CHAPTERS, true);
     }
 
     private static function lintReason(?string $reason): ?BrokenReferenceReason

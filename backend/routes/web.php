@@ -43,16 +43,20 @@ Route::prefix('api')->group(function (): void {
             Route::scopeBindings()->group(function (): void {
                 Route::apiResource('systems.memberships', MembershipController::class)
                     ->except(['show']);
-                Route::apiResource('systems.modules', ModuleController::class);
+                Route::apiResource('systems.modules', ModuleController::class)
+                    ->except(['show']);
                 Route::apiResource('systems.modules.subscriptions', SubscriptionController::class)
                     ->except(['show']);
                 Route::delete('/systems/{system}/modules/{module}/subscriptions', [SubscriptionController::class, 'destroyOwn'])
                     ->name('subscriptions.self.destroy');
-                Route::apiResource('systems.modules.rules', RuleController::class);
-                Route::apiResource('systems.modules.index-entries', IndexEntryController::class);
-                Route::apiResource('systems.modules.game-data', GameDatumController::class);
+                Route::apiResource('systems.modules.rules', RuleController::class)
+                    ->except(['show']);
+                Route::apiResource('systems.modules.index-entries', IndexEntryController::class)
+                    ->except(['show']);
+                Route::apiResource('systems.modules.game-data', GameDatumController::class)
+                    ->except(['show']);
                 Route::apiResource('systems.modules.versions', ModuleVersionController::class)
-                    ->only(['index', 'store']);
+                    ->only(['store']);
 
                 Route::get('/systems/{system}/manifest', SystemManifestController::class);
 

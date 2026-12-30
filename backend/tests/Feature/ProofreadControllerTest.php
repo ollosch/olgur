@@ -1,8 +1,6 @@
 <?php
 
 declare(strict_types=1);
-
-use App\Http\Requests\StoreProofreadRequest;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
 use App\Models\Membership;
@@ -16,7 +14,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -690,28 +687,4 @@ test('destroy returns 404 for unknown system', function (): void {
 
     deleteJson('/api/systems/nonexistent/proofreads/rule/'.Str::ulid())
         ->assertNotFound();
-});
-
-// ── resolvedEntity guard ─────────────────────────────────────────────────────
-
-test('resolvedEntity throws when the entity does not exist', function (): void {
-    $request = StoreProofreadRequest::create('/api/systems/x/proofreads', 'POST', [
-        'entity_type' => 'rule',
-        'entity_id' => Str::ulid(),
-    ]);
-
-    expect(fn (): Rule|IndexEntry|GameDatum => $request->resolvedEntity())
-        ->toThrow(NotFoundHttpException::class);
-});
-
-test('resolvedEntity returns the resolved entity', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($module)->create();
-    $request = StoreProofreadRequest::create('/api/systems/x/proofreads', 'POST', [
-        'entity_type' => 'rule',
-        'entity_id' => $rule->id,
-    ]);
-
-    expect($request->resolvedEntity()->id)->toBe($rule->id);
 });

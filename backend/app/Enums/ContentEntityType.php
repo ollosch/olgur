@@ -49,14 +49,6 @@ enum ContentEntityType: string
         };
     }
 
-    public function isTree(): bool
-    {
-        return match ($this) {
-            self::Rule, self::IndexEntry => true,
-            self::GameDatum => false,
-        };
-    }
-
     public function resolve(string $id): Rule|IndexEntry|GameDatum|null
     {
         $modelClass = $this->modelClass();
@@ -103,15 +95,6 @@ enum ContentEntityType: string
             self::Rule => $this->releasedRules($version),
             self::IndexEntry => $this->releasedIndexEntries($version),
             self::GameDatum => $this->releasedGameData($version),
-        };
-    }
-
-    public function label(): string
-    {
-        return match ($this) {
-            self::Rule => 'Rule',
-            self::IndexEntry => 'Index entry',
-            self::GameDatum => 'Game data',
         };
     }
 

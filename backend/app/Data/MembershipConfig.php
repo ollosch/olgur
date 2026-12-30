@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 final readonly class MembershipConfig implements Castable
 {
     /**
-     * @param  array<int, array{type: string, id: string, mode?: string, label?: string, sublabel?: string}>  $bookmarks
+     * @param  array<int, array{type: 'rule', id: string, mode: 'draft'|'release', label: string, sublabel: string|null}>  $bookmarks
      * @param  array{hidden_topics: array<int, string>}  $sop
      * @param  array{pto: bool, dto: bool, bookmarks: array<int, string>}  $terrainChart
      */
@@ -47,29 +47,42 @@ final readonly class MembershipConfig implements Castable
                     continue;
                 }
 
-                if (! is_string($bookmark['type'] ?? null)) {
+                $type = $bookmark['type'] ?? null;
+                $id = $bookmark['id'] ?? null;
+                $mode = $bookmark['mode'] ?? null;
+                $label = $bookmark['label'] ?? null;
+                $sublabel = $bookmark['sublabel'] ?? null;
+                if ($type !== 'rule') {
                     continue;
                 }
 
-                if (! is_string($bookmark['id'] ?? null)) {
+                if (! is_string($id)) {
                     continue;
                 }
 
-                $entry = ['type' => $bookmark['type'], 'id' => $bookmark['id']];
-
-                if (in_array($bookmark['mode'] ?? null, ['draft', 'release'], true)) {
-                    $entry['mode'] = $bookmark['mode'];
+                if (! in_array($mode, ['draft', 'release'], true)) {
+                    continue;
                 }
 
-                if (is_string($bookmark['label'] ?? null)) {
-                    $entry['label'] = $bookmark['label'];
+                if (! is_string($label)) {
+                    continue;
                 }
 
-                if (is_string($bookmark['sublabel'] ?? null)) {
-                    $entry['sublabel'] = $bookmark['sublabel'];
+                if (! array_key_exists('sublabel', $bookmark)) {
+                    continue;
                 }
 
-                $bookmarks[] = $entry;
+                if ($sublabel !== null && ! is_string($sublabel)) {
+                    continue;
+                }
+
+                $bookmarks[] = [
+                    'type' => 'rule',
+                    'id' => $id,
+                    'mode' => $mode,
+                    'label' => $label,
+                    'sublabel' => $sublabel,
+                ];
             }
         }
 

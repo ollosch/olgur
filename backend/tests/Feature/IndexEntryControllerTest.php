@@ -33,7 +33,6 @@ test('unauthenticated requests are rejected', function (string $method, string $
 })->with([
     'index' => ['getJson',    '/api/systems/{system}/modules/{module}/index-entries'],
     'store' => ['postJson',   '/api/systems/{system}/modules/{module}/index-entries'],
-    'show' => ['getJson',    '/api/systems/{system}/modules/{module}/index-entries/{indexEntry}'],
     'update' => ['patchJson',  '/api/systems/{system}/modules/{module}/index-entries/{indexEntry}'],
     'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}/index-entries/{indexEntry}'],
 ]);
@@ -720,36 +719,6 @@ test('update accepts a valid parent from the same module', function (): void {
         ->assertJsonPath('data.parent_id', $parent->id);
 });
 
-// ── show ─────────────────────────────────────────────────────────────────────
-
-test('show returns a single index entry', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $entry = IndexEntry::factory()->for($module)->create();
-
-    actingAs($user);
-
-    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id)
-        ->assertSuccessful();
-
-    $response->assertJsonPath('data.id', $entry->id);
-    $response->assertJsonPath('data.module_id', $module->id);
-});
-
-test('show returns 404 for index entry belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $other = Module::factory()->for($system)->create();
-    $entry = IndexEntry::factory()->for($other)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id)
-        ->assertNotFound();
-});
-
 // ── update ───────────────────────────────────────────────────────────────────
 
 test('update modifies an index entry', function (): void {
@@ -892,18 +861,6 @@ test('regular user cannot list index entries', function (): void {
         ->assertForbidden();
 });
 
-test('regular user cannot view an index entry', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $entry = IndexEntry::factory()->for($module)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id)
-        ->assertForbidden();
-});
-
 test('regular user cannot create an index entry', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
@@ -956,19 +913,6 @@ test('module subscriber cannot list draft index entries', function (): void {
     actingAs($user);
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries')
-        ->assertForbidden();
-});
-
-test('module subscriber cannot view a draft index entry', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $entry = IndexEntry::factory()->for($module)->create();
-    Subscription::factory()->for($user)->for($module)->create();
-
-    actingAs($user);
-
-    getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entry->id)
         ->assertForbidden();
 });
 
