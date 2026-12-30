@@ -50,7 +50,7 @@ function pipClass(segment: StepSegment, index: number): string {
   if (index >= segment.startingSteps) return 'bg-amber-400'
   if (segment.steps / Math.max(segment.startingSteps, 1) <= 0.25) return 'bg-red-500'
   if (segment.steps / Math.max(segment.startingSteps, 1) <= 0.5) return 'bg-amber-500'
-  return 'bg-primary'
+  return 'bg-emerald-500'
 }
 </script>
 
@@ -70,7 +70,7 @@ function pipClass(segment: StepSegment, index: number): string {
       <span
         v-for="(pip, pipIndex) in row"
         :key="pipIndex"
-        class="w-1 shrink-0 rounded-[1px] transition-colors"
+        class="min-w-0 flex-1 rounded-[1px] transition-colors"
         :class="pip"
         data-step-pip
       />

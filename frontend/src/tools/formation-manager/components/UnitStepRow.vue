@@ -74,7 +74,7 @@ const canIncrease = computed(() => props.steps < props.startingSteps)
           :steps="steps"
           :starting-steps="startingSteps"
           compact
-          class="max-w-32 min-w-0 @min-[240px]/unit-row:max-w-none @min-[240px]/unit-row:flex-1"
+          class="min-w-0 w-full @min-[240px]/unit-row:flex-1"
         />
       </div>
       <span

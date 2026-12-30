@@ -471,7 +471,7 @@ describe('FormationDetail layout', () => {
 })
 
 describe('UnitStepRow layout', () => {
-  it('uses a named component container query and keeps the step count centered in its own column', () => {
+  it('uses a named component container query, stretches pips across available width, and keeps the step count centered in its own column', () => {
     const wrapper = mount(UnitStepRow, {
       props: {
         unitId: 'unit-1',
@@ -490,8 +490,14 @@ describe('UnitStepRow layout', () => {
 
     const pips = wrapper.find('[data-test="unit-step-pips"]')
     expect(pips.exists()).toBe(true)
-    expect(pips.classes()).toContain('max-w-32')
+    expect(pips.classes()).toContain('w-full')
+    expect(pips.classes()).toContain('min-w-0')
     expect(pips.classes()).toContain('@min-[240px]/unit-row:flex-1')
+    expect(pips.classes()).not.toContain('max-w-32')
+    for (const pip of pips.findAll('[data-step-pip]')) {
+      expect(pip.classes()).toContain('flex-1')
+      expect(pip.classes()).toContain('min-w-0')
+    }
 
     const count = wrapper.find('[data-test="unit-step-count"]')
     expect(count.classes()).toContain('text-center')

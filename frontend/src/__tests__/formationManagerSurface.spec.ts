@@ -1594,7 +1594,7 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     )
   })
 
-  it('renders AV and non-AV step lines on the card with fixed-width wrapping pips and reflects them in the detail header', async () => {
+  it('renders AV and non-AV step lines on the card with full-width wrapping green pips and reflects them in the detail header', async () => {
     const roster = makeFormationRoster()
     roster.sides[0]!.formations[0]!.units[0]!.steps = 25
     const { wrapper } = await mountWithFormation(roster)
@@ -1607,15 +1607,25 @@ describe('FormationManagerSurface — unit steps and Support', () => {
     const avPips = avLine.findAll('[data-step-pip]')
     expect(avPips).toHaveLength(3)
     for (const pip of avPips) {
-      expect(pip.classes()).toContain('w-1')
-      expect(pip.classes()).toContain('shrink-0')
-      expect(pip.classes()).not.toContain('flex-1')
+      expect(pip.classes()).toContain('flex-1')
+      expect(pip.classes()).toContain('min-w-0')
+      expect(pip.classes()).toContain('bg-emerald-500')
+      expect(pip.classes()).not.toContain('bg-primary')
+      expect(pip.classes()).not.toContain('w-1')
+      expect(pip.classes()).not.toContain('shrink-0')
     }
     const nonAvRows = nonAvLine.findAll('[data-step-row]')
     expect(nonAvRows.map((row) => row.findAll('[data-step-pip]').length)).toEqual([20, 5])
+    for (const row of nonAvRows) {
+      expect(row.classes()).toContain('flex')
+      expect(row.classes()).toContain('w-full')
+    }
     for (const pip of nonAvLine.findAll('[data-step-pip]')) {
-      expect(pip.classes()).toContain('w-1')
-      expect(pip.classes()).toContain('shrink-0')
+      expect(pip.classes()).toContain('flex-1')
+      expect(pip.classes()).toContain('min-w-0')
+      expect(pip.classes()).toContain('bg-emerald-500')
+      expect(pip.classes()).not.toContain('w-1')
+      expect(pip.classes()).not.toContain('shrink-0')
     }
 
     expect(detail().find('[data-test="formation-detail-step-bar"]').exists()).toBe(false)
