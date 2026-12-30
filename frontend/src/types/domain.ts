@@ -153,9 +153,9 @@ export type ContentMode = 'draft' | 'release'
 export interface BookmarkEntry {
   type: 'rule'
   id: string
-  mode?: ContentMode
-  label?: string
-  sublabel?: string | null
+  mode: ContentMode
+  label: string
+  sublabel: string | null
 }
 
 export interface UserSubscription {

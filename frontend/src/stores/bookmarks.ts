@@ -18,10 +18,8 @@ export interface ResolvedBookmark {
   isCurrentMode: boolean
 }
 
-const UNAVAILABLE_LABEL = 'Unavailable bookmark'
-
-function modeOf(entry: BookmarkEntry): ContentMode {
-  return entry.mode ?? 'release'
+function targetLabels(target: Rule): { label: string; sublabel: string } {
+  return { label: `${target.number} ${target.title}`, sublabel: target.number }
 }
 
 export const useBookmarkStore = defineStore('bookmarks', () => {
@@ -48,8 +46,8 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     return readerContextStore.bookmarks(systemId)
   })
 
-  function targetFor(entry: BookmarkEntry): Rule | undefined {
-    return contentStore.rulesById.get(entry.id)
+  function targetFor(id: string): Rule | undefined {
+    return contentStore.rulesById.get(id)
   }
 
   function labelParts(
@@ -59,22 +57,15 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     label: string
     sublabel: string | null
   } {
-    if (target) {
-      return { label: `${target.number} ${target.title}`, sublabel: target.number }
-    }
-
-    if (entry.label) {
-      return { label: entry.label, sublabel: entry.sublabel ?? null }
-    }
-
-    return { label: UNAVAILABLE_LABEL, sublabel: null }
+    if (target) return targetLabels(target)
+    return { label: entry.label, sublabel: entry.sublabel }
   }
 
   const resolvedBookmarks = computed((): ResolvedBookmark[] => {
     const readOnly = contentStore.readOnly
     const resolved = bookmarks.value.map((entry): ResolvedBookmark => {
-      const target = targetFor(entry)
-      const mode = modeOf(entry)
+      const target = targetFor(entry.id)
+      const mode = entry.mode
       const currentMode = target
         ? contentStore.contentModeFor(target.module_id)
         : contentStore.effectiveViewMode
@@ -102,7 +93,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
   })
 
   function isBookmarked(type: BookmarkEntry['type'], id: string, mode: ContentMode): boolean {
-    return bookmarks.value.some((b) => b.type === type && b.id === id && modeOf(b) === mode)
+    return bookmarks.value.some((b) => b.type === type && b.id === id && b.mode === mode)
   }
 
   function targetModuleId(id: string): string | null {
@@ -134,7 +125,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     const systemId = systemStore.currentSystem?.id
     if (!systemId || contentStore.readOnly) return
 
-    const target = targetFor({ type, id })
+    const target = targetFor(id)
     const moduleId = targetModuleId(id)
     if (!target || !moduleId) return
 
@@ -143,16 +134,15 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
 
     const mode = contentStore.contentModeFor(moduleId)
     const activeBookmarks = bookmarks.value
-    if (activeBookmarks.some((b) => sameBookmark(b, type, id) && modeOf(b) === mode)) return
+    if (activeBookmarks.some((b) => sameBookmark(b, type, id) && b.mode === mode)) return
 
-    const { label, sublabel } = labelParts({ type, id }, target)
-    const entry: BookmarkEntry = { type, id, mode, label, sublabel }
+    const entry: BookmarkEntry = { type, id, mode, ...targetLabels(target) }
 
     // Update the account's list from its own copy; never replace it with the
     // device/session list, which may belong to earlier signed-out reading.
     const accountBookmarks = membership.config?.bookmarks ?? []
     const accountHasEntry = accountBookmarks.some(
-      (bookmark) => sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode,
+      (bookmark) => sameBookmark(bookmark, type, id) && bookmark.mode === mode,
     )
     if (!accountHasEntry) {
       const updated = [...accountBookmarks, entry]
@@ -178,11 +168,11 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     const activeBookmarks = bookmarks.value
     const accountBookmarks = membership.config?.bookmarks ?? []
     const accountHasEntry = accountBookmarks.some(
-      (bookmark) => sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode,
+      (bookmark) => sameBookmark(bookmark, type, id) && bookmark.mode === mode,
     )
     if (accountHasEntry) {
       const updated = accountBookmarks.filter(
-        (bookmark) => !(sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode),
+        (bookmark) => !(sameBookmark(bookmark, type, id) && bookmark.mode === mode),
       )
       if (!(await _patchConfig(systemId, membership, updated))) return
     }
@@ -190,7 +180,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     readerContextStore.setBookmarks(
       systemId,
       activeBookmarks.filter(
-        (bookmark) => !(sameBookmark(bookmark, type, id) && modeOf(bookmark) === mode),
+        (bookmark) => !(sameBookmark(bookmark, type, id) && bookmark.mode === mode),
       ),
     )
   }

@@ -298,17 +298,17 @@ describe('useMembershipStore', () => {
     it('patches the membership config and updates local state', async () => {
       const updated = {
         ...makeMembership('sys1'),
-        config: { bookmarks: [{ type: 'rule', id: 'r1' }] },
+        config: { bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }] },
       }
       mockPatch.mockResolvedValue({ ok: true, data: { data: updated } })
 
       const membershipStore = useMembershipStore()
       await membershipStore.updateMembership('sys1', {
-        bookmarks: [{ type: 'rule', id: 'r1' }],
+        bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
       })
 
       expect(mockPatch).toHaveBeenCalledWith('/me/memberships/sys1', {
-        config: { bookmarks: [{ type: 'rule', id: 'r1' }] },
+        config: { bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }] },
       })
       expect(membershipStore.membershipsBySystem['sys1']).toEqual(updated)
     })
@@ -318,7 +318,7 @@ describe('useMembershipStore', () => {
       const updated = {
         ...makeMembership('sys1'),
         config: {
-          bookmarks: [{ type: 'rule', id: 'r1' }],
+          bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
           sop: { hidden_topics: ['night'] },
           terrain_chart: terrainChart,
         },
@@ -335,7 +335,7 @@ describe('useMembershipStore', () => {
         config: { terrain_chart: terrainChart },
       })
       expect(membershipStore.membershipsBySystem['sys1']?.config).toEqual({
-        bookmarks: [{ type: 'rule', id: 'r1' }],
+        bookmarks: [{ type: 'rule', id: 'r1', mode: 'release', label: '1.1 Rule r1', sublabel: '1.1' }],
         sop: { hidden_topics: ['night'] },
         terrain_chart: terrainChart,
       })

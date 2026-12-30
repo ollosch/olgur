@@ -43,7 +43,6 @@ const lines = computed(() => [
         :starting-steps="line.startingSteps"
         :segments="line.segments"
         :aria-label="`${line.label}: ${line.steps} of ${line.startingSteps} steps remaining`"
-        compact
       />
     </div>
   </div>

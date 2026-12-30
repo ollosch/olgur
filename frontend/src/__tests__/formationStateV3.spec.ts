@@ -5,7 +5,6 @@ import {
   createEmptyFormationState,
   createFormationFolder,
   deleteFormationFolder,
-  formationFolderSummaries,
   formationFolderSummary,
   formationsInFolder,
   loadFormationState,
@@ -301,11 +300,6 @@ describe('formation folders', () => {
       av: { steps: 0, startingSteps: 0 },
       nonAv: { steps: 0, startingSteps: 0 },
     })
-    expect(formationFolderSummaries(rosterSide, side).map((summary) => summary.folder)).toEqual([
-      'Spearhead',
-      'Empty',
-      null,
-    ])
   })
 
   it('loads folders tolerantly, defaults missing optional fields, and warns on malformed entries', () => {

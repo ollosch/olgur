@@ -46,6 +46,17 @@ function membershipWithBookmarks(
   return makeMembership('sys1', { ...config, bookmarks })
 }
 
+function makeBookmark(id: string, overrides: Partial<BookmarkEntry> = {}): BookmarkEntry {
+  return {
+    type: 'rule',
+    id,
+    mode: 'release',
+    label: `Rule ${id}`,
+    sublabel: id,
+    ...overrides,
+  }
+}
+
 describe('useBookmarkStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -118,7 +129,7 @@ describe('useBookmarkStore', () => {
   })
 
   it('does not duplicate an existing bookmark of the same type and id', async () => {
-    const { bookmarkStore } = await setup([{ type: 'rule', id: 'id-1', mode: 'release' }])
+    const { bookmarkStore } = await setup([makeBookmark('id-1')])
     await seedResolvedContent()
 
     await bookmarkStore.addBookmark('rule', 'id-1')
@@ -128,10 +139,10 @@ describe('useBookmarkStore', () => {
 
   it('removes a bookmark by type, id and mode', async () => {
     const { bookmarkStore } = await setup([
-      { type: 'rule', id: 'r1', mode: 'release' },
-      { type: 'rule', id: 'id-1', mode: 'release' },
+      makeBookmark('r1'),
+      makeBookmark('id-1'),
     ])
-    const updated = membershipWithBookmarks([{ type: 'rule', id: 'r1', mode: 'release' }])
+    const updated = membershipWithBookmarks([makeBookmark('r1')])
     contentSource.respondTo('patch', '/me/memberships/sys1', {
       ok: true,
       data: { data: updated },
@@ -143,14 +154,14 @@ describe('useBookmarkStore', () => {
       expect.objectContaining({
         method: 'patch',
         url: '/me/memberships/sys1',
-        body: { config: { bookmarks: [{ type: 'rule', id: 'r1', mode: 'release' }] } },
+        body: { config: { bookmarks: [makeBookmark('r1')] } },
       }),
     )
-    expect(bookmarkStore.bookmarks).toEqual([{ type: 'rule', id: 'r1', mode: 'release' }])
+    expect(bookmarkStore.bookmarks).toEqual([makeBookmark('r1')])
   })
 
   it('does not queue or send bookmark changes in a signed-out or offline reader', async () => {
-    const { bookmarkStore } = await setup([{ type: 'rule', id: 'r1', mode: 'release' }])
+    const { bookmarkStore } = await setup([makeBookmark('r1')])
     await seedResolvedContent()
     useContentStore().setLocalReader(true)
 
@@ -162,8 +173,8 @@ describe('useBookmarkStore', () => {
 
   it('reports isBookmarked per mode', async () => {
     const { bookmarkStore } = await setup([
-      { type: 'rule', id: 'r1', mode: 'release' },
-      { type: 'rule', id: 'id-1', mode: 'draft' },
+      makeBookmark('r1'),
+      makeBookmark('id-1', { mode: 'draft' }),
     ])
 
     expect(bookmarkStore.isBookmarked('rule', 'r1', 'release')).toBe(true)
@@ -173,7 +184,7 @@ describe('useBookmarkStore', () => {
   })
 
   it('resolves rule bookmarks to their number and title', async () => {
-    const { bookmarkStore } = await setup([{ type: 'rule', id: 'r1' }])
+    const { bookmarkStore } = await setup([makeBookmark('r1')])
     await seedResolvedContent()
 
     const resolved = bookmarkStore.resolvedBookmarks
@@ -185,8 +196,8 @@ describe('useBookmarkStore', () => {
 
   it('marks a released target available and a missing target unavailable', async () => {
     const { bookmarkStore } = await setup([
-      { type: 'rule', id: 'r1' },
-      { type: 'rule', id: 'missing' },
+      makeBookmark('r1'),
+      { type: 'rule', id: 'missing', mode: 'release', label: '9.9 Missing Rule', sublabel: '9.9' },
     ])
     await seedResolvedContent()
 
@@ -196,12 +207,12 @@ describe('useBookmarkStore', () => {
     expect(available?.available).toBe(true)
     expect(available?.label).toBe('1.1 Rule r1')
     expect(missing?.available).toBe(false)
-    expect(missing?.label).toBe('Unavailable bookmark')
+    expect(missing?.label).toBe('9.9 Missing Rule')
     expect(missing?.label).not.toBe('missing')
   })
 
   it('keeps a bookmark to a loaded inactive module available', async () => {
-    const { bookmarkStore } = await setup([{ type: 'rule', id: 'exp-1', mode: 'release' }])
+    const { bookmarkStore } = await setup([makeBookmark('exp-1')])
     await contentSource.seedSystem({
       modules: [
         { id: 'core', permissions: releasedReader },
@@ -210,7 +221,7 @@ describe('useBookmarkStore', () => {
     })
     useMembershipStore().setMembership(
       'sys1',
-      membershipWithBookmarks([{ type: 'rule', id: 'exp-1', mode: 'release' }], {
+      membershipWithBookmarks([makeBookmark('exp-1')], {
         selected_module_id: 'core',
       }),
     )
@@ -234,7 +245,7 @@ describe('useBookmarkStore', () => {
   })
 
   it('treats draft targets present in the draft source as available', async () => {
-    const { bookmarkStore } = await setup([{ type: 'rule', id: 'r1', mode: 'draft' }])
+    const { bookmarkStore } = await setup([makeBookmark('r1', { mode: 'draft' })])
     await seedResolvedContent(true)
 
     expect(bookmarkStore.resolvedBookmarks[0]?.available).toBe(true)
@@ -243,8 +254,8 @@ describe('useBookmarkStore', () => {
 
   it('keeps draft and released entries together in one ordered list', async () => {
     const { bookmarkStore } = await setup([
-      { type: 'rule', id: 'id-1', mode: 'draft' },
-      { type: 'rule', id: 'r1', mode: 'release' },
+      makeBookmark('id-1', { mode: 'draft' }),
+      makeBookmark('r1'),
     ])
     await seedResolvedContent(true)
 

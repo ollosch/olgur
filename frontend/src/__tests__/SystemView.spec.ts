@@ -2346,7 +2346,9 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     setActivePinia(pinia)
     useReaderContextStore().remember('sys1', {
       selectedModuleId: null,
+      sourceMode: null,
       bookmarks: [],
+      hiddenTopics: [],
       terrainChart: { pto: true, dto: false, bookmarks: ['b-woods'] },
     })
     const wrapper = await mountSystemView(
@@ -2434,7 +2436,9 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     setActivePinia(pinia)
     useReaderContextStore().remember('sys1', {
       selectedModuleId: null,
+      sourceMode: null,
       bookmarks: [],
+      hiddenTopics: [],
       terrainChart: { pto: false, dto: true, bookmarks: ['f-sand'] },
     })
     const wrapper = await mountSystemView(
@@ -2938,8 +2942,8 @@ describe('SystemView — resizable and pinnable reader panels', () => {
       selected_module_id: null,
       bookmarks: [
         { type: 'rule', id: 'missing', mode: 'draft', label: '0 Missing', sublabel: '0' },
-        { type: 'rule', id: 'core-1', mode: 'draft' },
-        { type: 'rule', id: 'exp-1', mode: 'draft' },
+        { type: 'rule', id: 'core-1', mode: 'draft', label: '1.1 Rule 1.1', sublabel: '1.1' },
+        { type: 'rule', id: 'exp-1', mode: 'draft', label: 'E.1 Expansion Rule', sublabel: 'E.1' },
       ],
     })
     const pinia = createPinia()

@@ -34,7 +34,7 @@ import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
-import { useReaderContextStore } from '@/stores/readerContext'
+import { useReaderContextStore, type DeviceReaderContext } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
 import {
   contentSource,
@@ -103,6 +103,30 @@ function makeMembership(selectedModuleId: string | null, userId = 'user1'): Memb
     ...sharedMembership('sys1', { selected_module_id: selectedModuleId }),
     id: `mem-${userId}`,
     user_id: userId,
+  }
+}
+
+function makeDeviceContext(
+  overrides: Partial<DeviceReaderContext> = {},
+): DeviceReaderContext {
+  return {
+    selectedModuleId: null,
+    sourceMode: null,
+    bookmarks: [],
+    hiddenTopics: [],
+    terrainChart: { pto: false, dto: false, bookmarks: [] },
+    ...overrides,
+  }
+}
+
+function makeBookmark(id: string, overrides: Partial<BookmarkEntry> = {}): BookmarkEntry {
+  return {
+    type: 'rule',
+    id,
+    mode: 'release',
+    label: `Rule ${id}`,
+    sublabel: id,
+    ...overrides,
   }
 }
 
@@ -256,11 +280,14 @@ async function mountSystem(
     options.sourceMode !== undefined ||
     options.bookmarks
   ) {
-    useReaderContextStore().remember('sys1', {
-      selectedModuleId: options.selectedModuleId ?? null,
-      sourceMode: options.sourceMode ?? null,
-      bookmarks: options.bookmarks ?? [],
-    })
+    useReaderContextStore().remember(
+      'sys1',
+      makeDeviceContext({
+        selectedModuleId: options.selectedModuleId ?? null,
+        sourceMode: options.sourceMode ?? null,
+        bookmarks: options.bookmarks ?? [],
+      }),
+    )
   }
 
   const router = buildRouter()
@@ -321,7 +348,7 @@ describe('device reader context', () => {
       ...makeMembership('exp'),
       config: {
         selected_module_id: 'exp',
-        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
+        bookmarks: [makeBookmark('exp-1')],
       },
     })
 
@@ -329,7 +356,7 @@ describe('device reader context', () => {
 
     expect(useReaderContextStore().selectedModuleId('sys1')).toBe('exp')
     expect(useReaderContextStore().bookmarks('sys1')).toEqual([
-      { type: 'rule', id: 'exp-1', mode: 'release' },
+      makeBookmark('exp-1'),
     ])
   })
 
@@ -421,12 +448,10 @@ describe('device reader context', () => {
     const firstSystemStore = useSystemStore()
     firstSystemStore.currentSystem = makeSystem('sys1')
     firstSystemStore.modulesBySystem['sys1'] = modules
-    useReaderContextStore().remember('sys1', {
-      selectedModuleId: 'exp',
-      bookmarks: [],
-      hiddenTopics: ['old'],
-      terrainChart: { pto: false, dto: false, bookmarks: [] },
-    })
+    useReaderContextStore().remember(
+      'sys1',
+      makeDeviceContext({ selectedModuleId: 'exp', hiddenTopics: ['old'] }),
+    )
     useMembershipStore().setMembership('sys1', {
       ...makeMembership('exp'),
       config: {
@@ -477,11 +502,10 @@ describe('device reader context', () => {
       versionId: 'v-core',
       items: [sop],
     })
-    useReaderContextStore().remember('sys1', {
-      selectedModuleId: null,
-      bookmarks: [],
-      hiddenTopics: ['night'],
-    })
+    useReaderContextStore().remember(
+      'sys1',
+      makeDeviceContext({ selectedModuleId: null, hiddenTopics: ['night'] }),
+    )
 
     const { wrapper } = await mountSystem({
       signedIn: true,
@@ -519,7 +543,10 @@ describe('device reader context', () => {
     const contentStore = useContentStore()
     contentStore.setLocalReader(true)
     await contentStore.fetchRules('sys1', 'exp')
-    useReaderContextStore().remember('sys1', { selectedModuleId: 'exp', bookmarks })
+    useReaderContextStore().remember(
+      'sys1',
+      makeDeviceContext({ selectedModuleId: 'exp', bookmarks }),
+    )
 
     const bookmarkStore = useBookmarkStore()
     const resolved = bookmarkStore.resolvedBookmarks
@@ -783,7 +810,7 @@ describe('signed-out and offline reader', () => {
       ...makeMembership('inactive'),
       config: {
         selected_module_id: 'inactive',
-        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+        bookmarks: [makeBookmark('core-1')],
       },
     }
     contentSource.respondTo('get', '/me/memberships', {
@@ -819,7 +846,7 @@ describe('signed-out and offline reader', () => {
       ...makeMembership(null),
       config: {
         selected_module_id: null,
-        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+        bookmarks: [makeBookmark('core-1')],
       },
     }
     contentSource.respondTo('get', '/me/memberships', {
@@ -863,7 +890,7 @@ describe('signed-out and offline reader', () => {
       ...makeMembership(null),
       config: {
         selected_module_id: null,
-        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+        bookmarks: [makeBookmark('core-1')],
       },
     }
     contentSource.respondTo('get', '/me/memberships', {
@@ -882,7 +909,7 @@ describe('signed-out and offline reader', () => {
           ...serverMembership,
           config: {
             selected_module_id: null,
-            bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+            bookmarks: [makeBookmark('core-1')],
           },
         },
       },
@@ -942,11 +969,14 @@ describe('account transition isolation', () => {
       ...makeMembership('exp', 'user1'),
       config: {
         selected_module_id: 'exp',
-        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
+        bookmarks: [makeBookmark('exp-1')],
       },
     })
     membershipStore.subscriptions['mod1'] = { id: 'sub-1', editor: false }
-    readerContextStore.remember('sys1', { selectedModuleId: 'exp', bookmarks })
+    readerContextStore.remember(
+      'sys1',
+      makeDeviceContext({ selectedModuleId: 'exp', bookmarks }),
+    )
 
     await authStore.logout()
 
@@ -962,7 +992,7 @@ describe('account transition isolation', () => {
       ...makeMembership('core', 'user2'),
       config: {
         selected_module_id: 'core',
-        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+        bookmarks: [makeBookmark('core-1')],
       },
     }
     contentSource.respondTo('get', '/me', { ok: true, data: { data: userB } })
@@ -981,7 +1011,7 @@ describe('account transition isolation', () => {
             ...membershipB.config,
             bookmarks: [
               ...(membershipB.config?.bookmarks ?? []),
-              { type: 'rule', id: 'core-2', mode: 'release' },
+              makeBookmark('core-2'),
             ],
           },
         },
@@ -1013,7 +1043,7 @@ describe('account transition isolation', () => {
       ...makeMembership('exp', 'user1'),
       config: {
         selected_module_id: 'exp',
-        bookmarks: [{ type: 'rule', id: 'exp-1', mode: 'release' }],
+        bookmarks: [makeBookmark('exp-1')],
       },
     })
     contentSource.respondTo('get', '/me/memberships', { ok: true, data: { data: [] } })

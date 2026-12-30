@@ -33,17 +33,30 @@ import type {
 import type { GameDatum } from '@/types/domain'
 import {
   AF_SEQUENCE,
-  AP_BASIC_TK,
   AP_BASIC_TK_LISTINGS,
   AP_CASE_D_CHARTS,
   AP_CASE_D_RANGE_BANDS,
-  APCR_APDS_BASIC_TK,
+  APCR_APDS_BASIC_TK_LISTINGS,
   APCR_CASE_D_CHARTS,
   APCR_CASE_D_RANGE_BANDS,
-  HEAT_BASIC_TK,
+  HEAT_BASIC_TK_LISTINGS,
   UNARMORED_AP_BRACKETS,
   UNARMORED_HEAT_FINAL_TK,
 } from '@/tools/tank/lib/toKillTables'
+
+function defaultTkMap(
+  listings: readonly { gunSize: string; basicTk: number; defaultForGunSize: boolean }[],
+): Record<string, number> {
+  const map: Record<string, number> = {}
+  for (const listing of listings) {
+    if (listing.defaultForGunSize) map[listing.gunSize] = listing.basicTk
+  }
+  return map
+}
+
+const AP_BASIC_TK = defaultTkMap(AP_BASIC_TK_LISTINGS)
+const APCR_APDS_BASIC_TK = defaultTkMap(APCR_APDS_BASIC_TK_LISTINGS)
+const HEAT_BASIC_TK = defaultTkMap(HEAT_BASIC_TK_LISTINGS)
 
 describe('toKillTables', () => {
   it('transcribes the AF sequence and AP Basic TK# boundaries', () => {

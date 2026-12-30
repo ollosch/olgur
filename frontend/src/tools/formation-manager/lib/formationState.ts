@@ -1125,17 +1125,6 @@ export function formationFolderSummary(
   return summary
 }
 
-/** Summary counts for every folder on one side in order, followed by Unfiled. */
-export function formationFolderSummaries(
-  rosterSide: FormationRosterSide,
-  side: FormationSideState,
-): FormationFolderSummary[] {
-  return [
-    ...side.folders.map((folder) => formationFolderSummary(rosterSide, side, folder)),
-    formationFolderSummary(rosterSide, side, null),
-  ]
-}
-
 /** Deep-copy the current document into the canonical version 3 wire shape. */
 export function serializeFormationState(state: FormationStateDocument): FormationStateDocument {
   return {

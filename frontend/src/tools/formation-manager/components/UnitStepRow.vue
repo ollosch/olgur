@@ -73,7 +73,6 @@ const canIncrease = computed(() => props.steps < props.startingSteps)
           data-test="unit-step-pips"
           :steps="steps"
           :starting-steps="startingSteps"
-          compact
           class="min-w-0 w-full @min-[240px]/unit-row:flex-1"
         />
       </div>

@@ -389,7 +389,7 @@ describe('Rule-link surfaces', () => {
       ...makeMembership('sys1', { selected_module_id: 'core' }),
       config: {
         selected_module_id: 'core',
-        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release' }],
+        bookmarks: [{ type: 'rule', id: 'core-1', mode: 'release', label: '1.1 Core Rule', sublabel: '1.1' }],
       },
     })
 

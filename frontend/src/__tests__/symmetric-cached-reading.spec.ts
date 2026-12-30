@@ -125,6 +125,8 @@ describe('useContentStore — symmetric cached reading', () => {
       selectedModuleId: null,
       sourceMode: 'draft',
       bookmarks: [],
+      hiddenTopics: [],
+      terrainChart: { pto: false, dto: false, bookmarks: [] },
     })
 
     const store = useContentStore()
@@ -192,6 +194,8 @@ describe('useContentStore — symmetric cached reading', () => {
       selectedModuleId: null,
       sourceMode: 'draft',
       bookmarks: [],
+      hiddenTopics: [],
+      terrainChart: { pto: false, dto: false, bookmarks: [] },
     })
 
     const store = useContentStore()
@@ -285,6 +289,8 @@ describe('useContentStore — symmetric cached reading', () => {
       selectedModuleId: null,
       sourceMode: 'draft',
       bookmarks: [],
+      hiddenTopics: [],
+      terrainChart: { pto: false, dto: false, bookmarks: [] },
     })
 
     const store = useContentStore()

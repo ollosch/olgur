@@ -12,74 +12,72 @@
  *     as the other.
  *   - `meta`     — keyed by system id, value is the registry entry
  *
- * The v5 schema renamed the old `content`/`liveContent` stores to
- * `releasedContent`/`draftContent`, and v6 requires complete cache metadata.
- * Older copies are discarded on upgrade, not migrated; the next sync
- * downloads them again.
+ * Device copies are expendable: a database with an incompatible schema is
+ * discarded and recreated empty, and the next sync downloads it again.
  */
 
 const DB_NAME = 'olgur-offline'
-const DB_VERSION = 6
+const DB_VERSION = 1
 
 export type IdbStore = 'systems' | 'manifests' | 'releasedContent' | 'draftContent' | 'meta'
 
 const STORES: IdbStore[] = ['systems', 'manifests', 'releasedContent', 'draftContent', 'meta']
 
-const LEGACY_STORES = ['content', 'liveContent']
-
 let dbPromise: Promise<IDBDatabase> | null = null
 
-function openDatabase(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise
+function openCurrentDatabase(): Promise<IDBDatabase> {
+  const request = indexedDB.open(DB_NAME, DB_VERSION)
 
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
-
-    request.onupgradeneeded = (event) => {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    request.onupgradeneeded = () => {
       const db = request.result
-      const oldVersion = (event as IDBVersionChangeEvent).oldVersion
-      for (const store of LEGACY_STORES) {
-        if (db.objectStoreNames.contains(store)) db.deleteObjectStore(store)
-      }
-      // Older copies may no longer match the required record shapes, so clear
-      // every store too. Otherwise the registry or content stores could keep
-      // partial or corrupt records from an earlier schema.
-      if (oldVersion > 0) {
-        const tx = request.transaction
-        for (const store of STORES) {
-          if (tx && db.objectStoreNames.contains(store)) tx.objectStore(store).clear()
-        }
-      }
       for (const store of STORES) {
-        if (!db.objectStoreNames.contains(store)) {
-          db.createObjectStore(store)
-        }
+        db.createObjectStore(store)
       }
     }
-
-    request.onsuccess = () => {
-      const db = request.result
-      // Another tab or a test deleting the database asks this connection to
-      // step aside; close it and drop the cache so the next call opens fresh.
-      db.onversionchange = () => {
-        db.close()
-        dbPromise = null
-      }
-      resolve(db)
-    }
-    request.onerror = () => {
-      dbPromise = null
-      reject(request.error ?? new Error('Failed to open IndexedDB'))
-    }
-    // A future version bump triggers `onupgradeneeded`; if another connection
-    // holds an older version open, `onblocked` fires instead of hanging. Reset
-    // `dbPromise` so a later call retries a fresh open.
-    request.onblocked = () => {
-      dbPromise = null
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB'))
+    request.onblocked = () =>
       reject(new Error('IndexedDB open was blocked by another connection'))
-    }
   })
+}
 
+function deleteDatabase(): Promise<void> {
+  const request = indexedDB.deleteDatabase(DB_NAME)
+  return new Promise<void>((resolve, reject) => {
+    request.onsuccess = () => resolve()
+    request.onerror = () => reject(request.error ?? new Error('Failed to delete IndexedDB'))
+    request.onblocked = () =>
+      reject(new Error('IndexedDB delete was blocked by another connection'))
+  })
+}
+
+async function connectDatabase(): Promise<IDBDatabase> {
+  let db: IDBDatabase
+  try {
+    db = await openCurrentDatabase()
+  } catch (error) {
+    if ((error as DOMException | undefined)?.name !== 'VersionError') throw error
+    await deleteDatabase()
+    db = await openCurrentDatabase()
+  }
+
+  // Another tab or a test deleting the database asks this connection to step
+  // aside; close it and drop the cache so the next call opens fresh.
+  db.onversionchange = () => {
+    db.close()
+    dbPromise = null
+  }
+  return db
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  if (!dbPromise) {
+    dbPromise = connectDatabase().catch((error: unknown) => {
+      dbPromise = null
+      throw error
+    })
+  }
   return dbPromise
 }
 
@@ -135,10 +133,6 @@ export function idbPutMany(records: IdbWrite[]): Promise<void> {
 
 export function idbGet<T>(store: IdbStore, key: IDBValidKey): Promise<T | undefined> {
   return runRequest<T>(store, 'readonly', (objectStore) => objectStore.get(key))
-}
-
-export function idbGetAll<T>(store: IdbStore): Promise<T[]> {
-  return runRequest<T[]>(store, 'readonly', (objectStore) => objectStore.getAll())
 }
 
 export function idbGetAllKeys(store: IdbStore): Promise<IDBValidKey[]> {

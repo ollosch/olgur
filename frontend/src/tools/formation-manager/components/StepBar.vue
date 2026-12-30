@@ -1,21 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-
-export interface StepSegment {
-  steps: number
-  startingSteps: number
-}
+import type { FormationStepSegment } from '@/tools/formation-manager/types'
 
 const props = withDefaults(
   defineProps<{
     steps: number
     startingSteps: number
-    compact?: boolean
-    segments?: StepSegment[]
+    segments?: FormationStepSegment[]
     ariaLabel?: string
   }>(),
   {
-    compact: false,
     segments: undefined,
     ariaLabel: undefined,
   },
@@ -44,7 +38,7 @@ const rows = computed(() => {
   return result
 })
 
-function pipClass(segment: StepSegment, index: number): string {
+function pipClass(segment: FormationStepSegment, index: number): string {
   if (segment.steps === 0) return 'bg-red-500/60'
   if (index >= segment.steps) return 'bg-muted-foreground/15'
   if (index >= segment.startingSteps) return 'bg-amber-400'
@@ -63,8 +57,7 @@ function pipClass(segment: StepSegment, index: number): string {
     <div
       v-for="(row, rowIndex) in rows"
       :key="rowIndex"
-      class="flex w-full items-stretch gap-[2px]"
-      :class="compact ? 'h-1.5' : 'h-2.5'"
+      class="flex h-1.5 w-full items-stretch gap-[2px]"
       data-step-row
     >
       <span

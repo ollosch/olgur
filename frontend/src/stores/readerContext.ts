@@ -18,12 +18,12 @@ import type { BookmarkEntry, ContentMode } from '@/types/domain'
 export interface DeviceReaderContext {
   selectedModuleId: string | null
   /** Last source the reader selected for this System. `null` when never chosen. */
-  sourceMode?: ContentMode | null
+  sourceMode: ContentMode | null
   bookmarks: BookmarkEntry[]
   /** SOP topic slugs hidden on this device, restored when offline. */
-  hiddenTopics?: string[]
+  hiddenTopics: string[]
   /** Terrain Effects Chart working preferences on this device, restored when offline. */
-  terrainChart?: TerrainChartPreferences
+  terrainChart: TerrainChartPreferences
 }
 
 interface ReaderSession extends DeviceReaderContext {
@@ -42,11 +42,59 @@ function defaultDeviceContext(): DeviceReaderContext {
   }
 }
 
-function normalizeContext(context: DeviceReaderContext): DeviceReaderContext {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isContentMode(value: unknown): value is ContentMode {
+  return value === 'draft' || value === 'release'
+}
+
+function isBookmarkEntry(value: unknown): value is BookmarkEntry {
+  if (!isRecord(value)) return false
+  return (
+    value['type'] === 'rule' &&
+    typeof value['id'] === 'string' &&
+    isContentMode(value['mode']) &&
+    typeof value['label'] === 'string' &&
+    (value['sublabel'] === null || typeof value['sublabel'] === 'string')
+  )
+}
+
+function isTerrainChartPreferences(value: unknown): value is TerrainChartPreferences {
+  if (!isRecord(value)) return false
+  return (
+    typeof value['pto'] === 'boolean' &&
+    typeof value['dto'] === 'boolean' &&
+    Array.isArray(value['bookmarks']) &&
+    value['bookmarks'].every((id) => typeof id === 'string')
+  )
+}
+
+function parseStoredContext(value: unknown): DeviceReaderContext | null {
+  if (!isRecord(value)) return null
+  const selectedModuleId = value['selectedModuleId']
+  const sourceMode = value['sourceMode']
+  const bookmarks = value['bookmarks']
+  const hiddenTopics = value['hiddenTopics']
+  const terrainChart = value['terrainChart']
+  if (
+    !(selectedModuleId === null || typeof selectedModuleId === 'string') ||
+    !(sourceMode === null || isContentMode(sourceMode)) ||
+    !Array.isArray(bookmarks) ||
+    !bookmarks.every(isBookmarkEntry) ||
+    !Array.isArray(hiddenTopics) ||
+    !hiddenTopics.every((slug) => typeof slug === 'string') ||
+    !isTerrainChartPreferences(terrainChart)
+  ) {
+    return null
+  }
   return {
-    ...context,
-    hiddenTopics: context.hiddenTopics ?? [],
-    terrainChart: normalizeTerrainChartPreferences(context.terrainChart),
+    selectedModuleId,
+    sourceMode,
+    bookmarks,
+    hiddenTopics,
+    terrainChart: normalizeTerrainChartPreferences(terrainChart),
   }
 }
 
@@ -57,39 +105,12 @@ function loadContexts(): Record<string, DeviceReaderContext> {
   } catch {
     return {}
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+  if (!isRecord(parsed)) return {}
 
   const contexts: Record<string, DeviceReaderContext> = {}
-  for (const [systemId, value] of Object.entries(parsed as Record<string, unknown>)) {
-    if (!value || typeof value !== 'object') continue
-    const candidate = value as {
-      selectedModuleId?: unknown
-      sourceMode?: unknown
-      bookmarks?: unknown
-      hiddenTopics?: unknown
-      terrainChart?: unknown
-    }
-    contexts[systemId] = {
-      selectedModuleId:
-        typeof candidate.selectedModuleId === 'string' ? candidate.selectedModuleId : null,
-      sourceMode:
-        candidate.sourceMode === 'draft' || candidate.sourceMode === 'release'
-          ? candidate.sourceMode
-          : null,
-      bookmarks: Array.isArray(candidate.bookmarks)
-        ? candidate.bookmarks.filter(
-            (entry): entry is BookmarkEntry =>
-              !!entry &&
-              typeof entry === 'object' &&
-              (entry as BookmarkEntry).type === 'rule' &&
-              typeof (entry as BookmarkEntry).id === 'string',
-          )
-        : [],
-      hiddenTopics: Array.isArray(candidate.hiddenTopics)
-        ? candidate.hiddenTopics.filter((slug): slug is string => typeof slug === 'string')
-        : [],
-      terrainChart: normalizeTerrainChartPreferences(candidate.terrainChart),
-    }
+  for (const [systemId, value] of Object.entries(parsed)) {
+    const context = parseStoredContext(value)
+    if (context) contexts[systemId] = context
   }
   return contexts
 }
@@ -128,13 +149,13 @@ export const useReaderContextStore = defineStore('readerContext', () => {
   /** Session SOP hidden topics, or `undefined` when this System has no active session. */
   function sessionHiddenTopics(systemId: string | null): string[] | undefined {
     if (!systemId || session.value?.systemId !== systemId) return undefined
-    return session.value.hiddenTopics ?? []
+    return session.value.hiddenTopics
   }
 
   /** Session TEC preferences, or `undefined` when this System has no active session. */
   function sessionTerrainChart(systemId: string | null): TerrainChartPreferences | undefined {
     if (!systemId || session.value?.systemId !== systemId) return undefined
-    return session.value.terrainChart ?? defaultTerrainChartPreferences()
+    return session.value.terrainChart
   }
 
   /**
@@ -143,7 +164,11 @@ export const useReaderContextStore = defineStore('readerContext', () => {
    */
   function beginSession(systemId: string, context: DeviceReaderContext): void {
     if (session.value?.systemId === systemId) return
-    session.value = { systemId, ...normalizeContext(context) }
+    session.value = {
+      systemId,
+      ...context,
+      terrainChart: normalizeTerrainChartPreferences(context.terrainChart),
+    }
   }
 
   function endSession(): void {
@@ -151,7 +176,10 @@ export const useReaderContextStore = defineStore('readerContext', () => {
   }
 
   function updateSaved(systemId: string, context: DeviceReaderContext): void {
-    const normalized = normalizeContext(context)
+    const normalized = {
+      ...context,
+      terrainChart: normalizeTerrainChartPreferences(context.terrainChart),
+    }
     contexts.value = { ...contexts.value, [systemId]: normalized }
     saveItem(STORAGE_KEY, JSON.stringify(contexts.value))
   }
@@ -203,7 +231,7 @@ export const useReaderContextStore = defineStore('readerContext', () => {
 
   /** Last source explicitly selected for this System, or `null` if none yet. */
   function sourceMode(systemId: string | null): ContentMode | null {
-    return savedContext(systemId).sourceMode ?? null
+    return savedContext(systemId).sourceMode
   }
 
   function bookmarks(systemId: string | null): BookmarkEntry[] {
@@ -211,11 +239,11 @@ export const useReaderContextStore = defineStore('readerContext', () => {
   }
 
   function hiddenTopics(systemId: string | null): string[] {
-    return savedContext(systemId).hiddenTopics ?? []
+    return savedContext(systemId).hiddenTopics
   }
 
   function terrainChart(systemId: string | null): TerrainChartPreferences {
-    return savedContext(systemId).terrainChart ?? defaultTerrainChartPreferences()
+    return savedContext(systemId).terrainChart
   }
 
   /** Persist a device copy without touching the active session. */

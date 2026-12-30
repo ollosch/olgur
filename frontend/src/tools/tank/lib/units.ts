@@ -31,9 +31,6 @@ import type {
   AslRf,
   AslSmokeDispensers,
   AslTargetSize,
-  AslThColor,
-  AslThColorDerivation,
-  AslThColorOptions,
   AslTowingNumber,
   AslUnit,
   AslUnitBase,
@@ -595,10 +592,12 @@ export function parseAslUnits(
 ): AslUnit[] {
   const units: AslUnit[] = []
   for (const datum of vehicles) {
-    if (datum.type === 'vehicle') units.push(parseVehicle(datum))
+    const unit = parseAslUnit(datum)
+    if (unit) units.push(unit)
   }
   for (const datum of ordnance) {
-    if (datum.type === 'ordnance') units.push(parseOrdnance(datum))
+    const unit = parseAslUnit(datum)
+    if (unit) units.push(unit)
   }
   return units
 }
@@ -1359,134 +1358,4 @@ function ordnanceGroups(unit: AslOrdnance): AslDetailGroup[] {
 /** Build non-empty detail groups for a normalized vehicle or ordnance record. */
 export function detailGroupsForUnit(unit: AslUnit): AslDetailGroup[] {
   return unit.kind === 'vehicle' ? vehicleGroups(unit) : ordnanceGroups(unit)
-}
-
-function deriveRedBefore1944(
-  unit: AslUnit,
-  reasons: string[],
-  messages: {
-    early: string
-    late: string
-    spanning: string
-    verify: string
-    unknown: string
-  },
-): AslThColorDerivation {
-  const startYear = unit.dates.start?.year ?? null
-  const endYear = unit.dates.end?.year ?? null
-  if (endYear !== null && endYear < 1944) {
-    reasons.push(messages.early)
-    return { color: 'red', reasons, verifyNote: null }
-  }
-  if (startYear !== null && startYear >= 1944) {
-    reasons.push(messages.late)
-    return { color: 'black', reasons, verifyNote: null }
-  }
-  reasons.push(messages.spanning)
-  const verifyNote =
-    startYear !== null && endYear !== null ? messages.verify : messages.unknown
-  return { color: 'black', reasons, verifyNote }
-}
-
-/**
- * Derive the TH colour for a selected unit profile per the simple A.25 rules
- * plus normalized per-unit overrides. Uncertainty is never hidden: ambiguous
- * cases return black plus `verifyNote`.
- */
-export function deriveUnitThColor(
-  unit: AslUnit,
-  options: AslThColorOptions = {},
-): AslThColorDerivation {
-  const profile = unit.weaponProfile
-  const reasons: string[] = []
-
-  if (options.captured === true || options.nonQualified === true) {
-    reasons.push(
-      options.captured === true
-        ? 'Captured weapon uses the red TH# (C.5.8).'
-        : 'Weapon manned by a non-qualified unit uses the red TH# (C.5.8).',
-    )
-    return { color: 'red', reasons, verifyNote: null }
-  }
-
-  if (options.targetType === 'area') {
-    reasons.push('Area Target Type always uses the red Basic TH# (C.3.3).')
-    return { color: 'red', reasons, verifyNote: null }
-  }
-
-  if (unit.thColor !== null) {
-    if (unit.thColor === 'red' || unit.thColor === 'black') {
-      reasons.push(`Per-unit TH-colour override: ${unit.thColor} TH#.`)
-      return { color: unit.thColor, reasons, verifyNote: null }
-    }
-    return deriveRedBefore1944(unit, reasons, {
-      early: 'Per-unit TH-colour override: red TH# prior to 1944.',
-      late: 'Per-unit TH-colour override: black TH# from 1944.',
-      spanning: 'Per-unit TH-colour override: red TH# prior to 1944 and black from 1944.',
-      verify:
-        'Verify the scenario date: this unit uses red TH# prior to 1944 and black TH# from 1944.',
-      unknown:
-        'Verify the scenario date: this unit uses red TH# prior to 1944 and black TH# from 1944; unit dates were not resolved.',
-    })
-  }
-
-  if (profile.isMg || profile.isLatw) {
-    reasons.push('ATR/MG main armament uses the black TH# unless captured.')
-    return { color: 'black', reasons, verifyNote: null }
-  }
-
-  const nameText = unit.name.toLowerCase()
-  const isPartizan =
-    unit.nation.trim().toLowerCase() === 'partizan' ||
-    /\bpartisans?\b/.test(nameText)
-  if (isPartizan) {
-    reasons.push('Partisan ordnance uses the red TH# except ATR/MG (A.25.2.4.2).')
-    return { color: 'red', reasons, verifyNote: null }
-  }
-
-  const nation = unit.nation.trim().toLowerCase()
-  if (nation === 'italian') {
-    reasons.push('Italian ordnance uses the red TH# except ATR/MG (A.25.6).')
-    return { color: 'red', reasons, verifyNote: null }
-  }
-
-  if (nation === 'french') {
-    if (unit.kind === 'vehicle') {
-      reasons.push('French vehicles use the red TH# except MG main armament (A.25.5.2).')
-      return { color: 'red', reasons, verifyNote: null }
-    }
-    reasons.push('French ordnance other than vehicles uses the black TH# (A.25.5.2).')
-    return { color: 'black', reasons, verifyNote: null }
-  }
-
-  const isUsBuilt = nation === 'us' || /\(a\)/.test(unit.name)
-  if (isUsBuilt) {
-    return deriveRedBefore1944(unit, reasons, {
-      early: 'U.S.-built AFV/ordnance uses the red TH# prior to 1944 (A.25.3.2).',
-      late: 'U.S.-built AFV/ordnance uses the black TH# from 1944 (A.25.3.2).',
-      spanning: 'U.S.-built AFV/ordnance colour depends on the scenario year (A.25.3.2).',
-      verify:
-        'Verify A.25.3.2 for the scenario date: U.S.-built equipment uses red TH# before 1944 and black thereafter.',
-      unknown:
-        'Verify A.25.3.2: U.S.-built equipment uses red TH# before 1944 and black thereafter; unit dates were not resolved.',
-    })
-  }
-
-  reasons.push('No specific nationality/name TH-colour rule was identified.')
-  return {
-    color: 'black',
-    reasons,
-    verifyNote: 'Verify A.25 TH-colour rules for this unit.',
-  }
-}
-
-/**
- * Manual weapon profiles never get a silent colour: null stays an explicit
- * choice requirement until the user picks black or red.
- */
-export function manualThColorChoice(color: AslThColor | null): {
-  color: AslThColor | null
-  requiresChoice: boolean
-} {
-  return color === null ? { color: null, requiresChoice: true } : { color, requiresChoice: false }
 }

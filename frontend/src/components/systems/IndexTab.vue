@@ -7,7 +7,6 @@ import {
   INDEX_LETTER_BROWSE_CAP,
   paginateItems,
   search as runSearch,
-  type SearchResultKind,
 } from '@/lib/search'
 import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useContentStore } from '@/stores/content'
@@ -28,14 +27,14 @@ const search = ref('')
 const debouncedSearch = refDebounced(search, SEARCH_DEBOUNCE_MS)
 const activeLetter = ref<string | null>(null)
 const showAllRoots = ref(false)
-const expandedKinds = ref<SearchResultKind[]>([])
+const expandedGroupKeys = ref<string[]>([])
 
 // Reset browsing state at the debounced query boundary so typing or clearing
 // the search never flashes an empty letter list before debounced results apply.
 watch(debouncedSearch, () => {
   activeLetter.value = null
   showAllRoots.value = false
-  expandedKinds.value = []
+  expandedGroupKeys.value = []
 })
 
 function firstLetter(entry: IndexEntry): string {
@@ -76,7 +75,7 @@ const hydratedIndexGroup = computed(() => {
       activeModuleIds: contentStore.activeModules.map((module) => module.id),
       visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
     }),
-    { expandedKinds: expandedKinds.value },
+    { expandedGroupKeys: expandedGroupKeys.value },
   )
   const hydrated = hydrateSearchGroups(groups, {
     indexEntriesById: contentStore.indexEntriesById,
@@ -110,8 +109,9 @@ const hasResults = computed((): boolean =>
 )
 
 function expandIndexResults(): void {
-  if (!expandedKinds.value.includes('index')) {
-    expandedKinds.value = [...expandedKinds.value, 'index']
+  const key = hydratedIndexGroup.value?.key
+  if (key && !expandedGroupKeys.value.includes(key)) {
+    expandedGroupKeys.value = [...expandedGroupKeys.value, key]
   }
 }
 

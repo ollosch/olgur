@@ -139,7 +139,6 @@ export interface SearchInput {
 }
 
 export interface SearchOptions {
-  expandedKinds?: ReadonlySet<SearchResultKind> | readonly SearchResultKind[]
   /** Expansion by collision-safe group key (works for built-in and published groups). */
   expandedGroupKeys?: ReadonlySet<string> | readonly string[]
   /**
@@ -172,8 +171,6 @@ export interface SearchResultProvider<Match = unknown> extends SearchProviderDes
   order: number
   /** Collision-safe base group key; defaults to `kind`. */
   groupKey?: string
-  /** Whether legacy `expandedKinds` can expand this provider (default true). */
-  expandByKind?: boolean
   /** Availability predicate for the current search input; omitted means available. */
   isAvailable?: (input: SearchInput) => boolean
   /** Rank matching input rows for an already-normalized query. */
@@ -689,7 +686,6 @@ function createPublishedGroupProvider(
     kind: 'tool-entry',
     order: groupOrder('tool-entry'),
     groupKey: `published:${group.id}`,
-    expandByKind: false,
     isAvailable: () => true,
     rank: (_input, query) => rankPublishedEntryMatches(group, query),
     toResult: toPublishedResult,
@@ -751,10 +747,7 @@ export function search(input: SearchInput, options: SearchOptions = {}): SearchG
     if (matches.length === 0) continue
     const results = matches.map((match) => provider.toResult(match))
     const key = uniqueGroupKey(provider.groupKey ?? provider.kind, usedKeys)
-    const expanded =
-      ((provider.expandByKind ?? true) &&
-        collectionContains(options.expandedKinds, provider.kind)) ||
-      collectionContains(options.expandedGroupKeys, key)
+    const expanded = collectionContains(options.expandedGroupKeys, key)
     const page = paginateItems(results, { expanded })
     groups.push({
       kind: provider.kind,

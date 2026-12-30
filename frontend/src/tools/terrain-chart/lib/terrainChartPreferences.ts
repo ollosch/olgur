@@ -50,20 +50,6 @@ export function normalizeTerrainChartPreferences(
   return { pto, dto, bookmarks }
 }
 
-export function parseTerrainChartPreferences(
-  raw: string | null,
-  document: TerrainEffectsChartDocument = terrainEffectsChart,
-): TerrainChartPreferences {
-  if (!raw) return normalizeTerrainChartPreferences(null, document)
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return normalizeTerrainChartPreferences(null, document)
-  }
-  return normalizeTerrainChartPreferences(parsed, document)
-}
-
 /** Toggle helpers return normalized preferences without mutating input. */
 export function toggleTerrainChartPto(
   preferences: TerrainChartPreferences,

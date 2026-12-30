@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   defaultTerrainChartPreferences,
   normalizeTerrainChartPreferences,
-  parseTerrainChartPreferences,
   resetTerrainChartPreferences,
   toggleTerrainChartBookmark,
   toggleTerrainChartDto,
@@ -18,47 +17,7 @@ describe('terrain chart preferences', () => {
     })
   })
 
-  it('round-trips preferences through JSON parsing', () => {
-    const preferences = {
-      pto: true,
-      dto: true,
-      bookmarks: ['b-woods', 'f-sand', 'g-cave'],
-    }
-
-    expect(parseTerrainChartPreferences(JSON.stringify(preferences))).toEqual(
-      preferences,
-    )
-  })
-
-  it('falls back to defaults for missing, malformed JSON, or non-object input', () => {
-    const defaults = defaultTerrainChartPreferences()
-
-    expect(parseTerrainChartPreferences(null)).toEqual(defaults)
-    expect(parseTerrainChartPreferences('')).toEqual(defaults)
-    expect(parseTerrainChartPreferences('{not json')).toEqual(defaults)
-    expect(parseTerrainChartPreferences(JSON.stringify(['b-woods']))).toEqual(defaults)
-    expect(parseTerrainChartPreferences(JSON.stringify('nope'))).toEqual(defaults)
-  })
-
   it('fills missing or malformed keys with defaults', () => {
-    expect(parseTerrainChartPreferences(JSON.stringify({}))).toEqual({
-      pto: false,
-      dto: false,
-      bookmarks: [],
-    })
-    expect(
-      parseTerrainChartPreferences(
-        JSON.stringify({
-          pto: 'yes',
-          dto: true,
-          bookmarks: 'b-woods',
-        }),
-      ),
-    ).toEqual({
-      pto: false,
-      dto: true,
-      bookmarks: [],
-    })
     expect(
       normalizeTerrainChartPreferences({
         pto: null,

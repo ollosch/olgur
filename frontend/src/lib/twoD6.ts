@@ -24,18 +24,6 @@ export function twoD6Distribution(): TwoD6Outcome[] {
   return outcomes
 }
 
-/** Raw probability P(2d6 <= target) in [0, 1]. */
-export function twoD6ProbabilityAtMost(target: number): number {
-  if (target < TWO_D6_MIN) return 0
-  if (target >= TWO_D6_MAX) return 1
-
-  let favorable = 0
-  for (const outcome of twoD6Distribution()) {
-    if (outcome.sum <= target) favorable += outcome.count
-  }
-  return favorable / TWO_D6_TOTAL
-}
-
 /** Percentage with at most one decimal; whole results drop ".0". */
 export function formatProbability(probability: number): string {
   const percent = Math.round(probability * 1000) / 10

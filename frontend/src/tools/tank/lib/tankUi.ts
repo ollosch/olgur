@@ -1,5 +1,4 @@
-import { formatSigned } from '@/tools/tank/lib/util'
-import type { AslAmmo, AslUnit, AslVehicle } from '@/tools/tank/types'
+import type { AslAmmo, AslUnit } from '@/tools/tank/types'
 
 /** Whether a unit is a mortar ordnance (non-gun To Kill attacker). */
 export function isMortarUnit(unit: AslUnit): boolean {
@@ -7,22 +6,6 @@ export function isMortarUnit(unit: AslUnit): boolean {
     unit.kind === 'ordnance' &&
     (/\bMTR\b/i.test(unit.type) || /mortar/i.test(unit.name))
   )
-}
-
-/** Read a vehicle's normalized target-size value, falling back to 0 when absent. */
-export function parseVehicleTargetSize(unit: AslVehicle): number {
-  return unit.targetSize.value ?? 0
-}
-
-/** Plain warning when a vehicle's target-size field is absent or non-standard. */
-export function vehicleTargetSizeWarning(unit: AslVehicle | null): string | null {
-  if (!unit) return null
-  const { value, nonstandard } = unit.targetSize
-  if (value !== null && !nonstandard) return null
-  if (value !== null && nonstandard) {
-    return `Target size ${formatSigned(value)} is non-standard; using ${value}.`
-  }
-  return 'Target size is not listed for this vehicle; using 0.'
 }
 
 /** Normalize a range text input to a non-negative whole number of hexes. */
@@ -42,19 +25,3 @@ export function ammoUnavailableNote(ammo: AslAmmo): string {
   return `${ammo} is not listed as available for this weapon.`
 }
 
-/** Squeeze-bore AP always uses the APCR table even when not listed in ammo notes. */
-export function isSqueezeBoreAmmo(unit: AslUnit, ammo: AslAmmo): boolean {
-  if (ammo !== 'APCR') return false
-  const profile = unit.weaponProfile
-  return (
-    profile.barrel === 'extraLong' &&
-    (profile.caliberMm === 28 || profile.caliberMm === 40)
-  )
-}
-
-/** Whether a unit's profile lists (or squeeze-bore implies) the selected ammo. */
-export function unitHasAmmo(unit: AslUnit, ammo: AslAmmo): boolean {
-  if (!unit.weaponProfile.usable) return false
-  if (isSqueezeBoreAmmo(unit, ammo)) return true
-  return unit.weaponProfile.ammoAvailability[ammo] === true
-}

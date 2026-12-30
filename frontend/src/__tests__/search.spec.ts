@@ -13,7 +13,6 @@ import {
   rankRuleMatches,
   search,
   type SearchPublishedGroup,
-  type SearchResultKind,
   type SearchResultProvider,
   type SearchTool,
 } from '@/lib/search'
@@ -669,7 +668,7 @@ describe('search', () => {
         activeModuleIds: ['core'],
         visibleIndexEntryIds: new Set(indexEntries.map((item) => item.id)),
       },
-      { expandedKinds: ['rule', 'index'] },
+      { expandedGroupKeys: ['rule', 'index'] },
     )
 
     expect(expanded[0]).toMatchObject({ total: 13, hiddenCount: 0 })
@@ -683,7 +682,7 @@ describe('search', () => {
         rules,
         activeModuleIds: ['core'],
       },
-      { expandedKinds: new Set<SearchResultKind>(['rule']) },
+      { expandedGroupKeys: new Set(['rule']) },
     )
     expect(expandedSet[0]?.results).toHaveLength(12)
   })
@@ -715,7 +714,7 @@ describe('search', () => {
         tools,
         activeModuleIds: ['core'],
       },
-      { expandedKinds: ['table'] },
+      { expandedGroupKeys: ['table'] },
     )
     expect(expandTableOnly[0]).toMatchObject({ total: 12, hiddenCount: 0 })
     expect(expandTableOnly[0]?.results).toHaveLength(12)
@@ -728,7 +727,7 @@ describe('search', () => {
         tools,
         activeModuleIds: ['core'],
       },
-      { expandedKinds: new Set<SearchResultKind>(['table', 'tool']) },
+      { expandedGroupKeys: new Set(['table', 'tool']) },
     )
     expect(expanded[0]?.results).toHaveLength(12)
     expect(expanded[1]?.results).toHaveLength(13)
@@ -898,8 +897,7 @@ describe('tool-published search results', () => {
         activeModuleIds: ['core'],
       },
       {
-        expandedKinds: new Set<SearchResultKind>(['rule']),
-        expandedGroupKeys: new Set(['published:other']),
+        expandedGroupKeys: new Set(['rule', 'published:other']),
       },
     )
     expect(mixed.map((group) => group.hiddenCount)).toEqual([2, 0, 0])

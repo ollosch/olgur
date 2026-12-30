@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vehicleTargetSizeWarning } from '@/tools/tank/lib/tankUi'
 import {
-  deriveUnitThColor,
   detailGroupsForUnit,
   exceptionsForDetailField,
   filterReferenceUnits,
@@ -12,7 +10,6 @@ import {
   formatRf,
   formatTargetSize,
   formatUnitDates,
-  manualThColorChoice,
   noteRefChipsForUnit,
   parseAslUnit,
   parseAslUnits,
@@ -1232,7 +1229,6 @@ describe('ASL unit parsing and normalized schema', () => {
     if (!odd || odd.kind !== 'vehicle') throw new Error('expected vehicle')
     expect(odd.targetSize).toEqual({ value: 3, name: null, nonstandard: true })
     expect(formatTargetSize(odd.targetSize)).toBe('+3 (non-standard)')
-    expect(vehicleTargetSizeWarning(odd)).toContain('non-standard')
     expect(formatTargetSize({ value: null, name: null, nonstandard: false })).toBe('Not listed')
   })
 
@@ -1260,177 +1256,6 @@ describe('ASL unit parsing and normalized schema', () => {
     const nonstandard = nonstandardUnit.targetSize
     expect(nonstandard).toMatchObject({ value: 3, name: null, nonstandard: true })
     expect(formatTargetSize(nonstandard)).toBe('+3 (non-standard)')
-  })
-
-  it('derives TH colours from normalized dates and nationality hints', () => {
-    const german = parseAslUnit(
-      vehicle({ nation: 'german', name: 'Panther', dates: dateRange(1943, 1945) }, 'v-panther'),
-    )!
-    expect(deriveUnitThColor(german)).toMatchObject({
-      color: 'black',
-      verifyNote: 'Verify A.25 TH-colour rules for this unit.',
-    })
-    expect(deriveUnitThColor(german, { targetType: 'area' })).toMatchObject({
-      color: 'red',
-      verifyNote: null,
-    })
-    expect(deriveUnitThColor(german, { captured: true })).toMatchObject({
-      color: 'red',
-      verifyNote: null,
-    })
-
-    const mg = parseAslUnit(
-      vehicle(
-        {
-          nation: 'german',
-          name: 'Tankette',
-          weapon: makeWeapon({  display: 'CMG', kind: 'mg', caliber_mm: null }),
-        },
-        'v-mg',
-      ),
-    )!
-    expect(deriveUnitThColor(mg).color).toBe('black')
-    expect(deriveUnitThColor(mg, { captured: true }).color).toBe('red')
-
-    const italian = parseAslUnit(
-      vehicle({ nation: 'italian', name: 'M13/40' }, 'v-it'),
-    )!
-    expect(deriveUnitThColor(italian)).toMatchObject({ color: 'red', verifyNote: null })
-
-    const frenchVehicle = parseAslUnit(
-      vehicle({ nation: 'french', name: 'R35' }, 'v-fr'),
-    )!
-    expect(deriveUnitThColor(frenchVehicle)).toMatchObject({ color: 'red', verifyNote: null })
-    const frenchOrdnance = parseAslUnit(
-      ordnance({ nation: 'french', name: 'Canon de 75' }, 'o-fr'),
-    )!
-    expect(deriveUnitThColor(frenchOrdnance)).toMatchObject({ color: 'black', verifyNote: null })
-
-    const partisanNation = parseAslUnit(
-      ordnance({ nation: 'partizan', name: '75mm Gun' }, 'o-part'),
-    )!
-    expect(deriveUnitThColor(partisanNation)).toMatchObject({ color: 'red', verifyNote: null })
-  })
-
-  it('consumes per-unit th_color overrides and red_before_1944 scenario dates', () => {
-    const amDodge = parseAslUnit(
-      vehicle(
-        {
-          nation: 'french',
-          name: 'AM Dodge(a)',
-          th_color: 'black',
-          dates: dateRange(1941, 1942, 6),
-        },
-        'v-am-dodge',
-      ),
-    )!
-    expect(amDodge.thColor).toBe('black')
-    expect(deriveUnitThColor(amDodge)).toMatchObject({
-      color: 'black',
-      verifyNote: null,
-    })
-    expect(deriveUnitThColor(amDodge).reasons.join(' ')).toContain('override')
-    expect(deriveUnitThColor(amDodge, { captured: true }).color).toBe('red')
-    expect(deriveUnitThColor(amDodge, { targetType: 'area' }).color).toBe('red')
-
-    const marmon = parseAslUnit(
-      vehicle({ nation: 'british', name: 'Marmon-Herr. IIv', th_color: 'red' }, 'v-marmon'),
-    )!
-    expect(deriveUnitThColor(marmon)).toMatchObject({ color: 'red', verifyNote: null })
-
-    const early = parseAslUnit(
-      vehicle(
-        {
-          nation: 'british',
-          name: 'Humber IV',
-          th_color: 'red_before_1944',
-          dates: dateRange(1943, 1943, 7),
-        },
-        'v-note-a-early',
-      ),
-    )!
-    expect(deriveUnitThColor(early)).toMatchObject({ color: 'red', verifyNote: null })
-
-    const late = parseAslUnit(
-      vehicle(
-        {
-          nation: 'british',
-          name: 'Humber IV',
-          th_color: 'red_before_1944',
-          dates: dateRange(1944, 1945, 7),
-        },
-        'v-note-a-late',
-      ),
-    )!
-    expect(deriveUnitThColor(late)).toMatchObject({ color: 'black', verifyNote: null })
-
-    const spanning = parseAslUnit(
-      vehicle(
-        {
-          nation: 'british',
-          name: 'Humber IV',
-          th_color: 'red_before_1944',
-          dates: dateRange(1943, 1945, 7),
-        },
-        'v-note-a-span',
-      ),
-    )!
-    const spanResult = deriveUnitThColor(spanning)
-    expect(spanResult.color).toBe('black')
-    expect(spanResult.verifyNote).toContain('1944')
-
-    const unknown = parseAslUnit(
-      vehicle(
-        {
-          nation: 'british',
-          name: 'Humber IV',
-          th_color: 'red_before_1944',
-          dates: unitDates(null, null, ''),
-        },
-        'v-note-a-unknown',
-      ),
-    )!
-    const unknownResult = deriveUnitThColor(unknown)
-    expect(unknownResult.color).toBe('black')
-    expect(unknownResult.verifyNote).toContain('unit dates were not resolved')
-  })
-
-  it('derives U.S. / (a) TH colours from start and end dates and asks for verification when they span 1944', () => {
-    const earlyUs = parseAslUnit(
-      vehicle({ nation: 'us', name: 'M3', dates: dateRange(1942, 1943, 8) }, 'v-us-early'),
-    )!
-    expect(deriveUnitThColor(earlyUs)).toMatchObject({ color: 'red', verifyNote: null })
-
-    const lateUs = parseAslUnit(
-      vehicle({ nation: 'us', name: 'M24', dates: dateRange(1944, 1945, 12) }, 'v-us-late'),
-    )!
-    expect(deriveUnitThColor(lateUs)).toMatchObject({ color: 'black', verifyNote: null })
-
-    const spanning = parseAslUnit(
-      vehicle({ nation: 'us', name: 'M4', dates: dateRange(1943, 1945, 7) }, 'v-us-span'),
-    )!
-    const spanResult = deriveUnitThColor(spanning)
-    expect(spanResult.color).toBe('black')
-    expect(spanResult.verifyNote).toContain('A.25.3.2')
-    expect(spanResult.verifyNote).toContain('1944')
-
-    const britishUsBuiltEarly = parseAslUnit(
-      vehicle({ nation: 'british', name: 'Stuart III(a)', dates: dateRange(1941, 1943) }, 'v-a-early'),
-    )!
-    expect(deriveUnitThColor(britishUsBuiltEarly)).toMatchObject({ color: 'red', verifyNote: null })
-
-    const britishUsBuiltLate = parseAslUnit(
-      vehicle({ nation: 'british', name: 'Sherman IIA(a)', dates: dateRange(1944, 1945) }, 'v-a-late'),
-    )!
-    expect(deriveUnitThColor(britishUsBuiltLate)).toMatchObject({ color: 'black', verifyNote: null })
-
-    const unknownDates = parseAslUnit(
-      vehicle(
-        { nation: 'us', name: 'Unknown Dates', dates: unitDates(null, null, '') },
-        'v-us-unknown',
-      ),
-    )!
-    expect(deriveUnitThColor(unknownDates).verifyNote).toContain('unit dates were not resolved')
   })
 
   it('consumes canonical barrel null, full gun types/requires_bu, unified target size, rf, and dates', () => {
@@ -1498,12 +1323,6 @@ describe('ASL unit parsing and normalized schema', () => {
     if (noArmor.kind !== 'vehicle') throw new Error('expected vehicle')
     expect(noArmor.armor.status).toBe('unarmored')
     expect(formatArmor(noArmor.armor)).toBe('Unarmored')
-  })
-
-  it('requires an explicit colour for manual profiles', () => {
-    expect(manualThColorChoice(null)).toEqual({ color: null, requiresChoice: true })
-    expect(manualThColorChoice('black')).toEqual({ color: 'black', requiresChoice: false })
-    expect(manualThColorChoice('red')).toEqual({ color: 'red', requiresChoice: false })
   })
 })
 
@@ -2106,7 +1925,6 @@ describe('converted normalized unit fixture (sample of locally converted authori
     if (!goliath || goliath.kind !== 'vehicle') throw new Error('expected Goliath')
     expect(goliath.targetSize).toEqual({ value: 3, name: null, nonstandard: true })
     expect(goliath.weaponProfile.barrel).toBeNull()
-    expect(vehicleTargetSizeWarning(goliath)).toContain('non-standard')
 
     const jpgz = parseAslUnit(datumFromContent(parsedVehicle('2054')))
     if (!jpgz || jpgz.kind !== 'vehicle') throw new Error('expected JgPz IV')

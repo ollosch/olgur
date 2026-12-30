@@ -309,27 +309,6 @@ export const HEAT_BASIC_TK_LISTINGS: readonly TkBasicListing[] = [
   defaultListing('PF', 31, `${RAW} C7.33`),
 ]
 
-function defaultMap(listings: readonly TkBasicListing[]): Readonly<Record<string, number>> {
-  const map: Record<string, number> = {}
-  for (const listing of listings) {
-    if (listing.defaultForGunSize) map[listing.gunSize] = listing.basicTk
-  }
-  return Object.freeze(map)
-}
-
-/** General (non-exception) AP Basic TK# by gun size. */
-export const AP_BASIC_TK: Readonly<Record<string, number>> = defaultMap(AP_BASIC_TK_LISTINGS)
-
-/** General (non-exception) APCR/APDS Basic TK# by gun size. */
-export const APCR_APDS_BASIC_TK: Readonly<Record<string, number>> = defaultMap(
-  APCR_APDS_BASIC_TK_LISTINGS,
-)
-
-/** HEAT Basic TK# by caliber/gun size (barrel length omitted). */
-export const HEAT_BASIC_TK: Readonly<Record<string, number>> = defaultMap(
-  HEAT_BASIC_TK_LISTINGS,
-)
-
 export interface TkRangeBand {
   id: string
   label: string
@@ -457,6 +436,3 @@ export const UNARMORED_AP_BRACKETS: readonly UnarmoredApBracket[] = [
 
 /** C7.33 / C.7.3.3.1 HEAT Final TK# vs an unarmored target. */
 export const UNARMORED_HEAT_FINAL_TK = 11
-
-/** C7.33 HEAT has no Case D range modification (C.7.3.3.2). */
-export const HEAT_CASE_D_NA = true

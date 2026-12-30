@@ -379,6 +379,7 @@ export const useContentStore = defineStore('content', () => {
     if (!readOnly.value && membership) {
       const context = {
         selectedModuleId: membership.config?.selected_module_id ?? null,
+        sourceMode: null,
         bookmarks: membership.config?.bookmarks ?? [],
         hiddenTopics: membership.config?.sop?.hidden_topics ?? [],
         terrainChart: normalizeTerrainChartPreferences(membership.config?.terrain_chart),

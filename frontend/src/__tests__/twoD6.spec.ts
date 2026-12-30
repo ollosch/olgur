@@ -5,7 +5,6 @@ import {
   TWO_D6_TOTAL,
   formatProbability,
   twoD6Distribution,
-  twoD6ProbabilityAtMost,
 } from '@/lib/twoD6'
 
 describe('2d6 distribution and probability', () => {
@@ -21,21 +20,6 @@ describe('2d6 distribution and probability', () => {
       1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1,
     ])
     expect(distribution.reduce((total, outcome) => total + outcome.count, 0)).toBe(TWO_D6_TOTAL)
-  })
-
-  it('computes P(2d6 <= target) and handles targets outside the 2d6 range', () => {
-    expect(twoD6ProbabilityAtMost(-5)).toBe(0)
-    expect(twoD6ProbabilityAtMost(0)).toBe(0)
-    expect(twoD6ProbabilityAtMost(1)).toBe(0)
-    expect(twoD6ProbabilityAtMost(2)).toBeCloseTo(1 / 36)
-    expect(twoD6ProbabilityAtMost(4)).toBeCloseTo(6 / 36)
-    expect(twoD6ProbabilityAtMost(5)).toBeCloseTo(10 / 36)
-    expect(twoD6ProbabilityAtMost(7)).toBeCloseTo(21 / 36)
-    expect(twoD6ProbabilityAtMost(8)).toBeCloseTo(26 / 36)
-    expect(twoD6ProbabilityAtMost(10)).toBeCloseTo(33 / 36)
-    expect(twoD6ProbabilityAtMost(12)).toBe(1)
-    expect(twoD6ProbabilityAtMost(13)).toBe(1)
-    expect(twoD6ProbabilityAtMost(100)).toBe(1)
   })
 
   it('formats raw probabilities as percentages', () => {

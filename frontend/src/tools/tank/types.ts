@@ -18,9 +18,6 @@ export interface AslRf {
 /** Weapon kind used by the To Kill engine. */
 export type AslWeaponKind = 'gun' | 'mg' | 'latw'
 
-/** Target classification used by unit TH-colour derivation. */
-export type AslTargetType = 'vehicle' | 'infantry' | 'area'
-
 /** Explicit TH colour. */
 export type AslThColor = 'black' | 'red'
 
@@ -35,13 +32,6 @@ export interface AslReferenceFilters {
   query: string
   typeFilter: AslReferenceTypeFilter
   nation: string | null
-}
-
-/** Options controlling unit TH-colour derivation. */
-export interface AslThColorOptions {
-  targetType?: AslTargetType
-  captured?: boolean
-  nonQualified?: boolean
 }
 
 /** Unit kind stored in the active vehicle/ordnance Game data records. */
@@ -455,13 +445,6 @@ export interface AslDetailGroup {
   fields: AslDetailField[]
   /** Render inside a collapsed-by-default disclosure (metadata group). */
   collapsedByDefault?: boolean
-}
-
-/** TH-colour derivation returned to the UI so any uncertainty stays visible. */
-export interface AslThColorDerivation {
-  color: AslThColor
-  reasons: string[]
-  verifyNote: string | null
 }
 
 /**
