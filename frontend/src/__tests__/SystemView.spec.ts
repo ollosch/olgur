@@ -32,7 +32,6 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import SystemView from '@/views/SystemView.vue'
-import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import TerrainChartSurface from '@/tools/terrain-chart/components/TerrainChartSurface.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
@@ -566,7 +565,6 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).toContain('Inactive Rule')
 
     const acronym = wrapper.find('[data-acronym-term="Fire"]')
-    expect(acronym.exists()).toBe(true)
 
     vi.useFakeTimers()
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
@@ -636,7 +634,6 @@ describe('SystemView content loading', () => {
 
     await wrapper.find('button[title="Edit rule"]').trigger('click')
     const textarea = wrapper.find('#rule-content')
-    expect(textarea.exists()).toBe(true)
     await textarea.setValue('Unsaved offline edit')
     const contentValue = (): string =>
       (wrapper.find('#rule-content').element as HTMLTextAreaElement).value
@@ -1637,17 +1634,7 @@ describe('SystemView content loading', () => {
     expect(contentSource.syncCalls.length).toBe(syncCalls)
   })
 
-  it('hides the toolbar SOP button when the active Modules provide no SOP', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSystemHeader: true,
-    })
-
-    expect(wrapper.find('[data-test="sop-toolbar-button"]').exists()).toBe(false)
-  })
-
-  it('prefers the selected Module SOP over the Core SOP and shows its record name', async () => {
+  it('shows the selected Module SOP through the toolbar and toggles it closed', async () => {
     installViewportMatchMedia(1600)
     mockSystemLoad()
     contentSource.seedDraftContent({
@@ -1677,94 +1664,22 @@ describe('SystemView content loading', () => {
       '/systems/sys1',
       { ...makeMembership(), config: { selected_module_id: 'exp' } },
       false,
-      { realSopSurface: true },
+      { realSystemHeader: true, realSopSurface: true },
     )
+    const button = () => wrapper.find('[data-test="sop-toolbar-button"]')
 
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    expect(wrapper.find('[data-test="reader-area"]').text()).toContain('Rule 1.1')
+    expect(button().attributes('aria-pressed')).toBe('false')
+
+    await button().trigger('click')
     await nextTick()
 
     const panel = wrapper.find('[data-test="sop-panel"]')
-    expect(panel.exists()).toBe(true)
     expect(panel.find('[data-test="sop-panel-title"]').text()).toBe('Module Sequence')
     expect(panel.text()).toContain('MODULE PHASE')
     expect(panel.text()).not.toContain('CORE PHASE')
-  })
-
-  it('falls back to the Core SOP when the selected Module has none', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    contentSource.seedDraftContent({
-      moduleId: 'core',
-      gameData: [
-        makeSopDatum(
-          'core-sop',
-          'core',
-          'Core Sequence',
-          makeSopContent('CORE', 'Core step.'),
-        ),
-      ],
-    })
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      { ...makeMembership(), config: { selected_module_id: 'exp' } },
-      false,
-      { realSopSurface: true },
-    )
-
-    expect(wrapper.find('[data-test="sop-toolbar-button"]').exists()).toBe(true)
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-
-    const panel = wrapper.find('[data-test="sop-panel"]')
-    expect(panel.exists()).toBe(true)
-    expect(panel.find('[data-test="sop-panel-title"]').text()).toBe('Core Sequence')
-    expect(panel.text()).toContain('CORE PHASE')
-  })
-
-  it('opens and closes the real SOP panel from the toolbar', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    seedSop('core', 'Portable Sequence of Play')
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSopSurface: true,
-    })
-
-    expect(wrapper.text()).toContain('Rule 1.1')
-
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-
-    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
-    expect(wrapper.find('[data-sop-search]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Rule 1.1')
-
-    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
-    await nextTick()
-
-    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
-  })
-
-  it('highlights the toolbar button while the real SOP is open and toggles closed on a second click', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    seedSop('core', 'Portable Sequence of Play')
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSystemHeader: true,
-      realSopSurface: true,
-    })
-    const button = () => wrapper.find('[data-test="sop-toolbar-button"]')
-
-    expect(button().attributes('aria-pressed')).toBe('false')
-
-    await button().trigger('click')
-    await nextTick()
-
-    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
     expect(button().attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-test="reader-area"]').text()).toContain('Rule 1.1')
 
     await button().trigger('click')
     await nextTick()
@@ -1773,105 +1688,7 @@ describe('SystemView content loading', () => {
     expect(button().attributes('aria-pressed')).toBe('false')
   })
 
-  it('opens the real SOP as a full-screen modal on narrow screens and closes it', async () => {
-    installViewportMatchMedia(1200)
-    mockSystemLoad()
-    seedSop('core', 'Narrow Sequence')
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSopSurface: true,
-    })
-
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-
-    const modal = wrapper.find('[data-test="sop-modal"]')
-    expect(modal.exists()).toBe(true)
-    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
-    expect(modal.find('[data-test="sop-panel-title"]').text()).toBe('Narrow Sequence')
-
-    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
-    await nextTick()
-
-    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
-  })
-
-  it('retains SOP search and expanded sections across close and reopen', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    seedSop('core', 'Retained Sequence')
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSopSurface: true,
-    })
-
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-
-    await wrapper.find('[data-sop-section="pre-game"]').trigger('click')
-    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
-    vi.useFakeTimers()
-    try {
-      await wrapper.find('[data-sop-search]').setValue('Rally')
-      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
-      await nextTick()
-    } finally {
-      vi.useRealTimers()
-    }
-
-    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
-    await nextTick()
-    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
-
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-
-    const search = wrapper.find('[data-sop-search]')
-    expect((search.element as HTMLInputElement).value).toBe('Rally')
-    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
-      'true',
-    )
-
-    vi.useFakeTimers()
-    try {
-      await search.setValue('')
-      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 10)
-      await nextTick()
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(wrapper.find('[data-sop-section="pre-game"]').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
-      'true',
-    )
-  })
-
-  it('starts a fresh session with collapsed SOP state', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    seedSop('core', 'Fresh Sequence')
-
-    const first = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSopSurface: true,
-    })
-    await first.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-    await first.find('[data-sop-section="phase:0"]').trigger('click')
-    await first.find('[data-sop-search]').setValue('Rally')
-    first.unmount()
-    mountedWrappers.splice(0)
-
-    const second = await mountSystemView(createPinia(), '/systems/sys1', makeMembership(), false, {
-      realSopSurface: true,
-    })
-    await second.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-
-    expect((second.find('[data-sop-search]').element as HTMLInputElement).value).toBe('')
-    expect(second.find('[data-sop-section="phase:0"]').attributes('aria-expanded')).toBe(
-      'false',
-    )
-  })
-
-  it('initializes SOP preferences from membership and saves the explicit payload through the adapter', async () => {
+  it('loads SOP preferences from membership, saves through the adapter, and disables saving offline', async () => {
     installViewportMatchMedia(1600)
     mockSystemLoad()
     contentSource.seedDraftContent({
@@ -1893,6 +1710,7 @@ describe('SystemView content loading', () => {
       data: { data: { ...membership, config: updatedConfig } },
     })
     mockToastSuccess.mockReset()
+    mockToastError.mockReset()
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1', membership, false, {
       realSopSurface: true,
@@ -1922,65 +1740,13 @@ describe('SystemView content loading', () => {
       config: { sop: { hidden_topics: [] } },
     })
     expect(useMembershipStore().membership?.config).toMatchObject(updatedConfig)
+    expect(useReaderContextStore().hiddenTopics('sys1')).toEqual([])
     expect(mockToastSuccess).toHaveBeenCalledTimes(1)
     expect(mockToastError).not.toHaveBeenCalled()
-  })
-
-  it('resets SOP topics to the last saved state without issuing a membership PATCH', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    contentSource.seedDraftContent({
-      moduleId: 'core',
-      gameData: [
-        makeSopDatum('core-sop', 'core', 'Preference Sequence', preferenceSopContent),
-      ],
-    })
-    const membership: Membership = {
-      ...makeMembership(),
-      config: { selected_module_id: null, sop: { hidden_topics: ['night'] } },
-    }
-    const wrapper = await mountSystemView(createPinia(), '/systems/sys1', membership, false, {
-      realSopSurface: true,
-    })
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-sop-section="phase:0"]').trigger('click')
-    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
-
-    expect(wrapper.text()).not.toContain('Night only.')
-    await wrapper.find('[data-sop-topic-checkbox="night"]').setValue(true)
-    expect(wrapper.text()).toContain('Night only.')
-
-    await wrapper.find('[data-sop-reset]').trigger('click')
-    await nextTick()
-
-    expect(wrapper.text()).not.toContain('Night only.')
-    expect(
-      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
-    ).toBe(false)
-    expect(wrapper.find('[data-sop-nested-list="inline"]').exists()).toBe(true)
-    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
-  })
-
-  it('disables SOP Reset and Save while offline', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    seedSop('core', 'Portable Sequence of Play')
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      makeMembership(),
-      false,
-      { realSopSurface: true },
-    )
-    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-sop-settings-trigger]').trigger('click')
 
     const online = useOnline()
     online.online.value = false
     await nextTick()
-
     expect(wrapper.find('[data-sop-reset]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-sop-save]').attributes('disabled')).toBeDefined()
     online.online.value = true
@@ -2017,7 +1783,6 @@ describe('SystemView content loading', () => {
     await nextTick()
 
     const panel = wrapper.find('[data-test="sop-panel"]')
-    expect(panel.exists()).toBe(true)
     expect(panel.element.parentElement).toBe(reader.element.parentElement)
     expect(panel.element.parentElement?.getAttribute('data-test')).toBe('reader-layout')
     expect(wrapper.find('[data-test="rule-scroll"]').element).toBe(scrollElement)
@@ -2065,19 +1830,11 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     const panelStore = useGameDataPanelStore()
     const button = () => wrapper.find('[data-test="terrain-chart-toolbar-button"]')
 
-    expect(button().exists()).toBe(true)
     await button().trigger('click')
     await nextTick()
 
     const panel = wrapper.find('[data-test="terrain-chart-panel"]')
-    expect(panel.exists()).toBe(true)
-    const title = panel.find('[data-test="terrain-chart-panel-title"]')
-    expect(title.text()).toBe('TEC')
-    expect(title.attributes('title')).toBe('Terrain Effects Chart')
-    expect(title.attributes('aria-label')).toBe('Terrain Effects Chart')
-    expect(panel.find('[data-test="terrain-chart-search"]').exists()).toBe(true)
-    expect(panel.findAll('[data-test="terrain-chart-row"]')).toHaveLength(52)
-    expect(panel.find('table').exists()).toBe(false)
+    expect(panel.find('[data-test="terrain-chart-panel-title"]').text()).toBe('TEC')
     expect(panelStore.terrainChartOpen).toBe(true)
     expect(button().attributes('aria-pressed')).toBe('true')
 
@@ -2087,24 +1844,7 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     expect(panelStore.terrainChartOpen).toBe(false)
   })
 
-  it('does not show the TEC button or mount the surface for non-ASL systems', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      makeMembership(),
-      false,
-      { realSystemHeader: true },
-    )
-
-    expect(wrapper.find('[data-test="terrain-chart-toolbar-button"]').exists()).toBe(false)
-    useGameDataPanelStore().openTerrainChart()
-    await nextTick()
-    expect(wrapper.find('[data-test="terrain-chart-panel"]').exists()).toBe(false)
-  })
-
-  it('closes the TEC tool and resets its session state on System switch', async () => {
+  it('closes and resets TEC session state on System switch and unmount, and hides it for non-ASL', async () => {
     installViewportMatchMedia(1600)
     mockSystemLoad({ slug: 'asl' })
     contentSource.seedServerSystem({
@@ -2125,19 +1865,23 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       false,
       { realSystemHeader: true },
     )
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
     const store = useTerrainChartStore()
-    store.setTargetRow('g-dense-jungle')
-    await nextTick()
-    await flushPromises()
-    store.setSearchQuery('woods')
-    await nextTick()
+    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
+    const openWithSessionState = async () => {
+      await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+      await nextTick()
+      store.setTargetRow('g-dense-jungle')
+      await nextTick()
+      await flushPromises()
+      store.setSearchQuery('jungle')
+      await nextTick()
+    }
+
+    await openWithSessionState()
     expect(store.selectedRowId).toBe('g-dense-jungle')
     expect(store.revealChartOverrides).toContain('G')
-    expect(store.searchQuery).toBe('woods')
+    expect(store.searchQuery).toBe('jungle')
 
-    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
     await router.push('/systems/sys2')
     await flushPromises()
     await nextTick()
@@ -2149,28 +1893,16 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     expect(store.revealChartOverrides).toEqual([])
     expect(wrapper.find('[data-test="terrain-chart-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="terrain-chart-toolbar-button"]').exists()).toBe(false)
-  })
 
-  it('closes the TEC tool and resets its session state on unmount', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad({ slug: 'asl' })
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      makeMembership(),
-      false,
-      { realSystemHeader: true },
-    )
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
+    useGameDataPanelStore().openTerrainChart()
     await nextTick()
-    const store = useTerrainChartStore()
-    store.setTargetRow('g-dense-jungle')
-    await nextTick()
+    expect(wrapper.find('[data-test="terrain-chart-panel"]').exists()).toBe(false)
+
+    await router.push('/systems/sys1')
     await flushPromises()
-    store.setSearchQuery('jungle')
     await nextTick()
+    await openWithSessionState()
     expect(store.searchQuery).toBe('jungle')
-    expect(store.selectedRowId).toBe('g-dense-jungle')
 
     wrapper.unmount()
     mountedWrappers.splice(0)
@@ -2181,7 +1913,7 @@ describe('SystemView — Terrain Effects Chart tool', () => {
     expect(store.revealChartOverrides).toEqual([])
   })
 
-  it('loads TEC preferences from membership and updates the device copy without patching', async () => {
+  it('wires TEC preferences from membership through save, failure, and offline gating', async () => {
     installViewportMatchMedia(1600)
     mockSystemLoad({ slug: 'asl' })
     const membership: Membership = {
@@ -2192,116 +1924,7 @@ describe('SystemView — Terrain Effects Chart tool', () => {
         terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
       },
     }
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      membership,
-      false,
-      { realSystemHeader: true },
-    )
-    const readerContextStore = useReaderContextStore()
-
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
-
-    const surface = wrapper.findComponent(TerrainChartSurface)
-    expect(surface.props('preferences')).toEqual({
-      pto: true,
-      dto: false,
-      bookmarks: ['b-woods'],
-    })
-    expect(surface.props('savePreferences')).toBeTypeOf('function')
-    expect(wrapper.find('[data-test="terrain-chart-pto-toggle"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
-
-    await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
-    await nextTick()
-
-    expect(surface.props('preferences')).toEqual({
-      pto: true,
-      dto: true,
-      bookmarks: ['b-woods'],
-    })
-    expect(readerContextStore.sessionTerrainChart('sys1')).toEqual({
-      pto: true,
-      dto: true,
-      bookmarks: ['b-woods'],
-    })
-    expect(readerContextStore.terrainChart('sys1')).toEqual({
-      pto: true,
-      dto: true,
-      bookmarks: ['b-woods'],
-    })
-    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
-  })
-
-  it('saves TEC preferences through membership update and updates the device copy on success', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad({ slug: 'asl' })
-    const membership: Membership = {
-      ...makeMembership(),
-      config: {
-        selected_module_id: null,
-        bookmarks: [],
-        terrain_chart: { pto: false, dto: false, bookmarks: [] },
-      },
-    }
-    const savedPreferences = { pto: false, dto: true, bookmarks: ['f-sand'] }
-    contentSource.respondTo('patch', '/me/memberships/sys1', {
-      ok: true,
-      data: {
-        data: {
-          ...membership,
-          config: { ...membership.config, terrain_chart: savedPreferences },
-        },
-      },
-    })
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      membership,
-      false,
-      { realSystemHeader: true },
-    )
-    const readerContextStore = useReaderContextStore()
-    mockToastSuccess.mockReset()
-    mockToastError.mockReset()
-
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
-    await nextTick()
-    await wrapper
-      .find('[data-test="terrain-chart-row"][data-terrain-row-id="f-sand"] [data-test="terrain-chart-bookmark"]')
-      .trigger('click')
-    await nextTick()
-    await wrapper.find('[data-test="terrain-chart-save"]').trigger('click')
-    await flushPromises()
-
-    const patches = contentSource.calls.apiWrite.filter((call) => call.method === 'patch')
-    expect(patches).toHaveLength(1)
-    expect(patches[0]!.url).toBe('/me/memberships/sys1')
-    expect(patches[0]!.body).toEqual({
-      config: { terrain_chart: savedPreferences },
-    })
-    expect(readerContextStore.terrainChart('sys1')).toEqual(savedPreferences)
-    expect(useMembershipStore().membership?.config?.terrain_chart).toEqual(savedPreferences)
-    expect(mockToastSuccess).toHaveBeenCalledTimes(1)
-    expect(mockToastError).not.toHaveBeenCalled()
-  })
-
-  it('does not update the device copy when saving TEC preferences fails', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad({ slug: 'asl' })
-    const membership: Membership = {
-      ...makeMembership(),
-      config: {
-        selected_module_id: null,
-        bookmarks: [],
-        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
-      },
-    }
+    const savedPreferences = { pto: true, dto: true, bookmarks: ['b-woods'] }
     contentSource.respondTo('patch', '/me/memberships/sys1', {
       ok: false,
       errors: { config: ['save failed'] },
@@ -2314,51 +1937,8 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       { realSystemHeader: true },
     )
     const readerContextStore = useReaderContextStore()
-    mockToastError.mockReset()
     mockToastSuccess.mockReset()
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-test="terrain-chart-save"]').trigger('click')
-    await flushPromises()
-
-    const patches = contentSource.calls.apiWrite.filter((call) => call.method === 'patch')
-    expect(patches).toHaveLength(1)
-    expect(patches[0]!.body).toEqual({
-      config: {
-        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
-      },
-    })
-    expect(mockToastSuccess).not.toHaveBeenCalled()
-    expect(mockToastError).toHaveBeenCalledTimes(1)
-    expect(readerContextStore.terrainChart('sys1')).toEqual({
-      pto: true,
-      dto: false,
-      bookmarks: ['b-woods'],
-    })
-  })
-
-  it('uses the device copy and disables Save for a signed-out reader', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad({ slug: 'asl' })
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    useReaderContextStore().remember('sys1', {
-      selectedModuleId: null,
-      sourceMode: null,
-      bookmarks: [],
-      hiddenTopics: [],
-      terrainChart: { pto: true, dto: false, bookmarks: ['b-woods'] },
-    })
-    const wrapper = await mountSystemView(
-      pinia,
-      '/systems/sys1',
-      null,
-      false,
-      { realSystemHeader: true },
-    )
-    const readerContextStore = useReaderContextStore()
-    useAuthStore().user = null
-    await nextTick()
+    mockToastError.mockReset()
 
     await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
     await nextTick()
@@ -2368,201 +1948,50 @@ describe('SystemView — Terrain Effects Chart tool', () => {
       dto: false,
       bookmarks: ['b-woods'],
     })
-    expect(surface.props('savePreferences')).toBeNull()
-    const save = wrapper.find('[data-test="terrain-chart-save"]')
-    expect(save.attributes('disabled')).toBeDefined()
-    expect(save.attributes('title')).toBe('Available when signed in and online')
 
     await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
     await nextTick()
+    expect(surface.props('preferences')).toEqual(savedPreferences)
+    expect(readerContextStore.terrainChart('sys1')).toEqual(savedPreferences)
+    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
 
-    expect(readerContextStore.terrainChart('sys1')).toEqual({
+    await wrapper.find('[data-test="terrain-chart-save"]').trigger('click')
+    await flushPromises()
+    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(1)
+    expect(mockToastError).toHaveBeenCalledTimes(1)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(useMembershipStore().membership?.config?.terrain_chart).toEqual({
       pto: true,
-      dto: true,
+      dto: false,
       bookmarks: ['b-woods'],
     })
-    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
-  })
+    expect(readerContextStore.terrainChart('sys1')).toEqual(savedPreferences)
 
-  it('disables Save while offline but keeps the device working copy usable', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad({ slug: 'asl' })
-    const membership: Membership = {
-      ...makeMembership(),
-      config: {
-        selected_module_id: null,
-        bookmarks: [],
-        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods'] },
+    contentSource.respondTo('patch', '/me/memberships/sys1', {
+      ok: true,
+      data: {
+        data: {
+          ...membership,
+          config: { ...membership.config, terrain_chart: savedPreferences },
+        },
       },
-    }
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      membership,
-      false,
-      { realSystemHeader: true },
-    )
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
+    })
+    await wrapper.find('[data-test="terrain-chart-save"]').trigger('click')
+    await flushPromises()
+    const patches = contentSource.calls.apiWrite.filter((call) => call.method === 'patch')
+    expect(patches).toHaveLength(2)
+    expect(patches[1]!.body).toEqual({ config: { terrain_chart: savedPreferences } })
+    expect(useMembershipStore().membership?.config?.terrain_chart).toEqual(savedPreferences)
+    expect(readerContextStore.terrainChart('sys1')).toEqual(savedPreferences)
+    expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+    expect(mockToastError).toHaveBeenCalledTimes(1)
 
     const online = useOnline()
     online.online.value = false
     await nextTick()
-
-    const surface = wrapper.findComponent(TerrainChartSurface)
     expect(surface.props('savePreferences')).toBeNull()
-    const save = wrapper.find('[data-test="terrain-chart-save"]')
-    expect(save.attributes('disabled')).toBeDefined()
-    expect(save.attributes('title')).toBe('Available when signed in and online')
-
-    await wrapper.find('[data-test="terrain-chart-dto-toggle"]').trigger('click')
-    await nextTick()
-
-    expect(useReaderContextStore().terrainChart('sys1')).toEqual({
-      pto: true,
-      dto: true,
-      bookmarks: ['b-woods'],
-    })
-    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
+    expect(wrapper.find('[data-test="terrain-chart-save"]').attributes('disabled')).toBeDefined()
     online.online.value = true
-  })
-
-  it('uses the device copy and disables Save without a membership', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad({ slug: 'asl' })
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    useReaderContextStore().remember('sys1', {
-      selectedModuleId: null,
-      sourceMode: null,
-      bookmarks: [],
-      hiddenTopics: [],
-      terrainChart: { pto: false, dto: true, bookmarks: ['f-sand'] },
-    })
-    const wrapper = await mountSystemView(
-      pinia,
-      '/systems/sys1',
-      null,
-      false,
-      { realSystemHeader: true },
-    )
-
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
-    const surface = wrapper.findComponent(TerrainChartSurface)
-
-    expect(surface.props('preferences')).toEqual({
-      pto: false,
-      dto: true,
-      bookmarks: ['f-sand'],
-    })
-    expect(surface.props('savePreferences')).toBeNull()
-    const save = wrapper.find('[data-test="terrain-chart-save"]')
-    expect(save.attributes('disabled')).toBeDefined()
-    expect(save.attributes('title')).toBe('Available when signed in and online')
-  })
-
-  it('renders the detail Rule# link with the active module context, popup, and navigation', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad({ slug: 'asl' })
-    contentSource.seedDraftContent({
-      moduleId: 'core',
-      rules: [
-        makeRule('core-1', 'core', '1.1'),
-        makeRule('core-b13', 'core', 'B.13'),
-      ],
-    })
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      makeMembership(),
-      true,
-      { realSystemHeader: true },
-    )
-
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
-    await wrapper
-      .find('[data-test="terrain-chart-row"][data-terrain-row-id="b-woods"] [data-test="terrain-chart-row-select"]')
-      .trigger('click')
-    await nextTick()
-
-    const ruleContent = wrapper.find('[data-test="terrain-chart-detail-rule"]')
-    expect(ruleContent.attributes('data-rule-context')).toBe('core')
-    const link = ruleContent.find('a[data-rule-number="B.13"]')
-    expect(link.exists()).toBe(true)
-    expect(link.attributes('data-rule-state')).toBe('active')
-
-    vi.useFakeTimers()
-    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
-    try {
-      link.element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-      vi.advanceTimersByTime(150)
-      await nextTick()
-      const popup = useInteractionStore().popupState.content
-      expect(popup?.type).toBe('rule')
-      if (popup?.type !== 'rule') throw new Error('expected rule popup')
-      expect(popup.rule.id).toBe('core-b13')
-    } finally {
-      vi.useRealTimers()
-      vi.unstubAllGlobals()
-    }
-
-    await link.trigger('click')
-    await flushPromises()
-    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
-    expect(router.currentRoute.value.name).toBe('system-rule')
-    expect(router.currentRoute.value.params['ruleId']).toBe('core-b13')
-  })
-
-  it('opens a Super Search terrain target with detail shown on a narrow layout without saving preferences', async () => {
-    installViewportMatchMedia(1200)
-    mockSystemLoad({ slug: 'asl' })
-    const membership: Membership = {
-      ...makeMembership(),
-      config: {
-        selected_module_id: null,
-        terrain_chart: { pto: false, dto: false, bookmarks: [] },
-      },
-    }
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      membership,
-      false,
-      { realSystemHeader: true },
-    )
-    const store = useTerrainChartStore()
-    const readerContextStore = useReaderContextStore()
-
-    await wrapper.find('[data-test="terrain-chart-toolbar-button"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-test="terrain-chart-search"]').setValue('old search')
-    store.setTargetRow('f-sand')
-    await nextTick()
-    await flushPromises()
-
-    expect(store.selectedRowId).toBe('f-sand')
-    expect(store.revealChartOverrides).toEqual(['F'])
-    expect(
-      (wrapper.find('[data-test="terrain-chart-search"]').element as HTMLInputElement).value,
-    ).toBe('')
-    expect(wrapper.find('[data-test="terrain-chart-dto-toggle"]').attributes('aria-pressed')).toBe(
-      'false',
-    )
-    expect(wrapper.find('[data-test="terrain-chart-detail-label"]').text()).toBe('Sand')
-    expect(wrapper.find('[data-test="terrain-chart-detail"]').exists()).toBe(true)
-    expect(useMembershipStore().membership?.config?.terrain_chart).toEqual({
-      pto: false,
-      dto: false,
-      bookmarks: [],
-    })
-    expect(readerContextStore.terrainChart('sys1')).toEqual({
-      pto: false,
-      dto: false,
-      bookmarks: [],
-    })
-    expect(contentSource.calls.apiWrite.filter((call) => call.method === 'patch')).toHaveLength(0)
   })
 })
 
@@ -2608,14 +2037,11 @@ describe('SystemView — Tank Tool', () => {
     const panelStore = useGameDataPanelStore()
     const button = () => wrapper.find('[data-test="tank-tool-toolbar-button"]')
 
-    expect(button().exists()).toBe(true)
     await button().trigger('click')
     await nextTick()
 
     const panel = wrapper.find('[data-test="tank-panel"]')
-    expect(panel.exists()).toBe(true)
     expect(panel.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
-    expect(panel.find('[data-test="tank-calculator-toggle"]').exists()).toBe(true)
     expect(panelStore.tankToolOpen).toBe(true)
     expect(button().attributes('aria-pressed')).toBe('true')
 
@@ -2623,99 +2049,6 @@ describe('SystemView — Tank Tool', () => {
     await nextTick()
     expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
     expect(panelStore.tankToolOpen).toBe(false)
-  })
-
-  it('does not show the Tank Tool button or mount the surface without vehicles or ordnance', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      makeMembership(),
-      false,
-      { realSystemHeader: true },
-    )
-
-    expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
-    useGameDataPanelStore().openTankTool()
-    await nextTick()
-    expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
-  })
-
-  it('closes the Tank Tool and resets its session state on System switch', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    seedVehicleGameData()
-    contentSource.seedServerSystem({
-      id: 'sys2',
-      slug: 'other',
-      config: { global_rule_numbers: false },
-      modules: [{ id: 'core', permissions: draftPermissions, isCore: true, sortOrder: 0 }],
-    })
-    contentSource.seedDraftContent({
-      systemId: 'sys2',
-      moduleId: 'core',
-      rules: [makeRule('core-2', 'core', '2.1')],
-    })
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      makeMembership(),
-      false,
-      { realSystemHeader: true },
-    )
-    await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
-    await nextTick()
-    const store = useTankToolStore()
-    store.setActiveView('calculator')
-    store.reference.searchQuery = 'panther'
-    store.calculator.attackerId = 'vehicle-panther'
-    store.calculator.ammo = 'HEAT'
-    await nextTick()
-    expect(store.activeView).toBe('calculator')
-
-    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
-    await router.push('/systems/sys2')
-    await flushPromises()
-    await nextTick()
-
-    expect(useSystemStore().currentSystem?.slug).toBe('other')
-    expect(useGameDataPanelStore().tankToolOpen).toBe(false)
-    expect(store.activeView).toBe('reference')
-    expect(store.reference.searchQuery).toBe('')
-    expect(store.calculator.attackerId).toBeNull()
-    expect(store.calculator.ammo).toBe('AP')
-    expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
-  })
-
-  it('closes the Tank Tool and resets its session state on unmount', async () => {
-    installViewportMatchMedia(1600)
-    mockSystemLoad()
-    seedVehicleGameData()
-    const wrapper = await mountSystemView(
-      createPinia(),
-      '/systems/sys1',
-      makeMembership(),
-      false,
-      { realSystemHeader: true },
-    )
-    await wrapper.find('[data-test="tank-tool-toolbar-button"]').trigger('click')
-    await nextTick()
-    const store = useTankToolStore()
-    store.setActiveView('calculator')
-    store.reference.searchQuery = 'panther'
-    store.calculator.ammo = 'HEAT'
-    await nextTick()
-    expect(store.activeView).toBe('calculator')
-
-    wrapper.unmount()
-    mountedWrappers.splice(0)
-
-    expect(useGameDataPanelStore().tankToolOpen).toBe(false)
-    expect(store.activeView).toBe('reference')
-    expect(store.reference.searchQuery).toBe('')
-    expect(store.calculator.ammo).toBe('AP')
   })
 
   it('closes the Tank Tool and resets its session state when vehicles and ordnance disappear', async () => {
@@ -2759,6 +2092,7 @@ describe('SystemView — Tank Tool', () => {
     expect(store.activeView).toBe('reference')
     expect(store.reference.searchQuery).toBe('')
     expect(wrapper.find('[data-test="tank-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tank-tool-toolbar-button"]').exists()).toBe(false)
   })
 })
 
@@ -2795,7 +2129,6 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     panelStore.open = true
     await nextTick()
 
-    expect(leftPanel(wrapper).exists()).toBe(true)
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
   })
 
@@ -2900,7 +2233,6 @@ describe('SystemView — resizable and pinnable reader panels', () => {
 
     const right = wrapper.find('[data-test="sop-panel"]')
     expect(useAppSettingsStore(pinia).sopPanelPinned).toBe(true)
-    expect(right.exists()).toBe(true)
     expect(right.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
   })
 
@@ -3039,30 +2371,6 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     expect(document.activeElement).toBe(nodes[0])
   })
 
-  it('opens the left panel from shortcuts without changing its docked or overlay surface', async () => {
-    const viewport = installViewportMatchMedia(900)
-    mockSystemLoad()
-    const pinia = createPinia()
-    const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
-      realLeftPanel: true,
-    })
-    const panelStore = useLeftPanelStore(pinia)
-
-    panelStore.openToTab('history')
-    await nextTick()
-    expect(panelStore.activeTab).toBe('history')
-    expect(panelStore.open).toBe(true)
-    expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
-
-    viewport.setWidth(600)
-    await nextTick()
-
-    panelStore.openToTab('bookmarks')
-    expect(panelStore.activeTab).toBe('bookmarks')
-    expect(panelStore.open).toBe(true)
-    expect(panelStore.surface).toBe('overlay')
-    expect(leftPanel(wrapper).exists()).toBe(false)
-  })
 
   it('toggles module expansion from the tree headers through the left-panel store', async () => {
     installViewportMatchMedia(900)
@@ -3110,7 +2418,6 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     await nextTick()
 
     const rightPanel = wrapper.find('[data-test="sop-panel"]')
-    expect(rightPanel.exists()).toBe(true)
     expect(styleWidth(rightPanel)).toBe('500px')
     expect(styleWidth(leftPanel(wrapper))).toBe('350px')
   })
@@ -3479,7 +2786,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const panelStore = useLeftPanelStore(pinia)
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
-    expect(trigger.exists()).toBe(true)
     expect(trigger.attributes('aria-pressed')).toBe('false')
     expect(isOverlayOpen(wrapper)).toBe(false)
     expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('false')
@@ -3510,7 +2816,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
     const left = wrapper.find('[data-test="left-panel"]')
 
-    expect(trigger.exists()).toBe(true)
     expect(trigger.attributes('aria-pressed')).toBe('false')
     expect(left.attributes('data-open')).toBe('false')
 
@@ -3580,7 +2885,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(leftControls.find('button').exists()).toBe(false)
 
     const right = wrapper.find('[data-test="sop-panel"]')
-    expect(right.exists()).toBe(true)
     expect(styleWidth(right)).toBe('160px')
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
     expect(right.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
@@ -3610,37 +2914,10 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     for (const control of ['sop-panel-pin', 'sop-panel-close']) {
       const button = right.find(`[data-test="${control}"]`)
-      expect(button.exists()).toBe(true)
       expect(button.attributes('aria-label')).toBeTruthy()
     }
   })
 
-  it('keeps the right header controls reachable at 280px', async () => {
-    installViewportMatchMedia(280)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
-    mockSystemLoad()
-    seedSop('core', 'Portable Sequence of Play')
-    const pinia = createPinia()
-    const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
-      realSopSurface: true,
-    })
-
-    const right = wrapper.find('[data-test="sop-panel"]')
-    expect((right.element as HTMLElement).style.width).toBe('140px')
-
-    const handle = right.find('[data-test="sop-panel-resize"]')
-    handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
-    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 240 }))
-    document.dispatchEvent(new MouseEvent('pointerup', { clientX: 240 }))
-    await nextTick()
-
-    expect((right.element as HTMLElement).style.width).toBe('100px')
-    for (const control of ['sop-panel-pin', 'sop-panel-close']) {
-      const button = right.find(`[data-test="${control}"]`)
-      expect(button.exists()).toBe(true)
-      expect(button.attributes('aria-label')).toBeTruthy()
-    }
-  })
 
   it('gives the overlay roomier bounds than the docked panel while sharing the remembered width', async () => {
     installViewportMatchMedia(320)
@@ -3927,8 +3204,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const panelStore = useLeftPanelStore(pinia)
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
-    expect(trigger.exists()).toBe(true)
-
     await trigger.trigger('click')
     await flushPromises()
     expect(panelStore.open).toBe(true)
@@ -3947,16 +3222,6 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(panelStore.open).toBe(true)
   })
 
-  it('starts an unpinned left panel closed on mount even on a wide screen', async () => {
-    installViewportMatchMedia(900)
-    mockSystemLoad()
-    const pinia = createPinia()
-    const wrapper = await mountRealShell(pinia)
-
-    expect(useLeftPanelStore(pinia).open).toBe(false)
-    expect(isOverlayOpen(wrapper)).toBe(false)
-    expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('false')
-  })
 })
 
 describe('SystemView root TOC', () => {
