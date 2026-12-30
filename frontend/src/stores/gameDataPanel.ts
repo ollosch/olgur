@@ -1,6 +1,10 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useAppSettingsStore } from '@/stores/appSettings'
+import { useScreenSizeStore } from '@/stores/screenSize'
 import type { SopViewerState } from '@/tools/sop/types'
+
+export type ToolPanelSurface = 'panel' | 'modal'
 
 function createSopViewerState(): SopViewerState {
   return {
@@ -18,10 +22,11 @@ function createSopViewerState(): SopViewerState {
  * session-local SOP surface open state shared with the global `s` shortcut.
  */
 export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
+  const appSettings = useAppSettingsStore()
+  const screenSize = useScreenSizeStore()
+
   const sopStates = ref<Record<string, SopViewerState>>({})
   const sopOpen = ref(false)
-  /** True while the SOP is open as the small-screen full-screen modal. */
-  const sopModalOpen = ref(false)
   /** Session-local open state of the shared Table tool surface. */
   const tableOpen = ref(false)
   /** Last selected Table id, remembered while the Table surface is closed. */
@@ -32,6 +37,38 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const terrainChartOpen = ref(false)
   /** Session-local open state of the Tank Tool surface. */
   const tankToolOpen = ref(false)
+
+  /**
+   * Effective right-panel pin. An explicit user choice persists across screen
+   * sizes; until then it defaults to docked on large screens and modal on small.
+   */
+  const rightPanelPinned = computed<boolean>(() => {
+    if (appSettings.rightPanelPinned !== null) return appSettings.rightPanelPinned
+    return screenSize.screenSize === 'large'
+  })
+  const rightPanelSurface = computed<ToolPanelSurface>(() =>
+    rightPanelPinned.value ? 'panel' : 'modal',
+  )
+  const activeToolOpen = computed<boolean>(
+    () =>
+      sopOpen.value ||
+      tableOpen.value ||
+      formationManagerOpen.value ||
+      terrainChartOpen.value ||
+      tankToolOpen.value,
+  )
+  /** True while any tool is open on the full-screen modal surface. */
+  const modalOpen = computed<boolean>(
+    () => activeToolOpen.value && rightPanelSurface.value === 'modal',
+  )
+  /** True while the SOP is open on the full-screen modal surface. */
+  const sopModalOpen = computed<boolean>(
+    () => sopOpen.value && rightPanelSurface.value === 'modal',
+  )
+
+  function toggleRightPanelPinned(): void {
+    appSettings.rightPanelPinned = !rightPanelPinned.value
+  }
 
   function getSopState(sopId: string): SopViewerState {
     if (!sopStates.value[sopId]) {
@@ -154,6 +191,11 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     formationManagerOpen,
     terrainChartOpen,
     tankToolOpen,
+    rightPanelPinned,
+    rightPanelSurface,
+    activeToolOpen,
+    modalOpen,
+    toggleRightPanelPinned,
     getSopState,
     toggleSop,
     openSop,

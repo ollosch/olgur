@@ -15,6 +15,17 @@ export function loadBool(key: string, defaultValue: boolean): boolean {
   }
 }
 
+export function loadBoolOrNull(key: string): boolean | null {
+  try {
+    const stored = localStorage.getItem(key)
+    if (stored === 'true') return true
+    if (stored === 'false') return false
+    return null
+  } catch {
+    return null
+  }
+}
+
 export function loadString(key: string, defaultValue: string): string {
   try {
     return localStorage.getItem(key) ?? defaultValue

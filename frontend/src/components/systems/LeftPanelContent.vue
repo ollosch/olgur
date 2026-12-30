@@ -16,9 +16,12 @@ const panelStore = useLeftPanelStore()
 const contentStore = useContentStore()
 const { selectedRule, selectRule } = useRuleSelection()
 
-const focusTarget = computed(() => panelStore.open)
-const treeFocusTarget = computed(() => panelStore.open && panelStore.activeTab === 'tree')
-const overlaySurface = computed(() => panelStore.surface === 'overlay')
+const focusTarget = computed(() => panelStore.visibility !== 'hidden')
+const treeFocusTarget = computed(
+  () => panelStore.visibility !== 'hidden' && panelStore.activeTab === 'tree',
+)
+const showPinControl = computed(() => panelStore.screenSize === 'small')
+const overlaySurface = computed(() => panelStore.visibility === 'hover')
 
 // ---------------------------------------------------------------------------
 // Tree container ref for focus/scroll queries
@@ -112,7 +115,7 @@ watch(
         <History class="w-3 h-3" />
       </TabsTrigger>
       <div data-test="left-panel-controls" class="ml-auto flex shrink-0 items-center gap-1">
-        <button v-if="overlaySurface"
+        <button v-if="showPinControl"
           class="shrink-0 w-6 h-6 flex items-center justify-center rounded transition-colors hover:bg-muted/50"
           :title="panelStore.pinned ? 'Unpin panel' : 'Pin panel'" @click.stop="panelStore.togglePin()">
           <PinOff v-if="panelStore.pinned" class="w-3 h-3 text-primary" />

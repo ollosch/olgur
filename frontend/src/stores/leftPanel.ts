@@ -1,21 +1,26 @@
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { useMediaQuery } from '@vueuse/core'
 import { useAppSettingsStore } from '@/stores/appSettings'
+import { useScreenSizeStore } from '@/stores/screenSize'
 import { loadNumber } from '@/lib/storage'
-import { LEFT_PANEL_DOCK_QUERY } from '@/lib/utils'
 
 export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history'
 export type LeftPanelSurface = 'docked' | 'overlay'
+export type LeftPanelVisibility = 'side' | 'hover' | 'hidden'
 
 const RULE_HIGHLIGHT_MS = 2000
 
 export const useLeftPanelStore = defineStore('leftPanel', () => {
   const appSettings = useAppSettingsStore()
+  const screenSizeStore = useScreenSizeStore()
   const activeTab = ref<PanelTab>('tree')
-  // Session-local open state. A pinned panel starts open on mount/reload;
-  // closing it does not clear the persisted pin preference.
-  const open = ref(appSettings.sidebarPinned)
+
+  /**
+   * Requested-open state. Large screens request the side panel open; small
+   * screens request the hovering overlay closed. A pinned small-screen panel
+   * stays docked regardless of this flag.
+   */
+  const panelOpen = ref(screenSizeStore.screenSize === 'large')
 
   /**
    * Remembered panel width shared by the docked and overlay surfaces. The
@@ -23,10 +28,27 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
    */
   const panelWidth = ref(loadNumber('panel-left-width', 288))
 
-  const isWideViewport = useMediaQuery(LEFT_PANEL_DOCK_QUERY)
-  const pinned = computed(() => appSettings.sidebarPinned)
-  const docked = computed(() => pinned.value || isWideViewport.value)
-  const surface = computed<LeftPanelSurface>(() => (docked.value ? 'docked' : 'overlay'))
+  const screenSize = computed(() => screenSizeStore.screenSize)
+  const pinned = computed(() => appSettings.leftPanelPinned)
+
+  /**
+   * Derived visibility: small => pinned ? side panel : panelOpen ? hover : hidden;
+   * large => panelOpen ? side panel : hidden.
+   */
+  const visibility = computed<LeftPanelVisibility>(() => {
+    if (screenSize.value === 'large') return panelOpen.value ? 'side' : 'hidden'
+    if (pinned.value) return 'side'
+    return panelOpen.value ? 'hover' : 'hidden'
+  })
+
+  /** Surface consumed by the resize bounds (docked bounds vs overlay bounds). */
+  const surface = computed<LeftPanelSurface>(() =>
+    screenSize.value === 'small' && !pinned.value ? 'overlay' : 'docked',
+  )
+
+  watch(screenSize, (size) => {
+    panelOpen.value = size === 'large'
+  })
 
   /** Module accordion state — which module sections are expanded in the tree */
   const expandedModuleIds = ref<Set<string>>(new Set())
@@ -82,30 +104,39 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
   }
 
   function togglePin(): void {
-    appSettings.sidebarPinned = !appSettings.sidebarPinned
+    appSettings.leftPanelPinned = !pinned.value
+    // Both conversions stay visible: pinning keeps the overlay open as a side
+    // panel, and unpinning converts a pinned side panel back to the overlay.
+    panelOpen.value = true
   }
 
   function close(): void {
-    open.value = false
+    panelOpen.value = false
+  }
+
+  function hideVisiblePanel(): void {
+    panelOpen.value = false
+    if (screenSize.value === 'small' && pinned.value) {
+      appSettings.leftPanelPinned = false
+    }
   }
 
   /**
-   * Toggle the panel from the top-bar button. Closing a pinned panel also
-   * unpins it, so reopening returns to the hovering overlay on narrow screens
-   * (and still reopens docked on wide screens).
+   * Toggle the panel from the top-bar button. Large screens toggle the side
+   * panel; small screens toggle the hover panel, and closing a pinned
+   * small-screen side panel unpins it.
    */
   function toggleOpen(): void {
-    if (open.value) {
-      open.value = false
-      appSettings.sidebarPinned = false
+    if (visibility.value === 'hidden') {
+      panelOpen.value = true
     } else {
-      open.value = true
+      hideVisiblePanel()
     }
   }
 
   function openToTab(tab: PanelTab): void {
     activeTab.value = tab
-    open.value = true
+    panelOpen.value = true
   }
 
   /**
@@ -113,25 +144,26 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
    * Returns true when the panel was opened or switched, false when it closed.
    */
   function toggleTab(tab: PanelTab): boolean {
-    if (open.value && activeTab.value === tab) {
-      open.value = false
+    if (visibility.value !== 'hidden' && activeTab.value === tab) {
+      hideVisiblePanel()
       return false
     }
     openToTab(tab)
     return true
   }
 
-  /** Close the narrow-screen overlay after navigating, leaving a docked panel open. */
+  /** Close only an unpinned overlay after navigating; docked panels stay open. */
   function closeOverlay(): void {
-    if (!docked.value) open.value = false
+    if (surface.value === 'overlay') panelOpen.value = false
   }
 
   return {
     activeTab,
-    open,
+    panelOpen,
+    screenSize,
     panelWidth,
     pinned,
-    docked,
+    visibility,
     surface,
     expandedModuleIds,
     expandedRuleIds,

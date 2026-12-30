@@ -3,12 +3,9 @@ export type { ToolSurfaceKind } from './toolSurface'
 </script>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
+import { computed } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { useResizablePanel } from '@/composables/useResizablePanel'
-import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import {
   TOOL_DESCRIPTIONS,
@@ -25,37 +22,12 @@ const emit = defineEmits<{
   close: []
 }>()
 
-// Strictly wider than 1500px, including fractional viewport widths such as
-// 1500.5px. The CSS range comparison excludes the 1500px boundary itself.
-const TOOL_PANEL_QUERY = '(width > 1500px)'
-
-const appSettings = useAppSettingsStore()
 const gameDataPanel = useGameDataPanelStore()
-const isWideViewport = useMediaQuery(TOOL_PANEL_QUERY)
 
-// On wide viewports the panel docks automatically. Below the breakpoint it
-// docks only while pinned; otherwise it opens full-screen. The open state and
-// the pin preference stay independent: closing a panel never changes the pin.
-const surface = computed(() =>
-  isWideViewport.value || appSettings.sopPanelPinned ? 'panel' : 'modal',
-)
-
-// Only the full-screen surface is modal. A docked panel (including a pinned
-// small-screen panel) leaves global shortcuts available, matching the reader.
-const isModalOpen = computed(() => props.open && surface.value === 'modal')
-useModalShortcutGuard(isModalOpen)
-
-watch(
-  isModalOpen,
-  (open) => {
-    if (props.tool === 'sop') gameDataPanel.sopModalOpen = open
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(() => {
-  if (props.tool === 'sop') gameDataPanel.sopModalOpen = false
-})
+// The pin preference is the single surface switch at every screen size:
+// pinned = docked side panel, unpinned = full-screen modal. Open state and pin
+// stay independent: closing a tool never changes the pin.
+const surface = computed(() => gameDataPanel.rightPanelSurface)
 
 // Viewport-relative bounds keep a pinned panel usable on narrow screens and
 // make the displayed (clamped) width the starting point for a drag. The
@@ -95,7 +67,7 @@ const panelStyle = computed(() => ({
 }))
 
 function togglePinned(): void {
-  appSettings.sopPanelPinned = !appSettings.sopPanelPinned
+  gameDataPanel.toggleRightPanelPinned()
 }
 
 function closeSurface(): void {
@@ -109,7 +81,7 @@ function onModalOpenChange(open: boolean): void {
 const chrome = computed<ToolSurfaceChrome>(() => ({
   tool: props.tool,
   title: props.title,
-  pinned: appSettings.sopPanelPinned,
+  pinned: gameDataPanel.rightPanelPinned,
   compact: surface.value === 'panel',
   togglePinned,
   close: closeSurface,

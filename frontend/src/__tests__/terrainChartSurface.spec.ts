@@ -146,7 +146,7 @@ describe('TerrainChartSurface — master/detail layout', () => {
 
   it('keeps the TEC title accessible and pin/close reachable at a narrow docked width', () => {
     installViewportMatchMedia(280)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper } = mountSurface()
     const header = panel(wrapper).find('[data-test="terrain-chart-panel-header"]')
 
@@ -173,8 +173,8 @@ describe('TerrainChartSurface — master/detail layout', () => {
     expect(surfacePanel.find('[data-sop-settings-trigger]').exists()).toBe(false)
   })
 
-  it('renders inside the shared tool modal on narrow viewports and emits close', async () => {
-    installViewportMatchMedia(1200)
+  it('renders inside the shared tool modal on small screens and emits close', async () => {
+    installViewportMatchMedia(900)
     const { wrapper, open } = mountSurface()
     const modal = wrapper.find('[data-test="terrain-chart-modal"]')
 

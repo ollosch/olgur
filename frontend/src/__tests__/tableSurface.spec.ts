@@ -299,7 +299,7 @@ describe('TableSurface', () => {
     vi.unstubAllGlobals()
   })
 
-  it('docks as a right panel above 1500px and closes from its control', async () => {
+  it('docks as a right panel on large screens and closes from its control', async () => {
     installViewportMatchMedia(1600)
     const { wrapper, open } = mountSurface()
 
@@ -332,7 +332,7 @@ describe('TableSurface', () => {
 
   it('keeps the title accessible and pin/close reachable at a narrow docked width', () => {
     installViewportMatchMedia(280)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper } = mountSurface()
     const header = wrapper.find('[data-test="table-panel-header"]')
 
@@ -345,8 +345,8 @@ describe('TableSurface', () => {
     }
   })
 
-  it('opens as a full-screen modal at 1500px or narrower and reports dialog close', async () => {
-    installViewportMatchMedia(1200)
+  it('opens as a full-screen modal on small screens and reports dialog close', async () => {
+    installViewportMatchMedia(900)
     const { wrapper, open } = mountSurface()
 
     const modal = wrapper.find('[data-test="table-modal"]')

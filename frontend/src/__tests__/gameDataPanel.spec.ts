@@ -1,11 +1,19 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { isReactive } from 'vue'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { isReactive, nextTick } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
+import { installViewportMatchMedia } from './helpers/responsiveMedia'
 
 describe('game data panel store', () => {
   beforeEach(() => {
+    localStorage.clear()
     setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
   })
 
   it('returns reactive SOP viewer state with reactive section and group sets', () => {
@@ -256,5 +264,80 @@ describe('game data panel store', () => {
     expect(fresh.expandedSections.size).toBe(0)
     expect(fresh.expandedGroups.size).toBe(0)
     expect(fresh.scrollTop).toBe(0)
+  })
+
+  it('defaults the right tool panel to docked on large screens and modal on small screens', async () => {
+    const viewport = installViewportMatchMedia(1200)
+    const panel = useGameDataPanelStore()
+
+    expect(panel.rightPanelPinned).toBe(true)
+    expect(panel.rightPanelSurface).toBe('panel')
+
+    viewport.setWidth(600)
+    await nextTick()
+
+    expect(panel.rightPanelPinned).toBe(false)
+    expect(panel.rightPanelSurface).toBe('modal')
+  })
+
+  it('persists an explicit right-panel pin choice across sizes and keeps it independent of open/close', async () => {
+    const viewport = installViewportMatchMedia(1200)
+    const panel = useGameDataPanelStore()
+    const settings = useAppSettingsStore()
+
+    panel.toggleRightPanelPinned()
+    expect(panel.rightPanelPinned).toBe(false)
+    expect(panel.rightPanelSurface).toBe('modal')
+    expect(settings.rightPanelPinned).toBe(false)
+    await nextTick()
+    expect(localStorage.getItem('settings.rightPanelPinned')).toBe('false')
+
+    panel.openSop()
+    panel.toggleSop()
+    expect(panel.sopOpen).toBe(false)
+    expect(panel.rightPanelPinned).toBe(false)
+
+    viewport.setWidth(600)
+    await nextTick()
+    expect(panel.rightPanelSurface).toBe('modal')
+
+    panel.toggleRightPanelPinned()
+    expect(panel.rightPanelPinned).toBe(true)
+    expect(panel.rightPanelSurface).toBe('panel')
+    await nextTick()
+    expect(localStorage.getItem('settings.rightPanelPinned')).toBe('true')
+
+    viewport.setWidth(1200)
+    await nextTick()
+    expect(panel.rightPanelPinned).toBe(true)
+    expect(panel.rightPanelSurface).toBe('panel')
+  })
+
+  it('derives the modal shortcut state from the active tool and right-panel surface', async () => {
+    installViewportMatchMedia(600)
+    const panel = useGameDataPanelStore()
+    const settings = useAppSettingsStore()
+
+    expect(panel.modalOpen).toBe(false)
+    expect(panel.sopModalOpen).toBe(false)
+
+    panel.openSop()
+    expect(panel.modalOpen).toBe(true)
+    expect(panel.sopModalOpen).toBe(true)
+
+    settings.rightPanelPinned = true
+    await nextTick()
+    expect(panel.modalOpen).toBe(false)
+    expect(panel.sopModalOpen).toBe(false)
+
+    panel.openTable('table-ambush')
+    expect(panel.sopOpen).toBe(false)
+    expect(panel.sopModalOpen).toBe(false)
+    expect(panel.modalOpen).toBe(false)
+
+    settings.rightPanelPinned = false
+    await nextTick()
+    expect(panel.modalOpen).toBe(true)
+    expect(panel.sopModalOpen).toBe(false)
   })
 })

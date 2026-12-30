@@ -1,6 +1,6 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { loadBool, loadNumber, saveItem } from '@/lib/storage'
+import { loadBool, loadBoolOrNull, loadNumber, saveItem } from '@/lib/storage'
 
 export type ThemeHue = number
 
@@ -21,12 +21,16 @@ export const THEME_PRESETS: ThemePreset[] = [
 export const useAppSettingsStore = defineStore('appSettings', () => {
   const acronymPopups = ref(loadBool('settings.acronymPopups', true))
   const themeHue = ref(loadNumber('settings.themeHue', 142))
-  const sidebarPinned = ref(loadBool('settings.sidebarPinned', false))
-  const sopPanelPinned = ref(loadBool('settings.sopPanelPinned', false))
+  const leftPanelPinned = ref(loadBool('settings.leftPanelPinned', false))
+  // Null means the user has not chosen yet; the right panel defaults to docked
+  // on large screens and modal on small screens until they toggle the pin.
+  const rightPanelPinned = ref<boolean | null>(loadBoolOrNull('settings.rightPanelPinned'))
 
   watch(acronymPopups, (val) => saveItem('settings.acronymPopups', String(val)))
-  watch(sidebarPinned, (val) => saveItem('settings.sidebarPinned', String(val)))
-  watch(sopPanelPinned, (val) => saveItem('settings.sopPanelPinned', String(val)))
+  watch(leftPanelPinned, (val) => saveItem('settings.leftPanelPinned', String(val)))
+  watch(rightPanelPinned, (val) => {
+    if (val !== null) saveItem('settings.rightPanelPinned', String(val))
+  })
   watch(themeHue, (val) => {
     saveItem('settings.themeHue', String(val))
     applyTheme(val)
@@ -77,8 +81,8 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
   return {
     acronymPopups,
     themeHue,
-    sidebarPinned,
-    sopPanelPinned,
+    leftPanelPinned,
+    rightPanelPinned,
     init,
   }
 })

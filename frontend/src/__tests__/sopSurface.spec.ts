@@ -7,7 +7,6 @@ import type { Pinia } from 'pinia'
 import SopSurface from '@/tools/sop/components/SopSurface.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useShortcutStore } from '@/stores/shortcut'
 import { dialogStubs } from './helpers/dialogStubs'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
 import { makeGameDatum } from './helpers/fakeContentSource'
@@ -131,7 +130,7 @@ describe('SopSurface — responsive surfaces', () => {
     warn.mockRestore()
   })
 
-  it('opens as a right panel above 1500px and renders the real viewer with the SOP name', async () => {
+  it('opens as a right panel on large screens and renders the real viewer with the SOP name', async () => {
     installViewportMatchMedia(1600)
     const { wrapper } = mountSurface()
 
@@ -173,14 +172,15 @@ describe('SopSurface — responsive surfaces', () => {
   })
 
   it.each([
-    [1500, 'sop-modal'],
-    [1500.5, 'sop-panel'],
-    [1501, 'sop-panel'],
-  ])('uses the docked panel only strictly above 1500px at %spx', async (width, surface) => {
+    [1023, 'sop-modal'],
+    [1023.5, 'sop-modal'],
+    [1024, 'sop-panel'],
+    [1024.5, 'sop-panel'],
+  ])('uses the 1024px default surface at %spx', async (width, surface) => {
     const viewport = installViewportMatchMedia(width)
     const { wrapper } = mountSurface()
 
-    expect(viewport.queries).toContain('(width > 1500px)')
+    expect(viewport.queries).toContain('(width >= 1024px)')
     expect(wrapper.find(`[data-test="${surface}"]`).exists()).toBe(true)
 
     const other = surface === 'sop-panel' ? 'sop-modal' : 'sop-panel'
@@ -188,7 +188,7 @@ describe('SopSurface — responsive surfaces', () => {
   })
 
   it('shows the SOP display name in the modal title and header', () => {
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     const { wrapper } = mountSurface({
       sop: makeSop('sop-1', 'Advanced Sequence of Play'),
     })
@@ -210,7 +210,7 @@ describe('SopSurface — responsive surfaces', () => {
   })
 
   it('closes the small-screen modal from its control', async () => {
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     const { wrapper, open } = mountSurface()
 
     await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
@@ -220,7 +220,7 @@ describe('SopSurface — responsive surfaces', () => {
   })
 
   it('closes when the small-screen dialog reports update:open=false', async () => {
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     const { wrapper, open } = mountSurface()
 
     wrapper.findComponent({ name: 'Dialog' }).vm.$emit('update:open', false)
@@ -236,7 +236,7 @@ describe('SopSurface — responsive surfaces', () => {
 
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
 
-    viewport.setWidth(1200)
+    viewport.setWidth(900)
     await nextTick()
 
     expect(open.value).toBe(true)
@@ -249,49 +249,6 @@ describe('SopSurface — responsive surfaces', () => {
     expect(open.value).toBe(true)
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
-  })
-
-  it('blocks global shortcuts only while the small-screen modal surface is open', async () => {
-    const viewport = installViewportMatchMedia(1200)
-    const { wrapper, open } = mountSurface()
-    const shortcutStore = useShortcutStore()
-
-    expect(shortcutStore.modalCount).toBe(1)
-
-    viewport.setWidth(1600)
-    await nextTick()
-
-    expect(shortcutStore.modalCount).toBe(0)
-
-    open.value = false
-    await nextTick()
-
-    expect(shortcutStore.modalCount).toBe(0)
-    wrapper.unmount()
-  })
-
-  it('counts an initially open small-screen modal across remounts', async () => {
-    installViewportMatchMedia(1200)
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    const shortcutStore = useShortcutStore()
-
-    const first = mountSurface({ pinia })
-    await nextTick()
-
-    expect(shortcutStore.modalCount).toBe(1)
-
-    first.wrapper.unmount()
-    expect(shortcutStore.modalCount).toBe(0)
-
-    const second = mountSurface({ pinia })
-    await nextTick()
-
-    expect(shortcutStore.modalCount).toBe(1)
-    expect(second.wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
-
-    second.wrapper.unmount()
-    expect(shortcutStore.modalCount).toBe(0)
   })
 })
 
@@ -306,19 +263,20 @@ describe('SopSurface — pinning and resizing', () => {
   })
 
   it('pins a small-screen modal into a docked panel and unpins back to full-screen', async () => {
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     const { wrapper, open } = mountSurface()
     const appSettings = useAppSettingsStore()
 
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
-    expect(appSettings.sopPanelPinned).toBe(false)
+    expect(appSettings.rightPanelPinned).toBeNull()
+    expect(wrapper.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
 
     await wrapper.find('[data-test="sop-panel-pin"]').trigger('click')
     await nextTick()
 
-    expect(appSettings.sopPanelPinned).toBe(true)
-    expect(localStorage.getItem('settings.sopPanelPinned')).toBe('true')
+    expect(appSettings.rightPanelPinned).toBe(true)
+    expect(localStorage.getItem('settings.rightPanelPinned')).toBe('true')
     expect(open.value).toBe(true)
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
@@ -326,15 +284,16 @@ describe('SopSurface — pinning and resizing', () => {
     await wrapper.find('[data-test="sop-panel-pin"]').trigger('click')
     await nextTick()
 
-    expect(appSettings.sopPanelPinned).toBe(false)
+    expect(appSettings.rightPanelPinned).toBe(false)
+    expect(localStorage.getItem('settings.rightPanelPinned')).toBe('false')
     expect(open.value).toBe(true)
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
   })
 
   it('applies the remembered pin preference the next time the surface opens', async () => {
-    installViewportMatchMedia(1200)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    installViewportMatchMedia(900)
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper, open } = mountSurface({ open: false })
     await nextTick()
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
@@ -354,46 +313,57 @@ describe('SopSurface — pinning and resizing', () => {
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
   })
 
-  it('leaves a wide-screen panel docked without a pin and keeps the pin preference for later', async () => {
+  it('defaults docked on large screens and keeps an explicit unpin choice across screen sizes', async () => {
     const viewport = installViewportMatchMedia(1600)
     const { wrapper, open } = mountSurface()
     const appSettings = useAppSettingsStore()
 
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
+    expect(appSettings.rightPanelPinned).toBeNull()
 
     await wrapper.find('[data-test="sop-panel-pin"]').trigger('click')
     await nextTick()
 
-    expect(appSettings.sopPanelPinned).toBe(true)
-    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
+    expect(appSettings.rightPanelPinned).toBe(false)
+    expect(localStorage.getItem('settings.rightPanelPinned')).toBe('false')
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
     expect(open.value).toBe(true)
 
-    viewport.setWidth(1200)
+    viewport.setWidth(900)
     await nextTick()
 
-    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+
+    viewport.setWidth(1600)
+    await nextTick()
+
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
   })
 
-  it('does not block global shortcuts for a pinned small-screen panel', async () => {
-    installViewportMatchMedia(1200)
+  it('keeps the pin choice independent from closing and reopening the surface', async () => {
+    installViewportMatchMedia(1600)
     const { wrapper, open } = mountSurface()
-    const shortcutStore = useShortcutStore()
-    useAppSettingsStore().sopPanelPinned = true
-
-    await nextTick()
+    const appSettings = useAppSettingsStore()
 
     expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
-    expect(shortcutStore.modalCount).toBe(0)
-
     await wrapper.find('[data-test="sop-panel-pin"]').trigger('click')
     await nextTick()
-
-    expect(open.value).toBe(true)
+    expect(appSettings.rightPanelPinned).toBe(false)
     expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
-    expect(shortcutStore.modalCount).toBe(1)
 
-    wrapper.unmount()
+    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
+    await nextTick()
+    expect(open.value).toBe(false)
+    expect(appSettings.rightPanelPinned).toBe(false)
+
+    open.value = true
+    await nextTick()
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
   })
 
   it('resizes the docked panel and remembers its width independently', async () => {
@@ -428,7 +398,7 @@ describe('SopSurface — pinning and resizing', () => {
 
   it('clamps a remembered width on a narrow viewport and drags from the displayed width', async () => {
     installViewportMatchMedia(320)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     localStorage.setItem('panel-right-width', '500')
     const { wrapper } = mountSurface()
     await nextTick()
@@ -448,7 +418,7 @@ describe('SopSurface — pinning and resizing', () => {
 
   it('caps the docked width at 800px even on a wide viewport', async () => {
     installViewportMatchMedia(1920)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper } = mountSurface()
     await nextTick()
 
@@ -463,9 +433,9 @@ describe('SopSurface — pinning and resizing', () => {
     expect(localStorage.getItem('panel-right-width')).toBe('800')
   })
 
-  it('caps the docked width at half the viewport below 1600px', async () => {
+  it('caps the docked width at half the viewport on medium screens', async () => {
     installViewportMatchMedia(1200)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper } = mountSurface()
     await nextTick()
 

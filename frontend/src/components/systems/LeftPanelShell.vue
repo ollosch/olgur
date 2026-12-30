@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { useLeftPanelStore } from '@/stores/leftPanel'
 import { useLeftPanelResize } from '@/composables/useLeftPanelResize'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
 import LeftPanelContent from '@/components/systems/LeftPanelContent.vue'
 
 const panelStore = useLeftPanelStore()
@@ -25,34 +24,31 @@ const overlayStyle = computed(() => ({
   maxWidth: '100vw',
 }))
 
-const overlayOpen = computed(() => panelStore.open && panelStore.surface === 'overlay')
+const dockedVisible = computed(() => panelStore.visibility === 'side')
+const overlayVisible = computed(() => panelStore.visibility === 'hover')
 
 const dockedTarget = ref<HTMLElement | null>(null)
 const overlayTarget = ref<HTMLElement | null>(null)
 
 // The single LeftPanelContent instance is teleported into whichever surface is
-// active, so moving between docked and overlay (or closing the overlay) never
-// remounts it and local tab state survives.
+// active, so moving between docked and hover overlay (or closing the overlay)
+// never remounts it and local tab state survives.
 const panelTarget = computed<HTMLElement | null>(() => {
-  if (panelStore.docked) return dockedTarget.value
-  if (!overlayOpen.value) return null
-  return overlayTarget.value
+  if (dockedVisible.value) return dockedTarget.value
+  if (overlayVisible.value) return overlayTarget.value
+  return null
 })
-
-function onOverlayOpenChange(open: boolean): void {
-  if (!open) panelStore.close()
-}
 </script>
 
 <template>
-  <!-- Docked surface -->
+  <!-- Docked side panel surface (large screens and pinned small screens). -->
   <div
-    v-if="panelStore.docked"
+    v-if="panelStore.surface === 'docked'"
     data-test="left-panel"
-    :data-open="panelStore.open ? 'true' : 'false'"
+    :data-open="dockedVisible ? 'true' : 'false'"
     :class="[
       'border-r border-border shrink-0 h-full flex-col relative',
-      panelStore.open ? 'flex' : 'hidden',
+      dockedVisible ? 'flex' : 'hidden',
     ]"
     :style="dockedStyle"
   >
@@ -68,26 +64,24 @@ function onOverlayOpenChange(open: boolean): void {
     />
   </div>
 
-  <!-- Narrow-screen overlay surface -->
-  <Sheet v-else :open="overlayOpen" @update:open="onOverlayOpenChange">
-    <SheetContent
-      side="left"
-      :show-close-button="false"
-      data-test="left-panel-overlay"
-      class="w-auto gap-0 p-0 flex flex-col"
-      :style="overlayStyle"
-    >
-      <div ref="overlayTarget" class="flex flex-col flex-1 min-h-0" />
-      <div
-        data-test="left-panel-overlay-resize"
-        class="absolute top-0 right-0 z-10 h-full w-1 cursor-ew-resize touch-none transition-colors"
-        :class="leftPanelDragging ? 'bg-primary/40' : 'hover:bg-primary/30'"
-        @pointerdown="onLeftPanelDragStart"
-      />
-    </SheetContent>
-  </Sheet>
+  <!-- Small-screen unpinned hover overlay floating over the reader content. -->
+  <div
+    v-else-if="overlayVisible"
+    data-test="left-panel-overlay"
+    data-surface="hover"
+    class="absolute inset-y-0 left-0 z-20 flex flex-col border-r border-border bg-background shadow-lg"
+    :style="overlayStyle"
+  >
+    <div ref="overlayTarget" class="flex flex-col flex-1 min-h-0" />
+    <div
+      data-test="left-panel-overlay-resize"
+      class="absolute top-0 right-0 z-10 h-full w-1 cursor-ew-resize touch-none transition-colors"
+      :class="leftPanelDragging ? 'bg-primary/40' : 'hover:bg-primary/30'"
+      @pointerdown="onLeftPanelDragStart"
+    />
+  </div>
 
-  <!-- Stable holder while no surface can host the content (closed overlay). -->
+  <!-- Stable holder while no surface can host the content (closed/hidden). -->
   <div class="hidden">
     <Teleport :to="panelTarget" :disabled="panelTarget === null">
       <LeftPanelContent />

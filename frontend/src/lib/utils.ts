@@ -1,11 +1,11 @@
-/** Tailwind `md` breakpoint in pixels — keep in sync with tailwind.config if overridden */
-export const BREAKPOINT_MD = 768
+/** Shared panel screen-size breakpoint: large at >=1024px, small below it. */
+export const BREAKPOINT_LG = 1024
 
 /**
- * The provisional left-panel dock breakpoint. Expressed as a CSS range so the
- * shell, header trigger, and shortcuts all agree, including fractional widths.
+ * One responsive screen-size query shared by the left panel, right tool
+ * surface, header trigger, and shortcuts, including fractional widths.
  */
-export const LEFT_PANEL_DOCK_QUERY = `(width >= ${BREAKPOINT_MD}px)`
+export const SCREEN_LARGE_QUERY = `(width >= ${BREAKPOINT_LG}px)`
 
 /** Debounce delay for search inputs in milliseconds */
 export const SEARCH_DEBOUNCE_MS = 200

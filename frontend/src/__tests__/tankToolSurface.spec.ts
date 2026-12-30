@@ -69,7 +69,7 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
 
   it('keeps the title accessible and pin/close reachable at a narrow docked width', () => {
     installViewportMatchMedia(280)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper } = mountSurface()
     const header = wrapper.find('[data-test="tank-panel-header"]')
 
@@ -152,8 +152,8 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(false)
   })
 
-  it('renders inside the shared tool modal on narrow viewports and emits close', async () => {
-    installViewportMatchMedia(1200)
+  it('renders inside the shared tool modal on small screens and emits close', async () => {
+    installViewportMatchMedia(900)
     const { wrapper, open } = mountSurface()
     const modal = wrapper.find('[data-test="tank-modal"]')
 

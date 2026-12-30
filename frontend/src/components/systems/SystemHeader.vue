@@ -196,9 +196,11 @@ async function logout(): Promise<void> {
         size="icon"
         :class="[
           'w-8 h-8',
-          panelStore.open ? 'bg-muted text-primary hover:bg-muted hover:text-primary' : '',
+          panelStore.visibility !== 'hidden'
+            ? 'bg-muted text-primary hover:bg-muted hover:text-primary'
+            : '',
         ]"
-        :aria-pressed="panelStore.open"
+        :aria-pressed="panelStore.visibility !== 'hidden'"
         title="Left panel"
         @click="panelStore.toggleOpen()"
       >

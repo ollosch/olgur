@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
-import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useFormationManagerStore } from '@/tools/formation-manager/store/formationManager'
@@ -15,6 +14,7 @@ import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useTankToolStore } from '@/tools/tank/store/tankTool'
 import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
+import { useModalShortcutGuard } from '@/composables/useModalShortcutGuard'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import { useRuleSelection } from '@/composables/useRuleSelection'
 import { requestLeaveSystemConfirmation } from '@/composables/useLeaveSystemConfirm'
@@ -44,7 +44,6 @@ const authStore = useAuthStore()
 const contentStore = useContentStore()
 const gameDataPanel = useGameDataPanelStore()
 const formationManagerStore = useFormationManagerStore()
-const appSettings = useAppSettingsStore()
 const panelStore = useLeftPanelStore()
 const historyStore = useHistoryStore()
 const readerContextStore = useReaderContextStore()
@@ -54,9 +53,8 @@ const membershipStore = useMembershipStore()
 const tankToolStore = useTankToolStore()
 const terrainChartStore = useTerrainChartStore()
 const { online } = useOnline()
-// A pinned SOP panel starts open on mount/reload; closing it stays session-local
-// and does not clear the persisted pin preference.
-gameDataPanel.sopOpen = appSettings.sopPanelPinned
+// Modal shortcut blocking follows the shared right tool surface state.
+useModalShortcutGuard(() => gameDataPanel.modalOpen)
 
 const { systemId, selectedRule, selectRule } = useRuleSelection()
 
@@ -471,8 +469,8 @@ async function saveTerrainChartPreferences(state: TerrainChartPreferences): Prom
           </div>
         </div>
 
-        <!-- Responsive Sequence of Play surface (right panel above 1500px or
-             when pinned, full-screen modal at 1500px or narrower when unpinned). -->
+        <!-- Shared right tool surface: pinned = docked side panel, unpinned =
+             full-screen modal at every screen size. -->
         <!-- One shared right-panel/modal tool surface: an open Table replaces
              the SOP and opening the SOP replaces an open Table. -->
         <SopSurface

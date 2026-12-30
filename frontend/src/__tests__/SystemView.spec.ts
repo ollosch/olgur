@@ -41,6 +41,7 @@ import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useProofreadStore } from '@/stores/proofread'
+import { useShortcutStore } from '@/stores/shortcut'
 import { useSystemStore } from '@/stores/system'
 import { useTankToolStore } from '@/tools/tank/store/tankTool'
 import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
@@ -1743,7 +1744,7 @@ describe('SystemView content loading', () => {
     panelStore.activeTab = 'index'
     panelStore.expandedModuleIds.add('core')
     panelStore.expandedRuleIds.add('exp-1')
-    panelStore.open = true
+    panelStore.panelOpen = true
 
     const reader = wrapper.find('[data-test="reader-area"]')
     const scrollElement = wrapper.find('[data-test="rule-scroll"]').element as HTMLElement
@@ -1767,8 +1768,8 @@ describe('SystemView content loading', () => {
     expect(panelStore.activeTab).toBe('index')
     expect(panelStore.expandedModuleIds.has('core')).toBe(true)
     expect(panelStore.expandedRuleIds.has('exp-1')).toBe(true)
-    expect(panelStore.open).toBe(true)
-    expect(viewport.queries).toContain('(width > 1500px)')
+    expect(panelStore.panelOpen).toBe(true)
+    expect(viewport.queries).toContain('(width >= 1024px)')
 
     await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
     await nextTick()
@@ -2087,8 +2088,8 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     return wrapper.find('[data-test="left-panel"]')
   }
 
-  it('starts an unpinned left panel closed and docks it when opened on a large screen', async () => {
-    installViewportMatchMedia(900)
+  it('starts the left side panel open on large screens and toggles it closed and open', async () => {
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
@@ -2097,19 +2098,25 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     const appSettings = useAppSettingsStore(pinia)
     const panelStore = useLeftPanelStore(pinia)
 
-    expect(appSettings.sidebarPinned).toBe(false)
-    expect(panelStore.open).toBe(false)
+    expect(appSettings.leftPanelPinned).toBe(false)
+    expect(panelStore.panelOpen).toBe(true)
+    expect(panelStore.visibility).toBe('side')
+    expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
+    expect(leftPanel(wrapper).find('button[title="Pin panel"]').exists()).toBe(false)
+    expect(leftPanel(wrapper).find('button[title="Unpin panel"]').exists()).toBe(false)
+
+    panelStore.toggleOpen()
+    await nextTick()
     expect(leftPanel(wrapper).attributes('data-open')).toBe('false')
 
-    panelStore.open = true
+    panelStore.toggleOpen()
     await nextTick()
-
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
   })
 
-  it('docks a small-screen pinned left panel with working tabs and keeps it open as an overlay when unpinned', async () => {
+  it('docks a small-screen pinned left panel with working tabs and converts unpin to the hover overlay', async () => {
     installViewportMatchMedia(600)
-    localStorage.setItem('settings.sidebarPinned', 'true')
+    localStorage.setItem('settings.leftPanelPinned', 'true')
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
@@ -2118,8 +2125,9 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     const appSettings = useAppSettingsStore(pinia)
     const panelStore = useLeftPanelStore(pinia)
 
-    expect(appSettings.sidebarPinned).toBe(true)
-    expect(panelStore.open).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(true)
+    expect(panelStore.panelOpen).toBe(false)
+    expect(panelStore.visibility).toBe('side')
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
 
     panelStore.activeTab = 'index'
@@ -2128,17 +2136,21 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     await treeTab!.trigger('mousedown')
     expect(panelStore.activeTab).toBe('tree')
     expect(wrapper.find('[data-test="left-panel-resize"]').exists()).toBe(true)
-    expect(leftPanel(wrapper).find('button[title="Unpin panel"]').exists()).toBe(false)
+    const unpin = leftPanel(wrapper).find('button[title="Unpin panel"]')
+    expect(unpin.exists()).toBe(true)
 
-    appSettings.sidebarPinned = false
+    await unpin.trigger('click')
     await flushPromises()
 
-    expect(panelStore.open).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(false)
+    expect(panelStore.panelOpen).toBe(true)
     expect(panelStore.surface).toBe('overlay')
+    expect(panelStore.visibility).toBe('hover')
     expect(leftPanel(wrapper).exists()).toBe(false)
+    expect(wrapper.find('[data-test="left-panel-overlay"]').exists()).toBe(true)
   })
 
-  it('moves an open left panel from overlay to docked when the viewport grows', async () => {
+  it('moves an open left panel from hover overlay to docked when the viewport grows', async () => {
     const viewport = installViewportMatchMedia(600)
     mockSystemLoad()
     const pinia = createPinia()
@@ -2148,20 +2160,22 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     const panelStore = useLeftPanelStore(pinia)
 
     panelStore.openToTab('index')
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(panelStore.surface).toBe('overlay')
+    expect(panelStore.visibility).toBe('hover')
     expect(leftPanel(wrapper).exists()).toBe(false)
 
-    viewport.setWidth(900)
+    viewport.setWidth(1200)
     await nextTick()
 
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
+    expect(panelStore.visibility).toBe('side')
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
   })
 
-  it('keeps a pinned left panel docked when the viewport shrinks to small widths', async () => {
-    const viewport = installViewportMatchMedia(900)
-    localStorage.setItem('settings.sidebarPinned', 'true')
+  it('keeps a pinned left side panel docked when the viewport shrinks to small widths', async () => {
+    const viewport = installViewportMatchMedia(1200)
+    localStorage.setItem('settings.leftPanelPinned', 'true')
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
@@ -2170,49 +2184,59 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     const appSettings = useAppSettingsStore(pinia)
     const panelStore = useLeftPanelStore(pinia)
 
-    expect(appSettings.sidebarPinned).toBe(true)
-    expect(panelStore.open).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
 
     viewport.setWidth(600)
     await nextTick()
 
-    expect(appSettings.sidebarPinned).toBe(true)
-    expect(panelStore.open).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(true)
+    expect(panelStore.panelOpen).toBe(false)
+    expect(panelStore.visibility).toBe('side')
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
   })
 
   it('applies the remembered left-panel pin preference on the next mount', async () => {
     installViewportMatchMedia(600)
-    localStorage.setItem('settings.sidebarPinned', 'true')
+    localStorage.setItem('settings.leftPanelPinned', 'true')
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
       realLeftPanel: true,
     })
 
-    expect(useAppSettingsStore(pinia).sidebarPinned).toBe(true)
+    expect(useAppSettingsStore(pinia).leftPanelPinned).toBe(true)
     expect(leftPanel(wrapper).attributes('data-open')).toBe('true')
-    expect(useLeftPanelStore(pinia).open).toBe(true)
+    expect(useLeftPanelStore(pinia).visibility).toBe('side')
+    expect(useLeftPanelStore(pinia).panelOpen).toBe(false)
   })
 
-  it('opens the remembered pinned right panel on the next mount', async () => {
+  it('does not auto-open the remembered pinned right panel but opens it docked on small screens', async () => {
     installViewportMatchMedia(600)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     mockSystemLoad()
     seedSop('core', 'Portable Sequence of Play')
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
       realSopSurface: true,
     })
+    const gameDataPanel = useGameDataPanelStore(pinia)
+
+    expect(useAppSettingsStore(pinia).rightPanelPinned).toBe(true)
+    expect(gameDataPanel.sopOpen).toBe(false)
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await flushPromises()
 
     const right = wrapper.find('[data-test="sop-panel"]')
-    expect(useAppSettingsStore(pinia).sopPanelPinned).toBe(true)
+    expect(right.exists()).toBe(true)
     expect(right.find('[data-test="sop-panel-title"]').text()).toBe('Portable Sequence of Play')
   })
 
   it('focuses the Index search input when the Index tab opens and refocuses on reopen', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), true, {
@@ -2227,9 +2251,9 @@ describe('SystemView — resizable and pinnable reader panels', () => {
     const search = leftPanel(wrapper).find('[data-test="index-search"]').element
     expect(document.activeElement).toBe(search)
 
-    panelStore.open = false
+    panelStore.panelOpen = false
     await flushPromises()
-    panelStore.open = true
+    panelStore.panelOpen = true
     await flushPromises()
     await nextTick()
 
@@ -2237,7 +2261,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
   })
 
   it('focuses the first available bookmark or history entry and navigates with arrow keys', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const membership = sharedMembership('sys1', {
       selected_module_id: null,
@@ -2316,7 +2340,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
   })
 
   it('wraps Tree arrow navigation over the visible tree nodes', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(
@@ -2348,7 +2372,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
 
 
   it('toggles module expansion from the tree headers through the left-panel store', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountSystemView(pinia, '/systems/sys1', makeMembership(), false, {
@@ -2384,7 +2408,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
       realSopSurface: true,
     })
     const panelStore = useLeftPanelStore(pinia)
-    panelStore.open = true
+    panelStore.panelOpen = true
     await nextTick()
 
     expect(styleWidth(leftPanel(wrapper))).toBe('350px')
@@ -2398,7 +2422,7 @@ describe('SystemView — resizable and pinnable reader panels', () => {
   })
 })
 
-describe('SystemView — left overlay through the real header and Sheet', () => {
+describe('SystemView — left hover overlay through the real header', () => {
   beforeEach(() => {
     resetSystemMocks()
     localStorage.clear()
@@ -2450,13 +2474,11 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
   }
 
   it('mounts one left-panel content module for both docked and overlay surfaces', async () => {
-    const viewport = installViewportMatchMedia(900)
+    const viewport = installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
-
-    await wrapper.find('[data-test="left-panel-trigger"]').trigger('click')
-    await flushPromises()
+    const panelStore = useLeftPanelStore(pinia)
 
     expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('true')
     expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
@@ -2464,6 +2486,15 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(document.querySelectorAll('[data-test="left-panel-overlay"]')).toHaveLength(0)
 
     viewport.setWidth(600)
+    await flushPromises()
+
+    expect(panelStore.panelOpen).toBe(false)
+    expect(panelStore.visibility).toBe('hidden')
+    expect(isOverlayOpen(wrapper)).toBe(false)
+    expect(wrapper.find('[data-test="left-panel"]').exists()).toBe(false)
+    expect(document.querySelectorAll('[data-test="left-panel-overlay"]')).toHaveLength(0)
+
+    await wrapper.find('[data-test="left-panel-trigger"]').trigger('click')
     await flushPromises()
 
     expect(isOverlayOpen(wrapper)).toBe(true)
@@ -2478,7 +2509,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await nextTick()
     await flushPromises()
 
-    expect(useLeftPanelStore(pinia).open).toBe(false)
+    expect(panelStore.panelOpen).toBe(false)
     expect(wrapper.find('[data-test="left-panel-trigger"]').attributes('aria-pressed')).toBe(
       'false',
     )
@@ -2489,7 +2520,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
   })
 
   it('keeps local tab state and one content instance across docked and overlay transitions', async () => {
-    const viewport = installViewportMatchMedia(900)
+    const viewport = installViewportMatchMedia(600)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
@@ -2497,63 +2528,83 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     panelStore.openToTab('index')
     await flushPromises()
-    const dockedInput = wrapper.find(
-      '[data-test="left-panel"] [data-test="index-search"]',
+    const overlayInput = openOverlay()!.querySelector<HTMLInputElement>(
+      '[data-test="index-search"]',
     )
-    await dockedInput.setValue('terrain')
+    expect(overlayInput).not.toBeNull()
+    overlayInput!.value = 'terrain'
+    overlayInput!.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
     expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
     expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
 
-    viewport.setWidth(600)
+    openOverlay()!.querySelector<HTMLElement>('button[title="Pin panel"]')!.click()
+    await flushPromises()
+
+    const dockedInput = wrapper.find(
+      '[data-test="left-panel"] [data-test="index-search"]',
+    )
+    expect((dockedInput.element as HTMLInputElement).value).toBe('terrain')
+    expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
+
+    wrapper.find('[data-test="left-panel"] button[title="Unpin panel"]').element
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
     await nextTick()
 
     expect(isOverlayOpen(wrapper)).toBe(true)
-    const overlayInput = openOverlay()!.querySelector<HTMLInputElement>(
+    const restoredOverlayInput = openOverlay()!.querySelector<HTMLInputElement>(
       '[data-test="index-search"]',
     )
-    expect(overlayInput?.value).toBe('terrain')
+    expect(restoredOverlayInput?.value).toBe('terrain')
     expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
     expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
 
-    viewport.setWidth(900)
+    viewport.setWidth(1200)
     await flushPromises()
     await nextTick()
 
-    const restoredInput = wrapper.find(
-      '[data-test="left-panel"] [data-test="index-search"]',
-    )
-    expect((restoredInput.element as HTMLInputElement).value).toBe('terrain')
+    const largeInput = wrapper.find('[data-test="left-panel"] [data-test="index-search"]')
+    expect((largeInput.element as HTMLInputElement).value).toBe('terrain')
     expect(document.querySelectorAll('[data-test="index-search"]')).toHaveLength(1)
     expect(document.querySelectorAll('[data-test="left-panel-tablist"]')).toHaveLength(1)
   })
 
-  it('resizes the docked panel once and shares the remembered width with the overlay', async () => {
-    const viewport = installViewportMatchMedia(900)
+  it('shares the remembered width between the hover overlay and the docked panel', async () => {
+    installViewportMatchMedia(600)
     localStorage.setItem('panel-left-width', '250')
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
-    const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
-    await trigger.trigger('click')
-    await flushPromises()
+    const overlay = await openFromHeader(wrapper)
+    expect(styleWidth(overlay)).toBe('250px')
+    expect(document.querySelectorAll('[data-test="left-panel-overlay-resize"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-test="left-panel-resize"]')).toHaveLength(0)
 
-    const docked = wrapper.find('[data-test="left-panel"]')
-    expect(styleWidth(docked)).toBe('250px')
-    expect(document.querySelectorAll('[data-test="left-panel-resize"]')).toHaveLength(1)
-    expect(document.querySelectorAll('[data-test="left-panel-overlay-resize"]')).toHaveLength(0)
-
-    const handle = docked.find('[data-test="left-panel-resize"]')
-    handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
+    const handle = overlay.querySelector<HTMLElement>('[data-test="left-panel-overlay-resize"]')!
+    handle.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
     document.dispatchEvent(new MouseEvent('pointermove', { clientX: 230 }))
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 230 }))
     await nextTick()
 
     expect(localStorage.getItem('panel-left-width')).toBe('280')
-    expect(styleWidth(wrapper.find('[data-test="left-panel"]'))).toBe('280px')
+    expect(styleWidth(openOverlay()!)).toBe('280px')
 
-    viewport.setWidth(600)
+    openOverlay()!.querySelector<HTMLElement>('button[title="Pin panel"]')!.click()
+    await flushPromises()
+
+    expect(isOverlayOpen(wrapper)).toBe(false)
+    const docked = wrapper.find('[data-test="left-panel"]')
+    expect(docked.attributes('data-open')).toBe('true')
+    expect(styleWidth(docked)).toBe('210px')
+    expect(localStorage.getItem('panel-left-width')).toBe('280')
+    expect(document.querySelectorAll('[data-test="left-panel-resize"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-test="left-panel-overlay-resize"]')).toHaveLength(0)
+
+    wrapper.find('[data-test="left-panel"] button[title="Unpin panel"]').element
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
 
     expect(isOverlayOpen(wrapper)).toBe(true)
@@ -2594,27 +2645,27 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     pin!.click()
     await flushPromises()
 
-    expect(appSettings.sidebarPinned).toBe(true)
-    expect(panelStore.open).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(false)
     const docked = wrapper.find('[data-test="left-panel"]')
     expect(docked.attributes('data-open')).toBe('true')
     expect(styleWidth(docked)).toBe('210px')
-    expect(docked.find('button[title="Unpin panel"]').exists()).toBe(false)
+    expect(docked.find('button[title="Unpin panel"]').exists()).toBe(true)
 
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
     await trigger.trigger('click')
     await flushPromises()
 
-    expect(appSettings.sidebarPinned).toBe(false)
-    expect(panelStore.open).toBe(false)
+    expect(appSettings.leftPanelPinned).toBe(false)
+    expect(panelStore.panelOpen).toBe(false)
     expect(isOverlayOpen(wrapper)).toBe(false)
     expect(wrapper.find('[data-test="left-panel"]').exists()).toBe(false)
 
     await trigger.trigger('click')
     await flushPromises()
 
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(true)
     expect(styleWidth(openOverlay()!)).toBe('250px')
     expect(wrapper.find('[data-test="left-panel"]').exists()).toBe(false)
@@ -2633,7 +2684,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     close!.click()
     await flushPromises()
 
-    expect(useLeftPanelStore(pinia).open).toBe(false)
+    expect(useLeftPanelStore(pinia).panelOpen).toBe(false)
     expect(isOverlayOpen(wrapper)).toBe(false)
   })
 
@@ -2658,10 +2709,36 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     expect(router.currentRoute.value.name).toBe('system-rule')
     expect(router.currentRoute.value.params['ruleId']).toBe('core-1')
-    expect(panelStore.open).toBe(false)
+    expect(panelStore.panelOpen).toBe(false)
     expect(wrapper.find('[data-test="left-panel-trigger"]').attributes('aria-pressed')).toBe(
       'false',
     )
+  })
+
+  it('keeps a pinned small-screen side panel open when a Rule is selected', async () => {
+    installViewportMatchMedia(600)
+    localStorage.setItem('settings.leftPanelPinned', 'true')
+    mockSystemLoad()
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia, '/systems/sys1')
+    const panelStore = useLeftPanelStore(pinia)
+    const router = wrapper.vm.$router as ReturnType<typeof buildRouter>
+
+    const node = wrapper
+      .find('[data-test="left-panel"]')
+      .find('button[data-tree-node][data-rule-id="core-1"]')
+    expect(node.exists()).toBe(true)
+
+    await node.trigger('click')
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('system-rule')
+    expect(router.currentRoute.value.params['ruleId']).toBe('core-1')
+    expect(panelStore.pinned).toBe(true)
+    expect(panelStore.visibility).toBe('side')
+    expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('true')
   })
 
   it('restores the left-panel Tree scroll position after closing and reopening the overlay', async () => {
@@ -2678,7 +2755,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     overlay.querySelector<HTMLElement>('[data-test="left-panel-close"]')!.click()
     await flushPromises()
-    expect(useLeftPanelStore(pinia).open).toBe(false)
+    expect(useLeftPanelStore(pinia).panelOpen).toBe(false)
     viewport!.scrollTop = 0
 
     const reopened = await openFromHeader(wrapper)
@@ -2687,14 +2764,12 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
   })
 
   it('restores the docked Tree scroll position after closing and reopening the panel', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
-    await trigger.trigger('click')
-    await flushPromises()
     const viewport = wrapper.find(
       '[data-test="left-panel"] [data-slot="scroll-area-viewport"]',
     ).element as HTMLElement
@@ -2713,13 +2788,15 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
   })
 
   it('focuses the first eligible tree node when the Tree tab opens', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
     const panelStore = useLeftPanelStore(pinia)
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
+    await trigger.trigger('click')
+    await flushPromises()
     await trigger.trigger('click')
     await flushPromises()
     await nextTick()
@@ -2753,37 +2830,31 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(document.activeElement).toBe(treeNodes()[0])
   })
 
-  it('moves an open docked panel into the overlay when the viewport shrinks below the breakpoint', async () => {
-    const viewport = installViewportMatchMedia(900)
+  it('closes an open unpinned side panel when the viewport shrinks below 1024px', async () => {
+    const viewport = installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
     const panelStore = useLeftPanelStore(pinia)
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
-    expect(trigger.attributes('aria-pressed')).toBe('false')
-    expect(isOverlayOpen(wrapper)).toBe(false)
-    expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('false')
-
-    await trigger.trigger('click')
-    await flushPromises()
-
-    expect(panelStore.open).toBe(true)
     expect(trigger.attributes('aria-pressed')).toBe('true')
-    expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('true')
     expect(isOverlayOpen(wrapper)).toBe(false)
+    expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('true')
 
     viewport.setWidth(600)
     await flushPromises()
 
-    expect(panelStore.open).toBe(true)
-    expect(isOverlayOpen(wrapper)).toBe(true)
-    expect(openOverlay()).not.toBeNull()
+    expect(panelStore.panelOpen).toBe(false)
+    expect(panelStore.visibility).toBe('hidden')
+    expect(trigger.attributes('aria-pressed')).toBe('false')
+    expect(isOverlayOpen(wrapper)).toBe(false)
     expect(wrapper.find('[data-test="left-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="left-panel-overlay"]').exists()).toBe(false)
   })
 
-  it('toggles and highlights the left panel from the top-bar button on wide screens', async () => {
-    installViewportMatchMedia(900)
+  it('toggles the left panel from the top-bar button on wide screens', async () => {
+    installViewportMatchMedia(1200)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
@@ -2791,27 +2862,27 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
     const left = wrapper.find('[data-test="left-panel"]')
 
-    expect(trigger.attributes('aria-pressed')).toBe('false')
-    expect(left.attributes('data-open')).toBe('false')
-
-    await trigger.trigger('click')
-    await flushPromises()
-
-    expect(panelStore.open).toBe(true)
     expect(trigger.attributes('aria-pressed')).toBe('true')
     expect(left.attributes('data-open')).toBe('true')
 
     await trigger.trigger('click')
     await flushPromises()
 
-    expect(panelStore.open).toBe(false)
+    expect(panelStore.panelOpen).toBe(false)
     expect(trigger.attributes('aria-pressed')).toBe('false')
     expect(left.attributes('data-open')).toBe('false')
+
+    await trigger.trigger('click')
+    await flushPromises()
+
+    expect(panelStore.panelOpen).toBe(true)
+    expect(trigger.attributes('aria-pressed')).toBe('true')
+    expect(left.attributes('data-open')).toBe('true')
   })
 
-  it('unpins a closed wide-screen panel but still reopens it docked', async () => {
-    installViewportMatchMedia(900)
-    localStorage.setItem('settings.sidebarPinned', 'true')
+  it('keeps the pin preference when closing a large-screen side panel', async () => {
+    installViewportMatchMedia(1200)
+    localStorage.setItem('settings.leftPanelPinned', 'true')
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
@@ -2820,29 +2891,29 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
     const left = wrapper.find('[data-test="left-panel"]')
 
-    expect(appSettings.sidebarPinned).toBe(true)
-    expect(panelStore.open).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(left.attributes('data-open')).toBe('true')
 
     await trigger.trigger('click')
     await flushPromises()
 
-    expect(appSettings.sidebarPinned).toBe(false)
-    expect(panelStore.open).toBe(false)
+    expect(appSettings.leftPanelPinned).toBe(true)
+    expect(panelStore.panelOpen).toBe(false)
     expect(left.attributes('data-open')).toBe('false')
 
     await trigger.trigger('click')
     await flushPromises()
 
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(left.attributes('data-open')).toBe('true')
     expect(isOverlayOpen(wrapper)).toBe(false)
   })
 
   it('keeps pinned left and right panels within a narrow viewport', async () => {
     installViewportMatchMedia(320)
-    localStorage.setItem('settings.sidebarPinned', 'true')
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.leftPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     localStorage.setItem('panel-left-width', '480')
     localStorage.setItem('panel-right-width', '500')
     mockSystemLoad()
@@ -2857,8 +2928,10 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(left.attributes('data-open')).toBe('true')
     expect(styleWidth(left)).toBe('112px')
     const leftControls = left.find('[data-test="left-panel-controls"]')
-    expect(leftControls.find('button').exists()).toBe(false)
+    expect(leftControls.find('button[title="Unpin panel"]').exists()).toBe(true)
 
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await flushPromises()
     const right = wrapper.find('[data-test="sop-panel"]')
     expect(styleWidth(right)).toBe('160px')
     expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
@@ -2868,7 +2941,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
   it('keeps the right header controls reachable at the docked minimum width', async () => {
     installViewportMatchMedia(320)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     mockSystemLoad()
     seedSop('core', 'Portable Sequence of Play')
     const pinia = createPinia()
@@ -2876,6 +2949,8 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
       realSopSurface: true,
     })
 
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await flushPromises()
     const right = wrapper.find('[data-test="sop-panel"]')
     expect((right.element as HTMLElement).style.width).toBe('160px')
 
@@ -2896,30 +2971,25 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
   it('gives the overlay roomier bounds than the docked panel while sharing the remembered width', async () => {
     installViewportMatchMedia(320)
-    localStorage.setItem('settings.sidebarPinned', 'true')
+    localStorage.setItem('settings.leftPanelPinned', 'true')
     localStorage.setItem('panel-left-width', '480')
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
     const panelStore = useLeftPanelStore(pinia)
     const appSettings = useAppSettingsStore(pinia)
-    const trigger = wrapper.find('[data-test="left-panel-trigger"]')
 
     const docked = wrapper.find('[data-test="left-panel"]')
     expect(styleWidth(docked)).toBe('112px')
-    expect(docked.find('button[title="Unpin panel"]').exists()).toBe(false)
+    expect(docked.find('button[title="Unpin panel"]').exists()).toBe(true)
 
-    await trigger.trigger('click')
+    docked.find('button[title="Unpin panel"]').element.dispatchEvent(
+      new MouseEvent('click', { bubbles: true }),
+    )
     await flushPromises()
 
-    expect(appSettings.sidebarPinned).toBe(false)
-    expect(panelStore.open).toBe(false)
-    expect(isOverlayOpen(wrapper)).toBe(false)
-
-    await trigger.trigger('click')
-    await flushPromises()
-
-    expect(panelStore.open).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(false)
+    expect(panelStore.panelOpen).toBe(true)
     const overlay = openOverlay()
     expect(overlay).not.toBeNull()
     expect(styleWidth(overlay!)).toBe('288px')
@@ -2931,14 +3001,14 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     pin!.click()
     await flushPromises()
 
-    expect(panelStore.open).toBe(true)
-    expect(appSettings.sidebarPinned).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
+    expect(appSettings.leftPanelPinned).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(false)
     expect(styleWidth(wrapper.find('[data-test="left-panel"]'))).toBe('112px')
   })
 
   it('highlights a Rule revealed from the Show in tree button for two seconds', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockSystemLoad({ tocDepth: 0, nestedCoreRule: true })
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia, '/systems/sys1/rule/core-1')
@@ -2952,7 +3022,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
       await nextTick()
       await nextTick()
 
-      expect(panelStore.open).toBe(true)
+      expect(panelStore.panelOpen).toBe(true)
       expect(panelStore.activeTab).toBe('tree')
       const node = wrapper
         .find('[data-test="left-panel"]')
@@ -2988,7 +3058,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     await nextTick()
 
     expect(panelStore.activeTab).toBe('tree')
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
 
     const overlay = openOverlay()
     expect(overlay).not.toBeNull()
@@ -3018,13 +3088,13 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
       document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
       await flushPromises()
       expect(panelStore.activeTab).toBe(tab)
-      expect(panelStore.open).toBe(true)
+      expect(panelStore.panelOpen).toBe(true)
 
       ;(document.activeElement as HTMLElement | null)?.blur()
       document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
       await flushPromises()
       expect(panelStore.activeTab).toBe(tab)
-      expect(panelStore.open).toBe(false)
+      expect(panelStore.panelOpen).toBe(false)
     }
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', bubbles: true }))
@@ -3033,7 +3103,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }))
     await flushPromises()
     expect(panelStore.activeTab).toBe('history')
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
   })
 
   it('toggles the Tree shortcut closed without requesting a new tree activation', async () => {
@@ -3045,19 +3115,19 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
     await flushPromises()
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(panelStore.activeTab).toBe('tree')
     expect(panelStore.treeActivatedTick).toBe(1)
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
     await flushPromises()
     await nextTick()
-    expect(panelStore.open).toBe(false)
+    expect(panelStore.panelOpen).toBe(false)
     expect(panelStore.treeActivatedTick).toBe(1)
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
     await flushPromises()
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(panelStore.treeActivatedTick).toBe(2)
   })
 
@@ -3093,7 +3163,7 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
   })
 
   it('toggles the full-screen SOP modal with the s shortcut and blocks it in inputs', async () => {
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     mockSystemLoad()
     seedSop('core', 'Narrow Sequence')
     const pinia = createPinia()
@@ -3170,8 +3240,8 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
     expect(styleWidth(openOverlay()!)).toBe('235px')
   })
 
-  it('docks the panel across the fractional viewport breakpoint and keeps the header trigger actionable', async () => {
-    const viewport = installViewportMatchMedia(767.5)
+  it('docks the panel across the 1024px fractional viewport breakpoint and keeps the header trigger actionable', async () => {
+    const viewport = installViewportMatchMedia(1023.5)
     mockSystemLoad()
     const pinia = createPinia()
     const wrapper = await mountRealShell(pinia)
@@ -3180,20 +3250,59 @@ describe('SystemView — left overlay through the real header and Sheet', () => 
 
     await trigger.trigger('click')
     await flushPromises()
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(true)
     expect(trigger.attributes('aria-pressed')).toBe('true')
 
-    viewport.setWidth(768)
+    viewport.setWidth(1024)
     await flushPromises()
 
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(false)
     expect(wrapper.find('[data-test="left-panel"]').attributes('data-open')).toBe('true')
 
     panelStore.openToTab('history')
     expect(panelStore.activeTab).toBe('history')
-    expect(panelStore.open).toBe(true)
+    expect(panelStore.panelOpen).toBe(true)
+  })
+
+  it('blocks global shortcuts only while the shared tool surface is a full-screen modal', async () => {
+    installViewportMatchMedia(600)
+    mockSystemLoad()
+    seedSop('core', 'Portable Sequence of Play')
+    const pinia = createPinia()
+    const wrapper = await mountRealShell(pinia, '/systems/sys1', {
+      realSopSurface: true,
+    })
+    const shortcutStore = useShortcutStore()
+
+    expect(shortcutStore.modalCount).toBe(0)
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+    expect(shortcutStore.modalCount).toBe(1)
+
+    await wrapper.find('[data-test="sop-panel-pin"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-panel"]').exists()).toBe(true)
+    expect(shortcutStore.modalCount).toBe(0)
+
+    await wrapper.find('[data-test="sop-panel-pin"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(true)
+    expect(shortcutStore.modalCount).toBe(1)
+
+    await wrapper.find('[data-test="sop-panel-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="sop-modal"]').exists()).toBe(false)
+    expect(shortcutStore.modalCount).toBe(0)
+
+    await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
+    await flushPromises()
+    expect(shortcutStore.modalCount).toBe(1)
+    wrapper.unmount()
+    expect(shortcutStore.modalCount).toBe(0)
   })
 
 })
@@ -3277,7 +3386,7 @@ describe('SystemView root TOC', () => {
   })
 
   it('renders the grouped tree from each Module root list in the real shell', async () => {
-    installViewportMatchMedia(900)
+    installViewportMatchMedia(1200)
     mockRootTocLoad(false)
     const wrapper = await mountSystemView(
       createPinia(),

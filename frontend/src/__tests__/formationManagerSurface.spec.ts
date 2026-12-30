@@ -255,7 +255,7 @@ describe('FormationManagerSurface — split panels and in-memory roster', () => 
 
   it('keeps the roster title accessible and pin/close reachable at a narrow docked width', () => {
     installViewportMatchMedia(280)
-    localStorage.setItem('settings.sopPanelPinned', 'true')
+    localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper } = mountSurface()
     const header = wrapper.find('[data-test="formation-manager-panel-header"]')
 
@@ -536,8 +536,8 @@ describe('FormationManagerSurface — split panels and in-memory roster', () => 
 })
 
 describe('FormationManagerSurface — shared responsive tool surface', () => {
-  it('docks above 1500px, uses the full-screen modal at narrow widths, and persists pin state', async () => {
-    const viewport = installViewportMatchMedia(1200)
+  it('uses the full-screen modal on small screens by default, docks on large screens, and persists pin state', async () => {
+    const viewport = installViewportMatchMedia(900)
     const { wrapper, open } = mountSurface()
     const settings = useAppSettingsStore()
 
@@ -547,7 +547,8 @@ describe('FormationManagerSurface — shared responsive tool surface', () => {
     await wrapper.find('[data-test="formation-manager-panel-pin"]').trigger('click')
     await nextTick()
 
-    expect(settings.sopPanelPinned).toBe(true)
+    expect(settings.rightPanelPinned).toBe(true)
+    expect(localStorage.getItem('settings.rightPanelPinned')).toBe('true')
     expect(wrapper.find('[data-test="formation-manager-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(false)
     expect(open.value).toBe(true)
@@ -1221,7 +1222,7 @@ describe('FormationManagerSurface — markers, detail, and Clear Done', () => {
   })
 
   it('renders tile markers, detail marker controls, and Clear Done in the shared modal at narrow widths', async () => {
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     const pinia = createPinia()
     setActivePinia(pinia)
     login()
@@ -1625,7 +1626,7 @@ describe('FormationManagerSurface — unit steps and Support', () => {
   })
 
   it('renders unit step and Support controls in the shared modal at narrow widths', async () => {
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     const pinia = createPinia()
     setActivePinia(pinia)
     login()
@@ -2450,7 +2451,7 @@ describe('FormationManagerSurface — independent units and reassignment', () =>
       ok: true,
       data: { data: stateResource(savedWithFormations()) },
     })
-    installViewportMatchMedia(1200)
+    installViewportMatchMedia(900)
     const { wrapper } = mountSurface({ pinia })
     await flushPromises()
 
@@ -2747,7 +2748,7 @@ describe('FormationManagerSurface — artillery pool and reassignment', () => {
       sideArtillery: { allies: 1 },
       formation: { 'cca-4-arm-bde': { assignedArtilleryPoints: 1 } },
     })
-    const { wrapper } = await mountWith(saved, 1200)
+    const { wrapper } = await mountWith(saved, 900)
 
     expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="side-artillery-pool-note"]').text()).toContain(
@@ -3181,7 +3182,7 @@ describe('FormationManagerSurface — derived Dead Pool', () => {
         },
       },
     })
-    const { wrapper } = await mountWith(saved, 1200)
+    const { wrapper } = await mountWith(saved, 900)
 
     expect(wrapper.find('[data-test="formation-manager-modal"]').exists()).toBe(true)
     const row = deadPoolRow(wrapper, '10-arm-inf-bn')

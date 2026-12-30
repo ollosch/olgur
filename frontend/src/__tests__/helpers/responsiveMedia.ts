@@ -1,7 +1,7 @@
 import { onTestFinished, vi } from 'vitest'
 
-/** Viewport width above which the SOP surface docks as a right panel. */
-export const SOP_PANEL_MIN_WIDTH = 1500
+/** Viewport width at which the shared panel screen size becomes large. */
+export const SCREEN_LARGE_MIN_WIDTH = 1024
 
 const initialInnerWidth = window.innerWidth
 
@@ -24,8 +24,8 @@ function compare(width: number, operator: string, value: number): boolean {
 }
 
 /**
- * Evaluate the media-query forms used by the app. Strict range comparisons are
- * used for fractional-width boundaries such as 1500.5px.
+ * Evaluate the media-query forms used by the app. Range comparisons cover
+ * fractional-width boundaries such as 1023.5px.
  */
 export function evaluateMediaQuery(query: string, width: number): boolean {
   const range = query.match(/\(\s*width\s*(<=|>=|<|>)\s*(-?\d+(?:\.\d+)?)px\s*\)/i)
