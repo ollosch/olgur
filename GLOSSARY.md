@@ -53,7 +53,7 @@ A **Membership** that may manage the **System**, its members, modules, and conte
 _Avoid_: Owner
 
 **Proofreader**:
-A member granted the per-**System** `proofreader` flag by a **System admin**; **System admins** and **Module** editors can also proofread by default. Proofreading requires the ability to view the target entity's **Module** (subscribed **Modules**, or all **Modules** for **System admins**) and is review-only: it records review marks and grants no edit or **Draft content** access.
+A member who may review **Released content** for a **System**. A **Membership** qualifies by holding the per-**System** `proofreader` flag granted by a **System admin**, by being a **System admin**, or by being an **Editor** of the target **Module**. Proofreading also requires being able to view the target **Module** and is review-only: it records review marks on **Released content** and grants no **Module** access, edit, or **Draft content** access.
 _Avoid_: Reviewer
 
 **Editor**:
