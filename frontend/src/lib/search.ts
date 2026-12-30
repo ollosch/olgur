@@ -20,6 +20,26 @@ export type BuiltInSearchResultKind = 'rule' | 'index' | 'table' | 'sop' | 'tool
 /** Built-in and registered result kinds. Registered providers may add their own. */
 export type SearchResultKind = BuiltInSearchResultKind | 'tool-entry' | (string & {})
 
+/** Super Search content scopes. */
+export type SearchScope = 'all' | 'index' | 'tables-tools' | 'units'
+
+/** Tool-declared search intents (currently only unit-group publishing). */
+export type SearchIntent = 'units'
+
+/** Display label for each Super Search scope. */
+export const SEARCH_SCOPE_LABELS: Record<SearchScope, string> = {
+  all: 'All',
+  index: 'Index',
+  'tables-tools': 'Tables & Tools',
+  units: 'Units',
+}
+
+/** Optional filter for tool-published search groups. */
+export interface SearchPublishedGroupFilter {
+  /** Only groups from available providers declaring this search intent. */
+  intent?: SearchIntent
+}
+
 /**
  * Explicit group order slots for every search source: Tables, Sequence of Play,
  * Tools, tool-published groups, Index entries, Rules. Providers carry their

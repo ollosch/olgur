@@ -1,8 +1,10 @@
 import {
   BUILT_IN_SEARCH_PROVIDERS,
   performSearchProviderAction,
+  type SearchIntent,
   type SearchProviderDescriptor,
   type SearchPublishedGroup,
+  type SearchPublishedGroupFilter,
   type SearchResultProvider,
   type SearchTarget,
   type SearchTool,
@@ -27,6 +29,8 @@ export interface SearchToolProvider extends SearchProviderDescriptor {
   names: readonly string[]
   /** Whether the tool is offered in the current active scope. */
   isAvailable: () => boolean
+  /** Optional search intents whose published groups the tool contributes. */
+  searchIntents?: readonly SearchIntent[]
   /** Optional tool-published groups, only collected while available. */
   publishedGroups?: () => readonly SearchPublishedGroup[]
   /** Run the tool action for a matching `tool`/`tool-entry` target. */
@@ -42,8 +46,14 @@ export interface SearchProviderRegistry {
    * metadata then input index.
    */
   toolEntries: () => SearchTool[]
-  /** Available published groups for `SearchInput.publishedGroups`, in provider input order. */
-  publishedGroups: () => SearchPublishedGroup[]
+  /**
+   * Available published groups for `SearchInput.publishedGroups`, in provider
+   * input order. Passing an intent restricts groups to available providers that
+   * declared that search intent.
+   */
+  publishedGroups: (filter?: SearchPublishedGroupFilter) => SearchPublishedGroup[]
+  /** Search intents declared by available tool providers, deduped in order. */
+  availableIntents: () => SearchIntent[]
   /** Dispatch a target action to its owning provider; true when handled. */
   performAction: (target: SearchTarget) => boolean
 }
@@ -84,10 +94,23 @@ export function createSearchProviderRegistry(
           names: provider.names,
           target: { kind: 'tool', toolId: provider.id },
         })),
-    publishedGroups: () =>
+    publishedGroups: (filter = {}) =>
       toolProviders
         .filter((provider) => provider.isAvailable())
+        .filter(
+          (provider) =>
+            filter.intent === undefined ||
+            provider.searchIntents?.includes(filter.intent) === true,
+        )
         .flatMap((provider) => provider.publishedGroups?.() ?? []),
+    availableIntents: () => {
+      const intents = new Set<SearchIntent>()
+      for (const provider of orderedToolProviders) {
+        if (!provider.isAvailable()) continue
+        for (const intent of provider.searchIntents ?? []) intents.add(intent)
+      }
+      return [...intents]
+    },
     performAction: (target) =>
       performSearchProviderAction(resultProviders, target) || performToolAction(target),
   }

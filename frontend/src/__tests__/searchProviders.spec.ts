@@ -188,6 +188,86 @@ describe('search tool registry', () => {
     ])
   })
 
+  it('exposes available search intents and filters published groups by intent', () => {
+    const providers: SearchToolProvider[] = [
+      {
+        id: 'units-alpha',
+        label: 'Unit Alpha',
+        kind: 'tool',
+        order: 0,
+        names: ['Unit Alpha'],
+        isAvailable: () => true,
+        searchIntents: ['units'],
+        publishedGroups: () => [publishedGroup('units-alpha')],
+        action: () => true,
+      },
+      {
+        id: 'plain',
+        label: 'Plain',
+        kind: 'tool',
+        order: 1,
+        names: ['Plain'],
+        isAvailable: () => true,
+        publishedGroups: () => [publishedGroup('plain')],
+        action: () => true,
+      },
+      {
+        id: 'hidden-units',
+        label: 'Hidden Units',
+        kind: 'tool',
+        order: 2,
+        names: ['Hidden Units'],
+        isAvailable: () => false,
+        searchIntents: ['units'],
+        publishedGroups: () => [publishedGroup('hidden-units')],
+        action: () => true,
+      },
+    ]
+    const registry = toolRegistry(providers)
+
+    expect(registry.availableIntents()).toEqual(['units'])
+    expect(registry.publishedGroups().map((group) => group.id)).toEqual([
+      'units-alpha',
+      'plain',
+    ])
+    expect(
+      registry
+        .publishedGroups({ intent: 'units' })
+        .map((group) => group.id),
+    ).toEqual(['units-alpha'])
+  })
+
+  it('reports no available search intents when only unavailable or undeclared providers exist', () => {
+    const providers: SearchToolProvider[] = [
+      {
+        id: 'plain',
+        label: 'Plain',
+        kind: 'tool',
+        order: 0,
+        names: ['Plain'],
+        isAvailable: () => true,
+        publishedGroups: () => [publishedGroup('plain')],
+        action: () => true,
+      },
+      {
+        id: 'hidden-units',
+        label: 'Hidden Units',
+        kind: 'tool',
+        order: 1,
+        names: ['Hidden Units'],
+        isAvailable: () => false,
+        searchIntents: ['units'],
+        publishedGroups: () => [publishedGroup('hidden-units')],
+        action: () => true,
+      },
+    ]
+    const registry = toolRegistry(providers)
+
+    expect(registry.availableIntents()).toEqual([])
+    expect(registry.publishedGroups({ intent: 'units' })).toEqual([])
+    expect(registry.publishedGroups().map((group) => group.id)).toEqual(['plain'])
+  })
+
   it('dispatches tool and tool-entry targets to the matching available provider', () => {
     const alphaAction = vi.fn(() => true)
     const betaAction = vi.fn(() => true)

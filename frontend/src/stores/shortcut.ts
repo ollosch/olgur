@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
+import type { SearchScope } from '@/lib/search'
 
-/** Super Search scope. More scopes are added by their own tickets. */
-export type SearchScope = 'all' | 'index'
+export type { SearchScope }
 
 export const useShortcutStore = defineStore('shortcut', () => {
   /** True when the global search Command overlay is open */

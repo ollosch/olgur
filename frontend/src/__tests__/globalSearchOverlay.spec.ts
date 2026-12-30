@@ -29,6 +29,7 @@ import {
   makeMembership,
   makeRule,
 } from './helpers/fakeContentSource'
+import { makeFormationDatum } from './helpers/formationFixtures'
 import type { GameDatum, IndexEntry, ModulePermissions, Rule } from '@/types/domain'
 
 const draftReader: Partial<ModulePermissions> = {
@@ -1122,6 +1123,185 @@ describe('GlobalSearchOverlay — Index scope', () => {
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('Movement')
     expect(wrapper.text()).toContain('Move through terrain.')
     expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(1)
+  })
+})
+
+describe('GlobalSearchOverlay — content scopes', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    localStorage.clear()
+  })
+
+  it('restricts tables-tools to Tables, Sequence of Play, and Tools entries only', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      slug: 'asl',
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: { core: [rule('tables-rule', 'core', '1.1', 'Tables Rule')] },
+      index: {
+        core: [
+          makeIndexEntry('tables-entry', {
+            module_id: 'core',
+            term: 'Tables Entry',
+            definition: 'Tables definition.',
+          }),
+        ],
+      },
+      gameData: {
+        core: [
+          makeGameDatum('tables-data', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Tables Data',
+            slug: 'tables-data',
+          }),
+          makeGameDatum('tables-sop', {
+            module_id: 'core',
+            type: 'sop',
+            name: 'Tables Sequence of Play',
+            slug: 'tables-sop',
+            content: { title: 'Tables Sequence of Play' },
+          }),
+        ],
+      },
+    })
+    useShortcutStore().openSearch('tables-tools')
+    const wrapper = mountOverlay(pinia)
+
+    expect(wrapper.find('[data-test="search-scope"]').text()).toBe('Tables & Tools')
+    expect(wrapper.find('[data-test="index-letter-bar"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Type to search tables and tools…')
+
+    await wrapper.find('input').setValue('tables')
+
+    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual([
+      'Tables',
+      'Sequence of Play',
+      'Tools',
+    ])
+    expect(wrapper.find('[data-test="search-table-result"]').text()).toContain('Tables Data')
+    expect(wrapper.find('[data-test="search-sop-result"]').text()).toContain(
+      'Tables Sequence of Play',
+    )
+    expect(
+      wrapper.find('[data-test="search-tool-result"][data-tool-id="tables"]').exists(),
+    ).toBe(true)
+    expect(wrapper.text()).not.toContain('Tables Rule')
+    expect(wrapper.text()).not.toContain('Tables definition.')
+    expect(wrapper.find('[data-test="search-tool-entry-result"]').exists()).toBe(false)
+
+    useShortcutStore().overlayOpen = false
+    await nextTick()
+    expect(useShortcutStore().searchScope).toBe('all')
+  })
+
+  it('excludes published tool-entry groups from tables-tools', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      slug: 'asl',
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: { core: [rule('woods-rule', 'core', '1.1', 'Woods Rule')] },
+      index: {
+        core: [
+          makeIndexEntry('woods-entry', {
+            module_id: 'core',
+            term: 'Woods Entry',
+            definition: 'Woods definition.',
+          }),
+        ],
+      },
+      gameData: {
+        core: [
+          makeGameDatum('woods-table', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Woods Table',
+            slug: 'woods-table',
+          }),
+        ],
+      },
+    })
+    useShortcutStore().openSearch('tables-tools')
+    const wrapper = mountOverlay(pinia)
+
+    await wrapper.find('input').setValue('woods')
+
+    expect(wrapper.find('[data-test="search-table-result"]').text()).toContain('Woods Table')
+    expect(wrapper.text()).not.toContain('Woods Rule')
+    expect(wrapper.text()).not.toContain('Woods definition.')
+    expect(wrapper.find('[data-test="search-tool-entry-result"]').exists()).toBe(false)
+  })
+
+  it('shows only unit provider groups in units scope and never shows built-ins or BCS formations', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      slug: 'bcs',
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: { core: [rule('unit-rule', 'core', '1.1', 'Unit Rule')] },
+      index: {
+        core: [
+          makeIndexEntry('unit-entry', {
+            module_id: 'core',
+            term: 'Unit Entry',
+            definition: 'Unit definition.',
+          }),
+        ],
+      },
+      gameData: {
+        core: [
+          makeGameDatum('unit-table', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Unit Table',
+            slug: 'unit-table',
+          }),
+          makeFormationDatum('formation-arracourt', { module_id: 'core' }),
+        ],
+      },
+    })
+    useShortcutStore().openSearch('units')
+    const wrapper = mountOverlay(pinia)
+
+    expect(wrapper.find('[data-test="search-scope"]').text()).toBe('Units')
+    expect(wrapper.text()).toContain('No units available.')
+
+    await wrapper.find('input').setValue('unit')
+
+    expect(wrapper.text()).toContain('No results')
+    expect(wrapper.text()).not.toContain('Unit Rule')
+    expect(wrapper.text()).not.toContain('Unit Entry')
+    expect(wrapper.find('[data-test="search-table-result"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="search-tool-entry-result"]').exists()).toBe(false)
+
+    useShortcutStore().overlayOpen = false
+    await nextTick()
+    expect(useShortcutStore().searchScope).toBe('all')
+    useShortcutStore().overlayOpen = true
+    await nextTick()
+    expect(wrapper.find('[data-test="search-scope"]').exists()).toBe(false)
+  })
+
+  it('resets tables-tools scope to all when the overlay closes', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedSearch({
+      modules: [{ id: 'core', isCore: true }],
+      membership: makeMembership('sys1', { selected_module_id: null }),
+    })
+    useShortcutStore().openSearch('tables-tools')
+    const wrapper = mountOverlay(pinia)
+
+    expect(wrapper.find('[data-test="search-scope"]').text()).toBe('Tables & Tools')
+    useShortcutStore().overlayOpen = false
+    await nextTick()
+    expect(useShortcutStore().searchScope).toBe('all')
   })
 })
 

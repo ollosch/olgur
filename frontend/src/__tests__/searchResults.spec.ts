@@ -93,13 +93,37 @@ describe('assembleSearchInput', () => {
         definition: 'Fire definition.',
       }),
     ]
+    const toolEntriesSpy = vi.fn(toolEntries)
+    const publishedGroupsSpy = vi.fn(() => [publishedGroup()])
 
-    const input = assembleSearchInput({
-      query: 'fire',
-      indexEntries,
-      activeModuleIds: ['core'],
-      visibleIndexEntryIds: new Set(['idx-1']),
-    })
+    const input = assembleSearchInput(
+      {
+        query: 'fire',
+        rules: [makeRule('rule-1', { module_id: 'core', number: '1.1', title: 'Fire' })],
+        indexEntries,
+        tables: [
+          makeGameDatum('table-1', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Fire Table',
+            slug: 'fire-table',
+          }),
+        ],
+        sop: makeGameDatum('sop-1', {
+          module_id: 'core',
+          type: 'sop',
+          name: 'Sequence of Play',
+          slug: 'sop',
+        }),
+        activeModuleIds: ['core'],
+        visibleIndexEntryIds: new Set(['idx-1']),
+        toolRegistry: {
+          toolEntries: toolEntriesSpy,
+          publishedGroups: publishedGroupsSpy,
+        },
+      },
+      'index',
+    )
 
     expect(input).toEqual({
       query: 'fire',
@@ -112,6 +136,130 @@ describe('assembleSearchInput', () => {
     expect('sop' in input).toBe(false)
     expect('tools' in input).toBe(false)
     expect('publishedGroups' in input).toBe(false)
+    expect(toolEntriesSpy).not.toHaveBeenCalled()
+    expect(publishedGroupsSpy).not.toHaveBeenCalled()
+  })
+
+  it('assembles the tables-tools scope with Tables, SOP, and Tools entries only', () => {
+    const tables = [
+      makeGameDatum('table-1', {
+        module_id: 'core',
+        type: 'table',
+        name: 'Fire Table',
+        slug: 'fire-table',
+      }),
+    ]
+    const sop = makeGameDatum('sop-1', {
+      module_id: 'core',
+      type: 'sop',
+      name: 'Sequence of Play',
+      slug: 'sop',
+    })
+    const toolEntriesSpy = vi.fn(toolEntries)
+    const publishedGroupsSpy = vi.fn(() => [publishedGroup()])
+
+    const input = assembleSearchInput(
+      {
+        query: 'fire',
+        rules: [makeRule('rule-1', { module_id: 'core', number: '1.1', title: 'Fire' })],
+        indexEntries: [
+          makeIndexEntry('idx-1', {
+            module_id: 'core',
+            term: 'Fire',
+            definition: 'Fire definition.',
+          }),
+        ],
+        tables,
+        sop,
+        activeModuleIds: ['core'],
+        visibleIndexEntryIds: new Set(['idx-1']),
+        toolRegistry: {
+          toolEntries: toolEntriesSpy,
+          publishedGroups: publishedGroupsSpy,
+        },
+      },
+      'tables-tools',
+    )
+
+    expect(input).toEqual({
+      query: 'fire',
+      tables,
+      sop,
+      activeModuleIds: ['core'],
+      tools: toolEntries(),
+    })
+    expect('rules' in input).toBe(false)
+    expect('indexEntries' in input).toBe(false)
+    expect('visibleIndexEntryIds' in input).toBe(false)
+    expect('publishedGroups' in input).toBe(false)
+    expect(toolEntriesSpy).toHaveBeenCalledTimes(1)
+    expect(publishedGroupsSpy).not.toHaveBeenCalled()
+  })
+
+  it('assembles the units scope with only unit-intent published groups', () => {
+    const unitGroup: SearchPublishedGroup = {
+      id: 'units',
+      label: 'Vehicles',
+      entries: [
+        {
+          id: 'panther',
+          label: 'PzKpfw V Panther',
+          target: { toolId: 'tank', entryId: 'panther' },
+        },
+      ],
+    }
+    const toolEntriesSpy = vi.fn(toolEntries)
+    const publishedGroupsSpy = vi.fn(
+      (filter?: { intent?: 'units' }) =>
+        filter?.intent === 'units' ? [unitGroup] : [publishedGroup()],
+    )
+
+    const input = assembleSearchInput(
+      {
+        query: 'panther',
+        rules: [makeRule('rule-1', { module_id: 'core', number: '1.1', title: 'Panther' })],
+        indexEntries: [
+          makeIndexEntry('idx-1', {
+            module_id: 'core',
+            term: 'Panther',
+            definition: 'Panther definition.',
+          }),
+        ],
+        tables: [
+          makeGameDatum('table-1', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Panther Table',
+            slug: 'panther-table',
+          }),
+        ],
+        sop: makeGameDatum('sop-1', {
+          module_id: 'core',
+          type: 'sop',
+          name: 'Sequence of Play',
+          slug: 'sop',
+        }),
+        activeModuleIds: ['core'],
+        visibleIndexEntryIds: new Set(['idx-1']),
+        toolRegistry: {
+          toolEntries: toolEntriesSpy,
+          publishedGroups: publishedGroupsSpy,
+        },
+      },
+      'units',
+    )
+
+    expect(input).toEqual({
+      query: 'panther',
+      publishedGroups: [unitGroup],
+    })
+    expect('rules' in input).toBe(false)
+    expect('indexEntries' in input).toBe(false)
+    expect('tables' in input).toBe(false)
+    expect('sop' in input).toBe(false)
+    expect('tools' in input).toBe(false)
+    expect(toolEntriesSpy).not.toHaveBeenCalled()
+    expect(publishedGroupsSpy).toHaveBeenCalledWith({ intent: 'units' })
   })
 })
 

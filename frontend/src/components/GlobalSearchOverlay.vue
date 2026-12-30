@@ -8,6 +8,7 @@ import { useContentStore } from '@/stores/content'
 import { useInteractionStore } from '@/stores/interaction'
 import {
   INDEX_LETTER_BROWSE_CAP,
+  SEARCH_SCOPE_LABELS,
   indexBrowseLetters,
   indexEntriesForLetter,
   paginateItems,
@@ -40,6 +41,33 @@ const activeLetter = ref<string | null>(null)
 const showAllLetterEntries = ref(false)
 
 const isIndexScope = computed((): boolean => shortcutStore.searchScope === 'index')
+const isAllScope = computed((): boolean => shortcutStore.searchScope === 'all')
+const scopeLabel = computed((): string => SEARCH_SCOPE_LABELS[shortcutStore.searchScope])
+const unitsAvailable = computed((): boolean =>
+  searchRegistry.availableIntents().includes('units'),
+)
+const searchPlaceholder = computed((): string => {
+  switch (shortcutStore.searchScope) {
+    case 'index':
+      return 'Search index…'
+    case 'tables-tools':
+      return 'Search tables & tools…'
+    case 'units':
+      return 'Search units…'
+    default:
+      return 'Search rules, index, tables & tools…'
+  }
+})
+const emptyMessage = computed((): string => {
+  switch (shortcutStore.searchScope) {
+    case 'tables-tools':
+      return 'Type to search tables and tools…'
+    case 'units':
+      return unitsAvailable.value ? 'Type to search units…' : 'No units available.'
+    default:
+      return 'Type to search rules, index, tables, and tools…'
+  }
+})
 const trimmedQuery = computed((): string => query.value.trim())
 const hasQuery = computed((): boolean => trimmedQuery.value.length > 0)
 const activeModuleIds = computed((): string[] =>
@@ -84,39 +112,26 @@ watch(
 
 // ── Ranking + search ─────────────────────────────────────────────────────────
 
-const fullSearchGroups = computed((): SearchGroup[] =>
+const searchGroups = computed((): SearchGroup[] =>
   search(
-    assembleSearchInput({
-      query: query.value,
-      rules: contentStore.allRules,
-      indexEntries: contentStore.allIndexEntries,
-      tables: contentStore.activeTables,
-      sop: contentStore.activeSop,
-      activeModuleIds: activeModuleIds.value,
-      visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
-      toolRegistry: searchRegistry,
-    }),
+    assembleSearchInput(
+      {
+        query: query.value,
+        rules: contentStore.allRules,
+        indexEntries: contentStore.allIndexEntries,
+        tables: contentStore.activeTables,
+        sop: contentStore.activeSop,
+        activeModuleIds: activeModuleIds.value,
+        visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
+        toolRegistry: searchRegistry,
+      },
+      shortcutStore.searchScope,
+    ),
     {
       expandedGroupKeys: expandedGroupKeys.value,
       providers: searchRegistry.providers,
     },
   ),
-)
-
-const indexScopeGroups = computed((): SearchGroup[] =>
-  search(
-    assembleSearchInput({
-      query: query.value,
-      indexEntries: contentStore.allIndexEntries,
-      activeModuleIds: activeModuleIds.value,
-      visibleIndexEntryIds: contentStore.visibleIndexEntryIds,
-    }),
-    { expandedGroupKeys: expandedGroupKeys.value },
-  ),
-)
-
-const searchGroups = computed((): SearchGroup[] =>
-  isIndexScope.value ? indexScopeGroups.value : fullSearchGroups.value,
 )
 
 const rootIndexEntries = computed(() =>
@@ -279,20 +294,16 @@ function onKeyDown(e: KeyboardEvent): void {
           ref="inputRef"
           v-model="query"
           type="text"
-          :placeholder="
-            isIndexScope
-              ? 'Search index…'
-              : 'Search rules, index, tables & tools…'
-          "
+          :placeholder="searchPlaceholder"
           class="flex-1 bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground"
           @keydown="onKeyDown"
         />
         <span
-          v-if="isIndexScope"
+          v-if="!isAllScope"
           data-test="search-scope"
           class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
         >
-          Index
+          {{ scopeLabel }}
         </span>
       </div>
 
@@ -482,7 +493,7 @@ function onKeyDown(e: KeyboardEvent): void {
 
         <!-- Empty state (no query) -->
         <div v-else class="px-4 py-8 text-xs text-muted-foreground text-center">
-          Type to search rules, index, tables, and tools…
+          {{ emptyMessage }}
         </div>
       </div>
     </DialogContent>

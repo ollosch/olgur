@@ -3,7 +3,9 @@ import type {
   SearchGroup,
   SearchInput,
   SearchPublishedGroup,
+  SearchPublishedGroupFilter,
   SearchResult,
+  SearchScope,
   SearchTool,
 } from '@/lib/search'
 
@@ -18,17 +20,47 @@ export interface SearchInputSource {
   visibleIndexEntryIds?: SearchInput['visibleIndexEntryIds']
   toolRegistry?: {
     toolEntries: () => readonly SearchTool[]
-    publishedGroups: () => readonly SearchPublishedGroup[]
+    publishedGroups: (
+      filter?: SearchPublishedGroupFilter,
+    ) => readonly SearchPublishedGroup[]
   }
 }
 
 /**
- * One assembly path for every search surface. The overlay passes all content
- * projections plus its tool registry; its Index scope passes only the Index
- * subset.
+ * One assembly path for every search surface and Super Search scope. The
+ * overlay passes all content projections plus its tool registry; the scope
+ * narrows the assembled input so scope fields cannot drift.
  */
-export function assembleSearchInput(source: SearchInputSource): SearchInput {
+export function assembleSearchInput(
+  source: SearchInputSource,
+  scope: SearchScope = 'all',
+): SearchInput {
   const input: SearchInput = { query: source.query }
+
+  if (scope === 'index') {
+    if (source.indexEntries !== undefined) input.indexEntries = source.indexEntries
+    if (source.activeModuleIds !== undefined) input.activeModuleIds = source.activeModuleIds
+    if (source.visibleIndexEntryIds !== undefined) {
+      input.visibleIndexEntryIds = source.visibleIndexEntryIds
+    }
+    return input
+  }
+
+  if (scope === 'units') {
+    if (source.toolRegistry) {
+      input.publishedGroups = source.toolRegistry.publishedGroups({ intent: 'units' })
+    }
+    return input
+  }
+
+  if (scope === 'tables-tools') {
+    if (source.tables !== undefined) input.tables = source.tables
+    if (source.sop !== undefined) input.sop = source.sop
+    if (source.activeModuleIds !== undefined) input.activeModuleIds = source.activeModuleIds
+    if (source.toolRegistry) input.tools = source.toolRegistry.toolEntries()
+    return input
+  }
+
   if (source.rules !== undefined) input.rules = source.rules
   if (source.indexEntries !== undefined) input.indexEntries = source.indexEntries
   if (source.tables !== undefined) input.tables = source.tables
