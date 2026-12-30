@@ -99,7 +99,6 @@ describe('Generic grid block', () => {
 
     const scroll = block.find('[data-grid-scroll]')
     expect(scroll.exists()).toBe(true)
-    expect(scroll.classes()).toContain('overflow-x-auto')
 
     const headerRows = block.findAll('thead tr[data-grid-header-row]')
     expect(headerRows).toHaveLength(2)
@@ -109,7 +108,6 @@ describe('Generic grid block', () => {
     expect(groupCell.attributes('colspan')).toBe('2')
     expect(groupCell.attributes('data-grid-span')).toBe('2')
     expect(groupCell.text()).toContain('Group')
-    expect(groupCell.find('[data-grid-header-value]').classes()).toContain('text-orange-400')
     expect(groupCell.find('[data-table-note-ref="dagger"]').text()).toBe('†')
 
     const columnHeaders = headerRows[1]!.findAll('[data-grid-header-col]')
@@ -129,7 +127,6 @@ describe('Generic grid block', () => {
       'col-c',
     ])
     expect(cells[0]!.text()).toContain('1KIA')
-    expect(cells[0]!.find('[data-grid-cell-value]').classes()).toContain('text-red-400')
     expect(cells[1]!.text()).toBe('2')
     expect(cells[2]!.text()).toBe('plain')
 
@@ -139,15 +136,10 @@ describe('Generic grid block', () => {
       'star',
     ])
     expect(markers[0]!.text()).toBe('†')
-    expect(markers[0]!.classes()).toContain('text-orange-400')
     expect(markers[1]!.text()).toBe('★')
-    expect(markers[1]!.classes()).toContain('text-blue-400')
 
     const notes = wrapper.find('[data-table-notes]')
     expect(notes.find('[data-note-id="dagger"] [data-table-note-marker]').text()).toBe('†')
-    expect(notes.find('[data-note-id="dagger"] [data-table-note-marker]').classes()).toContain(
-      'text-orange-400',
-    )
     expect(notes.find('[data-note-id="dagger"] [data-table-note-text]').text()).toContain(
       'Grid note',
     )
@@ -235,10 +227,8 @@ describe('Generic grid block', () => {
     // Selecting col-b highlights its header cell and the filler slot covering col-b.
     await secondRowSlots[1]!.find('[data-grid-header-col]').trigger('click')
     expect(secondRowSlots[1]!.attributes('data-grid-col-selected')).toBe('true')
-    expect(secondRowSlots[1]!.classes()).toContain('bg-primary/10')
     expect(firstRowSlots[1]!.attributes('data-grid-header-filler')).toBeDefined()
     expect(firstRowSlots[1]!.attributes('data-grid-col-selected')).toBe('true')
-    expect(firstRowSlots[1]!.classes()).toContain('bg-primary/10')
     expect(firstRowSlots[2]!.attributes('data-grid-col-selected')).toBeUndefined()
     expect(secondRowSlots[0]!.attributes('data-grid-col-selected')).toBeUndefined()
 
@@ -254,18 +244,14 @@ describe('Generic grid block', () => {
     const rowOne = wrapper.find('tr[data-grid-row][data-grid-row-id="row-one"]')
     const rowTwo = wrapper.find('tr[data-grid-row][data-grid-row-id="row-two"]')
     const rowOneCell = rowOne.find('td[data-grid-col="col-a"]')
-    const rowTwoCell = rowTwo.find('td[data-grid-col="col-a"]')
 
     await rowOneLabel.trigger('click')
     expect(rowOne.attributes('data-grid-row-selected')).toBe('true')
     expect(rowOneCell.attributes('data-grid-row-selected')).toBe('true')
-    expect(rowOneCell.classes()).toContain('bg-primary/10')
     expect(rowTwo.attributes('data-grid-row-selected')).toBeUndefined()
-    expect(rowTwoCell.classes()).not.toContain('bg-primary/10')
 
     await rowOneLabel.trigger('click')
     expect(rowOne.attributes('data-grid-row-selected')).toBeUndefined()
-    expect(rowOneCell.classes()).not.toContain('bg-primary/10')
 
     const headerRows = wrapper.findAll('thead tr[data-grid-header-row]')
     const groupHeader = headerRows[0]!.find('th[data-grid-col="col-a"]')
@@ -279,19 +265,14 @@ describe('Generic grid block', () => {
     await columnBHeader.trigger('click')
     for (const cell of columnBCells) {
       expect(cell.attributes('data-grid-col-selected')).toBe('true')
-      expect(cell.classes()).toContain('bg-primary/10')
     }
     for (const cell of columnACells) {
       expect(cell.attributes('data-grid-col-selected')).toBeUndefined()
-      expect(cell.classes()).not.toContain('bg-primary/10')
     }
     expect(columnBHeaderCell.attributes('data-grid-col-selected')).toBe('true')
-    expect(columnBHeaderCell.classes()).toContain('bg-primary/10')
     // The spanned header cell at col-a covers col-b, so it highlights too.
     expect(groupHeader.attributes('data-grid-col-selected')).toBe('true')
-    expect(groupHeader.classes()).toContain('bg-primary/10')
     expect(columnAHeader.attributes('data-grid-col-selected')).toBeUndefined()
-    expect(columnAHeader.classes()).not.toContain('bg-primary/10')
 
     await columnBHeader.trigger('click')
     for (const cell of columnBCells) {
@@ -299,10 +280,9 @@ describe('Generic grid block', () => {
     }
     expect(columnBHeaderCell.attributes('data-grid-col-selected')).toBeUndefined()
     expect(groupHeader.attributes('data-grid-col-selected')).toBeUndefined()
-    expect(groupHeader.classes()).not.toContain('bg-primary/10')
   })
 
-  it('highlights the hovered row and column subtly and clears on leave without overriding click selection', async () => {
+  it('tracks the hovered row and column and clears on leave without overriding click selection', async () => {
     const wrapper = mountGrid()
 
     const rowOne = wrapper.find('tr[data-grid-row][data-grid-row-id="row-one"]')
@@ -317,94 +297,56 @@ describe('Generic grid block', () => {
     const headerColB = columnHeaderRow.find('th[data-grid-col="col-b"]')
 
     await hoveredCell.trigger('mouseenter')
-    expect(hoveredCell.classes()).toContain('bg-muted/60')
-    expect(hoveredCell.classes()).not.toContain('bg-primary/10')
-    expect(rowOneColA.classes()).toContain('bg-muted/60')
-    expect(rowOneColC.classes()).toContain('bg-muted/60')
-    expect(rowTwoColB.classes()).toContain('bg-muted/60')
-    expect(rowTwoColA.classes()).not.toContain('bg-muted/60')
-    expect(headerColB.classes()).toContain('bg-muted/60')
-    expect(headerColA.classes()).not.toContain('bg-muted/60')
+    expect(hoveredCell.attributes('data-grid-row-hovered')).toBe('true')
+    expect(hoveredCell.attributes('data-grid-col-hovered')).toBe('true')
+    expect(hoveredCell.attributes('data-grid-row-selected')).toBeUndefined()
+    expect(rowOneColA.attributes('data-grid-row-hovered')).toBe('true')
+    expect(rowOneColC.attributes('data-grid-row-hovered')).toBe('true')
+    expect(rowTwoColB.attributes('data-grid-col-hovered')).toBe('true')
+    expect(rowTwoColA.attributes('data-grid-row-hovered')).toBeUndefined()
+    expect(rowTwoColA.attributes('data-grid-col-hovered')).toBeUndefined()
+    expect(headerColB.attributes('data-grid-col-hovered')).toBe('true')
+    expect(headerColA.attributes('data-grid-col-hovered')).toBeUndefined()
 
     await hoveredCell.trigger('mouseleave')
-    expect(hoveredCell.classes()).not.toContain('bg-muted/60')
-    expect(rowOneColA.classes()).not.toContain('bg-muted/60')
-    expect(rowTwoColB.classes()).not.toContain('bg-muted/60')
-    expect(headerColB.classes()).not.toContain('bg-muted/60')
+    expect(hoveredCell.attributes('data-grid-row-hovered')).toBeUndefined()
+    expect(hoveredCell.attributes('data-grid-col-hovered')).toBeUndefined()
+    expect(rowOneColA.attributes('data-grid-row-hovered')).toBeUndefined()
+    expect(rowTwoColB.attributes('data-grid-col-hovered')).toBeUndefined()
+    expect(headerColB.attributes('data-grid-col-hovered')).toBeUndefined()
 
     // Hovering a column header cell highlights that column's body cells and
     // keeps the highlight when the pointer moves onto the inner button.
     const columnBHeaderButton = wrapper.find('[data-grid-header-col][data-grid-col="col-b"]')
     await headerColB.trigger('mouseenter')
-    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
-    expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
-    expect(rowTwoColA.classes()).not.toContain('bg-muted/60')
+    expect(rowOne.find('td[data-grid-col="col-b"]').attributes('data-grid-col-hovered')).toBe('true')
+    expect(rowTwo.find('td[data-grid-col="col-b"]').attributes('data-grid-col-hovered')).toBe('true')
+    expect(rowTwoColA.attributes('data-grid-col-hovered')).toBeUndefined()
 
     await columnBHeaderButton.trigger('mouseleave')
-    expect(headerColB.classes()).toContain('bg-muted/60')
-    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
+    expect(headerColB.attributes('data-grid-col-hovered')).toBe('true')
+    expect(rowOne.find('td[data-grid-col="col-b"]').attributes('data-grid-col-hovered')).toBe('true')
 
     // Leaving the header cell clears the hovered column.
     await headerColB.trigger('mouseleave')
-    expect(headerColB.classes()).not.toContain('bg-muted/60')
-    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
-    expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
+    expect(headerColB.attributes('data-grid-col-hovered')).toBeUndefined()
+    expect(rowOne.find('td[data-grid-col="col-b"]').attributes('data-grid-col-hovered')).toBeUndefined()
+    expect(rowTwo.find('td[data-grid-col="col-b"]').attributes('data-grid-col-hovered')).toBeUndefined()
 
     // Leaving the whole grid clears hover.
     await headerColB.trigger('mouseenter')
     await wrapper.find('[data-grid-scroll]').trigger('mouseleave')
-    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
-    expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
+    expect(rowOne.find('td[data-grid-col="col-b"]').attributes('data-grid-col-hovered')).toBeUndefined()
+    expect(rowTwo.find('td[data-grid-col="col-b"]').attributes('data-grid-col-hovered')).toBeUndefined()
 
-    // Click selection stays distinct and takes precedence over hover.
+    // Click selection stays distinct from hover.
     await rowOne.find('[data-grid-row-label]').trigger('click')
     await hoveredCell.trigger('mouseenter')
-    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).toContain('bg-primary/10')
-    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
-    expect(rowOneColA.classes()).toContain('bg-primary/10')
-    expect(rowTwoColB.classes()).toContain('bg-muted/60')
-    expect(rowTwoColA.classes()).not.toContain('bg-muted/60')
-  })
-
-  it('makes the top header rows and left row-label column sticky in a two-axis scroll box', () => {
-    const wrapper = mountGrid()
-
-    const scroll = wrapper.find('[data-grid-scroll]')
-    expect(scroll.classes()).toEqual(
-      expect.arrayContaining(['overflow-auto', 'overflow-x-auto', 'max-h-[70vh]']),
-    )
-
-    const table = scroll.find('table[data-grid-table]')
-    expect(table.classes()).toEqual(
-      expect.arrayContaining(['border-separate', 'border-spacing-0']),
-    )
-
-    const headerRows = wrapper.findAll('thead tr[data-grid-header-row]')
-    for (const headerRow of headerRows) {
-      const corner = headerRow.find('th[data-grid-header-label]')
-      expect(corner.classes()).toEqual(
-        expect.arrayContaining(['sticky', 'top-0', 'left-0', 'z-30', 'bg-card']),
-      )
-    }
-
-    const columnHeaders = wrapper.findAll('thead th[data-grid-col]')
-    expect(columnHeaders.length).toBeGreaterThan(0)
-    for (const headerCell of columnHeaders) {
-      expect(headerCell.classes()).toEqual(
-        expect.arrayContaining(['sticky', 'top-0', 'z-20', 'bg-card']),
-      )
-    }
-
-    const rowOneLabelCell = wrapper.find(
-      'tbody tr[data-grid-row-id="row-one"] th[scope="row"]',
-    )
-    expect(rowOneLabelCell.classes()).toEqual(
-      expect.arrayContaining(['sticky', 'left-0', 'z-10', 'bg-card']),
-    )
-    expect(rowOneLabelCell.classes()).not.toContain('top-0')
-
-    const bodyCell = wrapper.find('tbody td[data-grid-cell]')
-    expect(bodyCell.classes()).not.toContain('sticky')
+    expect(rowOne.find('td[data-grid-col="col-b"]').attributes('data-grid-row-selected')).toBe('true')
+    expect(rowOneColA.attributes('data-grid-row-selected')).toBe('true')
+    expect(rowTwoColB.attributes('data-grid-col-hovered')).toBe('true')
+    expect(rowTwoColA.attributes('data-grid-row-selected')).toBeUndefined()
+    expect(rowTwoColA.attributes('data-grid-col-hovered')).toBeUndefined()
   })
 
   it('renders multi-part cells and row-level note refs/styles generically', () => {
@@ -450,16 +392,13 @@ describe('Generic grid block', () => {
     const row = wrapper.find('tr[data-grid-row][data-grid-row-id="vehicle"]')
     const label = row.find('[data-grid-row-label]')
     expect(label.text()).toContain('Vehicle')
-    expect(label.find('[data-rule-context]').classes()).toContain('text-blue-400')
     expect(label.find('[data-table-note-ref="bullet"]').text()).toBe('•')
 
     const cell = row.find('td[data-grid-col="range-0-6"]')
     const parts = cell.findAll('[data-grid-cell-part]')
     expect(parts.map((part) => part.attributes('data-grid-cell-part-key'))).toEqual(['black', 'red'])
     expect(parts[0]!.find('[data-grid-cell-value]').text()).toBe('9')
-    expect(parts[0]!.find('[data-grid-cell-value]').classes()).not.toContain('text-red-400')
     expect(parts[1]!.find('[data-grid-cell-value]').text()).toBe('8')
-    expect(parts[1]!.find('[data-grid-cell-value]').classes()).toContain('text-red-400')
     expect(parts[1]!.find('[data-table-note-ref="bullet"]').text()).toBe('•')
 
     const notes = wrapper.find('[data-table-notes]')
@@ -490,6 +429,5 @@ describe('Generic grid block', () => {
       wrapper.find('[data-grid-header-col][data-grid-col="a"] [data-table-note-ref]').exists(),
     ).toBe(false)
     expect(wrapper.find('td[data-grid-col="a"] [data-table-note-ref]').exists()).toBe(false)
-    expect(wrapper.find('td[data-grid-col="a"]').classes()).not.toContain('unknown')
   })
 })

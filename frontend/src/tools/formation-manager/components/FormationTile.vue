@@ -106,6 +106,7 @@ const supportUnderline = computed(
     data-test="formation-tile"
     :data-formation-id="formation.formationId"
     :data-done="formation.done ? 'true' : 'false'"
+    :data-done-visible="doneVisible ? 'true' : 'false'"
     class="overflow-hidden rounded border shadow-sm transition-colors"
     :class="[
       selected

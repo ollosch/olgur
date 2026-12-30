@@ -49,6 +49,7 @@ function onOverlayOpenChange(open: boolean): void {
   <div
     v-if="panelStore.docked"
     data-test="left-panel"
+    :data-open="panelStore.open ? 'true' : 'false'"
     :class="[
       'border-r border-border shrink-0 h-full flex-col relative',
       panelStore.open ? 'flex' : 'hidden',

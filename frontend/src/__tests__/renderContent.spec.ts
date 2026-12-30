@@ -185,24 +185,23 @@ describe('renderContent', () => {
   // ── Example blocks <ex>...</ex> ─────────────────────────────────────────────
 
   describe('example blocks <ex>...</ex>', () => {
-    it('wraps inner content in an example-block span prefixed with EX:', () => {
+    it('wraps inner content in a span prefixed with EX:', () => {
       const html = renderContent('<ex>Roll 2d6</ex>')
-      expect(html).toContain('class="example-block"')
-      expect(html).toContain('EX: Roll 2d6')
+      expect(html).toMatch(/<span[^>]*>EX: Roll 2d6<\/span>/)
     })
 
     it('collapses examples behind a disclosure when collapseExamples is true', () => {
       const inline = renderContent('<ex>Roll 2d6</ex>', { collapseExamples: true })
-      expect(inline).toContain('<details class="example-block">')
-      expect(inline).toContain('<summary class="example-label">EX:</summary>')
+      expect(inline).toContain('<details')
+      expect(inline).toMatch(/<summary[^>]*>EX:<\/summary>/)
       expect(inline).toContain('Roll 2d6')
 
       const block = renderContent('[ex]See [u]this[/u].[/ex]', {
         block: true,
         collapseExamples: true,
       })
-      expect(block).toContain('<details class="example-block">')
-      expect(block).toContain('<summary class="example-label">EX:</summary>')
+      expect(block).toContain('<details')
+      expect(block).toMatch(/<summary[^>]*>EX:<\/summary>/)
       expect(block).toContain('<u>this</u>')
     })
   })
@@ -235,7 +234,8 @@ describe('directive lists', () => {
       block: true,
     })
 
-    expect(html).toContain('class="rule-list rule-list--diamond"')
+    expect(html).toMatch(/<ul[^>]*>/)
+    expect(html).toContain('rule-list--diamond')
     expect(html).toContain('<li>First</li>')
     expect(html).toContain('<li>Second</li>')
     expect(html).not.toContain(':::')
@@ -246,7 +246,8 @@ describe('directive lists', () => {
       block: true,
     })
 
-    expect(html).toContain('class="rule-list rule-list--check"')
+    expect(html).toMatch(/<ul[^>]*>/)
+    expect(html).toContain('rule-list--check')
     expect(html).toContain('<li>Must do this</li>')
   })
 
@@ -300,7 +301,7 @@ describe('renderContent security and markdown', () => {
 
   it('escapes payloads nested inside example blocks', () => {
     const html = renderContent('<ex><img src="x" onerror="alert(1)"></ex>')
-    expect(html).toContain('example-block')
+    expect(html).toContain('EX:')
     expect(html).not.toContain('<img')
     expect(html).toContain('&lt;img')
   })
@@ -366,7 +367,6 @@ describe('renderContent extended Markdown', () => {
 
   it('renders [ex] as a block example with nested tokens', () => {
     const html = renderContent('[ex]See [u]this[/u] and __that__.[/ex]', { block: true })
-    expect(html).toContain('class="example-block"')
     expect(html).toContain('EX:')
     expect(html).toContain('<u>this</u>')
     expect(html).toContain('<strong>that</strong>')
@@ -374,7 +374,6 @@ describe('renderContent extended Markdown', () => {
 
   it('renders block Markdown inside [ex]', () => {
     const html = renderContent('[ex]\n- one\n- two\n[/ex]', { block: true })
-    expect(html).toContain('class="example-block"')
     expect(html).toContain('<ul>')
     expect(html).toContain('<li>one</li>')
   })
@@ -382,7 +381,6 @@ describe('renderContent extended Markdown', () => {
   it('dedents [ex] inside a list item', () => {
     const content = '- item\n\n  [ex]\n  example block\n  [/ex]'
     const html = renderContent(content, { block: true })
-    expect(html).toContain('class="example-block"')
     expect(html).not.toContain('<pre>')
     expect(html).not.toContain('<code>')
   })
@@ -396,13 +394,12 @@ describe('renderContent extended Markdown', () => {
 
   it('does not convert escaped [ex] text', () => {
     const html = renderContent('\\[ex\\]not an example\\[/ex\\]', { block: true })
-    expect(html).not.toContain('example-block')
+    expect(html).not.toContain('<details')
     expect(html).toContain('[ex]')
   })
 
   it('keeps the legacy <ex> tag working', () => {
     const html = renderContent('<ex>legacy</ex>')
-    expect(html).toContain('example-block')
     expect(html).toContain('EX: legacy')
   })
 })

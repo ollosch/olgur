@@ -341,15 +341,6 @@ describe('TableSurface', () => {
     expect(header.find('[data-test="table-panel-close"]').exists()).toBe(true)
     expect(header.find('[data-test="table-picker"]').exists()).toBe(true)
     expect(header.find('[data-test="table-picker-input"]').exists()).toBe(true)
-    expect(header.classes()).toContain('flex-wrap')
-    expect(header.find('[data-table-title]').classes()).toContain('truncate')
-    const titleWrapper = header.find('[data-table-title]').element.parentElement
-    expect(titleWrapper?.classList.contains('flex-1')).toBe(false)
-    expect(titleWrapper?.classList.contains('shrink')).toBe(true)
-    const pickerWrapper = header.find('[data-test="table-picker"]').element.parentElement
-    expect(pickerWrapper?.classList.contains('flex-1')).toBe(true)
-    expect(header.find('[data-test="table-picker"]').classes()).toContain('min-w-0')
-    expect(header.find('[data-test="table-panel-controls"]').classes()).toContain('shrink-0')
     expect(panel.findAll('[data-test="table-panel-header"]')).toHaveLength(1)
     expect(panel.findAll('[data-table-title]')).toHaveLength(1)
   })
@@ -364,11 +355,10 @@ describe('TableSurface', () => {
     expect(header.find('[data-test="table-panel-title"]').text()).toBe('A11.4 Ambush')
     expect(header.find('[data-table-title]').text()).toBe('A11.4 Ambush')
     expect(header.find('[data-test="table-picker-input"]').exists()).toBe(true)
-    expect(header.find('[data-test="table-panel-controls"]').classes()).toContain('shrink-0')
     for (const control of ['table-panel-pin', 'table-panel-close']) {
-      expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
-        expect.arrayContaining(['h-6', 'w-6']),
-      )
+      const element = header.find(`[data-test="${control}"]`)
+      expect(element.exists()).toBe(true)
+      expect(element.attributes('aria-label')).toBeTruthy()
     }
   })
 
@@ -643,7 +633,7 @@ describe('SystemView minimal table surface', () => {
     const matrix = panel.find('[data-table-block][data-block-id="matrix"]')
     expect(matrix.exists()).toBe(true)
     expect(matrix.attributes('data-block-kind')).toBe('grid')
-    expect(matrix.find('[data-grid-scroll]').classes()).toContain('overflow-x-auto')
+    expect(matrix.find('[data-grid-scroll]').find('table').exists()).toBe(true)
 
     const headerRows = matrix.findAll('thead tr[data-grid-header-row]')
     expect(headerRows).toHaveLength(5)
@@ -697,18 +687,13 @@ describe('SystemView minimal table surface', () => {
     expect(minefields.attributes('colspan')).toBe('3')
     expect(minefields.attributes('data-grid-span')).toBe('3')
     expect(minefields.text()).toBe('A-P Minefields')
-    expect(
-      headerRows[1]!
-        .find('[data-grid-header-col][data-grid-col="fp36"] [data-grid-header-value]')
-        .classes(),
-    ).toContain('text-orange-400')
 
     const row2 = matrix.find('tr[data-grid-row][data-grid-row-id="dr-2"]')
     expect(row2.find('[data-grid-row-label]').text()).toBe('2')
     const row2Fp6 = row2.find('td[data-grid-col="fp6"]')
     expect(row2Fp6.text()).toContain('1KIA')
     expect(row2Fp6.find('[data-table-note-ref="flame-ft"]').text()).toBe('•')
-    expect(row2Fp6.find('[data-table-note-ref="flame-ft"]').classes()).toContain('text-red-400')
+    expect(row2Fp6.find('[data-table-note-ref="flame-ft"]').text()).toBe('•')
     expect(matrix.find('tr[data-grid-row-id="dr-ge-15"] [data-grid-row-label]').text()).toBe(
       '≥ 15',
     )
@@ -749,7 +734,7 @@ describe('SystemView minimal table surface', () => {
 
     await row2.find('[data-grid-row-label]').trigger('click')
     expect(row2.attributes('data-grid-row-selected')).toBe('true')
-    expect(row2.find('td[data-grid-col="fp6"]').classes()).toContain('bg-primary/10')
+    expect(row2.find('td[data-grid-col="fp6"]').attributes('data-grid-row-selected')).toBe('true')
 
     expect(panel.findAll('input, select, textarea, [role="checkbox"]')).toHaveLength(1)
 

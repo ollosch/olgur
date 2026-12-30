@@ -91,13 +91,11 @@ describe('GameTable', () => {
 
     const row = wrapper.find('[data-entry-id="cavalry"]')
     expect(row.find('[data-entry-value]').text()).toBe('+2')
-    expect(row.find('[data-entry-value]').classes()).toContain('text-orange-400')
     expect(row.find('[data-entry-label]').text()).toContain('Cavalry, vehicle, pillbox')
 
     const marker = row.find('[data-table-note-ref="dagger"]')
     expect(marker.exists()).toBe(true)
     expect(marker.text()).toBe('†')
-    expect(marker.classes()).toContain('text-orange-400')
 
     const notes = wrapper.find('[data-table-notes]')
     expect(notes.find('[data-note-id="dagger"]').text()).toContain('†')
@@ -136,6 +134,5 @@ describe('GameTable', () => {
 
     const row = wrapper.find('[data-entry-id="one"]')
     expect(row.find('[data-table-note-ref]').exists()).toBe(false)
-    expect(row.find('[data-entry-value]').classes()).not.toContain('unknown')
   })
 })

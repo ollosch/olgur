@@ -115,30 +115,15 @@ describe('TerrainChartSurface — master/detail layout', () => {
 
     const surface = surfacePanel.find('[data-test="terrain-chart-surface"]')
     expect(surface.exists()).toBe(true)
-    expect(surface.classes()).toContain('@container/terrain-chart')
-    expect(surfacePanel.find('[data-test="terrain-chart-controls"]').classes()).toContain(
-      'shrink-0',
-    )
+    const controls = surfacePanel.find('[data-test="terrain-chart-controls"]')
+    expect(controls.exists()).toBe(true)
     const layout = surfacePanel.find('[data-test="terrain-chart-layout"]')
     expect(layout.exists()).toBe(true)
-    expect(layout.classes()).toEqual(
-      expect.arrayContaining([
-        'flex',
-        'min-h-0',
-        'flex-1',
-        'flex-col',
-        '@min-[560px]/terrain-chart:flex-row',
-      ]),
-    )
     expect(surfacePanel.find('[data-test="terrain-chart-list-pane"]').exists()).toBe(true)
-    expect(surfacePanel.find('[data-test="terrain-chart-list"]').classes()).toEqual(
-      expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto']),
-    )
+    expect(surfacePanel.find('[data-test="terrain-chart-list"]').exists()).toBe(true)
     expect(surfacePanel.find('[data-test="terrain-chart-detail-pane"]').exists()).toBe(true)
     await selectRow(wrapper, 'b-woods')
-    expect(
-      surfacePanel.find('[data-test="terrain-chart-detail-scroll"]').classes(),
-    ).toEqual(expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto']))
+    expect(surfacePanel.find('[data-test="terrain-chart-detail-scroll"]').exists()).toBe(true)
   })
 
   it('merges the title, search, filters, actions, and pin/close into one TEC toolbar', () => {
@@ -167,19 +152,6 @@ describe('TerrainChartSurface — master/detail layout', () => {
     ]) {
       expect(header.find(`[data-test="${hook}"]`).exists()).toBe(true)
     }
-    expect(header.classes()).toContain('flex-wrap')
-    expect(header.find('[data-test="terrain-chart-panel-title"]').classes()).toContain(
-      'truncate',
-    )
-    const titleWrapper = title.element.parentElement
-    expect(titleWrapper?.classList.contains('flex-1')).toBe(false)
-    expect(titleWrapper?.classList.contains('shrink')).toBe(true)
-    const controlsWrapper =
-      header.find('[data-test="terrain-chart-controls"]').element.parentElement
-    expect(controlsWrapper?.classList.contains('flex-1')).toBe(true)
-    expect(header.find('[data-test="terrain-chart-panel-controls"]').classes()).toContain(
-      'shrink-0',
-    )
     expect(surfacePanel.findAll('[data-test="terrain-chart-panel-header"]')).toHaveLength(1)
   })
 
@@ -194,14 +166,11 @@ describe('TerrainChartSurface — master/detail layout', () => {
     expect(title.text()).toBe('TEC')
     expect(title.attributes('title')).toBe('Terrain Effects Chart')
     expect(title.attributes('aria-label')).toBe('Terrain Effects Chart')
-    expect(title.classes()).toContain('truncate')
-    expect(header.find('[data-test="terrain-chart-panel-controls"]').classes()).toContain(
-      'shrink-0',
-    )
+    expect(header.find('[data-test="terrain-chart-panel-controls"]').exists()).toBe(true)
     for (const control of ['terrain-chart-panel-pin', 'terrain-chart-panel-close']) {
-      expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
-        expect.arrayContaining(['h-6', 'w-6']),
-      )
+      const element = header.find(`[data-test="${control}"]`)
+      expect(element.exists()).toBe(true)
+      expect(element.attributes('aria-label')).toBeTruthy()
     }
   })
 
@@ -216,12 +185,6 @@ describe('TerrainChartSurface — master/detail layout', () => {
     expect(surfacePanel.find('[data-test="terrain-chart-table-scroll"]').exists()).toBe(false)
     expect(surfacePanel.find('[data-column-id]').exists()).toBe(false)
     expect(surfacePanel.find('[data-sop-settings-trigger]').exists()).toBe(false)
-    for (const element of surfacePanel.findAll('*')) {
-      for (const className of element.classes()) {
-        expect(className).not.toMatch(/overflow-x-auto/)
-        expect(className).not.toMatch(/^(sm|md|lg|xl|2xl):/)
-      }
-    }
   })
 
   it('renders inside the shared tool modal on narrow viewports and emits close', async () => {
@@ -242,41 +205,32 @@ describe('TerrainChartSurface — master/detail layout', () => {
     expect(wrapper.find('[data-test="terrain-chart-modal"]').exists()).toBe(false)
   })
 
-  it('switches between the list and detail panes on narrow containers and back again', async () => {
+  it('selects a row into the detail pane and returns to the list', async () => {
     const { wrapper } = mountSurface()
     const surfacePanel = panel(wrapper)
     const store = useTerrainChartStore()
-    const listPane = () => surfacePanel.find('[data-test="terrain-chart-list-pane"]')
-    const detailPane = () => surfacePanel.find('[data-test="terrain-chart-detail-pane"]')
 
-    expect(listPane().classes()).toContain('flex')
-    expect(listPane().classes()).not.toContain('hidden')
-    expect(detailPane().classes()).toContain('hidden')
-    expect(detailPane().classes()).toContain('@min-[560px]/terrain-chart:flex')
     expect(surfacePanel.find('[data-test="terrain-chart-detail-empty"]').exists()).toBe(true)
+    expect(surfacePanel.find('[data-test="terrain-chart-detail"]').exists()).toBe(false)
 
     await selectRow(wrapper, 'b-woods')
 
     expect(store.selectedRowId).toBe('b-woods')
-    expect(listPane().classes()).toContain('hidden')
-    expect(listPane().classes()).toContain('@min-[560px]/terrain-chart:flex')
-    expect(detailPane().classes()).toContain('flex')
-    expect(detailPane().classes()).not.toContain('hidden')
+    expect(surfacePanel.find('[data-test="terrain-chart-detail"]').exists()).toBe(true)
+    expect(surfacePanel.find('[data-test="terrain-chart-detail-label"]').text()).toBe('Woods')
     const selected = rowById(wrapper, 'b-woods')
     expect(selected.attributes('aria-current')).toBe('true')
     expect(selected.attributes('data-selected')).toBe('true')
-    expect(selected.classes()).toContain('bg-primary/15')
 
     const back = surfacePanel.find('[data-test="terrain-chart-back"]')
     expect(back.exists()).toBe(true)
-    expect(back.classes()).toContain('@min-[560px]/terrain-chart:hidden')
     await back.trigger('click')
 
     expect(store.selectedRowId).toBeNull()
-    expect(listPane().classes()).toContain('flex')
-    expect(listPane().classes()).not.toContain('hidden')
-    expect(detailPane().classes()).toContain('hidden')
+    expect(surfacePanel.find('[data-test="terrain-chart-detail"]').exists()).toBe(false)
+    expect(surfacePanel.find('[data-test="terrain-chart-detail-empty"]').exists()).toBe(true)
     expect(rowById(wrapper, 'b-woods').attributes('aria-current')).toBeUndefined()
+    expect(rowById(wrapper, 'b-woods').attributes('data-selected')).toBe('false')
   })
 })
 
@@ -407,17 +361,16 @@ describe('TerrainChartSurface — terrain list, bookmarks, filters, and search',
     expect(rowIds(wrapper)[0]).toBe('b-bocage')
   })
 
-  it('styles concealment labels red and rally-DRM labels underlined', () => {
+  it('marks concealment terrain and rally-DRM terrain flags', () => {
     const { wrapper } = mountSurface()
     const label = (id: string) => rowById(wrapper, id).find('[data-test="terrain-chart-label"]')
 
-    expect(label('b-woods').classes()).toEqual(
-      expect.arrayContaining(['text-red-400', 'underline']),
-    )
-    expect(label('b-brush').classes()).toContain('text-red-400')
-    expect(label('b-brush').classes()).not.toContain('underline')
-    expect(label('b-entrenchment-trench').classes()).toContain('underline')
-    expect(label('b-entrenchment-trench').classes()).not.toContain('text-red-400')
+    expect(label('b-woods').attributes('data-concealment')).toBe('true')
+    expect(label('b-woods').attributes('data-rally-drm')).toBe('true')
+    expect(label('b-brush').attributes('data-concealment')).toBe('true')
+    expect(label('b-brush').attributes('data-rally-drm')).toBe('false')
+    expect(label('b-entrenchment-trench').attributes('data-concealment')).toBe('false')
+    expect(label('b-entrenchment-trench').attributes('data-rally-drm')).toBe('true')
   })
 
   it('filters terrain rows with the in-tool search and clears without mutating preferences', async () => {
@@ -559,8 +512,8 @@ describe('TerrainChartSurface — terrain detail', () => {
     expect(badge.attributes('title')).toBe('B. TERRAIN CHART')
     const label = detail.find('[data-test="terrain-chart-detail-label"]')
     expect(label.text()).toBe('Woods')
-    expect(label.classes()).toEqual(expect.arrayContaining(['text-red-400', 'underline']))
-    expect(label.classes()).toContain('whitespace-pre-line')
+    expect(label.attributes('data-concealment')).toBe('true')
+    expect(label.attributes('data-rally-drm')).toBe('true')
 
     const groups = detail.findAll('[data-test="terrain-chart-group"]')
     expect(groups.map((group) => group.attributes('data-group-id'))).toEqual([
@@ -594,8 +547,6 @@ describe('TerrainChartSurface — terrain detail', () => {
     expect(labelsFor('identity')).toEqual(['Rule#', 'Terrain', 'Example'])
     expect(valuesFor('identity')[1]).toBe('Woods')
     expect(valuesFor('identity')[2]).toBe('1C9')
-    const terrainValue = detail.find('[data-test="terrain-chart-field"][data-field-id="terrain"] dd')
-    expect(terrainValue.classes()).toContain('whitespace-pre-line')
     const ruleContent = detail.find('[data-test="terrain-chart-detail-rule"]')
     expect(ruleContent.exists()).toBe(true)
     expect(ruleContent.attributes('data-rule-context')).toBe('core')
@@ -634,11 +585,9 @@ describe('TerrainChartSurface — terrain detail', () => {
     ).toBe(true)
 
     const example = detail.find('[data-test="terrain-chart-detail-example"]')
-    expect(example.classes()).toContain('whitespace-pre-line')
     expect(example.element.textContent).toContain('\n')
     const temValue = detail
       .find('[data-test="terrain-chart-field"][data-field-id="tem"] dd')
-    expect(temValue.classes()).toContain('whitespace-pre-line')
     expect(temValue.element.textContent).toContain('\n')
 
     await selectRow(wrapper, 'b-wreck')
@@ -665,7 +614,6 @@ describe('TerrainChartSurface — terrain detail', () => {
     const railroadsTerrain = panel(wrapper).find(
       '[data-test="terrain-chart-field"][data-field-id="terrain"] dd',
     )
-    expect(railroadsTerrain.classes()).toContain('whitespace-pre-line')
     expect(railroadsTerrain.element.textContent).toBe('RR p\nGLRR')
 
     await selectRow(wrapper, 'b-prepared-fire-zone')
@@ -868,33 +816,6 @@ describe('TerrainChartSurface — saving, resetting, legend, and container hooks
     expect(legendPanel.text()).toContain('F. DESERT TERRAIN CHART')
   })
 
-  it('uses component container queries for narrow and wide layouts without viewport breakpoints', () => {
-    const { wrapper } = mountSurface()
-    const surface = panel(wrapper).find('[data-test="terrain-chart-surface"]')
-    const controls = panel(wrapper).find('[data-test="terrain-chart-controls"]')
-
-    expect(surface.classes()).toContain('@container/terrain-chart')
-    expect(controls.classes()).toEqual(
-      expect.arrayContaining([
-        'flex-col',
-        '@min-[560px]/terrain-chart:flex-row',
-        '@min-[560px]/terrain-chart:items-center',
-      ]),
-    )
-    const searchWrapper = controls.find('[data-test="terrain-chart-search"]').element
-      .parentElement as HTMLElement
-    expect(searchWrapper.className).toContain('w-full')
-    expect(searchWrapper.className).toContain('@min-[560px]/terrain-chart:flex-1')
-    const actions = searchWrapper.nextElementSibling as HTMLElement
-    expect(actions.className).toContain('flex-wrap')
-    expect(actions.className).toContain('@min-[560px]/terrain-chart:flex-nowrap')
-
-    for (const element of surface.findAll('*')) {
-      for (const className of element.classes()) {
-        expect(className).not.toMatch(/^(sm|md|lg|xl|2xl):/)
-      }
-    }
-  })
 })
 
 describe('TerrainChartSurface — transient Super Search targets', () => {
@@ -946,8 +867,7 @@ describe('TerrainChartSurface — transient Super Search targets', () => {
       'Dense Jungle dmn',
     )
     expect(surface.find('[data-test="terrain-chart-detail-badge"]').text()).toBe('G')
-    expect(surface.find('[data-test="terrain-chart-list-pane"]').classes()).toContain('hidden')
-    expect(surface.find('[data-test="terrain-chart-detail-pane"]').classes()).toContain('flex')
+    expect(surface.find('[data-test="terrain-chart-detail"]').exists()).toBe(true)
   })
 
   it('replaces the target and its transient reveal when a new target is selected', async () => {

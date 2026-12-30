@@ -423,7 +423,7 @@ async function saveTerrainChartPreferences(state: TerrainChartPreferences): Prom
         <span>{{ contentStore.offlineSyncError }}</span>
         <button class="underline hover:no-underline" @click="retryEntry">Retry</button>
       </div>
-      <div class="flex flex-1 overflow-hidden relative">
+      <div data-test="reader-layout" class="flex flex-1 overflow-hidden relative">
         <!-- Left panel shell (docked and overlay surfaces) -->
         <LeftPanelShell />
 

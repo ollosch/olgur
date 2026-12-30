@@ -17,34 +17,51 @@ const props = withDefaults(
 
 const PIP_ROW_CAPACITY = 20
 
-const allPips = computed(() => {
+type StepPipState = 'dead' | 'lost' | 'over' | 'critical' | 'reduced' | 'healthy'
+
+interface StepPip {
+  state: StepPipState
+  className: string
+}
+
+const STEP_PIP_CLASSES: Record<StepPipState, string> = {
+  dead: 'bg-red-500/60',
+  lost: 'bg-muted-foreground/15',
+  over: 'bg-amber-400',
+  critical: 'bg-red-500',
+  reduced: 'bg-amber-500',
+  healthy: 'bg-emerald-500',
+}
+
+const allPips = computed((): StepPip[] => {
   const segments =
     props.segments !== undefined
       ? props.segments
       : [{ steps: props.steps, startingSteps: props.startingSteps }]
 
   return segments.flatMap((segment) =>
-    Array.from({ length: Math.max(segment.steps, segment.startingSteps, 1) }, (_, index) =>
-      pipClass(segment, index),
-    ),
+    Array.from({ length: Math.max(segment.steps, segment.startingSteps, 1) }, (_, index) => {
+      const state = pipState(segment, index)
+      return { state, className: STEP_PIP_CLASSES[state] }
+    }),
   )
 })
 
-const rows = computed(() => {
-  const result: string[][] = []
+const rows = computed((): StepPip[][] => {
+  const result: StepPip[][] = []
   for (let index = 0; index < allPips.value.length; index += PIP_ROW_CAPACITY) {
     result.push(allPips.value.slice(index, index + PIP_ROW_CAPACITY))
   }
   return result
 })
 
-function pipClass(segment: FormationStepSegment, index: number): string {
-  if (segment.steps === 0) return 'bg-red-500/60'
-  if (index >= segment.steps) return 'bg-muted-foreground/15'
-  if (index >= segment.startingSteps) return 'bg-amber-400'
-  if (segment.steps / Math.max(segment.startingSteps, 1) <= 0.25) return 'bg-red-500'
-  if (segment.steps / Math.max(segment.startingSteps, 1) <= 0.5) return 'bg-amber-500'
-  return 'bg-emerald-500'
+function pipState(segment: FormationStepSegment, index: number): StepPipState {
+  if (segment.steps === 0) return 'dead'
+  if (index >= segment.steps) return 'lost'
+  if (index >= segment.startingSteps) return 'over'
+  if (segment.steps / Math.max(segment.startingSteps, 1) <= 0.25) return 'critical'
+  if (segment.steps / Math.max(segment.startingSteps, 1) <= 0.5) return 'reduced'
+  return 'healthy'
 }
 </script>
 
@@ -64,7 +81,8 @@ function pipClass(segment: FormationStepSegment, index: number): string {
         v-for="(pip, pipIndex) in row"
         :key="pipIndex"
         class="min-w-0 flex-1 rounded-[1px] transition-colors"
-        :class="pip"
+        :class="pip.className"
+        :data-step-state="pip.state"
         data-step-pip
       />
     </div>

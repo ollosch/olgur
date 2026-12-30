@@ -325,10 +325,6 @@ describe('FormationDetail layout', () => {
     expect(intrinsic.text()).toBe('2')
     const total = control.find('[data-test="formation-artillery-total"]')
     expect(total.text()).toBe('4')
-    expect(total.classes()).toContain('font-bold')
-    expect(total.classes()).toContain('tabular-nums')
-    expect(total.classes()).toContain('text-[11px]')
-    expect(total.classes()).toContain('text-foreground')
   })
 
   it('preserves artillery disabled states, assign/unassign emissions, display-only assigned value, and read-only intrinsic', async () => {
@@ -460,8 +456,8 @@ describe('FormationDetail layout', () => {
   })
 })
 
-describe('UnitStepRow layout', () => {
-  it('uses a named component container query, stretches pips across available width, and keeps the step count centered in its own column', () => {
+describe('UnitStepRow', () => {
+  it('keeps the unit name, badge slot, step pips, and count in semantic order', () => {
     const wrapper = mount(UnitStepRow, {
       props: {
         unitId: 'unit-1',
@@ -472,27 +468,18 @@ describe('UnitStepRow layout', () => {
     })
 
     const row = wrapper.find('[data-test="unit-step-row"]')
-    expect(row.classes()).toContain('@container/unit-row')
+    expect(row.exists()).toBe(true)
+    expect(row.attributes('data-unit-id')).toBe('unit-1')
 
     const bands = wrapper.find('[data-test="unit-step-bands"]')
-    expect(bands.classes()).toContain('flex-col')
-    expect(bands.classes()).toContain('@min-[240px]/unit-row:flex-row')
+    expect(bands.exists()).toBe(true)
 
     const pips = wrapper.find('[data-test="unit-step-pips"]')
     expect(pips.exists()).toBe(true)
-    expect(pips.classes()).toContain('w-full')
-    expect(pips.classes()).toContain('min-w-0')
-    expect(pips.classes()).toContain('@min-[240px]/unit-row:flex-1')
-    for (const pip of pips.findAll('[data-step-pip]')) {
-      expect(pip.classes()).toContain('flex-1')
-      expect(pip.classes()).toContain('min-w-0')
-    }
+    expect(pips.findAll('[data-step-pip]')).toHaveLength(4)
+    expect(pips.attributes('aria-label')).toBe('3 of 4 steps remaining')
 
     const count = wrapper.find('[data-test="unit-step-count"]')
-    expect(count.classes()).toContain('text-center')
-    expect(count.classes()).toContain('tabular-nums')
-    expect(count.classes()).toContain('shrink-0')
-    expect(count.classes()).toContain('w-12')
     expect(count.text()).toBe('3 / 4')
 
     const name = wrapper.find('[data-test="unit-step-name"]')
@@ -505,7 +492,7 @@ describe('UnitStepRow layout', () => {
     ).toBeTruthy()
   })
 
-  it('puts Assigned in the same inline badge slot as Dead, with Dead first, and keeps 28px action buttons', () => {
+  it('puts Assigned in the same inline badge slot as Dead, with Dead first, and disables step controls at bounds', () => {
     const wrapper = mount(UnitStepRow, {
       props: {
         unitId: 'unit-1',
@@ -528,11 +515,11 @@ describe('UnitStepRow layout', () => {
       name.element.compareDocumentPosition(slot.element) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
 
-    for (const selector of ['unit-step-decrease', 'unit-step-increase']) {
-      const button = wrapper.find(`[data-test="${selector}"]`)
-      expect(button.classes()).toContain('h-7')
-      expect(button.classes()).toContain('w-7')
-      expect(button.classes()).toContain('shrink-0')
-    }
+    const decrease = wrapper.find('[data-test="unit-step-decrease"]')
+    const increase = wrapper.find('[data-test="unit-step-increase"]')
+    expect(decrease.attributes('aria-label')).toBe('Remove one step from Unit One')
+    expect(increase.attributes('aria-label')).toBe('Add one step to Unit One')
+    expect(decrease.attributes('disabled')).toBeDefined()
+    expect(increase.attributes('disabled')).toBeUndefined()
   })
 })

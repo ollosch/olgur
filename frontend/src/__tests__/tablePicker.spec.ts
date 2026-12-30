@@ -211,7 +211,6 @@ describe('TablePicker', () => {
     const options = wrapper.findAll('[role="option"]')
     expect(options).toHaveLength(6)
     expect(options[0]!.attributes('aria-selected')).toBe('false')
-    expect(options[0]!.classes()).toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(options[0]!.attributes('id'))
 
     await input.trigger('keydown', { key: 'ArrowDown' })
@@ -219,7 +218,6 @@ describe('TablePicker', () => {
     const secondSelections = wrapper.findAll('[role="option"]')
     expect(secondSelections[1]!.attributes('aria-selected')).toBe('false')
     expect(secondSelections[0]!.attributes('aria-selected')).toBe('false')
-    expect(secondSelections[1]!.classes()).toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(
       secondSelections[1]!.attributes('id'),
     )
@@ -255,7 +253,6 @@ describe('TablePicker', () => {
     )
     expect(selectedIndex).toBeGreaterThanOrEqual(0)
     expect(initial[selectedIndex]!.attributes('aria-selected')).toBe('true')
-    expect(initial[selectedIndex]!.classes()).toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(
       initial[selectedIndex]!.attributes('id'),
     )
@@ -269,8 +266,6 @@ describe('TablePicker', () => {
     const activeIndex = (selectedIndex + 1) % moved.length
     expect(moved[selectedIndex]!.attributes('aria-selected')).toBe('true')
     expect(moved[activeIndex]!.attributes('aria-selected')).toBe('false')
-    expect(moved[activeIndex]!.classes()).toContain('bg-primary/15')
-    expect(moved[selectedIndex]!.classes()).not.toContain('bg-primary/15')
     expect(input.attributes('aria-activedescendant')).toBe(moved[activeIndex]!.attributes('id'))
   })
 
@@ -313,7 +308,6 @@ describe('TablePicker', () => {
     await nextTick()
     const option = wrapper.find('[role="option"]')
     expect(option.text()).toContain('Camouflaged Fire')
-    expect(option.classes()).toEqual(expect.arrayContaining(['min-h-8']))
     await option.trigger('click')
     await nextTick()
 

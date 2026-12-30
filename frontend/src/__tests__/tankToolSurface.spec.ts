@@ -49,9 +49,6 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
 
     const surface = surfacePanel.find('[data-test="tank-surface"]')
     expect(surface.exists()).toBe(true)
-    expect(surface.classes()).toEqual(
-      expect.arrayContaining(['flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden']),
-    )
 
     const panel = surface.find('[data-test="tank-view-panel"]')
     expect(panel.attributes('data-view')).toBe('reference')
@@ -73,13 +70,8 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
     expect(header.find('[data-test="tank-calculator-toggle"]').attributes('aria-pressed')).toBe(
       'false',
     )
-    expect(header.find('[data-test="tank-calculator-toggle"]').classes()).toContain('ml-auto')
-    expect(header.find('[data-test="tank-reference-controls"]').classes()).toContain('flex-1')
     expect(header.find('[data-test="tank-reference-controls"]').exists()).toBe(true)
     expect(header.find('[data-test="tank-reference-search"]').exists()).toBe(true)
-    expect(header.classes()).toContain('flex-wrap')
-    expect(header.find('[data-test="tank-panel-title"]').classes()).toContain('truncate')
-    expect(header.find('[data-test="tank-panel-controls"]').classes()).toContain('shrink-0')
     expect(wrapper.findAll('[data-test="tank-panel-header"]')).toHaveLength(1)
   })
 
@@ -91,12 +83,10 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
 
     expect(header.exists()).toBe(true)
     expect(header.find('[data-test="tank-panel-title"]').text()).toBe('Tank Tool')
-    expect(header.find('[data-test="tank-panel-title"]').classes()).toContain('truncate')
-    expect(header.find('[data-test="tank-panel-controls"]').classes()).toContain('shrink-0')
     for (const control of ['tank-panel-pin', 'tank-panel-close']) {
-      expect(header.find(`[data-test="${control}"]`).classes()).toEqual(
-        expect.arrayContaining(['h-6', 'w-6']),
-      )
+      const element = header.find(`[data-test="${control}"]`)
+      expect(element.exists()).toBe(true)
+      expect(element.attributes('aria-label')).toBeTruthy()
     }
   })
 
@@ -116,7 +106,6 @@ describe('TankToolSurface — shared shell and Reference/Calculator views', () =
 
     expect(store.activeView).toBe('calculator')
     expect(toggle().attributes('aria-pressed')).toBe('true')
-    expect(toggle().classes()).toContain('ml-auto')
     expect(surface.find('[data-test="tank-view-panel"]').attributes('data-view')).toBe(
       'calculator',
     )

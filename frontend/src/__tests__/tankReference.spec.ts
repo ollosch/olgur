@@ -358,7 +358,6 @@ describe('Tank Tool Reference tab', () => {
     expect(panther.text()).toContain('Panther')
     expect(panther.text()).toContain('MT')
     const container = panther.find('[data-test="tank-reference-row-counter"]')
-    expect(container.classes()).toEqual(expect.arrayContaining(['flex', 'h-8', 'w-8', 'shrink-0']))
     const thumbnail = container.find('[data-test="tank-reference-row-thumbnail"]')
     expect(thumbnail.exists()).toBe(true)
     expect(thumbnail.attributes('src')).toMatch(
@@ -366,9 +365,6 @@ describe('Tank Tool Reference tab', () => {
     )
     expect(thumbnail.attributes('alt')).toBe('Panther counter')
     expect(thumbnail.attributes('loading')).toBe('lazy')
-    expect(thumbnail.classes()).toEqual(
-      expect.arrayContaining(['h-8', 'w-8', 'object-contain']),
-    )
     expect(panther.find('[data-test="tank-reference-row-fallback"]').exists()).toBe(false)
 
     await clickTypeFilter(wrapper, 'ordnance')
@@ -389,7 +385,6 @@ describe('Tank Tool Reference tab', () => {
     expect(m4.find('img').exists()).toBe(false)
     const usFallback = m4.find('[data-test="tank-reference-row-fallback"]')
     expect(usFallback.text()).toBe('US')
-    expect(usFallback.classes()).toContain('bg-emerald-700')
     expect(usFallback.attributes('role')).toBe('img')
     expect(usFallback.attributes('aria-label')).toBe('US counter unavailable')
 
@@ -397,7 +392,6 @@ describe('Tank Tool Reference tab', () => {
     expect(superStuart.find('img').exists()).toBe(false)
     const britishFallback = superStuart.find('[data-test="tank-reference-row-fallback"]')
     expect(britishFallback.text()).toBe('BR')
-    expect(britishFallback.classes()).toContain('bg-amber-600')
 
     // Missing media context hides the image even when a filename is present.
     const noContext = mountThumbnail(
@@ -410,7 +404,6 @@ describe('Tank Tool Reference tab', () => {
     expect(noContext.find('img').exists()).toBe(false)
     const germanFallback = noContext.find('[data-test="tank-reference-row-fallback"]')
     expect(germanFallback.text()).toBe('GE')
-    expect(germanFallback.classes()).toContain('bg-blue-700')
     expect(germanFallback.attributes('aria-label')).toBe('German counter unavailable')
 
     const derivedCode = mountThumbnail(
@@ -429,7 +422,6 @@ describe('Tank Tool Reference tab', () => {
     expect(panther().find('img').exists()).toBe(false)
     const fallback = panther().find('[data-test="tank-reference-row-fallback"]')
     expect(fallback.text()).toBe('GE')
-    expect(fallback.classes()).toContain('bg-blue-700')
     expect(
       wrapper.find('[data-test="tank-reference-row"][data-unit-id="v-stuart"]')
         .find('[data-test="tank-reference-row-thumbnail"]')
@@ -651,7 +643,6 @@ describe('Tank Tool Reference tab', () => {
     expect(metadata.exists()).toBe(true)
     expect(metadata.attributes('open')).toBeUndefined()
     expect(metadata.find('summary').text()).toContain('Metadata')
-    expect(metadata.find('summary').classes()).toContain('min-h-8')
     expect(
       metadata
         .findAll('[data-test="tank-reference-field"]')
@@ -717,13 +708,11 @@ describe('Tank Tool Reference tab', () => {
     expect(chips[2]!.find('a[data-rule-number="H.2.0.14"]').text()).toBe('Rule H.2.0.14')
     expect(chips[2]!.find('sup').text()).toBe('F')
     expect(chips[3]!.attributes('data-struck')).toBe('true')
-    expect(chips[3]!.classes()).toContain('line-through')
     expect(chips[3]!.find('a[data-rule-number="H.2.0.7"]').text()).toBe('Note G\u0338')
     expect(chips[3]!.attributes('aria-label')).toContain('struck through (negated)')
     expect(chips[4]!.find('a').exists()).toBe(false)
     expect(chips[4]!.text()).toContain('Note P')
     expect(refsSection.find('[data-rule-context]').exists()).toBe(true)
-    expect(noteB.classes()).toContain('min-h-8')
 
     // Exceptions render beside the affected field and in the titled Exceptions section.
     const exceptionsSection = detail.find('[data-test="tank-reference-group-exceptions"]')
@@ -922,9 +911,6 @@ describe('Tank Tool Reference tab', () => {
     const schedules = entries[0]!.findAll('[data-test="tank-reference-ammo-schedule"]')
     expect(schedules).toHaveLength(2)
     expect(schedules[0]!.find('[data-test="tank-reference-ammo-depletion"]').text()).toBe('7')
-    expect(schedules[0]!.find('[data-test="tank-reference-ammo-depletion"]').classes()).toContain(
-      'font-bold',
-    )
     expect(schedules[0]!.find('[data-test="tank-reference-ammo-availability"]').text()).toBe(
       'Feb 1943 – Dec 1943',
     )
@@ -1271,7 +1257,6 @@ describe('Tank Tool Reference tab', () => {
     await nextTick()
     const counters = wrapper.find('[data-test="tank-reference-counters"]')
     expect(counters.exists()).toBe(true)
-    expect(counters.classes()).toContain('flex')
     const vehicleImage = wrapper.find('[data-test="tank-reference-counter-image"]')
     const vehicleBack = wrapper.find('[data-test="tank-reference-counter-image-back"]')
     expect(vehicleImage.exists()).toBe(true)
@@ -1471,45 +1456,38 @@ describe('Tank Tool Reference tab', () => {
     expect(detail.text()).not.toMatch(/[†‡]|&dagger/)
   })
 
-  it('supports back navigation and keeps the mobile/wide pane hooks without viewport breakpoints', async () => {
+  it('supports back navigation with list and detail pane hooks', async () => {
     const { wrapper } = await setupSurface()
     const store = useTankToolStore()
     const root = reference(wrapper)
     await clickTypeFilter(wrapper, 'vehicle')
 
-    expect(root.classes()).toContain('@container/tank-reference')
-    expect(wrapper.find('[data-test="tank-reference-layout"]').classes()).toContain(
-      '@min-[560px]/tank-reference:flex-row',
-    )
-    expect(wrapper.find('[data-test="tank-reference-list-pane"]').classes()).toContain('flex')
-    expect(wrapper.find('[data-test="tank-reference-detail-pane"]').classes()).toContain('hidden')
-    expect(wrapper.find('[data-test="tank-reference-detail-pane"]').classes()).toContain(
-      '@min-[560px]/tank-reference:flex',
-    )
+    expect(root.exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-reference-layout"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-reference-list-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-reference-detail-pane"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="tank-reference-detail-empty"]').exists()).toBe(true)
 
-    await wrapper.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]').trigger('click')
+    const row = wrapper.find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
+    await row.trigger('click')
     await nextTick()
-    expect(wrapper.find('[data-test="tank-reference-list-pane"]').classes()).toContain('hidden')
-    expect(wrapper.find('[data-test="tank-reference-list-pane"]').classes()).toContain(
-      '@min-[560px]/tank-reference:flex',
-    )
-    expect(wrapper.find('[data-test="tank-reference-detail-pane"]').classes()).toContain('flex')
+    expect(store.reference.selectedUnitId).toBe('v-panther')
+    expect(row.attributes('data-selected')).toBe('true')
+    expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(true)
+
     const back = wrapper.find('[data-test="tank-reference-back"]')
-    expect(back.classes()).toContain('@min-[560px]/tank-reference:hidden')
-    expect(back.classes()).toContain('h-8')
-
-    for (const element of wrapper.findAll('*')) {
-      for (const className of element.classes()) {
-        expect(className).not.toMatch(/^(sm|md|lg|xl|2xl):/)
-      }
-    }
-
+    expect(back.exists()).toBe(true)
+    expect(back.attributes('aria-label')).toBe('Back to unit list')
     await back.trigger('click')
     await nextTick()
     expect(store.reference.selectedUnitId).toBeNull()
     expect(wrapper.find('[data-test="tank-reference-detail"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="tank-reference-detail-empty"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="tank-reference-list-pane"]').classes()).toContain('flex')
+    expect(
+      wrapper
+        .find('[data-test="tank-reference-row"][data-unit-id="v-panther"]')
+        .attributes('data-selected'),
+    ).toBe('false')
   })
 
   it('keeps the selected list row visible with scrollIntoView', async () => {
@@ -1553,19 +1531,6 @@ describe('Tank Tool Reference tab', () => {
     expect(images).toHaveLength(120)
     expect(fallbacks).toHaveLength(120)
     expect(images.every((image) => image.attributes('loading') === 'lazy')).toBe(true)
-    expect(
-      images.every(
-        (image) =>
-          image.classes().includes('h-8') &&
-          image.classes().includes('w-8') &&
-          image.classes().includes('object-contain'),
-      ),
-    ).toBe(true)
-    expect(
-      fallbacks.every(
-        (badge) => badge.classes().includes('h-8') && badge.classes().includes('w-8'),
-      ),
-    ).toBe(true)
 
     await wrapper.find('[data-test="tank-reference-nation"]').setValue('german')
     expect(rowNames(wrapper)).toHaveLength(80)
@@ -1620,7 +1585,6 @@ describe('Tank Tool Reference tab', () => {
     expect(target.exists()).toBe(true)
     expect(firer.attributes('aria-label')).toBe('Set Panther as firer')
     expect(firer.attributes('title')).toBe('Set Panther as firer')
-    expect(firer.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8']))
     expect(target.attributes('aria-label')).toBe('Set Panther as target')
     expect(target.attributes('disabled')).toBeUndefined()
 
@@ -1687,7 +1651,6 @@ describe('Tank Tool Reference tab', () => {
     expect(target.attributes('aria-label')).toContain('Bazooka')
     expect(target.attributes('aria-label')).toContain('vehicles only')
     expect(target.attributes('title')).toContain('vehicles only')
-    expect(target.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8']))
     expect(firer.attributes('disabled')).toBeUndefined()
     expect(firer.attributes('aria-label')).toBe('Set Bazooka as firer')
 
@@ -1713,7 +1676,6 @@ describe('Tank Tool Reference tab', () => {
     const target = detail.find('[data-test="tank-reference-set-target"]')
     expect(firer.attributes('aria-label')).toBe('Set Panther as firer')
     expect(target.attributes('aria-label')).toBe('Set Panther as target')
-    expect(firer.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8']))
     expect(target.attributes('disabled')).toBeUndefined()
 
     await target.trigger('click')

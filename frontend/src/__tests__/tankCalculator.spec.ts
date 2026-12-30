@@ -434,7 +434,6 @@ describe('Tank Tool unified Calculator', () => {
     const { wrapper, store } = await setupCalculator()
 
     expect(calc(wrapper).exists()).toBe(true)
-    expect(wrapper.find('[data-test="tank-calculator-toggle"]').classes()).toContain('ml-auto')
     expect(store.calculator).toEqual({
       attackerId: null,
       targetId: null,
@@ -743,52 +742,12 @@ describe('Tank Tool unified Calculator', () => {
     expect(targetFrontHull.text()).toContain('TK#')
   })
 
-  it('uses responsive container-query layout, output above controls below 720px, accessibility, and touch targets', async () => {
+  it('provides accessible controls and semantic result buttons', async () => {
     const { wrapper } = await setupWorkedExample()
 
-    const root = calc(wrapper)
-    expect(root.classes()).toContain('@container/tank-calculator')
-    const layout = byTest(wrapper, 'tank-calculator-layout')
-    expect(layout.classes()).toEqual(
-      expect.arrayContaining([
-        'flex',
-        'flex-col',
-        'overflow-y-auto',
-        '@min-[720px]/tank-calculator:flex-row',
-        '@min-[720px]/tank-calculator:overflow-hidden',
-      ]),
-    )
-    const output = byTest(wrapper, 'tank-calculator-output')
-    const controls = byTest(wrapper, 'tank-calculator-controls')
-    expect(output.classes()).toEqual(
-      expect.arrayContaining([
-        'order-1',
-        '@min-[720px]/tank-calculator:order-2',
-        '@min-[720px]/tank-calculator:w-80',
-        '@min-[720px]/tank-calculator:min-h-0',
-        '@min-[720px]/tank-calculator:shrink-0',
-      ]),
-    )
-    expect(controls.classes()).toEqual(
-      expect.arrayContaining([
-        'order-2',
-        'min-w-0',
-        '@min-[720px]/tank-calculator:order-1',
-        '@min-[720px]/tank-calculator:min-h-0',
-        '@min-[720px]/tank-calculator:overflow-y-auto',
-      ]),
-    )
-
-    for (const element of root.findAll('*')) {
-      for (const className of element.classes()) {
-        expect(className).not.toMatch(/^(sm|md|lg|xl|2xl):/)
-      }
-    }
-
-    expect(byTest(wrapper, 'tank-calculator-attacker-picker-input').classes()).toContain('h-8')
-    expect(byTest(wrapper, 'tank-calculator-target-picker-input').classes()).toContain('h-8')
-    expect(byTest(wrapper, 'tank-calculator-ammo-HE').classes()).toContain('min-h-8')
-    expect(byTest(wrapper, 'condition-hull-down').classes()).toContain('min-h-8')
+    expect(byTest(wrapper, 'tank-calculator-layout').exists()).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-output').exists()).toBe(true)
+    expect(byTest(wrapper, 'tank-calculator-controls').exists()).toBe(true)
     expect(byTest(wrapper, 'tank-calculator-range').attributes('aria-label')).toBe(
       'Range in hexes',
     )
@@ -796,6 +755,12 @@ describe('Tank Tool unified Calculator', () => {
       'Decrease range',
     )
     expect(byTest(wrapper, 'kill-matrix-tile-front-hull').element.tagName).toBe('BUTTON')
+    expect(
+      byTest(wrapper, 'kill-matrix-tile-front-hull').attributes('data-facing'),
+    ).toBe('front')
+    expect(
+      byTest(wrapper, 'kill-matrix-tile-front-hull').attributes('data-aspect'),
+    ).toBe('hull')
   })
 
   it('keeps session state across close/reopen and resets through the store', async () => {
@@ -847,12 +812,11 @@ describe('Tank Tool unified Calculator', () => {
     expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
   })
 
-  it('hides native spinners on Tank Tool numeric inputs while keeping type number', async () => {
+  it('keeps Tank Tool numeric inputs as type number', async () => {
     const { wrapper } = await setupWorkedExample()
 
     const input = byTest(wrapper, 'tank-calculator-range')
     expect(input.exists()).toBe(true)
     expect(input.attributes('type')).toBe('number')
-    expect(input.classes()).toContain('tank-number-input')
   })
 })

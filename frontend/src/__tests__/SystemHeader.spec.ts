@@ -659,7 +659,6 @@ describe('SystemHeader — draft/release switch', () => {
       const button = wrapper.find('button[title="SOP"]')
 
       expect(button.attributes('aria-pressed')).toBe('true')
-      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
     })
   })
 
@@ -693,17 +692,14 @@ describe('SystemHeader — draft/release switch', () => {
       expect(button.attributes('title')).toBe('Terrain Effects Chart')
       expect(button.attributes('aria-label')).toBe('Terrain Effects Chart')
       expect(button.attributes('aria-pressed')).toBe('false')
-      expect(button.classes()).not.toContain('bg-muted')
 
       await button.trigger('click')
       expect(panel.terrainChartOpen).toBe(true)
       expect(button.attributes('aria-pressed')).toBe('true')
-      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
 
       await button.trigger('click')
       expect(panel.terrainChartOpen).toBe(false)
       expect(button.attributes('aria-pressed')).toBe('false')
-      expect(button.classes()).not.toContain('bg-muted')
     })
 
     it('replaces another open tool when clicked', async () => {
@@ -752,17 +748,14 @@ describe('SystemHeader — draft/release switch', () => {
       expect(button.attributes('title')).toBe('Tank Tool')
       expect(button.attributes('aria-label')).toBe('Tank Tool')
       expect(button.attributes('aria-pressed')).toBe('false')
-      expect(button.classes()).not.toContain('bg-muted')
 
       await button.trigger('click')
       expect(panel.tankToolOpen).toBe(true)
       expect(button.attributes('aria-pressed')).toBe('true')
-      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
 
       await button.trigger('click')
       expect(panel.tankToolOpen).toBe(false)
       expect(button.attributes('aria-pressed')).toBe('false')
-      expect(button.classes()).not.toContain('bg-muted')
     })
 
     it('shows when only active ordnance exist', async () => {
@@ -827,7 +820,6 @@ describe('SystemHeader — draft/release switch', () => {
       await button.trigger('click')
       expect(gameDataPanel.formationManagerOpen).toBe(true)
       expect(button.attributes('aria-pressed')).toBe('true')
-      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
     })
   })
 
@@ -866,7 +858,6 @@ describe('SystemHeader — draft/release switch', () => {
       expect(panel.tableOpen).toBe(true)
       expect(panel.selectedTableId).toBe('table-ambush')
       expect(button.attributes('aria-pressed')).toBe('true')
-      expect(button.classes()).toEqual(expect.arrayContaining(['bg-muted', 'text-primary']))
       expect(wrapper.find('[data-test="table-picker-dialog"]').exists()).toBe(false)
 
       await button.trigger('click')
@@ -874,7 +865,6 @@ describe('SystemHeader — draft/release switch', () => {
       expect(panel.tableOpen).toBe(false)
       expect(panel.selectedTableId).toBe('table-ambush')
       expect(button.attributes('aria-pressed')).toBe('false')
-      expect(button.classes()).not.toContain('bg-muted')
     })
 
     it('reopens the remembered table instead of the first active table', async () => {

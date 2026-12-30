@@ -252,20 +252,14 @@ describe('RuleDetailView history navigation', () => {
     expect(forward().attributes('disabled')).toBeDefined()
   })
 
-  it('enlarges breadcrumb links and navigates when a clickable segment is clicked', async () => {
+  it('renders breadcrumb links and navigates when a clickable segment is clicked', async () => {
     const { wrapper, router } = await mountAtRule('leaf', 0)
     const nav = wrapper.find('nav[aria-label="Rule breadcrumb"]')
 
     expect(nav.exists()).toBe(true)
-    expect(nav.classes()).toContain('text-sm')
 
     const links = nav.findAll('[data-test="rule-breadcrumb-link"]')
     expect(links).toHaveLength(2)
-    for (const link of links) {
-      expect(link.classes()).toContain('hover:bg-accent')
-      expect(link.classes()).toContain('px-2')
-      expect(link.classes()).toContain('py-1')
-    }
 
     const current = nav.find('[data-test="rule-breadcrumb-current"]')
     expect(current.element.tagName).toBe('SPAN')

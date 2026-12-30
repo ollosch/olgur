@@ -631,6 +631,8 @@ watch(
                   </span>
                   <span
                     data-test="terrain-chart-label"
+                    :data-concealment="row.flags.concealment ? 'true' : 'false'"
+                    :data-rally-drm="row.flags.rallyDrm ? 'true' : 'false'"
                     class="whitespace-pre-line text-xs font-medium"
                     :class="[
                       row.flags.concealment ? 'text-red-400' : '',
@@ -689,6 +691,8 @@ watch(
                 <div class="min-w-0 flex-1">
                   <h3
                     data-test="terrain-chart-detail-label"
+                    :data-concealment="selectedRow.flags.concealment ? 'true' : 'false'"
+                    :data-rally-drm="selectedRow.flags.rallyDrm ? 'true' : 'false'"
                     class="whitespace-pre-line break-words text-sm font-semibold leading-tight text-foreground"
                     :class="[
                       selectedRow.flags.concealment ? 'text-red-400' : '',

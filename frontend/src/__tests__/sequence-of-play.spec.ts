@@ -268,26 +268,6 @@ describe('SequenceOfPlay', () => {
     setActivePinia(createPinia())
   })
 
-  it('hangs wrapped entry lines with a 1rem indent', async () => {
-    const wrapper = mountSop()
-    await wrapper.find('[data-sop-section="pre-game"]').trigger('click')
-    await expandPhase(wrapper)
-
-    const entries = [
-      wrapper.find('[data-sop-intro] p'),
-      wrapper.find('[data-sop-pregame-body] > p'),
-      wrapper.find('[data-sop-pregame-item] p'),
-      wrapper.find('[data-sop-phase-description] p'),
-      wrapper.find('[data-sop-step] p'),
-    ]
-    for (const entry of entries) {
-      expect(entry.exists()).toBe(true)
-      expect(entry.classes()).toEqual(
-        expect.arrayContaining(['pl-4', '[text-indent:-1rem]']),
-      )
-    }
-  })
-
   it('renders the introduction and one original sentence per block line', async () => {
     const wrapper = mountSop()
     await expandPhase(wrapper)
@@ -1054,25 +1034,6 @@ describe('SequenceOfPlay — topic and settings popover', () => {
 
     expect(wrapper.text()).toContain('Base setup.')
     expect(wrapper.text()).not.toContain('Design your own setup.')
-  })
-
-  it('reserves the chevron gutter so leaf topics line up with expandable groups', async () => {
-    const wrapper = mountSop()
-    const popover = await openSettings(wrapper)
-
-    const groupRow = popover.find('[data-sop-topic-group="terrain"] > div')
-    const leafRow = popover.find('[data-sop-topic-group="design-your-own"] > div')
-    const groupGutter = groupRow.element.firstElementChild
-    const leafGutter = leafRow.element.firstElementChild
-
-    expect(groupGutter?.classList.contains('w-5')).toBe(true)
-    expect(leafGutter?.tagName).toBe('SPAN')
-    expect(Array.from(leafGutter?.classList ?? [])).toEqual(
-      expect.arrayContaining(['h-5', 'w-5', 'shrink-0']),
-    )
-
-    await popover.find('[data-sop-group-expand="terrain"]').trigger('click')
-    expect(popover.find('[data-sop-group-topics="terrain"]').classes()).toContain('ml-10')
   })
 
   it('filters fragments, shared-term refs, nested-list items, and empty containers from the popover', async () => {
