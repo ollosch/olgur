@@ -18,11 +18,11 @@ vi.mock('@/stores/cacheStore', async () => {
   return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
 })
 
-import GameTable from '@/components/game-data/GameTable.vue'
+import GameTable from '@/tools/table/components/GameTable.vue'
 import { useContentStore } from '@/stores/content'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeRule } from './helpers/fakeContentSource'
-import type { TableDocument } from '@/types/table'
+import type { TableDocument } from '@/tools/table/types'
 
 const portableGrid: TableDocument = {
   title: 'Portable Grid {{L:A.11}}',

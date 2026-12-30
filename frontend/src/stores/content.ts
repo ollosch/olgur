@@ -23,10 +23,10 @@ import type {
   IndexEntryEditValues,
   RuleUpdateValues,
 } from '@/lib/contentEditPayloads'
-import { parseFormationRoster } from '@/lib/formationRoster'
-import { normalizeTerrainChartPreferences } from '@/lib/terrainChartPreferences'
+import { parseFormationRoster } from '@/tools/formation-manager/lib/formationRoster'
+import { normalizeTerrainChartPreferences } from '@/tools/terrain-chart/lib/terrainChartPreferences'
 import { buildRuleTree } from '@/lib/ruleTree'
-import type { FormationRoster } from '@/types/formation'
+import type { FormationRoster } from '@/tools/formation-manager/types'
 import {
   globalRuleNumberKey,
   resolveRuleReference as resolveRuleReferenceResolution,

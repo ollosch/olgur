@@ -25,10 +25,10 @@ vi.mock('@/stores/cacheStore', async () => {
   return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
 })
 
-import AddFormationDialog from '@/components/formations/AddFormationDialog.vue'
-import FormationManagerSurface from '@/components/formations/FormationManagerSurface.vue'
+import AddFormationDialog from '@/tools/formation-manager/components/AddFormationDialog.vue'
+import FormationManagerSurface from '@/tools/formation-manager/components/FormationManagerSurface.vue'
 import SystemView from '@/views/SystemView.vue'
-import { FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY } from '@/lib/formationDisplayPreferences'
+import { FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY } from '@/tools/formation-manager/lib/formationDisplayPreferences'
 import {
   addFormationToState,
   assignArtilleryPointToFormation,
@@ -46,11 +46,11 @@ import {
   setIndependentUnitStatus,
   setIndependentUnitSteps,
   setSideUnassignedArtilleryPoints,
-} from '@/lib/formationState'
+} from '@/tools/formation-manager/lib/formationState'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
-import { useFormationManagerStore } from '@/stores/formationManager'
+import { useFormationManagerStore } from '@/tools/formation-manager/store/formationManager'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useMembershipStore } from '@/stores/membership'
 import { useShortcutStore } from '@/stores/shortcut'
@@ -68,7 +68,7 @@ import {
   makeFormationRoster,
   makeFormationRosterWithSupportRules,
 } from './helpers/formationFixtures'
-import type { FormationRoster } from '@/types/formation'
+import type { FormationRoster } from '@/tools/formation-manager/types'
 import type { GameDatum } from '@/types/domain'
 
 function mountSurface(options: {

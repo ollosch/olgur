@@ -25,7 +25,7 @@ vi.mock('@/stores/cacheStore', async () => {
   return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
 })
 
-import TableSurface from '@/components/game-data/TableSurface.vue'
+import TableSurface from '@/tools/table/components/TableSurface.vue'
 import SystemView from '@/views/SystemView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -41,7 +41,7 @@ import {
   makeRule,
 } from './helpers/fakeContentSource'
 import type { GameDatum } from '@/types/domain'
-import type { TableDocument } from '@/types/table'
+import type { TableDocument } from '@/tools/table/types'
 const ambushContent: TableDocument = {
   title: 'A11.4 Ambush',
   notes: [],

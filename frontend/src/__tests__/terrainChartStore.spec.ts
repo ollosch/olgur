@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { useTerrainChartStore } from '@/stores/terrainChart'
+import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
 
 describe('terrain chart session store', () => {
   beforeEach(() => {

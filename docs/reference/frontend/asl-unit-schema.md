@@ -1,6 +1,6 @@
 # ASL Unit Data Schema (Normalized)
 
-> **LLM REFERENCE — terse by design.** The authoring JSON is local and gitignored (`backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`); converted records are not committed. The frontend reads normalized fields directly from `GameDatum.content` through `frontend/src/lib/asl/units.ts`; no HTML-span, ammo/date, gun-type, `ta`, or armor parsing happens in the frontend. Dropped raw/source values, legacy diagnostics, normalization fixes, curations, and TH-colour/gyro review evidence live in the local sidecar report — see [asl-unit-sidecar.md](asl-unit-sidecar.md).
+> **LLM REFERENCE — terse by design.** The authoring JSON is local and gitignored (`backend/data/asl/asl_vehicles.json`, `asl_ordnance.json`); converted records are not committed. The frontend reads normalized fields directly from `GameDatum.content` through `frontend/src/tools/tank/lib/units.ts`; no HTML-span, ammo/date, gun-type, `ta`, or armor parsing happens in the frontend. Dropped raw/source values, legacy diagnostics, normalization fixes, curations, and TH-colour/gyro review evidence live in the local sidecar report — see [asl-unit-sidecar.md](asl-unit-sidecar.md).
 
 ## Envelope
 

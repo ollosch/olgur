@@ -16,8 +16,8 @@ import {
   setFormationFatigue,
   setFormationFolder,
   setIndependentUnitStatus,
-} from '@/lib/formationState'
-import type { FormationRoster } from '@/types/formation'
+} from '@/tools/formation-manager/lib/formationState'
+import type { FormationRoster } from '@/tools/formation-manager/types'
 import { makeFormationRoster } from './helpers/formationFixtures'
 
 describe('formation state v3 embedded roster snapshot', () => {

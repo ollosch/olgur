@@ -1,6 +1,6 @@
-import { parseAslUnit } from '@/lib/asl/units'
+import { parseAslUnit } from '@/tools/tank/lib/units'
 import type { GameDatum } from '@/types/domain'
-import { AF_SEQUENCE } from '@/lib/asl/toKillTables'
+import { AF_SEQUENCE } from '@/tools/tank/lib/toKillTables'
 import type {
   ArmorTurretOffset,
   AslArmor,
@@ -15,7 +15,7 @@ import type {
   NormalizedOrdnance,
   NormalizedVehicle,
   NormalizedWeapon,
-} from '@/types/asl'
+} from '@/tools/tank/types'
 
 export function datePoint(year: number, month: number | null = null): NormalizedDatePoint {
   return { year, month }

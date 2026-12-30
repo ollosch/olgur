@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import AddFormationDialog from '@/components/formations/AddFormationDialog.vue'
+import AddFormationDialog from '@/tools/formation-manager/components/AddFormationDialog.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import { makeFormationRoster } from './helpers/formationFixtures'
 

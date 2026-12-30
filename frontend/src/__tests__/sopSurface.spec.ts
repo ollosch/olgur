@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Pinia } from 'pinia'
 
-import SopSurface from '@/components/game-data/SopSurface.vue'
+import SopSurface from '@/tools/sop/components/SopSurface.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useShortcutStore } from '@/stores/shortcut'
@@ -12,7 +12,7 @@ import { dialogStubs } from './helpers/dialogStubs'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
 import { makeGameDatum } from './helpers/fakeContentSource'
 import type { GameDatum } from '@/types/domain'
-import type { SopDocument } from '@/types/sop'
+import type { SopDocument } from '@/tools/sop/types'
 
 const portableSop: SopDocument = {
   title: 'Portable Sequence of Play',

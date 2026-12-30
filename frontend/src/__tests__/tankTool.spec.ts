@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { useTankToolStore } from '@/stores/tankTool'
+import { useTankToolStore } from '@/tools/tank/store/tankTool'
 
 describe('tank tool session store', () => {
   beforeEach(() => {

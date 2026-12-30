@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { SopViewerState } from '@/types/sop'
+import type { SopViewerState } from '@/tools/sop/types'
 
 function createSopViewerState(): SopViewerState {
   return {

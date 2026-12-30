@@ -4,7 +4,7 @@ import {
   parseFormationRoster,
   snapshotFormationRoster,
   sortByFormationName,
-} from '@/lib/formationRoster'
+} from '@/tools/formation-manager/lib/formationRoster'
 import { makeFormationRoster } from './helpers/formationFixtures'
 
 function singleFormationRoster(

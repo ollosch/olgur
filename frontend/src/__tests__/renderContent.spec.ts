@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
-import TablePicker from '@/components/game-data/TablePicker.vue'
+import TablePicker from '@/tools/table/components/TablePicker.vue'
 import { mediaImageUrl, plainRuleContentText, renderContent } from '@/lib/renderContent'
 import { API_BASE_URL } from '@/lib/apiConfig'
 import { makeGameDatum } from './helpers/fakeContentSource'

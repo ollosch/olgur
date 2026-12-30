@@ -21,13 +21,13 @@ vi.mock('@/stores/cacheStore', async () => {
   return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
 })
 
-import TankToolSurface from '@/components/game-data/TankToolSurface.vue'
-import TankListCounterThumbnail from '@/components/tank/TankListCounterThumbnail.vue'
-import TankUnitDetail from '@/components/tank/TankUnitDetail.vue'
+import TankToolSurface from '@/tools/tank/components/TankToolSurface.vue'
+import TankListCounterThumbnail from '@/tools/tank/components/TankListCounterThumbnail.vue'
+import TankUnitDetail from '@/tools/tank/components/TankUnitDetail.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
-import { parseAslUnit } from '@/lib/asl/units'
+import { parseAslUnit } from '@/tools/tank/lib/units'
 import { useContentStore } from '@/stores/content'
-import { useTankToolStore } from '@/stores/tankTool'
+import { useTankToolStore } from '@/tools/tank/store/tankTool'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeGameDatum, makeRule } from './helpers/fakeContentSource'
 import {
@@ -48,7 +48,7 @@ import type { GameDatum } from '@/types/domain'
 
 function vehicle(
   id: string,
-  content: Partial<import('@/types/asl').NormalizedVehicle>,
+  content: Partial<import('@/tools/tank/types').NormalizedVehicle>,
   name: string,
 ): GameDatum {
   return makeGameDatum(id, {
@@ -62,7 +62,7 @@ function vehicle(
 
 function ordnance(
   id: string,
-  content: Partial<import('@/types/asl').NormalizedOrdnance>,
+  content: Partial<import('@/tools/tank/types').NormalizedOrdnance>,
   name: string,
 ): GameDatum {
   return makeGameDatum(id, {
@@ -1364,7 +1364,7 @@ describe('Tank Tool Reference tab', () => {
     await nextImage.trigger('error')
     await nextTick()
     expect(wrapper.find('[data-test="tank-reference-counter-image"]').exists()).toBe(false)
-    const unit = wrapper.findComponent(TankUnitDetail).props('unit') as import('@/types/asl').AslUnit
+    const unit = wrapper.findComponent(TankUnitDetail).props('unit') as import('@/tools/tank/types').AslUnit
     const direct = mount(TankUnitDetail, {
       props: { unit },
       global: { plugins: [pinia] },

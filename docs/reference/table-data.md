@@ -34,7 +34,7 @@ Context lookups reference a choice context. Modifier entries supply `values` map
 - The backend compiler retains support for the optional context and picker fields (used by synthetic fixtures/tests and available for future tables), but the committed ASL table sources (`ambush.yaml`, `ift.yaml`) are plain reference tables with no contexts/pickers.
 - Server-side table-content validation is removed until the generic table schema is settled: `importTables()` only requires each row's `content` to be an array.
 - The frontend generic Table surface is reference-only and ignores/does not render any context or picker metadata; generic Table rendering (`GameTable`/`ModifierListBlock`/`GridBlock`/`TableNoteRefs`/`tableStyles`) is unchanged.
-- The ASL Tank Tool owns given-hit To Kill calculation from `lib/asl/toKill.ts` and `lib/asl/toKillTables.ts`, not from a generic Table or a `to-hit` GameDatum row (see [frontend/asl-tank-tool.md](frontend/asl-tank-tool.md)).
+- The ASL Tank Tool owns given-hit To Kill calculation from `tools/tank/lib/toKill.ts` and `tools/tank/lib/toKillTables.ts`, not from a generic Table or a `to-hit` GameDatum row (see [frontend/asl-tank-tool.md](frontend/asl-tank-tool.md)).
 - ASL systems use system-wide rule numbering (`global_rule_numbers: true`), which also applies to their rule/table links and rulespace.
 
 ## ASL Generic Table Sources And Compilation
@@ -62,5 +62,5 @@ Context lookups reference a choice context. Modifier entries supply `values` map
 - Schema/compiler: `backend/app/Services/TableSourceCompiler.php`, `backend/app/Console/Commands/CompileTables.php`, `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`
 - Generic ASL sources: `backend/resources/tables/asl/ambush.yaml`, `backend/resources/tables/asl/ift.yaml`
 - Import artifact: `backend/data/asl/asl_tables.json`, `backend/data/asl/index.json`
-- Frontend table surface/types: `frontend/src/types/table.ts`, `frontend/src/components/game-data/GameTable.vue`, `ModifierListBlock.vue`, `GridBlock.vue`, `TableNoteRefs.vue`, `frontend/src/lib/tableStyles.ts`
+- Frontend table surface/types: `frontend/src/tools/table/types.ts`, `frontend/src/tools/table/components/GameTable.vue`, `ModifierListBlock.vue`, `GridBlock.vue`, `TableNoteRefs.vue`, `frontend/src/tools/table/lib/tableStyles.ts`
 - Tests: `backend/tests/Feature/TableSourceCompilerTest.php`, `backend/tests/Feature/Commands/ImportGameTest.php`, `frontend/src/__tests__/tableSurface.spec.ts`, `frontend/src/__tests__/gameTable.spec.ts`, `frontend/src/__tests__/gridTable.spec.ts`

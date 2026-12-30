@@ -30,7 +30,7 @@ import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useInteractionStore } from '@/stores/interaction'
 import { useMembershipStore } from '@/stores/membership'
 import { useShortcutStore } from '@/stores/shortcut'
-import { useTerrainChartStore } from '@/stores/terrainChart'
+import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import {
   contentSource,

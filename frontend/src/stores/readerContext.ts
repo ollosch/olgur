@@ -5,7 +5,7 @@ import {
   defaultTerrainChartPreferences,
   normalizeTerrainChartPreferences,
   type TerrainChartPreferences,
-} from '@/lib/terrainChartPreferences'
+} from '@/tools/terrain-chart/lib/terrainChartPreferences'
 import type { BookmarkEntry, ContentMode } from '@/types/domain'
 
 /**

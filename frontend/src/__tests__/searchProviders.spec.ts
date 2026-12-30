@@ -7,20 +7,20 @@ import {
 import {
   TABLE_TOOL_ID,
   createTableSearchProvider,
-} from '@/lib/tableSearch'
+} from '@/tools/table/lib/tableSearch'
 import {
   SOP_TOOL_ID,
   createSopSearchProvider,
-} from '@/lib/sopSearch'
+} from '@/tools/sop/lib/sopSearch'
 import {
   TERRAIN_CHART_TOOL_ID,
   createTerrainChartSearchProvider,
   getTerrainChartPublishedGroup,
-} from '@/lib/terrainChart'
+} from '@/tools/terrain-chart/lib/terrainChart'
 import {
   TANK_TOOL_ID,
   createTankToolSearchProvider,
-} from '@/lib/asl/tankToolSearch'
+} from '@/tools/tank/lib/tankToolSearch'
 import type { SearchPublishedGroup } from '@/lib/search'
 import { makeGameDatum } from './helpers/fakeContentSource'
 

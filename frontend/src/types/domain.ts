@@ -1,4 +1,4 @@
-import type { TerrainChartPreferenceState } from './terrainChart'
+import type { TerrainChartPreferenceState } from '@/tools/terrain-chart/types'
 
 export interface User {
   id: string

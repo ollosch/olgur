@@ -5,7 +5,7 @@
 ## SOP Game Data Source And Import
 
 - Every module definition may declare an `sop` game-data file; the key may also be nested under a module `data` object (generic module data-file declaration is in [backend.md](backend.md)).
-- SOP source data is a single JSON object and must follow the standard `SopDocument` schema used by the frontend viewer (`frontend/src/types/sop.ts`, summarized in [frontend/types.md](frontend/types.md)); the backend stores it opaquely and the frontend owns viewer parsing.
+- SOP source data is a single JSON object and must follow the standard `SopDocument` schema used by the frontend viewer (`frontend/src/tools/sop/types.ts`, summarized in [frontend/types.md](frontend/types.md)); the backend stores it opaquely and the frontend owns viewer parsing.
 - The SOP source JSON `title` (trimmed) becomes the imported `game_data.name`; when the title is absent or empty the name falls back to `Sequence of Play`.
 - The imported record keeps the known `id` `asop` and slug `sop-asop`.
 - A module has at most one `sop` row (enforced by `App\Rules\UniqueModuleSop`; see [backend.md](backend.md)).
@@ -22,4 +22,4 @@
 
 - Import: `backend/app/Services/GameImportModuleProcessor.php`, `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `backend/app/Rules/UniqueModuleSop.php`
 - Preferences: `backend/app/Data/MembershipConfig.php`, `backend/app/Http/Requests/UpdateMembershipConfigRequest.php`
-- Frontend SOP contract/viewer: `frontend/src/types/sop.ts`, `frontend/src/components/game-data/SequenceOfPlay.vue`, `frontend/src/lib/sopContent.ts`
+- Frontend SOP contract/viewer: `frontend/src/tools/sop/types.ts`, `frontend/src/tools/sop/components/SequenceOfPlay.vue`, `frontend/src/tools/sop/lib/sopContent.ts`

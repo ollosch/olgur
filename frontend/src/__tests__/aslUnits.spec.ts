@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vehicleTargetSizeWarning } from '@/lib/asl/tankUi'
+import { vehicleTargetSizeWarning } from '@/tools/tank/lib/tankUi'
 import {
   deriveUnitThColor,
   detailGroupsForUnit,
@@ -19,7 +19,7 @@ import {
   prepareAslRuleContent,
   referenceNations,
   stripHtml,
-} from '@/lib/asl/units'
+} from '@/tools/tank/lib/units'
 import {
   datePoint,
   dateRange,
@@ -32,7 +32,7 @@ import {
   makeWeapon,
   unitDates,
 } from './helpers/aslUnitFixtures'
-import type { NormalizedOrdnance, NormalizedUnitContent, NormalizedVehicle } from '@/types/asl'
+import type { NormalizedOrdnance, NormalizedUnitContent, NormalizedVehicle } from '@/tools/tank/types'
 import normalizedFixture from './fixtures/asl-normalized-units.json'
 import type { GameDatum } from '@/types/domain'
 

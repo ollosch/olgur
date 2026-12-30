@@ -33,8 +33,8 @@ import {
   toggleFormationSupportUnit,
   unassignArtilleryPointFromFormation,
   unassignIndependentUnit,
-} from '@/lib/formationState'
-import type { FormationStateDocument } from '@/types/formation'
+} from '@/tools/formation-manager/lib/formationState'
+import type { FormationStateDocument } from '@/tools/formation-manager/types'
 import { makeFormationRoster, makeFormationRosterWithSupportRules } from './helpers/formationFixtures'
 
 describe('formation state', () => {

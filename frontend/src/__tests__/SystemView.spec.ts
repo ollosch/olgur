@@ -33,7 +33,7 @@ vi.mock('@/stores/cacheStore', async () => {
 
 import SystemView from '@/views/SystemView.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
-import TerrainChartSurface from '@/components/game-data/TerrainChartSurface.vue'
+import TerrainChartSurface from '@/tools/terrain-chart/components/TerrainChartSurface.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulePopupOverlay from '@/components/RulePopupOverlay.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
@@ -53,8 +53,8 @@ import { useReaderSessionStore } from '@/stores/readerSession'
 import { useReaderEntryStore } from '@/stores/readerEntry'
 import { useProofreadStore } from '@/stores/proofread'
 import { useSystemStore } from '@/stores/system'
-import { useTankToolStore } from '@/stores/tankTool'
-import { useTerrainChartStore } from '@/stores/terrainChart'
+import { useTankToolStore } from '@/tools/tank/store/tankTool'
+import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
 import { useOnline } from '@/composables/useOnline'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
@@ -77,7 +77,7 @@ import type {
   System,
   User,
 } from '@/types/domain'
-import type { SopDocument } from '@/types/sop'
+import type { SopDocument } from '@/tools/sop/types'
 
 function makeSystem(id: string): System {
   const system = sharedSystem(id)

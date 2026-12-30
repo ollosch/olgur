@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import TankUnitPicker from '@/components/tank/TankUnitPicker.vue'
-import type { TankUnitPickerProps } from '@/components/tank/tankUnitPicker'
-import { parseAslUnit } from '@/lib/asl/units'
+import TankUnitPicker from '@/tools/tank/components/TankUnitPicker.vue'
+import type { TankUnitPickerProps } from '@/tools/tank/components/tankUnitPicker'
+import { parseAslUnit } from '@/tools/tank/lib/units'
 import { useSystemStore } from '@/stores/system'
 import { makeGameDatum } from './helpers/fakeContentSource'
 import {
@@ -12,7 +12,7 @@ import {
   makeOrdnanceContent,
   makeVehicleContent,
 } from './helpers/aslUnitFixtures'
-import type { AslUnit } from '@/types/asl'
+import type { AslUnit } from '@/tools/tank/types'
 import type { Module, System } from '@/types/domain'
 
 function makeUnit(

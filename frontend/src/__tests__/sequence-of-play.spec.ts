@@ -12,13 +12,13 @@ vi.mock('vue-sonner', () => ({
   toast: { success: mockToastSuccess, error: mockToastError },
 }))
 
-import SequenceOfPlay from '@/components/game-data/SequenceOfPlay.vue'
+import SequenceOfPlay from '@/tools/sop/components/SequenceOfPlay.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import type {
   SopDocument,
   SopPreferenceState,
   SopViewerState,
-} from '@/types/sop'
+} from '@/tools/sop/types'
 
 const content: SopDocument = {
   title: 'Portable Sequence of Play',

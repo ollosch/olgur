@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import FormationDetail from '@/components/formations/FormationDetail.vue'
-import UnitStepRow from '@/components/formations/UnitStepRow.vue'
+import FormationDetail from '@/tools/formation-manager/components/FormationDetail.vue'
+import UnitStepRow from '@/tools/formation-manager/components/UnitStepRow.vue'
 import { dialogStubs } from './helpers/dialogStubs'
 import {
   makeFormationRoster,
@@ -15,8 +15,8 @@ import type {
   FormationRosterIndependent,
   FormationState,
   FormationSupportCandidate,
-} from '@/types/formation'
-import type { FormationDisplayPreferences as DisplayPreferences } from '@/lib/formationDisplayPreferences'
+} from '@/tools/formation-manager/types'
+import type { FormationDisplayPreferences as DisplayPreferences } from '@/tools/formation-manager/lib/formationDisplayPreferences'
 
 function defaultDisplay(
   overrides: Partial<DisplayPreferences> = {},

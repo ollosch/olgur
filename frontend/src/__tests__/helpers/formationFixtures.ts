@@ -1,5 +1,5 @@
 import type { GameDatum } from '@/types/domain'
-import type { FormationRoster } from '@/types/formation'
+import type { FormationRoster } from '@/tools/formation-manager/types'
 import { makeGameDatum } from './fakeContentSource'
 
 export function makeFormationRoster(): FormationRoster {

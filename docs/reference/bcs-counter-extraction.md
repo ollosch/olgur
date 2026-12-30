@@ -158,11 +158,11 @@ Defaults: manifest `data/bcs/Counters/arracourt_roster_manifest.json`, output `d
 - Each formation carries `id`, `name`, counter-bar `color` (`#rrggbb`), fixed `intrinsicArtillery` (non-negative integer), and `units`.
 - Each unit and independent carries `id`, `name`, `steps`, `hasAv`, `supportOnly`, `static`, and — for AV units only — `supportType` (`red` | `limited` | `standOff`; non-AV units omit it).
 - HQs, Combat Trains, printed combat values, and Breakthrough flags are not part of the runtime roster.
-- The backend stores the roster opaquely; the frontend owns roster validation (`frontend/src/lib/formationRoster.ts`).
+- The backend stores the roster opaquely; the frontend owns roster validation (`frontend/src/tools/formation-manager/lib/formationRoster.ts`).
 - BCS systems use module-local rule numbering (`global_rule_numbers: false`).
 
 ## Key Files
 
 - Extraction/compiler: `backend/app/Services/FormationRosterCompiler.php`, `backend/app/Console/Commands/CompileFormations.php`
 - Tests/fixtures: `backend/tests/Feature/FormationRosterCompilerTest.php`, tracked fixtures under `backend/tests/Fixtures/formations/` (not the gitignored BCS data)
-- Runtime roster/manager: `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `frontend/src/lib/formationRoster.ts`, `frontend/src/lib/formationState.ts`
+- Runtime roster/manager: `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `frontend/src/tools/formation-manager/lib/formationRoster.ts`, `frontend/src/tools/formation-manager/lib/formationState.ts`

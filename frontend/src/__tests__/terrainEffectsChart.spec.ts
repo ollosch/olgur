@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
-import type { TerrainColumnId, TerrainRow } from '@/types/terrainChart'
+import { terrainEffectsChart } from '@/tools/terrain-chart/data/terrainEffectsChart'
+import type { TerrainColumnId, TerrainRow } from '@/tools/terrain-chart/types'
 
 const CANONICAL_COLUMN_IDS: TerrainColumnId[] = [
   'rule',

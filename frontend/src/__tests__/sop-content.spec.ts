@@ -20,7 +20,7 @@ import {
   matchesQuery,
   sopPhaseKey,
   visibleListItems,
-} from '@/lib/sopContent'
+} from '@/tools/sop/lib/sopContent'
 import type {
   SopDocument,
   SopLine,
@@ -29,7 +29,7 @@ import type {
   SopPhase,
   SopPreGame,
   SopStep,
-} from '@/types/sop'
+} from '@/tools/sop/types'
 
 const taxonomy: SopDocument = {
   title: 'Test sequence',

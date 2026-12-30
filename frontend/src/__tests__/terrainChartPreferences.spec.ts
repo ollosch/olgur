@@ -7,7 +7,7 @@ import {
   toggleTerrainChartBookmark,
   toggleTerrainChartDto,
   toggleTerrainChartPto,
-} from '@/lib/terrainChartPreferences'
+} from '@/tools/terrain-chart/lib/terrainChartPreferences'
 
 describe('terrain chart preferences', () => {
   it('defaults PTO and DTO off with no bookmarks', () => {

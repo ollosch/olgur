@@ -9,12 +9,12 @@ import {
   resolveApBasicTk,
   toParsedTankArmor,
   resolveApcrApdsBasicTk,
-} from '@/lib/asl/toKill'
+} from '@/tools/tank/lib/toKill'
 import type {
   TankKillMatrixResult,
   TankToKillAttacker,
-} from '@/lib/asl/toKill'
-import { parseAslUnit } from '@/lib/asl/units'
+} from '@/tools/tank/lib/toKill'
+import { parseAslUnit } from '@/tools/tank/lib/units'
 import {
   makeAmmoEntry,
   makeArmor,
@@ -29,7 +29,7 @@ import type {
   AslUnit,
   NormalizedOrdnance,
   NormalizedVehicle,
-} from '@/types/asl'
+} from '@/tools/tank/types'
 import type { GameDatum } from '@/types/domain'
 import {
   AF_SEQUENCE,
@@ -43,7 +43,7 @@ import {
   HEAT_BASIC_TK,
   UNARMORED_AP_BRACKETS,
   UNARMORED_HEAT_FINAL_TK,
-} from '@/lib/asl/toKillTables'
+} from '@/tools/tank/lib/toKillTables'
 
 describe('toKillTables', () => {
   it('transcribes the AF sequence and AP Basic TK# boundaries', () => {

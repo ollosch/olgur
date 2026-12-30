@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { terrainEffectsChart } from '@/data/asl/terrainEffectsChart'
+import { terrainEffectsChart } from '@/tools/terrain-chart/data/terrainEffectsChart'
 import {
   defaultTerrainChartPreferences,
   type TerrainChartPreferences,
-} from '@/lib/terrainChartPreferences'
+} from '@/tools/terrain-chart/lib/terrainChartPreferences'
 import {
   TERRAIN_CHART_SEARCH_PROVIDER_ID,
   TERRAIN_CHART_SEARCH_PROVIDER_LABEL,
@@ -15,7 +15,7 @@ import {
   isTerrainChartAvailableSystem,
   isTerrainChartEnabled,
   searchTerrainChart,
-} from '@/lib/terrainChart'
+} from '@/tools/terrain-chart/lib/terrainChart'
 import type {
   TerrainChart,
   TerrainChartId,
@@ -23,7 +23,7 @@ import type {
   TerrainEffectsChartDocument,
   TerrainRow,
   TerrainRowCells,
-} from '@/types/terrainChart'
+} from '@/tools/terrain-chart/types'
 
 const COLUMN_IDS: TerrainColumnId[] = [
   'rule',

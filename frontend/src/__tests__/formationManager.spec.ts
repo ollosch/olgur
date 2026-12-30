@@ -26,18 +26,18 @@ import {
   loadFormationDisplayPreferences,
   saveFormationDisplayPreferences,
   toggleFormationDisplayPreference,
-} from '@/lib/formationDisplayPreferences'
+} from '@/tools/formation-manager/lib/formationDisplayPreferences'
 import {
   addFormationToState,
   createEmptyFormationState,
   deriveDeadPoolForSide,
-} from '@/lib/formationState'
+} from '@/tools/formation-manager/lib/formationState'
 import { useAuthStore } from '@/stores/auth'
-import { useFormationManagerStore } from '@/stores/formationManager'
+import { useFormationManagerStore } from '@/tools/formation-manager/store/formationManager'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource } from './helpers/fakeContentSource'
 import { makeFormationRoster, makeFormationRosterWithSupportRules } from './helpers/formationFixtures'
-import type { FormationRoster, FormationStateDocument } from '@/types/formation'
+import type { FormationRoster, FormationStateDocument } from '@/tools/formation-manager/types'
 
 function login(): void {
   useAuthStore().user = {

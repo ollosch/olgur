@@ -1,12 +1,12 @@
 import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useSystemStore } from '@/stores/system'
-import { useTerrainChartStore } from '@/stores/terrainChart'
+import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
 import { createBuiltInSearchProviders } from '@/lib/search'
-import { createTableSearchProvider } from '@/lib/tableSearch'
-import { createSopSearchProvider } from '@/lib/sopSearch'
-import { createTerrainChartSearchProvider } from '@/lib/terrainChart'
-import { createTankToolSearchProvider } from '@/lib/asl/tankToolSearch'
+import { createTableSearchProvider } from '@/tools/table/lib/tableSearch'
+import { createSopSearchProvider } from '@/tools/sop/lib/sopSearch'
+import { createTerrainChartSearchProvider } from '@/tools/terrain-chart/lib/terrainChart'
+import { createTankToolSearchProvider } from '@/tools/tank/lib/tankToolSearch'
 import {
   createSearchProviderRegistry,
   type SearchProviderRegistry,

@@ -21,9 +21,9 @@ vi.mock('@/stores/cacheStore', async () => {
   return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
 })
 
-import TankToolSurface from '@/components/game-data/TankToolSurface.vue'
+import TankToolSurface from '@/tools/tank/components/TankToolSurface.vue'
 import { useContentStore } from '@/stores/content'
-import { useTankToolStore } from '@/stores/tankTool'
+import { useTankToolStore } from '@/tools/tank/store/tankTool'
 import { useOnline } from '@/composables/useOnline'
 import { contentSource, makeGameDatum, makeRule } from './helpers/fakeContentSource'
 import {
@@ -40,7 +40,7 @@ import type { GameDatum } from '@/types/domain'
 
 function vehicle(
   id: string,
-  content: Partial<import('@/types/asl').NormalizedVehicle>,
+  content: Partial<import('@/tools/tank/types').NormalizedVehicle>,
   name: string,
 ): GameDatum {
   return makeGameDatum(id, {
@@ -60,7 +60,7 @@ function vehicle(
 
 function ordnance(
   id: string,
-  content: Partial<import('@/types/asl').NormalizedOrdnance>,
+  content: Partial<import('@/tools/tank/types').NormalizedOrdnance>,
   name: string,
 ): GameDatum {
   return makeGameDatum(id, {
