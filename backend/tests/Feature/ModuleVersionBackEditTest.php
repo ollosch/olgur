@@ -7,43 +7,31 @@ use App\Enums\ContentEntityType;
 use App\Models\GameDatumVersion;
 use App\Models\IndexEntryVersion;
 use App\Models\Membership;
-use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\RuleVersion;
 use App\Models\Subscription;
-use App\Models\System;
 use App\Models\User;
+use Tests\Support\ApiUrls;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\patchJson;
 
-function amendUrl(System $system, Module $module, ModuleVersion $version): string
-{
-    return sprintf('/api/systems/%s/modules/%s/versions/%s/amend', $system->id, $module->id, $version->id);
-}
-
-function backEditContentUrl(System $system, Module $module, ModuleVersion $version, string $kind): string
-{
-    return sprintf('/api/systems/%s/modules/%s/versions/%s/%s', $system->id, $module->id, $version->id, $kind);
-}
-
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('amend: unauthenticated requests are rejected', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
-    patchJson(amendUrl($system, $module, $version), [])->assertUnauthorized();
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [])->assertUnauthorized();
 });
 
 // ── happy path ───────────────────────────────────────────────────────────────
 
 test('amend applies a rule back-edit and increments revision', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -52,7 +40,7 @@ test('amend applies a rule back-edit and increments revision', function (): void
 
     actingAs($user);
 
-    $response = patchJson(amendUrl($system, $module, $version), [
+    $response = patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -66,9 +54,8 @@ test('amend applies a rule back-edit and increments revision', function (): void
 });
 
 test('amend applies an index entry back-edit', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $entry = IndexEntryVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -79,7 +66,7 @@ test('amend applies an index entry back-edit', function (): void {
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -92,9 +79,8 @@ test('amend applies an index entry back-edit', function (): void {
 });
 
 test('amend preserves an index entry references field', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $entry = IndexEntryVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -103,7 +89,7 @@ test('amend preserves an index entry references field', function (): void {
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -117,9 +103,8 @@ test('amend preserves an index entry references field', function (): void {
 });
 
 test('amend applies a game datum back-edit', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $gameDatum = GameDatumVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -128,7 +113,7 @@ test('amend applies a game datum back-edit', function (): void {
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'game_datum',
         'entity_id' => $gameDatum->id,
         'expected_revision' => 0,
@@ -140,15 +125,14 @@ test('amend applies a game datum back-edit', function (): void {
 });
 
 test('amend leaves the version string unchanged', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '1.4']);
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -160,8 +144,7 @@ test('amend leaves the version string unchanged', function (): void {
 });
 
 test('action applies only descriptor-declared fields with matching types', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -197,9 +180,8 @@ test('action applies only descriptor-declared fields with matching types', funct
 // ── optimistic concurrency ───────────────────────────────────────────────────
 
 test('amend rejects a stale expected revision without changing content', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 3]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -208,7 +190,7 @@ test('amend rejects a stale expected revision without changing content', functio
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 2,
@@ -220,9 +202,8 @@ test('amend rejects a stale expected revision without changing content', functio
 });
 
 test('amend rejects a non-latest version', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $older = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'version_string' => '1.0.0',
         'released_at' => now()->subDay(),
@@ -235,7 +216,7 @@ test('amend rejects a non-latest version', function (): void {
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $older), [
+    patchJson(ApiUrls::versionAmend($system, $module, $older), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -246,9 +227,8 @@ test('amend rejects a non-latest version', function (): void {
 });
 
 test('amend selects the latest release using released_at, created_at, and id tie-breakers', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $releasedAt = '2026-01-01 12:00:00';
     $createdEarlier = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
@@ -274,21 +254,21 @@ test('amend selects the latest release using released_at, created_at, and id tie
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $createdEarlier), [
+    patchJson(ApiUrls::versionAmend($system, $module, $createdEarlier), [
         'entity_type' => 'rule',
         'entity_id' => $earlierRule->id,
         'expected_revision' => 0,
         'content' => ['content' => 'Should not apply.'],
     ])->assertConflict();
 
-    patchJson(amendUrl($system, $module, $tieLower), [
+    patchJson(ApiUrls::versionAmend($system, $module, $tieLower), [
         'entity_type' => 'rule',
         'entity_id' => $tieLowerRule->id,
         'expected_revision' => 0,
         'content' => ['content' => 'Should not apply.'],
     ])->assertConflict();
 
-    patchJson(amendUrl($system, $module, $latest), [
+    patchJson(ApiUrls::versionAmend($system, $module, $latest), [
         'entity_type' => 'rule',
         'entity_id' => $latestRule->id,
         'expected_revision' => 0,
@@ -299,14 +279,13 @@ test('amend selects the latest release using released_at, created_at, and id tie
 // ── validation ───────────────────────────────────────────────────────────────
 
 test('amend returns 422 for an invalid entity_type', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'invalid',
         'entity_id' => 'some-id',
         'expected_revision' => 0,
@@ -316,27 +295,25 @@ test('amend returns 422 for an invalid entity_type', function (): void {
 });
 
 test('amend returns 422 when required fields are missing', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [])
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['entity_type', 'entity_id', 'expected_revision', 'content']);
 });
 
 test('amend rejects content without an editable field', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -348,16 +325,15 @@ test('amend rejects content without an editable field', function (): void {
 });
 
 test('amend rejects unknown content keys for every entity type', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     $gameDatum = GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -365,7 +341,7 @@ test('amend rejects unknown content keys for every entity type', function (): vo
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -373,7 +349,7 @@ test('amend rejects unknown content keys for every entity type', function (): vo
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'game_datum',
         'entity_id' => $gameDatum->id,
         'expected_revision' => 0,
@@ -385,16 +361,15 @@ test('amend rejects unknown content keys for every entity type', function (): vo
 });
 
 test('amend rejects non-string and wrong-shaped content values', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     $gameDatum = GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -402,7 +377,7 @@ test('amend rejects non-string and wrong-shaped content values', function (): vo
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content.content']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -410,7 +385,7 @@ test('amend rejects non-string and wrong-shaped content values', function (): vo
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content.definition']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -418,7 +393,7 @@ test('amend rejects non-string and wrong-shaped content values', function (): vo
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content.notes']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'game_datum',
         'entity_id' => $gameDatum->id,
         'expected_revision' => 0,
@@ -426,7 +401,7 @@ test('amend rejects non-string and wrong-shaped content values', function (): vo
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content.content']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -438,14 +413,13 @@ test('amend rejects non-string and wrong-shaped content values', function (): vo
 });
 
 test('amend requires at least one editable index entry field', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -457,15 +431,14 @@ test('amend requires at least one editable index entry field', function (): void
 });
 
 test('amend rejects oversized content strings without a database exception', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     $entry = IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -473,7 +446,7 @@ test('amend rejects oversized content strings without a database exception', fun
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content.content']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -481,7 +454,7 @@ test('amend rejects oversized content strings without a database exception', fun
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['content.definition']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'index_entry',
         'entity_id' => $entry->id,
         'expected_revision' => 0,
@@ -493,14 +466,13 @@ test('amend rejects oversized content strings without a database exception', fun
 });
 
 test('amend returns 404 for an entity_id not belonging to the version', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => 'nonexistent-id',
         'expected_revision' => 0,
@@ -511,8 +483,7 @@ test('amend returns 404 for an entity_id not belonging to the version', function
 // ── authorization ────────────────────────────────────────────────────────────
 
 test('amending a version requires module edit rights', function (string $role, int $status): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $version->id]);
     $user = User::factory()->create();
@@ -527,7 +498,7 @@ test('amending a version requires module edit rights', function (string $role, i
 
     actingAs($user);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
@@ -543,9 +514,8 @@ test('amending a version requires module edit rights', function (string $role, i
 // ── cache invalidation ───────────────────────────────────────────────────────
 
 test('successful back-edit serves fresh content and leaves other versions unaffected', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $otherVersion = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'revision' => 0,
         'released_at' => now()->subDay(),
@@ -568,36 +538,35 @@ test('successful back-edit serves fresh content and leaves other versions unaffe
     actingAs($user);
 
     foreach (['rules', 'index', 'game-data'] as $kind) {
-        getJson(backEditContentUrl($system, $module, $version, $kind))->assertSuccessful();
+        getJson(ApiUrls::versionContent($system, $module, $version, $kind))->assertSuccessful();
     }
 
-    getJson(backEditContentUrl($system, $module, $otherVersion, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $otherVersion, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Other version content.']);
 
-    patchJson(amendUrl($system, $module, $version), [
+    patchJson(ApiUrls::versionAmend($system, $module, $version), [
         'entity_type' => 'rule',
         'entity_id' => $ruleVersion->id,
         'expected_revision' => 0,
         'content' => ['content' => 'Corrected content.'],
     ])->assertSuccessful();
 
-    getJson(backEditContentUrl($system, $module, $version->fresh(), 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version->fresh(), 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Corrected content.']);
 
-    getJson(backEditContentUrl($system, $module, $version->fresh(), 'index'))->assertSuccessful();
-    getJson(backEditContentUrl($system, $module, $version->fresh(), 'game-data'))->assertSuccessful();
+    getJson(ApiUrls::versionContent($system, $module, $version->fresh(), 'index'))->assertSuccessful();
+    getJson(ApiUrls::versionContent($system, $module, $version->fresh(), 'game-data'))->assertSuccessful();
 
-    getJson(backEditContentUrl($system, $module, $otherVersion, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $otherVersion, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Other version content.']);
 });
 
 test('rolled-back back-edit leaves content and revision unchanged', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $ruleVersion = RuleVersion::factory()->create([
         'module_version_id' => $version->id,
@@ -606,7 +575,7 @@ test('rolled-back back-edit leaves content and revision unchanged', function ():
 
     actingAs($user);
 
-    getJson(backEditContentUrl($system, $module, $version, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Original content.']);
 
@@ -626,7 +595,7 @@ test('rolled-back back-edit leaves content and revision unchanged', function ():
     expect($version->fresh()->revision)->toBe(0)
         ->and($ruleVersion->fresh()->content)->toBe('Original content.');
 
-    getJson(backEditContentUrl($system, $module, $version->fresh(), 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version->fresh(), 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Original content.']);
 });

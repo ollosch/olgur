@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 use App\Models\Module;
 use App\Models\Rule;
-use App\Models\System;
-use App\Models\User;
 use Illuminate\Database\QueryException;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\patchJson;
@@ -51,9 +50,8 @@ test('deleting a module cascades to its rules', function (): void {
 });
 
 test('rule create and update require the parent_id key instead of merging stored state', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);

@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Services\PermissionMap;
+use Tests\Support\ModelFixtures;
 use Tests\Support\RoleFixtures;
 
 use function Pest\Laravel\actingAs;
@@ -41,10 +42,9 @@ function modulePermissionsById(System $system): array
 // ── Module-level permission maps ──────────────────────────────────────────────
 
 test('a super admin receives every module permission', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-    actingAs(User::factory()->superAdmin()->create());
+    actingAs(ModelFixtures::superAdmin());
 
     $permissions = modulePermissions($system, $module);
 
@@ -283,7 +283,7 @@ test('a system payload exposes no admin permissions for a regular member', funct
 
 test('a super admin receives every system permission', function (): void {
     $system = System::factory()->create();
-    actingAs(User::factory()->superAdmin()->create());
+    actingAs(ModelFixtures::superAdmin());
 
     $permissions = getJson('/api/systems/'.$system->id)->json('data.permissions');
 

@@ -8,12 +8,11 @@ use App\Enums\TreeDeletionMode;
 use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
-use App\Models\System;
-use App\Models\User;
 use App\Services\Content\ContentAdapterRegistry;
 use App\Services\Content\ContentTreeMutation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\assertDatabaseMissing;
@@ -47,9 +46,8 @@ function createTreeFixture(ContentEntityType $type, Module $module): array
 }
 
 test('shared tree re_parent moves children, records every affected node, and deletes the node', function (ContentEntityType $type): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $tree = createTreeFixture($type, $module);
 
     resolve(ContentTreeMutation::class)->delete(
@@ -90,9 +88,8 @@ test('shared tree re_parent moves children, records every affected node, and del
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('shared tree recursive delete removes the subtree and records a delete for every node', function (ContentEntityType $type): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $tree = createTreeFixture($type, $module);
 
     resolve(ContentTreeMutation::class)->delete(
@@ -121,9 +118,8 @@ test('shared tree recursive delete removes the subtree and records a delete for 
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('shared tree re_parent rejects an Index entry collision without mutating content', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = IndexEntry::factory()->for($module)->create(['term' => 'Target']);
     $node = IndexEntry::factory()->for($module)->create([
         'parent_id' => $parent->id,

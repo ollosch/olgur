@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\FormationRosterCompiler;
+use Tests\Support\TempDirectory;
 
 use function Pest\Laravel\artisan;
 
@@ -38,70 +39,19 @@ function formationFixtureArchive(): array
     return $archive;
 }
 
-function removeFormationFixtureDirectory(string $dir): void
-{
-    foreach (['roster_manifest.json', 'counter_archive.json'] as $file) {
-        $path = $dir.'/'.$file;
-
-        if (is_file($path)) {
-            unlink($path);
-        }
-    }
-
-    if (is_dir($dir)) {
-        rmdir($dir);
-    }
-}
-
-function removeFormationDirectoryRecursively(string $dir): void
-{
-    if (! is_dir($dir)) {
-        return;
-    }
-
-    /** @var list<string> $entries */
-    $entries = scandir($dir) ?: [];
-
-    foreach ($entries as $entry) {
-        if ($entry === '.') {
-            continue;
-        }
-
-        if ($entry === '..') {
-            continue;
-        }
-
-        $path = $dir.'/'.$entry;
-
-        if (is_dir($path)) {
-            removeFormationDirectoryRecursively($path);
-        } else {
-            unlink($path);
-        }
-    }
-
-    rmdir($dir);
-}
-
 /**
  * @return array<int, array<string, mixed>>
  */
 function compileFormationFixtureJson(string $manifestJson, ?string $archiveJson): array
 {
-    $dir = sys_get_temp_dir().'/formation_fixture_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-    $manifestPath = $dir.'/roster_manifest.json';
-    file_put_contents($manifestPath, $manifestJson);
+    $directory = TempDirectory::create('formation_fixture_');
+    $manifestPath = $directory->write('roster_manifest.json', $manifestJson);
 
     if ($archiveJson !== null) {
-        file_put_contents($dir.'/counter_archive.json', $archiveJson);
+        $directory->write('counter_archive.json', $archiveJson);
     }
 
-    try {
-        return (new FormationRosterCompiler())->compilePath($manifestPath);
-    } finally {
-        removeFormationFixtureDirectory($dir);
-    }
+    return (new FormationRosterCompiler())->compilePath($manifestPath);
 }
 
 /**
@@ -171,228 +121,70 @@ test('compiles the checked-in fixture manifest and counter archive to the expect
         ->and(json_decode($encoded, true, 512, JSON_THROW_ON_ERROR))->toBe($compiled);
 });
 
-test('preserves manifest order for sides and formations and archive order for units and independents', function (): void {
-    $roster = (new FormationRosterCompiler())->compilePath(base_path('tests/Fixtures/formations/roster_manifest.json'))[0];
-
-    expect(array_keys($roster))->toBe(['id', 'name', 'sides'])
-        ->and($roster['id'])->toBe('fixture')
-        ->and($roster['name'])->toBe('Fixture Game')
-        ->and(array_column($roster['sides'], 'id'))->toBe(['germans', 'allies']);
-
-    $germans = $roster['sides'][0];
-    $allies = $roster['sides'][1];
-
-    expect(array_keys($germans))->toBe(['id', 'name', 'formations', 'independents'])
-        ->and(array_keys($allies))->toBe(['id', 'name', 'formations', 'independents'])
-        ->and(array_column($germans['formations'], 'id'))->toBe(['beta'])
-        ->and(array_keys($germans['formations'][0]))->toBe(['id', 'name', 'color', 'intrinsicArtillery', 'units'])
-        ->and(array_column($germans['formations'][0]['units'], 'id'))->toBe(['beta-light', 'beta-support-pref', 'beta-back-av'])
-        ->and(array_column($germans['independents'], 'id'))->toBe(['ind-germans-static'])
-        ->and(array_column($allies['formations'], 'id'))->toBe(['zulu', 'alpha', 'empty'])
-        ->and(array_column($allies['formations'][0]['units'], 'id'))->toBe(['zulu-unit-b', 'zulu-unit-a'])
-        ->and($allies['formations'][2]['units'])->toBe([])
-        ->and(array_column($allies['independents'], 'id'))->toBe(['ind-allies-2', 'ind-allies-1']);
-
-    $trackedIds = [];
-
-    foreach ($roster['sides'] as $side) {
-        foreach ($side['formations'] as $formation) {
-            foreach ($formation['units'] as $unit) {
-                $trackedIds[] = $unit['id'];
-            }
-        }
-
-        foreach ($side['independents'] as $independent) {
-            $trackedIds[] = $independent['id'];
-        }
-    }
-
-    expect($trackedIds)->not->toContain('zulu-hq')
-        ->and($trackedIds)->not->toContain('zulu-combat-trains')
-        ->and($trackedIds)->not->toContain('beta-hq')
-        ->and($trackedIds)->not->toContain('beta-combat-trains')
-        ->and($trackedIds)->not->toContain('alpha-hq')
-        ->and($trackedIds)->not->toContain('empty-hq')
-        ->and($trackedIds)->not->toContain('empty-combat-trains');
-});
-
-test('derives steps, AV flags, Support types, static flags, and intrinsic artillery', function (): void {
-    $roster = (new FormationRosterCompiler())->compilePath(base_path('tests/Fixtures/formations/roster_manifest.json'))[0];
-
-    $unitsById = [];
-
-    foreach ($roster['sides'] as $side) {
-        foreach ($side['formations'] as $formation) {
-            foreach ($formation['units'] as $unit) {
-                $unitsById[$unit['id']] = $unit;
-            }
-        }
-
-        foreach ($side['independents'] as $independent) {
-            $unitsById[$independent['id']] = $independent;
-        }
-    }
-
-    expect($unitsById['zulu-unit-b'])->toBe([
-        'id' => 'zulu-unit-b',
-        'name' => 'Zulu Second',
-        'steps' => 2,
-        'hasAv' => true,
-        'supportOnly' => false,
-        'static' => false,
-        'supportType' => 'red',
-    ])
-        ->and(array_keys($unitsById['zulu-unit-b']))->toBe(['id', 'name', 'steps', 'hasAv', 'supportOnly', 'static', 'supportType'])
-        ->and($unitsById['zulu-unit-a']['supportType'])->toBe('limited')
-        ->and($unitsById['beta-light'])->toMatchArray([
-            'steps' => 2,
-            'hasAv' => true,
-            'supportOnly' => false,
-            'static' => false,
-            'supportType' => 'limited',
-        ])
-        ->and($unitsById['beta-support-pref'])->toMatchArray([
-            'steps' => 3,
-            'hasAv' => true,
-            'supportOnly' => false,
-            'static' => false,
-            'supportType' => 'standOff',
-        ])
-        ->and($unitsById['beta-back-av'])->toMatchArray([
-            'steps' => 1,
-            'hasAv' => true,
-            'supportOnly' => false,
-            'static' => true,
-            'supportType' => 'standOff',
-        ])
-        ->and($unitsById['alpha-support-only'])->toMatchArray([
-            'steps' => 1,
-            'hasAv' => true,
-            'supportOnly' => true,
-            'static' => false,
-            'supportType' => 'limited',
-        ])
-        ->and($unitsById['alpha-both-support'])->toMatchArray([
-            'hasAv' => true,
-            'supportOnly' => true,
-            'supportType' => 'red',
-        ])
-        ->and($unitsById['alpha-support-null-av'])->toMatchArray([
-            'hasAv' => true,
-            'supportOnly' => false,
-            'supportType' => 'red',
-        ])
-        ->and($unitsById['alpha-non-av'])->toBe([
-            'id' => 'alpha-non-av',
-            'name' => 'Alpha Non-AV',
-            'steps' => 4,
-            'hasAv' => false,
-            'supportOnly' => false,
-            'static' => false,
-        ])
-        ->and($unitsById['alpha-non-av'])->not->toHaveKey('supportType')
-        ->and($unitsById['ind-allies-1'])->not->toHaveKey('supportType')
-        ->and($unitsById['ind-allies-2'])->toMatchArray([
-            'steps' => 3,
-            'hasAv' => true,
-            'supportType' => 'red',
-        ])
-        ->and($unitsById['ind-germans-static'])->toMatchArray([
-            'steps' => 3,
-            'hasAv' => false,
-            'supportOnly' => false,
-            'static' => true,
-        ])
-        ->and($unitsById['ind-germans-static'])->not->toHaveKey('supportType');
-
-    $germans = $roster['sides'][0];
-    $allies = $roster['sides'][1];
-
-    expect($germans['formations'][0]['name'])->toBe('Beta Brigade')
-        ->and($germans['formations'][0]['color'])->toBe('#af6947')
-        ->and($germans['formations'][0]['intrinsicArtillery'])->toBe(0)
-        ->and($allies['formations'][0]['name'])->toBe('Zulu Division')
-        ->and($allies['formations'][0]['color'])->toBe('#234dab')
-        ->and($allies['formations'][0]['intrinsicArtillery'])->toBe(3)
-        ->and($allies['formations'][1]['name'])->toBe('Alpha Group')
-        ->and($allies['formations'][1]['color'])->toBe('#f13330')
-        ->and($allies['formations'][1]['intrinsicArtillery'])->toBe(0)
-        ->and($allies['formations'][2]['name'])->toBe('Empty Group')
-        ->and($allies['formations'][2]['color'])->toBe('#6bbb96')
-        ->and($allies['formations'][2]['intrinsicArtillery'])->toBe(4);
-});
-
 test('formations:compile defaults to the Arracourt manifest and output paths relative to the backend root', function (): void {
     $originalBasePath = base_path();
     $fixtureManifestPath = base_path('tests/Fixtures/formations/roster_manifest.json');
     $compiler = new FormationRosterCompiler();
     $expected = $compiler->encode($compiler->compilePath($fixtureManifestPath));
 
-    $tempBase = sys_get_temp_dir().'/formation_base_'.uniqid('', true);
-    mkdir($tempBase.'/data/bcs/Counters', 0o755, true);
-
+    $tempBase = TempDirectory::create('formation_base_');
     $manifest = formationFixtureManifest();
     $manifest['counterArchive'] = 'arracourt_counters.json';
-    file_put_contents(
-        $tempBase.'/data/bcs/Counters/arracourt_roster_manifest.json',
+    $tempBase->write(
+        'data/bcs/Counters/arracourt_roster_manifest.json',
         json_encode($manifest, JSON_THROW_ON_ERROR),
     );
-    copy(
-        base_path('tests/Fixtures/formations/counter_archive.json'),
-        $tempBase.'/data/bcs/Counters/arracourt_counters.json',
+    $tempBase->write(
+        'data/bcs/Counters/arracourt_counters.json',
+        (string) file_get_contents(base_path('tests/Fixtures/formations/counter_archive.json')),
     );
 
     try {
-        app()->setBasePath($tempBase);
+        app()->setBasePath($tempBase->path());
 
         artisan('formations:compile')
             ->assertSuccessful()
             ->expectsOutputToContain('Compiled Fixture Game (12 units, 4 formations)');
 
-        $outputPath = $tempBase.'/data/bcs/arracourt_formations.json';
+        $outputPath = $tempBase->filePath('data/bcs/arracourt_formations.json');
 
         expect(is_file($outputPath))->toBeTrue()
             ->and(file_get_contents($outputPath))->toBe($expected);
     } finally {
         app()->setBasePath($originalBasePath);
-        removeFormationDirectoryRecursively($tempBase);
     }
 });
 
 test('formations:compile writes canonical JSON to a custom nested output and fails clearly on invalid input', function (): void {
-    $dir = sys_get_temp_dir().'/formation_cmd_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-    $output = $dir.'/nested/out.json';
+    $directory = TempDirectory::create('formation_cmd_');
+    $output = $directory->filePath('nested/out.json');
     $manifestPath = base_path('tests/Fixtures/formations/roster_manifest.json');
     $compiler = new FormationRosterCompiler();
     $expected = $compiler->encode($compiler->compilePath($manifestPath));
 
-    try {
-        artisan('formations:compile', ['manifest' => $manifestPath, '--output' => $output])
-            ->assertSuccessful()
-            ->expectsOutputToContain('Compiled Fixture Game (12 units, 4 formations)');
+    artisan('formations:compile', ['manifest' => $manifestPath, '--output' => $output])
+        ->assertSuccessful()
+        ->expectsOutputToContain('Compiled Fixture Game (12 units, 4 formations)');
 
-        expect(is_file($output))->toBeTrue()
-            ->and(file_get_contents($output))->toBe($expected);
+    expect(is_file($output))->toBeTrue()
+        ->and(file_get_contents($output))->toBe($expected);
 
-        $first = file_get_contents($output);
+    $first = file_get_contents($output);
 
-        artisan('formations:compile', ['manifest' => $manifestPath, '--output' => $output])
-            ->assertSuccessful();
+    artisan('formations:compile', ['manifest' => $manifestPath, '--output' => $output])
+        ->assertSuccessful();
 
-        expect(file_get_contents($output))->toBe($first);
+    expect(file_get_contents($output))->toBe($first);
 
-        artisan('formations:compile', ['manifest' => $dir.'/missing.json', '--output' => $output])
-            ->assertFailed()
-            ->expectsOutputToContain('Formation roster manifest not found');
-    } finally {
-        removeFormationDirectoryRecursively($dir);
-    }
+    artisan('formations:compile', ['manifest' => $directory->filePath('missing.json'), '--output' => $output])
+        ->assertFailed()
+        ->expectsOutputToContain('Formation roster manifest not found');
 });
 
 test('rejects missing, unparseable, and malformed manifests', function (): void {
     $manifestJson = json_encode(formationFixtureManifest(), JSON_THROW_ON_ERROR);
-    $missingManifest = sys_get_temp_dir().'/missing_formation_manifest_'.uniqid('', true).'.json';
+    $missingDirectory = TempDirectory::create('missing_formation_manifest_');
+    $missingManifest = $missingDirectory->filePath('missing.json');
 
     expect(fn (): array => (new FormationRosterCompiler())->compilePath($missingManifest))
         ->toThrow(DomainException::class, 'Formation roster manifest not found')

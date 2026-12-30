@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 
@@ -21,7 +22,7 @@ test('mass assignment cannot grant super_admin through fill or update', function
 });
 
 test('super_admin bypasses all gate checks', function (): void {
-    $superAdmin = User::factory()->superAdmin()->create();
+    $superAdmin = ModelFixtures::superAdmin();
 
     actingAs($superAdmin);
 

@@ -8,8 +8,10 @@ use App\Models\Module;
 use App\Models\Rule;
 use App\Models\System;
 use App\Services\Import\GameImporter;
-use Tests\Support\GameImportTestHelpers;
+use Tests\Support\GameImportFixture;
+use Tests\Support\GameImportFixtures;
 use Tests\Support\RecordingImportReporter;
+use Tests\Support\TempDirectory;
 
 use function Pest\Laravel\artisan;
 
@@ -31,125 +33,105 @@ function withProductionEnvironment(Closure $callback): void
 }
 
 test('import:game refuses to run in production without reading the manifest or writing to the database', function (): void {
-    $dir = GameImportTestHelpers::makeGameDir(
+    $game = GameImportFixture::create(
+        'Production Guard Game',
+        'production-guard-game',
+        [GameImportFixtures::coreModule()],
         [
-            'name' => 'Production Guard Game',
-            'slug' => 'production-guard-game',
-            'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
-            ],
-        ],
-        [
-            'rules.json' => [['number' => '1', 'title' => 'Rule', 'content' => null, 'children' => []]],
+            'rules.json' => [GameImportFixtures::rule('1', ['title' => 'Rule'])],
             'idx.json' => [],
         ],
     );
-    $missingDir = sys_get_temp_dir().'/production_guard_missing_'.uniqid('', true);
+    $missingDirectory = TempDirectory::create('production_guard_missing_');
+    $missingDir = $missingDirectory->filePath('missing');
 
-    try {
-        withProductionEnvironment(function () use ($dir, $missingDir): void {
-            artisan('import:game', ['path' => $dir])
-                ->assertFailed()
-                ->expectsOutputToContain('production');
+    withProductionEnvironment(function () use ($game, $missingDir): void {
+        artisan('import:game', ['path' => $game->path()])
+            ->assertFailed()
+            ->expectsOutputToContain('production');
 
-            artisan('import:game', ['path' => $missingDir])
-                ->assertFailed()
-                ->expectsOutputToContain('production');
-        });
+        artisan('import:game', ['path' => $missingDir])
+            ->assertFailed()
+            ->expectsOutputToContain('production');
+    });
 
-        expect(System::query()->count())->toBe(0)
-            ->and(Module::query()->count())->toBe(0)
-            ->and(Rule::query()->count())->toBe(0)
-            ->and(IndexEntry::query()->count())->toBe(0);
-    } finally {
-        GameImportTestHelpers::removeGameDir($dir);
-    }
+    expect(System::query()->count())->toBe(0)
+        ->and(Module::query()->count())->toBe(0)
+        ->and(Rule::query()->count())->toBe(0)
+        ->and(IndexEntry::query()->count())->toBe(0);
 });
 
 test('formations:compile refuses to run in production without reading the manifest or writing output', function (): void {
-    $output = sys_get_temp_dir().'/production_guard_formations_'.uniqid('', true).'/nested/out.json';
-    $missingManifest = sys_get_temp_dir().'/production_guard_missing_manifest_'.uniqid('', true).'.json';
+    $directory = TempDirectory::create('production_guard_formations_');
+    $output = $directory->filePath('nested/out.json');
+    $missingManifest = $directory->filePath('missing_manifest.json');
     $manifest = base_path('tests/Fixtures/formations/roster_manifest.json');
 
-    try {
-        withProductionEnvironment(function () use ($manifest, $missingManifest, $output): void {
-            artisan('formations:compile', ['manifest' => $manifest, '--output' => $output])
-                ->assertFailed()
-                ->expectsOutputToContain('production');
+    withProductionEnvironment(function () use ($manifest, $missingManifest, $output): void {
+        artisan('formations:compile', ['manifest' => $manifest, '--output' => $output])
+            ->assertFailed()
+            ->expectsOutputToContain('production');
 
-            artisan('formations:compile', ['manifest' => $missingManifest, '--output' => $output])
-                ->assertFailed()
-                ->expectsOutputToContain('production');
-        });
+        artisan('formations:compile', ['manifest' => $missingManifest, '--output' => $output])
+            ->assertFailed()
+            ->expectsOutputToContain('production');
+    });
 
-        expect(is_file($output))->toBeFalse();
-    } finally {
-        GameImportTestHelpers::removeGameDir(dirname($output, 2));
-    }
+    expect(is_file($output))->toBeFalse();
 });
 
 test('tables:compile refuses to run in production without reading the source or writing output', function (): void {
-    $output = sys_get_temp_dir().'/production_guard_tables_'.uniqid('', true).'/nested/out.json';
-    $missingSource = sys_get_temp_dir().'/production_guard_missing_source_'.uniqid('', true).'.yaml';
+    $directory = TempDirectory::create('production_guard_tables_');
+    $output = $directory->filePath('nested/out.json');
+    $missingSource = $directory->filePath('missing_source.yaml');
     $source = base_path('resources/tables/asl/ambush.yaml');
 
-    try {
-        withProductionEnvironment(function () use ($source, $missingSource, $output): void {
-            artisan('tables:compile', ['source' => $source, '--output' => $output])
-                ->assertFailed()
-                ->expectsOutputToContain('production');
+    withProductionEnvironment(function () use ($source, $missingSource, $output): void {
+        artisan('tables:compile', ['source' => $source, '--output' => $output])
+            ->assertFailed()
+            ->expectsOutputToContain('production');
 
-            artisan('tables:compile', ['source' => $missingSource, '--output' => $output])
-                ->assertFailed()
-                ->expectsOutputToContain('production');
-        });
+        artisan('tables:compile', ['source' => $missingSource, '--output' => $output])
+            ->assertFailed()
+            ->expectsOutputToContain('production');
+    });
 
-        expect(is_file($output))->toBeFalse();
-    } finally {
-        GameImportTestHelpers::removeGameDir(dirname($output, 2));
-    }
+    expect(is_file($output))->toBeFalse();
 });
 
 test('GameImporter execute refuses to run in production before loading the manifest and without database writes', function (): void {
-    $dir = GameImportTestHelpers::makeGameDir(
+    $game = GameImportFixture::create(
+        'Production Guard Callable Game',
+        'production-guard-callable-game',
+        [GameImportFixtures::coreModule()],
         [
-            'name' => 'Production Guard Callable Game',
-            'slug' => 'production-guard-callable-game',
-            'modules' => [
-                ['type' => 'core', 'name' => 'Core', 'slug' => 'core', 'path' => 'rules.json', 'index' => 'idx.json'],
-            ],
-        ],
-        [
-            'rules.json' => [['number' => '1', 'title' => 'Rule', 'content' => null, 'children' => []]],
+            'rules.json' => [GameImportFixtures::rule('1', ['title' => 'Rule'])],
             'idx.json' => [],
         ],
     );
-    $missingDir = sys_get_temp_dir().'/production_guard_missing_callable_'.uniqid('', true);
+    $missingDirectory = TempDirectory::create('production_guard_missing_callable_');
+    $missingDir = $missingDirectory->filePath('missing');
 
-    try {
-        withProductionEnvironment(function () use ($dir, $missingDir): void {
-            $reporter = new RecordingImportReporter();
-            $success = resolve(GameImporter::class)->execute($dir, new GameImportOptions(), $reporter);
+    withProductionEnvironment(function () use ($game, $missingDir): void {
+        $reporter = new RecordingImportReporter();
+        $success = resolve(GameImporter::class)->execute($game->path(), new GameImportOptions(), $reporter);
 
-            expect($success)->toBeFalse()
-                ->and($reporter->messages)->toHaveCount(1)
-                ->and($reporter->messages[0])->toContain('production');
+        expect($success)->toBeFalse()
+            ->and($reporter->messages)->toHaveCount(1)
+            ->and($reporter->messages[0])->toContain('production');
 
-            $missingReporter = new RecordingImportReporter();
-            $missingSuccess = resolve(GameImporter::class)->execute($missingDir, new GameImportOptions(), $missingReporter);
+        $missingReporter = new RecordingImportReporter();
+        $missingSuccess = resolve(GameImporter::class)->execute($missingDir, new GameImportOptions(), $missingReporter);
 
-            expect($missingSuccess)->toBeFalse()
-                ->and($missingReporter->messages)->toHaveCount(1)
-                ->and($missingReporter->messages[0])->toContain('production');
-        });
+        expect($missingSuccess)->toBeFalse()
+            ->and($missingReporter->messages)->toHaveCount(1)
+            ->and($missingReporter->messages[0])->toContain('production');
+    });
 
-        expect(System::query()->count())->toBe(0)
-            ->and(Module::query()->count())->toBe(0)
-            ->and(Rule::query()->count())->toBe(0)
-            ->and(IndexEntry::query()->count())->toBe(0);
-    } finally {
-        GameImportTestHelpers::removeGameDir($dir);
-    }
+    expect(System::query()->count())->toBe(0)
+        ->and(Module::query()->count())->toBe(0)
+        ->and(Rule::query()->count())->toBe(0)
+        ->and(IndexEntry::query()->count())->toBe(0);
 });
 
 test('lint:broken-links remains available in production', function (): void {

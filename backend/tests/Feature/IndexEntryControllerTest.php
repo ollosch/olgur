@@ -8,7 +8,8 @@ use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\Rule;
 use App\Models\System;
-use App\Models\User;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -21,25 +22,21 @@ use function Pest\Laravel\postJson;
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
-    $url = str_replace(['{system}', '{module}', '{indexEntry}'], [$system->id, $module->id, $entry->id], $path);
 
-    $this->$method($url)->assertUnauthorized();
-})->with([
-    'index' => ['getJson',    '/api/systems/{system}/modules/{module}/index-entries'],
-    'store' => ['postJson',   '/api/systems/{system}/modules/{module}/index-entries'],
-    'update' => ['patchJson',  '/api/systems/{system}/modules/{module}/index-entries/{indexEntry}'],
-    'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}/index-entries/{indexEntry}'],
-]);
+    ApiRoutes::assertUnauthenticated($this, $method, $path, [
+        '{system}' => $system->id,
+        '{module}' => $module->id,
+        '{indexEntry}' => $entry->id,
+    ]);
+})->with(ApiRoutes::moduleCollection('index-entries', 'indexEntry'));
 
 // ── index ────────────────────────────────────────────────────────────────────
 
 test('index returns index entries for the module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     IndexEntry::factory()->for($module)->count(3)->create();
 
     actingAs($user);
@@ -51,9 +48,8 @@ test('index returns index entries for the module', function (): void {
 });
 
 test('index returns index entries ordered by term', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     IndexEntry::factory()->for($module)->create(['term' => 'Charlie']);
     IndexEntry::factory()->for($module)->create(['term' => 'Alpha']);
     IndexEntry::factory()->for($module)->create(['term' => 'Bravo']);
@@ -68,9 +64,8 @@ test('index returns index entries ordered by term', function (): void {
 });
 
 test('index breaks equal term ties by id', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     IndexEntry::factory()->for($module)->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
         'term' => 'Shared',
@@ -99,9 +94,8 @@ test('index breaks equal term ties by id', function (): void {
 });
 
 test('index does not return index entries from other modules', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     IndexEntry::factory()->for($other)->count(2)->create();
 
@@ -116,9 +110,8 @@ test('index does not return index entries from other modules', function (): void
 // ── store ────────────────────────────────────────────────────────────────────
 
 test('store creates an index entry within a module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -141,9 +134,8 @@ test('store creates an index entry within a module', function (): void {
 });
 
 test('store and update reject the same invalid index entry fields', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -178,9 +170,8 @@ test('store and update reject the same invalid index entry fields', function ():
 });
 
 test('store and update persist only validated index entry payloads and classification', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -252,9 +243,8 @@ test('store and update persist only validated index entry payloads and classific
 });
 
 test('store requires term', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -271,9 +261,8 @@ test('store requires term', function (): void {
 });
 
 test('store requires parent_id and both relation lists', function (string $field): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -297,9 +286,8 @@ test('store requires parent_id and both relation lists', function (string $field
 })->with(['parent_id', 'relations.rule_refs', 'relations.see_also']);
 
 test('store and update reject oversize index entry columns with 422', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -329,9 +317,8 @@ test('store and update reject oversize index entry columns with 422', function (
 });
 
 test('store and update reject over-bound index entry relations', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -372,9 +359,8 @@ test('store and update reject over-bound index entry relations', function (): vo
 });
 
 test('store rejects duplicate term within the same module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     IndexEntry::factory()->for($module)->create(['term' => 'Duplicate']);
 
     actingAs($user);
@@ -391,9 +377,8 @@ test('store rejects duplicate term within the same module', function (): void {
 });
 
 test('store rejects duplicate term under the same parent', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
     IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
 
@@ -411,9 +396,8 @@ test('store rejects duplicate term under the same parent', function (): void {
 });
 
 test('store allows the same term under different parents', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parentA = IndexEntry::factory()->for($module)->create(['term' => 'Parent A']);
     $parentB = IndexEntry::factory()->for($module)->create(['term' => 'Parent B']);
 
@@ -433,9 +417,8 @@ test('store allows the same term under different parents', function (): void {
 });
 
 test('store allows the same term at the root and under a parent', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
     IndexEntry::factory()->for($module)->create(['term' => 'Shared']);
 
@@ -451,9 +434,8 @@ test('store allows the same term at the root and under a parent', function (): v
 });
 
 test('store allows the same term in a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     IndexEntry::factory()->for($other)->create(['term' => 'Shared']);
 
@@ -469,9 +451,8 @@ test('store allows the same term in a different module', function (): void {
 });
 
 test('store accepts rule_refs and see_also as arrays', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -488,9 +469,8 @@ test('store accepts rule_refs and see_also as arrays', function (): void {
 });
 
 test('store rejects invalid parent_id from a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $foreignParent = IndexEntry::factory()->for($other)->create();
 
@@ -508,9 +488,8 @@ test('store rejects invalid parent_id from a different module', function (): voi
 });
 
 test('store accepts valid parent_id within the same module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -527,9 +506,8 @@ test('store accepts valid parent_id within the same module', function (): void {
 });
 
 test('update rejects duplicate term under the same parent', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
     $sibling = IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
     $entry = IndexEntry::factory()->for($module)->create(['term' => 'Other', 'parent_id' => $parent->id]);
@@ -548,9 +526,8 @@ test('update rejects duplicate term under the same parent', function (): void {
 });
 
 test('update rejects a payload without parent_id instead of falling back to the stored parent', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
     IndexEntry::factory()->for($module)->create(['term' => 'Duplicate', 'parent_id' => $parent->id]);
     $entry = IndexEntry::factory()->for($module)->create(['term' => 'Other', 'parent_id' => $parent->id]);
@@ -570,9 +547,8 @@ test('update rejects a payload without parent_id instead of falling back to the 
 });
 
 test('update requires each index entry field', function (string $field): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -592,9 +568,8 @@ test('update requires each index entry field', function (string $field): void {
 })->with(['term', 'definition', 'notes']);
 
 test('update requires both relation lists', function (string $relation): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -614,9 +589,8 @@ test('update requires both relation lists', function (string $relation): void {
 })->with(['rule_refs', 'see_also']);
 
 test('update allows the same term under a different parent', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parentA = IndexEntry::factory()->for($module)->create(['term' => 'Parent A']);
     $parentB = IndexEntry::factory()->for($module)->create(['term' => 'Parent B']);
     IndexEntry::factory()->for($module)->create(['term' => 'Shared', 'parent_id' => $parentA->id]);
@@ -636,9 +610,8 @@ test('update allows the same term under a different parent', function (): void {
 });
 
 test('update rejects a parent from a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $foreignParent = IndexEntry::factory()->for($other)->create();
     $entry = IndexEntry::factory()->for($module)->create();
@@ -657,9 +630,8 @@ test('update rejects a parent from a different module', function (): void {
 });
 
 test('update rejects setting an index entry parent to itself', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -676,9 +648,8 @@ test('update rejects setting an index entry parent to itself', function (): void
 });
 
 test('update rejects setting an index entry parent to one of its descendants', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
     $child = IndexEntry::factory()->for($module)->create(['parent_id' => $entry->id]);
     $grandchild = IndexEntry::factory()->for($module)->create(['parent_id' => $child->id]);
@@ -697,9 +668,8 @@ test('update rejects setting an index entry parent to one of its descendants', f
 });
 
 test('update accepts a valid parent from the same module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = IndexEntry::factory()->for($module)->create();
     $entry = IndexEntry::factory()->for($module)->create();
 
@@ -719,9 +689,8 @@ test('update accepts a valid parent from the same module', function (): void {
 // ── update ───────────────────────────────────────────────────────────────────
 
 test('update modifies an index entry', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -740,9 +709,8 @@ test('update modifies an index entry', function (): void {
 });
 
 test('update succeeds when keeping the same term', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create(['term' => 'Alpha']);
 
     actingAs($user);
@@ -761,9 +729,8 @@ test('update succeeds when keeping the same term', function (): void {
 });
 
 test('update returns 404 for index entry belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $entry = IndexEntry::factory()->for($other)->create();
 
@@ -782,9 +749,8 @@ test('update returns 404 for index entry belonging to a different module', funct
 // ── destroy ───────────────────────────────────────────────────────────────────
 
 test('destroy deletes an index entry', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);
@@ -796,9 +762,8 @@ test('destroy deletes an index entry', function (): void {
 });
 
 test('destroy returns 404 for index entry belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $entry = IndexEntry::factory()->for($other)->create();
 
@@ -811,9 +776,8 @@ test('destroy returns 404 for index entry belonging to a different module', func
 // ── index entry rule-reference range validation ──────────────────────────────
 
 test('store rejects a reversed same-module range in rule_refs without writing', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
     Rule::factory()->for($module)->create(['number' => '1.2', 'sort_order' => 1]);
 
@@ -839,9 +803,8 @@ test('store rejects a reversed same-module range in rule_refs without writing', 
 });
 
 test('update rejects a reversed same-module range in rule_refs without writing', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
     Rule::factory()->for($module)->create(['number' => '1.2', 'sort_order' => 1]);
     $entry = IndexEntry::factory()->for($module)->create([
@@ -871,7 +834,7 @@ test('update rejects a reversed same-module range in rule_refs without writing',
 });
 
 test('store accepts forward, equal, unresolved, cross-module, orphan, labeled and trimmed index refs', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     $other = Module::factory()->for($system)->create(['slug' => 'exp']);
@@ -916,7 +879,7 @@ test('store accepts forward, equal, unresolved, cross-module, orphan, labeled an
 });
 
 test('validates global-number index ranges across modules', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withGlobalRuleNumbers()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
@@ -949,7 +912,7 @@ test('validates global-number index ranges across modules', function (): void {
 });
 
 test('validates module-local index ranges against the owning module order', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);

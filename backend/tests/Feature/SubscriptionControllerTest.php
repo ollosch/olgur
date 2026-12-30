@@ -8,6 +8,8 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Support\Facades\Config;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -29,22 +31,15 @@ function subscriptionUrl(System $system, Module $module, ?Subscription $subscrip
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $subscription = Subscription::factory()->for($module)->create();
-    $url = str_replace(
-        ['{system}', '{module}', '{subscription}'],
-        [$system->id, $module->id, $subscription->id],
-        $path,
-    );
 
-    $this->$method($url)->assertUnauthorized();
-})->with([
-    'index' => ['getJson',    '/api/systems/{system}/modules/{module}/subscriptions'],
-    'store' => ['postJson',   '/api/systems/{system}/modules/{module}/subscriptions'],
-    'update' => ['patchJson',  '/api/systems/{system}/modules/{module}/subscriptions/{subscription}'],
-    'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}/subscriptions/{subscription}'],
-]);
+    ApiRoutes::assertUnauthenticated($this, $method, $path, [
+        '{system}' => $system->id,
+        '{module}' => $module->id,
+        '{subscription}' => $subscription->id,
+    ]);
+})->with(ApiRoutes::moduleCollection('subscriptions', 'subscription'));
 
 // ── module subscriptions index ───────────────────────────────────────────────
 
@@ -62,8 +57,7 @@ test('system admin can list all subscriptions for a module', function (): void {
 });
 
 test('module editor can list all subscriptions for a module', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     $editor = User::factory()->create();
     Subscription::factory()->for($editor)->for($module)->create(['editor' => true]);
     Subscription::factory()->for($module)->count(2)->create();
@@ -75,8 +69,7 @@ test('module editor can list all subscriptions for a module', function (): void 
 });
 
 test('regular subscriber cannot list all subscriptions for a module', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     $user = User::factory()->create();
     Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
     actingAs($user);
@@ -85,8 +78,7 @@ test('regular subscriber cannot list all subscriptions for a module', function (
 });
 
 test('non-subscriber cannot list subscriptions for a module', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     actingAs(User::factory()->create());
 
     getJson(subscriptionUrl($system, $module))->assertForbidden();
@@ -96,8 +88,7 @@ test('non-subscriber cannot list subscriptions for a module', function (): void 
 
 test('user cannot subscribe themselves to a module', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     actingAs($user);
 
     postJson(subscriptionUrl($system, $module))->assertForbidden();
@@ -231,8 +222,7 @@ test('admin granting editor on an expansion leaves the auto-subscribed core non-
 test('system admin cannot subscribe a user who is not a member', function (): void {
     $user = User::factory()->create();
     $admin = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     Membership::factory()->for($admin)->for($system)->admin()->create();
     actingAs($admin);
 
@@ -242,8 +232,7 @@ test('system admin cannot subscribe a user who is not a member', function (): vo
 test('subscribing twice returns 409', function (): void {
     $user = User::factory()->create();
     $admin = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     Membership::factory()->for($user)->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
@@ -403,8 +392,7 @@ test('update returns 404 for unknown subscription', function (): void {
 
 test('user cannot unsubscribe themselves from a module', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     $subscription = Subscription::factory()->for($user)->for($module)->create();
     actingAs($user);
 
@@ -454,8 +442,7 @@ test('unsubscribing a member from an expansion does not affect their core subscr
 test('user cannot unsubscribe another user', function (): void {
     $user = User::factory()->create();
     $other = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     $subscription = Subscription::factory()->for($other)->for($module)->create();
     actingAs($user);
 
@@ -479,8 +466,7 @@ test('system admin can unsubscribe another user', function (): void {
 test('system admin cannot remove a subscription from another module of the same system', function (): void {
     $member = User::factory()->create();
     $admin = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     $otherModule = Module::factory()->for($system)->create();
     $subscription = Subscription::factory()->for($member)->for($otherModule)->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
@@ -495,8 +481,7 @@ test('system admin cannot remove a subscription from another module of the same 
 test('system admin cannot remove a subscription from another system via their module URL', function (): void {
     $member = User::factory()->create();
     $admin = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     $otherSystem = System::factory()->create();
     $otherModule = Module::factory()->for($otherSystem)->create();
     $subscription = Subscription::factory()->for($member)->for($otherModule)->create();
@@ -527,8 +512,7 @@ test('module binding is scoped to the route system for subscription deletes', fu
 
 test('destroy returns 404 for unknown subscription', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->core()->create();
+    [$system, $module] = ModelFixtures::systemWithCoreModule();
     actingAs($user);
 
     deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/subscriptions/nonexistent')
@@ -672,8 +656,7 @@ test('self-subscribe is refused when stubbed payments are disabled', function ()
     Config::set('payments.stubbed', false);
 
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 
@@ -686,8 +669,7 @@ test('self-subscribe is refused when stubbed payments are disabled even for an e
     Config::set('payments.stubbed', false);
 
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
     actingAs($user);
@@ -699,8 +681,7 @@ test('self-subscribe grants a subscription when stubbed payments are enabled', f
     Config::set('payments.stubbed', true);
 
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 
@@ -732,8 +713,7 @@ test('self-subscribe is idempotent when stubbed payments are enabled', function 
     Config::set('payments.stubbed', true);
 
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 
@@ -754,8 +734,7 @@ test('self-subscribe is rejected for non-members when stubbed payments are enabl
     Config::set('payments.stubbed', true);
 
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     actingAs($user);
 
     postJson(subscriptionUrl($system, $module))->assertUnprocessable();
@@ -767,8 +746,7 @@ test('self-subscribe cannot grant editor when stubbed payments are enabled', fun
     Config::set('payments.stubbed', true);
 
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 
@@ -788,8 +766,7 @@ test('self-subscribe strips editor even when the caller supplies their own user_
     Config::set('payments.stubbed', true);
 
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 

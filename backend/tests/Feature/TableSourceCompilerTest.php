@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\TableSourceCompiler;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\TempDirectory;
 
 use function Pest\Laravel\artisan;
 
@@ -12,6 +13,12 @@ use function Pest\Laravel\artisan;
  */
 function writeTableSource(string $path, array $data): void
 {
+    $directory = dirname($path);
+
+    if (! is_dir($directory)) {
+        mkdir($directory, 0o755, true);
+    }
+
     file_put_contents($path, Yaml::dump($data, 8, 2));
 }
 
@@ -197,31 +204,24 @@ test('committed IFT YAML compiles to canonical table JSON with grid and separate
 });
 
 test('compiles a directory of YAML sources sorted by slug with canonical key order', function (): void {
-    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-
-    writeTableSource($dir.'/z.yaml', [...portableTableSource(), 'slug' => 'zeta', 'name' => 'Zeta']);
-    writeTableSource($dir.'/a.yml', portableTableSource());
+    $directory = TempDirectory::create('table_sources_');
+    writeTableSource($directory->filePath('z.yaml'), [...portableTableSource(), 'slug' => 'zeta', 'name' => 'Zeta']);
+    writeTableSource($directory->filePath('a.yml'), portableTableSource());
 
     $compiler = new TableSourceCompiler();
-    $tables = $compiler->compilePath($dir);
+    $tables = $compiler->compilePath($directory->path());
     $json = $compiler->encode($tables);
 
     expect(array_column($tables, 'slug'))->toBe(['portable', 'zeta'])
-        ->and($json)->toBe($compiler->encode($compiler->compilePath($dir)))
+        ->and($json)->toBe($compiler->encode($compiler->compilePath($directory->path())))
         ->and(str_ends_with($json, "\n"))->toBeTrue()
         ->and($json)->toContain('"slug": "portable"')
         ->and(json_decode($json, true))->toBe($tables);
-
-    unlink($dir.'/z.yaml');
-    unlink($dir.'/a.yml');
-    rmdir($dir);
 });
 
 test('canonicalizes optional keys and grid shapes', function (): void {
-    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-    writeTableSource($dir.'/grid.yaml', [
+    $directory = TempDirectory::create('table_sources_');
+    writeTableSource($directory->filePath('grid.yaml'), [
         'slug' => 'grid-table',
         'name' => 'Grid Table',
         'title' => 'Grid Table',
@@ -249,7 +249,7 @@ test('canonicalizes optional keys and grid shapes', function (): void {
         ],
     ]);
 
-    $table = (new TableSourceCompiler())->compilePath($dir)[0];
+    $table = (new TableSourceCompiler())->compilePath($directory->path())[0];
 
     expect($table['content']['notes'])->toBe([
         ['id' => 'note-a', 'marker' => '*', 'text' => 'Note text'],
@@ -263,15 +263,11 @@ test('canonicalizes optional keys and grid shapes', function (): void {
             'plain',
             ['value' => 2, 'style' => 'red', 'refs' => ['note-a']],
         ]);
-
-    unlink($dir.'/grid.yaml');
-    rmdir($dir);
 });
 
 test('compiles row refs and multi-part cells canonically', function (): void {
-    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-    writeTableSource($dir.'/refs.yaml', [
+    $directory = TempDirectory::create('table_sources_');
+    writeTableSource($directory->filePath('refs.yaml'), [
         'slug' => 'refs-table',
         'name' => 'Picker Table',
         'title' => 'Picker Table',
@@ -319,7 +315,7 @@ test('compiles row refs and multi-part cells canonically', function (): void {
         ],
     ]);
 
-    $table = (new TableSourceCompiler())->compilePath($dir)[0];
+    $table = (new TableSourceCompiler())->compilePath($directory->path())[0];
 
     expect($table['content']['blocks'][0]['entries'][0])->toBe([
         'id' => 'one',
@@ -341,15 +337,11 @@ test('compiles row refs and multi-part cells canonically', function (): void {
             ]],
             ['value' => 3, 'style' => 'blue', 'refs' => ['night']],
         ]);
-
-    unlink($dir.'/refs.yaml');
-    rmdir($dir);
 });
 
 test('accepts nested table JSON without nested content validation', function (): void {
-    $dir = sys_get_temp_dir().'/table_sources_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-    writeTableSource($dir.'/trusted.yaml', [
+    $directory = TempDirectory::create('table_sources_');
+    writeTableSource($directory->filePath('trusted.yaml'), [
         'slug' => 'trusted',
         'name' => 'Trusted Table',
         'title' => 'Trusted Table',
@@ -371,7 +363,7 @@ test('accepts nested table JSON without nested content validation', function ():
         ]],
     ]);
 
-    $table = (new TableSourceCompiler())->compilePath($dir)[0];
+    $table = (new TableSourceCompiler())->compilePath($directory->path())[0];
 
     expect($table['content']['notes'])->toBe([['id' => 'Bad_ID', 'text' => 'See {{L:}}']])
         ->and($table['content']['blocks'][0]['entries'][0])->toBe([
@@ -380,9 +372,6 @@ test('accepts nested table JSON without nested content validation', function ():
             'value' => '+1',
             'refs' => ['missing'],
         ]);
-
-    unlink($dir.'/trusted.yaml');
-    rmdir($dir);
 });
 
 test('rejects invalid table sources with clear errors', function (): void {
@@ -391,32 +380,26 @@ test('rejects invalid table sources with clear errors', function (): void {
     expect(fn (): array => $compiler->compilePath('/tmp/definitely-missing-table-source.yaml'))
         ->toThrow(DomainException::class, 'Table source not found');
 
-    $emptyDir = sys_get_temp_dir().'/empty_table_sources_'.uniqid('', true);
-    mkdir($emptyDir, 0o755, true);
-    expect(fn (): array => $compiler->compilePath($emptyDir))
+    $emptyDirectory = TempDirectory::create('empty_table_sources_');
+    expect(fn (): array => $compiler->compilePath($emptyDirectory->path()))
         ->toThrow(DomainException::class, 'No YAML table sources found');
-    rmdir($emptyDir);
 
-    $dir = sys_get_temp_dir().'/bad_table_sources_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
+    $directory = TempDirectory::create('bad_table_sources_');
 
-    $badYaml = $dir.'/parse.yaml';
-    file_put_contents($badYaml, "slug: [unclosed\n");
+    $badYaml = $directory->write('parse.yaml', "slug: [unclosed\n");
     expect(fn (): array => $compiler->compilePath($badYaml))
         ->toThrow(DomainException::class, 'Could not parse YAML table source');
 
-    $parserDir = $dir.'/parser';
-    mkdir($parserDir);
-    file_put_contents($parserDir.'/invalid.yaml', "- not a mapping\n");
+    $parserDir = $directory->filePath('parser');
+    $directory->write('parser/invalid.yaml', "- not a mapping\n");
     expect(fn (): array => $compiler->compilePath($parserDir))
         ->toThrow(DomainException::class, 'Invalid table source');
 
-    $scalarPath = $dir.'/scalar.yaml';
-    file_put_contents($scalarPath, "just a string\n");
+    $scalarPath = $directory->write('scalar.yaml', "just a string\n");
     expect(fn (): array => $compiler->compilePath($scalarPath))
         ->toThrow(DomainException::class, 'Invalid table source');
 
-    $invalidDir = $dir.'/invalid';
+    $invalidDir = $directory->filePath('invalid');
 
     $cases = [
         'unknown-key' => [
@@ -473,7 +456,6 @@ test('rejects invalid table sources with clear errors', function (): void {
         ],
     ];
 
-    mkdir($invalidDir);
     foreach ($cases as $name => [$source, $expected]) {
         $file = $invalidDir.'/'.$name.'.yaml';
         writeTableSource($file, $source);
@@ -481,22 +463,11 @@ test('rejects invalid table sources with clear errors', function (): void {
             ->toThrow(DomainException::class, $expected);
     }
 
-    $duplicateDir = $dir.'/duplicate';
-    mkdir($duplicateDir);
+    $duplicateDir = $directory->filePath('duplicate');
     writeTableSource($duplicateDir.'/a.yaml', portableTableSource());
     writeTableSource($duplicateDir.'/b.yaml', portableTableSource());
     expect(fn (): array => $compiler->compilePath($duplicateDir))
         ->toThrow(DomainException::class, 'Duplicate table slug "portable"');
-
-    foreach (glob($dir.'/{,*/}*.{yaml,yml}', GLOB_BRACE) ?: [] as $file) {
-        unlink($file);
-    }
-
-    foreach ([$parserDir, $invalidDir, $duplicateDir, $dir] as $cleanupDir) {
-        if (is_dir($cleanupDir)) {
-            rmdir($cleanupDir);
-        }
-    }
 });
 
 test('tables:compile defaults to committed ASL sources and the ignored tables artifact', function (): void {
@@ -513,10 +484,9 @@ test('tables:compile defaults to committed ASL sources and the ignored tables ar
 });
 
 test('tables:compile writes canonical JSON and fails clearly on invalid input', function (): void {
-    $dir = sys_get_temp_dir().'/table_cmd_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-    $source = $dir.'/portable.yaml';
-    $output = $dir.'/nested/out.json';
+    $directory = TempDirectory::create('table_cmd_');
+    $source = $directory->filePath('portable.yaml');
+    $output = $directory->filePath('nested/out.json');
     writeTableSource($source, portableTableSource());
 
     artisan('tables:compile', ['source' => $source, '--output' => $output])
@@ -533,15 +503,9 @@ test('tables:compile writes canonical JSON and fails clearly on invalid input', 
         ->assertSuccessful();
     expect(file_get_contents($output))->toBe($first);
 
-    $bad = $dir.'/bad.yaml';
+    $bad = $directory->filePath('bad.yaml');
     writeTableSource($bad, [...portableTableSource(), 'slug' => 'Bad Slug']);
     artisan('tables:compile', ['source' => $bad, '--output' => $output])
         ->assertFailed()
         ->expectsOutputToContain('slug must be a kebab-case id');
-
-    unlink($source);
-    unlink($bad);
-    unlink($output);
-    rmdir($dir.'/nested');
-    rmdir($dir);
 });

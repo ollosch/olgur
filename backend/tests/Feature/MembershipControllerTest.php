@@ -9,6 +9,8 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Support\Facades\Config;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 use Tests\Support\QueryCounter;
 
 use function Pest\Laravel\actingAs;
@@ -24,15 +26,12 @@ use function Pest\Laravel\postJson;
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
     $system = System::factory()->create();
     $membership = Membership::factory()->for($system)->create();
-    $url = str_replace(['{system}', '{membership}'], [$system->id, $membership->id], $path);
 
-    $this->$method($url)->assertUnauthorized();
-})->with([
-    'index' => ['getJson',    '/api/systems/{system}/memberships'],
-    'store' => ['postJson',   '/api/systems/{system}/memberships'],
-    'update' => ['patchJson',  '/api/systems/{system}/memberships/{membership}'],
-    'destroy' => ['deleteJson', '/api/systems/{system}/memberships/{membership}'],
-]);
+    ApiRoutes::assertUnauthenticated($this, $method, $path, [
+        '{system}' => $system->id,
+        '{membership}' => $membership->id,
+    ]);
+})->with(ApiRoutes::systemCollection('memberships', 'membership'));
 
 // ── index ────────────────────────────────────────────────────────────────────
 
@@ -166,7 +165,7 @@ test('user cannot join a system themselves', function (): void {
 });
 
 test('store rejects config on membership create', function (): void {
-    $admin = User::factory()->superAdmin()->create();
+    $admin = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $member = User::factory()->create();
     actingAs($admin);
@@ -376,7 +375,7 @@ test('flag-off admin self duplicate still conflicts', function (): void {
 });
 
 test('store rejects nonexistent user_id', function (): void {
-    $admin = User::factory()->superAdmin()->create();
+    $admin = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($admin);
 
@@ -386,7 +385,7 @@ test('store rejects nonexistent user_id', function (): void {
 });
 
 test('store returns 409 when duplicate user_id is provided', function (): void {
-    $admin = User::factory()->superAdmin()->create();
+    $admin = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $user = User::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
@@ -397,7 +396,7 @@ test('store returns 409 when duplicate user_id is provided', function (): void {
 });
 
 test('store returns 404 for unknown system', function (): void {
-    actingAs(User::factory()->superAdmin()->create());
+    actingAs(ModelFixtures::superAdmin());
 
     postJson('/api/systems/nonexistent/memberships')->assertNotFound();
 });
@@ -467,7 +466,7 @@ test('system admin can grant and revoke proofreader without changing admin', fun
 });
 
 test('update requires at least one role field', function (): void {
-    $admin = User::factory()->superAdmin()->create();
+    $admin = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $membership = Membership::factory()->for($system)->create();
     actingAs($admin);
@@ -478,7 +477,7 @@ test('update requires at least one role field', function (): void {
 });
 
 test('update rejects non-boolean role values', function (): void {
-    $admin = User::factory()->superAdmin()->create();
+    $admin = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $membership = Membership::factory()->for($system)->create();
     actingAs($admin);
@@ -586,7 +585,7 @@ test('system admin cannot remove a membership from another system', function ():
 });
 
 test('destroy returns 404 for unknown membership', function (): void {
-    $admin = User::factory()->superAdmin()->create();
+    $admin = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($admin);
 

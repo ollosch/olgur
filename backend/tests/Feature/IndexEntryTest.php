@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 use App\Models\IndexEntry;
 use App\Models\Module;
-use App\Models\System;
-use App\Models\User;
 use Illuminate\Database\QueryException;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\patchJson;
@@ -63,9 +62,8 @@ test('deleting a module cascades to its index entries', function (): void {
 });
 
 test('index entry create and update require parent_id and both relation lists', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);

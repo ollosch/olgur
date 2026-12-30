@@ -7,7 +7,7 @@ use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\Rule;
 use App\Models\System;
-use App\Models\User;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseMissing;
@@ -19,9 +19,8 @@ function ruleDeleteUrl(System $system, Module $module, Rule $rule): string
 }
 
 test('destroy with no children deletes the rule and records a delete change', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -44,9 +43,8 @@ test('destroy with no children deletes the rule and records a delete change', fu
 });
 
 test('destroy defaults to re_parent when no mode is supplied', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     $child = Rule::factory()->for($module)->create(['parent_id' => $rule->id]);
 
@@ -61,9 +59,8 @@ test('destroy defaults to re_parent when no mode is supplied', function (): void
 });
 
 test('destroy rejects an invalid mode', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);

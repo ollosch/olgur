@@ -7,8 +7,8 @@ use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
-use App\Models\System;
-use App\Models\User;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -21,25 +21,21 @@ use function Pest\Laravel\postJson;
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create();
-    $url = str_replace(['{system}', '{module}', '{game_datum}'], [$system->id, $module->id, $gameDatum->id], $path);
 
-    $this->$method($url)->assertUnauthorized();
-})->with([
-    'index' => ['getJson',    '/api/systems/{system}/modules/{module}/game-data'],
-    'store' => ['postJson',   '/api/systems/{system}/modules/{module}/game-data'],
-    'update' => ['patchJson',  '/api/systems/{system}/modules/{module}/game-data/{game_datum}'],
-    'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}/game-data/{game_datum}'],
-]);
+    ApiRoutes::assertUnauthenticated($this, $method, $path, [
+        '{system}' => $system->id,
+        '{module}' => $module->id,
+        '{game_datum}' => $gameDatum->id,
+    ]);
+})->with(ApiRoutes::moduleCollection('game-data', 'game_datum'));
 
 // ── index ────────────────────────────────────────────────────────────────────
 
 test('index returns game data for the module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->count(3)->create();
 
     actingAs($user);
@@ -51,9 +47,8 @@ test('index returns game data for the module', function (): void {
 });
 
 test('index does not return game data from other modules', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     GameDatum::factory()->for($other)->count(2)->create();
 
@@ -66,9 +61,8 @@ test('index does not return game data from other modules', function (): void {
 });
 
 test('index orders game data by type then slug then id', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'alpha']);
     GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'zulu']);
     GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'alpha']);
@@ -87,9 +81,8 @@ test('index orders game data by type then slug then id', function (): void {
 // ── store ────────────────────────────────────────────────────────────────────
 
 test('store creates a game datum within a module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -109,9 +102,8 @@ test('store creates a game datum within a module', function (): void {
 });
 
 test('store accepts formation game data type', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -133,9 +125,8 @@ test('store accepts formation game data type', function (): void {
 });
 
 test('store and update reject the same invalid game data fields', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create();
 
     actingAs($user);
@@ -161,9 +152,8 @@ test('store and update reject the same invalid game data fields', function (): v
 });
 
 test('store and update persist only validated game data payloads and classification', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -219,9 +209,8 @@ test('store and update persist only validated game data payloads and classificat
 });
 
 test('store requires type, slug, and data', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -231,9 +220,8 @@ test('store requires type, slug, and data', function (): void {
 });
 
 test('store and update reject oversize game data columns with 422', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create();
 
     actingAs($user);
@@ -261,9 +249,8 @@ test('store and update reject oversize game data columns with 422', function ():
 });
 
 test('store rejects invalid type', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -276,9 +263,8 @@ test('store rejects invalid type', function (): void {
 });
 
 test('store rejects duplicate slug for same type within module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop']);
 
     actingAs($user);
@@ -292,9 +278,8 @@ test('store rejects duplicate slug for same type within module', function (): vo
 });
 
 test('store allows same slug for different types within module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'main']);
 
     actingAs($user);
@@ -314,9 +299,8 @@ test('store rejects a second singleton game datum for a module', function (
     array $content,
     string $message,
 ): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->create(['type' => $type, 'slug' => 'existing-'.$type->value]);
 
     actingAs($user);
@@ -336,9 +320,8 @@ test('store rejects a second singleton game datum for a module', function (
 ]);
 
 test('store allows a formation roster on another module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Formation,
@@ -358,9 +341,8 @@ test('store allows a formation roster on another module', function (): void {
 // ── update ───────────────────────────────────────────────────────────────────
 
 test('update modifies a game datum', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Sop,
         'slug' => 'asop',
@@ -383,9 +365,8 @@ test('update modifies a game datum', function (): void {
 });
 
 test('update requires every game data field', function (string $field): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
         'slug' => 'ift',
@@ -409,9 +390,8 @@ test('update requires every game data field', function (string $field): void {
 })->with(['type', 'slug', 'name', 'content']);
 
 test('update rejects a partial payload instead of merging stored fields', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
         'slug' => 'ift',
@@ -437,9 +417,8 @@ test('update rejects a partial payload instead of merging stored fields', functi
 });
 
 test('update returns 404 for game datum belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $gameDatum = GameDatum::factory()->for($other)->create();
 
@@ -460,9 +439,8 @@ test('update allows keeping the singleton type of the module row', function (
     string $name,
     array $content,
 ): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create([
         'type' => $type,
         'slug' => $slug,
@@ -488,9 +466,8 @@ test('update rejects changing a non-singleton datum into an existing singleton t
     string $slug,
     string $message,
 ): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->create(['type' => $type, 'slug' => 'existing-'.$type->value]);
     $table = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
@@ -518,9 +495,8 @@ test('update rejects changing a non-singleton datum into an existing singleton t
 ]);
 
 test('update rejects a payload without type instead of merging the stored type', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $table = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
         'slug' => 'ift',
@@ -546,9 +522,8 @@ test('update rejects a payload without type instead of merging the stored type',
 });
 
 test('update rejects duplicate slug for the submitted type', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $datum = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Vehicle,
         'slug' => 'pzib',
@@ -573,9 +548,8 @@ test('update rejects duplicate slug for the submitted type', function (): void {
 });
 
 test('update allows keeping its own slug', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $datum = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
         'slug' => 'ift',
@@ -594,9 +568,8 @@ test('update allows keeping its own slug', function (): void {
 });
 
 test('update allows changing a non-sop datum into the module sop when none exists', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $table = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
         'slug' => 'ift',
@@ -617,9 +590,8 @@ test('update allows changing a non-sop datum into the module sop when none exist
 });
 
 test('update allows changing a datum to a non-sop type', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
         'slug' => 'ift',
@@ -640,9 +612,8 @@ test('update allows changing a datum to a non-sop type', function (): void {
 // ── destroy ──────────────────────────────────────────────────────────────────
 
 test('destroy deletes a game datum', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create();
 
     actingAs($user);
@@ -654,9 +625,8 @@ test('destroy deletes a game datum', function (): void {
 });
 
 test('destroy returns 404 for game datum belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $gameDatum = GameDatum::factory()->for($other)->create();
 

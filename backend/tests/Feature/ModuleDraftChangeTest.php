@@ -16,6 +16,7 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Services\PendingSemanticGroups;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseCount;
@@ -27,9 +28,8 @@ use function Pest\Laravel\postJson;
 // ── draft change recording ────────────────────────────────────────────────────
 
 test('updating a rule records a draft change with before and after state', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old content.', 'sort_order' => 1]);
 
     actingAs($user);
@@ -58,9 +58,8 @@ test('updating a rule records a draft change with before and after state', funct
 });
 
 test('creating a rule records a draft change with null before state', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -87,9 +86,8 @@ test('creating a rule records a draft change with null before state', function (
 });
 
 test('deleting a rule records a draft change with null after state', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['content' => 'Old content.']);
 
     actingAs($user);
@@ -111,9 +109,8 @@ test('deleting a rule records a draft change with null after state', function ()
 });
 
 test('deleting an index entry records a draft change and advances the revision', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create([
         'term' => 'Ambush',
         'definition' => 'Old definition.',
@@ -142,9 +139,8 @@ test('deleting an index entry records a draft change and advances the revision',
 });
 
 test('deleting a game datum records a draft change and advances the revision', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create(['content' => ['old' => true]]);
 
     actingAs($user);
@@ -167,9 +163,8 @@ test('deleting a game datum records a draft change and advances the revision', f
 });
 
 test('a failed draft change write rolls back a newly created rule', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
     $this->withoutExceptionHandling();
@@ -192,9 +187,8 @@ test('a failed draft change write rolls back a newly created rule', function ():
 });
 
 test('a failed draft change write rolls back an updated game datum', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create(['content' => ['old' => true]]);
 
     actingAs($user);
@@ -217,9 +211,8 @@ test('a failed draft change write rolls back an updated game datum', function ()
 });
 
 test('deleting a rule accepts typo classification', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     actingAs($user);
 
@@ -231,9 +224,8 @@ test('deleting a rule accepts typo classification', function (): void {
 });
 
 test('a mutation may submit a typo classification', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
 
     actingAs($user);
@@ -253,9 +245,8 @@ test('a mutation may submit a typo classification', function (): void {
 });
 
 test('updating an index entry records a draft change', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create([
         'term' => 'Alpha',
         'definition' => 'Old def.',
@@ -287,9 +278,8 @@ test('updating an index entry records a draft change', function (): void {
 });
 
 test('creating an index entry records a draft change with null before state', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -316,9 +306,8 @@ test('creating an index entry records a draft change with null before state', fu
 });
 
 test('updating a game datum records a draft change', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $gameDatum = GameDatum::factory()->for($module)->create(['content' => ['old' => true]]);
 
     actingAs($user);
@@ -343,9 +332,8 @@ test('updating a game datum records a draft change', function (): void {
 });
 
 test('each draft mutation advances the module draft revision', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
 
     actingAs($user);
@@ -366,9 +354,8 @@ test('each draft mutation advances the module draft revision', function (): void
 // ── PublishModuleVersion stamps draft changes ─────────────────────────────────
 
 test('publishing a version stamps pending draft changes with the version id', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     ModuleDraftChange::factory()->create([
@@ -394,7 +381,7 @@ test('publishing a version stamps pending draft changes with the version id', fu
 });
 
 test('publishing does not stamp draft changes from other modules', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
@@ -423,9 +410,8 @@ test('publishing does not stamp draft changes from other modules', function (): 
 // ── publish-time release notes ────────────────────────────────────────────────
 
 test('publishing stores and exposes one release note per semantic draft change group', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
 
     actingAs($user);
@@ -461,9 +447,8 @@ test('publishing stores and exposes one release note per semantic draft change g
 });
 
 test('a typo-only publish is valid without release notes', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
 
     actingAs($user);
@@ -486,9 +471,8 @@ test('a typo-only publish is valid without release notes', function (): void {
 });
 
 test('publishing groups multiple semantic changes for one entity into one release note', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
 
     actingAs($user);
@@ -583,9 +567,8 @@ test('pending semantic groups are ordered by changed_at then id', function (): v
 });
 
 test('publishing rejects release notes that do not cover every semantic group', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
 
     actingAs($user);
@@ -609,17 +592,15 @@ test('publishing rejects release notes that do not cover every semantic group', 
 // ── GET draft-changes ─────────────────────────────────────────────────────────
 
 test('draft-changes: unauthenticated request is rejected', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes')
         ->assertUnauthorized();
 });
 
 test('draft changes returns all changes for the module ordered by changed_at', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     ModuleDraftChange::factory()->create([
@@ -649,9 +630,8 @@ test('draft changes returns all changes for the module ordered by changed_at', f
 });
 
 test('draft changes can be filtered to pending changes', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
 
@@ -678,7 +658,7 @@ test('draft changes can be filtered to pending changes', function (): void {
 });
 
 test('draft changes response includes the module draft revision', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['draft_revision' => 7]);
 
@@ -691,9 +671,8 @@ test('draft changes response includes the module draft revision', function (): v
 });
 
 test('draft changes breaks equal changed_at ties by id', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     $changedAt = '2026-01-01 12:00:00';
 
@@ -723,7 +702,7 @@ test('draft changes breaks equal changed_at ties by id', function (): void {
 });
 
 test('draft changes returns a standard paginated envelope with a default per_page of 100', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['draft_revision' => 3]);
     $rule = Rule::factory()->for($module)->create();
@@ -748,9 +727,8 @@ test('draft changes returns a standard paginated envelope with a default per_pag
 });
 
 test('draft changes paginates pending changes and preserves query parameters in page links', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     foreach (range(1, 5) as $index) {
         ModuleDraftChange::factory()->create([
@@ -785,9 +763,8 @@ test('draft changes paginates pending changes and preserves query parameters in 
 });
 
 test('draft changes clamps per_page to the maximum of 500', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -798,9 +775,8 @@ test('draft changes clamps per_page to the maximum of 500', function (): void {
 });
 
 test('draft changes rejects invalid per_page values consistently', function (string $perPage): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -815,7 +791,7 @@ test('draft changes rejects invalid per_page values consistently', function (str
 ]);
 
 test('draft changes does not return changes from other modules', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
@@ -836,8 +812,7 @@ test('draft changes does not return changes from other modules', function (): vo
 
 test('regular user cannot view draft changes', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -847,8 +822,7 @@ test('regular user cannot view draft changes', function (): void {
 
 test('module subscriber without editor rights cannot view draft changes', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
 
     actingAs($user);
@@ -859,8 +833,7 @@ test('module subscriber without editor rights cannot view draft changes', functi
 
 test('module editor can view draft changes', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
     actingAs($user);
@@ -871,8 +844,7 @@ test('module editor can view draft changes', function (): void {
 
 test('system admin can view draft changes', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->admin()->create();
 
     actingAs($user);
@@ -885,8 +857,7 @@ test('system admin can view draft changes', function (): void {
 
 test('a module editor can reclassify a pending draft change', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
     $rule = Rule::factory()->for($module)->create();
 
@@ -907,8 +878,7 @@ test('a module editor can reclassify a pending draft change', function (): void 
 
 test('a system admin can reclassify a pending draft change', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->admin()->create();
     $rule = Rule::factory()->for($module)->create();
 
@@ -929,8 +899,7 @@ test('a system admin can reclassify a pending draft change', function (): void {
 
 test('a module subscriber cannot reclassify a draft change', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $rule = Rule::factory()->for($module)->create();
 
@@ -947,9 +916,8 @@ test('a module subscriber cannot reclassify a draft change', function (): void {
 });
 
 test('reclassify requires a valid classification', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     $change = ModuleDraftChange::factory()->create([
@@ -965,9 +933,8 @@ test('reclassify requires a valid classification', function (): void {
 });
 
 test('a published draft change cannot be reclassified', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
 
@@ -985,7 +952,7 @@ test('a published draft change cannot be reclassified', function (): void {
 });
 
 test('a draft change from another module cannot be reclassified through this module', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
@@ -1007,8 +974,7 @@ test('a draft change from another module cannot be reclassified through this mod
 
 test('manifest files URLs include revision query param when revision is greater than zero', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'version_string' => '1.0',
         'revision' => 3,
@@ -1029,8 +995,7 @@ test('manifest files URLs include revision query param when revision is greater 
 
 test('manifest files URLs do not include revision query param when revision is zero', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create([
         'version_string' => '1.0',
         'revision' => 0,
@@ -1050,9 +1015,8 @@ test('manifest files URLs do not include revision query param when revision is z
 });
 
 test('multiple rule updates each record their own draft change', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create(['number' => 'B.1', 'title' => 'T', 'content' => 'V0.', 'sort_order' => 1]);
 
     actingAs($user);

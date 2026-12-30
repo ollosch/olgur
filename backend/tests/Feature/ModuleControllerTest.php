@@ -7,6 +7,8 @@ use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -19,17 +21,13 @@ use function Pest\Laravel\postJson;
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $url = str_replace(['{system}', '{module}'], [$system->id, $module->id], $path);
+    [$system, $module] = ModelFixtures::systemWithModule();
 
-    $this->$method($url)->assertUnauthorized();
-})->with([
-    'index' => ['getJson',    '/api/systems/{system}/modules'],
-    'store' => ['postJson',   '/api/systems/{system}/modules'],
-    'update' => ['patchJson',  '/api/systems/{system}/modules/{module}'],
-    'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}'],
-]);
+    ApiRoutes::assertUnauthenticated($this, $method, $path, [
+        '{system}' => $system->id,
+        '{module}' => $module->id,
+    ]);
+})->with(ApiRoutes::systemCollection('modules', 'module'));
 
 // ── authorization ────────────────────────────────────────────────────────────
 
@@ -56,8 +54,7 @@ test('system admin can create a module', function (): void {
 
 test('regular user cannot update a module', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
@@ -92,8 +89,7 @@ test('system admin can update a module', function (): void {
 
 test('module editor can update a module', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
     actingAs($user);
 
@@ -111,8 +107,7 @@ test('module editor can update a module', function (): void {
 
 test('regular user cannot delete a module', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     actingAs($user);
 
     deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id)
@@ -176,7 +171,7 @@ test('index returns 404 for unknown system', function (): void {
 // ── store ────────────────────────────────────────────────────────────────────
 
 test('store creates a module within a system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -200,7 +195,7 @@ test('store creates a module within a system', function (): void {
 });
 
 test('store requires slug and name', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -210,7 +205,7 @@ test('store requires slug and name', function (): void {
 });
 
 test('store rejects duplicate slug within the same system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     Module::factory()->for($system)->create(['slug' => 'taken']);
     actingAs($user);
@@ -221,7 +216,7 @@ test('store rejects duplicate slug within the same system', function (): void {
 });
 
 test('store rejects invalid slug', function (string $slug): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -236,7 +231,7 @@ test('store rejects invalid slug', function (string $slug): void {
 ]);
 
 test('store allows same slug in a different system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     Module::factory()->create(['slug' => 'core']);
     actingAs($user);
@@ -246,7 +241,7 @@ test('store allows same slug in a different system', function (): void {
 });
 
 test('store returns 404 for unknown system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     postJson('/api/systems/nonexistent-id/modules', ['slug' => 'core', 'name' => 'Core'])
@@ -263,9 +258,8 @@ test('index is forbidden for non-members', function (): void {
 // ── update ───────────────────────────────────────────────────────────────────
 
 test('update modifies a module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     actingAs($user);
 
     $response = patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
@@ -282,7 +276,7 @@ test('update modifies a module', function (): void {
 });
 
 test('update ignores a submitted slug and keeps the stored slug unchanged', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['slug' => 'mine']);
     actingAs($user);
@@ -301,7 +295,7 @@ test('update ignores a submitted slug and keeps the stored slug unchanged', func
 });
 
 test('update ignores a submitted slug that matches another module in the same system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     Module::factory()->for($system)->create(['slug' => 'taken']);
     $module = Module::factory()->for($system)->create(['slug' => 'mine']);
@@ -339,8 +333,7 @@ test('module editor of a different module cannot update a module', function (): 
 
 test('subscriber cannot update a module', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create(['editor' => false]);
     actingAs($user);
 
@@ -356,7 +349,7 @@ test('subscriber cannot update a module', function (): void {
 // ── config.cover_image validation ────────────────────────────────────────────
 
 test('module config.cover_image accepts only http and https urls on store and update', function (string $url, bool $valid): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['config' => []]);
     actingAs($user);
@@ -402,7 +395,7 @@ test('module config.cover_image accepts only http and https urls on store and up
 ]);
 
 test('update preserves unrelated module config keys while setting the cover image', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create([
         'config' => ['author_notes' => 'keep me', 'cover_image' => null],
@@ -429,7 +422,7 @@ test('update preserves unrelated module config keys while setting the cover imag
 });
 
 test('store persists the whole validated module config object including arbitrary keys', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -454,7 +447,7 @@ test('store persists the whole validated module config object including arbitrar
 });
 
 test('update accepts a null cover_image while preserving other module config keys', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create([
         'config' => ['author_notes' => 'keep me', 'cover_image' => 'https://example.com/old.png'],
@@ -473,9 +466,8 @@ test('update accepts a null cover_image while preserving other module config key
 });
 
 test('module config rejects malformed and omitted payloads on store and update', function (mixed $config): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     actingAs($user);
 
     $storePayload = [
@@ -512,9 +504,8 @@ test('module config rejects malformed and omitted payloads on store and update',
 // ── destroy ───────────────────────────────────────────────────────────────────
 
 test('destroy deletes a module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     actingAs($user);
 
     deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id)->assertNoContent();
@@ -523,7 +514,7 @@ test('destroy deletes a module', function (): void {
 });
 
 test('destroy returns 404 for unknown module', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -545,7 +536,7 @@ test('destroy rejects deleting a core module', function (): void {
 });
 
 test('store rejects a second core module in the same system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     Module::factory()->for($system)->create(['is_core' => true]);
     actingAs($user);
@@ -562,7 +553,7 @@ test('store rejects a second core module in the same system', function (): void 
 });
 
 test('store allows a second core module in a different system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $otherSystem = System::factory()->create();
     Module::factory()->for($otherSystem)->create(['is_core' => true]);
@@ -579,7 +570,7 @@ test('store allows a second core module in a different system', function (): voi
 });
 
 test('store allows a core module in a system without global rule numbers', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     actingAs($user);
 
@@ -596,7 +587,7 @@ test('store allows a core module in a system without global rule numbers', funct
 // ── creator auto-subscription ─────────────────────────────────────────────────
 
 test('store creates an editor subscription for the creator', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -619,7 +610,7 @@ test('store creates an editor subscription for the creator', function (): void {
 });
 
 test('store does not auto-subscribe the creator to core when creating an expansion module', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->core()->create();
     actingAs($user);
@@ -648,7 +639,7 @@ test('store does not auto-subscribe the creator to core when creating an expansi
 });
 
 test('store creates a membership for the creator if one does not exist', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 

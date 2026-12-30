@@ -7,10 +7,9 @@ use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\Rule;
-use App\Models\System;
-use App\Models\User;
 use App\Policies\ContentPolicy;
 use Illuminate\Support\Facades\Gate;
+use Tests\Support\ModelFixtures;
 use Tests\Support\RoleFixtures;
 
 dataset('content models', [
@@ -30,8 +29,7 @@ dataset('content policy roles', [
 ]);
 
 test('content policy grants draft reads, content mutations, and draft-change review by role', function (string $role, bool $viewDraft, bool $edit): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $otherModule = Module::factory()->for($system)->create();
     $user = RoleFixtures::contentUser($role, $system, $module, $otherModule);
 
@@ -50,8 +48,7 @@ test('content models are mapped to the content policy through the gate', functio
 })->with('content models');
 
 test('the gate authorizes content abilities for every content model', function (string $modelClass): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $otherModule = Module::factory()->for($system)->create();
     $editor = RoleFixtures::contentUser('module editor', $system, $module, $otherModule);
     $subscriber = RoleFixtures::contentUser('subscriber', $system, $module, $otherModule);
@@ -68,9 +65,8 @@ test('the gate authorizes content abilities for every content model', function (
 })->with('content models');
 
 test('content policy does not implement the global super_admin bypass itself', function (): void {
-    $superAdmin = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $superAdmin = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     $policy = resolve(ContentPolicy::class);
 

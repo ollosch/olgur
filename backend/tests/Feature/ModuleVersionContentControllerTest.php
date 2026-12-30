@@ -11,23 +11,20 @@ use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ApiUrls;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
 
-function versionContentUrl(System $system, Module $module, ModuleVersion $version, string $kind): string
-{
-    return sprintf('/api/systems/%s/modules/%s/versions/%s/%s', $system->id, $module->id, $version->id, $kind);
-}
-
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $kind): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
-    getJson(versionContentUrl($system, $module, $version, $kind))->assertUnauthorized();
+    ApiRoutes::assertUnauthenticated($this, 'getJson', ApiUrls::versionContent($system, $module, $version, $kind));
 })->with([
     'rules' => ['rules'],
     'index' => ['index'],
@@ -38,8 +35,7 @@ test('unauthenticated requests are rejected', function (string $kind): void {
 
 test('rules endpoint reads the rules snapshot table', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create([
@@ -52,7 +48,7 @@ test('rules endpoint reads the rules snapshot table', function (): void {
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['number' => 'A.1'])
         ->assertJsonFragment(['title' => 'Movement'])
@@ -61,8 +57,7 @@ test('rules endpoint reads the rules snapshot table', function (): void {
 
 test('index endpoint reads the index snapshot table', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     IndexEntryVersion::factory()->create([
@@ -73,7 +68,7 @@ test('index endpoint reads the index snapshot table', function (): void {
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'index'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'index'))
         ->assertSuccessful()
         ->assertJsonFragment(['term' => 'Firepower'])
         ->assertJsonFragment(['module_id' => $module->id]);
@@ -81,8 +76,7 @@ test('index endpoint reads the index snapshot table', function (): void {
 
 test('game-data endpoint reads the game data snapshot table', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     GameDatumVersion::factory()->create([
@@ -92,7 +86,7 @@ test('game-data endpoint reads the game data snapshot table', function (): void 
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'game-data'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'game-data'))
         ->assertSuccessful()
         ->assertJsonFragment(['name' => 'PzKpfw IB'])
         ->assertJsonFragment(['module_id' => $module->id]);
@@ -102,8 +96,7 @@ test('game-data endpoint reads the game data snapshot table', function (): void 
 
 test('released content endpoints return all snapshot records as a bare array', function (string $kind): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
@@ -115,7 +108,7 @@ test('released content endpoints return all snapshot records as a bare array', f
 
     actingAs($user);
 
-    $response = getJson(versionContentUrl($system, $module, $version, $kind))
+    $response = getJson(ApiUrls::versionContent($system, $module, $version, $kind))
         ->assertSuccessful();
 
     expect($response->json())->toHaveCount(3)
@@ -125,8 +118,7 @@ test('released content endpoints return all snapshot records as a bare array', f
 
 test('released rules are ordered by sort_order then id', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create([
@@ -150,7 +142,7 @@ test('released rules are ordered by sort_order then id', function (): void {
 
     actingAs($user);
 
-    $response = getJson(versionContentUrl($system, $module, $version, 'rules'))
+    $response = getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful();
 
     $numbers = collect($response->json())->pluck('number')->all();
@@ -159,8 +151,7 @@ test('released rules are ordered by sort_order then id', function (): void {
 
 test('released index entries are ordered by term then id', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     IndexEntryVersion::factory()->create([
@@ -180,7 +171,7 @@ test('released index entries are ordered by term then id', function (): void {
 
     actingAs($user);
 
-    $response = getJson(versionContentUrl($system, $module, $version, 'index'))
+    $response = getJson(ApiUrls::versionContent($system, $module, $version, 'index'))
         ->assertSuccessful();
 
     $terms = collect($response->json())->pluck('term')->all();
@@ -191,8 +182,7 @@ test('released index entries are ordered by term then id', function (): void {
 
 test('released game data is ordered by type then slug then id', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     GameDatumVersion::factory()->create([
@@ -213,7 +203,7 @@ test('released game data is ordered by type then slug then id', function (): voi
 
     actingAs($user);
 
-    $response = getJson(versionContentUrl($system, $module, $version, 'game-data'))
+    $response = getJson(ApiUrls::versionContent($system, $module, $version, 'game-data'))
         ->assertSuccessful();
 
     $ordered = collect($response->json())
@@ -234,7 +224,7 @@ test('returns 404 when the version does not belong to the module', function (str
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $moduleA, $version, $kind))->assertNotFound();
+    getJson(ApiUrls::versionContent($system, $moduleA, $version, $kind))->assertNotFound();
 })->with([
     'rules' => ['rules'],
     'index' => ['index'],
@@ -245,68 +235,63 @@ test('returns 404 when the version does not belong to the module', function (str
 
 test('a subscriber can read released content', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))->assertSuccessful();
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))->assertSuccessful();
 });
 
 test('a system admin can read released content without a subscription', function (): void {
     $admin = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($admin)->for($system)->admin()->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($admin);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))->assertSuccessful();
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))->assertSuccessful();
 });
 
 test('a user without membership or subscription is forbidden', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))->assertForbidden();
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))->assertForbidden();
 });
 
 test('an unreleased version is forbidden', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->create(['released_at' => null]);
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))->assertForbidden();
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))->assertForbidden();
 });
 
 // ── cached payload has no user-specific data ─────────────────────────────────
 
 test('released payload contains only snapshot content fields', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     RuleVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
 
-    $response = getJson(versionContentUrl($system, $module, $version, 'rules'))
+    $response = getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful();
 
     $response->assertJsonStructure([
@@ -319,8 +304,7 @@ test('released payload contains only snapshot content fields', function (): void
 
 test('released content is cached and expires after 24 hours', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     RuleVersion::factory()->create([
@@ -330,27 +314,26 @@ test('released content is cached and expires after 24 hours', function (): void 
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Cached content.']);
 
     RuleVersion::query()->update(['content' => 'Changed after caching.']);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Cached content.']);
 
     $this->travel(25)->hours();
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Changed after caching.']);
 });
 
 test('released content cache is isolated by version and kind', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     $otherVersion = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
@@ -374,24 +357,23 @@ test('released content cache is isolated by version and kind', function (): void
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['number' => 'A.1']);
-    getJson(versionContentUrl($system, $module, $version, 'index'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'index'))
         ->assertSuccessful()
         ->assertJsonFragment(['term' => 'Alpha']);
-    getJson(versionContentUrl($system, $module, $version, 'game-data'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'game-data'))
         ->assertSuccessful()
         ->assertJsonFragment(['name' => 'Alpha']);
-    getJson(versionContentUrl($system, $module, $otherVersion, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $otherVersion, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['number' => 'B.1']);
 });
 
 test('a new revision misses the previous revision cache and serves updated content', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['revision' => 0]);
     RuleVersion::factory()->create([
@@ -401,14 +383,14 @@ test('a new revision misses the previous revision cache and serves updated conte
 
     actingAs($user);
 
-    getJson(versionContentUrl($system, $module, $version, 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version, 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'First revision.']);
 
     $version->increment('revision');
     RuleVersion::query()->update(['content' => 'Second revision.']);
 
-    getJson(versionContentUrl($system, $module, $version->fresh(), 'rules'))
+    getJson(ApiUrls::versionContent($system, $module, $version->fresh(), 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Second revision.']);
 });

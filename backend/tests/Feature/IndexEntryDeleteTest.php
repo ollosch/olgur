@@ -7,7 +7,7 @@ use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\System;
-use App\Models\User;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -20,9 +20,8 @@ function indexEntryDeleteUrl(System $system, Module $module, IndexEntry $entry):
 }
 
 test('destroy with no children deletes the entry and records a delete change', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create(['term' => 'Ambush']);
 
     actingAs($user);
@@ -46,9 +45,8 @@ test('destroy with no children deletes the entry and records a delete change', f
 });
 
 test('destroy re_parent rejects index entry collisions without mutating content', function (?string $targetTerm): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $targetParent = $targetTerm === null
         ? null
         : IndexEntry::factory()->for($module)->create(['term' => $targetTerm]);
@@ -83,9 +81,8 @@ test('destroy re_parent rejects index entry collisions without mutating content'
 ]);
 
 test('destroy re_parent allows a child sharing the deleted entry term under a non-root parent', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $targetParent = IndexEntry::factory()->for($module)->create(['term' => 'Parent']);
     $entry = IndexEntry::factory()->for($module)->create([
         'parent_id' => $targetParent->id,
@@ -114,9 +111,8 @@ test('destroy re_parent allows a child sharing the deleted entry term under a no
 });
 
 test('destroy accepts a typo classification', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $entry = IndexEntry::factory()->for($module)->create();
 
     actingAs($user);

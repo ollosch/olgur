@@ -8,6 +8,7 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Tests\Support\ModelFixtures;
 
 test('a user can only subscribe to a module once', function (): void {
     $user = User::factory()->create();
@@ -40,8 +41,7 @@ test('deleting a module cascades to its subscriptions', function (): void {
 
 test('subscribe to module persists editor on newly created requested module subscription', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     $subscription = resolve(SubscribeToModule::class)->execute($user, $module, true);
 
@@ -84,8 +84,7 @@ test('subscribe to module preserves an existing subscription editor flag', funct
 
 test('isSubscriber returns true when user has a subscription', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $subscription = Subscription::factory()->for($user)->for($module)->create();
 
     expect($subscription->isSubscriber($user))->toBeTrue();

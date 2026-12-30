@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use App\Models\Membership;
-use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Support\Facades\Notification;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -16,8 +16,7 @@ use function Pest\Laravel\postJson;
 
 test('unverified users are forbidden from protected system and content routes', function (): void {
     $user = User::factory()->unverified()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
     actingAs($user);
@@ -32,8 +31,7 @@ test('unverified users are forbidden from protected system and content routes', 
 
 test('verified users can access protected system and content routes', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create();
     Subscription::factory()->for($user)->for($module)->editor()->create();
     actingAs($user);

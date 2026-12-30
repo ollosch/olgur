@@ -12,6 +12,7 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Tests\Support\ModelFixtures;
 use Tests\Support\RoleFixtures;
 
 use function Pest\Laravel\actingAs;
@@ -137,8 +138,7 @@ function contentAuthorizationEndpoints(System $system, Module $module, string $k
 }
 
 test('content authorization preserves the role matrix for every content kind', function (string $role, string $kind): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $otherModule = Module::factory()->for($system)->create();
     $user = RoleFixtures::contentUser($role, $system, $module, $otherModule);
     $expected = contentAuthorizationExpectation($role);
@@ -202,8 +202,7 @@ test('a module editor can read draft content of a subscribed core module', funct
 })->with(['rules', 'index entries', 'game data']);
 
 test('draft change authorization requires module edit rights for every role', function (string $role): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $otherModule = Module::factory()->for($system)->create();
     $user = RoleFixtures::contentUser($role, $system, $module, $otherModule);
     $expected = contentAuthorizationExpectation($role);

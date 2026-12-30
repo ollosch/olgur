@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\ToolState;
 use App\Models\User;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -63,8 +64,7 @@ function formationManagerDocument(): array
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $url = formationManagerStateUrlFor($system, $module);
 
     $this->$method($url, ['content' => ['version' => 1, 'sides' => []]])->assertUnauthorized();
@@ -76,8 +76,7 @@ test('unauthenticated requests are rejected', function (string $method): void {
 // ── Controller behaviour ─────────────────────────────────────────────────────
 
 test('get returns null data when the current user has no saved state', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);
@@ -88,8 +87,7 @@ test('get returns null data when the current user has no saved state', function 
 });
 
 test('put creates the formation manager state and get returns it', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
     $content = formationManagerDocument();
 
@@ -123,8 +121,7 @@ test('put creates the formation manager state and get returns it', function (): 
 });
 
 test('put stores a supplied name', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);
@@ -145,8 +142,7 @@ test('put stores a supplied name', function (): void {
 });
 
 test('second put overwrites content and preserves the state id and name', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
     $first = formationManagerDocument();
 
@@ -173,8 +169,7 @@ test('second put overwrites content and preserves the state id and name', functi
 });
 
 test('put updates the name when supplied on a later save', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);
@@ -194,8 +189,7 @@ test('put updates the name when supplied on a later save', function (): void {
 });
 
 test('another user cannot read or overwrite the first user state', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $owner = formationManagerSubscriberFor($system, $module);
     $other = formationManagerSubscriberFor($system, $module);
     $ownerContent = formationManagerDocument();
@@ -225,8 +219,7 @@ test('another user cannot read or overwrite the first user state', function (): 
 });
 
 test('rows for another tool id do not leak into formation manager state', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
     $other = ToolState::factory()->state(['user_id' => $user->id])->state(['module_id' => $module->id])->create([
         'tool' => 'another-tool',
@@ -254,8 +247,7 @@ test('rows for another tool id do not leak into formation manager state', functi
 });
 
 test('put rejects missing or malformed content', function (array $payload): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);
@@ -272,8 +264,7 @@ test('put rejects missing or malformed content', function (array $payload): void
 ]);
 
 test('put accepts an empty JSON object content', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);
@@ -290,8 +281,7 @@ test('put accepts an empty JSON object content', function (): void {
 });
 
 test('put rejects invalid names', function (array $payload): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);
@@ -313,8 +303,7 @@ test('put rejects invalid names', function (array $payload): void {
 // ── Authorization ────────────────────────────────────────────────────────────
 
 test('a system member without module content access is forbidden', function (string $method): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $member = User::factory()->create();
     Membership::factory()->for($member)->for($system)->create();
 
@@ -329,8 +318,7 @@ test('a system member without module content access is forbidden', function (str
 ]);
 
 test('a user with no membership or subscription is forbidden', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs(User::factory()->create());
 
@@ -338,8 +326,7 @@ test('a user with no membership or subscription is forbidden', function (): void
 });
 
 test('a subscriber on a module with no released version is forbidden', function (string $method): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     ModuleVersion::factory()->state(['module_id' => $module->id])->create();
     $user = User::factory()->create();
     Membership::factory()->for($user)->for($system)->create();
@@ -356,8 +343,7 @@ test('a subscriber on a module with no released version is forbidden', function 
 ]);
 
 test('a system admin cannot read or save a module with no released version', function (string $method): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
 
@@ -372,8 +358,7 @@ test('a system admin cannot read or save a module with no released version', fun
 ]);
 
 test('a system admin can read and save without a module subscription', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
@@ -394,10 +379,9 @@ test('a system admin can read and save without a module subscription', function 
 });
 
 test('a super admin can read and save without membership or subscription', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
-    actingAs(User::factory()->superAdmin()->create());
+    actingAs(ModelFixtures::superAdmin());
 
     getJson(formationManagerStateUrlFor($system, $module))
         ->assertSuccessful()
@@ -425,8 +409,7 @@ test('scoped route bindings reject a module from another system', function (stri
 ]);
 
 test('deleting a module cascades its tool states', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);
@@ -440,8 +423,7 @@ test('deleting a module cascades its tool states', function (): void {
 });
 
 test('deleting a user cascades their tool states', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = formationManagerSubscriberFor($system, $module);
 
     actingAs($user);

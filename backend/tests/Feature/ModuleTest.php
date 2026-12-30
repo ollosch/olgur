@@ -8,6 +8,7 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Tests\Support\ModelFixtures;
 
 test('module slug is unique per system', function (): void {
     $system = System::factory()->create();
@@ -45,8 +46,7 @@ test('different systems may each have one core module', function (): void {
 });
 
 test('deleting a system cascades to its modules', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     $system->delete();
 
@@ -57,8 +57,7 @@ test('deleting a system cascades to its modules', function (): void {
 
 test('isSubscriber returns true when user has a subscription', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
 
     expect($module->isSubscriber($user))->toBeTrue();
@@ -66,8 +65,7 @@ test('isSubscriber returns true when user has a subscription', function (): void
 
 test('isSubscriber returns false when user has no subscription', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     expect($module->isSubscriber($user))->toBeFalse();
 });
@@ -76,8 +74,7 @@ test('isSubscriber returns false when user has no subscription', function (): vo
 
 test('isEditor returns true when user is an editor', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
     expect($module->isEditor($user))->toBeTrue();
@@ -85,8 +82,7 @@ test('isEditor returns true when user is an editor', function (): void {
 
 test('isEditor returns false when user is not an editor', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     expect($module->isEditor($user))->toBeFalse();
 });

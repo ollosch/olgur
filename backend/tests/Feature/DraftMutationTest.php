@@ -9,17 +9,16 @@ use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\Rule;
 use App\Models\System;
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\assertDatabaseMissing;
 
 test('game datum create update and delete record snapshots and revision through the action', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $mutation = resolve(DraftMutation::class);
 
     $created = $mutation->createGameDatum($module, [
@@ -70,7 +69,7 @@ test('game datum create update and delete record snapshots and revision through 
 });
 
 test('rule mutations reject cross-module duplicate numbers for global-number systems', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withGlobalRuleNumbers()->create();
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
@@ -99,7 +98,7 @@ test('rule mutations reject cross-module duplicate numbers for global-number sys
 });
 
 test('rule mutations allow cross-module duplicate numbers for local-number systems', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
@@ -120,7 +119,7 @@ test('rule mutations allow cross-module duplicate numbers for local-number syste
 });
 
 test('rule mutations reject same-module duplicate numbers with ordinary validation errors', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();
     Rule::factory()->for($module)->create(['number' => 'A.1']);
@@ -164,7 +163,7 @@ test('rule mutations reject same-module duplicate numbers with ordinary validati
 });
 
 test('a concurrent same-module rule number create collision becomes a validation error', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();
     $mutation = resolve(DraftMutation::class);
@@ -204,7 +203,7 @@ test('a concurrent same-module rule number create collision becomes a validation
 });
 
 test('a concurrent same-module rule number update collision becomes a validation error', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();
     $rule = Rule::factory()->for($module)->create(['number' => 'B.1']);

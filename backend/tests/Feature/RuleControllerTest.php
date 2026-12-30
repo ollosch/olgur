@@ -7,7 +7,8 @@ use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\Rule;
 use App\Models\System;
-use App\Models\User;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -30,25 +31,21 @@ beforeEach(function (): void {
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
-    $url = str_replace(['{system}', '{module}', '{rule}'], [$system->id, $module->id, $rule->id], $path);
 
-    $this->$method($url)->assertUnauthorized();
-})->with([
-    'index' => ['getJson',    '/api/systems/{system}/modules/{module}/rules'],
-    'store' => ['postJson',   '/api/systems/{system}/modules/{module}/rules'],
-    'update' => ['patchJson',  '/api/systems/{system}/modules/{module}/rules/{rule}'],
-    'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}/rules/{rule}'],
-]);
+    ApiRoutes::assertUnauthenticated($this, $method, $path, [
+        '{system}' => $system->id,
+        '{module}' => $module->id,
+        '{rule}' => $rule->id,
+    ]);
+})->with(ApiRoutes::moduleCollection('rules', 'rule'));
 
 // ── index ────────────────────────────────────────────────────────────────────
 
 test('index returns rules for the module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->count(3)->create();
 
     actingAs($user);
@@ -60,9 +57,8 @@ test('index returns rules for the module', function (): void {
 });
 
 test('index returns rules ordered by sort_order', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => 'C', 'sort_order' => 30]);
     Rule::factory()->for($module)->create(['number' => 'A', 'sort_order' => 10]);
     Rule::factory()->for($module)->create(['number' => 'B', 'sort_order' => 20]);
@@ -77,9 +73,8 @@ test('index returns rules ordered by sort_order', function (): void {
 });
 
 test('index breaks equal sort_order ties by id', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
         'number' => 'High',
@@ -101,9 +96,8 @@ test('index breaks equal sort_order ties by id', function (): void {
 });
 
 test('index does not return rules from other modules', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     Rule::factory()->for($other)->count(2)->create();
 
@@ -118,9 +112,8 @@ test('index does not return rules from other modules', function (): void {
 // ── store ────────────────────────────────────────────────────────────────────
 
 test('store creates a rule within a module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user)
         ->postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', $this->payload)
@@ -133,9 +126,8 @@ test('store creates a rule within a module', function (): void {
 });
 
 test('store and update reject the same invalid rule fields', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -162,9 +154,8 @@ test('store and update reject the same invalid rule fields', function (): void {
 });
 
 test('store and update persist only validated rule payloads and classification', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user);
 
@@ -213,9 +204,8 @@ test('store and update persist only validated rule payloads and classification',
 });
 
 test('store requires number and title', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user)
         ->postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [])
@@ -224,9 +214,8 @@ test('store requires number and title', function (): void {
 });
 
 test('store requires the parent_id key even when null', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     actingAs($user)
         ->postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
@@ -240,9 +229,8 @@ test('store requires the parent_id key even when null', function (): void {
 });
 
 test('update requires every rule field including parent_id', function (string $field): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -262,9 +250,8 @@ test('update requires every rule field including parent_id', function (string $f
 })->with(['parent_id', 'number', 'title', 'content', 'sort_order']);
 
 test('store and update reject oversize rule columns with 422', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -294,9 +281,8 @@ test('store and update reject oversize rule columns with 422', function (): void
 });
 
 test('store rejects duplicate number within the same module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create($this->payload);
 
     actingAs($user)
@@ -306,7 +292,7 @@ test('store rejects duplicate number within the same module', function (): void 
 });
 
 test('store rejects same-module duplicate numbers using the rule-number collation for local-number systems', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();
     Rule::factory()->for($module)->create(['number' => 'A.1']);
@@ -321,7 +307,7 @@ test('store rejects same-module duplicate numbers using the rule-number collatio
 });
 
 test('store allows same number in a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $moduleA = Module::factory()->for($system)->create();
     $moduleB = Module::factory()->for($system)->create();
@@ -333,7 +319,7 @@ test('store allows same number in a different module', function (): void {
 });
 
 test('store accepts a cross-module duplicate for a core module without global rule numbers', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $coreModule = Module::factory()->for($system)->create(['is_core' => true]);
     $otherModule = Module::factory()->for($system)->create(['is_core' => false]);
@@ -345,7 +331,7 @@ test('store accepts a cross-module duplicate for a core module without global ru
 });
 
 test('store rejects cross-module duplicate when global_rule_numbers is true', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create(['config' => ['global_rule_numbers' => true]]);
     $moduleA = Module::factory()->for($system)->create(['is_core' => false]);
     $moduleB = Module::factory()->for($system)->create(['is_core' => false]);
@@ -358,7 +344,7 @@ test('store rejects cross-module duplicate when global_rule_numbers is true', fu
 });
 
 test('store accepts cross-module duplicate for non-core module when global_rule_numbers is false', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create(['config' => ['global_rule_numbers' => false]]);
     $moduleA = Module::factory()->for($system)->create(['is_core' => false]);
     $moduleB = Module::factory()->for($system)->create(['is_core' => false]);
@@ -370,9 +356,8 @@ test('store accepts cross-module duplicate for non-core module when global_rule_
 });
 
 test('store rejects invalid parent_id from a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $foreignParent = Rule::factory()->for($other)->create();
 
@@ -389,9 +374,8 @@ test('store rejects invalid parent_id from a different module', function (): voi
 });
 
 test('store accepts valid parent_id within the same module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -408,9 +392,8 @@ test('store accepts valid parent_id within the same module', function (): void {
 });
 
 test('update rejects a parent from a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $foreignParent = Rule::factory()->for($other)->create();
     $rule = Rule::factory()->for($module)->create();
@@ -429,9 +412,8 @@ test('update rejects a parent from a different module', function (): void {
 });
 
 test('update rejects setting a rule parent to itself', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -448,9 +430,8 @@ test('update rejects setting a rule parent to itself', function (): void {
 });
 
 test('update rejects setting a rule parent to one of its descendants', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     $child = Rule::factory()->for($module)->create(['parent_id' => $rule->id]);
     $grandchild = Rule::factory()->for($module)->create(['parent_id' => $child->id]);
@@ -469,9 +450,8 @@ test('update rejects setting a rule parent to one of its descendants', function 
 });
 
 test('update accepts a valid parent from the same module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $parent = Rule::factory()->for($module)->create();
     $rule = Rule::factory()->for($module)->create();
 
@@ -491,9 +471,8 @@ test('update accepts a valid parent from the same module', function (): void {
 // ── update ───────────────────────────────────────────────────────────────────
 
 test('update modifies a rule', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -512,7 +491,7 @@ test('update modifies a rule', function (): void {
 });
 
 test('update allows cross-module duplicate for core module without global rule numbers', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $coreModule = Module::factory()->for($system)->create(['is_core' => true]);
     $otherModule = Module::factory()->for($system)->create(['is_core' => false]);
@@ -531,7 +510,7 @@ test('update allows cross-module duplicate for core module without global rule n
 });
 
 test('update rejects cross-module duplicate when global_rule_numbers is true', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create(['config' => ['global_rule_numbers' => true]]);
     $moduleA = Module::factory()->for($system)->create(['is_core' => false]);
     $moduleB = Module::factory()->for($system)->create(['is_core' => false]);
@@ -552,7 +531,7 @@ test('update rejects cross-module duplicate when global_rule_numbers is true', f
 });
 
 test('update allows cross-module duplicate for non-core module when global_rule_numbers is false', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create(['config' => ['global_rule_numbers' => false]]);
     $moduleA = Module::factory()->for($system)->create(['is_core' => false]);
     $moduleB = Module::factory()->for($system)->create(['is_core' => false]);
@@ -572,7 +551,7 @@ test('update allows cross-module duplicate for non-core module when global_rule_
 });
 
 test('update rejects duplicate number within the same module', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $module = Module::factory()->for($system)->create();
     Rule::factory()->for($module)->create(['number' => 'A.1']);
@@ -594,9 +573,8 @@ test('update rejects duplicate number within the same module', function (): void
 });
 
 test('update returns 404 for rule belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $rule = Rule::factory()->for($other)->create();
 
@@ -615,9 +593,8 @@ test('update returns 404 for rule belonging to a different module', function ():
 // ── destroy ──────────────────────────────────────────────────────────────────
 
 test('destroy deletes a rule', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
 
     actingAs($user);
@@ -627,9 +604,8 @@ test('destroy deletes a rule', function (): void {
 });
 
 test('destroy returns 404 for rule belonging to a different module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $rule = Rule::factory()->for($other)->create();
 
@@ -642,9 +618,8 @@ test('destroy returns 404 for rule belonging to a different module', function ()
 // ── rule-reference range validation ─────────────────────────────────────────
 
 test('store rejects a reversed same-module range in rule content without writing', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
     Rule::factory()->for($module)->create(['number' => '1.2', 'sort_order' => 1]);
 
@@ -665,9 +640,8 @@ test('store rejects a reversed same-module range in rule content without writing
 });
 
 test('update rejects a reversed same-module range without writing', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
     $rule = Rule::factory()->for($module)->create([
         'number' => '1.2',
@@ -694,7 +668,7 @@ test('update rejects a reversed same-module range without writing', function ():
 });
 
 test('store accepts forward, equal, unresolved, cross-module, orphan, labeled and trimmed ranges', function (string $content): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     $other = Module::factory()->for($system)->create(['slug' => 'exp']);
@@ -730,9 +704,8 @@ test('store accepts forward, equal, unresolved, cross-module, orphan, labeled an
 ]);
 
 test('update rejects a range reversed by the submitted sort order', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
     $rule = Rule::factory()->for($module)->create([
         'number' => '1.2',
@@ -760,9 +733,8 @@ test('update rejects a range reversed by the submitted sort order', function ():
 });
 
 test('update accepts a range made forward by the submitted sort order', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 1]);
     $rule = Rule::factory()->for($module)->create([
         'number' => '1.2',
@@ -786,9 +758,8 @@ test('update accepts a range made forward by the submitted sort order', function
 });
 
 test('store applies the prospective rule before validating self ranges', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 0]);
 
     actingAs($user);
@@ -817,9 +788,8 @@ test('store applies the prospective rule before validating self ranges', functio
 });
 
 test('update applies the submitted number before validating self ranges', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create([
         'number' => '9.9',
         'sort_order' => 0,
@@ -846,7 +816,7 @@ test('update applies the submitted number before validating self ranges', functi
 });
 
 test('validates global-number ranges across modules and rejects a reversed range without writing', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withGlobalRuleNumbers()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
@@ -877,7 +847,7 @@ test('validates global-number ranges across modules and rejects a reversed range
 });
 
 test('validates module-local ranges against the owning module order', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withoutGlobalRuleNumbers()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
@@ -902,7 +872,7 @@ test('validates module-local ranges against the owning module order', function (
 });
 
 test('rejects a per-endpoint-qualified reversed range with the authored range in the message', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create(['slug' => 'o']);
     Rule::factory()->for($module)->create(['number' => 'O.1', 'sort_order' => 0]);

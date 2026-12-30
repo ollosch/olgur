@@ -9,6 +9,7 @@ use App\Models\System;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -46,7 +47,7 @@ it('returns the correct JSON structure for an authenticated user', function (): 
 });
 
 it('returns super_admin as true for a super_admin user', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     getJson('/api/me')
@@ -465,8 +466,7 @@ it('member can update terrain chart preferences in membership config', function 
 
 it('membership config updates merge with existing fields', function (array $incoming): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $base = [
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
@@ -556,8 +556,7 @@ it('rejects invalid terrain_chart shapes on update membership config', function 
 
 it('member can set selected_module_id to a subscribed module in the system', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $membership = Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
@@ -572,8 +571,7 @@ it('member can set selected_module_id to a subscribed module in the system', fun
 
 it('member can clear selected_module_id by passing null', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->create();
     $membership = Membership::factory()->for($user)->for($system)->create([
         'config' => ['selected_module_id' => $module->id],
@@ -590,8 +588,7 @@ it('member can clear selected_module_id by passing null', function (): void {
 
 it('rejects an unsubscribed selected_module_id in membership config', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $membership = Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 

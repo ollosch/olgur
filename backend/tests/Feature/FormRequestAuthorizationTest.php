@@ -16,6 +16,7 @@ use App\Models\User;
 use Illuminate\Auth\Access\Events\GateEvaluated;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\deleteJson;
@@ -231,8 +232,7 @@ test('unauthorized writes with malformed payloads are forbidden before validatio
 ]);
 
 test('proofread create and delete authorize once with the create and delete abilities', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     $proofreader = User::factory()->create();
     Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
@@ -295,8 +295,7 @@ test('authorized form request writes evaluate the gate once per request', functi
 });
 
 test('ineligible proofread callers are forbidden before entity resolution and validation', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $subscriber = User::factory()->create();
     Membership::factory()->for($subscriber)->for($system)->create();
     Subscription::factory()->for($subscriber)->for($module)->create();
@@ -314,8 +313,7 @@ test('ineligible proofread callers are forbidden before entity resolution and va
 
 test('unauthorized draft change reclassification with malformed classification is forbidden', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     $change = ModuleDraftChange::factory()->create([
         'module_id' => $module->id,
@@ -332,8 +330,7 @@ test('unauthorized draft change reclassification with malformed classification i
 
 test('unauthorized tool state update with malformed content is forbidden before validation', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
 
     actingAs($user);

@@ -15,6 +15,8 @@ use App\Models\System;
 use App\Models\User;
 use App\Services\RuleNumberIntegrity;
 use Illuminate\Support\Facades\Cache;
+use Tests\Support\ApiUrls;
+use Tests\Support\ModelFixtures;
 use Tests\Support\QueryCounter;
 
 use function Pest\Laravel\actingAs;
@@ -62,7 +64,7 @@ test('module listing query count stays flat as modules grow', function (): void 
 
     $queries = new QueryCounter();
 
-    $smallResponse = getJson('/api/systems/'.$system->id.'/modules')
+    $smallResponse = getJson(ApiUrls::system($system, 'modules'))
         ->assertSuccessful()
         ->assertJsonCount(2, 'data');
     $modules = collect($smallResponse->json('data'))->keyBy('id');
@@ -80,7 +82,7 @@ test('module listing query count stays flat as modules grow', function (): void 
     }
 
     $queries->reset();
-    getJson('/api/systems/'.$system->id.'/modules')->assertSuccessful()->assertJsonCount(6, 'data');
+    getJson(ApiUrls::system($system, 'modules'))->assertSuccessful()->assertJsonCount(6, 'data');
     $largeCount = $queries->count();
 
     expect($largeCount)->toBe($smallCount);
@@ -99,7 +101,7 @@ test('manifest query count stays flat as modules and versions grow', function ()
 
     $queries = new QueryCounter();
 
-    $smallResponse = getJson(sprintf('/api/systems/%s/manifest', $system->id))
+    $smallResponse = getJson(ApiUrls::system($system, 'manifest'))
         ->assertSuccessful()
         ->assertJsonCount(1, 'data.modules')
         ->assertJsonPath('data.modules.0.version_id', $latest->id);
@@ -117,7 +119,7 @@ test('manifest query count stays flat as modules and versions grow', function ()
     }
 
     $queries->reset();
-    getJson(sprintf('/api/systems/%s/manifest', $system->id))
+    getJson(ApiUrls::system($system, 'manifest'))
         ->assertSuccessful()
         ->assertJsonCount(5, 'data.modules');
     $largeCount = $queries->count();
@@ -192,7 +194,7 @@ test('system lint query count stays flat as modules grow', function (string $rol
 
     $queries = new QueryCounter();
 
-    $smallResponse = getJson(sprintf('/api/systems/%s/lint', $system->id));
+    $smallResponse = getJson(ApiUrls::system($system, 'lint'));
     $smallCount = $queries->count();
     $smallStatus = $smallResponse->status();
 
@@ -208,7 +210,7 @@ test('system lint query count stays flat as modules grow', function (string $rol
     }
 
     $queries->reset();
-    $largeResponse = getJson(sprintf('/api/systems/%s/lint', $system->id));
+    $largeResponse = getJson(ApiUrls::system($system, 'lint'));
     $largeCount = $queries->count();
 
     expect($largeResponse->status())->toBe($smallStatus)
@@ -264,8 +266,7 @@ test('rule-number conflict query count stays flat as sibling modules grow', func
 // ── Proofread status aggregation ────────────────────────────────────────────
 
 test('proofread status query count stays flat as rows and users grow', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
     $me = User::factory()->create();
     Membership::factory()->for($me)->for($system)->admin()->create();
@@ -284,7 +285,7 @@ test('proofread status query count stays flat as rows and users grow', function 
 
     $queries = new QueryCounter();
 
-    getJson(sprintf('/api/systems/%s/proofreads', $system->id))
+    getJson(ApiUrls::system($system, 'proofreads'))
         ->assertOk()
         ->assertJsonPath('data.threshold', 3)
         ->assertJsonPath('data.proofreads.rule:'.$rule->id.'.count', 2)
@@ -306,7 +307,7 @@ test('proofread status query count stays flat as rows and users grow', function 
     }
 
     $queries->reset();
-    getJson(sprintf('/api/systems/%s/proofreads', $system->id))
+    getJson(ApiUrls::system($system, 'proofreads'))
         ->assertOk()
         ->assertJsonPath('data.proofreads.rule:'.$extraRules->first()->id.'.count', 3)
         ->assertJsonPath('data.proofreads.rule:'.$extraRules->first()->id.'.me', false);
@@ -330,7 +331,7 @@ test('released content read query count stays flat as rows and modules grow', fu
     ]);
     actingAs($user);
 
-    $url = sprintf('/api/systems/%s/modules/%s/versions/%s/rules', $system->id, $module->id, $version->id);
+    $url = ApiUrls::versionContent($system, $module, $version, 'rules');
 
     $queries = new QueryCounter();
 
@@ -393,14 +394,8 @@ test('back-edit flow serves fresh content and keeps query count flat', function 
     ]);
     actingAs($user);
 
-    $contentUrl = fn (string $kind): string => sprintf(
-        '/api/systems/%s/modules/%s/versions/%s/%s',
-        $system->id,
-        $module->id,
-        $version->id,
-        $kind,
-    );
-    $amendUrl = sprintf('/api/systems/%s/modules/%s/versions/%s/amend', $system->id, $module->id, $version->id);
+    $contentUrl = fn (string $kind): string => ApiUrls::versionContent($system, $module, $version, $kind);
+    $amendUrl = ApiUrls::versionAmend($system, $module, $version);
     foreach (['rules', 'index', 'game-data'] as $kind) {
         getJson($contentUrl($kind))->assertSuccessful();
     }

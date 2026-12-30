@@ -6,11 +6,9 @@ use App\Actions\DraftMutation;
 use App\Enums\DraftChangeClassification;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
-use App\Models\Module;
 use App\Models\ModuleDraftChange;
-use App\Models\System;
-use App\Models\User;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\ModelFixtures;
 
 test('game datum creates reject a second singleton type through the action', function (
     GameDataType $type,
@@ -20,9 +18,8 @@ test('game datum creates reject a second singleton type through the action', fun
     array $content,
     string $message,
 ): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->create(['type' => $type, 'slug' => $existingSlug]);
     $mutation = resolve(DraftMutation::class);
 
@@ -56,9 +53,8 @@ test('game datum updates reject changing a non-singleton row into an existing si
     array $content,
     string $message,
 ): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     GameDatum::factory()->for($module)->create(['type' => $type, 'slug' => $existingSlug]);
     $table = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
@@ -91,9 +87,8 @@ test('game datum updates reject changing a non-singleton row into an existing si
 ]);
 
 test('game datum updates allow keeping the existing sop and formation rows', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $sop = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Sop,
         'slug' => 'asop',

@@ -9,6 +9,7 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -21,7 +22,7 @@ function lintUrl(System $system): string
 // ── happy path ────────────────────────────────────────────────────────────────
 
 test('lint returns an empty list for a clean system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     Rule::factory()->for($core)->create(['number' => '1.1', 'content' => 'See {{L:1.2}}.']);
@@ -36,7 +37,7 @@ test('lint returns an empty list for a clean system', function (): void {
 });
 
 test('lint reports dangling rule tokens and index rule refs', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     Rule::factory()->for($core)->create(['number' => '1.1', 'content' => 'See {{L:9.9}} and {{L:missing:1.1}}.']);
@@ -59,7 +60,7 @@ test('lint reports dangling rule tokens and index rule refs', function (): void 
 });
 
 test('lint resolves bare tokens system-wide when rule numbers are global', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->withGlobalRuleNumbers()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     $expansion = Module::factory()->for($system)->create(['slug' => 'expansion']);
@@ -74,7 +75,7 @@ test('lint resolves bare tokens system-wide when rule numbers are global', funct
 });
 
 test('lint ignores index entries without string rule refs', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
     Rule::factory()->for($core)->create(['number' => '1.1', 'content' => 'Core.']);
@@ -89,7 +90,7 @@ test('lint ignores index entries without string rule refs', function (): void {
 });
 
 test('lint returns 404 for a missing system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
 
     actingAs($user);
@@ -151,7 +152,7 @@ test('system admin can lint a system', function (): void {
 });
 
 test('super admin can lint a system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     Module::factory()->for($system)->create(['slug' => 'core']);
 
@@ -205,7 +206,7 @@ test('system admin sees broken references from every module', function (): void 
 });
 
 test('super admin sees broken references from every module', function (): void {
-    $superAdmin = User::factory()->superAdmin()->create();
+    $superAdmin = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     $alpha = Module::factory()->for($system)->create(['slug' => 'alpha', 'is_core' => true]);
     $hidden = Module::factory()->for($system)->create(['slug' => 'hidden']);

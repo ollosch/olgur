@@ -10,6 +10,8 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Sequence;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\postJson;
@@ -17,12 +19,14 @@ use function Pest\Laravel\postJson;
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-    $url = str_replace(['{system}', '{module}', '{version}'], [$system->id, $module->id, $version->id], $path);
 
-    $this->$method($url)->assertUnauthorized();
+    ApiRoutes::assertUnauthenticated($this, $method, $path, [
+        '{system}' => $system->id,
+        '{module}' => $module->id,
+        '{version}' => $version->id,
+    ]);
 })->with([
     'store' => ['postJson', '/api/systems/{system}/modules/{module}/versions'],
 ]);
@@ -31,8 +35,7 @@ test('unauthenticated requests are rejected', function (string $method, string $
 
 test('store publishes a new version', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
     actingAs($user);
@@ -54,8 +57,7 @@ test('store publishes a new version', function (): void {
 
 test('store snapshots rules including parent-child relationships', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
     $parent = Rule::factory()->for($module)->create(['number' => '1', 'sort_order' => 1]);
     $child = Rule::factory()->for($module)->create(['number' => '1.1', 'sort_order' => 2, 'parent_id' => $parent->id]);
@@ -91,8 +93,7 @@ test('store snapshots rules including parent-child relationships', function (): 
 
 test('store rejects an outdated draft revision with 409', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
     $module->increment('draft_revision');
 
@@ -301,8 +302,7 @@ test('store allows global duplicates across latest releases for a local-number s
 
 test('store requires version_string', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
     actingAs($user);
@@ -314,8 +314,7 @@ test('store requires version_string', function (): void {
 
 test('store rejects oversize version metadata with 422', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
     actingAs($user);
@@ -338,8 +337,7 @@ test('store rejects oversize version metadata with 422', function (): void {
 
 test('store rejects an unknown release note entity type', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
     actingAs($user);
@@ -362,8 +360,7 @@ test('store rejects an unknown release note entity type', function (): void {
 
 test('store rejects duplicate version_string within the same module', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Subscription::factory()->for($user)->for($module)->editor()->create();
     ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create(['version_string' => '1.0.0']);
 
@@ -397,10 +394,9 @@ test('store allows same version_string in a different module', function (): void
 // ── Authorization ─────────────────────────────────────────────────────────────
 
 test('publishing a version requires module edit rights', function (string $role, int $status): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $user = $role === 'super_admin'
-        ? User::factory()->superAdmin()->create()
+        ? ModelFixtures::superAdmin()
         : User::factory()->create();
 
     match ($role) {

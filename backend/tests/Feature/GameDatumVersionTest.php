@@ -6,10 +6,9 @@ use App\Actions\PublishModuleVersion;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
 use App\Models\GameDatumVersion;
-use App\Models\Module;
 use App\Models\ModuleVersion;
-use App\Models\System;
 use App\Models\User;
+use Tests\Support\ModelFixtures;
 
 test('deleting a game_datum nullifies game_datum_id on its versions', function (): void {
     $gameDatum = GameDatum::factory()->create();
@@ -32,8 +31,7 @@ test('deleting a module_version cascades to its game_datum_versions', function (
 
 test('publish snapshots game data into game_datum_versions', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $sop = GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop', 'content' => ['phases' => []]]);
     $vehicle = GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'pzib', 'content' => ['name' => 'PzKpfw IB']]);
     $formation = GameDatum::factory()->for($module)->create(['type' => GameDataType::Formation, 'slug' => 'formation-arracourt', 'content' => ['id' => 'arracourt', 'name' => 'Arracourt', 'sides' => []]]);

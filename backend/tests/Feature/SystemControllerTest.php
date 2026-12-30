@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 use App\Models\Membership;
-use App\Models\Module;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Tests\Support\ApiRoutes;
+use Tests\Support\ModelFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
@@ -19,14 +20,8 @@ use function Pest\Laravel\postJson;
 // ── Unauthenticated ──────────────────────────────────────────────────────────
 
 test('unauthenticated requests are rejected', function (string $method, string $path): void {
-    $this->$method($path)->assertUnauthorized();
-})->with([
-    'index' => ['getJson',    '/api/systems'],
-    'store' => ['postJson',   '/api/systems'],
-    'show' => ['getJson',    '/api/systems/fake-id'],
-    'update' => ['patchJson',  '/api/systems/fake-id'],
-    'destroy' => ['deleteJson', '/api/systems/fake-id'],
-]);
+    ApiRoutes::assertUnauthenticated($this, $method, $path);
+})->with(ApiRoutes::systemRoot());
 
 // ── index ────────────────────────────────────────────────────────────────────
 
@@ -67,7 +62,7 @@ test('index returns systems as resource collection', function (): void {
 // ── store ────────────────────────────────────────────────────────────────────
 
 test('store creates a system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     $payload = [
@@ -91,7 +86,7 @@ test('store creates a system', function (): void {
 });
 
 test('store requires slug and name', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     postJson('/api/systems', [])
@@ -100,7 +95,7 @@ test('store requires slug and name', function (): void {
 });
 
 test('store rejects duplicate slug', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
     System::factory()->create(['slug' => 'taken']);
 
@@ -110,7 +105,7 @@ test('store rejects duplicate slug', function (): void {
 });
 
 test('store rejects invalid slug', function (string $slug): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     postJson('/api/systems', ['slug' => $slug, 'name' => 'Other'])
@@ -171,7 +166,7 @@ test('show returns 404 for unknown system', function (): void {
 // ── update ───────────────────────────────────────────────────────────────────
 
 test('update modifies a system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -188,7 +183,7 @@ test('update modifies a system', function (): void {
 });
 
 test('update ignores a submitted slug and keeps the stored slug unchanged', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create(['slug' => 'mine']);
     actingAs($user);
 
@@ -205,7 +200,7 @@ test('update ignores a submitted slug and keeps the stored slug unchanged', func
 });
 
 test('update ignores a submitted slug that matches another system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
     System::factory()->create(['slug' => 'taken']);
     $other = System::factory()->create(['slug' => 'mine']);
@@ -254,8 +249,7 @@ test('system admin can update their system', function (): void {
 
 test('module editor cannot update the system', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     Membership::factory()->for($user)->for($system)->create(['admin' => false]);
     Subscription::factory()->for($user)->for($module)->editor()->create();
     actingAs($user);
@@ -329,7 +323,7 @@ test('store and update accept http and https config.cover_image urls', function 
 // ── destroy ───────────────────────────────────────────────────────────────────
 
 test('destroy deletes a system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create();
     actingAs($user);
 
@@ -340,7 +334,7 @@ test('destroy deletes a system', function (): void {
 });
 
 test('destroy returns 404 for unknown system', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     deleteJson('/api/systems/nonexistent-id')
@@ -371,7 +365,7 @@ test('system admin can delete their system', function (): void {
 // ── config fields ─────────────────────────────────────────────────────────────
 
 test('store accepts global_rule_numbers in config', function (bool $globalRuleNumbers): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     postJson('/api/systems', [
@@ -390,7 +384,7 @@ test('store accepts global_rule_numbers in config', function (bool $globalRuleNu
 ]);
 
 test('update ignores global_rule_numbers — it is immutable', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     $system = System::factory()->create(['config' => ['global_rule_numbers' => false]]);
     actingAs($user);
 
@@ -404,7 +398,7 @@ test('update ignores global_rule_numbers — it is immutable', function (): void
 });
 
 test('store normalises a partial system config with typed defaults', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     $response = postJson('/api/systems', [
@@ -425,7 +419,7 @@ test('store normalises a partial system config with typed defaults', function ()
 });
 
 test('store accepts collapse_examples and show_images in config', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     postJson('/api/systems', [
@@ -442,7 +436,7 @@ test('store accepts collapse_examples and show_images in config', function (): v
 });
 
 test('store accepts a valid proofread_threshold in config', function (): void {
-    $user = User::factory()->superAdmin()->create();
+    $user = ModelFixtures::superAdmin();
     actingAs($user);
 
     postJson('/api/systems', [

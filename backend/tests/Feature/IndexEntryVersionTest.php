@@ -5,10 +5,9 @@ declare(strict_types=1);
 use App\Actions\PublishModuleVersion;
 use App\Models\IndexEntry;
 use App\Models\IndexEntryVersion;
-use App\Models\Module;
 use App\Models\ModuleVersion;
-use App\Models\System;
 use App\Models\User;
+use Tests\Support\ModelFixtures;
 
 test('deleting an index_entry nullifies index_entry_id on its index_entry_versions', function (): void {
     $indexEntry = IndexEntry::factory()->create();
@@ -31,8 +30,7 @@ test('deleting a module_version cascades to its index_entry_versions', function 
 
 test('publishing snapshots index entries and remaps parent ids', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $root = IndexEntry::factory()->for($module)->create(['term' => 'Alpha']);
     $child = IndexEntry::factory()->for($module)->create([
         'parent_id' => $root->id,

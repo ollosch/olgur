@@ -3,12 +3,11 @@
 declare(strict_types=1);
 
 use App\Actions\PublishModuleVersion;
-use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\RuleVersion;
-use App\Models\System;
 use App\Models\User;
+use Tests\Support\ModelFixtures;
 
 test('deleting a rule nullifies rule_id on its rule_versions', function (): void {
     $rule = Rule::factory()->create();
@@ -31,8 +30,7 @@ test('deleting a module_version cascades to its rule_versions', function (): voi
 
 test('publishing snapshots rules and remaps parent ids', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $root = Rule::factory()->for($module)->create(['number' => '1', 'sort_order' => 1]);
     $child = Rule::factory()->for($module)->create([
         'parent_id' => $root->id,

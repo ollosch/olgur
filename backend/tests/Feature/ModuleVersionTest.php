@@ -9,10 +9,10 @@ use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\RuleVersion;
-use App\Models\System;
 use App\Models\User;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Support\ModelFixtures;
 
 test('publishing rejects a stale draft revision without creating a version', function (): void {
     $module = Module::factory()->create();
@@ -32,8 +32,7 @@ test('publishing rejects a stale draft revision without creating a version', fun
 
 test('publishing snapshots large rule and index trees with remapped parent ids', function (): void {
     $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
 
     $now = now();
 

@@ -9,12 +9,12 @@ use App\Models\IndexEntry;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\Rule;
-use App\Models\System;
 use App\Models\User;
 use App\Services\TreeGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\ModelFixtures;
 
 /**
  * @return array<string, mixed>
@@ -82,8 +82,7 @@ function updateDraftEntity(
 }
 
 test('tree guard validates parents by content entity type', function (ContentEntityType $type): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $modelClass = $type->modelClass();
 
@@ -102,8 +101,7 @@ test('tree guard validates parents by content entity type', function (ContentEnt
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('tree guard validation rule rejects invalid parents with the normal message', function (ContentEntityType $type): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $modelClass = $type->modelClass();
     $parent = $modelClass::factory()->for($module)->create();
     $child = $modelClass::factory()->for($module)->create(['parent_id' => $parent->getKey()]);
@@ -125,9 +123,8 @@ test('tree guard validation rule rejects invalid parents with the normal message
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('direct draft mutation create rejects an invalid parent without form request validation', function (ContentEntityType $type): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $modelClass = $type->modelClass();
     $foreignParent = $modelClass::factory()->for($other)->create();
@@ -146,9 +143,8 @@ test('direct draft mutation create rejects an invalid parent without form reques
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('direct draft mutation update rejects self descendant and cross-module parents', function (ContentEntityType $type): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $modelClass = $type->modelClass();
     $record = $modelClass::factory()->for($module)->create();
@@ -172,9 +168,8 @@ test('direct draft mutation update rejects self descendant and cross-module pare
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('direct draft mutation update with omitted parent_id checks and preserves the stored parent and create defaults null', function (ContentEntityType $type): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $other = Module::factory()->for($system)->create();
     $modelClass = $type->modelClass();
     $parent = $modelClass::factory()->for($module)->create();
@@ -209,9 +204,8 @@ test('direct draft mutation update with omitted parent_id checks and preserves t
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('stale pre-validation cannot commit a parent that became a descendant under the lock', function (ContentEntityType $type): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
+    $user = ModelFixtures::superAdmin();
+    [$system, $module] = ModelFixtures::systemWithModule();
     $modelClass = $type->modelClass();
     $record = $modelClass::factory()->for($module)->create();
     $candidate = $modelClass::factory()->for($module)->create();
