@@ -15,6 +15,8 @@
 - **SOP popup/presentation follow-ups:** Consider routing popup nested lists and the settings popover through the shared rule-popup/portal seam so positioning, collision, dismissal, and narrow-panel fit match rule popups; nested-list triggers currently use a local hover/click panel. Revisit intro presentation if needed (intro is now hideable via its topic).
 - **Trim eager Index editor mounts and duplicate pager/hydration logic:** Mount `EditIndexEntryDialog` only when opened; share the search “more…” pager and result hydration between the overlay and Index tab; debounce/memoize overlay search if needed.
 - **Game-data singleton policy belongs in core?** The backend currently enforces one `sop` and one `formation` GameDatum per Module under the locked Draft mutation seam because Formation Manager expects a single roster accessor. Revisit whether formation singleton enforcement is tool-specific leakage into core and should instead be metadata-driven or owned by the tool.
+- **TEC deferred items:** PTO terrain conversion behavior and broader tool bookmarks/favourites remain deferred; membership config + device copy is the current TEC persistence shape.
+- **Name-first sign-in:** Explore asking for the user's name first, then showing available offline Systems when offline or asking for a password when online. Decide how user selection and offline identity relate to device-owned cached content.
 - **Existing embedded HTML tables:** Their known rendering issue is deferred. Do not remove or convert that content as part of other work.
 
 ## End-to-end tests
@@ -25,19 +27,17 @@
 - **ATT (Area Target Type) vs vehicles (C.1.5.5 IFT resolution/choice):** Add Area Target Type resolution against vehicles, including C.1.5.5 IFT resolution and the weapon/ammo choice.
 - **LATW rules spec (own To Hit tables/backblast):** Write a LATW rules spec covering LATW-specific To Hit tables and backblast; C3 LATW in AFPh/backblast is currently deferred.
 
-## Maybe
+## Probably
 - **Split backend tests** into suites? The complete run takes a "long" time.
-- **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
-
-## Postponed or not part of the baseline
-- **TEC deferred items:** PTO terrain conversion behavior and broader tool bookmarks/favourites remain deferred; membership config + device copy is the current TEC persistence shape.
-- **Offline Rule images:** Not important for now. Preserve existing on-demand image caching; automatic prefetching is postponed.
-- **Name-first sign-in:** Explore asking for the user's name first, then showing available offline Systems when offline or asking for a password when online. Decide how user selection and offline identity relate to device-owned cached content.
 - **Multiple active Modules:** Revisit Core plus several optional Modules when a concrete use case needs them; Core plus at most one is the current direction.
-- **General permission system:** Explore a fuller permission model beyond the current System admin and Module editor roles.
-- **Personal index entries:** Explore user-defined index entries, including Rule links and how they relate to shared index entries.
+- **Offline Rule images:** Not important for now. Preserve existing on-demand image caching; automatic prefetching is postponed.
 - **Authoring mode / chrome separation:** Separate authoring, proofreading, publishing, and System management controls from the game-table reader behind an explicit author mode, separate from the Draft/Release content source. Postponed while the user thinks about the mode; no current spec depends on it.
 - **Stubbed payment UI gating:** The frontend shows Join/Subscribe/Unsubscribe and simulated-payment dialogs even when the backend payments stub is disabled, so self-service requests fail. Postpone exposing or gating self-service UI; keep the payments stub and backend policies untouched for now.
+
+## Maybe
+- **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
+- **General permission system:** Explore a fuller permission model beyond the current System admin and Module editor roles.
+- **Personal index entries:** Explore user-defined index entries, including Rule links and how they relate to shared index entries.
 
 ## Standing constraints
 
