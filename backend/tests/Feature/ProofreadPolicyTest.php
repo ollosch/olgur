@@ -149,6 +149,21 @@ test('create denies a proofreader who cannot view the module', function (): void
     expect((new ProofreadPolicy())->create($user, $system, $module))->toBeFalse();
 });
 
+test('reset allows system admins and denies editors, plain members, and non-members', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $policy = new ProofreadPolicy();
+    $admin = RoleFixtures::policyUser($system, admin: true);
+    $editor = RoleFixtures::policyUser($system, module: $module);
+    Subscription::query()->where('user_id', $editor->id)->update(['editor' => true]);
+    $member = RoleFixtures::policyUser($system, module: $module);
+    $nonMember = User::factory()->create();
+
+    expect($policy->reset($admin, $system))->toBeTrue()
+        ->and($policy->reset($editor, $system))->toBeFalse()
+        ->and($policy->reset($member, $system))->toBeFalse()
+        ->and($policy->reset($nonMember, $system))->toBeFalse();
+});
+
 test('super_admin bypasses every proofread policy check through the gate', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();
@@ -162,7 +177,8 @@ test('super_admin bypasses every proofread policy check through the gate', funct
 
     expect(Gate::forUser($superAdmin)->allows('viewAny', [Proofread::class, $system]))->toBeTrue()
         ->and(Gate::forUser($superAdmin)->allows('create', [Proofread::class, $system, $module]))->toBeTrue()
-        ->and(Gate::forUser($superAdmin)->allows('delete', [Proofread::class, $proofread, $system, $module]))->toBeTrue();
+        ->and(Gate::forUser($superAdmin)->allows('delete', [Proofread::class, $proofread, $system, $module]))->toBeTrue()
+        ->and(Gate::forUser($superAdmin)->allows('reset', [Proofread::class, $system]))->toBeTrue();
 });
 
 test('create denies a plain member', function (): void {

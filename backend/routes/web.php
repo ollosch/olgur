@@ -91,6 +91,8 @@ Route::prefix('api')->group(function (): void {
                     ->name('systems.proofreads.store');
                 Route::delete('/systems/{system}/proofreads/{entity_type}/{entity_id}', [ProofreadController::class, 'destroy'])
                     ->name('systems.proofreads.destroy');
+                Route::delete('/systems/{system}/modules/{module}/proofreads', [ProofreadController::class, 'reset'])
+                    ->name('systems.modules.proofreads.reset');
             });
         });
     });

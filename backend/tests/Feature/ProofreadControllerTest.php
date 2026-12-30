@@ -837,6 +837,176 @@ test('delete validates the released target', function (): void {
         ->assertJsonValidationErrors(['entity_id']);
 });
 
+// ── reset per module ─────────────────────────────────────────────────────────
+
+test('a system admin reset clears the target module marks only and returns no content', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $otherModule = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $root = IndexEntry::factory()->for($module)->create(['term' => 'Root']);
+    $table = GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'table']);
+    $vehicle = GameDatum::factory()->for($module)->create(['type' => GameDataType::Vehicle, 'slug' => 'vehicle']);
+    $ordnance = GameDatum::factory()->for($module)->create(['type' => GameDataType::Ordnance, 'slug' => 'ordnance']);
+    $historicalRule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $historicalRule->update(['module_id' => $otherModule->id]);
+    $otherRule = Rule::factory()->for($otherModule)->create();
+    ProofreadFixtures::release($otherModule);
+
+    $oldStableRuleId = $historicalRule->id;
+
+    $proofreader = proofreaderFor($system, $module);
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+
+    $entityTargets = [
+        ['rule', $rule->id],
+        ['rule', $oldStableRuleId],
+        ['index_entry', $root->id],
+        ['game_datum', $table->id],
+        ['game_datum', $vehicle->id],
+        ['game_datum', $ordnance->id],
+        ['rule', $otherRule->id],
+    ];
+    foreach ($entityTargets as [$type, $id]) {
+        Proofread::query()->create([
+            'user_id' => $proofreader->id,
+            'system_id' => $system->id,
+            'entity_type' => $type,
+            'entity_id' => $id,
+        ]);
+    }
+
+    actingAs($admin);
+
+    $response = deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/proofreads')
+        ->assertNoContent();
+    expect($response->getContent())->toBe('');
+
+    foreach (['rule:'.$rule->id, 'rule:'.$oldStableRuleId, 'index_entry:'.$root->id, 'game_datum:'.$table->id, 'game_datum:'.$vehicle->id, 'game_datum:'.$ordnance->id] as $key) {
+        [$type, $id] = explode(':', $key, 2);
+        assertDatabaseMissing('proofreads', [
+            'system_id' => $system->id,
+            'entity_type' => $type,
+            'entity_id' => $id,
+        ]);
+    }
+
+    assertDatabaseHas('proofreads', [
+        'user_id' => $proofreader->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $otherRule->id,
+    ]);
+});
+
+test('reset succeeds for a module with no marks or content', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    actingAs($admin);
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/proofreads')
+        ->assertNoContent();
+});
+
+test('reset is denied for a module editor', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $proofreader = proofreaderFor($system, $module);
+    $editor = User::factory()->create();
+    Membership::factory()->for($editor)->for($system)->create();
+    Subscription::factory()->for($editor)->for($module)->editor()->create();
+    Proofread::query()->create([
+        'user_id' => $proofreader->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+    actingAs($editor);
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/proofreads')
+        ->assertForbidden();
+
+    assertDatabaseHas('proofreads', [
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+});
+
+test('reset is denied for plain members and non-members', function (string $role): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $proofreader = proofreaderFor($system, $module);
+    Proofread::query()->create([
+        'user_id' => $proofreader->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+
+    $user = User::factory()->create();
+    if ($role === 'plain member') {
+        Membership::factory()->for($user)->for($system)->create();
+        Subscription::factory()->for($user)->for($module)->create();
+    }
+
+    actingAs($user);
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/proofreads')
+        ->assertForbidden();
+
+    assertDatabaseHas('proofreads', [
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+})->with(['plain member', 'non-member']);
+
+test('a super admin bypasses reset authorization without a membership', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $rule = Rule::factory()->for($module)->create();
+    ProofreadFixtures::release($module);
+    $proofreader = proofreaderFor($system, $module);
+    Proofread::query()->create([
+        'user_id' => $proofreader->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+    actingAs(ModelFixtures::superAdmin());
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/proofreads')
+        ->assertNoContent();
+
+    assertDatabaseMissing('proofreads', [
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+});
+
+test('reset requires authentication and rejects unknown or mismatched routes', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $otherSystem = System::factory()->create();
+
+    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/proofreads')
+        ->assertUnauthorized();
+
+    actingAs(ModelFixtures::superAdmin());
+
+    deleteJson('/api/systems/nonexistent/modules/'.$module->id.'/proofreads')
+        ->assertNotFound();
+    deleteJson('/api/systems/'.$system->id.'/modules/nonexistent/proofreads')
+        ->assertNotFound();
+    deleteJson('/api/systems/'.$otherSystem->id.'/modules/'.$module->id.'/proofreads')
+        ->assertNotFound();
+});
+
 test('delete is forbidden when the caller no longer qualifies to proofread', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
     $rule = Rule::factory()->for($module)->create();

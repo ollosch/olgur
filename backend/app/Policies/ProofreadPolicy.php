@@ -56,6 +56,14 @@ final class ProofreadPolicy
     }
 
     /**
+     * Only System admins may reset a Module's proofread marks.
+     */
+    public function reset(User $user, System $system): bool
+    {
+        return $this->isAdmin($user, $system, null);
+    }
+
+    /**
      * Users may only remove their own proofread rows.
      */
     public function delete(User $user, Proofread $proofread, System $system, Module $module): bool

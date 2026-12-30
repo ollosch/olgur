@@ -6,9 +6,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\DeleteProofreadRequest;
 use App\Http\Requests\StoreProofreadRequest;
+use App\Models\Module;
 use App\Models\Proofread;
 use App\Models\System;
 use App\Models\User;
+use App\Services\ProofreadReset;
 use App\Services\ProofreadStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -17,7 +19,10 @@ use Illuminate\Support\Facades\Gate;
 
 final readonly class ProofreadController
 {
-    public function __construct(private ProofreadStatus $proofreadStatus) {}
+    public function __construct(
+        private ProofreadStatus $proofreadStatus,
+        private ProofreadReset $proofreadReset,
+    ) {}
 
     /**
      * Return the proofread status map for the system.
@@ -78,6 +83,18 @@ final readonly class ProofreadController
             ->firstOrFail();
 
         $proofread->delete();
+
+        return response()->noContent();
+    }
+
+    /**
+     * Clear every proofread mark for one Module's content entities.
+     */
+    public function reset(System $system, Module $module): Response
+    {
+        Gate::authorize('reset', [Proofread::class, $system]);
+
+        $this->proofreadReset->reset($system, $module);
 
         return response()->noContent();
     }

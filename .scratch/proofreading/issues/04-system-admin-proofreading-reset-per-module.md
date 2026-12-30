@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Add a per-Module reset endpoint that clears all proofread marks for that Module’s content entities (Rules, root Index entries, Table/Vehicle/Ordnance Game data records) and leaves other Modules’ marks intact; return success with no content.
 - [ ] Authorize reset to System admins only, with global super-admin bypass; deny Module editors, plain members, and non-members.

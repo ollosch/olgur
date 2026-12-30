@@ -4,6 +4,7 @@ import { useApi } from '@/composables/useApi'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
+import type { ApiResult } from '@/lib/http'
 import type {
   ApiResource,
   ProofreadEntityType,
@@ -85,6 +86,21 @@ export const useProofreadStore = defineStore('proofread', () => {
     })
   }
 
+  async function resetModule(systemId: string, moduleId: string): Promise<ApiResult<void>> {
+    const result = await useReaderSessionStore().run(systemId, 'background', async (session) => {
+      const response = await del<void>(
+        `/systems/${systemId}/modules/${moduleId}/proofreads`,
+        undefined,
+        { signal: session.signal },
+      )
+      if (!response.ok) return response
+      if (!session.isCurrent()) return { ok: false as const, errors: {} }
+      await fetchStatus(systemId)
+      return { ok: true as const, data: undefined }
+    })
+    return result ?? { ok: false, errors: {} }
+  }
+
   function countFor(entityType: ProofreadEntityType, entityId: string): number {
     return statusMap.value[statusKey(entityType, entityId)]?.count ?? 0
   }
@@ -109,6 +125,7 @@ export const useProofreadStore = defineStore('proofread', () => {
     fetchStatus,
     record,
     remove,
+    resetModule,
     countFor,
     isDone,
     hasMarked,

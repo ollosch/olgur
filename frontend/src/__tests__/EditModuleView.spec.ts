@@ -33,14 +33,19 @@ import EditModuleView from '@/views/EditModuleView.vue'
 import { makePermissions } from './helpers/fakeContentSource'
 import type { Module, System } from '@/types/domain'
 
-function makeSystem(): System {
+function makeSystem(permissions: Partial<System['permissions']> = {}): System {
   return {
     id: 'sys1',
     slug: 'sys-one',
     name: 'System One',
     description: null,
     config: null,
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
+    permissions: {
+      'system.manage': false,
+      'membership.manage': false,
+      'module.create': false,
+      ...permissions,
+    },
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   }
@@ -64,10 +69,10 @@ function makeModule(overrides: Partial<Module> = {}): Module {
   }
 }
 
-function mockEditApi(module: Module): void {
+function mockEditApi(module: Module, system: System = makeSystem()): void {
   mockGet.mockImplementation((url: string) => {
     if (url === '/systems/sys1') {
-      return Promise.resolve({ ok: true, data: { data: makeSystem() } })
+      return Promise.resolve({ ok: true, data: { data: system } })
     }
     if (url === '/systems/sys1/modules') {
       return Promise.resolve({ ok: true, data: { data: [module] } })
@@ -169,6 +174,35 @@ describe('EditModuleView', () => {
     expect(wrapper.find('[data-test="not-allowed"]').text()).toBe(
       'You do not have permission to edit this module.',
     )
+  })
+
+  it('shows the reset proofreading action to system admins', async () => {
+    mockEditApi(makeModule(), makeSystem({ 'system.manage': true }))
+
+    const { wrapper } = await mountView()
+
+    expect(wrapper.find('[data-test="reset-proofreading"]').exists()).toBe(true)
+  })
+
+  it('hides the reset proofreading action from module editors without system.manage', async () => {
+    mockEditApi(makeModule(), makeSystem({ 'system.manage': false }))
+
+    const { wrapper } = await mountView()
+
+    expect(wrapper.find('form').exists()).toBe(true)
+    expect(wrapper.find('[data-test="reset-proofreading"]').exists()).toBe(false)
+  })
+
+  it('hides the reset proofreading action from plain members', async () => {
+    mockEditApi(
+      makeModule({ permissions: makePermissions() }),
+      makeSystem({ 'system.manage': false }),
+    )
+
+    const { wrapper } = await mountView()
+
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('[data-test="reset-proofreading"]').exists()).toBe(false)
   })
 
   it('shows a not-found state for an unknown module', async () => {

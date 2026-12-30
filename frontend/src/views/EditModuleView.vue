@@ -5,6 +5,7 @@ import { useSystemStore } from '@/stores/system'
 import { useContentStore } from '@/stores/content'
 import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 import MetadataEditForm from '@/components/systems/MetadataEditForm.vue'
+import ModuleProofreadingReset from '@/components/systems/ModuleProofreadingReset.vue'
 import {
   emptyMetadataFormValues,
   type MetadataFormConfig,
@@ -30,6 +31,12 @@ const module = computed<Module | null>(
 
 const canEdit = computed(() =>
   module.value ? contentStore.canManageModule(module.value.id) : false,
+)
+
+const canResetProofreading = computed(
+  () =>
+    systemStore.currentSystem?.id === systemId.value &&
+    systemStore.canManageSystem(systemStore.currentSystem),
 )
 
 const formConfig = computed<MetadataFormConfig>(() => ({
@@ -98,4 +105,12 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
     :config="formConfig"
     :save="save"
   />
+
+  <div v-if="module && canResetProofreading" class="max-w-lg mx-auto px-6 pb-10">
+    <ModuleProofreadingReset
+      :system-id="systemId"
+      :module-id="module.id"
+      :module-name="module.name"
+    />
+  </div>
 </template>

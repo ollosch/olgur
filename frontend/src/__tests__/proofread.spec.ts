@@ -10,12 +10,23 @@ vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeCon
 
 vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
+const { mockToastSuccess, mockToastError } = vi.hoisted(() => ({
+  mockToastSuccess: vi.fn(),
+  mockToastError: vi.fn(),
+}))
+
+vi.mock('vue-sonner', () => ({
+  toast: { success: mockToastSuccess, error: mockToastError },
+}))
+
 import { useProofreadStore } from '@/stores/proofread'
 import { useContentStore } from '@/stores/content'
 import { useReaderContextStore } from '@/stores/readerContext'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
+import ModuleProofreadingReset from '@/components/systems/ModuleProofreadingReset.vue'
 import { contentSource, makeRule } from './helpers/fakeContentSource'
+import { dialogStubs } from './helpers/dialogStubs'
 import type { ModulePermissions, Rule } from '@/types/domain'
 
 const releasedProofreader: Partial<ModulePermissions> = {
@@ -152,6 +163,55 @@ describe('useProofreadStore', () => {
       expect(write.body).toEqual({ entity_type: 'rule', entity_id: 'r1' })
       expect(write.config?.signal).toBeInstanceOf(AbortSignal)
       expect(proofreadStore.statusMap['rule:r1']).toEqual({ count: 1, me: true })
+    })
+  })
+
+  describe('resetModule', () => {
+    it('DELETEs the module proofreads and re-fetches the status', async () => {
+      await seedSystem()
+      const proofreadStore = useProofreadStore()
+      proofreadStore.statusMap = { 'rule:r1': { count: 2, me: true } }
+      contentSource.respondTo('del', '/systems/sys1/modules/mod1/proofreads', {
+        ok: true,
+        data: undefined,
+      })
+      contentSource.respondTo('get', '/systems/sys1/proofreads', {
+        ok: true,
+        data: {
+          data: {
+            threshold: 4,
+            proofreads: {},
+          },
+        },
+      })
+
+      const result = await proofreadStore.resetModule('sys1', 'mod1')
+
+      expect(result).toEqual({ ok: true, data: undefined })
+      const write = contentSource.writes('del')[0]!
+      expect(write.url).toBe('/systems/sys1/modules/mod1/proofreads')
+      expect(write.config?.signal).toBeInstanceOf(AbortSignal)
+      const read = contentSource.calls.apiGet[contentSource.calls.apiGet.length - 1]!
+      expect(read.url).toBe('/systems/sys1/proofreads')
+      expect(read.config?.signal).toBeInstanceOf(AbortSignal)
+      expect(proofreadStore.threshold).toBe(4)
+      expect(proofreadStore.statusMap).toEqual({})
+    })
+
+    it('returns the failure and keeps the status when the reset fails', async () => {
+      await seedSystem()
+      const proofreadStore = useProofreadStore()
+      proofreadStore.statusMap = { 'rule:r1': { count: 2, me: true } }
+      contentSource.respondTo('del', '/systems/sys1/modules/mod1/proofreads', {
+        ok: false,
+        errors: { form: 'Forbidden.' },
+      })
+
+      const result = await proofreadStore.resetModule('sys1', 'mod1')
+
+      expect(result).toEqual({ ok: false, errors: { form: 'Forbidden.' } })
+      expect(contentSource.calls.apiGet).toHaveLength(0)
+      expect(proofreadStore.statusMap['rule:r1']).toEqual({ count: 2, me: true })
     })
   })
 
@@ -326,6 +386,114 @@ describe('ProofreadToggle', () => {
       expect(button.classes()).toContain(colorClass)
     },
   )
+})
+
+// ─── Module proofreading reset component ─────────────────────────────────────
+
+describe('ModuleProofreadingReset', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    mockToastSuccess.mockReset()
+    mockToastError.mockReset()
+  })
+
+  async function mountReset() {
+    await contentSource.seedSystem({
+      permissions: { 'system.manage': true },
+      modules: [{ id: 'mod1', name: 'Core' }],
+    })
+
+    return mount(ModuleProofreadingReset, {
+      props: { systemId: 'sys1', moduleId: 'mod1', moduleName: 'Core' },
+      global: { stubs: dialogStubs() },
+    })
+  }
+
+  it('requires confirmation naming the module and explaining the reset', async () => {
+    const wrapper = await mountReset()
+
+    expect(wrapper.find('[data-test="reset-proofreading-dialog"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="reset-proofreading"]').trigger('click')
+
+    const dialog = wrapper.find('[data-test="reset-proofreading-dialog"]')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.text()).toContain('Core')
+    expect(dialog.text()).toContain('clears all review marks')
+  })
+
+  it('does nothing on cancel', async () => {
+    const wrapper = await mountReset()
+
+    await wrapper.find('[data-test="reset-proofreading"]').trigger('click')
+    await wrapper.find('[data-test="reset-proofreading-cancel"]').trigger('click')
+
+    expect(wrapper.find('[data-test="reset-proofreading-dialog"]').exists()).toBe(false)
+    expect(contentSource.writes('del')).toHaveLength(0)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+  })
+
+  it('resets on confirm, refreshes status, and shows a success toast', async () => {
+    const wrapper = await mountReset()
+    const proofreadStore = useProofreadStore()
+    proofreadStore.statusMap = { 'rule:r1': { count: 2, me: true } }
+    contentSource.respondTo('del', '/systems/sys1/modules/mod1/proofreads', {
+      ok: true,
+      data: undefined,
+    })
+    contentSource.respondTo('get', '/systems/sys1/proofreads', {
+      ok: true,
+      data: { data: { threshold: 3, proofreads: {} } },
+    })
+
+    await wrapper.find('[data-test="reset-proofreading"]').trigger('click')
+    await wrapper.find('[data-test="reset-proofreading-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('del')[0]?.url).toBe('/systems/sys1/modules/mod1/proofreads')
+    expect(contentSource.calls.apiGet[contentSource.calls.apiGet.length - 1]?.url).toBe(
+      '/systems/sys1/proofreads',
+    )
+    expect(proofreadStore.statusMap).toEqual({})
+    expect(mockToastSuccess).toHaveBeenCalledWith('Proofreading reset for Core.')
+    expect(wrapper.find('[data-test="reset-proofreading-dialog"]').exists()).toBe(false)
+  })
+
+  it('shows a failure toast and keeps the dialog when reset returns a failure', async () => {
+    const wrapper = await mountReset()
+    const proofreadStore = useProofreadStore()
+    proofreadStore.statusMap = { 'rule:r1': { count: 2, me: true } }
+    contentSource.respondTo('del', '/systems/sys1/modules/mod1/proofreads', {
+      ok: false,
+      errors: { form: 'Forbidden.' },
+    })
+
+    await wrapper.find('[data-test="reset-proofreading"]').trigger('click')
+    await wrapper.find('[data-test="reset-proofreading-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(mockToastError).toHaveBeenCalledWith('Could not reset proofreading.')
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(proofreadStore.statusMap['rule:r1']).toEqual({ count: 2, me: true })
+    expect(wrapper.find('[data-test="reset-proofreading-dialog"]').exists()).toBe(true)
+  })
+
+  it('shows a failure toast when the reset request throws', async () => {
+    const wrapper = await mountReset()
+    contentSource.respondTo(
+      'del',
+      '/systems/sys1/modules/mod1/proofreads',
+      new Error('Network error'),
+    )
+
+    await wrapper.find('[data-test="reset-proofreading"]').trigger('click')
+    await wrapper.find('[data-test="reset-proofreading-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(mockToastError).toHaveBeenCalledWith('Could not reset proofreading.')
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+  })
 })
 
 // ─── Component gating tests ───────────────────────────────────────────────────
