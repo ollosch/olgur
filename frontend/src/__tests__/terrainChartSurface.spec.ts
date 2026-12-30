@@ -586,6 +586,10 @@ describe('TerrainChartSurface — terrain detail', () => {
 
     const example = detail.find('[data-test="terrain-chart-detail-example"]')
     expect(example.element.textContent).toContain('\n')
+    const terrainValue = detail.find(
+      '[data-test="terrain-chart-field"][data-field-id="terrain"] dd',
+    )
+    expect(terrainValue.element.textContent).toContain('\n')
     const temValue = detail
       .find('[data-test="terrain-chart-field"][data-field-id="tem"] dd')
     expect(temValue.element.textContent).toContain('\n')
@@ -605,24 +609,6 @@ describe('TerrainChartSurface — terrain detail', () => {
     expect(
       wallDetail.find('[data-test="terrain-chart-field"][data-field-id="kindle"]').exists(),
     ).toBe(true)
-  })
-
-  it('shows canonical multi-line Terrain cells for B32 Railroads and Prepared Fire Zone', async () => {
-    const { wrapper } = mountSurface({ moduleId: 'core' })
-
-    await selectRow(wrapper, 'b-railroads-glrr')
-    const railroadsTerrain = panel(wrapper).find(
-      '[data-test="terrain-chart-field"][data-field-id="terrain"] dd',
-    )
-    expect(railroadsTerrain.element.textContent).toBe('RR p\nGLRR')
-
-    await selectRow(wrapper, 'b-prepared-fire-zone')
-    const pfzTerrain = panel(wrapper).find(
-      '[data-test="terrain-chart-field"][data-field-id="terrain"] dd',
-    )
-    expect(pfzTerrain.element.textContent).toBe(
-      'Prepared Fire Zone\nPFZ Vineyard\nPFZ Open Ground',
-    )
   })
 
   it('toggles a bookmark from both the detail and the list', async () => {

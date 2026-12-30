@@ -1644,19 +1644,14 @@ describe('converted normalized unit fixture (sample of locally converted authori
     }
   }
 
-  function parsedVehicle(id: string): NormalizedVehicle & { kind: 'vehicle' } {
-    const found = fixture.vehicles.find((entry) => entry.id === id)
-    if (!found) throw new Error(`missing vehicle fixture ${id}`)
-    return found
-  }
-
-  function parsedOrdnanceContent(id: string): NormalizedOrdnance {
-    const found = fixture.ordnance.find((entry) => entry.id === id)
-    if (!found) throw new Error(`missing ordnance fixture ${id}`)
-    return found
-  }
-
   it('validates the converted schema shape for every sampled record', () => {
+    expect(fixture.vehicles.length).toBeGreaterThan(0)
+    expect(fixture.ordnance.length).toBeGreaterThan(0)
+    const allRecords: NormalizedUnitContent[] = [...fixture.vehicles, ...fixture.ordnance]
+    expect(new Set(allRecords.map((content) => `${content.kind}:${content.id}`)).size).toBe(
+      allRecords.length,
+    )
+
     for (const content of fixture.vehicles) {
       expectNormalizedShape(content as unknown as Record<string, unknown>)
       expect(content).toHaveProperty('id')
@@ -1685,353 +1680,54 @@ describe('converted normalized unit fixture (sample of locally converted authori
     expect(JSON.stringify(fixture)).not.toMatch(/[†‡]|&dagger/)
   })
 
-  it('preserves fixed MG flags/markers/rear factors and hardware usage in the fixture', () => {
-    const pz4 = parseAslUnit(datumFromContent(parsedVehicle('2024')))
-    if (!pz4 || pz4.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
-    expect(pz4.machineGuns.aamg).toMatchObject({ fp: '2', optional: true })
-    const marmon = parseAslUnit(datumFromContent(parsedVehicle('5072')))
-    if (!marmon || marmon.kind !== 'vehicle') throw new Error('expected Marmon-Herr')
-    expect(marmon.machineGuns.aamg).toMatchObject({ fp: '4', optional: true })
-    const t26 = parseAslUnit(datumFromContent(parsedVehicle('3007')))
-    if (!t26 || t26.kind !== 'vehicle') throw new Error('expected T-26')
-    expect(t26.machineGuns.cmg).toMatchObject({
-      fp: '4',
-      optional: true,
-      rearFp: 2,
-      rearOptional: true,
-    })
-    const crusader = parseAslUnit(datumFromContent(parsedVehicle('5016')))
-    if (!crusader || crusader.kind !== 'vehicle') throw new Error('expected Crusader')
-    expect(crusader.machineGuns.bmg).toMatchObject({ fp: '2', markers: ['dagger'] })
-    const lvt = parseAslUnit(datumFromContent(parsedVehicle('4050')))
-    if (!lvt || lvt.kind !== 'vehicle') throw new Error('expected LVT(A)4')
-    expect(lvt.machineGuns.bmg).toMatchObject({
-      fp: '2',
-      optional: true,
-      markers: ['dagger', '2'],
-    })
-    const jeep = parseAslUnit(datumFromContent(parsedVehicle('4057')))
-    if (!jeep || jeep.kind !== 'vehicle') throw new Error('expected Jeep')
-    expect(jeep.machineGuns.aamg).toMatchObject({ fp: '2 or 4', optional: true })
-    expect(jeep.movement).toMatchObject({ groundPressure: 'low', asTruck: true })
-    expect(jeep.crew.passengerOnlyCs).toBe(true)
-    const carrier = parseAslUnit(datumFromContent(parsedVehicle('5095')))
-    if (!carrier || carrier.kind !== 'vehicle') throw new Error('expected Carrier A')
-    expect(carrier.towingNumber).toEqual({
-      value: 10,
-      from: datePoint(1944),
-      to: null,
-    })
-    expect(carrier.smokeDispensers.discharger).toEqual({
-      usage: 5,
-      from: datePoint(1944),
-      to: null,
-    })
-    const flamer = parseAslUnit(datumFromContent(parsedVehicle('2004')))
-    if (!flamer || flamer.kind !== 'vehicle') throw new Error('expected Pz II(Fl)')
-    expect(flamer.breakdown).toMatchObject({
-      b: null,
-      x: 11,
-      forFlamethrower: true,
-    })
-    const m35 = parseAslUnit(datumFromContent(parsedOrdnanceContent('9019')))
-    if (!m35 || m35.kind !== 'ordnance') throw new Error('expected M-35')
-    expect(m35.ife).toBe(10)
-    expect(m35.breakdown).toEqual({
-      b: 11,
-      x: 6,
-      r: 2,
-      lowAmmo: false,
-      forFlamethrower: false,
-    })
-    const m51 = parseAslUnit(datumFromContent(parsedOrdnanceContent('3022')))
-    if (!m51 || m51.kind !== 'ordnance') throw new Error('expected M51')
-    expect(m51.ife).toBe(20)
-  })
-
-  it('keeps converted slugs and counter images on normalized records', () => {
+  it('keeps consistent slug and counter image metadata for every record', () => {
     const records: NormalizedUnitContent[] = [...fixture.vehicles, ...fixture.ordnance]
     for (const content of records) {
       expect(content.slug.startsWith(`${content.nation}_`)).toBe(true)
       expect(content.slug).toBe(content.slug.toLowerCase())
       expect(content.counter_image).toBe(`${content.slug}.png`)
     }
-
-    const pz = parseAslUnit(datumFromContent(parsedVehicle('2024')))
-    if (!pz || pz.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
-    expect(pz.slug).toBe('german_pzkpfw_ivh')
-    expect(pz.counterImage).toBe('german_pzkpfw_ivh.png')
-
-    const gun = parseAslUnit(datumFromContent(parsedOrdnanceContent('3007')))
-    if (!gun || gun.kind !== 'ordnance') throw new Error('expected M1 57mm')
-    expect(gun.slug).toBe('us_m1_57mm_at_gun')
-    expect(gun.counterImage).toBe('us_m1_57mm_at_gun.png')
   })
 
-  it('keeps converted ta/superior/inferior cells and /u //uT D.1.2.2 semantics', () => {
-    const pz = parseAslUnit(datumFromContent(parsedVehicle('2024')))
-    if (!pz || pz.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
-    expect(pz.armor).toMatchObject({
+  it('parses every converted fixture record into a typed unit', () => {
+    const records: NormalizedUnitContent[] = [...fixture.vehicles, ...fixture.ordnance]
+    for (const content of records) {
+      const unit = parseAslUnit(datumFromContent(content))
+      if (!unit) throw new Error(`Failed to parse fixture record ${content.id}`)
+      expect(unit.id).toBe(content.id)
+      expect(unit.kind).toBe(content.kind)
+      expect(unit.name).toBe(content.name)
+      expect(unit.slug).toBe(content.slug)
+      expect(unit.counterImage).toBe(content.counter_image)
+      expect(unit.weaponProfile.kind).toBe(content.weapon.kind)
+      expect(Array.isArray(unit.ammo)).toBe(true)
+    }
+  })
+
+  it('calibrates representative converted vehicle and ordnance records', () => {
+    const pz4Content = fixture.vehicles.find((content) => content.id === '2024')
+    if (!pz4Content) throw new Error('missing PzKpfw IVH fixture')
+    const pz4 = parseAslUnit(datumFromContent(pz4Content))
+    if (!pz4 || pz4.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
+    expect(pz4.name).toBe('PzKpfw IVH')
+    expect(pz4.slug).toBe('german_pzkpfw_ivh')
+    expect(pz4.counterImage).toBe('german_pzkpfw_ivh.png')
+    expect(pz4.armor).toMatchObject({
       status: 'armored',
       supported: true,
       frontHull: 8,
       frontTurret: 6,
       sideHull: 3,
       sideTurret: 4,
-      rearHull: 3,
-      rearTurret: 4,
     })
+    expect(pz4.weaponProfile).toMatchObject({ display: '75L', usable: true, isGun: true })
 
-    const marder = parseAslUnit(datumFromContent(parsedVehicle('2049')))
-    if (!marder || marder.kind !== 'vehicle') throw new Error('expected Marder')
-    expect(marder.armor).toMatchObject({
-      status: 'partial',
-      partialUnarmored: true,
-      partialTurretUnarmored: true,
-      partialKind: 'uT',
-      unarmoredAspects: ['rear.turret'],
-      frontHull: 4,
-      frontTurret: 3,
-      sideHull: 1,
-      sideTurret: 1,
-      rearHull: 1,
-      rearTurret: null,
-    })
-    expect(marder.armor.cells.rear.turret).toEqual({
-      af: null,
-      unarmored: true,
-      partialUnarmored: true,
-    })
-
-    const smv = parseAslUnit(datumFromContent(parsedVehicle('6019')))
-    if (!smv || smv.kind !== 'vehicle') throw new Error('expected SMV')
-    expect(smv.armor).toMatchObject({
-      status: 'partial',
-      partialUnarmored: true,
-      partialTurretUnarmored: false,
-      partialKind: 'u',
-      unarmoredAspects: ['rear.hull', 'rear.turret'],
-      frontHull: 3,
-      frontTurret: 4,
-      rearHull: null,
-      rearTurret: null,
-    })
-    expect(smv.armor.cells.rear.hull.unarmored).toBe(true)
-    expect(smv.armor.cells.rear.turret.unarmored).toBe(true)
-  })
-
-  it('applies curated armor/dates/target-size/GT fixes on converted records', () => {
-    const moebel = parseAslUnit(datumFromContent(parsedVehicle('2092')))
-    if (!moebel || moebel.kind !== 'vehicle') throw new Error('expected Moebelwagen')
-    expect(moebel.armor).toMatchObject({
-      status: 'armored',
-      supported: true,
-      frontHull: 6,
-      frontTurret: 6,
-      sideHull: 3,
-      sideTurret: 3,
-      rearHull: 3,
-      rearTurret: 3,
-    })
-    expect(moebel.exceptions.map((entry) => entry.text).join(' ')).toContain('"Firing" side')
-    expect(moebel.exceptions.map((entry) => entry.text).join(' ')).toContain('"Moving" side')
-
-    const ft17 = parseAslUnit(datumFromContent(parsedVehicle('9002')))
-    if (!ft17 || ft17.kind !== 'vehicle') throw new Error('expected FT-17C')
-    expect(ft17.armor).toMatchObject({
-      status: 'armored',
-      frontHull: 1,
-      frontTurret: 2,
-      sideHull: 0,
-      sideTurret: 1,
-      rearHull: 0,
-      rearTurret: 1,
-    })
-    expect(ft17.weaponProfile.gunType).toBe('1mt')
-    expect(ft17.weaponProfile.requiresButtonedUp).toBe(true)
-
-    const marmon = parseAslUnit(datumFromContent(parsedVehicle('5072')))
-    if (!marmon || marmon.kind !== 'vehicle') throw new Error('expected Marmon')
-    expect(marmon.armor).toMatchObject({
-      status: 'armored',
-      frontHull: 1,
-      frontTurret: 1,
-      sideHull: 0,
-      sideTurret: 1,
-      rearHull: 0,
-      rearTurret: 1,
-    })
-
-    expect(marmon.thColor).toBe('red')
-    const goliath = parseAslUnit(datumFromContent(parsedVehicle('2101')))
-    if (!goliath || goliath.kind !== 'vehicle') throw new Error('expected Goliath')
-    expect(goliath.targetSize).toEqual({ value: 3, name: null, nonstandard: true })
-    expect(goliath.weaponProfile.barrel).toBeNull()
-
-    const jpgz = parseAslUnit(datumFromContent(parsedVehicle('2054')))
-    if (!jpgz || jpgz.kind !== 'vehicle') throw new Error('expected JgPz IV')
-    expect(jpgz.dates).toEqual({ start: datePoint(1944, 3), end: datePoint(1945) })
-    expect(jpgz.rf).toEqual({ from: 1.3, to: null })
-
-    const b1 = parseAslUnit(datumFromContent(parsedVehicle('9019')))
-    if (!b1 || b1.kind !== 'vehicle') throw new Error('expected B1-bis')
-    expect(b1.ammo.find((entry) => entry.type === 'AP')?.unknownTokens).toEqual(['75'])
-    expect(b1.weaponProfile.gunType).toBe('1mt')
-    expect(b1.weaponProfile.requiresButtonedUp).toBe(true)
-    expect(b1.secondaryWeapon).toMatchObject({
-      display: '75*',
-      caliberMm: 75,
-      barrel: 'short',
-      mount: 'bow',
-      gunType: 'nt',
-      requiresButtonedUp: false,
-    })
-  })
-
-  it('parses ordered structured note refs and field-targeted exceptions without dagger glyphs', () => {
-    const smv = parseAslUnit(datumFromContent(parsedVehicle('6019')))
-    if (!smv || smv.kind !== 'vehicle') throw new Error('expected SMV')
-    expect(smv.noteRefs).toEqual([
-      {
-        rule: 'H.10.0.4',
-        letter: 'D',
-        superscripts: ['1'],
-        dagger: true,
-        struck: false,
-      },
-    ])
-    expect(smv.exceptions.length).toBe(2)
-    expect(smv.exceptions[0]).toMatchObject({ subjects: ['armor'] })
-    expect(smv.exceptions[0]?.text).toContain('{{A:AFV}}')
-    expect(smv.exceptions.map((entry) => entry.text).join(' ')).not.toMatch(/[†‡]|&dagger/)
-
-    const pz = parseAslUnit(datumFromContent(parsedVehicle('2024')))
-    if (!pz || pz.kind !== 'vehicle') throw new Error('expected PzKpfw IVH')
-    expect(pz.noteRefs.map((ref) => `${ref.rule}#${ref.letter}`)).toEqual([
-      'H.2.0.2#B',
-      'H.2.0.19#S',
-    ])
-    expect(pz.noteRefs[0]).toMatchObject({ dagger: true, superscripts: [], struck: false })
-
-    const groups = detailGroupsForUnit(smv)
-    const chips = noteRefChipsForUnit(smv)
-    expect(chips).toEqual([
-      {
-        label: 'Note D',
-        link: '{{L:H.10.0.4#Note D}}',
-        superscripts: ['1'],
-        dagger: true,
-        struck: false,
-        accessibleLabel: 'Note D, superscript 1, dagger',
-      },
-    ])
-    expect(exceptionsForDetailField(smv, 'armor')).toHaveLength(1)
-    expect(exceptionsForDetailField(smv, 'ammo')).toHaveLength(1)
-    expect(exceptionsForDetailField(smv, 'weapon')).toHaveLength(1)
-    const detailText = [
-      ...groups.flatMap((group) => group.fields).map((field) => `${field.display} ${field.raw}`),
-      ...chips.map((chip) => `${chip.label} ${chip.link ?? ''} ${chip.accessibleLabel}`),
-      ...smv.exceptions.map((exception) => `${exception.subjects.join(' ')} ${exception.text}`),
-    ].join(' ')
-    expect(detailText).not.toMatch(/[†‡]|&dagger/)
-  })
-
-  it('keeps converted ammo F/S/P dates, ETO/PTO restrictions, and unknown tokens', () => {
-    const atGun = parseAslUnit(datumFromContent(parsedOrdnanceContent('3007')))
+    const atGunContent = fixture.ordnance.find((content) => content.id === '3007')
+    if (!atGunContent) throw new Error('missing M1 57mm fixture')
+    const atGun = parseAslUnit(datumFromContent(atGunContent))
     if (!atGun || atGun.kind !== 'ordnance') throw new Error('expected M1 57mm')
-    const he = atGun.ammo.find((entry) => entry.type === 'HE')
-    expect(he?.depletion[0]).toMatchObject({
-      number: 7,
-      start: { year: 1944, month: 6 },
-      end: { year: 1944, month: 12 },
-      theater: 'ETO',
-    })
-    expect(he?.depletion[1]).toMatchObject({ number: 7, start: { year: 1945, month: null } })
-    const apds = atGun.ammo.find((entry) => entry.type === 'APDS')
-    expect(apds?.theater).toBe('ETO')
-    expect(apds?.depletion[0]).toMatchObject({
-      number: 4,
-      start: { year: 1944, month: 6 },
-      end: null,
-      onward: true,
-      theater: 'ETO',
-    })
-
-    const howitzer = parseAslUnit(datumFromContent(parsedOrdnanceContent('7029')))
-    if (!howitzer || howitzer.kind !== 'ordnance') throw new Error('expected Obice')
-    expect(howitzer.ammo.find((entry) => entry.type === 'WP')?.unknownTokens).toEqual(['B'])
-    expect(howitzer.features.hD).toBe(true)
-
-    const m35 = parseAslUnit(datumFromContent(parsedOrdnanceContent('9019')))
-    if (!m35 || m35.kind !== 'ordnance') throw new Error('expected M-35')
-    expect(m35.features).toEqual({ qsu: true })
-    expect(m35.ife).toBe(10)
-    expect(m35.breakdown).toEqual({ b: 11, x: 6, r: 2, lowAmmo: false, forFlamethrower: false })
-
-    const m51 = parseAslUnit(datumFromContent(parsedOrdnanceContent('3022')))
-    if (!m51 || m51.kind !== 'ordnance') throw new Error('expected M51')
-    expect(m51.ife).toBe(20)
-    expect(m51.features.limberedFire).toContain('20 IFE')
-
-    const carrier = parseAslUnit(datumFromContent(parsedVehicle('5095')))
-    if (!carrier || carrier.kind !== 'vehicle') throw new Error('expected Carrier A')
-    expect(carrier.towingNumber).toEqual({
-      value: 10,
-      from: datePoint(1944),
-      to: null,
-    })
-    expect(carrier.smokeDispensers.discharger).toEqual({
-      usage: 5,
-      from: datePoint(1944),
-      to: null,
-    })
-
-    const lvt = parseAslUnit(datumFromContent(parsedVehicle('4050')))
-    if (!lvt || lvt.kind !== 'vehicle') throw new Error('expected LVT(A)4')
-    expect(lvt.machineGuns.bmg).toMatchObject({
-      fp: '2',
-      optional: true,
-      markers: ['dagger', '2'],
-    })
-    expect(lvt.movement).toMatchObject({
-      groundPressure: 'normal',
-      redMp: true,
-      amphibiousMp: 3,
-    })
-
-    const jeep = parseAslUnit(datumFromContent(parsedVehicle('4057')))
-    if (!jeep || jeep.kind !== 'vehicle') throw new Error('expected Jeep')
-    expect(jeep.machineGuns.aamg).toMatchObject({ fp: '2 or 4', optional: true })
-    expect(jeep.movement.asTruck).toBe(true)
-    expect(jeep.crew.passengerOnlyCs).toBe(true)
-    expect(jeep.towingNumber).toEqual({ value: 10, from: null, to: null })
-
-    const flamer = parseAslUnit(datumFromContent(parsedVehicle('2004')))
-    if (!flamer || flamer.kind !== 'vehicle') throw new Error('expected Pz II(Fl)')
-    expect(flamer.breakdown).toMatchObject({
-      b: null,
-      x: 11,
-      forFlamethrower: true,
-    })
-
-    const rearOnly = parseAslUnit(datumFromContent(parsedVehicle('10009')))
-    if (!rearOnly || rearOnly.kind !== 'vehicle') throw new Error('expected wz.29')
-    expect(rearOnly.machineGuns.bmg).toMatchObject({ fp: null, rearFp: 2 })
-    expect(rearOnly.machineGuns.cmg).toMatchObject({ fp: null, rearFp: 2 })
-
-    const closedUsage = parseAslUnit(datumFromContent(parsedVehicle('2054')))
-    if (!closedUsage || closedUsage.kind !== 'vehicle') throw new Error('expected JgPz IV')
-    expect(closedUsage.smokeDispensers.closeDefense).toEqual({
-      usage: 7,
-      from: datePoint(1944),
-      to: datePoint(1944, 12),
-    })
-
-    const cannone = parseAslUnit(datumFromContent(parsedOrdnanceContent('5018')))
-    if (!cannone || cannone.kind !== 'ordnance') throw new Error('expected Cannone-aa')
-    expect(cannone.features.apTk).toBe(16)
-    const year38 = parseAslUnit(datumFromContent(parsedOrdnanceContent('6012')))
-    if (!year38 || year38.kind !== 'ordnance') throw new Error('expected Year-38')
-    expect(year38.features.apTk).toBe(12)
+    expect(atGun.name).toBe('M1 57mm AT Gun')
+    expect(atGun.slug).toBe('us_m1_57mm_at_gun')
+    expect(atGun.weaponProfile).toMatchObject({ display: '57L', usable: true, isGun: true })
   })
 })

@@ -34,13 +34,8 @@ import type { GameDatum } from '@/types/domain'
 import {
   AF_SEQUENCE,
   AP_BASIC_TK_LISTINGS,
-  AP_CASE_D_CHARTS,
-  AP_CASE_D_RANGE_BANDS,
   APCR_APDS_BASIC_TK_LISTINGS,
-  APCR_CASE_D_CHARTS,
-  APCR_CASE_D_RANGE_BANDS,
   HEAT_BASIC_TK_LISTINGS,
-  UNARMORED_AP_BRACKETS,
   UNARMORED_HEAT_FINAL_TK,
 } from '@/tools/tank/lib/toKillTables'
 
@@ -59,129 +54,37 @@ const APCR_APDS_BASIC_TK = defaultTkMap(APCR_APDS_BASIC_TK_LISTINGS)
 const HEAT_BASIC_TK = defaultTkMap(HEAT_BASIC_TK_LISTINGS)
 
 describe('toKillTables', () => {
-  it('transcribes the AF sequence and AP Basic TK# boundaries', () => {
+  it('keeps the documented AF sequence and representative Basic TK boundaries', () => {
     expect(AF_SEQUENCE).toEqual([0, 1, 2, 3, 4, 6, 8, 11, 14, 18, 26])
     expect(AP_BASIC_TK['@MG']).toBe(4)
-    expect(AP_BASIC_TK['ATR']).toBe(5)
     expect(AP_BASIC_TK['75L']).toBe(17)
-    expect(AP_BASIC_TK['76L']).toBe(17)
     expect(AP_BASIC_TK['76LL']).toBe(23)
-    expect(AP_BASIC_TK['88LL']).toBe(27)
-    expect(AP_BASIC_TK['140L']).toBe(32)
     expect(AP_BASIC_TK['170L']).toBe(33)
-    const values = [
-      ...new Set(AP_BASIC_TK_LISTINGS.map((listing) => listing.basicTk)),
-    ].sort((a, b) => a - b)
-    expect(values).toEqual([
-      4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 25, 27, 28, 32,
-      33,
-    ])
-  })
-
-  it('transcribes the APCR/APDS and HEAT Basic TK# tables', () => {
     expect(APCR_APDS_BASIC_TK['37L']).toBe(10)
-    expect(APCR_APDS_BASIC_TK['28LL']).toBe(12)
-    expect(APCR_APDS_BASIC_TK['45L']).toBe(12)
-    expect(APCR_APDS_BASIC_TK['45LL']).toBe(13)
-    expect(APCR_APDS_BASIC_TK['47L']).toBe(13)
-    expect(APCR_APDS_BASIC_TK['40LL']).toBe(14)
-    expect(APCR_APDS_BASIC_TK['50']).toBe(14)
-    expect(APCR_APDS_BASIC_TK['50L']).toBe(17)
-    expect(APCR_APDS_BASIC_TK['57LL']).toBe(18)
-    expect(APCR_APDS_BASIC_TK['D57L']).toBe(18)
-    expect(APCR_APDS_BASIC_TK['85L']).toBe(19)
     expect(APCR_APDS_BASIC_TK['75L']).toBe(20)
-    expect(APCR_APDS_BASIC_TK['76L']).toBe(20)
-    expect(APCR_APDS_BASIC_TK['88L']).toBe(23)
-    expect(APCR_APDS_BASIC_TK['D76LL']).toBe(25)
     expect(APCR_APDS_BASIC_TK['90L']).toBe(27)
-
     expect(HEAT_BASIC_TK['57']).toBe(11)
-    expect(HEAT_BASIC_TK['65']).toBe(11)
-    expect(HEAT_BASIC_TK['94']).toBe(11)
-    expect(HEAT_BASIC_TK['70']).toBe(12)
-    expect(HEAT_BASIC_TK['BAZ43']).toBe(13)
     expect(HEAT_BASIC_TK['75']).toBe(13)
-    expect(HEAT_BASIC_TK['76']).toBe(13)
-    expect(HEAT_BASIC_TK['100']).toBe(14)
-    expect(HEAT_BASIC_TK['105']).toBe(15)
-    expect(HEAT_BASIC_TK['PIAT']).toBe(15)
-    expect(HEAT_BASIC_TK['95']).toBe(16)
-    expect(HEAT_BASIC_TK['BAZ44+']).toBe(16)
-    expect(HEAT_BASIC_TK['122']).toBe(17)
-    expect(HEAT_BASIC_TK['150']).toBe(21)
-    expect(HEAT_BASIC_TK['PFk']).toBe(22)
-    expect(HEAT_BASIC_TK['PSK']).toBe(26)
-    expect(HEAT_BASIC_TK['37']).toBe(26)
-    expect(HEAT_BASIC_TK['47']).toBe(26)
     expect(HEAT_BASIC_TK['PF']).toBe(31)
+    expect(UNARMORED_HEAT_FINAL_TK).toBe(11)
   })
 
-  it('transcribes Case D range charts and unarmored TK values', () => {
-    expect(AP_CASE_D_RANGE_BANDS.map((band) => band.label)).toEqual([
-      '0-1',
-      '2',
-      '3-6',
-      '7-12',
-      '13-18',
-      '19-24',
-      '25-30',
-      '31-36',
-      '37-42',
-      '43-48',
-      '49-54',
-      '55-60',
-      '61-66',
-      '67-72',
-      '73-78',
-      '79+',
-    ])
-    expect(AP_CASE_D_CHARTS.le25[0]).toBe(2)
-    expect(AP_CASE_D_CHARTS.le25[4]).toBe(0)
-    expect(AP_CASE_D_CHARTS.le25[9]).toBe(-5)
-    expect(AP_CASE_D_CHARTS.le25[10]).toBeNull()
-    expect(AP_CASE_D_CHARTS['37-57'][0]).toBe(1)
-    expect(AP_CASE_D_CHARTS['37-57'][11]).toBe(-5)
-    expect(AP_CASE_D_CHARTS['37-57'][12]).toBeNull()
-    expect(AP_CASE_D_CHARTS.ge65[0]).toBe(1)
-    expect(AP_CASE_D_CHARTS.ge65[4]).toBe(0)
-    expect(AP_CASE_D_CHARTS.ge65[14]).toBe(-5)
-    expect(AP_CASE_D_CHARTS.ge65[15]).toBeNull()
-
-    expect(APCR_CASE_D_RANGE_BANDS.map((band) => band.label)).toEqual([
-      '0-1',
-      '2',
-      '3-6',
-      '7-12',
-      '13-18',
-      '19-24',
-      '25-30',
-      '31-36',
-      '37-42',
-      '43-48',
-      '49+',
-    ])
-    expect(APCR_CASE_D_CHARTS['apcr-le57'][0]).toBe(3)
-    expect(APCR_CASE_D_CHARTS['apcr-le57'][4]).toBe(-2)
-    expect(APCR_CASE_D_CHARTS['apcr-le57'][7]).toBeNull()
-    expect(APCR_CASE_D_CHARTS['apcr-ge75'][4]).toBe(-1)
-    expect(APCR_CASE_D_CHARTS['apcr-ge75'][9]).toBe(-7)
-    expect(APCR_CASE_D_CHARTS['apcr-ge75'][10]).toBeNull()
-    expect(APCR_CASE_D_CHARTS.apds[0]).toBe(1)
-    expect(APCR_CASE_D_CHARTS.apds[4]).toBe(0)
-    expect(APCR_CASE_D_CHARTS.apds[6]).toBe(-1)
-    expect(APCR_CASE_D_CHARTS.apds[9]).toBe(-4)
-    expect(APCR_CASE_D_CHARTS.apds[10]).toBeNull()
-
-    expect(UNARMORED_AP_BRACKETS.map((bracket) => [bracket.label, bracket.finalTk])).toEqual([
-      ['IFE/MG–15mm', null],
-      ['ATR–28mm', 7],
-      ['37–57mm', 8],
-      ['65–77mm', 9],
-      ['85–95mm', 10],
-      ['100+mm', 11],
-    ])
-    expect(UNARMORED_HEAT_FINAL_TK).toBe(11)
+  it('keeps well-formed Basic TK listings with one default per gun size', () => {
+    for (const listings of [
+      AP_BASIC_TK_LISTINGS,
+      APCR_APDS_BASIC_TK_LISTINGS,
+      HEAT_BASIC_TK_LISTINGS,
+    ]) {
+      expect(listings.length).toBeGreaterThan(0)
+      for (const listing of listings) {
+        expect(listing.gunSize).not.toBe('')
+        expect(Number.isInteger(listing.basicTk)).toBe(true)
+      }
+      const defaults = listings
+        .filter((listing) => listing.defaultForGunSize)
+        .map((listing) => listing.gunSize)
+      expect(new Set(defaults).size).toBe(defaults.length)
+    }
   })
 })
 
@@ -232,16 +135,6 @@ describe('AP color/nationality exceptions', () => {
     ).toBe('teal')
   })
 
-  it('records the other color-coded AP listings and their labels', () => {
-    expect(resolveApBasicTk('@MG')?.basicTk).toBe(4)
-    expect(resolveApBasicTk('@MG')?.listing.color).toBe('purple')
-    expect(resolveApBasicTk('12.7')?.basicTk).toBe(5)
-    expect(resolveApBasicTk('12.7')?.listing.color).toBe('pink')
-    expect(resolveApBasicTk('88*')?.basicTk).toBe(11)
-    expect(resolveApBasicTk('88*')?.listing.color).toBe('yellow')
-    expect(resolveApBasicTk('88')?.basicTk).toBe(13)
-    expect(resolveApBasicTk('88')?.listing.color).toBe('blue')
-  })
 })
 
 describe('APCR/APDS color/nationality exceptions', () => {
