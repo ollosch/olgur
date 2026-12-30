@@ -12,43 +12,6 @@ use function Pest\Laravel\actingAs;
 use function Pest\Laravel\patchJson;
 use function Pest\Laravel\postJson;
 
-test('a rule can be created with factory defaults', function (): void {
-    $rule = Rule::factory()->create();
-
-    expect($rule->id)->toBeString()
-        ->and($rule->module_id)->toBeString()
-        ->and($rule->parent_id)->toBeNull()
-        ->and($rule->number)->toBeString()
-        ->and($rule->title)->toBeString()
-        ->and($rule->content)->toBeString();
-});
-
-test('rule uses ulid primary key', function (): void {
-    $rule = Rule::factory()->create();
-
-    expect($rule->id)->toBeString()->toHaveLength(26);
-});
-
-test('rule sort_order is cast to integer', function (): void {
-    $rule = Rule::factory()->create(['sort_order' => 5]);
-
-    expect($rule->sort_order)->toBeInt()->toBe(5);
-});
-
-test('rule belongs to a module', function (): void {
-    $module = Module::factory()->create();
-    $rule = Rule::factory()->for($module)->create();
-
-    expect($rule->module->id)->toBe($module->id);
-});
-
-test('rule can have children', function (): void {
-    $parent = Rule::factory()->create();
-    Rule::factory()->count(3)->create(['parent_id' => $parent->id]);
-
-    expect($parent->children)->toHaveCount(3);
-});
-
 test('children are ordered by sort_order', function (): void {
     $parent = Rule::factory()->create();
     $third = Rule::factory()->create(['parent_id' => $parent->id, 'sort_order' => 30]);
@@ -76,14 +39,6 @@ test('same rule number is allowed across different modules', function (): void {
 
     expect($ruleA->exists)->toBeTrue()
         ->and($ruleB->exists)->toBeTrue();
-});
-
-test('module has many rules ordered by sort_order', function (): void {
-    $module = Module::factory()->create();
-    Rule::factory()->for($module)->count(3)->create();
-
-    expect($module->rules)->toHaveCount(3)
-        ->and($module->rules->first())->toBeInstanceOf(Rule::class);
 });
 
 test('deleting a module cascades to its rules', function (): void {

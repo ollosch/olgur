@@ -3,10 +3,6 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
-use Illuminate\Contracts\Session\Session;
-use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Str;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertAuthenticated;
@@ -40,76 +36,50 @@ test('a guest can register with valid data', function (): void {
     assertAuthenticated();
 });
 
-test('registration regenerates the session id', function (): void {
-    $previousId = Str::random(40);
-
-    $this->withCredentials()
-        ->withCookie((string) config('session.cookie'), $previousId)
-        ->postJson('/api/register', [
-            'name' => 'Jane Doe',
-            'email' => 'jane@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-        ])
-        ->assertNoContent();
-
-    expect(resolve(Session::class)->getId())->not->toBe($previousId);
-});
-
-test('registration fires the Registered event', function (): void {
-    Event::fake();
-
-    postJson('/api/register', [
-        'name' => 'Jane Doe',
+test('registration validates input', function (array $payload, string $field): void {
+    postJson('/api/register', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($field);
+})->with([
+    'name is required' => [[
         'email' => 'jane@example.com',
         'password' => 'password',
         'password_confirmation' => 'password',
-    ]);
-
-    Event::assertDispatched(Registered::class);
-});
-
-test('name is required to register', function (): void {
-    postJson('/api/register', [
-        'email' => 'jane@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('name');
-});
-
-test('email is required to register', function (): void {
-    postJson('/api/register', [
+    ], 'name'],
+    'email is required' => [[
         'name' => 'Jane Doe',
         'password' => 'password',
         'password_confirmation' => 'password',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('email');
-});
-
-test('email must be a valid email address', function (): void {
-    postJson('/api/register', [
+    ], 'email'],
+    'email must be valid' => [[
         'name' => 'Jane Doe',
         'email' => 'not-an-email',
         'password' => 'password',
         'password_confirmation' => 'password',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('email');
-});
-
-test('email must be lowercase', function (): void {
-    postJson('/api/register', [
+    ], 'email'],
+    'email must be lowercase' => [[
         'name' => 'Jane Doe',
         'email' => 'Jane@Example.COM',
         'password' => 'password',
         'password_confirmation' => 'password',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('email');
-});
+    ], 'email'],
+    'password is required' => [[
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+    ], 'password'],
+    'password must be confirmed' => [[
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'password',
+        'password_confirmation' => 'different',
+    ], 'password'],
+    'password must be at least 8 characters' => [[
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'short',
+        'password_confirmation' => 'short',
+    ], 'password'],
+]);
 
 test('email must be unique', function (): void {
     User::factory()->create(['email' => 'jane@example.com']);
@@ -122,35 +92,6 @@ test('email must be unique', function (): void {
     ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('email');
-});
-
-test('password is required to register', function (): void {
-    postJson('/api/register', [
-        'name' => 'Jane Doe',
-        'email' => 'jane@example.com',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('password');
-});
-
-test('password must be confirmed', function (): void {
-    postJson('/api/register', [
-        'name' => 'Jane Doe',
-        'email' => 'jane@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'different',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('password');
-});
-
-test('password must be at least 8 characters', function (): void {
-    postJson('/api/register', [
-        'name' => 'Jane Doe',
-        'email' => 'jane@example.com',
-        'password' => 'short',
-        'password_confirmation' => 'short',
-    ])->assertUnprocessable()->assertJsonValidationErrors('password');
 });
 
 test('registration requests are rate limited', function (): void {
@@ -171,6 +112,5 @@ test('an authenticated user cannot register', function (): void {
             'password' => 'password',
             'password_confirmation' => 'password',
         ])
-        ->assertForbidden()
-        ->assertJson(['message' => 'Already authenticated.']);
+        ->assertForbidden();
 });

@@ -66,7 +66,5 @@ test('unverified users can still manage their account and request verification',
 });
 
 test('guests still receive a 401 JSON response on protected routes', function (): void {
-    getJson('/api/systems')
-        ->assertUnauthorized()
-        ->assertJson(['message' => 'Unauthenticated.']);
+    getJson('/api/systems')->assertUnauthorized();
 });

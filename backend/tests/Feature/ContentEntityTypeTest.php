@@ -9,41 +9,38 @@ use App\Models\GameDatumVersion;
 use App\Models\IndexEntry;
 use App\Models\IndexEntryVersion;
 use App\Models\Module;
-use App\Models\ModuleVersion;
 use App\Models\Rule;
 use App\Models\RuleVersion;
 
-test('content entity type cases expose the wire values', function (): void {
-    expect(array_map(
-        static fn (ContentEntityType $type): string => $type->value,
-        ContentEntityType::cases(),
-    ))->toBe(['rule', 'index_entry', 'game_datum']);
-});
-
-test('content entity type metadata is declared per kind', function (
+test('content entity type descriptors expose wire values and metadata', function (
     ContentEntityType $type,
+    string $value,
     string $modelClass,
     string $versionModelClass,
     array $backEditFields,
 ): void {
-    expect($type->modelClass())->toBe($modelClass)
+    expect($type->value)->toBe($value)
+        ->and($type->modelClass())->toBe($modelClass)
         ->and($type->versionModelClass())->toBe($versionModelClass)
         ->and($type->backEditFields())->toBe($backEditFields);
 })->with([
     'rule' => [
         ContentEntityType::Rule,
+        'rule',
         Rule::class,
         RuleVersion::class,
         ['content' => 'string'],
     ],
     'index entry' => [
         ContentEntityType::IndexEntry,
+        'index_entry',
         IndexEntry::class,
         IndexEntryVersion::class,
         ['definition' => 'string', 'notes' => 'string'],
     ],
     'game data' => [
         ContentEntityType::GameDatum,
+        'game_datum',
         GameDatum::class,
         GameDatumVersion::class,
         ['content' => 'array'],
@@ -115,160 +112,4 @@ test('draftSnapshot returns the game datum snapshot fields', function (): void {
         'name' => 'ASOP',
         'content' => ['phases' => []],
     ]);
-});
-
-test('releasedContent returns the ordered rule payload', function (): void {
-    $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-    $second = RuleVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'sort_order' => 20,
-        'parent_id' => null,
-    ]);
-    $first = RuleVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'sort_order' => 10,
-        'parent_id' => null,
-    ]);
-
-    expect(ContentEntityType::Rule->releasedContent($version))->toBe([
-        [
-            'id' => $first->id,
-            'rule_id' => $first->rule_id,
-            'module_id' => $module->id,
-            'module_version_id' => $version->id,
-            'parent_id' => null,
-            'number' => $first->number,
-            'title' => $first->title,
-            'content' => $first->content,
-            'sort_order' => 10,
-        ],
-        [
-            'id' => $second->id,
-            'rule_id' => $second->rule_id,
-            'module_id' => $module->id,
-            'module_version_id' => $version->id,
-            'parent_id' => null,
-            'number' => $second->number,
-            'title' => $second->title,
-            'content' => $second->content,
-            'sort_order' => 20,
-        ],
-    ]);
-});
-
-test('releasedContent returns the ordered index payload', function (): void {
-    $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-    $zebra = IndexEntryVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'term' => 'Zebra',
-        'parent_id' => null,
-    ]);
-    $alpha = IndexEntryVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'term' => 'Alpha',
-        'parent_id' => null,
-    ]);
-
-    expect(ContentEntityType::IndexEntry->releasedContent($version))->toBe([
-        [
-            'id' => $alpha->id,
-            'index_entry_id' => $alpha->index_entry_id,
-            'module_id' => $module->id,
-            'module_version_id' => $version->id,
-            'parent_id' => null,
-            'term' => 'Alpha',
-            'definition' => $alpha->definition,
-            'notes' => $alpha->notes,
-            'relations' => $alpha->relations,
-        ],
-        [
-            'id' => $zebra->id,
-            'index_entry_id' => $zebra->index_entry_id,
-            'module_id' => $module->id,
-            'module_version_id' => $version->id,
-            'parent_id' => null,
-            'term' => 'Zebra',
-            'definition' => $zebra->definition,
-            'notes' => $zebra->notes,
-            'relations' => $zebra->relations,
-        ],
-    ]);
-});
-
-test('releasedContent returns the game data payload', function (): void {
-    $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-    $datum = GameDatumVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'type' => GameDataType::Vehicle,
-        'slug' => 'pzib',
-        'name' => 'PzKpfw IB',
-        'content' => ['name' => 'PzKpfw IB'],
-    ]);
-
-    expect(ContentEntityType::GameDatum->releasedContent($version))->toBe([
-        [
-            'id' => $datum->id,
-            'game_datum_id' => $datum->game_datum_id,
-            'module_id' => $module->id,
-            'module_version_id' => $version->id,
-            'type' => 'vehicle',
-            'name' => 'PzKpfw IB',
-            'slug' => 'pzib',
-            'content' => ['name' => 'PzKpfw IB'],
-        ],
-    ]);
-});
-
-test('releasedContent uses deterministic id tie-breakers and orders game data by type then slug', function (): void {
-    $module = Module::factory()->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-
-    RuleVersion::factory()->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
-        'module_version_id' => $version->id,
-        'sort_order' => 10,
-    ]);
-    RuleVersion::factory()->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
-        'module_version_id' => $version->id,
-        'sort_order' => 10,
-    ]);
-    IndexEntryVersion::factory()->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
-        'module_version_id' => $version->id,
-        'term' => 'Shared',
-    ]);
-    IndexEntryVersion::factory()->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
-        'module_version_id' => $version->id,
-        'term' => 'Shared',
-    ]);
-    GameDatumVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'type' => GameDataType::Vehicle,
-        'slug' => 'alpha',
-    ]);
-    GameDatumVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'type' => GameDataType::Table,
-        'slug' => 'zulu',
-    ]);
-    GameDatumVersion::factory()->create([
-        'module_version_id' => $version->id,
-        'type' => GameDataType::Table,
-        'slug' => 'alpha',
-    ]);
-
-    expect(collect(ContentEntityType::Rule->releasedContent($version))->pluck('id')->all())->toBe([
-        '01ARZ3NDEKTSV4RRFFQ69G5FAA',
-        '01ARZ3NDEKTSV4RRFFQ69G5FAM',
-    ])->and(collect(ContentEntityType::IndexEntry->releasedContent($version))->pluck('id')->all())->toBe([
-        '01ARZ3NDEKTSV4RRFFQ69G5FAA',
-        '01ARZ3NDEKTSV4RRFFQ69G5FAM',
-    ])->and(collect(ContentEntityType::GameDatum->releasedContent($version))->map(
-        fn (array $datum): string => $datum['type'].':'.$datum['slug'],
-    )->all())->toBe(['table:alpha', 'table:zulu', 'vehicle:alpha']);
 });

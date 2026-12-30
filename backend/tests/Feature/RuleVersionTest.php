@@ -10,23 +10,6 @@ use App\Models\RuleVersion;
 use App\Models\System;
 use App\Models\User;
 
-test('a rule_version can be created with factory defaults', function (): void {
-    $ruleVersion = RuleVersion::factory()->create();
-
-    expect($ruleVersion->id)->toBeString()
-        ->and($ruleVersion->rule_id)->toBeString()
-        ->and($ruleVersion->module_version_id)->toBeString()
-        ->and($ruleVersion->parent_id)->toBeNull()
-        ->and($ruleVersion->number)->toBeString()
-        ->and($ruleVersion->title)->toBeString();
-});
-
-test('rule_version uses ulid primary key', function (): void {
-    $ruleVersion = RuleVersion::factory()->create();
-
-    expect($ruleVersion->id)->toBeString()->toHaveLength(26);
-});
-
 test('deleting a rule nullifies rule_id on its rule_versions', function (): void {
     $rule = Rule::factory()->create();
     $ruleVersion = RuleVersion::factory()->state(['rule_id' => $rule->id])->create();
@@ -44,12 +27,6 @@ test('deleting a module_version cascades to its rule_versions', function (): voi
     $moduleVersion->delete();
 
     expect(RuleVersion::query()->find($ruleVersion->id))->toBeNull();
-});
-
-test('rule_version sort_order is cast to integer', function (): void {
-    $ruleVersion = RuleVersion::factory()->create(['sort_order' => 5]);
-
-    expect($ruleVersion->sort_order)->toBeInt()->toBe(5);
 });
 
 test('publishing snapshots rules and remaps parent ids', function (): void {

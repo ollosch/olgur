@@ -31,7 +31,7 @@ test('unauthenticated requests are rejected', function (string $method, string $
     'destroy' => ['deleteJson', '/api/systems/{system}/modules/{module}'],
 ]);
 
-// ── authorization ... temporary ───────────────────────────────────────────────
+// ── authorization ────────────────────────────────────────────────────────────
 
 test('regular user cannot create a module', function (): void {
     $user = User::factory()->create();
@@ -355,88 +355,50 @@ test('subscriber cannot update a module', function (): void {
 
 // ── config.cover_image validation ────────────────────────────────────────────
 
-test('store accepts http and https config.cover_image urls', function (string $url): void {
+test('module config.cover_image accepts only http and https urls on store and update', function (string $url, bool $valid): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create(['config' => []]);
     actingAs($user);
 
-    postJson('/api/systems/'.$system->id.'/modules', [
+    $store = postJson('/api/systems/'.$system->id.'/modules', [
         'slug' => 'expansion',
         'name' => 'Expansion',
         'description' => '',
         'config' => ['cover_image' => $url],
         'is_core' => false,
         'sort_order' => 1,
-    ])->assertCreated()
-        ->assertJsonPath('data.config.cover_image', $url);
-})->with([
-    'http' => 'http://example.com/cover.png',
-    'https' => 'https://example.com/cover.png',
-]);
+    ]);
 
-test('store rejects an invalid config.cover_image url', function (string $url): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    actingAs($user);
-
-    postJson('/api/systems/'.$system->id.'/modules', [
-        'slug' => 'expansion',
-        'name' => 'Expansion',
-        'description' => '',
-        'config' => ['cover_image' => $url],
-        'is_core' => false,
-        'sort_order' => 1,
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['config.cover_image']);
-})->with([
-    'not a url' => 'not-a-url',
-    'data scheme' => 'data://example.com/cover.png',
-    'file scheme' => 'file://example.com/cover.png',
-    'view-source scheme' => 'view-source://example.com/cover.png',
-    'javascript scheme' => 'javascript:alert(1)',
-    'ftp scheme' => 'ftp://example.com/cover.png',
-]);
-
-test('update accepts http and https config.cover_image urls', function (string $url): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create(['config' => []]);
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
-        'slug' => $module->slug,
+    $update = patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
         'name' => $module->name,
         'description' => $module->description,
         'config' => ['cover_image' => $url],
         'sort_order' => $module->sort_order,
-    ])->assertSuccessful()
-        ->assertJsonPath('data.config.cover_image', $url);
-})->with([
-    'http' => 'http://example.com/cover.png',
-    'https' => 'https://example.com/cover.png',
-]);
+    ]);
 
-test('update rejects an invalid config.cover_image url', function (string $url): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create(['config' => []]);
-    actingAs($user);
+    if ($valid) {
+        $store->assertCreated()
+            ->assertJsonPath('data.config.cover_image', $url);
+        $update->assertSuccessful()
+            ->assertJsonPath('data.config.cover_image', $url);
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
-        'slug' => $module->slug,
-        'name' => $module->name,
-        'description' => $module->description,
-        'config' => ['cover_image' => $url],
-        'sort_order' => $module->sort_order,
-    ])->assertUnprocessable()
+        return;
+    }
+
+    $store->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.cover_image']);
+    $update->assertUnprocessable()
         ->assertJsonValidationErrors(['config.cover_image']);
 })->with([
-    'not a url' => 'not-a-url',
-    'data scheme' => 'data://example.com/cover.png',
-    'file scheme' => 'file://example.com/cover.png',
-    'view-source scheme' => 'view-source://example.com/cover.png',
-    'javascript scheme' => 'javascript:alert(1)',
-    'ftp scheme' => 'ftp://example.com/cover.png',
+    'http' => ['http://example.com/cover.png', true],
+    'https' => ['https://example.com/cover.png', true],
+    'not a url' => ['not-a-url', false],
+    'data scheme' => ['data://example.com/cover.png', false],
+    'file scheme' => ['file://example.com/cover.png', false],
+    'view-source scheme' => ['view-source://example.com/cover.png', false],
+    'javascript scheme' => ['javascript:alert(1)', false],
+    'ftp scheme' => ['ftp://example.com/cover.png', false],
 ]);
 
 test('update preserves unrelated module config keys while setting the cover image', function (): void {
@@ -510,56 +472,41 @@ test('update accepts a null cover_image while preserving other module config key
         ->assertJsonPath('data.config.author_notes', 'keep me');
 });
 
-test('store rejects malformed module config payloads', function (mixed $config): void {
+test('module config rejects malformed and omitted payloads on store and update', function (mixed $config): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
     actingAs($user);
 
-    $payload = [
+    $storePayload = [
         'slug' => 'expansion',
         'name' => 'Expansion',
         'description' => '',
         'is_core' => false,
         'sort_order' => 1,
     ];
-
-    if ($config !== 'missing') {
-        $payload['config'] = $config;
-    }
-
-    postJson('/api/systems/'.$system->id.'/modules', $payload)
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['config']);
-})->with([
-    'string' => 'not-an-object',
-    'list' => [['unexpected']],
-    'missing' => 'missing',
-]);
-
-test('update rejects malformed module config payloads', function (mixed $config): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    actingAs($user);
-
-    $payload = [
-        'slug' => $module->slug,
+    $updatePayload = [
         'name' => $module->name,
         'description' => $module->description,
         'sort_order' => $module->sort_order,
     ];
 
-    if ($config !== 'missing') {
-        $payload['config'] = $config;
+    if ($config !== '__absent__') {
+        $storePayload['config'] = $config;
+        $updatePayload['config'] = $config;
     }
 
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, $payload)
+    postJson('/api/systems/'.$system->id.'/modules', $storePayload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config']);
+
+    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, $updatePayload)
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['config']);
 })->with([
     'string' => 'not-an-object',
     'list' => [['unexpected']],
-    'missing' => 'missing',
+    'omitted' => '__absent__',
 ]);
 
 // ── destroy ───────────────────────────────────────────────────────────────────
@@ -701,9 +648,8 @@ test('store does not auto-subscribe the creator to core when creating an expansi
 });
 
 test('store creates a membership for the creator if one does not exist', function (): void {
-    $user = User::factory()->create();
+    $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
-    Membership::factory()->for($user)->for($system)->create(['admin' => true]);
     actingAs($user);
 
     $response = postJson('/api/systems/'.$system->id.'/modules', [
@@ -717,12 +663,15 @@ test('store creates a membership for the creator if one does not exist', functio
 
     $moduleId = $response->json('data.id');
 
+    assertDatabaseHas('memberships', [
+        'user_id' => $user->id,
+        'system_id' => $system->id,
+        'admin' => false,
+    ]);
     assertDatabaseHas('subscriptions', [
         'user_id' => $user->id,
         'module_id' => $moduleId,
         'editor' => true,
     ]);
-
-    // Existing membership was not duplicated
     expect(Membership::query()->where('user_id', $user->id)->where('system_id', $system->id)->count())->toBe(1);
 });

@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Services\PermissionMap;
+use Tests\Support\RoleFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -35,46 +36,6 @@ function modulePermissionsById(System $system): array
     }
 
     return $permissions;
-}
-
-/**
- * @return array{user: User, system: System, core: Module, subscribed: Module, unsubscribed: Module}
- */
-function permissionMapScenario(string $role): array
-{
-    $system = System::factory()->create();
-    $core = Module::factory()->for($system)->core()->create(['slug' => 'core']);
-    $subscribed = Module::factory()->for($system)->create(['slug' => 'subscribed']);
-    $unsubscribed = Module::factory()->for($system)->create(['slug' => 'unsubscribed']);
-    ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
-    ModuleVersion::factory()->state(['module_id' => $subscribed->id])->released()->create();
-
-    $user = $role === 'super admin' ? User::factory()->superAdmin()->create() : User::factory()->create();
-    Membership::factory()->for($user)->for($system)->create([
-        'admin' => $role === 'system admin',
-        'proofreader' => $role === 'proofreader',
-    ]);
-
-    if ($role !== 'super admin') {
-        match ($role) {
-            'system admin', 'member' => null,
-            'subscriber' => Subscription::factory()->for($user)->for($subscribed)->create(['editor' => false]),
-            'module editor' => [
-                Subscription::factory()->for($user)->for($core)->create(['editor' => false]),
-                Subscription::factory()->for($user)->for($subscribed)->editor()->create(),
-            ],
-            'proofreader' => Subscription::factory()->for($user)->for($subscribed)->create(['editor' => false]),
-            default => throw new InvalidArgumentException('Unknown permission-map role: '.$role),
-        };
-    }
-
-    return [
-        'user' => $user,
-        'system' => $system,
-        'core' => $core,
-        'subscribed' => $subscribed,
-        'unsubscribed' => $unsubscribed,
-    ];
 }
 
 // ── Module-level permission maps ──────────────────────────────────────────────
@@ -336,7 +297,7 @@ test('a super admin receives every system permission', function (): void {
 // ── Batched permission maps ──────────────────────────────────────────────────
 
 test('batched permission maps match single-item maps for every role', function (string $role): void {
-    $scenario = permissionMapScenario($role);
+    $scenario = RoleFixtures::permissionMapScenario($role);
     $user = $scenario['user'];
     $system = $scenario['system'];
     $modules = collect([$scenario['core'], $scenario['subscribed'], $scenario['unsubscribed']]);

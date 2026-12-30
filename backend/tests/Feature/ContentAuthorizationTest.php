@@ -12,6 +12,7 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Tests\Support\RoleFixtures;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\deleteJson;
@@ -28,33 +29,6 @@ dataset('content authorization matrix roles', [
     'system admin',
     'super admin',
 ]);
-
-function contentAuthorizationUser(string $role, System $system, Module $module, Module $otherModule): User
-{
-    if ($role === 'super admin') {
-        return User::factory()->superAdmin()->create();
-    }
-
-    $user = User::factory()->create();
-    Membership::factory()->for($user)->for($system)->create([
-        'admin' => $role === 'system admin',
-        'proofreader' => $role === 'proofreader',
-    ]);
-
-    match ($role) {
-        'member', 'system admin' => null,
-        'subscriber' => Subscription::factory()->for($user)->for($module)->create(['editor' => false]),
-        'proofreader' => Subscription::factory()->for($user)->for($module)->create(['editor' => false]),
-        'editor elsewhere' => [
-            Subscription::factory()->for($user)->for($module)->create(['editor' => false]),
-            Subscription::factory()->for($user)->for($otherModule)->editor()->create(),
-        ],
-        'module editor' => Subscription::factory()->for($user)->for($module)->editor()->create(),
-        default => throw new InvalidArgumentException('Unknown content authorization role: '.$role),
-    };
-
-    return $user;
-}
 
 /**
  * @return array{viewDraft: bool, edit: bool}
@@ -166,7 +140,7 @@ test('content authorization preserves the role matrix for every content kind', f
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $otherModule = Module::factory()->for($system)->create();
-    $user = contentAuthorizationUser($role, $system, $module, $otherModule);
+    $user = RoleFixtures::contentUser($role, $system, $module, $otherModule);
     $expected = contentAuthorizationExpectation($role);
     $endpoints = contentAuthorizationEndpoints($system, $module, $kind);
 
@@ -231,7 +205,7 @@ test('draft change authorization requires module edit rights for every role', fu
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $otherModule = Module::factory()->for($system)->create();
-    $user = contentAuthorizationUser($role, $system, $module, $otherModule);
+    $user = RoleFixtures::contentUser($role, $system, $module, $otherModule);
     $expected = contentAuthorizationExpectation($role);
     $rule = Rule::factory()->for($module)->create();
     $change = ModuleDraftChange::factory()->create([

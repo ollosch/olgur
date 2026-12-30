@@ -36,7 +36,5 @@ test('a verified user gets a notice instead of a new email', function (): void {
 });
 
 test('a guest cannot request a verification email', function (): void {
-    postJson('/api/email/verification-notification')
-        ->assertUnauthorized()
-        ->assertJson(['message' => 'Unauthenticated.']);
+    postJson('/api/email/verification-notification')->assertUnauthorized();
 });

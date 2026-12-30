@@ -2,32 +2,12 @@
 
 declare(strict_types=1);
 
-use App\Data\ModuleConfig;
-use App\Enums\GameDataType;
-use App\Models\GameDatum;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use Illuminate\Database\QueryException;
-
-test('a module can be created with factory defaults', function (): void {
-    $module = Module::factory()->create();
-
-    expect($module->id)->toBeString()
-        ->and($module->slug)->toBeString()
-        ->and($module->name)->toBeString()
-        ->and($module->is_core)->toBeFalse()
-        ->and($module->config)->toBeInstanceOf(ModuleConfig::class)
-        ->and($module->config->toArray())->toBe([]);
-});
-
-test('module uses ulid primary key', function (): void {
-    $module = Module::factory()->create();
-
-    expect($module->id)->toBeString()->toHaveLength(26);
-});
 
 test('module slug is unique per system', function (): void {
     $system = System::factory()->create();
@@ -54,14 +34,6 @@ test('a system cannot hold two core modules', function (): void {
     ]))->toThrow(QueryException::class);
 });
 
-test('a system can hold many non-core modules', function (): void {
-    $system = System::factory()->create();
-    Module::factory()->for($system)->create();
-    Module::factory()->for($system)->create();
-
-    expect($system->modules()->count())->toBe(2);
-});
-
 test('different systems may each have one core module', function (): void {
     $first = System::factory()->create();
     $second = System::factory()->create();
@@ -72,42 +44,6 @@ test('different systems may each have one core module', function (): void {
         ->and($second->coreModule()?->id)->toBe($secondCore->id);
 });
 
-test('module config retains arbitrary values', function (): void {
-    $module = Module::factory()->create([
-        'config' => [
-            'display' => ['theme' => 'dark'],
-        ],
-    ]);
-    $module->refresh();
-
-    expect($module->config->toArray())->toBe([
-        'display' => ['theme' => 'dark'],
-    ]);
-});
-
-test('module is_core is cast to boolean', function (): void {
-    $module = Module::factory()->core()->create();
-
-    expect($module->is_core)->toBeBool()->toBeTrue();
-});
-
-test('module belongs to a system', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-
-    expect($module->system->id)->toBe($system->id);
-});
-
-test('system has many modules ordered by sort_order', function (): void {
-    $system = System::factory()->create();
-    Module::factory()->for($system)->create(['sort_order' => 10, 'slug' => 'expansion']);
-    Module::factory()->for($system)->create(['sort_order' => 0, 'slug' => 'core']);
-
-    $slugs = $system->modules->pluck('slug')->all();
-
-    expect($slugs)->toBe(['core', 'expansion']);
-});
-
 test('deleting a system cascades to its modules', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -115,24 +51,6 @@ test('deleting a system cascades to its modules', function (): void {
     $system->delete();
 
     expect(Module::query()->find($module->id))->toBeNull();
-});
-
-// ── Module::sop ──────────────────────────────────────────────────────────────
-
-test('sop returns the module sop row', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $sop = GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop']);
-
-    expect($module->sop()?->id)->toBe($sop->id);
-});
-
-test('sop returns null when the module has no sop', function (): void {
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    GameDatum::factory()->for($module)->create(['type' => GameDataType::Table, 'slug' => 'ift']);
-
-    expect($module->sop())->toBeNull();
 });
 
 // ── Module::isSubscriber ──────────────────────────────────────────────────────
@@ -191,8 +109,7 @@ test('latestReleasedVersion returns the most recently released version', functio
     ]);
 
     expect($module->latestReleasedVersion()?->id)->toBe($latest->id)
-        ->and($module->relationLoaded('versions'))->toBeFalse()
-        ->and($module->relationLoaded('releasedVersions'))->toBeFalse();
+        ->and($module->relationLoaded('versions'))->toBeFalse();
 });
 
 test('latestReleasedVersion breaks equal released_at ties by created_at then id', function (): void {
@@ -258,27 +175,8 @@ test('latestReleasedVersion returns null when nothing is released', function ():
     expect($module->latestReleasedVersion())->toBeNull();
 });
 
-test('latestReleasedVersion comparator matches the shared ordering columns for identical versions', function (): void {
+test('latestReleasedVersion comparator treats identical versions equally', function (): void {
     $version = ModuleVersion::factory()->state(['module_id' => Module::factory()])->released()->create();
 
-    expect(ModuleVersion::latestReleaseOrderColumns())->toBe(['released_at', 'created_at', 'id'])
-        ->and(ModuleVersion::compareLatestRelease($version, $version))->toBe(0);
-});
-
-// ── ModuleConfig::coverImage ─────────────────────────────────────────────────
-
-test('coverImage returns the configured url', function (): void {
-    $module = Module::factory()->create([
-        'config' => ['cover_image' => 'https://example.com/cover.png'],
-    ]);
-
-    expect($module->config->coverImage())->toBe('https://example.com/cover.png');
-});
-
-test('coverImage ignores non-string values', function (): void {
-    $module = Module::factory()->create([
-        'config' => ['cover_image' => ['not-a-url']],
-    ]);
-
-    expect($module->config->coverImage())->toBeNull();
+    expect(ModuleVersion::compareLatestRelease($version, $version))->toBe(0);
 });

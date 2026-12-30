@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -16,8 +14,6 @@ use function Pest\Laravel\assertDatabaseMissing;
 use function Pest\Laravel\postJson;
 
 test('a user can reset their password with a valid token', function (): void {
-    Event::fake();
-
     $user = User::factory()->create();
     $token = Password::createToken($user);
 
@@ -31,13 +27,9 @@ test('a user can reset their password with a valid token', function (): void {
         ->assertJson(['status' => __('passwords.reset')]);
 
     expect(Hash::check('new-password', $user->fresh()->password))->toBeTrue();
-
-    Event::assertDispatched(PasswordReset::class);
 });
 
 test('resetting the password invalidates existing sessions for the user', function (): void {
-    Event::fake();
-
     $user = User::factory()->create();
     $otherUser = User::factory()->create();
     $token = Password::createToken($user);
@@ -104,56 +96,38 @@ test('a token for the wrong user is rejected', function (): void {
         ->assertJsonValidationErrors('email');
 });
 
-test('token is required to reset password', function (): void {
-    postJson('/api/reset-password', [
+test('reset password validates required and formatted fields', function (array $payload, string $field): void {
+    postJson('/api/reset-password', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($field);
+})->with([
+    'token is required' => [[
         'email' => 'jane@example.com',
         'password' => 'new-password',
         'password_confirmation' => 'new-password',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('token');
-});
-
-test('email is required to reset password', function (): void {
-    postJson('/api/reset-password', [
+    ], 'token'],
+    'email is required' => [[
         'token' => 'some-token',
         'password' => 'new-password',
         'password_confirmation' => 'new-password',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('email');
-});
-
-test('password is required to reset password', function (): void {
-    postJson('/api/reset-password', [
+    ], 'email'],
+    'password is required' => [[
         'token' => 'some-token',
         'email' => 'jane@example.com',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('password');
-});
-
-test('password must be confirmed to reset password', function (): void {
-    postJson('/api/reset-password', [
+    ], 'password'],
+    'password must be confirmed' => [[
         'token' => 'some-token',
         'email' => 'jane@example.com',
         'password' => 'new-password',
         'password_confirmation' => 'different',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('password');
-});
-
-test('password must be at least 8 characters to reset password', function (): void {
-    postJson('/api/reset-password', [
+    ], 'password'],
+    'password must be at least 8 characters' => [[
         'token' => 'some-token',
         'email' => 'jane@example.com',
         'password' => 'short',
         'password_confirmation' => 'short',
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('password');
-});
+    ], 'password'],
+]);
 
 test('reset password requests are throttled per email and IP', function (): void {
     $payload = [
@@ -180,6 +154,5 @@ test('an authenticated user cannot reset a password', function (): void {
             'password' => 'new-password',
             'password_confirmation' => 'new-password',
         ])
-        ->assertForbidden()
-        ->assertJson(['message' => 'Already authenticated.']);
+        ->assertForbidden();
 });

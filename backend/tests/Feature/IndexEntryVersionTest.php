@@ -10,23 +10,6 @@ use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
 
-test('an index_entry_version can be created with factory defaults', function (): void {
-    $version = IndexEntryVersion::factory()->create();
-
-    expect($version->id)->toBeString()
-        ->and($version->index_entry_id)->toBeString()
-        ->and($version->module_version_id)->toBeString()
-        ->and($version->parent_id)->toBeNull()
-        ->and($version->term)->toBeString()
-        ->and($version->relations)->toBeNull();
-});
-
-test('index_entry_version uses ulid primary key', function (): void {
-    $version = IndexEntryVersion::factory()->create();
-
-    expect($version->id)->toBeString()->toHaveLength(26);
-});
-
 test('deleting an index_entry nullifies index_entry_id on its index_entry_versions', function (): void {
     $indexEntry = IndexEntry::factory()->create();
     $version = IndexEntryVersion::factory()->state(['index_entry_id' => $indexEntry->id])->create();
@@ -44,12 +27,6 @@ test('deleting a module_version cascades to its index_entry_versions', function 
     $moduleVersion->delete();
 
     expect(IndexEntryVersion::query()->find($version->id))->toBeNull();
-});
-
-test('index_entry_version relations is cast to array', function (): void {
-    $version = IndexEntryVersion::factory()->create(['relations' => ['key' => 'value']]);
-
-    expect($version->relations)->toBeArray()->toBe(['key' => 'value']);
 });
 
 test('publishing snapshots index entries and remaps parent ids', function (): void {

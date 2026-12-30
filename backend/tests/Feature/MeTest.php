@@ -305,20 +305,19 @@ it('member can update their own membership config', function (): void {
     $membership = Membership::factory()->for($user)->for($system)->create();
     actingAs($user);
 
-    $config = [
-        'bookmarks' => [
-            ['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1'],
-        ],
+    $bookmarks = [
+        ['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1'],
+        ['type' => 'rule', 'id' => 'zyxwvutsrqponmlkjihgfedcba', 'mode' => 'draft', 'label' => 'Draft rule', 'sublabel' => null],
     ];
 
-    $response = patchJson('/api/me/memberships/'.$system->id, ['config' => $config])
+    $response = patchJson('/api/me/memberships/'.$system->id, ['config' => ['bookmarks' => $bookmarks]])
         ->assertSuccessful();
 
     $response->assertJsonPath('data.id', $membership->id);
-    $response->assertJsonPath('data.config.bookmarks', $config['bookmarks']);
+    $response->assertJsonPath('data.config.bookmarks', $bookmarks);
 
     $fresh = $membership->fresh();
-    expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']]);
+    expect($fresh?->config?->bookmarks)->toBe($bookmarks);
 });
 
 it('rejects non-rule bookmark types on update membership config', function (): void {
@@ -338,24 +337,6 @@ it('rejects non-rule bookmark types on update membership config', function (): v
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['config.bookmarks.0.type']);
     }
-});
-
-it('accepts bookmark mode and display labels on update membership config', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $membership = Membership::factory()->for($user)->for($system)->create();
-    actingAs($user);
-
-    $bookmarks = [
-        ['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz', 'mode' => 'draft', 'label' => 'Draft rule', 'sublabel' => '1.1'],
-        ['type' => 'rule', 'id' => 'zyxwvutsrqponmlkjihgfedcba', 'mode' => 'release', 'label' => 'Release rule', 'sublabel' => null],
-    ];
-
-    patchJson('/api/me/memberships/'.$system->id, ['config' => ['bookmarks' => $bookmarks]])
-        ->assertSuccessful();
-
-    $fresh = $membership->fresh();
-    expect($fresh?->config?->bookmarks)->toBe($bookmarks);
 });
 
 it('requires bookmark mode, label, and sublabel on update membership config', function (): void {
@@ -482,94 +463,31 @@ it('member can update terrain chart preferences in membership config', function 
     ]);
 });
 
-it('updating a partial config merges with existing config fields', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $membership = Membership::factory()->for($user)->for($system)->create([
-        'config' => [
-            'bookmarks' => [['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
-            'sop' => ['hidden_topics' => []],
-        ],
-    ]);
-    actingAs($user);
-
-    patchJson('/api/me/memberships/'.$system->id, [
-        'config' => ['sop' => ['hidden_topics' => ['topic-alpha']]],
-    ])->assertSuccessful();
-
-    $fresh = $membership->fresh();
-    expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abcdefghijklmnopqrstuvwxyz', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']])
-        ->and($fresh?->config?->sop)->toBe(['hidden_topics' => ['topic-alpha']]);
-});
-
-it('saving only terrain_chart preserves sop, bookmarks, and selected module', function (): void {
+it('membership config updates merge with existing fields', function (array $incoming): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($user)->for($module)->create();
-    $membership = Membership::factory()->for($user)->for($system)->create([
-        'config' => [
-            'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
-            'sop' => ['hidden_topics' => ['night']],
-            'selected_module_id' => $module->id,
-        ],
-    ]);
-    actingAs($user);
-
-    $response = patchJson('/api/me/memberships/'.$system->id, [
-        'config' => [
-            'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
-        ],
-    ])->assertSuccessful();
-
-    $response->assertJsonPath('data.config', [
+    $base = [
         'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
         'sop' => ['hidden_topics' => ['night']],
-        'terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']],
+        'terrain_chart' => ['pto' => true, 'dto' => true, 'bookmarks' => ['b-woods']],
         'selected_module_id' => $module->id,
-    ]);
-
-    $fresh = $membership->fresh();
-    expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']])
-        ->and($fresh?->config?->sop)->toBe(['hidden_topics' => ['night']])
-        ->and($fresh?->config?->terrainChart)->toBe([
-            'pto' => true,
-            'dto' => false,
-            'bookmarks' => ['b-woods'],
-        ])
-        ->and($fresh?->config?->selectedModuleId)->toBe($module->id);
-});
-
-it('saving only sop preserves terrain_chart, bookmarks, and selected module', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    Subscription::factory()->for($user)->for($module)->create();
-    $membership = Membership::factory()->for($user)->for($system)->create([
-        'config' => [
-            'bookmarks' => [['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']],
-            'terrain_chart' => ['pto' => true, 'dto' => true, 'bookmarks' => ['b-woods']],
-            'selected_module_id' => $module->id,
-        ],
-    ]);
+    ];
+    $membership = Membership::factory()->for($user)->for($system)->create(['config' => $base]);
+    $expected = array_merge($base, $incoming);
     actingAs($user);
 
-    patchJson('/api/me/memberships/'.$system->id, [
-        'config' => [
-            'sop' => ['hidden_topics' => ['night']],
-        ],
-    ])->assertSuccessful();
+    patchJson('/api/me/memberships/'.$system->id, ['config' => $incoming])
+        ->assertSuccessful()
+        ->assertJsonPath('data.config', $expected);
 
     $fresh = $membership->fresh();
-    expect($fresh?->config?->bookmarks)->toBe([['type' => 'rule', 'id' => 'abc123', 'mode' => 'release', 'label' => 'Rule 1', 'sublabel' => '1.1']])
-        ->and($fresh?->config?->sop)->toBe(['hidden_topics' => ['night']])
-        ->and($fresh?->config?->terrainChart)->toBe([
-            'pto' => true,
-            'dto' => true,
-            'bookmarks' => ['b-woods'],
-        ])
-        ->and($fresh?->config?->selectedModuleId)->toBe($module->id);
-});
+    expect($fresh?->config?->toArray())->toBe($expected);
+})->with([
+    'sop' => [['sop' => ['hidden_topics' => ['topic-alpha']]]],
+    'terrain chart' => [['terrain_chart' => ['pto' => true, 'dto' => false, 'bookmarks' => ['b-woods']]]],
+]);
 
 it('rejects non-string values in sop hidden topics', function (): void {
     $user = User::factory()->create();

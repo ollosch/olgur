@@ -300,9 +300,9 @@ test('update preserves unrelated config keys', function (): void {
         ->assertJsonPath('data.config.proofread_threshold', 5);
 });
 
-test('store accepts http and https config.cover_image urls', function (string $url): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
+test('store and update accept http and https config.cover_image urls', function (string $url): void {
+    $admin = User::factory()->create();
+    actingAs($admin);
 
     postJson('/api/systems', [
         'slug' => 'cover-image',
@@ -311,19 +311,11 @@ test('store accepts http and https config.cover_image urls', function (string $u
         'config' => ['cover_image' => $url],
     ])->assertCreated()
         ->assertJsonPath('data.config.cover_image', $url);
-})->with([
-    'http' => 'http://example.com/cover.png',
-    'https' => 'https://example.com/cover.png',
-]);
 
-test('update accepts http and https config.cover_image urls', function (string $url): void {
     $system = System::factory()->create();
-    $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
-    actingAs($admin);
 
     patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
         'name' => $system->name,
         'description' => $system->description,
         'config' => ['cover_image' => $url],
@@ -333,21 +325,6 @@ test('update accepts http and https config.cover_image urls', function (string $
     'http' => 'http://example.com/cover.png',
     'https' => 'https://example.com/cover.png',
 ]);
-
-test('update rejects an invalid config.cover_image url', function (): void {
-    $system = System::factory()->create();
-    $admin = User::factory()->create();
-    Membership::factory()->for($admin)->for($system)->admin()->create();
-    actingAs($admin);
-
-    patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
-        'name' => $system->name,
-        'description' => $system->description,
-        'config' => ['cover_image' => 'not-a-url'],
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['config.cover_image']);
-});
 
 // ── destroy ───────────────────────────────────────────────────────────────────
 
@@ -393,55 +370,24 @@ test('system admin can delete their system', function (): void {
 
 // ── config fields ─────────────────────────────────────────────────────────────
 
-test('store accepts global_rule_numbers in config', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
-
-    $response = postJson('/api/systems', [
-        'slug' => 'rcs',
-        'name' => 'RCS',
-        'description' => '',
-        'config' => [
-            'toc_depth' => 1,
-            'global_rule_numbers' => true,
-        ],
-    ])->assertCreated();
-
-    expect($response->json('data.config.global_rule_numbers'))->toBeTrue();
-});
-
-test('store accepts global_rule_numbers when false', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
-
-    $response = postJson('/api/systems', [
-        'slug' => 'ace',
-        'name' => 'ACE',
-        'description' => '',
-        'config' => [
-            'toc_depth' => 1,
-            'global_rule_numbers' => false,
-        ],
-    ])->assertCreated();
-
-    expect($response->json('data.config.global_rule_numbers'))->toBeFalse();
-});
-
-test('store rejects invalid global_rule_numbers', function (): void {
+test('store accepts global_rule_numbers in config', function (bool $globalRuleNumbers): void {
     $user = User::factory()->superAdmin()->create();
     actingAs($user);
 
     postJson('/api/systems', [
-        'slug' => 'bad',
-        'name' => 'Bad',
+        'slug' => $globalRuleNumbers ? 'rcs' : 'ace',
+        'name' => $globalRuleNumbers ? 'RCS' : 'ACE',
         'description' => '',
         'config' => [
             'toc_depth' => 1,
-            'global_rule_numbers' => 'invalid',
+            'global_rule_numbers' => $globalRuleNumbers,
         ],
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['config.global_rule_numbers']);
-});
+    ])->assertCreated()
+        ->assertJsonPath('data.config.global_rule_numbers', $globalRuleNumbers);
+})->with([
+    'true' => [true],
+    'false' => [false],
+]);
 
 test('update ignores global_rule_numbers — it is immutable', function (): void {
     $user = User::factory()->superAdmin()->create();
@@ -511,14 +457,24 @@ test('store accepts a valid proofread_threshold in config', function (): void {
         ->assertJsonPath('data.config.proofread_threshold', 5);
 });
 
-test('store rejects invalid system config values', function (string $key, mixed $value): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
+test('system config rejects invalid typed values on store and update', function (string $key, mixed $value): void {
+    $admin = User::factory()->create();
+    actingAs($admin);
 
     postJson('/api/systems', [
         'slug' => 'invalid-config',
         'name' => 'Invalid Config',
         'description' => '',
+        'config' => [$key => $value],
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['config.'.$key]);
+
+    $system = System::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+
+    patchJson('/api/systems/'.$system->id, [
+        'name' => $system->name,
+        'description' => $system->description,
         'config' => [$key => $value],
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['config.'.$key]);
@@ -538,9 +494,9 @@ test('store rejects invalid system config values', function (string $key, mixed 
     'show_images is not a boolean' => ['show_images', 'no'],
 ]);
 
-test('store accepts toc_depth 0 and defaults omitted toc_depth to 0', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
+test('store and update accept toc_depth 0 and normalize an omitted toc_depth to 0', function (): void {
+    $admin = User::factory()->create();
+    actingAs($admin);
 
     postJson('/api/systems', [
         'slug' => 'zero-toc',
@@ -557,11 +513,31 @@ test('store accepts toc_depth 0 and defaults omitted toc_depth to 0', function (
         'config' => [],
     ])->assertCreated()
         ->assertJsonPath('data.config.toc_depth', 0);
+
+    $system = System::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+
+    patchJson('/api/systems/'.$system->id, [
+        'name' => $system->name,
+        'description' => $system->description,
+        'config' => ['toc_depth' => 0],
+    ])->assertSuccessful()
+        ->assertJsonPath('data.config.toc_depth', 0);
+
+    $otherSystem = System::factory()->create();
+    Membership::factory()->for($admin)->for($otherSystem)->admin()->create();
+
+    patchJson('/api/systems/'.$otherSystem->id, [
+        'name' => $otherSystem->name,
+        'description' => $otherSystem->description,
+        'config' => [],
+    ])->assertSuccessful()
+        ->assertJsonPath('data.config.toc_depth', 0);
 });
 
-test('store rejects unknown system config keys', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
+test('system config rejects unknown keys on store and update', function (): void {
+    $admin = User::factory()->create();
+    actingAs($admin);
 
     postJson('/api/systems', [
         'slug' => 'unknown-key',
@@ -570,77 +546,11 @@ test('store rejects unknown system config keys', function (): void {
         'config' => ['toc_depth' => 1, 'unexpected' => true],
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['config']);
-});
 
-test('store rejects malformed system config payloads', function (mixed $config): void {
-    $user = User::factory()->superAdmin()->create();
-    actingAs($user);
-
-    postJson('/api/systems', [
-        'slug' => 'malformed-config',
-        'name' => 'Malformed Config',
-        'description' => '',
-        'config' => $config,
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['config']);
-})->with([
-    'string' => 'not-an-object',
-    'list' => [['unexpected']],
-    'missing' => null,
-]);
-
-test('update validates every typed system config key', function (string $key, mixed $value): void {
     $system = System::factory()->create();
-    $admin = User::factory()->create();
     Membership::factory()->for($admin)->for($system)->admin()->create();
-    actingAs($admin);
 
     patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
-        'name' => $system->name,
-        'description' => $system->description,
-        'config' => [$key => $value],
-    ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['config.'.$key]);
-})->with([
-    'toc_depth is not an integer' => ['toc_depth', 'deep'],
-    'toc_depth is below minimum' => ['toc_depth', -1],
-    'proofread_threshold is not an integer' => ['proofread_threshold', 'many'],
-    'proofread_threshold is below minimum' => ['proofread_threshold', 0],
-    'global_rule_numbers is not a boolean' => ['global_rule_numbers', 'yes'],
-    'cover_image is not a url' => ['cover_image', 'not-a-url'],
-    'cover_image uses data scheme' => ['cover_image', 'data://example.com/cover.png'],
-    'cover_image uses file scheme' => ['cover_image', 'file://example.com/cover.png'],
-    'cover_image uses view-source scheme' => ['cover_image', 'view-source://example.com/cover.png'],
-    'cover_image uses javascript scheme' => ['cover_image', 'javascript:alert(1)'],
-    'cover_image uses ftp scheme' => ['cover_image', 'ftp://example.com/cover.png'],
-    'collapse_examples is not a boolean' => ['collapse_examples', 'yes'],
-    'show_images is not a boolean' => ['show_images', 'no'],
-]);
-
-test('update accepts toc_depth 0', function (): void {
-    $system = System::factory()->create();
-    $admin = User::factory()->create();
-    Membership::factory()->for($admin)->for($system)->admin()->create();
-    actingAs($admin);
-
-    patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
-        'name' => $system->name,
-        'description' => $system->description,
-        'config' => ['toc_depth' => 0],
-    ])->assertSuccessful()
-        ->assertJsonPath('data.config.toc_depth', 0);
-});
-
-test('update rejects unknown system config keys', function (): void {
-    $system = System::factory()->create();
-    $admin = User::factory()->create();
-    Membership::factory()->for($admin)->for($system)->admin()->create();
-    actingAs($admin);
-
-    patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
         'name' => $system->name,
         'description' => $system->description,
         'config' => ['toc_depth' => 1, 'unexpected' => true],
@@ -648,23 +558,39 @@ test('update rejects unknown system config keys', function (): void {
         ->assertJsonValidationErrors(['config']);
 });
 
-test('update rejects malformed system config payloads', function (mixed $config): void {
-    $system = System::factory()->create();
+test('system config rejects malformed and omitted payloads on store and update', function (mixed $config): void {
     $admin = User::factory()->create();
-    Membership::factory()->for($admin)->for($system)->admin()->create();
     actingAs($admin);
 
-    patchJson('/api/systems/'.$system->id, [
-        'slug' => $system->slug,
+    $storePayload = [
+        'slug' => 'malformed-config',
+        'name' => 'Malformed Config',
+        'description' => '',
+    ];
+    $system = System::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $updatePayload = [
         'name' => $system->name,
         'description' => $system->description,
-        'config' => $config,
-    ])->assertUnprocessable()
+    ];
+
+    if ($config !== '__absent__') {
+        $storePayload['config'] = $config;
+        $updatePayload['config'] = $config;
+    }
+
+    postJson('/api/systems', $storePayload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['config']);
+
+    patchJson('/api/systems/'.$system->id, $updatePayload)
+        ->assertUnprocessable()
         ->assertJsonValidationErrors(['config']);
 })->with([
     'string' => 'not-an-object',
     'list' => [['unexpected']],
-    'missing' => null,
+    'null' => null,
+    'omitted' => '__absent__',
 ]);
 
 test('update persists the validated mutable system config while preserving immutable global_rule_numbers', function (): void {
@@ -763,7 +689,7 @@ test('store creates an admin membership for the creator', function (): void {
 
 // ── auto core module ──────────────────────────────────────────────────────────
 
-test('store auto-creates a core module when global_rule_numbers is false', function (): void {
+test('store auto-creates a core module for local and global rule number configs', function (bool $globalRuleNumbers): void {
     $user = User::factory()->create();
     actingAs($user);
 
@@ -772,17 +698,14 @@ test('store auto-creates a core module when global_rule_numbers is false', funct
         'name' => 'My System',
         'description' => '',
         'config' => [
-            'global_rule_numbers' => false,
+            'global_rule_numbers' => $globalRuleNumbers,
             'toc_depth' => 1,
         ],
     ])->assertCreated();
 
-    $systemId = $response->json('data.id');
-    $system = System::query()->find($systemId);
-
-    expect($system)->not->toBeNull();
-
     /** @var System $system */
+    $system = System::query()->findOrFail($response->json('data.id'));
+
     $coreModule = $system->modules()->where('is_core', true)->first();
 
     expect($coreModule)->not->toBeNull()
@@ -794,57 +717,7 @@ test('store auto-creates a core module when global_rule_numbers is false', funct
         'module_id' => $coreModule->id,
         'editor' => true,
     ]);
-});
-
-test('store auto-creates a core module when global_rule_numbers is true', function (): void {
-    $user = User::factory()->create();
-    actingAs($user);
-
-    $response = postJson('/api/systems', [
-        'slug' => 'my-system',
-        'name' => 'My System',
-        'description' => '',
-        'config' => [
-            'global_rule_numbers' => true,
-            'toc_depth' => 1,
-        ],
-    ])->assertCreated();
-
-    $systemId = $response->json('data.id');
-    $system = System::query()->find($systemId);
-
-    expect($system)->not->toBeNull();
-
-    /** @var System $system */
-    $coreModule = $system->modules()->where('is_core', true)->first();
-
-    expect($coreModule)->not->toBeNull();
-
-    assertDatabaseHas('subscriptions', [
-        'user_id' => $user->id,
-        'module_id' => $coreModule->id,
-        'editor' => true,
-    ]);
-});
-
-test('store auto-creates a core module when config is omitted', function (): void {
-    $user = User::factory()->create();
-    actingAs($user);
-
-    $response = postJson('/api/systems', [
-        'slug' => 'my-system',
-        'name' => 'My System',
-        'description' => '',
-        'config' => [
-            'toc_depth' => 1,
-        ],
-    ])->assertCreated();
-
-    $systemId = $response->json('data.id');
-    $system = System::query()->find($systemId);
-
-    expect($system)->not->toBeNull();
-
-    /** @var System $system */
-    expect($system->modules()->where('is_core', true)->exists())->toBeTrue();
-});
+})->with([
+    'local rule numbers' => [false],
+    'global rule numbers' => [true],
+]);

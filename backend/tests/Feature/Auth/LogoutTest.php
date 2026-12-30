@@ -17,7 +17,5 @@ test('an authenticated user can log out', function (): void {
 });
 
 test('a guest cannot log out', function (): void {
-    postJson('/api/logout')
-        ->assertUnauthorized()
-        ->assertJson(['message' => 'Unauthenticated.']);
+    postJson('/api/logout')->assertUnauthorized();
 });

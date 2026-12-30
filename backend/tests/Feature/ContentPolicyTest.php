@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
-use App\Models\Membership;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\Rule;
-use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Policies\ContentPolicy;
 use Illuminate\Support\Facades\Gate;
+use Tests\Support\RoleFixtures;
 
 dataset('content models', [
     'rules' => [Rule::class],
@@ -30,33 +29,11 @@ dataset('content policy roles', [
     'system admin' => ['system admin', true, true],
 ]);
 
-function contentPolicyUser(string $role, System $system, Module $module, Module $otherModule): User
-{
-    $user = User::factory()->create();
-    Membership::factory()->for($user)->for($system)->create([
-        'admin' => $role === 'system admin',
-        'proofreader' => $role === 'proofreader',
-    ]);
-
-    match ($role) {
-        'member', 'system admin' => null,
-        'subscriber', 'proofreader' => Subscription::factory()->for($user)->for($module)->create(['editor' => false]),
-        'editor elsewhere' => [
-            Subscription::factory()->for($user)->for($module)->create(['editor' => false]),
-            Subscription::factory()->for($user)->for($otherModule)->editor()->create(),
-        ],
-        'module editor' => Subscription::factory()->for($user)->for($module)->editor()->create(),
-        default => throw new InvalidArgumentException('Unknown content policy role: '.$role),
-    };
-
-    return $user;
-}
-
 test('content policy grants draft reads, content mutations, and draft-change review by role', function (string $role, bool $viewDraft, bool $edit): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $otherModule = Module::factory()->for($system)->create();
-    $user = contentPolicyUser($role, $system, $module, $otherModule);
+    $user = RoleFixtures::contentUser($role, $system, $module, $otherModule);
 
     $policy = resolve(ContentPolicy::class);
 
@@ -76,8 +53,8 @@ test('the gate authorizes content abilities for every content model', function (
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $otherModule = Module::factory()->for($system)->create();
-    $editor = contentPolicyUser('module editor', $system, $module, $otherModule);
-    $subscriber = contentPolicyUser('subscriber', $system, $module, $otherModule);
+    $editor = RoleFixtures::contentUser('module editor', $system, $module, $otherModule);
+    $subscriber = RoleFixtures::contentUser('subscriber', $system, $module, $otherModule);
 
     foreach (['viewAny', 'view', 'create', 'update', 'delete'] as $ability) {
         expect(Gate::forUser($editor)->allows($ability, [$modelClass, $system, $module]))->toBeTrue()

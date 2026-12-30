@@ -2,46 +2,18 @@
 
 declare(strict_types=1);
 
-use App\Data\SystemConfig;
 use App\Models\Membership;
 use App\Models\Module;
 use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
-
-test('a system can be created with factory defaults', function (): void {
-    $system = System::factory()->create();
-
-    expect($system->id)->toBeString()
-        ->and($system->slug)->toBeString()
-        ->and($system->name)->toBeString()
-        ->and($system->config)->toBeNull();
-});
+use Illuminate\Database\QueryException;
 
 test('system slug is unique', function (): void {
-    $system = System::factory()->create(['slug' => 'asl']);
+    System::factory()->create(['slug' => 'asl']);
 
-    expect($system->slug)->toBe('asl');
-});
-
-test('system config is cast to SystemConfig when set', function (): void {
-    $system = System::factory()->withTocDepth(2)->create();
-
-    expect($system->config)->toBeInstanceOf(SystemConfig::class)
-        ->and($system->config->tocDepth)->toBe(2);
-});
-
-test('system config is null by default', function (): void {
-    $system = System::factory()->create();
-    $fresh = $system->fresh();
-
-    expect($fresh->config)->toBeNull();
-});
-
-test('system uses ulid primary key', function (): void {
-    $system = System::factory()->create();
-
-    expect($system->id)->toBeString()->toHaveLength(26);
+    expect(fn () => System::factory()->create(['slug' => 'asl']))
+        ->toThrow(QueryException::class);
 });
 
 // ── System::isMember ──────────────────────────────────────────────────────
@@ -151,79 +123,4 @@ test('isPubliclyAvailable returns true only when the core module has a released 
         ->and($unreleased->isPubliclyAvailable())->toBeFalse()
         ->and($expansionOnly->isPubliclyAvailable())->toBeFalse()
         ->and($noCore->isPubliclyAvailable())->toBeFalse();
-});
-
-// ── SystemConfig ──────────────────────────────────────────────────────────
-
-test('SystemConfig::fromArray uses defaults for missing keys', function (): void {
-    $config = SystemConfig::fromArray([]);
-
-    expect($config->globalRuleNumbers)->toBeFalse()
-        ->and($config->tocDepth)->toBe(0)
-        ->and($config->coverImage)->toBeNull()
-        ->and($config->proofreadThreshold)->toBe(3)
-        ->and($config->collapseExamples)->toBeFalse()
-        ->and($config->showImages)->toBeTrue();
-});
-
-test('SystemConfig::fromArray uses provided values', function (): void {
-    $config = SystemConfig::fromArray([
-        'global_rule_numbers' => true,
-        'toc_depth' => 3,
-        'cover_image' => 'https://example.com/cover.jpg',
-        'collapse_examples' => true,
-        'show_images' => false,
-    ]);
-
-    expect($config->globalRuleNumbers)->toBeTrue()
-        ->and($config->tocDepth)->toBe(3)
-        ->and($config->coverImage)->toBe('https://example.com/cover.jpg')
-        ->and($config->collapseExamples)->toBeTrue()
-        ->and($config->showImages)->toBeFalse();
-});
-
-test('SystemConfig::toArray serialises to the expected shape', function (): void {
-    $config = SystemConfig::fromArray([
-        'global_rule_numbers' => true,
-        'toc_depth' => 2,
-        'cover_image' => null,
-    ]);
-
-    expect($config->toArray())->toBe([
-        'global_rule_numbers' => true,
-        'toc_depth' => 2,
-        'cover_image' => null,
-        'proofread_threshold' => 3,
-        'collapse_examples' => false,
-        'show_images' => true,
-    ]);
-});
-
-test('SystemConfig::hasGlobalRuleNumbers returns false when not set', function (): void {
-    $config = SystemConfig::fromArray([]);
-
-    expect($config->hasGlobalRuleNumbers())->toBeFalse();
-});
-
-test('SystemConfig::hasGlobalRuleNumbers returns true when set', function (): void {
-    $config = SystemConfig::fromArray(['global_rule_numbers' => true]);
-
-    expect($config->hasGlobalRuleNumbers())->toBeTrue();
-});
-
-test('system config is persisted and retrieved correctly', function (): void {
-    $system = System::factory()->create([
-        'config' => [
-            'global_rule_numbers' => true,
-            'toc_depth' => 4,
-            'cover_image' => 'https://example.com/img.png',
-        ],
-    ]);
-
-    $fresh = $system->fresh();
-
-    expect($fresh->config)->toBeInstanceOf(SystemConfig::class)
-        ->and($fresh->config->globalRuleNumbers)->toBeTrue()
-        ->and($fresh->config->tocDepth)->toBe(4)
-        ->and($fresh->config->coverImage)->toBe('https://example.com/img.png');
 });

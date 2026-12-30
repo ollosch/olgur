@@ -3,21 +3,55 @@
 declare(strict_types=1);
 
 use App\Data\SystemConfig;
-use App\Http\Requests\Concerns\ValidatesSystemConfig;
-use Illuminate\Support\Facades\Validator;
 
-test('SystemConfig::fromArray defaults proofread_threshold to 3', function (): void {
+test('SystemConfig::fromArray uses defaults for missing keys', function (): void {
     $config = SystemConfig::fromArray([]);
 
-    expect($config->proofreadThreshold)->toBe(3)
+    expect($config->globalRuleNumbers)->toBeFalse()
+        ->and($config->tocDepth)->toBe(0)
+        ->and($config->coverImage)->toBeNull()
+        ->and($config->proofreadThreshold)->toBe(3)
+        ->and($config->collapseExamples)->toBeFalse()
+        ->and($config->showImages)->toBeTrue()
+        ->and($config->hasGlobalRuleNumbers())->toBeFalse()
         ->and($config->proofreadThreshold())->toBe(3);
 });
 
-test('SystemConfig::fromArray uses a provided proofread_threshold', function (): void {
-    $config = SystemConfig::fromArray(['proofread_threshold' => 5]);
+test('SystemConfig::fromArray uses provided values', function (): void {
+    $config = SystemConfig::fromArray([
+        'global_rule_numbers' => true,
+        'toc_depth' => 3,
+        'cover_image' => 'https://example.com/cover.jpg',
+        'proofread_threshold' => 5,
+        'collapse_examples' => true,
+        'show_images' => false,
+    ]);
 
-    expect($config->proofreadThreshold)->toBe(5)
+    expect($config->globalRuleNumbers)->toBeTrue()
+        ->and($config->tocDepth)->toBe(3)
+        ->and($config->coverImage)->toBe('https://example.com/cover.jpg')
+        ->and($config->proofreadThreshold)->toBe(5)
+        ->and($config->collapseExamples)->toBeTrue()
+        ->and($config->showImages)->toBeFalse()
+        ->and($config->hasGlobalRuleNumbers())->toBeTrue()
         ->and($config->proofreadThreshold())->toBe(5);
+});
+
+test('SystemConfig::toArray serialises to the expected shape', function (): void {
+    $config = SystemConfig::fromArray([
+        'global_rule_numbers' => true,
+        'toc_depth' => 2,
+        'cover_image' => null,
+    ]);
+
+    expect($config->toArray())->toBe([
+        'global_rule_numbers' => true,
+        'toc_depth' => 2,
+        'cover_image' => null,
+        'proofread_threshold' => 3,
+        'collapse_examples' => false,
+        'show_images' => true,
+    ]);
 });
 
 test('SystemConfig::withTocDepth replaces toc_depth and preserves other fields', function (): void {
@@ -41,42 +75,4 @@ test('SystemConfig::withTocDepth replaces toc_depth and preserves other fields',
         'show_images' => false,
     ])
         ->and($config->tocDepth)->toBe(3);
-});
-
-test('system config cover_image rule accepts only http and https urls', function (): void {
-    $request = new class
-    {
-        use ValidatesSystemConfig;
-
-        /**
-         * @return array<string, mixed>
-         */
-        public function rules(): array
-        {
-            return $this->systemConfigRules();
-        }
-
-        /**
-         * @return array<string, mixed>
-         */
-        public function validated(): array
-        {
-            return [];
-        }
-    };
-
-    foreach (['http://example.com/cover.png', 'https://example.com/cover.png'] as $url) {
-        expect(Validator::make(['config' => ['cover_image' => $url]], $request->rules())->passes())->toBeTrue();
-    }
-
-    foreach ([
-        'data://example.com/cover.png',
-        'file://example.com/cover.png',
-        'view-source://example.com/cover.png',
-        'javascript:alert(1)',
-        'ftp://example.com/cover.png',
-        'not-a-url',
-    ] as $url) {
-        expect(Validator::make(['config' => ['cover_image' => $url]], $request->rules())->fails())->toBeTrue();
-    }
 });

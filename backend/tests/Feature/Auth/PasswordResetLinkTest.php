@@ -46,21 +46,17 @@ test('forgot password requests are throttled per email and IP', function (): voi
         ->assertOk();
 });
 
-test('email is required to request a reset link', function (): void {
-    postJson('/api/forgot-password', [])
+test('forgot password validates the email field', function (array $payload): void {
+    postJson('/api/forgot-password', $payload)
         ->assertUnprocessable()
         ->assertJsonValidationErrors('email');
-});
-
-test('email must be a valid email address to request a reset link', function (): void {
-    postJson('/api/forgot-password', ['email' => 'not-an-email'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('email');
-});
+})->with([
+    'email is required' => [[]],
+    'email must be valid' => [['email' => 'not-an-email']],
+]);
 
 test('an authenticated user cannot request a password reset link', function (): void {
     actingAs(User::factory()->create())
         ->postJson('/api/forgot-password', ['email' => 'jane@example.com'])
-        ->assertForbidden()
-        ->assertJson(['message' => 'Already authenticated.']);
+        ->assertForbidden();
 });

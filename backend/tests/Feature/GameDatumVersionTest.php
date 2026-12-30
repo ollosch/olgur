@@ -11,23 +11,6 @@ use App\Models\ModuleVersion;
 use App\Models\System;
 use App\Models\User;
 
-test('a game_datum_version can be created with factory defaults', function (): void {
-    $gameDatumVersion = GameDatumVersion::factory()->create();
-
-    expect($gameDatumVersion->id)->toBeString()
-        ->and($gameDatumVersion->game_datum_id)->toBeString()
-        ->and($gameDatumVersion->module_version_id)->toBeString()
-        ->and($gameDatumVersion->type)->toBeInstanceOf(GameDataType::class)
-        ->and($gameDatumVersion->slug)->toBeString()
-        ->and($gameDatumVersion->content)->toBeArray();
-});
-
-test('game_datum_version uses ulid primary key', function (): void {
-    $gameDatumVersion = GameDatumVersion::factory()->create();
-
-    expect($gameDatumVersion->id)->toBeString()->toHaveLength(26);
-});
-
 test('deleting a game_datum nullifies game_datum_id on its versions', function (): void {
     $gameDatum = GameDatum::factory()->create();
     $gameDatumVersion = GameDatumVersion::factory()->state(['game_datum_id' => $gameDatum->id])->create();
