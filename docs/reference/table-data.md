@@ -41,12 +41,13 @@ Context lookups reference a choice context. Modifier entries supply `values` map
 
 - Tracked generic table source YAML lives in `backend/resources/tables/asl/*.yaml`: only `ambush.yaml` (A11.4 Ambush modifier list) and `ift.yaml` (A7 Infantry Fire Table grid plus separate notes, IFT FP Modifiers and IFT DRM modifier lists), both verified against the authoritative PDFs.
 - `to-hit.yaml` and its imported `GameDatum` table were removed, and the former tracked TypeScript To Hit data/engine were removed from the Tank Tool per ADR-0003. The To Hit table is not a generic Table yet; it is planned as a basic semi-smart Table in the table-model work.
-- `App\Services\TableSourceCompiler` and `php artisan tables:compile [source] [--output=data/asl/asl_tables.json]` check only the YAML source envelope (mapping, allowed top-level keys, required `slug`/`name`/`title`/`blocks`, kebab-case slug, non-empty name, duplicate slug rejection).
+- `App\Services\TableSourceCompiler` and `php artisan tables:compile [source] [--output=data/asl/asl_tables.json]` check only the YAML source envelope (mapping, allowed top-level keys, required `slug`/`name`/`title`/`blocks`, kebab-case slug, non-empty name, duplicate slug rejection). `tables:compile` refuses to run when the application environment is `production`: it prints an error and exits non-zero before reading sources or writing output; there is no override flag.
 - The compiler compiles source files/directories into canonical table JSON rows (`{ slug, name, content }` sorted by slug, stable key order, pretty-printed with trailing newline) at the ignored import artifact `backend/data/asl/asl_tables.json`. Default command output: `Compiled 2 table(s)` with slugs `['ambush', 'ift']`.
 - `backend/data/asl/index.json` points its `tables` key at `asl_tables.json`. The generated JSON is not hand-edited.
 
 ## Table Import Contract
 
+- `import:game` and `GameImporter::execute()` refuse to run in production, reporting an error and failing before loading the import manifest or writing to the database; there is no override flag.
 - `ModuleDataImporter::importTables()` requires each table row's `content` to be an array before inserting and throws `DomainException` (`Invalid table "<slug>": content must be an array.`) otherwise, so `import:game` rolls back the transaction instead of storing an invalid row.
 - It trusts the nested table JSON and rule-token syntax while the generic table schema is unsettled; server-side table-content validation is removed until that schema is fixed.
 - Table JSON may contain multiple modules' tables. The ASL core module imports the two compiled generic tables; `import:game data/asl --fresh --no-interaction` reports 547 vehicles, 248 ordnance, and 2 tables.

@@ -30,6 +30,12 @@ final readonly class GameImporter
         GameImportOptions $options,
         ImportReporter $reporter,
     ): bool {
+        if (app()->isProduction()) {
+            $reporter->error('import:game is disabled in production.');
+
+            return false;
+        }
+
         $freshWithVersions = $options->freshWithVersions;
         $fresh = $options->fresh || $freshWithVersions;
 

@@ -1,6 +1,6 @@
 # Import Hardening: TOC Depth In Import Manifests And Production Guard
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: Owner grilling session on 2026-12-30 (features F06 corrected to `toc_depth` and F08).

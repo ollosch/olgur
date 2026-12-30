@@ -24,6 +24,12 @@ final class CompileFormations extends Command
 
     public function handle(): int
     {
+        if (app()->isProduction()) {
+            $this->error('formations:compile is disabled in production.');
+
+            return self::FAILURE;
+        }
+
         $manifestArgument = $this->argument('manifest');
         $manifest = is_string($manifestArgument) && $manifestArgument !== ''
             ? $manifestArgument

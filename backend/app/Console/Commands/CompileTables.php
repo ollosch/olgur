@@ -24,6 +24,12 @@ final class CompileTables extends Command
 
     public function handle(): int
     {
+        if (app()->isProduction()) {
+            $this->error('tables:compile is disabled in production.');
+
+            return self::FAILURE;
+        }
+
         $sourceArgument = $this->argument('source');
         $source = is_string($sourceArgument) && $sourceArgument !== ''
             ? $sourceArgument

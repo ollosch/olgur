@@ -28,6 +28,12 @@ final class ImportGame extends Command
 
     public function handle(): int
     {
+        if (app()->isProduction()) {
+            $this->error('import:game is disabled in production.');
+
+            return self::FAILURE;
+        }
+
         $rawUserEmail = $this->option('user');
         $rawVersion = $this->option('create-version');
 

@@ -60,3 +60,4 @@ Optional machine-readable review sections:
 - Optional one-off curation patch: `python3 backend/data/asl/scripts/curate_to_hit_exceptions.py`.
 - Compile generic tables: `docker exec olgur-workspace-1 php artisan tables:compile` (2 tables: `ambush`, `ift`; no `to-hit` YAML table).
 - Re-import: `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction` (547 vehicles, 248 ordnance, 2 tables).
+- `import:game`, `GameImporter::execute()`, and `tables:compile` refuse to run in production, reporting an error and failing before reading inputs or writing output/database; there is no override flag.
