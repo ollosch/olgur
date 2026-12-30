@@ -1,23 +1,31 @@
 # Next features and later discussions
 
-> **Review ADR-0003 before next Tank Tool/table work:** `docs/adr/0003-table-model.md` records the two-table-class model (DB-backed semi-smart tables as the default; complex tables get their own code) and the removal of the full To Hit process from the Tank Tool. Revisit the Tank Tool and table plans accordingly.
-
 ## Ollo's Todos
 - **ASOP content review:** Manually review the 8 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import.
-## Next Features
-### Draft these specs first after cleanup
-- **Proofreading redesign:** Decide the full proofreading model/permissions. Current direction: ANY Rule, root Index entry (children are implied; only root Index entries are proofread), and Game data row can be proofread. Backend `game_datum` proofread support is retained meanwhile.
-- **Table modifier buckets:** Generic Tables support only modifier buckets (e.g. Firepower, Die Roll Modifier); clicking a modifier adds it to its matching bucket. No other logic beyond UI chrome. Replace/update the outdated `.scratch/semi-smart-tables/spec.md` direction.
+- Decide on CG SSR Links, especially in ASL index.
+  - MAYBE: Pull P,Q,CG index entries into modules. Only keep core in core.
+- Rename Chapters 99 to "Footnotes"
+- Convert "Case A" to a link in the rules and elsewhere.
 
-### End-to-end tests
+## Next Features and Issues
+- **Remove conversion scripts and tests** from commits 31d98019 and the one after it. They were one offs.
+- **Table modifier buckets:** Generic Tables support only modifier buckets (e.g. Firepower, Die Roll Modifier); clicking a modifier adds it to its matching bucket. No other logic beyond UI chrome. Replace/update the outdated `.scratch/semi-smart-tables/spec.md` direction.
+- **Data manifests:** Check if we can Update `data/*/index.json` to a better format. Investigate Holland '44 import/index issues before using its data.
+- **Rule picker reference exclusion:** Normalize stored Rule references (including the reserved `core:` qualifier and ranges) before excluding already-linked Rules in `RuleSearchInput`/`EditIndexEntryDialog`.
+- **SOP popup/presentation follow-ups:** Consider routing popup nested lists and the settings popover through the shared rule-popup/portal seam so positioning, collision, dismissal, and narrow-panel fit match rule popups; nested-list triggers currently use a local hover/click panel. Revisit intro presentation if needed (intro is now hideable via its topic).
+- **Trim eager Index editor mounts and duplicate pager/hydration logic:** Mount `EditIndexEntryDialog` only when opened; share the search “more…” pager and result hydration between the overlay and Index tab; debounce/memoize overlay search if needed.
+- **Game-data singleton policy belongs in core?** The backend currently enforces one `sop` and one `formation` GameDatum per Module under the locked Draft mutation seam because Formation Manager expects a single roster accessor. Revisit whether formation singleton enforcement is tool-specific leakage into core and should instead be metadata-driven or owned by the tool.
+- **Existing embedded HTML tables:** Their known rendering issue is deferred. Do not remove or convert that content as part of other work.
+
+## End-to-end tests
 - **Small Playwright smoke suite:** Add browser-level e2e coverage for critical flows the unit/feature suites mock: registration/email verification, password reset session invalidation, post-login redirect sanitization, CSRF cookie/API base behavior, permission-gated UI actions, and public media access (`nosniff`). Keep it a focused smoke set rather than duplicating existing unit/feature coverage; install Playwright when prioritizing this work rather than mid-spec.
 
-### Tank Tool
+## Tank Tool
 - **HE vs vehicles (HE To Kill procedure):** Add the HE To Kill procedure against vehicles; the current To Kill engine rejects HE/SMOKE.
 - **ATT (Area Target Type) vs vehicles (C.1.5.5 IFT resolution/choice):** Add Area Target Type resolution against vehicles, including C.1.5.5 IFT resolution and the weapon/ammo choice.
 - **LATW rules spec (own To Hit tables/backblast):** Write a LATW rules spec covering LATW-specific To Hit tables and backblast; C3 LATW in AFPh/backblast is currently deferred.
 
-### Saving / Scenarios
+## Saving / Scenarios
 - **TEC deferred items:** Full save-game/scenario sections, PTO terrain conversion behavior, and broader tool bookmarks/favourites remain deferred; membership config + device copy is the current TEC persistence shape.
 - **Scenarios and Save games (deferred architecture; decisions captured, do not build yet):** Depend on Tools being available and are not part of Olgur core. The SOP viewer already exposes serializable preference state and a replaceable save adapter for future Scenario/Tool init/save hooks. Captured decisions:
   - **Vocabulary:** A **Game state** is a System-scoped collection of **Save sections**. A **Scenario** is a Module-provided Game state; a **Save game** is a player-owned Game state. Whether they are one entity or two remains open, but they share the payload shape. **Snapshot** stays reserved for publishing. The Arracourt Rules PDF in the BCS PDF set is the reference source for scenario setups and reinforcement information when Scenarios are built.
@@ -26,19 +34,12 @@
   - **Loading semantics:** Present sections overlay state; absent sections leave state untouched. No implicit "suggested settings". ASL Scenarios and Save games include SOP topic filters; BCS has none. Reset is a per-surface affordance, not universal (today the SOP topic filter and TEC preferences have Reset); a future save section would overlay the membership baseline without modifying it. Missing required Modules: partial load for available content plus a clear warning listing missing Modules; never auto-subscribe; unavailable sections preserved untouched. A shared save file loads as a Save game if required Modules are available and may work partially if not. BCS sections embed unit stats/state (self-contained); ASL Tank Tool bookmarks reference Module vehicle/ordnance data — the section owner decides embed vs reference.
   - **Config taxonomy:** Olgur preferences are device-only (colour scheme, content font size) and never part of a Game state. System configuration and Module configuration are shared server-side settings and never part of a Game state. Membership preferences are per-user per-System baselines (including feature settings such as SOP topic filters and TEC preferences); loading a Game state overlays without modifying the baseline.
   - **Persistence and sync:** Always save locally in IndexedDB behind a replaceable storage adapter first. Server `game_states` table (user-owned Save games only) and cloud sync are deferred; rules/game-data sync is one-way read-only and there is no offline write queue yet. User-owned cloud sync needs ownership policies, revisions, a conflict rule, deletion/tombstones, and an offline write queue; saving locally then loading and pressing Save online is feasible meanwhile. JSON file export/import is deferred. One slot is enough now but multiple named slots are wanted soon; build the save record list-capable without building the full Scenario/Save-game system.
-- **Existing embedded HTML tables:** Their known rendering issue is deferred. Do not remove or convert that content as part of other work.
-- **SOP popup/presentation follow-ups:** Consider routing popup nested lists and the settings popover through the shared rule-popup/portal seam so positioning, collision, dismissal, and narrow-panel fit match rule popups; nested-list triggers currently use a local hover/click panel. Revisit intro presentation if needed (intro is now hideable via its topic).
-- **Data manifests:** Update `data/*/index.json` to a better format. Investigate Holland '44 import/index issues before using its data.
-- **Reader panel refinement:** The panel sizes and left-panel dock threshold are provisional; refine them through use.
+
+## Maybe
+- **Split backend tests** into suites? The complete run takes a "long" time.
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
-- **Rule picker reference exclusion:** Normalize stored Rule references (including the reserved `core:` qualifier and ranges) before excluding already-linked Rules in `RuleSearchInput`/`EditIndexEntryDialog`.
-- **Trim eager Index editor mounts and duplicate pager/hydration logic:** Mount `EditIndexEntryDialog` only when opened; share the search “more…” pager and result hydration between the overlay and Index tab; debounce/memoize overlay search if needed.
-- **Game-data singleton policy belongs in core?** The backend currently enforces one `sop` and one `formation` GameDatum per Module under the locked Draft mutation seam because Formation Manager expects a single roster accessor. Revisit whether formation singleton enforcement is tool-specific leakage into core and should instead be metadata-driven or owned by the tool.
 
 ## Postponed or not part of the baseline
-- **Proofreading:** Temporary and experimental; postpone for now. Preserve the existing legacy flag and stored role data; do not redesign permissions as part of it. The proofread list and UI cover only Rules and Index entries; SOP/game-data proofread UI is removed while backend game-datum proofread support remains for this redesign.
-  - **Proofreading permissions — revisit:** `memberships.proofreader` already exists per System. Decide whether proofreading is still needed before investing further in its UX; current direction is that system admins can grant proofreading to any member, while admins and module editors can proofread by default.
-  - **Later:** Decide whether a proofreader should read Draft content. Today a legacy proofreader can proofread Released content but has no Draft access; granting Draft access is a permission change and needs its own decision.
 - **Offline Rule images:** Not important for now. Preserve existing on-demand image caching; automatic prefetching is postponed.
 - **Name-first sign-in:** Explore asking for the user's name first, then showing available offline Systems when offline or asking for a password when online. Decide how user selection and offline identity relate to device-owned cached content.
 - **Multiple active Modules:** Revisit Core plus several optional Modules when a concrete use case needs them; Core plus at most one is the current direction.
