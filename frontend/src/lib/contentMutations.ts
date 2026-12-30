@@ -3,15 +3,21 @@ import type { ApiResult } from '@/lib/http'
 import {
   buildIndexEntryUpdateRequest,
   buildRuleAmendRequest,
+  buildRuleCreateRequest,
   buildRuleUpdateRequest,
 } from '@/lib/contentEditPayloads'
-import type { IndexEntryEditValues, RuleUpdateValues } from '@/lib/contentEditPayloads'
+import type {
+  IndexEntryEditValues,
+  RuleCreateValues,
+  RuleUpdateValues,
+} from '@/lib/contentEditPayloads'
 import { normalizeOutgoingContent } from '@/lib/contentText'
 import type { ContentKind } from '@/lib/contentKinds'
 import type {
   AmendVersionRequest,
   ApiResource,
   ContentMode,
+  CreateRuleRequest,
   IndexEntry,
   Rule,
   RuleDeletionMode,
@@ -45,6 +51,14 @@ export function locateAndReplace<T extends { id: string }>(
   const current = items[index]!
   const next = typeof change === 'function' ? (change as (entity: T) => T)(current) : change
   return items.map((item, position) => (position === index ? next : item))
+}
+
+/**
+ * The one Rule append rule for the loaded content and the saved copy: a
+ * created Rule goes after the existing list without touching any other Rule.
+ */
+export function appendRule(rules: Rule[], rule: Rule): Rule[] {
+  return [...rules, rule]
 }
 
 /**
@@ -141,6 +155,7 @@ export interface ContentMutationDeps {
   /** Refresh the manifest after a Released amendment. */
   refreshManifest(systemId: string): Promise<void>
   /** Authenticated HTTP write helpers supplied by the content store. */
+  post<T, D = unknown>(url: string, data: D): Promise<ApiResult<T>>
   put<T, D = unknown>(url: string, data: D): Promise<ApiResult<T>>
   patch<T, D = unknown>(url: string, data: D): Promise<ApiResult<T>>
   del<T, D = unknown>(url: string, data?: D): Promise<ApiResult<T>>
@@ -153,6 +168,11 @@ export interface ContentMutationDeps {
  * No caller holds the entity it edits or decides which source is patched.
  */
 export interface ContentMutationSeam {
+  createRule(
+    systemId: string,
+    moduleId: string,
+    values: RuleCreateValues,
+  ): Promise<ApiResult<Rule>>
   updateRule(
     systemId: string,
     moduleId: string,
@@ -258,6 +278,26 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
     )
   }
 
+  async function applyRuleAppend(
+    systemId: string,
+    moduleId: string,
+    rule: Rule,
+    source: MutationSource,
+    live: boolean,
+  ): Promise<void> {
+    if (live) {
+      const loaded = deps.loadedRules(moduleId)
+      if (loaded) deps.storeRules(moduleId, appendRule(loaded, rule))
+    }
+    await mirrorSavedCopy(
+      systemId,
+      moduleId,
+      'rules',
+      (items: Rule[]) => appendRule(items, rule),
+      source,
+    )
+  }
+
   async function applyRuleDelete(
     systemId: string,
     moduleId: string,
@@ -280,6 +320,33 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
   }
 
   return {
+    async createRule(systemId, moduleId, values) {
+      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
+        return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
+      }
+
+      const result = await deps.post<ApiResource<Rule>, CreateRuleRequest>(
+        `/systems/${systemId}/modules/${moduleId}/rules`,
+        buildRuleCreateRequest(values),
+      )
+
+      if (!result.ok) return result
+
+      const raw = markRaw(result.data.data)
+      const stored = markRaw({
+        ...raw,
+        content: normalizeOutgoingContent(raw.content),
+      })
+      await applyRuleAppend(
+        systemId,
+        moduleId,
+        stored,
+        { source: 'draft' },
+        deps.usesDraftContent(moduleId),
+      )
+      return { ok: true, data: stored }
+    },
+
     async updateRule(systemId, moduleId, ruleId, values) {
       if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
         return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }

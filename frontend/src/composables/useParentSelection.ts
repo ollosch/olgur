@@ -3,8 +3,11 @@ import type { ComputedRef } from 'vue'
 
 /** Everything a parent picker needs from one entity kind. */
 export interface ParentSelectionOptions<T extends { id: string }> {
-  /** The entity being edited; it cannot become its own parent. */
-  entityId: () => string
+  /**
+   * The entity being edited; it cannot become its own parent. Use `null` for a
+   * new entity that does not exist yet.
+   */
+  entityId: () => string | null
   /** The parent currently stored in the form. */
   parentId: () => string | null | undefined
   /** The direct children of an entity, from the displayed content. */
@@ -17,10 +20,11 @@ export interface ParentSelectionOptions<T extends { id: string }> {
 
 /** Every id in the subtree rooted at `rootId`, including the root itself. */
 export function collectSubtreeIds<T extends { id: string }>(
-  rootId: string,
+  rootId: string | null,
   childrenOf: (id: string) => readonly T[],
 ): Set<string> {
   const result = new Set<string>()
+  if (rootId === null) return result
   const queue = [rootId]
   while (queue.length > 0) {
     const current = queue.shift()!

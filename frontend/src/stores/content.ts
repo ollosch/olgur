@@ -20,6 +20,7 @@ import type {
 import { createContentMutations } from '@/lib/contentMutations'
 import type {
   IndexEntryEditValues,
+  RuleCreateValues,
   RuleUpdateValues,
 } from '@/lib/contentEditPayloads'
 import { parseFormationRoster } from '@/tools/formation-manager/lib/formationRoster'
@@ -284,7 +285,7 @@ type SourceRead<T> =
   | { ok: false; reason: 'unavailable' | 'missing' | 'failed' | 'stale' }
 
 export const useContentStore = defineStore('content', () => {
-  const { get, put, patch, del, loading } = useApi()
+  const { get, post, put, patch, del, loading } = useApi()
   const systemStore = useSystemStore()
   const membershipStore = useMembershipStore()
   const readerContextStore = useReaderContextStore()
@@ -1490,6 +1491,7 @@ export const useContentStore = defineStore('content', () => {
     },
     patchSavedCopy: (systemId, moduleId, source, kind, change, expectedVersionId) =>
       patchCachedSource(systemId, moduleId, source, kind, change, { expectedVersionId }),
+    post,
     put,
     patch,
     del,
@@ -1890,6 +1892,14 @@ export const useContentStore = defineStore('content', () => {
     return loadContentKind(systemId, moduleId, contentKindAdapters.rules, options)
   }
 
+  function createRule(
+    systemId: string,
+    moduleId: string,
+    values: RuleCreateValues,
+  ): Promise<ApiResult<Rule>> {
+    return mutations.createRule(systemId, moduleId, values)
+  }
+
   function updateRule(
     systemId: string,
     moduleId: string,
@@ -2220,6 +2230,7 @@ export const useContentStore = defineStore('content', () => {
     reloadReleasedContent,
     fetchRules,
     fetchRuleComparison,
+    createRule,
     updateRule,
     amendReleasedRule,
     updateIndexEntry,

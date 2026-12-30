@@ -5,8 +5,9 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useBookmarkStore } from '@/stores/bookmarks'
 import { useContentStore } from '@/stores/content'
 import { useLeftPanelStore } from '@/stores/leftPanel'
-import { Crosshair, Pencil, Star, Trash2, Wrench } from '@lucide/vue'
+import { Crosshair, Pencil, Plus, Star, Trash2, Wrench } from '@lucide/vue'
 import EditRuleDialog from '@/components/systems/EditRuleDialog.vue'
+import CreateRuleDialog from '@/components/systems/CreateRuleDialog.vue'
 import DeleteRuleDialog from '@/components/systems/DeleteRuleDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import RetrofixDialog from '@/components/versions/RetrofixDialog.vue'
@@ -36,6 +37,7 @@ const bookmarkMode = computed(() => contentStore.contentModeFor(props.rule.modul
 
 const editDialogOpen = ref(false)
 const editingRule = ref<Rule | null>(null)
+const createDialogOpen = ref(false)
 
 const deleteDialogOpen = ref(false)
 const deletingRule = ref<Rule | null>(null)
@@ -108,6 +110,15 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
     <div
       class="flex items-center gap-1 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
     >
+      <button
+        v-if="canEditDraft"
+        class="p-1 rounded hover:bg-muted/40 transition-colors"
+        title="Add rule"
+        data-test="add-rule"
+        @click="createDialogOpen = true"
+      >
+        <Plus class="w-3.5 h-3.5 text-muted-foreground" />
+      </button>
       <button
         v-if="canEditDraft"
         class="p-1 rounded hover:bg-muted/40 transition-colors"
@@ -191,6 +202,15 @@ const childRules = computed((): Rule[] => props.childrenMap.get(props.rule.id) ?
       />
     </div>
   </template>
+
+  <CreateRuleDialog
+    v-if="canEditDraft && createDialogOpen"
+    :open="createDialogOpen"
+    :module-id="rule.module_id"
+    :default-parent-id="rule.id"
+    @update:open="createDialogOpen = $event"
+    @created="emit('selectRule', $event)"
+  />
 
   <EditRuleDialog
     v-if="editingRule"

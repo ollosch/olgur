@@ -1,6 +1,6 @@
 # Create Rule UI
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: Owner grilling session on 2026-12-30 (feature F01).

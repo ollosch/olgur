@@ -156,6 +156,86 @@ describe('content mutations keep the saved copy current', () => {
     ])
   })
 
+  it('keeps a created Draft Rule in the loaded and saved content after switching away and back', async () => {
+    const store = await seedLoadedDraft({
+      rules: [makeRule('r1', { number: '1', title: 'Root' })],
+      releasedRules: [makeSnapshot('r1')],
+    })
+    await store.fetchRules('sys1', 'mod1')
+    const created = makeRule('r2', {
+      number: '1.1',
+      title: 'Created child',
+      content: 'new\ntext',
+      parent_id: 'r1',
+      sort_order: 2,
+    })
+    contentSource.respondTo('post', '/systems/sys1/modules/mod1/rules', {
+      ok: true,
+      data: { data: created },
+    })
+
+    const result = await store.createRule('sys1', 'mod1', {
+      number: '1.1',
+      title: 'Created child',
+      content: 'new\r\ntext',
+      parent_id: 'r1',
+      sort_order: 2,
+    })
+
+    expect(result.ok).toBe(true)
+    expect(contentSource.writes('post')[0]?.body).toEqual({
+      number: '1.1',
+      title: 'Created child',
+      content: 'new\ntext',
+      parent_id: 'r1',
+      sort_order: 2,
+    })
+    expect(store.rulesById.get('r2')).toMatchObject({
+      parent_id: 'r1',
+      title: 'Created child',
+      content: 'new\ntext',
+    })
+
+    await store.switchViewMode('release')
+    expect(store.rulesById.has('r2')).toBe(false)
+
+    await store.switchViewMode('draft')
+    expect(store.rulesById.get('r2')?.title).toBe('Created child')
+    expect(
+      ((contentSource.savedCopy('draft', 'rules')?.items ?? []) as Rule[]).map((rule) => rule.id),
+    ).toEqual(['r1', 'r2'])
+    expect(contentSource.draftReads('rules', 'mod1')).toBe(0)
+  })
+
+  it('adds a created Draft Rule only to the saved copy while Released content is displayed', async () => {
+    const store = await seedLoadedDraft({
+      rules: [makeRule('r1')],
+      releasedRules: [makeSnapshot('r1')],
+    })
+    await store.switchViewMode('release')
+    const created = makeRule('r2', { number: '2', title: 'New root' })
+    contentSource.respondTo('post', '/systems/sys1/modules/mod1/rules', {
+      ok: true,
+      data: { data: created },
+    })
+
+    await store.createRule('sys1', 'mod1', {
+      number: '2',
+      title: 'New root',
+      content: 'body',
+      parent_id: null,
+      sort_order: 1,
+    })
+
+    expect(store.rulesById.has('r2')).toBe(false)
+    expect(
+      ((contentSource.savedCopy('draft', 'rules')?.items ?? []) as Rule[]).map((rule) => rule.id),
+    ).toEqual(['r1', 'r2'])
+
+    await store.switchViewMode('draft')
+    expect(store.rulesById.has('r2')).toBe(true)
+  })
+
   it('keeps the displayed Released Rule when a Draft delete runs from the Release view', async () => {
     const store = await seedLoadedDraft({
       rules: [makeRule('r1'), makeRule('r2')],

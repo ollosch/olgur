@@ -6,7 +6,9 @@ import { usePanelFocus } from '@/composables/usePanelFocus'
 import { useRuleSelection } from '@/composables/useRuleSelection'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, X, TreePine, NotebookText } from '@lucide/vue'
+import { ChevronRight, ChevronDown, Bookmark, History, Pin, PinOff, Plus, X, TreePine, NotebookText } from '@lucide/vue'
+import type { Rule } from '@/types/domain'
+import CreateRuleDialog from '@/components/systems/CreateRuleDialog.vue'
 import RuleTreeNode from '@/components/systems/RuleTreeNode.vue'
 import IndexTab from '@/components/systems/IndexTab.vue'
 import HistoryTab from '@/components/systems/HistoryTab.vue'
@@ -22,6 +24,31 @@ const treeFocusTarget = computed(
 )
 const showPinControl = computed(() => panelStore.screenSize === 'small')
 const overlaySurface = computed(() => panelStore.visibility === 'hover')
+
+// ---------------------------------------------------------------------------
+// Root-Level Rule creation
+// ---------------------------------------------------------------------------
+
+const createDialogOpen = ref(false)
+const createModuleId = ref<string | null>(null)
+
+const rootCreateModules = computed(() =>
+  contentStore.activeModules.filter((mod) => contentStore.canEditContent(mod.id)),
+)
+
+function canCreateInModule(moduleId: string): boolean {
+  return contentStore.canEditContent(moduleId)
+}
+
+function openCreateRule(moduleId: string): void {
+  createModuleId.value = moduleId
+  createDialogOpen.value = true
+}
+
+function handleRuleCreated(rule: Rule): void {
+  if (createModuleId.value) panelStore.expandedModuleIds.add(createModuleId.value)
+  selectRule(rule)
+}
 
 // ---------------------------------------------------------------------------
 // Tree container ref for focus/scroll queries
@@ -137,6 +164,16 @@ watch(
         <div ref="treeContainerRef" class="py-4" data-tree-container @keydown="onTreeKeyDown">
           <!-- Flat tree for systems with globally unique rule numbers -->
           <template v-if="contentStore.globalRuleNumbers">
+            <div v-if="rootCreateModules.length > 0" data-test="root-rule-actions"
+              class="flex flex-col gap-0.5 px-3 pb-2">
+              <button v-for="mod in rootCreateModules" :key="mod.id" type="button"
+                class="flex items-center gap-1.5 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted/40 hover:text-foreground transition-colors"
+                title="Add root rule" :aria-label="`Add root rule to ${mod.name}`"
+                :data-module-id="mod.id" data-test="add-root-rule" @click="openCreateRule(mod.id)">
+                <Plus class="w-3 h-3 shrink-0" />
+                <span class="truncate">{{ mod.name }}</span>
+              </button>
+            </div>
             <RuleTreeNode v-for="rule in contentStore.flatRootRules" :key="rule.id" :rule="rule"
               :children-map="contentStore.childrenMap" :selected-id="selectedRule?.id ?? null" :depth="1"
               @select="selectRule" />
@@ -145,14 +182,22 @@ watch(
           <!-- Per-module tree otherwise -->
           <template v-else>
             <div v-for="mod in contentStore.activeModules" :key="mod.id" class="mb-2">
-              <button class="w-full flex items-center gap-2 px-4 py-2 hover:bg-muted/30 transition-colors text-left"
-                @click="panelStore.toggleModule(mod.id)">
-                <component :is="panelStore.expandedModuleIds.has(mod.id) ? ChevronDown : ChevronRight"
-                  class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                <span class="text-xs text-primary font-semibold uppercase tracking-wide">
-                  {{ mod.name }}
-                </span>
-              </button>
+              <div class="flex items-center pr-2">
+                <button class="flex-1 flex items-center gap-2 px-4 py-2 hover:bg-muted/30 transition-colors text-left"
+                  @click="panelStore.toggleModule(mod.id)">
+                  <component :is="panelStore.expandedModuleIds.has(mod.id) ? ChevronDown : ChevronRight"
+                    class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  <span class="text-xs text-primary font-semibold uppercase tracking-wide">
+                    {{ mod.name }}
+                  </span>
+                </button>
+                <button v-if="canCreateInModule(mod.id)" type="button"
+                  class="shrink-0 p-1 rounded hover:bg-muted/40 transition-colors"
+                  title="Add root rule" :aria-label="`Add root rule to ${mod.name}`"
+                  :data-module-id="mod.id" data-test="add-root-rule" @click="openCreateRule(mod.id)">
+                  <Plus class="w-3.5 h-3.5 text-muted-foreground" />
+                </button>
+              </div>
 
               <div v-if="panelStore.expandedModuleIds.has(mod.id)">
                 <RuleTreeNode v-for="rule in contentStore.rootRulesFor(mod.id)" :key="rule.id" :rule="rule"
@@ -185,4 +230,13 @@ watch(
       <HistoryTab :focus-target="focusTarget" />
     </TabsContent>
   </Tabs>
+
+  <CreateRuleDialog
+    v-if="createModuleId && createDialogOpen"
+    :open="createDialogOpen"
+    :module-id="createModuleId"
+    :default-parent-id="null"
+    @update:open="createDialogOpen = $event"
+    @created="handleRuleCreated"
+  />
 </template>

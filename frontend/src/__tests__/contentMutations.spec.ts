@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  appendRule,
   createContentMutations,
   locateAndReplace,
   removeRuleSubtree,
@@ -37,7 +38,7 @@ interface SavedCopyCall {
 }
 
 interface WriteCall {
-  method: 'put' | 'patch' | 'del'
+  method: 'post' | 'put' | 'patch' | 'del'
   url: string
   body: unknown
 }
@@ -93,6 +94,7 @@ function createHarness(seedRules: Rule[] = [], seedIndex: IndexEntry[] = []) {
         savedIndex[source] = patchIndex(savedIndex[source])
       }
     },
+    post: <T, D = unknown>(url: string, data: D) => write<T>('post', url, data),
     put: <T, D = unknown>(url: string, data: D) => write<T>('put', url, data),
     patch: <T, D = unknown>(url: string, data: D) => write<T>('patch', url, data),
     del: <T, D = unknown>(url: string, data?: D) => write<T>('del', url, data),
@@ -157,6 +159,19 @@ describe('one locate-and-replace rule', () => {
     const rules = [makeRule('r1')]
 
     expect(locateAndReplace(rules, 'missing', makeRule('missing'))).toBe(rules)
+  })
+})
+
+describe('one Rule append rule', () => {
+  it('appends a new Rule after the existing ones without touching their identity', () => {
+    const first = makeRule('r1')
+    const created = makeRule('r2')
+
+    const next = appendRule([first], created)
+
+    expect(next.map((rule) => rule.id)).toEqual(['r1', 'r2'])
+    expect(next[0]).toBe(first)
+    expect(next[1]).toBe(created)
   })
 })
 
@@ -360,6 +375,106 @@ describe('the content mutation seam full Rule write path', () => {
     const result = await harness.seam.updateRule('sys1', 'mod1', 'r1', updateValues)
 
     expect(result).toEqual({ ok: false, errors: { title: 'Title is required.' } })
+    expect(harness.liveRules['mod1']).toBe(liveBefore)
+    expect(harness.savedRules('draft')).toBe(savedBefore)
+    expect(harness.savedCalls).toEqual([])
+  })
+})
+
+describe('the content mutation seam full Rule create path', () => {
+  const createValues = {
+    number: '1.r2',
+    title: 'New rule',
+    content: 'new\r\ntext',
+    parent_id: 'r1',
+    sort_order: 3,
+  }
+
+  it('denies createRule when read-only or without Draft permission before requesting', async () => {
+    const harness = createHarness([makeRule('r1')])
+    harness.setReadOnly(true)
+
+    const readOnlyResult = await harness.seam.createRule('sys1', 'mod1', createValues)
+    expect(readOnlyResult).toEqual({
+      ok: false,
+      errors: { form: 'Sign in and reconnect to save changes.' },
+    })
+
+    harness.setReadOnly(false)
+    harness.setCanViewDraft(false)
+    const unpermittedResult = await harness.seam.createRule('sys1', 'mod1', createValues)
+    expect(unpermittedResult).toEqual({
+      ok: false,
+      errors: { form: 'Sign in and reconnect to save changes.' },
+    })
+
+    expect(harness.writes).toEqual([])
+    expect(harness.liveRules['mod1']?.map((rule) => rule.id)).toEqual(['r1'])
+    expect(harness.savedRules('draft').map((rule) => rule.id)).toEqual(['r1'])
+    expect(harness.savedCalls).toEqual([])
+  })
+
+  it('POSTs the normalized create body and appends the Rule to loaded and saved Draft copies', async () => {
+    const harness = createHarness([makeRule('r1')])
+    const created = makeRule('r2', 'r1', { title: 'New rule', content: 'wire\r\ntext', sort_order: 3 })
+    harness.respond('post', { ok: true, data: { data: created } })
+
+    const result = await harness.seam.createRule('sys1', 'mod1', createValues)
+
+    expect(harness.writes).toEqual([
+      {
+        method: 'post',
+        url: '/systems/sys1/modules/mod1/rules',
+        body: {
+          number: '1.r2',
+          title: 'New rule',
+          content: 'new\ntext',
+          parent_id: 'r1',
+          sort_order: 3,
+        },
+      },
+    ])
+    expect(result).toMatchObject({
+      ok: true,
+      data: { id: 'r2', title: 'New rule', content: 'wire\ntext' },
+    })
+    expect(harness.liveRules['mod1']?.map((rule) => rule.id)).toEqual(['r1', 'r2'])
+    expect(harness.savedRules('draft').map((rule) => rule.id)).toEqual(['r1', 'r2'])
+    expect(harness.savedRules('draft')[1]?.content).toBe('wire\ntext')
+    expect(harness.savedCalls).toEqual([
+      {
+        systemId: 'sys1',
+        moduleId: 'mod1',
+        source: 'draft',
+        kind: 'rules',
+        expectedVersionId: undefined,
+      },
+    ])
+  })
+
+  it('appends only to the saved Draft copy when Released content is displayed', async () => {
+    const harness = createHarness([makeRule('r1')])
+    harness.setUsesDraftContent(false)
+    harness.respond('post', {
+      ok: true,
+      data: { data: makeRule('r2', 'r1', { title: 'New rule', sort_order: 3 }) },
+    })
+
+    await harness.seam.createRule('sys1', 'mod1', createValues)
+
+    expect(harness.liveRules['mod1']?.map((rule) => rule.id)).toEqual(['r1'])
+    expect(harness.savedRules('draft').map((rule) => rule.id)).toEqual(['r1', 'r2'])
+  })
+
+  it('leaves live content and saved copies untouched when createRule fails', async () => {
+    const harness = createHarness([makeRule('r1')])
+    harness.respond('post', { ok: false, errors: { number: 'Number is required.' } })
+    const liveBefore = harness.liveRules['mod1']
+    const savedBefore = harness.savedRules('draft')
+
+    const result = await harness.seam.createRule('sys1', 'mod1', createValues)
+
+    expect(result).toEqual({ ok: false, errors: { number: 'Number is required.' } })
     expect(harness.liveRules['mod1']).toBe(liveBefore)
     expect(harness.savedRules('draft')).toBe(savedBefore)
     expect(harness.savedCalls).toEqual([])

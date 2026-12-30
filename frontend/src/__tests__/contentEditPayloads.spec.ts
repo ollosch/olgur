@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildIndexEntryUpdateRequest,
   buildRuleAmendRequest,
+  buildRuleCreateRequest,
   buildRuleUpdateRequest,
 } from '@/lib/contentEditPayloads'
 
@@ -56,6 +57,43 @@ describe('buildRuleUpdateRequest', () => {
     )
 
     expect(body.content).toBe('First line\nSecond line\nThird line')
+  })
+})
+
+describe('buildRuleCreateRequest', () => {
+  it('sends every rule field with an absent parent normalized to null', () => {
+    const body = buildRuleCreateRequest({
+      number: 'A.1',
+      title: 'Ambush',
+      content: 'First line\nSecond line',
+      sort_order: 4,
+    })
+
+    expect(body).toEqual({
+      number: 'A.1',
+      title: 'Ambush',
+      content: 'First line\nSecond line',
+      parent_id: null,
+      sort_order: 4,
+    })
+  })
+
+  it('keeps the selected parent and normalizes CRLF and bare CR line endings to canonical LF', () => {
+    const body = buildRuleCreateRequest({
+      number: 'A.1.2',
+      title: 'Child rule',
+      content: 'First line\r\nSecond line\rThird line',
+      parent_id: 'rule-parent',
+      sort_order: 0,
+    })
+
+    expect(body).toEqual({
+      number: 'A.1.2',
+      title: 'Child rule',
+      content: 'First line\nSecond line\nThird line',
+      parent_id: 'rule-parent',
+      sort_order: 0,
+    })
   })
 })
 

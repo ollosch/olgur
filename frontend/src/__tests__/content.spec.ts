@@ -1262,6 +1262,13 @@ describe('useContentStore', () => {
       const store = useContentStore()
       store.setLocalReader(true)
 
+      const createResult = await store.createRule('sys1', 'mod1', {
+        number: '1',
+        title: 'Title',
+        content: 'Content',
+        parent_id: null,
+        sort_order: 0,
+      })
       const ruleResult = await store.updateRule('sys1', 'mod1', 'r1', {
         number: '1',
         title: 'Title',
@@ -1275,6 +1282,10 @@ describe('useContentStore', () => {
       })
       const deleteResult = await store.deleteRule('sys1', 'mod1', 'r1', 'recursive')
 
+      expect(createResult).toEqual({
+        ok: false,
+        errors: { form: 'Sign in and reconnect to save changes.' },
+      })
       expect(ruleResult).toEqual({
         ok: false,
         errors: { form: 'Sign in and reconnect to save changes.' },

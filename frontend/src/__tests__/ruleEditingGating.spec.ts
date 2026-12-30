@@ -80,6 +80,7 @@ describe('authoring controls consume capability reads', () => {
       const wrapper = mountRule()
 
       expect(wrapper.find('button[title="Edit rule"]').exists()).toBe(true)
+      expect(wrapper.find('button[title="Add rule"]').exists()).toBe(true)
       expect(wrapper.find('button[title="Delete rule"]').exists()).toBe(true)
     })
 
@@ -91,6 +92,7 @@ describe('authoring controls consume capability reads', () => {
       const wrapper = mountRule()
 
       expect(wrapper.find('button[title="Edit rule"]').exists()).toBe(false)
+      expect(wrapper.find('button[title="Add rule"]').exists()).toBe(false)
       expect(wrapper.find('button[title="Delete rule"]').exists()).toBe(false)
     })
 

@@ -1,5 +1,6 @@
 import type {
   AmendVersionRequest,
+  CreateRuleRequest,
   Rule,
   UpdateIndexEntryRequest,
   UpdateRuleRequest,
@@ -20,6 +21,22 @@ export interface RuleEditValues {
 /** Domain values and stored metadata for one Rule update write. */
 export interface RuleUpdateValues extends RuleEditValues {
   sort_order: number
+}
+
+/** Domain values and computed sibling order for one Rule create write. */
+export interface RuleCreateValues extends RuleEditValues {
+  sort_order: number
+}
+
+/** One Rule create body for the create dialog and the mutation seam. */
+export function buildRuleCreateRequest(values: RuleCreateValues): CreateRuleRequest {
+  return {
+    number: values.number,
+    title: values.title,
+    content: normalizeOutgoingContent(values.content),
+    parent_id: values.parent_id ?? null,
+    sort_order: values.sort_order,
+  }
 }
 
 /**

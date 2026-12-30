@@ -377,6 +377,14 @@ export interface UpdateIndexEntryRequest {
   }
 }
 
+export interface CreateRuleRequest {
+  number: string
+  title: string
+  content: string
+  parent_id: string | null
+  sort_order: number
+}
+
 export interface UpdateRuleRequest {
   number: string
   title: string
