@@ -20,12 +20,29 @@ export interface TableModifierColumn {
   label: string
 }
 
+export type TableBucketType = 'additive' | 'multiplicative'
+
+export interface TableBucket {
+  id: string
+  label: string
+  type: TableBucketType
+}
+
+export interface TableFactor {
+  numerator: number
+  denominator: number
+}
+
 export interface TableModifierEntry {
   id: string
   label: string
   value: TableScalar
   refs?: string[]
   style?: string
+  bucket?: string
+  amount?: number
+  manual?: boolean
+  factor?: TableFactor
 }
 
 export interface TableModifierListBlock {
@@ -91,5 +108,6 @@ export type TableBlock = TableModifierListBlock | TableGridBlock
 export interface TableDocument {
   title: string
   notes: TableNote[]
+  buckets: TableBucket[]
   blocks: TableBlock[]
 }

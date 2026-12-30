@@ -38,6 +38,7 @@ import type { TableDocument } from '@/tools/table/types'
 const ambushContent: TableDocument = {
   title: 'A11.4 Ambush',
   notes: [],
+  buckets: [{ id: 'drm', label: 'DRM', type: 'additive' }],
   blocks: [
     {
       id: 'drm',
@@ -48,9 +49,21 @@ const ambushContent: TableDocument = {
         { field: 'label', label: 'Cause' },
       ],
       entries: [
-        { id: 'cavalry', label: 'Cavalry, vehicle, pillbox', value: '+2' },
+        {
+          id: 'cavalry',
+          label: 'Cavalry, vehicle, pillbox',
+          value: '+2',
+          bucket: 'drm',
+          amount: 2,
+        },
         { id: 'leadership', label: 'Leadership if not alone', value: '+x' },
-        { id: 'concealed', label: 'Concealed', value: '-2' },
+        {
+          id: 'concealed',
+          label: 'Concealed',
+          value: '-2',
+          bucket: 'drm',
+          amount: -2,
+        },
       ],
     },
   ],
@@ -79,6 +92,10 @@ const iftContent: TableDocument = {
     { id: 'fn-a', marker: 'a', text: 'Not applicable to ordnance' },
     { id: 'fn-f', marker: 'f', text: 'FFMO/FFNAM not allowed' },
     { id: 'canister-firepower', text: 'C# = Canister Firepower' },
+  ],
+  buckets: [
+    { id: 'drm', label: 'DRM', type: 'additive' },
+    { id: 'fp', label: 'FP', type: 'multiplicative' },
   ],
   blocks: [
     {
@@ -220,12 +237,16 @@ const iftContent: TableDocument = {
           label: 'Area Fire ({{L:A.7.2.3#A7.23}}); each',
           value: '×1/2',
           refs: ['fn-a'],
+          bucket: 'fp',
+          factor: { numerator: 1, denominator: 2 },
         },
         {
           id: 'area-fire-pinned',
           label: '• By Pinned firer',
           value: '×1/2',
           refs: ['fn-f'],
+          bucket: 'fp',
+          factor: { numerator: 1, denominator: 2 },
         },
       ],
     },
@@ -243,6 +264,8 @@ const iftContent: TableDocument = {
           label: 'vs Bicyclist ({{L:A.7.2.3#A7.23}})',
           value: '-1',
           refs: ['fn-a'],
+          bucket: 'drm',
+          amount: -1,
         },
         { id: 'thrown-dc', label: 'Thrown DC', value: '(+3 vs Thrower) +2', refs: ['fn-f'] },
       ],
@@ -372,6 +395,10 @@ describe('TableSurface', () => {
       'drm',
     ])
 
+    const ambushToggle = panel.find('[data-entry-id="cavalry"] [data-entry-toggle]')
+    await ambushToggle.trigger('click')
+    expect(panel.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('+2')
+
     table.value = makeIftDatum()
     await nextTick()
     panel = wrapper.find('[data-test="table-panel"]')
@@ -381,6 +408,8 @@ describe('TableSurface', () => {
       'fp-modifiers',
       'drm',
     ])
+    expect(panel.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('0')
+    expect(panel.find('[data-bucket-id="fp"] [data-bucket-total]').exists()).toBe(false)
   })
 })
 
@@ -478,6 +507,14 @@ describe('SystemView minimal table surface', () => {
     expect(panel.find('[data-table-title]').text()).toBe('A11.4 Ambush')
     expect(panel.text()).toContain('Cavalry, vehicle, pillbox')
     expect(panel.text()).toContain('+x')
+    const ambushSummary = panel.find('[data-table-summary]')
+    expect(ambushSummary.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('0')
+    const cavalryToggle = panel.find('[data-entry-id="cavalry"] [data-entry-toggle]')
+    expect(cavalryToggle.attributes('aria-pressed')).toBe('false')
+    await cavalryToggle.trigger('click')
+    expect(cavalryToggle.attributes('aria-pressed')).toBe('true')
+    expect(ambushSummary.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('+2')
+    expect(panel.find('[data-entry-id="leadership"] [data-entry-toggle]').exists()).toBe(false)
     let pickerInput = panel.find('[data-test="table-picker-input"]')
     expect((pickerInput.element as HTMLInputElement).value).toBe('A11.4 Ambush')
 
@@ -494,6 +531,10 @@ describe('SystemView minimal table surface', () => {
     panel = wrapper.find('[data-test="table-panel"]')
     pickerInput = panel.find('[data-test="table-picker-input"]')
     expect((pickerInput.element as HTMLInputElement).value).toBe('A11.4 Ambush')
+    expect(panel.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('0')
+    expect(panel.find('[data-entry-id="cavalry"] [data-entry-toggle]').attributes('aria-pressed')).toBe(
+      'false',
+    )
 
     await button.trigger('click')
     await flushPromises()
@@ -703,6 +744,34 @@ describe('SystemView minimal table surface', () => {
     expect(
       panel.find('[data-block-id="drm"] [data-entry-id="thrown-dc"] [data-entry-value]').text(),
     ).toBe('(+3 vs Thrower) +2')
+
+    const summary = panel.find('[data-table-summary]')
+    expect(summary.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('0')
+    expect(summary.find('[data-bucket-id="fp"] [data-bucket-total]').exists()).toBe(false)
+    const areaFireToggle = panel.find(
+      '[data-block-id="fp-modifiers"] [data-entry-id="area-fire"] [data-entry-toggle]',
+    )
+    await areaFireToggle.trigger('click')
+    expect(areaFireToggle.attributes('aria-pressed')).toBe('true')
+    expect(summary.find('[data-bucket-id="fp"] [data-bucket-total]').text()).toBe('×1/2')
+    expect(
+      panel.find(
+        '[data-block-id="fp-modifiers"] [data-entry-id="area-fire"] [data-entry-label] a[data-rule-number="A.7.2.3"]',
+      ).exists(),
+    ).toBe(true)
+    const vsBicyclistToggle = panel.find(
+      '[data-block-id="drm"] [data-entry-id="vs-bicyclist"] [data-entry-toggle]',
+    )
+    await vsBicyclistToggle.trigger('click')
+    expect(summary.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('-1')
+    expect(
+      panel.find('[data-block-id="drm"] [data-entry-id="thrown-dc"] [data-entry-toggle]').exists(),
+    ).toBe(false)
+    await summary.find('[data-table-clear]').trigger('click')
+    expect(areaFireToggle.attributes('aria-pressed')).toBe('false')
+    expect(vsBicyclistToggle.attributes('aria-pressed')).toBe('false')
+    expect(summary.find('[data-bucket-id="fp"] [data-bucket-total]').exists()).toBe(false)
+    expect(summary.find('[data-bucket-id="drm"] [data-bucket-total]').text()).toBe('0')
 
     const links = panel.findAll('a[data-rule-number="A.7.2.3"]')
     expect(links.length).toBeGreaterThanOrEqual(3)

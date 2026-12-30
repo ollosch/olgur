@@ -20,6 +20,7 @@ const portableGrid: TableDocument = {
     { id: 'dagger', marker: '†', text: 'Grid note {{L:A.11}}.', style: 'orange' },
     { id: 'star', marker: '★', text: 'Star note.', style: 'blue' },
   ],
+  buckets: [],
   blocks: [
     {
       id: 'grid',
@@ -144,6 +145,7 @@ describe('Generic grid block', () => {
     const wrapper = mountGrid({
       title: 'Sparse Grid',
       notes: [],
+      buckets: [],
       blocks: [
         {
           id: 'sparse',
@@ -339,6 +341,7 @@ describe('Generic grid block', () => {
     const wrapper = mountGrid({
       title: 'Parts Grid',
       notes: [{ id: 'bullet', marker: '•', text: 'Black TH# unless captured.', style: 'red' }],
+      buckets: [],
       blocks: [
         {
           id: 'parts',

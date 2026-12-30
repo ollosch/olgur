@@ -20,6 +20,7 @@ const portableTable: TableDocument = {
     { id: 'dagger', marker: '†', text: 'Night check {{L:A.11}}.', style: 'orange' },
     { id: 'plain', text: 'General note.' },
   ],
+  buckets: [],
   blocks: [
     {
       id: 'drm',

@@ -13,7 +13,7 @@ function makeTable(id: string, name: string, slug: string): GameDatum {
     type: 'table',
     slug,
     name,
-    content: { title: name, notes: [], blocks: [] },
+    content: { title: name, notes: [], buckets: [], blocks: [] },
   })
 }
 
