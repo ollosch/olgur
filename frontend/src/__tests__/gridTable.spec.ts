@@ -302,6 +302,99 @@ describe('Generic grid block', () => {
     expect(groupHeader.classes()).not.toContain('bg-primary/10')
   })
 
+  it('highlights the hovered row and column subtly and clears on leave without overriding click selection', async () => {
+    const wrapper = mountGrid()
+
+    const rowOne = wrapper.find('tr[data-grid-row][data-grid-row-id="row-one"]')
+    const rowTwo = wrapper.find('tr[data-grid-row][data-grid-row-id="row-two"]')
+    const hoveredCell = rowOne.find('td[data-grid-col="col-b"]')
+    const rowOneColA = rowOne.find('td[data-grid-col="col-a"]')
+    const rowOneColC = rowOne.find('td[data-grid-col="col-c"]')
+    const rowTwoColA = rowTwo.find('td[data-grid-col="col-a"]')
+    const rowTwoColB = rowTwo.find('td[data-grid-col="col-b"]')
+    const columnHeaderRow = wrapper.findAll('thead tr[data-grid-header-row]')[1]!
+    const headerColA = columnHeaderRow.find('th[data-grid-col="col-a"]')
+    const headerColB = columnHeaderRow.find('th[data-grid-col="col-b"]')
+
+    await hoveredCell.trigger('mouseenter')
+    expect(hoveredCell.classes()).toContain('bg-muted/60')
+    expect(hoveredCell.classes()).not.toContain('bg-primary/10')
+    expect(rowOneColA.classes()).toContain('bg-muted/60')
+    expect(rowOneColC.classes()).toContain('bg-muted/60')
+    expect(rowTwoColB.classes()).toContain('bg-muted/60')
+    expect(rowTwoColA.classes()).not.toContain('bg-muted/60')
+    expect(headerColB.classes()).toContain('bg-muted/60')
+    expect(headerColA.classes()).not.toContain('bg-muted/60')
+
+    await hoveredCell.trigger('mouseleave')
+    expect(hoveredCell.classes()).not.toContain('bg-muted/60')
+    expect(rowOneColA.classes()).not.toContain('bg-muted/60')
+    expect(rowTwoColB.classes()).not.toContain('bg-muted/60')
+    expect(headerColB.classes()).not.toContain('bg-muted/60')
+
+    // Hovering a column header highlights that column's body cells.
+    const columnBHeader = wrapper.find('[data-grid-header-col][data-grid-col="col-b"]')
+    await columnBHeader.trigger('mouseenter')
+    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
+    expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).toContain('bg-muted/60')
+    expect(rowTwoColA.classes()).not.toContain('bg-muted/60')
+
+    // Leaving the whole grid clears hover.
+    await wrapper.find('[data-grid-scroll]').trigger('mouseleave')
+    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
+    expect(rowTwo.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
+
+    // Click selection stays distinct and takes precedence over hover.
+    await rowOne.find('[data-grid-row-label]').trigger('click')
+    await hoveredCell.trigger('mouseenter')
+    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).toContain('bg-primary/10')
+    expect(rowOne.find('td[data-grid-col="col-b"]').classes()).not.toContain('bg-muted/60')
+    expect(rowOneColA.classes()).toContain('bg-primary/10')
+    expect(rowTwoColB.classes()).toContain('bg-muted/60')
+    expect(rowTwoColA.classes()).not.toContain('bg-muted/60')
+  })
+
+  it('makes the top header rows and left row-label column sticky in a two-axis scroll box', () => {
+    const wrapper = mountGrid()
+
+    const scroll = wrapper.find('[data-grid-scroll]')
+    expect(scroll.classes()).toEqual(
+      expect.arrayContaining(['overflow-auto', 'overflow-x-auto', 'max-h-[70vh]']),
+    )
+
+    const table = scroll.find('table[data-grid-table]')
+    expect(table.classes()).toEqual(
+      expect.arrayContaining(['border-separate', 'border-spacing-0']),
+    )
+
+    const headerRows = wrapper.findAll('thead tr[data-grid-header-row]')
+    for (const headerRow of headerRows) {
+      const corner = headerRow.find('th[data-grid-header-label]')
+      expect(corner.classes()).toEqual(
+        expect.arrayContaining(['sticky', 'top-0', 'left-0', 'z-30', 'bg-card']),
+      )
+    }
+
+    const columnHeaders = wrapper.findAll('thead th[data-grid-col]')
+    expect(columnHeaders.length).toBeGreaterThan(0)
+    for (const headerCell of columnHeaders) {
+      expect(headerCell.classes()).toEqual(
+        expect.arrayContaining(['sticky', 'top-0', 'z-20', 'bg-card']),
+      )
+    }
+
+    const rowOneLabelCell = wrapper.find(
+      'tbody tr[data-grid-row-id="row-one"] th[scope="row"]',
+    )
+    expect(rowOneLabelCell.classes()).toEqual(
+      expect.arrayContaining(['sticky', 'left-0', 'z-10', 'bg-card']),
+    )
+    expect(rowOneLabelCell.classes()).not.toContain('top-0')
+
+    const bodyCell = wrapper.find('tbody td[data-grid-cell]')
+    expect(bodyCell.classes()).not.toContain('sticky')
+  })
+
   it('renders multi-part cells and row-level note refs/styles generically', () => {
     const wrapper = mountGrid({
       title: 'Parts Grid',

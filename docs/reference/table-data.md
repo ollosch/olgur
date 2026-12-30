@@ -33,7 +33,7 @@ Context lookups reference a choice context. Modifier entries supply `values` map
 
 - The backend compiler retains support for the optional context and picker fields (used by synthetic fixtures/tests and available for future tables), but the committed ASL table sources (`ambush.yaml`, `ift.yaml`) are plain reference tables with no contexts/pickers.
 - Server-side table-content validation is removed until the generic table schema is settled: `importTables()` only requires each row's `content` to be an array.
-- The frontend generic Table surface is reference-only and ignores/does not render any context or picker metadata; generic Table rendering (`GameTable`/`ModifierListBlock`/`GridBlock`/`TableNoteRefs`/`tableStyles`) is unchanged.
+- The frontend generic Table surface is reference-only and ignores/does not render any context or picker metadata; generic Table rendering (`GameTable`/`ModifierListBlock`/`GridBlock`/`TableNoteRefs`/`tableStyles`) ignores context/picker metadata.
 - The ASL Tank Tool owns given-hit To Kill calculation from `tools/tank/lib/toKill.ts` and `tools/tank/lib/toKillTables.ts`, not from a generic Table or a `to-hit` GameDatum row (see [frontend/asl-tank-tool.md](frontend/asl-tank-tool.md)).
 - ASL systems use system-wide rule numbering (`global_rule_numbers: true`), which also applies to their rule/table links and rulespace.
 

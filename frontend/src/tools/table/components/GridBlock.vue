@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
 import TableNoteRefs from '@/tools/table/components/TableNoteRefs.vue'
 import { tableStyleClass } from '@/tools/table/lib/tableStyles'
@@ -42,6 +42,11 @@ const props = withDefaults(
 
 const activeRowId = ref<string | null>(null)
 const activeColumnId = ref<string | null>(null)
+const hoveredRowId = ref<string | null>(null)
+const hoveredColumnId = ref<string | null>(null)
+const scrollRef = ref<HTMLElement | null>(null)
+const headerRowTops = ref<number[]>([])
+let headerResizeObserver: ResizeObserver | null = null
 
 const headerRows = computed(() =>
   props.block.header.map((row) => ({
@@ -80,6 +85,39 @@ function toggleColumn(columnId: string): void {
   activeColumnId.value = activeColumnId.value === columnId ? null : columnId
 }
 
+function hoverCell(rowId: string, columnId: string): void {
+  hoveredRowId.value = rowId
+  hoveredColumnId.value = columnId
+}
+
+function leaveCell(rowId: string, columnId: string): void {
+  if (hoveredRowId.value === rowId) hoveredRowId.value = null
+  if (hoveredColumnId.value === columnId) hoveredColumnId.value = null
+}
+
+function hoverRow(rowId: string): void {
+  hoveredRowId.value = rowId
+  hoveredColumnId.value = null
+}
+
+function leaveRow(rowId: string): void {
+  if (hoveredRowId.value === rowId) hoveredRowId.value = null
+}
+
+function hoverColumn(columnId: string): void {
+  hoveredColumnId.value = columnId
+  hoveredRowId.value = null
+}
+
+function leaveColumn(columnId: string): void {
+  if (hoveredColumnId.value === columnId) hoveredColumnId.value = null
+}
+
+function clearHover(): void {
+  hoveredRowId.value = null
+  hoveredColumnId.value = null
+}
+
 function columnIdAt(index: number): string {
   return props.block.columns[index] ?? ''
 }
@@ -108,20 +146,84 @@ function cellHighlightClass(rowId: string, columnId: string): string {
   if (rowSelected && columnSelected) return 'bg-primary/20 ring-1 ring-inset ring-primary/50'
   if (rowSelected || columnSelected) return 'bg-primary/10'
 
+  if (hoveredRowId.value === rowId || hoveredColumnId.value === columnId) return 'bg-muted/60'
+
   return ''
+}
+
+function rowLabelHighlightClass(rowId: string): string {
+  return activeRowId.value === rowId ? 'bg-primary/10' : hoveredRowId.value === rowId ? 'bg-muted/60' : ''
 }
 
 function headerCellSpan(cell: TableGridHeaderCell): number {
   return cell.span ?? 1
 }
 
-function slotCoversActiveColumn(slot: HeaderSlot): boolean {
-  const active = activeColumnId.value
-  if (!active) return false
+function measureHeaderRowTops(): void {
+  const scroll = scrollRef.value
+  if (!scroll) return
+  const rows = Array.from(
+    scroll.querySelectorAll<HTMLElement>('thead tr[data-grid-header-row]'),
+  )
+  let offset = 0
+  const tops = rows.map((row) => {
+    const top = offset
+    offset += row.getBoundingClientRect().height || row.offsetHeight
+    return top
+  })
+  const changed =
+    tops.length !== headerRowTops.value.length ||
+    tops.some((value, index) => value !== headerRowTops.value[index])
+  if (changed) headerRowTops.value = tops
+}
+
+function headerCellStyle(headerIndex: number): Record<string, string> | undefined {
+  const top = headerRowTops.value[headerIndex]
+  return top !== undefined && top > 0 ? { top: `${top}px` } : undefined
+}
+
+onMounted(() => {
+  void nextTick(measureHeaderRowTops)
+  const scroll = scrollRef.value
+  if (!scroll || typeof ResizeObserver === 'undefined') return
+  headerResizeObserver = new ResizeObserver(measureHeaderRowTops)
+  headerResizeObserver.observe(scroll)
+  const table = scroll.querySelector('table')
+  if (table) headerResizeObserver.observe(table)
+})
+
+onBeforeUnmount(() => {
+  headerResizeObserver?.disconnect()
+  headerResizeObserver = null
+})
+
+watch(
+  () => props.block.header,
+  () => {
+    void nextTick(measureHeaderRowTops)
+  },
+)
+
+function slotCoversColumn(slot: HeaderSlot, columnId: string | null): boolean {
+  if (!columnId) return false
   const slotIndex = props.block.columns.indexOf(slot.columnId)
-  const activeIndex = props.block.columns.indexOf(active)
-  if (slotIndex < 0 || activeIndex < 0) return false
-  return activeIndex >= slotIndex && activeIndex < slotIndex + slot.span
+  const targetIndex = props.block.columns.indexOf(columnId)
+  if (slotIndex < 0 || targetIndex < 0) return false
+  return targetIndex >= slotIndex && targetIndex < slotIndex + slot.span
+}
+
+function slotCoversActiveColumn(slot: HeaderSlot): boolean {
+  return slotCoversColumn(slot, activeColumnId.value)
+}
+
+function slotCoversHoveredColumn(slot: HeaderSlot): boolean {
+  return slotCoversColumn(slot, hoveredColumnId.value)
+}
+
+function headerHighlightClass(slot: HeaderSlot): string {
+  if (slotCoversActiveColumn(slot)) return 'bg-primary/10'
+  if (slotCoversHoveredColumn(slot)) return 'bg-muted/60'
+  return ''
 }
 </script>
 
@@ -136,20 +238,25 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
       <RuleContent :content="block.title" :module-id="moduleId" />
     </h3>
 
-    <div data-grid-scroll class="overflow-x-auto rounded-lg border border-border">
-      <table data-grid-table class="w-full min-w-max border-collapse text-sm">
-        <thead class="border-b border-border bg-muted/40">
+    <div
+      ref="scrollRef"
+      data-grid-scroll
+      class="max-h-[70vh] overflow-auto overflow-x-auto rounded-lg border border-border"
+      @mouseleave="clearHover"
+    >
+      <table data-grid-table class="w-full min-w-max border-separate border-spacing-0 text-sm">
+        <thead class="bg-muted/40">
           <tr
             v-for="(headerRow, headerIndex) in headerRows"
             :key="headerRow.row.id ?? `header-${headerIndex}`"
             data-grid-header-row
             :data-header-row-id="headerRow.row.id"
-            class="border-b border-border"
           >
             <th
               scope="row"
               data-grid-header-label
-              class="px-2 py-1 text-left text-xs font-semibold text-muted-foreground"
+              :style="headerCellStyle(headerIndex)"
+              class="grid-sticky-header-cell sticky top-0 left-0 z-30 border-b border-border bg-card px-2 py-1 text-left text-xs font-semibold text-muted-foreground"
             >
               <RuleContent
                 v-if="String(headerRow.row.label) !== ''"
@@ -166,10 +273,14 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
                 :data-grid-col="slot.columnId"
                 :data-grid-span="slot.span"
                 :data-grid-col-selected="slotCoversActiveColumn(slot) ? 'true' : undefined"
+                :data-grid-col-hovered="slotCoversHoveredColumn(slot) ? 'true' : undefined"
+                :style="headerCellStyle(headerIndex)"
                 :class="[
-                  'px-2 py-1 text-center align-bottom text-xs font-semibold text-foreground',
-                  slotCoversActiveColumn(slot) ? 'bg-primary/10' : '',
+                  'grid-sticky-header-cell sticky top-0 z-20 border-b border-border bg-card px-2 py-1 text-center align-bottom text-xs font-semibold text-foreground',
+                  headerHighlightClass(slot),
                 ]"
+                @mouseenter="hoverColumn(slot.columnId)"
+                @mouseleave="leaveColumn(slot.columnId)"
               >
                 <button
                   type="button"
@@ -182,6 +293,8 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
                     activeColumnId === slot.columnId ? 'bg-primary/10 text-primary' : '',
                   ]"
                   @click="toggleColumn(slot.columnId)"
+                  @mouseenter="hoverColumn(slot.columnId)"
+                  @mouseleave="leaveColumn(slot.columnId)"
                 >
                   <RuleContent
                     data-grid-header-value
@@ -198,7 +311,14 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
                 data-grid-header-filler
                 :data-grid-col="slot.columnId"
                 :data-grid-col-selected="slotCoversActiveColumn(slot) ? 'true' : undefined"
-                :class="['px-2 py-1', slotCoversActiveColumn(slot) ? 'bg-primary/10' : '']"
+                :data-grid-col-hovered="slotCoversHoveredColumn(slot) ? 'true' : undefined"
+                :style="headerCellStyle(headerIndex)"
+                :class="[
+                  'grid-sticky-header-cell sticky top-0 z-20 border-b border-border bg-card px-2 py-1',
+                  headerHighlightClass(slot),
+                ]"
+                @mouseenter="hoverColumn(slot.columnId)"
+                @mouseleave="leaveColumn(slot.columnId)"
               ></th>
             </template>
           </tr>
@@ -215,7 +335,14 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
           >
             <th
               scope="row"
-              class="px-2 py-1 text-left font-medium whitespace-nowrap text-foreground"
+              :data-grid-row-selected="activeRowId === row.id ? 'true' : undefined"
+              :data-grid-row-hovered="hoveredRowId === row.id ? 'true' : undefined"
+              :class="[
+                'grid-sticky-row-cell sticky left-0 z-10 border-b border-border bg-card px-2 py-1 text-left font-medium whitespace-nowrap text-foreground',
+                rowLabelHighlightClass(row.id),
+              ]"
+              @mouseenter="hoverRow(row.id)"
+              @mouseleave="leaveRow(row.id)"
             >
               <div class="flex items-center gap-1">
                 <button
@@ -246,10 +373,14 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
               :data-grid-col-selected="
                 activeColumnId === columnIdAt(cellIndex) ? 'true' : undefined
               "
+              :data-grid-row-hovered="hoveredRowId === row.id ? 'true' : undefined"
+              :data-grid-col-hovered="hoveredColumnId === columnIdAt(cellIndex) ? 'true' : undefined"
               :class="[
-                'px-2 py-1 text-center align-middle whitespace-nowrap text-foreground',
+                'border-b border-border px-2 py-1 text-center align-middle whitespace-nowrap text-foreground',
                 cellHighlightClass(row.id, columnIdAt(cellIndex)),
               ]"
+              @mouseenter="hoverCell(row.id, columnIdAt(cellIndex))"
+              @mouseleave="leaveCell(row.id, columnIdAt(cellIndex))"
             >
               <span
                 v-if="cellParts(cell).length > 0"
@@ -287,3 +418,41 @@ function slotCoversActiveColumn(slot: HeaderSlot): boolean {
     </div>
   </section>
 </template>
+
+<style scoped>
+.grid-sticky-header-cell {
+  background-color: var(--card);
+}
+
+.grid-sticky-header-cell[data-grid-col-selected='true'] {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--primary) 10%, transparent),
+    color-mix(in oklab, var(--primary) 10%, transparent)
+  );
+}
+
+.grid-sticky-header-cell[data-grid-col-hovered='true']:not([data-grid-col-selected='true']) {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--muted) 60%, transparent),
+    color-mix(in oklab, var(--muted) 60%, transparent)
+  );
+}
+
+.grid-sticky-row-cell {
+  background-color: var(--card);
+}
+
+.grid-sticky-row-cell[data-grid-row-selected='true'] {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--primary) 10%, transparent),
+    color-mix(in oklab, var(--primary) 10%, transparent)
+  );
+}
+
+.grid-sticky-row-cell[data-grid-row-hovered='true']:not([data-grid-row-selected='true']) {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--muted) 60%, transparent),
+    color-mix(in oklab, var(--muted) 60%, transparent)
+  );
+}
+</style>
