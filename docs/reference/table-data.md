@@ -44,7 +44,7 @@ A **Basic Table** is the only Table class. A `table` Game datum stores `content`
 ## ASL Local Table Data
 
 - Table source files live in the local, gitignored ASL data folder under `backend/data/asl/tables/`: one pretty-printed JSON file per table, each containing one `{ slug, name, content }` object. The four expected Basic Table slugs are `ambush`, `ift`, `to-hit`, and `to-kill`, with current local files `ambush.json`, `ift.json`, `to-hit.json`, and `to-kill.json`:
-  - `ambush.json` — A11.4 Ambush modifier list with an additive `drm` bucket and literal additive Modifiers.
+  - `ambush.json` — A11.4 Ambush modifier list with an additive `drm` bucket and literal/manual additive Modifiers.
   - `ift.json` — A7 Infantry Fire Table matrix grid, notes, IFT FP modifiers with a multiplicative `fp` bucket (literal ×1/2, ×1/3, ×2, and ×3 rows; compound/conditional rows passive), and IFT DRM with an additive `drm` bucket.
   - `to-hit.json` — C3 base/range grids, C4/C5/C6 modifiers, notes, and rule links from Chapter C, with literal and manual-value additive Modifiers where printed; grid cells stay passive and the table computes no base or modified TH#, probability, condition, exclusion, or exception.
   - `to-kill.json` — C7 AP/APCR/APDS/HEAT listings, Case D charts, unarmored values, notes, and rule links from Chapter C, with selectable additive Modifiers where printed and no connection to the Tank Tool engine.

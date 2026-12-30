@@ -94,7 +94,10 @@ export function computeModifierTotals(
 
 export function modifierSummaryAnnouncement(totals: readonly ModifierBucketTotal[]): string {
   return totals
-    .filter((total) => total.visible)
-    .map((total) => `${plainRuleContentText(total.bucket.label)} ${total.display}`)
+    .map((total) => {
+      const display =
+        !total.visible && total.bucket.type === 'multiplicative' ? '1' : total.display
+      return `${plainRuleContentText(total.bucket.label)} ${display}`
+    })
     .join(', ')
 }

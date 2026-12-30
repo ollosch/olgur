@@ -12,7 +12,7 @@ use DomainException;
  */
 final class TableContentValidator
 {
-    public const string ID_PATTERN = '/^[a-z][a-z0-9-]*$/';
+    public const string ID_PATTERN = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/';
 
     /** @var list<string> */
     public const array STYLES = [
@@ -200,7 +200,7 @@ final class TableContentValidator
             return [];
         }
 
-        $validated = [];
+        $bucketTypes = [];
 
         foreach ($buckets as $index => $bucket) {
             $bucketPath = $this->join($path, sprintf('[%d]', $index));
@@ -216,7 +216,7 @@ final class TableContentValidator
             }
 
             $id = $this->validateId($bucket['id'], $this->join($bucketPath, 'id'));
-            $duplicate = $id !== null && isset($validated[$id]);
+            $duplicate = $id !== null && isset($bucketTypes[$id]);
 
             if ($duplicate) {
                 $this->add($this->join($bucketPath, 'id'), sprintf('duplicates "%s"', $id));
@@ -233,11 +233,11 @@ final class TableContentValidator
             }
 
             if ($id !== null && ! $duplicate) {
-                $validated[$id] = $type;
+                $bucketTypes[$id] = $type;
             }
         }
 
-        return $validated;
+        return $bucketTypes;
     }
 
     /**
@@ -270,7 +270,9 @@ final class TableContentValidator
                 continue;
             }
 
-            if (! array_key_exists('kind', $block)) {
+            $hasKind = array_key_exists('kind', $block);
+
+            if (! $hasKind) {
                 $this->add($this->join($blockPath, 'kind'), 'is required');
             }
 
@@ -286,7 +288,7 @@ final class TableContentValidator
                 }
             }
 
-            if (! array_key_exists('kind', $block)) {
+            if (! $hasKind) {
                 continue;
             }
 

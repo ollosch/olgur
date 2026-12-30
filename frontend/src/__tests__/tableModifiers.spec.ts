@@ -282,7 +282,8 @@ describe('Basic Table modifier controls', () => {
     expect(fpBucket.find('[data-bucket-total]').exists()).toBe(false)
     expect(summary.text()).not.toContain('×1')
     const live = wrapper.find('[data-table-summary-live]')
-    expect(live.text()).not.toContain('FP')
+    expect(live.text()).toContain('FP 1')
+    expect(live.text()).not.toContain('×1')
 
     const halfA = wrapper.find('[data-entry-id="half-a"] [data-entry-toggle]')
     const halfB = wrapper.find('[data-entry-id="half-b"] [data-entry-toggle]')
@@ -305,15 +306,21 @@ describe('Basic Table modifier controls', () => {
     await double.trigger('click')
     expect(fpBucket.find('[data-bucket-total]').text()).toBe('×1/2')
 
+    const beforeClear = live.text()
+    expect(beforeClear).toContain('FP ×1/2')
     await wrapper.find('[data-table-clear]').trigger('click')
     expect(fpBucket.find('[data-bucket-total]').exists()).toBe(false)
+    expect(live.text()).toContain('FP 1')
+    expect(live.text()).not.toBe(beforeClear)
 
     await double.trigger('click')
     expect(fpBucket.find('[data-bucket-total]').text()).toBe('×2')
+    expect(live.text()).toContain('FP ×2')
 
     await halfA.trigger('click')
     expect(fpBucket.find('[data-bucket-total]').exists()).toBe(false)
     expect(summary.text()).not.toContain('×1')
+    expect(live.text()).toContain('FP 1')
 
     await third.trigger('click')
     expect(fpBucket.find('[data-bucket-total]').text()).toBe('×1/3')
@@ -324,10 +331,12 @@ describe('Basic Table modifier controls', () => {
 
     await third.trigger('click')
     expect(fpBucket.find('[data-bucket-total]').text()).toBe('×2')
+    expect(live.text()).toContain('FP ×2')
 
     await double.trigger('click')
     expect(double.attributes('aria-pressed')).toBe('false')
     expect(fpBucket.find('[data-bucket-total]').exists()).toBe(false)
+    expect(live.text()).toContain('FP 1')
   })
 
   it('accepts signed-integer manual modifiers alongside literal modifiers and clears their inputs', async () => {
