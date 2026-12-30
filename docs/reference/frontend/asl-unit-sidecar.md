@@ -49,15 +49,13 @@ Optional machine-readable review sections:
 - Inspect one record: `python3 -c "import json; r=json.load(open('backend/data/asl/unit_schema_report.json')); print(json.dumps(r['vehicle']['4007'], indent=2))"`.
 - Inspect all source corrections: `r['_meta']['source_corrections']`; inspect all curation notes via the `curation_notes` arrays; inspect all To Hit subject curations via `_meta.to_hit_exception_curation.curated_entries`.
 - To compare runtime vs raw for any field: read `source_raw` + `dropped` + `normalization_fixes` on that record and the normalized record in `asl_vehicles.json`/`asl_ordnance.json`. Runtime records intentionally omit all sidecar-only sections.
-- The former To Hit exception-guard validation report and frontend classifier were removed with the Tank Tool To Hit process (ADR-0003). Local curation scripts and sidecar data may remain in ignored local tooling, but no runtime To Hit refusal exists.
-- Known AP TK# overrides live in runtime `features.ap_tk` with source tokens in `source_raw.weapon.special`/`dropped.feature_rule_tokens` and notes in `curation_notes`. Exception-subject refinement is applied by the normalizer itself (imports `CURATIONS`/`FEATURE_ADDITIONS` from `curate_to_hit_exceptions.py`), so re-running the normalizer preserves and re-records the To Hit curations; `curate_to_hit_exceptions.py` can also be run directly to patch already-normalized JSON + sidecar.
+- The To Hit exception-guard validation report, local curation/validation scripts, and frontend classifier were removed with the Tank Tool To Hit process (ADR-0003). Historical `to_hit_exception_curation` sidecar data remains in the local report, but no runtime To Hit refusal exists.
+- Known AP TK# overrides live in runtime `features.ap_tk` with source tokens in `source_raw.weapon.special`/`dropped.feature_rule_tokens` and notes in `curation_notes`.
 - Source-correction workflow: never edit the raw local source backups (`backend/data/asl/backups/asl_vehicles.json`/`asl_ordnance.json`). Add the correction to `SOURCE_CORRECTIONS` in `normalize_asl_units.py` (applied to in-memory copies; `_meta.source_corrections` and per-record `normalization_fixes`/`curation_notes` record raw → corrected), rerun the normalizer, verify counts/sidecar (547/248), then `import:game data/asl --fresh --no-interaction`. Backups keep the pre-normalization originals so `source_raw` remains lossless.
 
 ## Commands
 
 - Normalize local source: `python3 backend/data/asl/scripts/normalize_asl_units.py` → writes `asl_vehicles.json` (547), `asl_ordnance.json` (248), `unit_schema_report.json`, slug collision log.
-- Validation report: `bun backend/data/asl/scripts/build_to_hit_validation_report.ts` → writes `to_hit_validation_report.json`.
-- Optional one-off curation patch: `python3 backend/data/asl/scripts/curate_to_hit_exceptions.py`.
 - Compile generic tables: `docker exec olgur-workspace-1 php artisan tables:compile` (2 tables: `ambush`, `ift`; no `to-hit` YAML table).
 - Re-import: `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction` (547 vehicles, 248 ordnance, 2 tables).
 - `import:game`, `GameImporter::execute()`, and `tables:compile` refuse to run in production, reporting an error and failing before reading inputs or writing output/database; there is no override flag.

@@ -3,7 +3,7 @@
 > **Review ADR-0003 before next Tank Tool/table work:** `docs/adr/0003-table-model.md` records the two-table-class model (DB-backed semi-smart tables as the default; complex tables get their own code) and the removal of the full To Hit process from the Tank Tool. Revisit the Tank Tool and table plans accordingly.
 
 ## Ollo's Todos
-- **ASOP content review:** Manually review the 9 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import; `asop_converter.py` is a one-shot generator that overwrites it.
+- **ASOP content review:** Manually review the 8 `TODO` markers and correct any best-effort unresolved rule links in `backend/data/asl/asl_asop.json` (26 targets awaiting chapters F/O/P/R and `G.12.2.1.2`). Edit the JSON in place and re-import.
 ## Next Features
 ### Draft these specs first after cleanup
 - **Proofreading redesign:** Decide the full proofreading model/permissions. Current direction: ANY Rule, root Index entry (children are implied; only root Index entries are proofread), and Game data row can be proofread. Backend `game_datum` proofread support is retained meanwhile.
@@ -33,7 +33,6 @@
 - **Content font size:** Allow users to increase reading content size independently of interface chrome. Decide which content surfaces and controls the setting covers.
 - **Rule picker reference exclusion:** Normalize stored Rule references (including the reserved `core:` qualifier and ranges) before excluding already-linked Rules in `RuleSearchInput`/`EditIndexEntryDialog`.
 - **Trim eager Index editor mounts and duplicate pager/hydration logic:** Mount `EditIndexEntryDialog` only when opened; share the search “more…” pager and result hydration between the overlay and Index tab; debounce/memoize overlay search if needed.
-- **Revisit ADR-0001 after content-seam work:** Reassess whether ADR-0001's seam inventory still describes `content.ts`, especially as tool-owned projections (formation, tank, terrain) grow.
 - **Game-data singleton policy belongs in core?** The backend currently enforces one `sop` and one `formation` GameDatum per Module under the locked Draft mutation seam because Formation Manager expects a single roster accessor. Revisit whether formation singleton enforcement is tool-specific leakage into core and should instead be metadata-driven or owned by the tool.
 
 ## Postponed or not part of the baseline
