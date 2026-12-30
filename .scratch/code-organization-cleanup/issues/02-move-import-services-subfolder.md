@@ -4,9 +4,9 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Move `GameImporter`, `GameImportCoreReconciler`, `GameImportManifestLoader`, `GameImportModuleProcessor`, `GameImportUserProvisioner`, `GameImportVersionPublisher`, `ImportReporter`, `ConsoleImportReporter`, `ModuleDataImporter`, and `JsonFileReader` from `backend/app/Services/` to `backend/app/Services/Import/`.
-- [ ] Update namespace declarations and all imports in `app/`, `tests/`, and `docs/reference/backend.md`; keep `App\Data\GameImport*` value objects in place.
-- [ ] Update any path references in command/service error messages or docs if they name service class paths.
-- [ ] Run `docker exec olgur-workspace-1 composer lint` and `docker exec olgur-workspace-1 composer test`.
+- [x] Move `GameImporter`, `GameImportCoreReconciler`, `GameImportManifestLoader`, `GameImportModuleProcessor`, `GameImportUserProvisioner`, `GameImportVersionPublisher`, `ImportReporter`, `ConsoleImportReporter`, `ModuleDataImporter`, and `JsonFileReader` from `backend/app/Services/` to `backend/app/Services/Import/`.
+- [x] Update namespace declarations and all imports in `app/`, `tests/`, and `docs/reference/backend.md`; keep `App\Data\GameImport*` value objects in place.
+- [x] Update any path references in command/service error messages or docs if they name service class paths.
+- [x] Run `docker exec olgur-workspace-1 composer lint` and `docker exec olgur-workspace-1 composer test`.

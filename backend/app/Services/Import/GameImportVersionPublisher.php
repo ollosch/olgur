@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Services;
+namespace App\Services\Import;
 
 use App\Actions\PublishModuleVersion;
 use App\Models\Module;
 use App\Models\System;
 use App\Models\User;
+use App\Services\PendingSemanticGroups;
 
 final readonly class GameImportVersionPublisher
 {

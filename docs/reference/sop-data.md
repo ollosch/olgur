@@ -20,6 +20,6 @@
 
 ## Key Files
 
-- Import: `backend/app/Services/GameImportModuleProcessor.php`, `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `backend/app/Rules/UniqueModuleSop.php`
+- Import: `backend/app/Services/Import/GameImportModuleProcessor.php`, `backend/app/Services/Import/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `backend/app/Rules/UniqueModuleSop.php`
 - Preferences: `backend/app/Data/MembershipConfig.php`, `backend/app/Http/Requests/UpdateMembershipConfigRequest.php`
 - Frontend SOP contract/viewer: `frontend/src/tools/sop/types.ts`, `frontend/src/tools/sop/components/SequenceOfPlay.vue`, `frontend/src/tools/sop/lib/sopContent.ts`

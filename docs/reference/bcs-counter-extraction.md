@@ -165,4 +165,4 @@ Defaults: manifest `data/bcs/Counters/arracourt_roster_manifest.json`, output `d
 
 - Extraction/compiler: `backend/app/Services/FormationRosterCompiler.php`, `backend/app/Console/Commands/CompileFormations.php`
 - Tests/fixtures: `backend/tests/Feature/FormationRosterCompilerTest.php`, tracked fixtures under `backend/tests/Fixtures/formations/` (not the gitignored BCS data)
-- Runtime roster/manager: `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `frontend/src/tools/formation-manager/lib/formationRoster.ts`, `frontend/src/tools/formation-manager/lib/formationState.ts`
+- Runtime roster/manager: `backend/app/Services/Import/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`, `frontend/src/tools/formation-manager/lib/formationRoster.ts`, `frontend/src/tools/formation-manager/lib/formationState.ts`

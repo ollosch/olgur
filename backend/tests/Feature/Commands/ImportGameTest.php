@@ -17,8 +17,8 @@ use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use App\Services\GameImporter;
-use App\Services\ImportReporter;
+use App\Services\Import\GameImporter;
+use App\Services\Import\ImportReporter;
 use App\Services\TableSourceCompiler;
 
 use function Pest\Laravel\actingAs;

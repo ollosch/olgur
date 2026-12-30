@@ -59,7 +59,7 @@ Context lookups reference a choice context. Modifier entries supply `values` map
 
 ## Key Files
 
-- Schema/compiler: `backend/app/Services/TableSourceCompiler.php`, `backend/app/Console/Commands/CompileTables.php`, `backend/app/Services/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`
+- Schema/compiler: `backend/app/Services/TableSourceCompiler.php`, `backend/app/Console/Commands/CompileTables.php`, `backend/app/Services/Import/ModuleDataImporter.php`, `backend/app/Models/GameDatum.php`
 - Generic ASL sources: `backend/resources/tables/asl/ambush.yaml`, `backend/resources/tables/asl/ift.yaml`
 - Import artifact: `backend/data/asl/asl_tables.json`, `backend/data/asl/index.json`
 - Frontend table surface/types: `frontend/src/tools/table/types.ts`, `frontend/src/tools/table/components/GameTable.vue`, `ModifierListBlock.vue`, `GridBlock.vue`, `TableNoteRefs.vue`, `frontend/src/tools/table/lib/tableStyles.ts`

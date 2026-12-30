@@ -15,8 +15,8 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use App\Services\GameImportVersionPublisher;
-use App\Services\ImportReporter;
+use App\Services\Import\GameImportVersionPublisher;
+use App\Services\Import\ImportReporter;
 use App\Services\PendingSemanticGroups;
 
 use function Pest\Laravel\actingAs;

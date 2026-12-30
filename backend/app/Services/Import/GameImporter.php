@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services;
+namespace App\Services\Import;
 
 use App\Data\GameImportOptions;
 use App\Data\SystemConfig;
@@ -10,6 +10,7 @@ use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\ModuleVersion;
 use App\Models\System;
+use App\Services\RuleNumberIntegrity;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 

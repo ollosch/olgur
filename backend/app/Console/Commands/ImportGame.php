@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Data\GameImportOptions;
-use App\Services\ConsoleImportReporter;
-use App\Services\GameImporter;
+use App\Services\Import\ConsoleImportReporter;
+use App\Services\Import\GameImporter;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;

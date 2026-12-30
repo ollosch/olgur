@@ -1,6 +1,6 @@
 # Tool-Owned Frontend Files And Import Service Folder
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: Owner grilling session on 2026-12-30 (questions Q3 and Q5).
