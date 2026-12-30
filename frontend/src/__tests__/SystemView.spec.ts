@@ -450,6 +450,7 @@ async function mountSystemView(
     realSopSurface?: boolean
     realLeftPanel?: boolean
     realSystemHeader?: boolean
+    stubTeleport?: boolean
     withGlobalShortcuts?: boolean
     signedIn?: boolean
     errorHandler?: (error: unknown) => void
@@ -482,6 +483,9 @@ async function mountSystemView(
         ...(options.realSystemHeader ? {} : { SystemHeader: SystemHeaderStub }),
         ...(options.realLeftPanel ? {} : { LeftPanelContent: true }),
         ...(options.realSopSurface ? {} : { SopSurface: true }),
+        ...(options.stubTeleport
+          ? { Teleport: { template: '<div><slot /></div>' } }
+          : {}),
       },
     },
   })
@@ -1668,6 +1672,7 @@ describe('SystemView content loading', () => {
 
     const wrapper = await mountSystemView(createPinia(), '/systems/sys1', membership, false, {
       realSopSurface: true,
+      stubTeleport: true,
     })
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await nextTick()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, type PropType } from 'vue'
+import { computed, defineComponent, h, ref, type PropType } from 'vue'
 import RuleContent from '@/components/RuleContent.vue'
+import { useAnchoredPopover } from '@/composables/useAnchoredPopover'
 import { ruleLinkToken } from '@/tools/sop/lib/sopContent'
 import type { SopTopicGroup } from '@/tools/sop/types'
 
@@ -9,11 +10,12 @@ const props = withDefaults(
     groups: SopTopicGroup[]
     hiddenTopics: string[]
     expandedGroups: ReadonlySet<string>
+    anchor?: HTMLElement | null
     moduleId?: string | null
     saving?: boolean
     canPersist?: boolean
   }>(),
-  { moduleId: null, saving: false, canPersist: true },
+  { anchor: null, moduleId: null, saving: false, canPersist: true },
 )
 
 const emit = defineEmits<{
@@ -21,7 +23,19 @@ const emit = defineEmits<{
   toggleGroupExpand: [slug: string]
   save: []
   reset: []
+  dismiss: []
 }>()
+
+const panel = ref<HTMLElement | null>(null)
+const { style } = useAnchoredPopover({
+  open: () => true,
+  anchor: () => props.anchor,
+  panel,
+  panelSelector: '[data-sop-settings]',
+  width: 288,
+  heightEstimate: 384,
+  onDismiss: () => emit('dismiss'),
+})
 
 const hiddenSet = computed(() => new Set(props.hiddenTopics))
 
@@ -105,12 +119,15 @@ const TopicCheckbox = defineComponent({
 </script>
 
 <template>
-  <div
-    data-sop-settings
-    role="dialog"
-    aria-label="Sequence of Play settings"
-    class="absolute top-full right-0 z-50 mt-1 max-h-96 w-72 overflow-y-auto rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground shadow-md"
-  >
+  <Teleport to="body">
+    <div
+      ref="panel"
+      data-sop-settings
+      role="dialog"
+      aria-label="Sequence of Play settings"
+      class="fixed z-60 overflow-y-auto rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground shadow-md"
+      :style="style"
+    >
     <div v-if="groups.length > 0" data-sop-topics class="space-y-2">
       <p class="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
         Topics
@@ -199,5 +216,6 @@ const TopicCheckbox = defineComponent({
         {{ saving ? 'Saving…' : 'Save' }}
       </button>
     </div>
-  </div>
+    </div>
+  </Teleport>
 </template>

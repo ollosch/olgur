@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onClickOutside } from '@vueuse/core'
 import { Settings } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import SopNodes from '@/tools/sop/components/SopNodes.vue'
@@ -89,14 +88,10 @@ const savedHiddenTopics = ref<string[]>([
   ...(props.savedPreferences?.hiddenTopics ?? props.preferences?.hiddenTopics ?? []),
 ])
 const settingsOpen = ref(false)
-const settingsRoot = ref<HTMLElement | null>(null)
+const settingsTrigger = ref<HTMLElement | null>(null)
 const scrollRef = ref<HTMLElement | null>(null)
 const savingPreferences = ref(false)
 const canPersistPreferences = computed((): boolean => props.savePreferences !== null)
-
-onClickOutside(settingsRoot, () => {
-  settingsOpen.value = false
-})
 
 // Capture Escape so an open topic selector closes before a surrounding modal.
 // `preventDefault` tells the modal's dismissable layer not to close as well.
@@ -260,8 +255,9 @@ function markerVisible(phase: SopPhase): boolean {
         data-sop-search
         class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
       />
-      <div v-if="hasSettings" ref="settingsRoot" class="relative shrink-0">
+      <div v-if="hasSettings" class="shrink-0">
         <button
+          ref="settingsTrigger"
           type="button"
           data-sop-settings-trigger
           aria-label="Sequence of Play settings"
@@ -276,6 +272,7 @@ function markerVisible(phase: SopPhase): boolean {
         </button>
         <SopSettingsPopover
           v-if="settingsOpen"
+          :anchor="settingsTrigger"
           :groups="topicGroups"
           :hidden-topics="localHiddenTopics"
           :expanded-groups="viewerState.expandedGroups"
@@ -286,6 +283,7 @@ function markerVisible(phase: SopPhase): boolean {
           @toggle-group-expand="toggleGroupExpanded"
           @save="savePreferencesState"
           @reset="resetTopics"
+          @dismiss="settingsOpen = false"
         />
       </div>
     </ToolSurfaceHeader>

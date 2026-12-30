@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -227,7 +227,16 @@ function mountSop(
       viewerState: options.viewerState ?? null,
       savePreferences: options.savePreferences ?? null,
     },
-    global: { plugins: [pinia] },
+    global: {
+      plugins: [pinia],
+      stubs: {
+        Teleport: defineComponent({
+          setup(_props, { slots }) {
+            return () => slots.default?.()
+          },
+        }),
+      },
+    },
   })
 }
 
@@ -925,19 +934,19 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     const popover = await openSettings(wrapper)
 
     expect(popover.text().toLowerCase()).not.toContain('bold')
-    const night = popover.find('[data-sop-topic-checkbox="night"]')
-    expect((night.element as HTMLInputElement).checked).toBe(true)
+    const night = () => wrapper.find('[data-sop-topic-checkbox="night"]')
+    expect((night().element as HTMLInputElement).checked).toBe(true)
 
-    await night.setValue(false)
-    expect((night.element as HTMLInputElement).checked).toBe(false)
+    await night().setValue(false)
+    expect((night().element as HTMLInputElement).checked).toBe(false)
 
     await expandPhase(wrapper)
     expect(paragraph(wrapper, 'Night-only note.')).toBeUndefined()
     expect(wrapper.text()).not.toContain('NIGHT PART')
     expect(wrapper.text()).not.toContain('EMPTY PHASE')
 
-    await night.setValue(true)
-    expect((night.element as HTMLInputElement).checked).toBe(true)
+    await night().setValue(true)
+    expect((night().element as HTMLInputElement).checked).toBe(true)
     expect(paragraph(wrapper, 'Night-only note.')).toBeTruthy()
   })
 
@@ -962,17 +971,17 @@ describe('SequenceOfPlay — topic and settings popover', () => {
 
   it('renders topic refs as rule links in the settings popover when present', async () => {
     const wrapper = mountSop({ moduleId: 'module-core' })
-    const popover = await openSettings(wrapper)
-    await popover.find('[data-sop-group-expand="terrain"]').trigger('click')
+    await openSettings(wrapper)
+    await wrapper.find('[data-sop-group-expand="terrain"]').trigger('click')
 
-    const groupLink = popover.find('a[data-rule-number="B"]')
-    const topicLink = popover.find('a[data-rule-number="B.6"]')
+    const groupLink = wrapper.find('a[data-rule-number="B"]')
+    const topicLink = wrapper.find('a[data-rule-number="B.6"]')
     expect(groupLink.exists()).toBe(true)
     expect(
       topicLink.element.closest('[data-rule-context]')?.getAttribute('data-rule-context'),
     ).toBe('module-core')
 
-    const noRef = popover.find('[data-sop-topic-checkbox="design-your-own"]')
+    const noRef = wrapper.find('[data-sop-topic-checkbox="design-your-own"]')
     expect(noRef.element.closest('div')?.querySelector('a[data-rule-number]')).toBeNull()
   })
 
@@ -1026,12 +1035,12 @@ describe('SequenceOfPlay — topic and settings popover', () => {
 
   it('filters fragments, shared-term refs, nested-list items, and empty containers from the popover', async () => {
     const wrapper = mountSop()
-    const popover = await openSettings(wrapper)
+    await openSettings(wrapper)
 
-    await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
-    await popover.find('[data-sop-topic-checkbox="japanese"]').setValue(false)
-    await popover.find('[data-sop-topic-checkbox="seaborne-assault"]').setValue(false)
-    await popover.find('[data-sop-topic-checkbox="dd-tanks"]').setValue(false)
+    await wrapper.find('[data-sop-topic-checkbox="entry"]').setValue(false)
+    await wrapper.find('[data-sop-topic-checkbox="japanese"]').setValue(false)
+    await wrapper.find('[data-sop-topic-checkbox="seaborne-assault"]').setValue(false)
+    await wrapper.find('[data-sop-topic-checkbox="dd-tanks"]').setValue(false)
     await expandPhase(wrapper)
 
     expect(paragraph(wrapper, 'Roll for reinforcements')!.text().trim()).toBe(
@@ -1044,7 +1053,7 @@ describe('SequenceOfPlay — topic and settings popover', () => {
     expect(paragraph(wrapper, 'Set up')!.text()).not.toContain('DD tanks')
     expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list]').exists()).toBe(true)
 
-    await popover.find('[data-sop-topic-checkbox="night"]').setValue(false)
+    await wrapper.find('[data-sop-topic-checkbox="night"]').setValue(false)
     expect(paragraph(wrapper, 'Set up')!.text().trim()).toBe('Set up.')
     expect(paragraph(wrapper, 'Set up')!.find('[data-sop-nested-list]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Night-only note.')
@@ -1116,17 +1125,17 @@ describe('SequenceOfPlay — topic and settings popover', () => {
       preferences: preferences(['night']),
       savePreferences,
     })
-    const popover = await openSettings(wrapper)
+    await openSettings(wrapper)
 
-    await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
-    await popover.find('[data-sop-reset]').trigger('click')
+    await wrapper.find('[data-sop-topic-checkbox="entry"]').setValue(false)
+    await wrapper.find('[data-sop-reset]').trigger('click')
 
     expect(savePreferences).not.toHaveBeenCalled()
     expect(
-      (popover.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
     ).toBe(false)
     expect(
-      (popover.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
+      (wrapper.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
     ).toBe(true)
 
     await expandPhase(wrapper)
@@ -1140,21 +1149,21 @@ describe('SequenceOfPlay — topic and settings popover', () => {
       preferences: preferences(['night']),
       savePreferences,
     })
-    const popover = await openSettings(wrapper)
+    await openSettings(wrapper)
 
-    await popover.find('[data-sop-topic-checkbox="entry"]').setValue(false)
-    await popover.find('[data-sop-save]').trigger('click')
+    await wrapper.find('[data-sop-topic-checkbox="entry"]').setValue(false)
+    await wrapper.find('[data-sop-save]').trigger('click')
     await flushPromises()
 
-    await popover.find('[data-sop-topic-checkbox="night"]').setValue(true)
-    await popover.find('[data-sop-reset]').trigger('click')
+    await wrapper.find('[data-sop-topic-checkbox="night"]').setValue(true)
+    await wrapper.find('[data-sop-reset]').trigger('click')
 
     expect(savePreferences).toHaveBeenCalledTimes(1)
     expect(
-      (popover.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
+      (wrapper.find('[data-sop-topic-checkbox="night"]').element as HTMLInputElement).checked,
     ).toBe(false)
     expect(
-      (popover.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
+      (wrapper.find('[data-sop-topic-checkbox="entry"]').element as HTMLInputElement).checked,
     ).toBe(false)
   })
 
