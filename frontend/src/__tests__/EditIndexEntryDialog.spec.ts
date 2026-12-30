@@ -12,10 +12,11 @@ vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentS
 import EditIndexEntryDialog from '@/components/systems/EditIndexEntryDialog.vue'
 import { useContentStore } from '@/stores/content'
 import { useCacheStore } from '@/stores/cacheStore'
+import { useMembershipStore } from '@/stores/membership'
 import { useOnline } from '@/composables/useOnline'
 import type { IndexEntry } from '@/types/domain'
 import { dialogStubs } from './helpers/dialogStubs'
-import { contentSource, makeIndexEntry, makeRule } from './helpers/fakeContentSource'
+import { contentSource, makeIndexEntry, makeMembership, makeRule } from './helpers/fakeContentSource'
 
 const IndexEntrySearchInputStub = defineComponent({
   name: 'IndexEntrySearchInput',
@@ -146,6 +147,60 @@ describe('EditIndexEntryDialog', () => {
       parent_id: 'e1',
       relations: { rule_refs: ['A.1'], see_also: ['Parent'] },
     })
+  })
+
+  it('normalizes stored rule references into excluded Rule ids for the picker', async () => {
+    await contentSource.seedSystem({
+      config: { global_rule_numbers: false },
+      modules: [
+        {
+          id: 'core',
+          slug: 'asl',
+          isCore: true,
+          permissions: { 'content.view_draft': true, 'content.edit': true },
+        },
+        {
+          id: 'mod1',
+          slug: 'expansion',
+          isCore: false,
+          permissions: { 'content.view_draft': true, 'content.edit': true },
+        },
+      ],
+    })
+    useMembershipStore().setMembership(
+      'sys1',
+      makeMembership('sys1', { selected_module_id: 'mod1' }),
+    )
+    const coreRules = [
+      makeRule('r1', { module_id: 'core', number: '1.1', sort_order: 0 }),
+      makeRule('r2', { module_id: 'core', number: '1.2', sort_order: 1 }),
+      makeRule('r3', { module_id: 'core', number: '1.3', sort_order: 2 }),
+    ]
+    const moduleRules = [
+      makeRule('m1', { module_id: 'mod1', number: 'A.1', sort_order: 0 }),
+    ]
+    const entries = [
+      makeIndexEntry('e1', {
+        module_id: 'mod1',
+        relations: {
+          rule_refs: ['core:1.2', 'a.1#Label', 'core:1.1-1.3', 'missing:9.9'],
+          see_also: [],
+        },
+      }),
+    ]
+    contentSource.seedSavedCopy({ source: 'draft', kind: 'rules', moduleId: 'core', items: coreRules })
+    contentSource.seedSavedCopy({ source: 'draft', kind: 'rules', moduleId: 'mod1', items: moduleRules })
+    contentSource.seedSavedCopy({ source: 'draft', kind: 'index', moduleId: 'mod1', items: entries })
+    const store = useContentStore()
+    await Promise.all([
+      store.fetchRules('sys1', 'core'),
+      store.fetchRules('sys1', 'mod1'),
+      store.fetchIndexEntries('sys1', 'mod1'),
+    ])
+
+    const wrapper = mountDialog(store.indexEntriesById.get('e1')!)
+    const rulePicker = wrapper.findComponent(RuleSearchInputStub)
+    expect(rulePicker.props('excludedIds')).toEqual(new Set(['r1', 'r2', 'r3', 'm1']))
   })
 
   it('excludes the edited entry and its descendants from the parent picker', async () => {

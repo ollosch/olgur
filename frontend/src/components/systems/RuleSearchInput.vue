@@ -12,7 +12,6 @@ interface Props {
   moduleId: string
   scope?: 'module' | 'system'
   excludedIds?: Set<string>
-  excludedNumbers?: Set<string>
 }
 
 const props = withDefaults(defineProps<Props>(), { scope: 'module' })
@@ -34,18 +33,7 @@ const sourceRules = computed((): Rule[] => {
 })
 
 function isExcluded(rule: Rule): boolean {
-  if (props.excludedIds?.has(rule.id)) return true
-  if (!props.excludedNumbers) return false
-
-  const mod = modulesById.value.get(rule.module_id)
-  const qualified = mod ? `${mod.slug}:${rule.number}` : rule.number
-
-  if (props.excludedNumbers.has(qualified)) return true
-  // A bare ref only means this module unless rule numbers are system-wide.
-  return (
-    (contentStore.globalRuleNumbers || rule.module_id === props.moduleId) &&
-    props.excludedNumbers.has(rule.number)
-  )
+  return props.excludedIds?.has(rule.id) ?? false
 }
 
 function showModule(rule: Rule): boolean {

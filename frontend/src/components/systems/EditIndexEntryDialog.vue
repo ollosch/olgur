@@ -144,7 +144,35 @@ const {
 // rule_refs multi-chip
 // ---------------------------------------------------------------------------
 
-const excludedRuleNumbers = computed(() => new Set(ruleRefs.value ?? []))
+/**
+ * Stored rule refs use the shared reference contract (qualifiers including
+ * `core:`, labels, case folding, and ranges), so resolve them to Rule ids
+ * before excluding them from the picker. Broken refs exclude nothing.
+ */
+const excludedRuleIds = computed((): Set<string> => {
+  const ids = new Set<string>()
+  const context = { moduleId: props.entry.module_id }
+
+  for (const ref of ruleRefs.value ?? []) {
+    const rule = contentStore.resolveRuleReference(ref, context)
+    if (rule) {
+      ids.add(rule.id)
+      continue
+    }
+
+    const range = contentStore.resolveRuleRange(ref, context)
+    if (!range) continue
+    const flattened = contentStore.flattenedRulesByModule.get(range.from.module_id) ?? []
+    const fromIndex = flattened.findIndex((candidate) => candidate.id === range.from.id)
+    const toIndex = flattened.findIndex((candidate) => candidate.id === range.to.id)
+    if (fromIndex === -1 || toIndex < fromIndex) continue
+    for (let index = fromIndex; index <= toIndex; index++) {
+      ids.add(flattened[index]!.id)
+    }
+  }
+
+  return ids
+})
 
 function addRuleRef(rule: Rule): void {
   const ref = formatRuleReference(rule, {
@@ -238,7 +266,7 @@ function addSeeAlso(entry: IndexEntry): void {
             <RuleSearchInput
               :module-id="props.entry.module_id"
               scope="system"
-              :excluded-numbers="excludedRuleNumbers"
+              :excluded-ids="excludedRuleIds"
               @select="addRuleRef"
             />
 

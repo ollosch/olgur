@@ -358,18 +358,6 @@ describe('RuleSearchInput', () => {
       .map((button) => button.find('span.font-mono').text())
     expect(numbersById).toHaveLength(11)
     expect(numbersById).not.toContain('1.0')
-    excludedIds.unmount()
-
-    const excludedNumbers = mount(RuleSearchInput, {
-      props: { moduleId: 'core', excludedNumbers: new Set(['core:1.1']) },
-      global: { plugins: [pinia] },
-    })
-    await excludedNumbers.find('input').setValue('fire')
-    const numbersByNumber = excludedNumbers
-      .findAll('button')
-      .map((button) => button.find('span.font-mono').text())
-    expect(numbersByNumber).toHaveLength(11)
-    expect(numbersByNumber).not.toContain('1.1')
   })
 })
 
