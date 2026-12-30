@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useScreenSizeStore } from '@/stores/screenSize'
 import { loadNumber } from '@/lib/storage'
+import { LEFT_PANEL_DEFAULT_WIDTH } from '@/lib/panelWidths'
 
 export type PanelTab = 'tree' | 'index' | 'bookmarks' | 'history'
 export type LeftPanelSurface = 'docked' | 'overlay'
@@ -26,7 +27,7 @@ export const useLeftPanelStore = defineStore('leftPanel', () => {
    * Remembered panel width shared by the docked and overlay surfaces. The
    * resize composable updates this ref and persists it on drag end.
    */
-  const panelWidth = ref(loadNumber('panel-left-width', 288))
+  const panelWidth = ref(loadNumber('panel-left-width', LEFT_PANEL_DEFAULT_WIDTH))
 
   const screenSize = computed(() => screenSizeStore.screenSize)
   const pinned = computed(() => appSettings.leftPanelPinned)

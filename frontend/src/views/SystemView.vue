@@ -426,7 +426,7 @@ async function saveTerrainChartPreferences(state: TerrainChartPreferences): Prom
         <LeftPanelShell />
 
         <!-- Main area -->
-        <div data-test="reader-area" class="flex-1 flex flex-col overflow-hidden relative">
+        <div data-test="reader-area" class="min-w-[100px] flex-1 flex flex-col overflow-hidden relative">
           <!-- Rule content -->
           <div class="flex-1 overflow-hidden">
             <RouterView v-slot="{ Component }">

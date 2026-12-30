@@ -404,7 +404,7 @@ describe('SopSurface — pinning and resizing', () => {
     await nextTick()
 
     const panel = wrapper.find('[data-test="sop-panel"]')
-    expect((panel.element as HTMLElement).style.width).toBe('160px')
+    expect((panel.element as HTMLElement).style.width).toBe('220px')
 
     const handle = wrapper.find('[data-test="sop-panel-resize"]')
     handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
@@ -412,8 +412,8 @@ describe('SopSurface — pinning and resizing', () => {
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 220 }))
     await nextTick()
 
-    expect((panel.element as HTMLElement).style.width).toBe('140px')
-    expect(localStorage.getItem('panel-right-width')).toBe('140')
+    expect((panel.element as HTMLElement).style.width).toBe('200px')
+    expect(localStorage.getItem('panel-right-width')).toBe('200')
   })
 
   it('caps the docked width at 800px even on a wide viewport', async () => {
@@ -433,8 +433,9 @@ describe('SopSurface — pinning and resizing', () => {
     expect(localStorage.getItem('panel-right-width')).toBe('800')
   })
 
-  it('caps the docked width at half the viewport on medium screens', async () => {
+  it('caps the docked width against the docked left panel and center minimum', async () => {
     installViewportMatchMedia(1200)
+    localStorage.setItem('panel-left-width', '480')
     localStorage.setItem('settings.rightPanelPinned', 'true')
     const { wrapper } = mountSurface()
     await nextTick()
@@ -446,8 +447,9 @@ describe('SopSurface — pinning and resizing', () => {
     document.dispatchEvent(new MouseEvent('pointerup', { clientX: 100 }))
     await nextTick()
 
-    expect((panel.element as HTMLElement).style.width).toBe('600px')
-    expect(localStorage.getItem('panel-right-width')).toBe('600')
+    // 1200 - 480 left - 100 center leaves 620px for the right panel.
+    expect((panel.element as HTMLElement).style.width).toBe('620px')
+    expect(localStorage.getItem('panel-right-width')).toBe('620')
   })
 })
 

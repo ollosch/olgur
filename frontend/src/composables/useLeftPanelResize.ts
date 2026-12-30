@@ -1,15 +1,16 @@
 import { toValue, type MaybeRefOrGetter } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useLeftPanelStore, type LeftPanelSurface } from '@/stores/leftPanel'
 import { useResizablePanel, type ResizablePanelReturn } from '@/composables/useResizablePanel'
+import {
+  LEFT_PANEL_DEFAULT_WIDTH,
+  resolveLeftOverlayBounds,
+  resolvePanelWidths,
+  type PanelWidthBounds,
+} from '@/lib/panelWidths'
 
 export type { LeftPanelSurface }
-
-const MIN_WIDTH = 200
-const MAX_WIDTH = 480
-const DOCKED_MIN_VIEWPORT_FRACTION = 0.25
-const DOCKED_MAX_VIEWPORT_FRACTION = 0.35
-const OVERLAY_MAX_VIEWPORT_FRACTION = 0.9
 
 /**
  * Left panel resizing owned once by the left-panel shell for both the docked
@@ -18,40 +19,39 @@ const OVERLAY_MAX_VIEWPORT_FRACTION = 0.9
  * survives pin/unpin transitions. The surface may change reactively, e.g. when
  * the panel is pinned, so the displayed width re-clamps to the active bounds.
  *
- * The docked surface is viewport-capped so a pinned panel leaves usable Rule
- * space (including when both panels are pinned). The overlay covers the Rules
- * instead of sharing space, so it may use most of the viewport and stay wide
- * enough for its tabs and pin/close controls. Exact values are provisional.
+ * The docked surface shares viewport space with the center (minimum 100px) and
+ * the docked right tool panel; the overlay floats over content and does not
+ * consume center width, so it uses its own viewport bounds.
  */
 export function useLeftPanelResize(
   surface: MaybeRefOrGetter<LeftPanelSurface> = 'docked',
 ): ResizablePanelReturn {
   const store = useLeftPanelStore()
+  const gameDataPanel = useGameDataPanelStore()
   const { panelWidth } = storeToRefs(store)
 
   function currentSurface(): LeftPanelSurface {
     return toValue(surface)
   }
 
-  function maxWidth(): number {
-    const fraction =
-      currentSurface() === 'overlay'
-        ? OVERLAY_MAX_VIEWPORT_FRACTION
-        : DOCKED_MAX_VIEWPORT_FRACTION
-    return Math.min(MAX_WIDTH, Math.round(window.innerWidth * fraction))
-  }
-
-  function minWidth(): number {
-    if (currentSurface() === 'overlay') return Math.min(MIN_WIDTH, maxWidth())
-    return Math.min(MIN_WIDTH, Math.round(window.innerWidth * DOCKED_MIN_VIEWPORT_FRACTION))
+  function currentBounds(): PanelWidthBounds {
+    if (currentSurface() === 'overlay') {
+      return resolveLeftOverlayBounds(window.innerWidth)
+    }
+    return resolvePanelWidths({
+      viewportWidth: window.innerWidth,
+      leftWidth: panelWidth.value,
+      leftDocked: true,
+      rightDocked: gameDataPanel.rightPanelDocked,
+    }).left
   }
 
   return useResizablePanel({
     storageKey: 'panel-left-width',
     size: panelWidth,
-    defaultSize: 288,
-    min: minWidth,
-    max: maxWidth,
+    defaultSize: LEFT_PANEL_DEFAULT_WIDTH,
+    min: () => currentBounds().min,
+    max: () => currentBounds().max,
     direction: 'horizontal',
   })
 }

@@ -2598,7 +2598,7 @@ describe('SystemView — left hover overlay through the real header', () => {
     expect(isOverlayOpen(wrapper)).toBe(false)
     const docked = wrapper.find('[data-test="left-panel"]')
     expect(docked.attributes('data-open')).toBe('true')
-    expect(styleWidth(docked)).toBe('210px')
+    expect(styleWidth(docked)).toBe('280px')
     expect(localStorage.getItem('panel-left-width')).toBe('280')
     expect(document.querySelectorAll('[data-test="left-panel-resize"]')).toHaveLength(1)
     expect(document.querySelectorAll('[data-test="left-panel-overlay-resize"]')).toHaveLength(0)
@@ -2650,7 +2650,7 @@ describe('SystemView — left hover overlay through the real header', () => {
     expect(isOverlayOpen(wrapper)).toBe(false)
     const docked = wrapper.find('[data-test="left-panel"]')
     expect(docked.attributes('data-open')).toBe('true')
-    expect(styleWidth(docked)).toBe('210px')
+    expect(styleWidth(docked)).toBe('250px')
     expect(docked.find('button[title="Unpin panel"]').exists()).toBe(true)
 
     const trigger = wrapper.find('[data-test="left-panel-trigger"]')
@@ -2926,15 +2926,21 @@ describe('SystemView — left hover overlay through the real header', () => {
 
     const left = wrapper.find('[data-test="left-panel"]')
     expect(left.attributes('data-open')).toBe('true')
-    expect(styleWidth(left)).toBe('112px')
+    // Only the left panel is open, so it may use the viewport minus the 100px center.
+    expect(styleWidth(left)).toBe('220px')
     const leftControls = left.find('[data-test="left-panel-controls"]')
     expect(leftControls.find('button[title="Unpin panel"]').exists()).toBe(true)
 
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await flushPromises()
+    // Both panels docked on a 320px viewport: the remaining 220px is split
+    // evenly so the center keeps its 100px minimum.
+    expect(styleWidth(left)).toBe('110px')
     const right = wrapper.find('[data-test="sop-panel"]')
-    expect(styleWidth(right)).toBe('160px')
-    expect(wrapper.find('[data-test="reader-area"]').exists()).toBe(true)
+    expect(styleWidth(right)).toBe('110px')
+    const readerArea = wrapper.find('[data-test="reader-area"]')
+    expect(readerArea.exists()).toBe(true)
+    expect(readerArea.classes()).toContain('min-w-[100px]')
     expect(right.find('[data-test="sop-panel-pin"]').exists()).toBe(true)
     expect(right.find('[data-test="sop-panel-close"]').exists()).toBe(true)
   })
@@ -2952,15 +2958,15 @@ describe('SystemView — left hover overlay through the real header', () => {
     await wrapper.find('[data-test="sop-toolbar-button"]').trigger('click')
     await flushPromises()
     const right = wrapper.find('[data-test="sop-panel"]')
-    expect((right.element as HTMLElement).style.width).toBe('160px')
+    expect((right.element as HTMLElement).style.width).toBe('220px')
 
     const handle = right.find('[data-test="sop-panel-resize"]')
     handle.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200 }))
-    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 260 }))
-    document.dispatchEvent(new MouseEvent('pointerup', { clientX: 260 }))
+    document.dispatchEvent(new MouseEvent('pointermove', { clientX: 400 }))
+    document.dispatchEvent(new MouseEvent('pointerup', { clientX: 400 }))
     await nextTick()
 
-    expect((right.element as HTMLElement).style.width).toBe('100px')
+    expect((right.element as HTMLElement).style.width).toBe('150px')
 
     for (const control of ['sop-panel-pin', 'sop-panel-close']) {
       const button = right.find(`[data-test="${control}"]`)
@@ -2980,7 +2986,7 @@ describe('SystemView — left hover overlay through the real header', () => {
     const appSettings = useAppSettingsStore(pinia)
 
     const docked = wrapper.find('[data-test="left-panel"]')
-    expect(styleWidth(docked)).toBe('112px')
+    expect(styleWidth(docked)).toBe('220px')
     expect(docked.find('button[title="Unpin panel"]').exists()).toBe(true)
 
     docked.find('button[title="Unpin panel"]').element.dispatchEvent(
@@ -3004,7 +3010,7 @@ describe('SystemView — left hover overlay through the real header', () => {
     expect(panelStore.panelOpen).toBe(true)
     expect(appSettings.leftPanelPinned).toBe(true)
     expect(isOverlayOpen(wrapper)).toBe(false)
-    expect(styleWidth(wrapper.find('[data-test="left-panel"]'))).toBe('112px')
+    expect(styleWidth(wrapper.find('[data-test="left-panel"]'))).toBe('220px')
   })
 
   it('highlights a Rule revealed from the Show in tree button for two seconds', async () => {

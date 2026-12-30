@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useScreenSizeStore } from '@/stores/screenSize'
+import { loadNumber } from '@/lib/storage'
+import { RIGHT_PANEL_DEFAULT_WIDTH } from '@/lib/panelWidths'
 import type { SopViewerState } from '@/tools/sop/types'
 
 export type ToolPanelSurface = 'panel' | 'modal'
@@ -37,6 +39,11 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   const terrainChartOpen = ref(false)
   /** Session-local open state of the Tank Tool surface. */
   const tankToolOpen = ref(false)
+  /**
+   * One remembered right-panel width shared by every Tool surface and kept by
+   * the panel/layout state, not by individual tool mounts.
+   */
+  const panelWidth = ref(loadNumber('panel-right-width', RIGHT_PANEL_DEFAULT_WIDTH))
 
   /**
    * Effective right-panel pin. An explicit user choice persists across screen
@@ -60,6 +67,10 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
   /** True while any tool is open on the full-screen modal surface. */
   const modalOpen = computed<boolean>(
     () => activeToolOpen.value && rightPanelSurface.value === 'modal',
+  )
+  /** True while a tool is open on the docked right-panel surface. */
+  const rightPanelDocked = computed<boolean>(
+    () => activeToolOpen.value && rightPanelSurface.value === 'panel',
   )
   /** True while the SOP is open on the full-screen modal surface. */
   const sopModalOpen = computed<boolean>(
@@ -191,9 +202,11 @@ export const useGameDataPanelStore = defineStore('gameDataPanel', () => {
     formationManagerOpen,
     terrainChartOpen,
     tankToolOpen,
+    panelWidth,
     rightPanelPinned,
     rightPanelSurface,
     activeToolOpen,
+    rightPanelDocked,
     modalOpen,
     toggleRightPanelPinned,
     getSopState,

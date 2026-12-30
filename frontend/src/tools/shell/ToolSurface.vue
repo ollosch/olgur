@@ -5,7 +5,7 @@ export type { ToolSurfaceKind } from './toolSurface'
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { useResizablePanel } from '@/composables/useResizablePanel'
+import { useRightPanelResize } from '@/composables/useRightPanelResize'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import {
   TOOL_DESCRIPTIONS,
@@ -29,38 +29,17 @@ const gameDataPanel = useGameDataPanelStore()
 // stay independent: closing a tool never changes the pin.
 const surface = computed(() => gameDataPanel.rightPanelSurface)
 
-// Viewport-relative bounds keep a pinned panel usable on narrow screens and
-// make the displayed (clamped) width the starting point for a drag. The
-// compact header (16px padding + 8px gap + two 24px buttons + 4px gap) needs
-// 76px, so both bounds stay at or above 80px to keep pin/close reachable.
-// Exact values are provisional.
-const MAX_WIDTH = 800
-const MIN_CONTROL_WIDTH = 80
-const MAX_VIEWPORT_FRACTION = 0.5
-const MIN_VIEWPORT_FRACTION = 0.25
-
-function maxWidth(): number {
-  const fractional = Math.round(window.innerWidth * MAX_VIEWPORT_FRACTION)
-  return Math.min(MAX_WIDTH, Math.max(fractional, MIN_CONTROL_WIDTH))
-}
-
-function minWidth(): number {
-  const fractional = Math.min(240, Math.round(window.innerWidth * MIN_VIEWPORT_FRACTION))
-  return Math.max(fractional, Math.min(MIN_CONTROL_WIDTH, maxWidth()))
-}
+// The remembered right-panel width is shared by every tool and owned by the
+// panel layout state; each ToolSurface only reads/updates that shared width.
+// Docked bounds keep the right panel at or above its 150px minimum while
+// leaving 100px of center content and the docked left panel's width intact.
+const rightPanelDocked = computed(() => props.open && surface.value === 'panel')
 
 const {
   displaySize: panelWidth,
   isDragging,
   startResize,
-} = useResizablePanel({
-  storageKey: 'panel-right-width',
-  defaultSize: 500,
-  min: minWidth,
-  max: maxWidth,
-  direction: 'horizontal',
-  inverted: true,
-})
+} = useRightPanelResize(rightPanelDocked)
 
 const panelStyle = computed(() => ({
   width: `${panelWidth.value}px`,
