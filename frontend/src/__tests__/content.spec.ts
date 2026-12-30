@@ -1239,6 +1239,100 @@ describe('useContentStore', () => {
     })
   })
 
+  describe('incremental Released adoption', () => {
+    it('adopts only the changed Module and preserves unchanged content identity', async () => {
+      useOnline().online.value = true
+      await seedModules([
+        {
+          id: 'core',
+          isCore: true,
+          sortOrder: 0,
+          permissions: { 'content.view_released': true },
+        },
+        {
+          id: 'exp',
+          isCore: false,
+          sortOrder: 1,
+          permissions: { 'content.view_released': true },
+        },
+      ])
+      contentSource.seedManifest([
+        { moduleId: 'core', versionId: 'v1' },
+        { moduleId: 'exp', versionId: 'v1' },
+      ])
+      const store = useContentStore()
+      await store.fetchManifest('sys1')
+      for (const moduleId of ['core', 'exp']) {
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'rules',
+          moduleId,
+          versionId: 'v1',
+          items: [makeRule(`${moduleId}-old`, { module_id: moduleId, title: 'Old Rule' })],
+        })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'index',
+          moduleId,
+          versionId: 'v1',
+          items: [],
+        })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'game-data',
+          moduleId,
+          versionId: 'v1',
+          items: [],
+        })
+      }
+      await store.fetchMissingModules('sys1', store.readableModules)
+      const expRules = store.rulesByModule['exp']
+      const expIndex = store.indexEntriesByModule['exp']
+      const expGameData = store.gameDataByModule['exp']
+
+      contentSource.seedManifest([
+        { moduleId: 'core', versionId: 'v2' },
+        { moduleId: 'exp', versionId: 'v1' },
+      ])
+      await store.fetchManifest('sys1')
+      contentSource.seedSyncOutcome('pinned', {
+        changedModuleIds: ['core'],
+        onSync: () => {
+          contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v2' })
+          contentSource.seedSavedCopy({
+            source: 'release',
+            kind: 'rules',
+            moduleId: 'core',
+            versionId: 'v2',
+            items: [makeRule('core-new', { module_id: 'core', title: 'New Rule' })],
+          })
+          contentSource.seedSavedCopy({
+            source: 'release',
+            kind: 'index',
+            moduleId: 'core',
+            versionId: 'v2',
+            items: [],
+          })
+          contentSource.seedSavedCopy({
+            source: 'release',
+            kind: 'game-data',
+            moduleId: 'core',
+            versionId: 'v2',
+            items: [],
+          })
+        },
+      })
+
+      await store.syncOfflineCopy('sys1')
+      await store.reloadReleasedContent('sys1')
+
+      expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['New Rule'])
+      expect(store.rulesByModule['exp']).toBe(expRules)
+      expect(store.indexEntriesByModule['exp']).toBe(expIndex)
+      expect(store.gameDataByModule['exp']).toBe(expGameData)
+    })
+  })
+
   describe('content write guards', () => {
     it('returns each write form error without requesting while the reader is read-only', async () => {
       await seedModules([{ id: 'mod1', permissions: { 'content.view_draft': true } }])

@@ -12,7 +12,6 @@ import { useReaderContextStore } from '@/stores/readerContext'
 import { useReaderSessionStore } from '@/stores/readerSession'
 import { useCacheStore } from '@/stores/cacheStore'
 import type {
-  CacheTarget,
   CacheSyncOutcome,
   CachedSourceContent,
   DraftCacheOutcome,
@@ -308,6 +307,10 @@ export const useContentStore = defineStore('content', () => {
   // new downloads, updates, and writes.
   const cachedDraftModuleIds = ref<Set<string>>(new Set())
 
+  // Released Modules written by the last successful sync, so adoption reloads
+  // only changed/new content instead of re-reading every readable Module.
+  const releasedSyncChangedModules = new Map<string, string[]>()
+
   // Loading, refresh, and cache-sync state belong to the active reader session.
   // An operation from an earlier session can never clear or overwrite it.
   const offlineSyncError = computed((): string | null => readerSession.syncError)
@@ -339,6 +342,7 @@ export const useContentStore = defineStore('content', () => {
     manifestLoadFailed.value = false
     manifestByModule.value = {}
     cachedDraftModuleIds.value = new Set()
+    releasedSyncChangedModules.clear()
     viewMode.value = 'draft'
     draftSessionActive.value = false
     readerContextStore.endSession()
@@ -1421,27 +1425,6 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Released Modules the current account may read and therefore may refresh.
-   * Inactive Modules are included; Modules whose release the current account
-   * cannot read are left to the existing device copy.
-   */
-  function releasedCacheTargets(): CacheTarget[] {
-    const targets: CacheTarget[] = []
-    for (const module of systemStore.modules) {
-      if (!canFetchReleased(module.id)) continue
-      const entry = manifestByModule.value[module.id]
-      if (entry?.content != null && entry.version_id != null) {
-        targets.push({
-          moduleId: module.id,
-          versionId: entry.version_id,
-          revision: entry.revision,
-        })
-      }
-    }
-    return targets
-  }
-
-  /**
    * Every Module whose Draft content this account may read, including inactive
    * Modules. Draft access is independent of the Released device-only marker: a
    * server Module that still grants `content.view_draft` may be refreshed even
@@ -1584,8 +1567,13 @@ export const useContentStore = defineStore('content', () => {
     // writer of the stale and sync-error state.
     const outcome = await readerSession.run(systemId, 'sync', async (session) => {
       try {
+        let changedModuleIds: string[] = []
         const [outcome, draftOutcome] = await Promise.all([
-          cacheStore.syncSystem(systemId, releasedCacheTargets(), session.signal),
+          cacheStore.syncSystem(systemId, session.signal, {
+            onChangedModuleIds: (moduleIds) => {
+              changedModuleIds = moduleIds
+            },
+          }),
           syncDraftCache(systemId).catch((error: unknown): DraftCacheOutcome => {
             if (isCancellation(error) || session.signal.aborted) return 'request-failed'
             throw error
@@ -1594,6 +1582,11 @@ export const useContentStore = defineStore('content', () => {
         if (!session.isCurrent()) return null
 
         const releasedFailed = outcome === 'request-failed'
+        if (releasedFailed) {
+          releasedSyncChangedModules.delete(systemId)
+        } else {
+          releasedSyncChangedModules.set(systemId, changedModuleIds)
+        }
         const draftPartial = draftOutcome === 'partial'
         const draftFailed = draftOutcome === 'request-failed' || draftPartial
         if (releasedFailed || draftFailed) {
@@ -1629,6 +1622,7 @@ export const useContentStore = defineStore('content', () => {
         return releasedFailed ? null : outcome
       } catch (error) {
         if (!session.isCurrent() || isCancellation(error)) return null
+        releasedSyncChangedModules.delete(systemId)
         const detail = error instanceof Error ? error.message : ''
         session.reportSyncError(
           detail
@@ -1703,22 +1697,34 @@ export const useContentStore = defineStore('content', () => {
   }
 
   /**
-   * Adopt a refreshed device copy into the reader. Only Released content is
-   * re-read, so a Draft session and its open editor are untouched. The
-   * refreshed cache is authoritative; updates replace same-id entities in
-   * place, keeping an open Rule resolvable wherever the new snapshot still
-   * contains it.
+   * Adopt a refreshed device copy into the reader. Only Modules whose Released
+   * content changed or that were missing in memory are re-read; unchanged
+   * Modules keep their loaded content and object identity. A Draft session and
+   * its open editor are untouched. The refreshed cache is authoritative;
+   * updates replace same-id entities in place, keeping an open Rule resolvable
+   * wherever the new snapshot still contains it.
    */
   async function reloadReleasedContent(systemId: string): Promise<void> {
+    const changedModuleIds = new Set(releasedSyncChangedModules.get(systemId) ?? [])
+    releasedSyncChangedModules.delete(systemId)
     await readerSession.run(systemId, 'background', async (session) => {
       if (readOnly.value || !session.isCurrent()) return
 
       const modules = readableModules.value.filter((module) => !usesDraftContent(module.id))
-      await Promise.allSettled([
-        ...modules.map((module) => fetchRules(systemId, module.id)),
-        ...modules.map((module) => fetchIndexEntries(systemId, module.id)),
-        ...modules.map((module) => fetchGameData(systemId, module.id)),
-      ])
+      const loads: Promise<void>[] = []
+      for (const module of modules) {
+        const changed = changedModuleIds.has(module.id)
+        if (changed || !(module.id in rulesByModule.value)) {
+          loads.push(fetchRules(systemId, module.id))
+        }
+        if (changed || !(module.id in indexEntriesByModule.value)) {
+          loads.push(fetchIndexEntries(systemId, module.id))
+        }
+        if (changed || !(module.id in gameDataByModule.value)) {
+          loads.push(fetchGameData(systemId, module.id))
+        }
+      }
+      await Promise.allSettled(loads)
     })
   }
 

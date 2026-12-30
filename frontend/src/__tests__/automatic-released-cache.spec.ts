@@ -38,28 +38,48 @@ async function seedManifest(
   await useContentStore().fetchManifest('sys1')
 }
 
-function seedReleasedCopies(moduleId: string): void {
+function seedReleasedCopies(moduleId: string, versionId = 'v1'): void {
   contentSource.seedSavedCopy({
     source: 'release',
     kind: 'rules',
     moduleId,
-    versionId: 'v1',
+    versionId,
     items: [makeRule(`${moduleId}-1`, { module_id: moduleId, number: '1.1' })],
   })
   contentSource.seedSavedCopy({
     source: 'release',
     kind: 'index',
     moduleId,
-    versionId: 'v1',
+    versionId,
     items: [makeIndexEntry(`${moduleId}-idx`, { module_id: moduleId })],
   })
   contentSource.seedSavedCopy({
     source: 'release',
     kind: 'game-data',
     moduleId,
-    versionId: 'v1',
+    versionId,
     items: [makeGameDatum(`${moduleId}-sop`, { module_id: moduleId })],
   })
+}
+
+/** Load a two-Module Released system from its cached v1 copy. */
+async function seedLoadedReleasedModules(): Promise<ReturnType<typeof useContentStore>> {
+  await contentSource.seedSystem({
+    modules: [
+      { id: 'core', isCore: true, sortOrder: 0, permissions: releasedRead },
+      { id: 'exp', isCore: false, sortOrder: 1, permissions: releasedRead },
+    ],
+  })
+  contentSource.seedManifest([
+    { moduleId: 'core', versionId: 'v1' },
+    { moduleId: 'exp', versionId: 'v1' },
+  ])
+  const store = useContentStore()
+  await store.fetchManifest('sys1')
+  seedReleasedCopies('core')
+  seedReleasedCopies('exp')
+  await store.fetchMissingModules('sys1', store.readableModules)
+  return store
 }
 
 describe('useContentStore — automatic Released cache', () => {
@@ -70,7 +90,7 @@ describe('useContentStore — automatic Released cache', () => {
     useOnline().online.value = true
   })
 
-  it('syncs the opened system using its readable released Modules', async () => {
+  it('syncs the opened system', async () => {
     await contentSource.seedSystem({
       modules: [
         { id: 'core', isCore: true, sortOrder: 0, permissions: releasedRead },
@@ -87,38 +107,10 @@ describe('useContentStore — automatic Released cache', () => {
     expect(contentSource.syncCalls).toEqual([
       {
         systemId: 'sys1',
-        targets: [
-          { moduleId: 'core', versionId: 'v-core', revision: 0 },
-          { moduleId: 'exp', versionId: 'v-exp', revision: 0 },
-        ],
         signal: expect.any(AbortSignal),
       },
     ])
     expect(useContentStore().offlineSyncError).toBeNull()
-  })
-
-  it('leaves Modules the current account cannot read to the existing device copy', async () => {
-    await contentSource.seedSystem({
-      modules: [
-        { id: 'core', isCore: true, sortOrder: 0, permissions: releasedRead },
-        {
-          id: 'locked',
-          isCore: false,
-          sortOrder: 1,
-          permissions: { 'content.view_released': false },
-        },
-      ],
-    })
-    await seedManifest([
-      { moduleId: 'core', versionId: 'v-core', versionString: '1.0' },
-      { moduleId: 'locked', versionId: 'v-locked', versionString: '1.0' },
-    ])
-
-    await useContentStore().syncOfflineCopy('sys1')
-
-    expect(contentSource.syncCalls[0]?.targets).toEqual([
-      { moduleId: 'core', versionId: 'v-core', revision: 0 },
-    ])
   })
 
   it('does not request any cache update from a signed-out or offline reader', async () => {
@@ -167,6 +159,101 @@ describe('useContentStore — automatic Released cache', () => {
     contentSource.seedSyncOutcome('up-to-date')
     await store.syncOfflineCopy('sys1')
     expect(store.offlineSyncError).toBeNull()
+  })
+
+  it('adopts only the changed Module and keeps unchanged content object identity', async () => {
+    const store = await seedLoadedReleasedModules()
+    const expRules = store.rulesByModule['exp']
+    const expIndex = store.indexEntriesByModule['exp']
+    const expGameData = store.gameDataByModule['exp']
+
+    contentSource.seedManifest([
+      { moduleId: 'core', versionId: 'v2' },
+      { moduleId: 'exp', versionId: 'v1' },
+    ])
+    await store.fetchManifest('sys1')
+    const expSavedReads = contentSource.calls.savedCopy.length
+    contentSource.seedSyncOutcome('pinned', {
+      changedModuleIds: ['core'],
+      onSync: () => {
+        contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v2' })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'rules',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [
+            makeRule('core-1', {
+              module_id: 'core',
+              number: '1.1',
+              title: 'Updated Core Rule',
+            }),
+          ],
+        })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'index',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [],
+        })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'game-data',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [],
+        })
+      },
+    })
+
+    expect(await store.syncOfflineCopy('sys1')).toBe('pinned')
+    await store.reloadReleasedContent('sys1')
+
+    expect(store.rulesByModule['core']?.[0]?.title).toBe('Updated Core Rule')
+    expect(store.rulesByModule['exp']).toBe(expRules)
+    expect(store.indexEntriesByModule['exp']).toBe(expIndex)
+    expect(store.gameDataByModule['exp']).toBe(expGameData)
+    expect(contentSource.calls.savedCopy.slice(expSavedReads).some((call) => call.moduleId === 'exp')).toBe(false)
+  })
+
+  it('does not re-read unchanged content when the Released sync is up to date', async () => {
+    const store = await seedLoadedReleasedModules()
+    const rules = { ...store.rulesByModule }
+    const index = { ...store.indexEntriesByModule }
+    const gameData = { ...store.gameDataByModule }
+    const savedReads = contentSource.calls.savedCopy.length
+    contentSource.seedSyncOutcome('up-to-date', { changedModuleIds: [] })
+
+    expect(await store.syncOfflineCopy('sys1')).toBe('up-to-date')
+    await store.reloadReleasedContent('sys1')
+
+    expect(store.rulesByModule['core']).toBe(rules['core'])
+    expect(store.rulesByModule['exp']).toBe(rules['exp'])
+    expect(store.indexEntriesByModule['core']).toBe(index['core'])
+    expect(store.indexEntriesByModule['exp']).toBe(index['exp'])
+    expect(store.gameDataByModule['core']).toBe(gameData['core'])
+    expect(store.gameDataByModule['exp']).toBe(gameData['exp'])
+    expect(contentSource.calls.savedCopy).toHaveLength(savedReads)
+  })
+
+  it('loads only a missing in-memory kind without re-reading loaded content', async () => {
+    const store = await seedLoadedReleasedModules()
+    const coreRules = store.rulesByModule['core']
+    const expRules = store.rulesByModule['exp']
+    await contentSource.clearLoadedKind('exp', 'index')
+    const savedReads = contentSource.calls.savedCopy.length
+    contentSource.seedSyncOutcome('up-to-date', { changedModuleIds: [] })
+
+    await store.syncOfflineCopy('sys1')
+    await store.reloadReleasedContent('sys1')
+
+    expect(store.rulesByModule['core']).toBe(coreRules)
+    expect(store.rulesByModule['exp']).toBe(expRules)
+    expect(store.indexEntriesByModule['exp']).toHaveLength(1)
+    expect(contentSource.calls.savedCopy.slice(savedReads)).toEqual([
+      expect.objectContaining({ moduleId: 'exp', source: 'release', kind: 'index' }),
+    ])
   })
 
   it('lets a local reader load Released content for inactive Modules from the cache', async () => {

@@ -179,6 +179,46 @@ describe('useContentStore — offline cache reads', () => {
     expect(contentSource.getReads('/systems/sys1')).toBe(0)
   })
 
+  it('reads cached Released content per Module version offline without network', async () => {
+    useOnline().online.value = false
+    const moduleSpecs = [
+      { id: 'core', isCore: true, sortOrder: 0, permissions: releasedReader },
+      { id: 'exp', isCore: false, sortOrder: 1, permissions: releasedReader },
+    ]
+    await contentSource.seedSystem({ modules: moduleSpecs })
+    contentSource.seedCachedSystem({ modules: moduleSpecs, manifest: false })
+    contentSource.seedCachedManifest([
+      { moduleId: 'core', versionId: 'v2' },
+      { moduleId: 'exp', versionId: 'v1' },
+    ])
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'core',
+      versionId: 'v2',
+      items: [makeRule('core-new', { module_id: 'core', title: 'New Core Rule' })],
+    })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: 'rules',
+      moduleId: 'exp',
+      versionId: 'v1',
+      items: [makeRule('exp-old', { module_id: 'exp', title: 'Unchanged Exp Rule' })],
+    })
+
+    const store = useContentStore()
+    await store.fetchManifest('sys1')
+    await store.fetchRules('sys1', 'core')
+    await store.fetchRules('sys1', 'exp')
+
+    expect(store.manifestByModule['core']?.version_id).toBe('v2')
+    expect(store.manifestByModule['exp']?.version_id).toBe('v1')
+    expect(store.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['New Core Rule'])
+    expect(store.rulesByModule['exp']?.map((rule) => rule.title)).toEqual(['Unchanged Exp Rule'])
+    expect(contentSource.releasedReads('rules', 'core')).toBe(0)
+    expect(contentSource.releasedReads('rules', 'exp')).toBe(0)
+  })
+
   it('skips the cache when online', async () => {
     useOnline().online.value = true
 

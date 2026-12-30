@@ -91,15 +91,16 @@ export interface CachedSystemMeta {
   cachedDraftModules: string[]
 }
 
-/**
- * A released Module the current account may fetch, with its manifest version
- * and revision. Version and revision are both needed because a Back-edit bumps
- * only the revision while keeping the version id.
- */
-export interface CacheTarget {
-  moduleId: string
-  versionId: string
-  revision?: number | null
+/** Options for a released-content sync. */
+export interface SyncSystemOptions {
+  /** Called with the Modules whose content was written on a successful sync. */
+  onChangedModuleIds?: (moduleIds: string[]) => void
+}
+
+interface ReleasedSyncResult {
+  outcome: CacheSyncOutcome
+  changedModuleIds: string[]
+  hadCachedCopy: boolean
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -268,8 +269,21 @@ export const useCacheStore = defineStore('cache', () => {
     return { usage: bytesUsed.value, quota: quota.value }
   }
 
-  async function pinSystem(systemId: string, signal?: AbortSignal): Promise<PinOutcome> {
-    if (pinInProgress.value.has(systemId)) return 'skipped'
+  /**
+   * Fetch System/Modules/Manifest metadata and synchronize only the Released
+   * Modules whose device copy is missing, at another version, at another
+   * revision, or missing a required cached record. Unchanged Modules keep their
+   * stored manifests/content records; device-only Modules and Draft records are
+   * preserved. All writes happen in one transaction so a failure leaves the
+   * prior copy intact.
+   */
+  async function syncReleasedSystem(
+    systemId: string,
+    signal?: AbortSignal,
+  ): Promise<ReleasedSyncResult> {
+    if (pinInProgress.value.has(systemId)) {
+      return { outcome: 'skipped', changedModuleIds: [], hadCachedCopy: false }
+    }
 
     pinInProgress.value = new Set(pinInProgress.value).add(systemId)
 
@@ -283,8 +297,12 @@ export const useCacheStore = defineStore('cache', () => {
         ),
       ])
 
-      if (signal?.aborted) return 'request-failed'
-      if (!systemResult.ok || !modulesResult.ok || !manifestResult.ok) return 'request-failed'
+      if (signal?.aborted) {
+        return { outcome: 'request-failed', changedModuleIds: [], hadCachedCopy: false }
+      }
+      if (!systemResult.ok || !modulesResult.ok || !manifestResult.ok) {
+        return { outcome: 'request-failed', changedModuleIds: [], hadCachedCopy: false }
+      }
 
       const system = systemResult.data.data
       const modules = modulesResult.data.data
@@ -304,33 +322,105 @@ export const useCacheStore = defineStore('cache', () => {
         )
       })
 
-      if (viewable.length === 0) return 'no-content'
-
       // The device copy belongs to the device, not the account. Merge the
       // current account's Module metadata over whatever is already cached so a
       // later account with fewer permissions cannot hide previously cached
       // Modules. Only Modules this account can fetch are updated.
       const cachedCopy = await readCachedCopyWithMeta(systemId)
+      const hadCachedCopy = cachedCopy !== undefined
+      if (viewable.length === 0 && !hadCachedCopy) {
+        return { outcome: 'no-content', changedModuleIds: [], hadCachedCopy }
+      }
+
       const existing = cachedCopy?.system
+      const existingMeta = cachedCopy?.meta
       const modulesById = new Map<string, Module>()
       for (const module of existing?.modules ?? []) modulesById.set(module.id, module)
       for (const module of modules) modulesById.set(module.id, module)
 
       const viewableIds = new Set(viewable.map((module) => module.id))
+
+      const storedManifests = new Map<string, ManifestEntry | undefined>()
+      await Promise.all(
+        [...modulesById.keys()].map(async (moduleId) => {
+          storedManifests.set(
+            moduleId,
+            await idbGet<ManifestEntry>('manifests', manifestKey(systemId, moduleId)),
+          )
+        }),
+      )
+      if (signal?.aborted) {
+        return { outcome: 'request-failed', changedModuleIds: [], hadCachedCopy }
+      }
+
+      async function readStoredContent(
+        moduleId: string,
+      ): Promise<Partial<Record<ContentKind, CachedReleasedContent<unknown>>>> {
+        const records: Partial<Record<ContentKind, CachedReleasedContent<unknown>>> = {}
+        await Promise.all(
+          CONTENT_KINDS.map(async (kind) => {
+            records[kind] = await idbGet<CachedReleasedContent<unknown>>(
+              'releasedContent',
+              releasedContentKey(systemId, moduleId, kind),
+            )
+          }),
+        )
+        return records
+      }
+
       const releasedEntries = new Map<string, ManifestEntry>()
       const cachedReleases: Record<string, string> = {}
       const cachedRevisions: Record<string, number | null> = {}
+      const rewriteTargets: Array<{ module: Module; entry: ManifestEntry }> = []
+      let preservedSize = 0
+
       for (const moduleId of modulesById.keys()) {
-        const current = manifestByModule.get(moduleId)
-        const cached = await getCachedManifest(systemId, moduleId)
-        const entry =
-          viewableIds.has(moduleId) && current?.content != null && current.version_id != null
-            ? current
-            : cached
-        if (entry?.content != null && entry.version_id != null) {
-          releasedEntries.set(moduleId, entry)
-          cachedReleases[moduleId] = entry.version_id
-          cachedRevisions[moduleId] = entry.revision
+        if (viewableIds.has(moduleId)) {
+          const current = manifestByModule.get(moduleId)
+          if (!current?.content || current.version_id == null) continue
+          const stored = storedManifests.get(moduleId)
+          const records = await readStoredContent(moduleId)
+          const metadataCurrent =
+            existingMeta !== undefined &&
+            existingMeta.cachedReleases[moduleId] === current.version_id &&
+            existingMeta.cachedRevisions[moduleId] === current.revision
+          const manifestCurrent =
+            stored != null &&
+            stored.content != null &&
+            stored.version_id === current.version_id &&
+            stored.revision === current.revision
+          const contentCurrent = CONTENT_KINDS.every((kind) => {
+            const record = records[kind]
+            return (
+              record != null &&
+              Array.isArray(record.items) &&
+              record.version_id === current.version_id
+            )
+          })
+          if (!metadataCurrent || !manifestCurrent || !contentCurrent) {
+            rewriteTargets.push({ module: modulesById.get(moduleId)!, entry: current })
+          } else {
+            preservedSize += jsonSize(current)
+            for (const kind of CONTENT_KINDS) {
+              preservedSize += jsonSize(records[kind]!.items)
+            }
+          }
+          releasedEntries.set(moduleId, current)
+          cachedReleases[moduleId] = current.version_id
+          cachedRevisions[moduleId] = current.revision
+        } else {
+          const stored = storedManifests.get(moduleId)
+          if (stored?.content != null && stored.version_id != null) {
+            const records = await readStoredContent(moduleId)
+            releasedEntries.set(moduleId, stored)
+            cachedReleases[moduleId] = stored.version_id
+            cachedRevisions[moduleId] = stored.revision
+            preservedSize += jsonSize(stored)
+            for (const kind of CONTENT_KINDS) {
+              const record = records[kind]
+              if (record) preservedSize += jsonSize(record.items)
+            }
+          }
         }
       }
 
@@ -338,16 +428,15 @@ export const useCacheStore = defineStore('cache', () => {
         .map((module) => (releasedEntries.has(module.id) ? withDeviceReleaseRead(module) : module))
         .sort(moduleOrder)
 
-      let size = jsonSize(system) + jsonSize(mergedModules)
+      let size = jsonSize(system) + jsonSize(mergedModules) + preservedSize
       const records: WriteRecord[] = [
         { store: 'systems', key: systemId, value: { system, modules: mergedModules } },
       ]
 
-      for (const module of viewable) {
-        const entry = manifestByModule.get(module.id)
-        const content = entry?.content
-        const versionId = entry?.version_id
-        if (!entry || !content || versionId == null) continue
+      for (const { module, entry } of rewriteTargets) {
+        const content = entry.content
+        const versionId = entry.version_id
+        if (!content || versionId == null) continue
         size += jsonSize(entry)
         records.push({ store: 'manifests', key: manifestKey(systemId, module.id), value: entry })
 
@@ -386,17 +475,36 @@ export const useCacheStore = defineStore('cache', () => {
       }
       records.push({ store: 'meta', key: systemId, value: meta })
 
-      if (signal?.aborted) return 'request-failed'
+      if (signal?.aborted) {
+        return { outcome: 'request-failed', changedModuleIds: [], hadCachedCopy }
+      }
       await assertStorageHeadroom(size)
-      if (signal?.aborted) return 'request-failed'
+      if (signal?.aborted) {
+        return { outcome: 'request-failed', changedModuleIds: [], hadCachedCopy }
+      }
       await writeRecords(records)
 
       cachedSystems.value = [...cachedSystems.value.filter((e) => e.systemId !== systemId), meta]
       bytesUsed.value = cachedSystems.value.reduce((sum, e) => sum + e.size, 0)
-      return 'pinned'
+      return {
+        outcome:
+          viewable.length === 0
+            ? 'no-content'
+            : rewriteTargets.length > 0
+              ? 'pinned'
+              : 'up-to-date',
+        changedModuleIds: rewriteTargets.map((target) => target.module.id),
+        hadCachedCopy,
+      }
     } finally {
       pinInProgress.value = new Set([...pinInProgress.value].filter((id) => id !== systemId))
     }
+  }
+
+  async function pinSystem(systemId: string, signal?: AbortSignal): Promise<PinOutcome> {
+    const result = await syncReleasedSystem(systemId, signal)
+    if (result.outcome === 'up-to-date') return 'pinned'
+    return result.outcome
   }
 
   /**
@@ -507,37 +615,29 @@ export const useCacheStore = defineStore('cache', () => {
     bytesUsed.value = cachedSystems.value.reduce((sum, e) => sum + e.size, 0)
   }
 
-  /** Whether the registry entry already records every target at its exact release. */
-  function metaIsCurrent(meta: CachedSystemMeta, targets: CacheTarget[]): boolean {
-    for (const target of targets) {
-      if (meta.cachedReleases[target.moduleId] !== target.versionId) return false
-      if (target.revision == null) continue
-      if (meta.cachedRevisions[target.moduleId] !== target.revision) return false
-    }
-
-    return true
-  }
-
   /**
-   * Bring the device copy up to date automatically. Uncached systems are
-   * pinned; cached systems are re-pinned only when a released Module this
-   * account can read is missing from the device copy, has a different version,
-   * or is at a different revision (a Back-edit). Other systems are never
-   * touched.
+   * Bring the device copy up to date automatically. Always fetches
+   * System/Modules/Manifest metadata so new releases and Back-edit revisions
+   * are detected, then writes content only for Modules whose device copy is
+   * missing or changed. Returns `'up-to-date'` when no content needed writing.
    */
   async function syncSystem(
     systemId: string,
-    targets: CacheTarget[],
     signal?: AbortSignal,
+    options: SyncSystemOptions = {},
   ): Promise<CacheSyncOutcome> {
-    const meta = cachedSystems.value.find((entry) => entry.systemId === systemId)
-
     if (signal?.aborted) return 'request-failed'
-    if (targets.length === 0) return meta ? 'up-to-date' : 'no-content'
 
-    if (meta && isCompleteSystemMeta(meta) && metaIsCurrent(meta, targets)) return 'up-to-date'
-
-    return pinSystem(systemId, signal)
+    const result = await syncReleasedSystem(systemId, signal)
+    if (result.outcome === 'up-to-date' || result.outcome === 'pinned') {
+      options.onChangedModuleIds?.(result.changedModuleIds)
+      return result.outcome
+    }
+    if (result.outcome === 'no-content' && result.hadCachedCopy) {
+      options.onChangedModuleIds?.([])
+      return 'up-to-date'
+    }
+    return result.outcome
   }
 
   async function assertStorageHeadroom(pendingSize: number): Promise<void> {

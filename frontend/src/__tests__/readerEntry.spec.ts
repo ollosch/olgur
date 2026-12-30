@@ -51,13 +51,20 @@ async function seedOnlineDraftSystem(): Promise<void> {
 
 /** Seed a complete Released device copy for the given Modules. */
 function seedDeviceCopy(
-  modules: Array<{ id: string; permissions?: Partial<ModulePermissions> }>,
+  modules: Array<{
+    id: string
+    permissions?: Partial<ModulePermissions>
+    isCore?: boolean
+    sortOrder?: number
+  }>,
   titles: Record<string, string>,
 ): void {
   contentSource.seedCachedSystem({
     modules: modules.map((module) => ({
       id: module.id,
       permissions: module.permissions ?? releaseRead,
+      isCore: module.isCore,
+      sortOrder: module.sortOrder,
     })),
   })
   for (const module of modules) {
@@ -169,6 +176,90 @@ describe('reader entry operation', () => {
       expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Updated Rule'),
     )
     expect(contentStore.deviceCopyStale).toBe(false)
+  })
+
+  it('adopts only the changed Module on a device-copy refresh and keeps unchanged identity', async () => {
+    const core = { id: 'core', isCore: true, permissions: releaseRead }
+    const exp = { id: 'exp', isCore: false, permissions: releaseRead }
+    await seedServerSystem('sys1', [core, exp])
+    seedDeviceCopy(
+      [
+        { ...core, sortOrder: 0 },
+        { ...exp, sortOrder: 1 },
+      ],
+      { core: 'Saved Core Rule', exp: 'Saved Exp Rule' },
+    )
+    contentSource.seedManifest([
+      { moduleId: 'core', versionId: 'v2' },
+      { moduleId: 'exp', versionId: 'v1' },
+    ])
+    contentSource.seedSyncOutcome('pinned', {
+      changedModuleIds: ['core'],
+      onSync: () => {
+        contentSource.seedCachedManifest({ moduleId: 'core', versionId: 'v2' })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'rules',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [
+            makeRule('core-1', {
+              module_id: 'core',
+              number: '1.1',
+              title: 'Updated Core Rule',
+            }),
+          ],
+        })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'index',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [],
+        })
+        contentSource.seedSavedCopy({
+          source: 'release',
+          kind: 'game-data',
+          moduleId: 'core',
+          versionId: 'v2',
+          items: [],
+        })
+      },
+    })
+
+    const entry = useReaderEntryStore()
+    const contentStore = useContentStore()
+
+    expect(await entry.enter('sys1')).toBeUndefined()
+    const expRules = contentStore.rulesByModule['exp']
+    expect(expRules?.[0]?.title).toBe('Saved Exp Rule')
+    const expRulesReads = contentSource.savedReads('release', 'rules', 'exp')
+
+    await vi.waitFor(() =>
+      expect(contentStore.rulesByModule['core']?.[0]?.title).toBe('Updated Core Rule'),
+    )
+    expect(contentStore.rulesByModule['exp']).toBe(expRules)
+    expect(contentStore.rulesByModule['exp']?.[0]?.title).toBe('Saved Exp Rule')
+    expect(contentSource.savedReads('release', 'rules', 'exp')).toBe(expRulesReads)
+  })
+
+  it('keeps unchanged content without re-reading it when the device-copy refresh is up to date', async () => {
+    const core = { id: 'core', permissions: releaseRead }
+    await seedServerSystem('sys1', [core])
+    seedDeviceCopy([core], { core: 'Saved Rule' })
+    contentSource.seedManifest({ moduleId: 'core', versionId: 'v1' })
+    contentSource.seedSyncOutcome('up-to-date', { changedModuleIds: [] })
+
+    const entry = useReaderEntryStore()
+    const contentStore = useContentStore()
+
+    expect(await entry.enter('sys1')).toBeUndefined()
+    const rules = contentStore.rulesByModule['core']
+    const savedReads = contentSource.calls.savedCopy.length
+    await vi.waitFor(() => expect(contentStore.deviceCopyStale).toBe(false))
+
+    expect(contentStore.rulesByModule['core']).toBe(rules)
+    expect(contentSource.calls.savedCopy).toHaveLength(savedReads)
   })
 
   it('keeps the saved copy when the background refresh fails', async () => {

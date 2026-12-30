@@ -3,7 +3,11 @@ import { vi, type Mock } from 'vitest'
 import { createMemoryHistory, createRouter, type RouteRecordRaw, type Router } from 'vue-router'
 import { CONTENT_KINDS } from '@/lib/contentKinds'
 import type { ContentKind } from '@/lib/contentKinds'
-import type { CacheSyncOutcome, DraftCacheOutcome } from '@/stores/cacheStore'
+import type {
+  CacheSyncOutcome,
+  DraftCacheOutcome,
+  SyncSystemOptions,
+} from '@/stores/cacheStore'
 import type {
   ContentMode,
   GameDatum,
@@ -104,7 +108,6 @@ export interface DeferredGets {
 
 export interface SyncCall {
   systemId: string
-  targets: unknown[]
   signal?: AbortSignal
 }
 
@@ -416,7 +419,10 @@ export interface FakeContentSource {
   respondTo(method: ApiMethod, url: string, response: unknown): void
 
   /** Seed the next sync outcomes; `onSync` runs before the fake resolves. */
-  seedSyncOutcome(outcome: CacheSyncOutcome | Error, options?: { onSync?: () => void }): void
+  seedSyncOutcome(
+    outcome: CacheSyncOutcome | Error,
+    options?: { onSync?: () => void; changedModuleIds?: string[] },
+  ): void
   seedDraftSyncOutcome(
     outcome: DraftCacheOutcome | Error,
     options?: { onSync?: () => void },
@@ -508,6 +514,7 @@ export function createFakeContentSource(): FakeContentSource {
   let cachedSystem: { system: System; modules: Module[] } | undefined
   let syncOutcome: CacheSyncOutcome | Error = 'up-to-date'
   let syncOnSync: (() => void) | null = null
+  let syncChangedModuleIds: string[] | undefined
   let draftSyncOutcome: DraftCacheOutcome | Error = 'no-content'
   let draftSyncOnSync: (() => void) | null = null
 
@@ -725,12 +732,28 @@ export function createFakeContentSource(): FakeContentSource {
   const recordDraftSystemCopy = vi.fn(async (...args: unknown[]): Promise<void> => {
     draftCopyCalls.push(args)
   })
+  function defaultChangedModuleIds(systemId: string): string[] {
+    const modules =
+      serverSystems.get(systemId)?.modules ?? (cachedSystem?.system.id === systemId ? cachedSystem.modules : [])
+    return modules.map((module) => module.id)
+  }
+
   const syncSystem = vi.fn(
-    async (systemId: string, targets: unknown[], signal?: AbortSignal): Promise<unknown> => {
-      syncCalls.push({ systemId, targets, signal })
+    async (
+      systemId: string,
+      signal?: AbortSignal,
+      options?: SyncSystemOptions,
+    ): Promise<unknown> => {
+      syncCalls.push({ systemId, signal })
       syncOnSync?.()
       if (syncOutcome instanceof Error) throw syncOutcome
-      return syncOutcome
+      const outcome = syncOutcome
+      const changedModuleIds =
+        syncChangedModuleIds ?? (outcome === 'pinned' ? defaultChangedModuleIds(systemId) : [])
+      if (outcome !== 'request-failed' && outcome !== 'skipped') {
+        options?.onChangedModuleIds?.(changedModuleIds)
+      }
+      return outcome
     },
   )
   const syncDraftSystem = vi.fn(
@@ -838,6 +861,7 @@ export function createFakeContentSource(): FakeContentSource {
       cachedSystem = undefined
       syncOutcome = 'up-to-date'
       syncOnSync = null
+      syncChangedModuleIds = undefined
       draftSyncOutcome = 'no-content'
       draftSyncOnSync = null
 
@@ -883,11 +907,21 @@ export function createFakeContentSource(): FakeContentSource {
       })
       syncSystem.mockReset()
       syncSystem.mockImplementation(
-        async (systemId: string, targets: unknown[], signal?: AbortSignal) => {
-          syncCalls.push({ systemId, targets, signal })
+        async (
+          systemId: string,
+          signal?: AbortSignal,
+          options?: SyncSystemOptions,
+        ) => {
+          syncCalls.push({ systemId, signal })
           syncOnSync?.()
           if (syncOutcome instanceof Error) throw syncOutcome
-          return syncOutcome
+          const outcome = syncOutcome
+          const changedModuleIds =
+            syncChangedModuleIds ?? (outcome === 'pinned' ? defaultChangedModuleIds(systemId) : [])
+          if (outcome !== 'request-failed' && outcome !== 'skipped') {
+            options?.onChangedModuleIds?.(changedModuleIds)
+          }
+          return outcome
         },
       )
       syncDraftSystem.mockReset()
@@ -1052,6 +1086,7 @@ export function createFakeContentSource(): FakeContentSource {
     seedSyncOutcome(outcome, options = {}): void {
       syncOutcome = outcome
       syncOnSync = options.onSync ?? null
+      syncChangedModuleIds = options.changedModuleIds
     },
 
     seedDraftSyncOutcome(outcome, options = {}): void {

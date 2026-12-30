@@ -730,7 +730,7 @@ describe('SystemView content loading', () => {
       moduleIds: ['core', 'exp'],
     })
     expect(contentSource.draftSyncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
-    expect(contentSource.syncCalls[0]).toMatchObject({ systemId: 'sys1', targets: [] })
+    expect(contentSource.syncCalls[0]).toMatchObject({ systemId: 'sys1' })
     expect(wrapper.text()).toContain('Rule 1.1')
   })
 
@@ -1427,10 +1427,7 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).toContain('1.1')
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.effectiveViewMode).toBe('release')
-    expect(contentSource.syncCalls[0]).toMatchObject({
-      systemId: 'sys1',
-      targets: [{ moduleId: 'core', versionId: 'v2', revision: 0 }],
-    })
+    expect(contentSource.syncCalls[0]).toMatchObject({ systemId: 'sys1' })
     expect(contentSource.syncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
     expect(wrapper.find('[data-test="device-copy-stale"]').exists()).toBe(false)
   })
@@ -1477,10 +1474,7 @@ describe('SystemView content loading', () => {
     })
     expect(wrapper.text()).toContain('1.1')
     expect(contentStore.rulesById.get('core-1')?.title).toBe('Corrected Rule')
-    expect(contentSource.syncCalls[0]).toMatchObject({
-      systemId: 'sys1',
-      targets: [{ moduleId: 'core', versionId: 'v1', revision: 1 }],
-    })
+    expect(contentSource.syncCalls[0]).toMatchObject({ systemId: 'sys1' })
     expect(contentSource.syncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
   })
 
@@ -1625,10 +1619,7 @@ describe('SystemView content loading', () => {
     expect(wrapper.text()).not.toContain('Rule not found.')
     expect(contentStore.canFetchReleased('exp')).toBe(false)
     expect(contentStore.permissionsFor('exp')?.['content.edit']).toBe(false)
-    expect(contentSource.syncCalls[0]).toMatchObject({
-      systemId: 'sys1',
-      targets: [{ moduleId: 'core', versionId: 'v-core', revision: 0 }],
-    })
+    expect(contentSource.syncCalls[0]).toMatchObject({ systemId: 'sys1' })
     expect(contentSource.syncCalls[0]?.signal).toBeInstanceOf(AbortSignal)
   })
 
