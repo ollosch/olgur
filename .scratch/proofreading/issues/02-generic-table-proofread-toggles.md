@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Show the proofread toggle in the Released Table surface for the currently selected Table `GameDatum` record, updating when the selected Table changes.
 - [ ] Hide the Table toggle in Draft view and when the caller lacks `content.proofread` or Module visibility.

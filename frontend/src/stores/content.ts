@@ -797,6 +797,7 @@ export const useContentStore = defineStore('content', () => {
     return (
       !readOnly.value &&
       effectiveViewMode.value === 'release' &&
+      canViewReleased(moduleId) &&
       grants(moduleId, 'content.proofread')
     )
   }

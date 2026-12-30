@@ -16,11 +16,14 @@ vi.mock('@/lib/http', async (importOriginal) => (await import('./helpers/fakeCon
 vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentSourceMocks')).cacheStoreMock())
 
 import TableSurface from '@/tools/table/components/TableSurface.vue'
+import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import SystemView from '@/views/SystemView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useMembershipStore } from '@/stores/membership'
+import { useProofreadStore } from '@/stores/proofread'
+import { useReaderContextStore } from '@/stores/readerContext'
 import { useOnline } from '@/composables/useOnline'
 import { dialogStubs } from './helpers/dialogStubs'
 import { installViewportMatchMedia } from './helpers/responsiveMedia'
@@ -919,6 +922,329 @@ describe('SystemView minimal table surface', () => {
     await flushPromises()
     expect(useGameDataPanelStore().tableOpen).toBe(false)
     expect(useGameDataPanelStore().selectedTableId).toBeNull()
+
+    wrapper.unmount()
+  })
+})
+
+describe('TableSurface — proofreading', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    contentSource.reset()
+    useOnline().online.value = true
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function seedReleasedTableReader(
+    options: {
+      tables?: GameDatum[]
+      proofread?: boolean
+      viewReleased?: boolean
+      mode?: 'draft' | 'release'
+    } = {},
+  ): Promise<Pinia> {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const tables = options.tables ?? [makeAmbushDatum(), makeIftDatum()]
+    await contentSource.seedSystem({
+      id: 'sys1',
+      modules: [
+        {
+          id: 'core',
+          isCore: true,
+          permissions: {
+            'content.view_draft': true,
+            'content.view_released': options.viewReleased ?? true,
+            'content.proofread': options.proofread ?? true,
+          },
+        },
+      ],
+    })
+    contentSource.seedReleasedContent({ moduleId: 'core', gameData: tables })
+    contentSource.seedDraftContent({ moduleId: 'core', gameData: tables })
+    const contentStore = useContentStore()
+    await contentStore.fetchManifest('sys1')
+    useReaderContextStore().setSourceMode('sys1', options.mode ?? 'release')
+    contentStore.initializeSourceMode()
+    await contentStore.fetchGameData('sys1', 'core')
+    return pinia
+  }
+
+  async function seedProofreadStatus(
+    threshold: number,
+    proofreads: Record<string, { count: number; me: boolean }>,
+  ): Promise<void> {
+    contentSource.respondTo('get', '/systems/sys1/proofreads', {
+      ok: true,
+      data: { data: { threshold, proofreads } },
+    })
+    await useProofreadStore().fetchStatus('sys1')
+  }
+
+  it('shows the shared toggle in the Table header for the selected Released Table GameDatum', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = await seedReleasedTableReader()
+    await seedProofreadStatus(3, { 'game_datum:table-ambush': { count: 1, me: false } })
+    const { wrapper } = mountSurface({ pinia, table: makeAmbushDatum() })
+
+    const header = wrapper.find('[data-test="table-panel-header"]')
+    const toggle = header.findComponent(ProofreadToggle)
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.props('entityType')).toBe('game_datum')
+    expect(toggle.props('entityId')).toBe('table-ambush')
+    const button = header.find('button[aria-label="Add proofread mark"]')
+    expect(button.exists()).toBe(true)
+    expect(button.text()).toBe('1')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(button.attributes('data-proofread-band')).toBe('red')
+  })
+
+  it('updates the toggle when the selected Table changes', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = await seedReleasedTableReader()
+    await seedProofreadStatus(4, {
+      'game_datum:table-ambush': { count: 1, me: false },
+      'game_datum:table-ift': { count: 4, me: true },
+    })
+    const { wrapper, table } = mountSurface({ pinia, table: makeAmbushDatum() })
+
+    let toggle = wrapper.findComponent(ProofreadToggle)
+    expect(toggle.props('entityId')).toBe('table-ambush')
+    expect(toggle.find('button').text()).toBe('1')
+    expect(toggle.find('button').attributes('data-proofread-band')).toBe('red')
+
+    table.value = makeIftDatum()
+    await nextTick()
+
+    toggle = wrapper.findComponent(ProofreadToggle)
+    expect(toggle.props('entityType')).toBe('game_datum')
+    expect(toggle.props('entityId')).toBe('table-ift')
+    const button = toggle.find('button')
+    expect(button.text()).toBe('4')
+    expect(button.attributes('data-proofread-band')).toBe('green')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    expect(button.attributes('aria-label')).toBe('Remove proofread mark')
+  })
+
+  it.each([
+    [0, 'red', 'text-red-500'],
+    [2, 'yellow', 'text-yellow-500'],
+    [4, 'green', 'text-green-500'],
+  ])(
+    'colors the selected Table count %i against threshold 4 as %s',
+    async (count, band, colorClass) => {
+      installViewportMatchMedia(1600)
+      const pinia = await seedReleasedTableReader()
+      await seedProofreadStatus(4, { 'game_datum:table-ambush': { count, me: false } })
+      const { wrapper } = mountSurface({ pinia, table: makeAmbushDatum() })
+
+      const button = wrapper.findComponent(ProofreadToggle).find('button')
+      expect(button.text()).toBe(String(count))
+      expect(button.attributes('data-proofread-band')).toBe(band)
+      expect(button.classes()).toContain(colorClass)
+    },
+  )
+
+  it('adds and removes the caller mark for the selected Table via the shared toggle', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = await seedReleasedTableReader()
+    await seedProofreadStatus(3, {})
+    contentSource.respondTo('post', '/systems/sys1/proofreads', {
+      ok: true,
+      data: {
+        data: {
+          threshold: 3,
+          proofreads: { 'game_datum:table-ambush': { count: 1, me: true } },
+        },
+      },
+    })
+    const { wrapper } = mountSurface({ pinia, table: makeAmbushDatum() })
+
+    let button = wrapper.findComponent(ProofreadToggle).find('button')
+    expect(button.text()).toBe('0')
+    expect(button.attributes('aria-label')).toBe('Add proofread mark')
+
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('post')[0]?.body).toEqual({
+      entity_type: 'game_datum',
+      entity_id: 'table-ambush',
+    })
+    button = wrapper.findComponent(ProofreadToggle).find('button')
+    expect(button.text()).toBe('1')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    expect(button.attributes('aria-label')).toBe('Remove proofread mark')
+
+    contentSource.respondTo('del', '/systems/sys1/proofreads/game_datum/table-ambush', {
+      ok: true,
+      data: undefined,
+    })
+    contentSource.respondTo('get', '/systems/sys1/proofreads', {
+      ok: true,
+      data: { data: { threshold: 3, proofreads: {} } },
+    })
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(contentSource.writes('del')[0]?.url).toBe(
+      '/systems/sys1/proofreads/game_datum/table-ambush',
+    )
+    button = wrapper.findComponent(ProofreadToggle).find('button')
+    expect(button.text()).toBe('0')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(button.attributes('aria-label')).toBe('Add proofread mark')
+  })
+
+  it('hides the toggle in Draft view even when the module grants proofreading', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = await seedReleasedTableReader({ mode: 'draft' })
+    const { wrapper } = mountSurface({ pinia, table: makeAmbushDatum() })
+
+    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(true)
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+    expect(wrapper.find('[data-proofread-band]').exists()).toBe(false)
+  })
+
+  it('hides the toggle when the caller lacks content.proofread', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = await seedReleasedTableReader({ proofread: false })
+    const { wrapper } = mountSurface({ pinia, table: makeAmbushDatum() })
+
+    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(true)
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+    expect(wrapper.find('[data-proofread-band]').exists()).toBe(false)
+  })
+
+  it('hides the toggle when the module lacks Released visibility', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = await seedReleasedTableReader({ viewReleased: false })
+    const { wrapper } = mountSurface({ pinia, table: makeAmbushDatum() })
+
+    expect(wrapper.find('[data-test="table-panel"]').exists()).toBe(true)
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+  })
+})
+
+describe('SystemView Released Table proofreading', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    contentSource.reset()
+    useOnline().online.value = true
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the toggle for the open Released Table and follows the Table picker', async () => {
+    installViewportMatchMedia(1600)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().user = {
+      id: 'user1',
+      name: 'Test User',
+      email: 'test@example.com',
+      super_admin: false,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    }
+    useMembershipStore().setMembership('sys1', makeMembership('sys1', {}))
+    contentSource.seedServerSystem({
+      id: 'sys1',
+      config: { global_rule_numbers: false },
+      modules: [
+        {
+          id: 'core',
+          isCore: true,
+          sortOrder: 0,
+          permissions: {
+            'content.view_draft': false,
+            'content.view_released': true,
+            'content.proofread': true,
+          },
+        },
+      ],
+    })
+    contentSource.seedReleasedContent({
+      moduleId: 'core',
+      rules: [
+        makeRule('core-1', { module_id: 'core', number: '1.1', title: 'Rule 1.1', content: '' }),
+      ],
+      gameData: [makeAmbushDatum(), makeIftDatum()],
+    })
+    contentSource.respondTo('get', '/systems/sys1/proofreads', {
+      ok: true,
+      data: {
+        data: {
+          threshold: 3,
+          proofreads: {
+            'game_datum:table-ambush': { count: 1, me: false },
+            'game_datum:table-ift': { count: 3, me: true },
+          },
+        },
+      },
+    })
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: { template: '<div />' } },
+        {
+          path: '/systems/:systemId',
+          name: 'system',
+          component: SystemView,
+          children: [
+            {
+              path: 'rule/:ruleId',
+              name: 'system-rule',
+              component: { template: '<div />' },
+            },
+          ],
+        },
+      ],
+    })
+    await router.push('/systems/sys1')
+    await router.isReady()
+
+    const wrapper = mount(
+      defineComponent({ template: '<router-view />' }),
+      {
+        global: {
+          plugins: [pinia, router],
+          stubs: { ...dialogStubs(), LeftPanelContent: true },
+        },
+      },
+    )
+    await flushPromises()
+
+    expect(useContentStore().effectiveViewMode).toBe('release')
+    await wrapper.find('[data-test="tables-toolbar-button"]').trigger('click')
+    await flushPromises()
+
+    let toggle = wrapper.find('[data-test="table-panel-header"]').findComponent(ProofreadToggle)
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.props('entityType')).toBe('game_datum')
+    expect(toggle.props('entityId')).toBe('table-ambush')
+    expect(toggle.find('button').text()).toBe('1')
+
+    const pickerInput = wrapper.find('[data-test="table-picker-input"]')
+    await pickerInput.trigger('focus')
+    await pickerInput.setValue('inf')
+    await nextTick()
+    await wrapper.find('[data-test="table-picker-option"][data-table-slug="ift"]').trigger('click')
+    await flushPromises()
+
+    toggle = wrapper.find('[data-test="table-panel-header"]').findComponent(ProofreadToggle)
+    expect(toggle.props('entityId')).toBe('table-ift')
+    const button = toggle.find('button')
+    expect(button.text()).toBe('3')
+    expect(button.attributes('data-proofread-band')).toBe('green')
+    expect(button.attributes('aria-pressed')).toBe('true')
 
     wrapper.unmount()
   })

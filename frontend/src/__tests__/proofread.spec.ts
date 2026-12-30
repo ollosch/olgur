@@ -110,6 +110,28 @@ describe('useProofreadStore', () => {
   })
 
   describe('record', () => {
+    it('records a Table Game datum mark by its stable entity id', async () => {
+      await seedSystem()
+      const proofreadStore = useProofreadStore()
+      contentSource.respondTo('post', '/systems/sys1/proofreads', {
+        ok: true,
+        data: {
+          data: {
+            threshold: 3,
+            proofreads: { 'game_datum:table-ambush': { count: 1, me: true } },
+          },
+        },
+      })
+
+      await proofreadStore.record('game_datum', 'table-ambush')
+
+      const write = contentSource.writes('post')[0]!
+      expect(write.url).toBe('/systems/sys1/proofreads')
+      expect(write.body).toEqual({ entity_type: 'game_datum', entity_id: 'table-ambush' })
+      expect(proofreadStore.countFor('game_datum', 'table-ambush')).toBe(1)
+      expect(proofreadStore.hasMarked('game_datum', 'table-ambush')).toBe(true)
+    })
+
     it('POSTs the entity and applies the returned status', async () => {
       await seedSystem()
       const proofreadStore = useProofreadStore()

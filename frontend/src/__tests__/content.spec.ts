@@ -1063,6 +1063,34 @@ describe('useContentStore', () => {
       expect(useContentStore().canProofread('mod1')).toBe(false)
     })
 
+    it('denies proofreading a Module whose Released content the reader cannot view', async () => {
+      await contentSource.seedSystem({
+        modules: [
+          {
+            id: 'mod1',
+            permissions: {
+              'content.view_draft': true,
+              'content.view_released': false,
+              'content.proofread': true,
+            },
+          },
+          {
+            id: 'mod2',
+            permissions: {
+              'content.view_draft': false,
+              'content.view_released': true,
+              'content.proofread': false,
+            },
+          },
+        ],
+      })
+      displaySource('release')
+
+      expect(useContentStore().effectiveViewMode).toBe('release')
+      expect(useContentStore().canProofread('mod1')).toBe(false)
+      expect(useContentStore().canProofread('mod2')).toBe(false)
+    })
+
     it('keeps proofread status eligibility in either displayed source', async () => {
       await seedModule({ 'content.proofread': true, 'content.view_released': true })
       const contentStore = useContentStore()

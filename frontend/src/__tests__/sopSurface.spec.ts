@@ -5,6 +5,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import type { Pinia } from 'pinia'
 
 import SopSurface from '@/tools/sop/components/SopSurface.vue'
+import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { dialogStubs } from './helpers/dialogStubs'
@@ -89,6 +90,27 @@ async function search(
     vi.useRealTimers()
   }
 }
+
+describe('SopSurface — proofreading exclusion', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('exposes no proofread toggle or proofread controls', () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+    expect(wrapper.find('[data-proofread-band]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Add proofread mark"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Remove proofread mark"]').exists()).toBe(false)
+  })
+})
 
 describe('SopSurface — responsive surfaces', () => {
   beforeEach(() => {

@@ -17,6 +17,7 @@ vi.mock('@/stores/cacheStore', async () => (await import('./helpers/fakeContentS
 
 import AddFormationDialog from '@/tools/formation-manager/components/AddFormationDialog.vue'
 import FormationManagerSurface from '@/tools/formation-manager/components/FormationManagerSurface.vue'
+import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import SystemView from '@/views/SystemView.vue'
 import { FORMATION_DISPLAY_PREFERENCES_STORAGE_KEY } from '@/tools/formation-manager/lib/formationDisplayPreferences'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -216,6 +217,18 @@ const DialogContentWithCloseStub = defineComponent({
         ),
       ])
   },
+})
+
+describe('FormationManagerSurface — proofreading exclusion', () => {
+  it('exposes no proofread toggle or proofread controls', () => {
+    installViewportMatchMedia(1600)
+    const { wrapper } = mountSurface()
+
+    expect(wrapper.findComponent(ProofreadToggle).exists()).toBe(false)
+    expect(wrapper.find('[data-proofread-band]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Add proofread mark"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Remove proofread mark"]').exists()).toBe(false)
+  })
 })
 
 describe('FormationManagerSurface — split panels and in-memory roster', () => {

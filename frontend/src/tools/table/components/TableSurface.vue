@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import GameTable from '@/tools/table/components/GameTable.vue'
+import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
 import RuleContent from '@/components/RuleContent.vue'
 import TablePicker from '@/tools/table/components/TablePicker.vue'
 import ToolSurface from '@/tools/shell/ToolSurface.vue'
 import ToolSurfaceHeader from '@/tools/shell/ToolSurfaceHeader.vue'
+import { useContentStore } from '@/stores/content'
 import type { GameDatum } from '@/types/domain'
 import type { TableDocument } from '@/tools/table/types'
 
@@ -23,11 +25,14 @@ const emit = defineEmits<{
   select: [table: GameDatum]
 }>()
 
+const contentStore = useContentStore()
+
 const title = computed((): string => props.table.name)
 const content = computed((): TableDocument => props.table.content as unknown as TableDocument)
 const availableTables = computed((): readonly GameDatum[] =>
   props.tables.length > 0 ? props.tables : [props.table],
 )
+const canProofread = computed((): boolean => contentStore.canProofread(props.table.module_id))
 </script>
 
 <template>
@@ -47,6 +52,11 @@ const availableTables = computed((): readonly GameDatum[] =>
           >
             <RuleContent :content="content.title" :module-id="props.table.module_id" />
           </h2>
+          <ProofreadToggle
+            v-if="canProofread"
+            entity-type="game_datum"
+            :entity-id="props.table.id"
+          />
           <span data-test="table-panel-title" class="sr-only">{{ title }}</span>
         </template>
         <TablePicker
