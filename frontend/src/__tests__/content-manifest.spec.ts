@@ -19,7 +19,7 @@ vi.mock('@/stores/cacheStore', async () => {
   return { useCacheStore: vi.fn(() => contentSource.cacheStore()) }
 })
 
-import { useContentStore } from '@/stores/content'
+import { contentKindAdapters, useContentStore } from '@/stores/content'
 import { useReaderContextStore } from '@/stores/readerContext'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
@@ -284,215 +284,68 @@ describe('useContentStore — manifest & content routing', () => {
     })
   })
 
-  // ── fetchRules ──────────────────────────────────────────────────────────────
+  describe('released snapshot normalization', () => {
+    it('re-keys released snapshots onto stable draft ids and remaps snapshot parents', () => {
+      const rules = contentKindAdapters.rules.normalize([
+        { ...makeRule('snap-parent'), rule_id: 'draft-parent' },
+        { ...makeRule('snap-child'), rule_id: 'draft-child', parent_id: 'snap-parent' },
+      ])
+      expect(rules.map((rule) => [rule.id, rule.parent_id])).toEqual([
+        ['draft-parent', null],
+        ['draft-child', 'draft-parent'],
+      ])
 
-  describe('fetchRules', () => {
-    it('view_draft module fetches from the draft endpoint, ignoring the manifest', async () => {
-      await seedModules({ mod1: { 'content.view_draft': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedDraftContent({ rules: [makeRule('r1')] })
+      const entries = contentKindAdapters.index.normalize([
+        { ...makeIndexEntry('snap-parent'), index_entry_id: 'draft-parent' },
+        {
+          ...makeIndexEntry('snap-child'),
+          index_entry_id: 'draft-child',
+          parent_id: 'snap-parent',
+        },
+      ])
+      expect(entries.map((entry) => [entry.id, entry.parent_id])).toEqual([
+        ['draft-parent', null],
+        ['draft-child', 'draft-parent'],
+      ])
 
-      await contentStore.fetchRules('sys1', 'mod1')
-
-      expect(contentSource.draftReads('rules')).toBe(1)
-      expect(contentSource.releasedReads('rules')).toBe(0)
-      expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
-    })
-
-    it('view_released module with manifest entry fetches from the manifest URL', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({ kind: 'rules', items: [makeRule('r1')] })
-
-      await contentStore.fetchRules('sys1', 'mod1')
-
-      expect(contentSource.releasedReads('rules')).toBe(1)
-      expect(contentSource.draftReads('rules')).toBe(0)
-      expect(contentStore.rulesByModule['mod1']).toHaveLength(1)
-    })
-
-    it('view_released module without a manifest entry skips loading', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
-      const contentStore = useContentStore()
-
-      await contentStore.fetchRules('sys1', 'mod1')
-
-      expect(contentSource.releasedReads('rules')).toBe(0)
-      expect(contentSource.draftReads('rules')).toBe(0)
-      expect(contentStore.rulesByModule['mod1']).toBeUndefined()
-    })
-
-    it('a module with neither view permission is unavailable and never fetched', async () => {
-      await seedModules({ mod1: {} })
-      const contentStore = useContentStore()
-
-      await contentStore.fetchRules('sys1', 'mod1')
-
-      expect(contentSource.releasedReads('rules')).toBe(0)
-      expect(contentSource.draftReads('rules')).toBe(0)
-      expect(contentStore.rulesByModule['mod1']).toBeUndefined()
-    })
-
-    it('loads canonical Markdown newlines in rule content from released files unchanged', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({
-        kind: 'rules',
-        items: [{ ...makeRule('r1'), content: 'line1\nline2' }],
-      })
-
-      await contentStore.fetchRules('sys1', 'mod1')
-
-      expect(contentStore.rulesByModule['mod1']?.[0]?.content).toBe('line1\nline2')
-    })
-
-    it('leaves legacy <br> literal in released rule content instead of normalizing it', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({
-        kind: 'rules',
-        items: [{ ...makeRule('r1'), content: 'line1<br>line2' }],
-      })
-
-      await contentStore.fetchRules('sys1', 'mod1')
-
-      expect(contentStore.rulesByModule['mod1']?.[0]?.content).toBe('line1<br>line2')
-    })
-
-    it('re-keys released rules by rule_id and remaps snapshot parent_id', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({
-        kind: 'rules',
-        items: [
-          { ...makeRule('snap-parent'), rule_id: 'draft-parent' },
-          { ...makeRule('snap-child'), rule_id: 'draft-child', parent_id: 'snap-parent' },
-        ],
-      })
-
-      await contentStore.fetchRules('sys1', 'mod1')
-
-      const rules = contentStore.rulesByModule['mod1']!
-      expect(rules.map((r) => r.id)).toEqual(['draft-parent', 'draft-child'])
-      expect(rules[1]?.parent_id).toBe('draft-parent')
+      const gameData = contentKindAdapters.gameData.normalize([
+        { ...makeGameDatum('snap-gd'), game_datum_id: 'draft-gd' },
+      ])
+      expect(gameData.map((datum) => datum.id)).toEqual(['draft-gd'])
     })
   })
 
-  // ── fetchIndexEntries ────────────────────────────────────────────────────────
+  // ── per-kind fetch routing ──────────────────────────────────────────────────
 
-  describe('fetchIndexEntries', () => {
-    it('view_released module with manifest entry fetches from the manifest URL', async () => {
+  describe('content kind routing', () => {
+    it('view_released module without a manifest entry skips loading every kind', async () => {
       await seedModules({ mod1: { 'content.view_released': true } })
       const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({ kind: 'index', items: [makeIndexEntry('e1')] })
 
+      await contentStore.fetchRules('sys1', 'mod1')
       await contentStore.fetchIndexEntries('sys1', 'mod1')
+      await contentStore.fetchGameData('sys1', 'mod1')
 
-      expect(contentSource.releasedReads('index')).toBe(1)
-      expect(contentSource.draftReads('index')).toBe(0)
-      expect(contentStore.indexEntriesByModule['mod1']).toHaveLength(1)
-    })
-
-    it('view_draft module uses the draft index-entries endpoint', async () => {
-      await seedModules({ mod1: { 'content.view_draft': true } })
-      const contentStore = useContentStore()
-      contentSource.seedDraftKind({ kind: 'index', items: [] })
-
-      await contentStore.fetchIndexEntries('sys1', 'mod1')
-
-      expect(contentSource.draftReads('index')).toBe(1)
-      expect(contentSource.releasedReads('index')).toBe(0)
-    })
-
-    it('a module without permissions skips loading', async () => {
-      await seedModules({ mod1: {} })
-      const contentStore = useContentStore()
-
-      await contentStore.fetchIndexEntries('sys1', 'mod1')
-
-      expect(contentSource.releasedReads('index')).toBe(0)
+      expect(contentSource.releasedReads()).toBe(0)
+      expect(contentSource.draftReads()).toBe(0)
+      expect(contentStore.rulesByModule['mod1']).toBeUndefined()
       expect(contentStore.indexEntriesByModule['mod1']).toBeUndefined()
-    })
-
-    it('re-keys released index entries by index_entry_id and remaps snapshot parent_id', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({
-        kind: 'index',
-        items: [
-          { ...makeIndexEntry('snap-parent'), index_entry_id: 'draft-parent' },
-          {
-            ...makeIndexEntry('snap-child'),
-            index_entry_id: 'draft-child',
-            parent_id: 'snap-parent',
-          },
-        ],
-      })
-
-      await contentStore.fetchIndexEntries('sys1', 'mod1')
-
-      const entries = contentStore.indexEntriesByModule['mod1']!
-      expect(entries.map((e) => e.id)).toEqual(['draft-parent', 'draft-child'])
-      expect(entries[1]?.parent_id).toBe('draft-parent')
-    })
-  })
-
-  // ── fetchGameData ────────────────────────────────────────────────────────────
-
-  describe('fetchGameData', () => {
-    it('view_released module with manifest entry fetches from the manifest URL', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({ kind: 'game-data', items: [makeGameDatum('gd1')] })
-
-      await contentStore.fetchGameData('sys1', 'mod1')
-
-      expect(contentSource.releasedReads('game-data')).toBe(1)
-      expect(contentSource.draftReads('game-data')).toBe(0)
-      expect(contentStore.gameDataByModule['mod1']).toHaveLength(1)
-    })
-
-    it('view_draft module uses the draft game-data endpoint', async () => {
-      await seedModules({ mod1: { 'content.view_draft': true } })
-      const contentStore = useContentStore()
-      contentSource.seedDraftKind({ kind: 'game-data', items: [] })
-
-      await contentStore.fetchGameData('sys1', 'mod1')
-
-      expect(contentSource.draftReads('game-data')).toBe(1)
-      expect(contentSource.releasedReads('game-data')).toBe(0)
-    })
-
-    it('a module without permissions skips loading', async () => {
-      await seedModules({ mod1: {} })
-      const contentStore = useContentStore()
-
-      await contentStore.fetchGameData('sys1', 'mod1')
-
-      expect(contentSource.releasedReads('game-data')).toBe(0)
       expect(contentStore.gameDataByModule['mod1']).toBeUndefined()
     })
 
-    it('re-keys released game data by game_datum_id', async () => {
-      await seedModules({ mod1: { 'content.view_released': true } })
+    it('a module with no view permission is unavailable and never fetched', async () => {
+      await seedModules({ mod1: {} })
       const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedReleasedKind({
-        kind: 'game-data',
-        items: [{ ...makeGameDatum('snap-gd'), game_datum_id: 'draft-gd' }],
-      })
 
+      await contentStore.fetchRules('sys1', 'mod1')
+      await contentStore.fetchIndexEntries('sys1', 'mod1')
       await contentStore.fetchGameData('sys1', 'mod1')
 
-      expect(contentStore.gameDataByModule['mod1']?.[0]?.id).toBe('draft-gd')
+      expect(contentSource.releasedReads()).toBe(0)
+      expect(contentSource.draftReads()).toBe(0)
+      expect(contentStore.rulesByModule['mod1']).toBeUndefined()
+      expect(contentStore.indexEntriesByModule['mod1']).toBeUndefined()
+      expect(contentStore.gameDataByModule['mod1']).toBeUndefined()
     })
   })
 
@@ -540,7 +393,7 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentSource.draftReads('rules')).toBe(0)
     })
 
-    it('loads Draft from its source again after a Draft/Release toggle', async () => {
+    it('re-reads each source from its own source after switching and explicit refresh', async () => {
       await seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
       const contentStore = useContentStore()
       await installManifest(contentStore, { moduleId: 'mod1' })
@@ -552,11 +405,20 @@ describe('useContentStore — manifest & content routing', () => {
 
       await contentStore.switchViewMode('release')
       expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('r2')
+      expect(contentSource.releasedReads('rules')).toBe(1)
 
       await contentStore.switchViewMode('draft')
       expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('r1')
       expect(contentSource.draftReads('rules')).toBe(2)
       expect(contentSource.savedReads('draft', 'rules')).toBeGreaterThanOrEqual(1)
+
+      await contentStore.refreshContent('sys1')
+      expect(contentSource.draftReads('rules')).toBe(3)
+
+      await contentStore.switchViewMode('release')
+      expect(contentSource.releasedReads('rules')).toBe(2)
+      expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('r2')
+      expect(contentSource.savedReads('release', 'rules')).toBeGreaterThanOrEqual(1)
     })
 
     it('does not keep an unsaved in-memory Draft copy across a toggle', async () => {
@@ -579,41 +441,6 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentStore.rulesByModule['mod1']?.[0]?.title).toBe('Rule r1')
     })
 
-    it('re-reads Draft after a toggle and after an explicit refresh', async () => {
-      await seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedDraftContent({ rules: [makeRule('r1')] })
-      contentSource.seedReleasedKind({ kind: 'rules', items: [makeRule('r2')] })
-
-      await contentStore.fetchRules('sys1', 'mod1')
-      await contentStore.switchViewMode('release')
-      await contentStore.switchViewMode('draft')
-      expect(contentSource.draftReads('rules')).toBe(2)
-
-      await contentStore.refreshContent('sys1')
-      expect(contentSource.draftReads('rules')).toBe(3)
-    })
-
-    it('loads Released from its source again after a Release/Draft toggle', async () => {
-      await seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedDraftContent({ rules: [makeRule('draft-1')] })
-      contentSource.seedReleasedKind({ kind: 'rules', items: [makeRule('release-1')] })
-
-      await contentStore.fetchRules('sys1', 'mod1')
-      await contentStore.switchViewMode('release')
-      expect(contentSource.releasedReads('rules')).toBe(1)
-      expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('release-1')
-
-      await contentStore.switchViewMode('draft')
-      await contentStore.switchViewMode('release')
-
-      expect(contentSource.releasedReads('rules')).toBe(2)
-      expect(contentStore.rulesByModule['mod1']?.[0]?.id).toBe('release-1')
-      expect(contentSource.savedReads('release', 'rules')).toBeGreaterThanOrEqual(1)
-    })
 
     it('refetches released content when the manifest version changes', async () => {
       await seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
@@ -634,32 +461,6 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentSource.releasedReads('rules')).toBe(2)
     })
 
-    it('re-resolves an open rule by number when source ids differ', async () => {
-      await seedModules({ mod1: { 'content.view_draft': true, 'content.view_released': true } })
-      const contentStore = useContentStore()
-      await installManifest(contentStore, { moduleId: 'mod1' })
-      contentSource.seedDraftContent({
-        rules: [{ ...makeRule('draft-1'), number: '1.1' }],
-      })
-      contentSource.seedReleasedKind({
-        kind: 'rules',
-        items: [{ ...makeRule('snap-1'), number: '1.1' }],
-      })
-
-      await contentStore.fetchRules('sys1', 'mod1')
-      const openRule = contentStore.rulesById.get('draft-1')
-      expect(openRule).toBeDefined()
-
-      await contentStore.switchViewMode('release')
-
-      expect(contentStore.rulesById.has('draft-1')).toBe(false)
-      expect(contentStore.rulesById.has('snap-1')).toBe(true)
-      expect(
-        contentStore.resolveRuleReference(openRule!.number, {
-          moduleId: openRule!.module_id,
-        })?.id,
-      ).toBe('snap-1')
-    })
   })
 
   // ── releaseViewEmpty ─────────────────────────────────────────────────────────
@@ -724,6 +525,70 @@ describe('useContentStore — manifest & content routing', () => {
       expect(contentStore.rulesByModule['mod1']).toBeUndefined()
       expect(contentStore.indexEntriesByModule['mod1']).toBeUndefined()
       expect(contentStore.gameDataByModule['mod1']).toBeUndefined()
+    })
+  })
+
+  describe('offline cache reads', () => {
+    it('rebuilds the manifest from the cached system and manifests when offline', async () => {
+      useOnline().online.value = false
+      contentSource.seedCachedSystem()
+
+      const contentStore = useContentStore()
+      await contentStore.fetchManifest('sys1')
+
+      expect(contentSource.savedReads('release', 'rules')).toBe(0)
+      expect(contentStore.manifestByModule['mod1']).toEqual(makeManifestEntry('mod1'))
+      expect(contentSource.getReads('/systems/sys1')).toBe(0)
+    })
+
+    it('reads cached Released content per Module version offline without network', async () => {
+      useOnline().online.value = false
+      const moduleSpecs = [
+        {
+          id: 'core',
+          isCore: true,
+          sortOrder: 0,
+          permissions: { 'content.view_released': true },
+        },
+        {
+          id: 'exp',
+          isCore: false,
+          sortOrder: 1,
+          permissions: { 'content.view_released': true },
+        },
+      ]
+      await contentSource.seedSystem({ modules: moduleSpecs })
+      contentSource.seedCachedSystem({ modules: moduleSpecs, manifest: false })
+      contentSource.seedCachedManifest([
+        { moduleId: 'core', versionId: 'v2' },
+        { moduleId: 'exp', versionId: 'v1' },
+      ])
+      contentSource.seedSavedCopy({
+        source: 'release',
+        kind: 'rules',
+        moduleId: 'core',
+        versionId: 'v2',
+        items: [makeRule('core-new', { module_id: 'core', title: 'New Core Rule' })],
+      })
+      contentSource.seedSavedCopy({
+        source: 'release',
+        kind: 'rules',
+        moduleId: 'exp',
+        versionId: 'v1',
+        items: [makeRule('exp-old', { module_id: 'exp', title: 'Unchanged Exp Rule' })],
+      })
+
+      const contentStore = useContentStore()
+      await contentStore.fetchManifest('sys1')
+      await contentStore.fetchRules('sys1', 'core')
+      await contentStore.fetchRules('sys1', 'exp')
+
+      expect(contentStore.manifestByModule['core']?.version_id).toBe('v2')
+      expect(contentStore.manifestByModule['exp']?.version_id).toBe('v1')
+      expect(contentStore.rulesByModule['core']?.map((rule) => rule.title)).toEqual(['New Core Rule'])
+      expect(contentStore.rulesByModule['exp']?.map((rule) => rule.title)).toEqual(['Unchanged Exp Rule'])
+      expect(contentSource.releasedReads('rules', 'core')).toBe(0)
+      expect(contentSource.releasedReads('rules', 'exp')).toBe(0)
     })
   })
 

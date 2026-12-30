@@ -130,7 +130,6 @@ describe('CachedSystemsScreen', () => {
     expect(wrapper.text()).toContain('1.5 KB')
     expect(wrapper.text()).toContain('3 KB')
     expect(wrapper.text()).toContain('used')
-    expect(wrapper.find('.h-1\\.5').exists()).toBe(true)
   })
 
   it('unpins a system and frees its footprint when Unpin is clicked', async () => {

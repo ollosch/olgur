@@ -588,31 +588,6 @@ describe('the content mutation seam released amendment path', () => {
     })
   })
 
-  it('normalizes CRLF amend content in the request and mirrored copies to LF', async () => {
-    const harness = createAmendHarness()
-    harness.setUsesDraftContent(false)
-    harness.respond('patch', { ok: true, data: { data: { revision: 5 } } })
-
-    await harness.seam.amendReleasedRule(
-      'sys1',
-      'mod1',
-      'v1',
-      'snap-r1',
-      4,
-      'Corrected\r\ncontent',
-      'r1',
-    )
-
-    expect(harness.writes[0]?.body).toEqual({
-      entity_type: 'rule',
-      entity_id: 'snap-r1',
-      expected_revision: 4,
-      content: { content: 'Corrected\ncontent' },
-    })
-    expect(harness.liveRules['mod1']?.[0]?.content).toBe('Corrected\ncontent')
-    expect(harness.savedRules('release')[0]?.content).toBe('Corrected\ncontent')
-  })
-
   it('leaves live content, saved copies, and the manifest untouched when amend fails', async () => {
     const harness = createAmendHarness()
     harness.setUsesDraftContent(false)

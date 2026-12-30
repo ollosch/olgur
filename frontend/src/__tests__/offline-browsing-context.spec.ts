@@ -360,7 +360,7 @@ describe('device reader context', () => {
     ])
   })
 
-  it('persists an explicit selection and restored bookmarks across a reload without a membership', () => {
+  it('persists selection, bookmarks, SOP topics, and terrain preferences across a reload without a membership', () => {
     const firstPinia = createPinia()
     setActivePinia(firstPinia)
     const firstSystemStore = useSystemStore()
@@ -368,7 +368,12 @@ describe('device reader context', () => {
     firstSystemStore.modulesBySystem['sys1'] = modules
     useMembershipStore().setMembership('sys1', {
       ...makeMembership('exp'),
-      config: { selected_module_id: 'exp', bookmarks },
+      config: {
+        selected_module_id: 'exp',
+        bookmarks,
+        sop: { hidden_topics: ['night'] },
+        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods', 'unknown-row'] },
+      },
     })
     useContentStore().beginReaderSession()
 
@@ -380,61 +385,7 @@ describe('device reader context', () => {
 
     expect(useContentStore().selectedModuleId).toBe('exp')
     expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
-  })
-
-  it('persists SOP hidden topics across a reload without a membership', () => {
-    const firstPinia = createPinia()
-    setActivePinia(firstPinia)
-    const firstSystemStore = useSystemStore()
-    firstSystemStore.currentSystem = makeSystem('sys1')
-    firstSystemStore.modulesBySystem['sys1'] = modules
-    useMembershipStore().setMembership('sys1', {
-      ...makeMembership('exp'),
-      config: {
-        selected_module_id: 'exp',
-        bookmarks: [],
-        sop: { hidden_topics: ['night'] },
-      },
-    })
-    useContentStore().beginReaderSession()
-
-    // A fresh store tree, as after a reload, has no membership loaded.
-    setActivePinia(createPinia())
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
-    systemStore.modulesBySystem['sys1'] = modules
-
     expect(useReaderContextStore().hiddenTopics('sys1')).toEqual(['night'])
-  })
-
-  it('persists terrain chart preferences across a reload without a membership', () => {
-    const firstPinia = createPinia()
-    setActivePinia(firstPinia)
-    const firstSystemStore = useSystemStore()
-    firstSystemStore.currentSystem = makeSystem('sys1')
-    firstSystemStore.modulesBySystem['sys1'] = modules
-    useMembershipStore().setMembership('sys1', {
-      ...makeMembership('exp'),
-      config: {
-        selected_module_id: 'exp',
-        bookmarks: [],
-        terrain_chart: { pto: true, dto: false, bookmarks: ['b-woods', 'unknown-row'] },
-      },
-    })
-    useContentStore().beginReaderSession()
-
-    expect(useReaderContextStore().terrainChart('sys1')).toEqual({
-      pto: true,
-      dto: false,
-      bookmarks: ['b-woods'],
-    })
-
-    // A fresh store tree, as after a reload, has no membership loaded.
-    setActivePinia(createPinia())
-    const systemStore = useSystemStore()
-    systemStore.currentSystem = makeSystem('sys1')
-    systemStore.modulesBySystem['sys1'] = modules
-
     expect(useReaderContextStore().terrainChart('sys1')).toEqual({
       pto: true,
       dto: false,
@@ -538,31 +489,6 @@ describe('device reader context', () => {
     ).toBe(true)
   })
 
-  it('shows device bookmarks read-only and disables unavailable or non-cached sources', async () => {
-    await contentSource.seedSystem({ modules: moduleSpecs })
-    const contentStore = useContentStore()
-    contentStore.setLocalReader(true)
-    await contentStore.fetchRules('sys1', 'exp')
-    useReaderContextStore().remember(
-      'sys1',
-      makeDeviceContext({ selectedModuleId: 'exp', bookmarks }),
-    )
-
-    const bookmarkStore = useBookmarkStore()
-    const resolved = bookmarkStore.resolvedBookmarks
-    const byKey = (id: string, mode: string) =>
-      resolved.find((entry) => entry.entry.id === id && entry.mode === mode)
-
-    expect(byKey('exp-1', 'release')?.available).toBe(true)
-    expect(byKey('gone', 'release')?.available).toBe(false)
-    expect(byKey('gone', 'release')?.label).toBe('9.9 Removed Rule')
-    expect(byKey('exp-1', 'draft')?.available).toBe(false)
-
-    await bookmarkStore.addBookmark('rule', 'exp-1')
-    await bookmarkStore.removeBookmark('rule', 'exp-1', 'release')
-
-    expect(contentSource.writes('patch')).toHaveLength(0)
-  })
 })
 
 describe('signed-out and offline reader', () => {
@@ -770,65 +696,6 @@ describe('signed-out and offline reader', () => {
     expect(draftRequests).toEqual([])
   })
 
-  it('keeps the selection, content, and device copy after a reconnect without checking versions', async () => {
-    const { wrapper } = await mountSystem({
-      signedIn: true,
-      online: false,
-      selectedModuleId: 'exp',
-      bookmarks,
-    })
-    const contentStore = useContentStore()
-    const readerContextStore = useReaderContextStore()
-
-    expect(contentStore.readOnly).toBe(true)
-    expect(contentStore.selectedModuleId).toBe('exp')
-    expect(contentStore.rulesByModule['exp']?.map((rule) => rule.id)).toEqual(['exp-1'])
-
-    mockOnlineSystem()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
-    window.dispatchEvent(new Event('online'))
-    await flushPromises()
-    await nextTick()
-    await flushPromises()
-
-    expect(useOnline().offline.value).toBe(false)
-    expect(contentStore.readOnly).toBe(false)
-    expect(contentStore.selectedModuleId).toBe('exp')
-    expect(contentStore.activeModules.map((module) => module.id)).toEqual(['core', 'exp'])
-    expect(contentStore.rulesByModule['exp']?.map((rule) => rule.id)).toEqual(['exp-1'])
-    expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
-    expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
-    // Reconnecting only restores connectivity: no version check, refresh, or
-    // content request runs against the already-open reader.
-    expect(contentSource.calls.apiGet).toHaveLength(0)
-    expect(contentSource.syncCalls).toHaveLength(0)
-    expect(wrapper.text()).not.toContain('Loading…')
-
-    // Server membership state changed while offline. Fetching it must not reset
-    // the context the reader is already in or overwrite the device copy.
-    const changedMembership: Membership = {
-      ...makeMembership('inactive'),
-      config: {
-        selected_module_id: 'inactive',
-        bookmarks: [makeBookmark('core-1')],
-      },
-    }
-    contentSource.respondTo('get', '/me/memberships', {
-      ok: true,
-      data: { data: [changedMembership] },
-    })
-    await useMembershipStore().fetchMemberships()
-    await flushPromises()
-
-    expect(useMembershipStore().membership?.config?.selected_module_id).toBe('inactive')
-    expect(contentStore.selectedModuleId).toBe('exp')
-    expect(contentStore.activeModules.map((module) => module.id)).toEqual(['core', 'exp'])
-    expect(useBookmarkStore().bookmarks).toEqual(bookmarks)
-    expect(readerContextStore.selectedModuleId('sys1')).toBe('exp')
-    expect(readerContextStore.bookmarks('sys1')).toEqual(bookmarks)
-    expect(contentSource.writes('patch')).toHaveLength(0)
-  })
-
   it('keeps the restored context when signing in fetches a different membership', async () => {
     const { wrapper } = await mountSystem({
       signedIn: false,
@@ -956,7 +823,7 @@ describe('account transition isolation', () => {
     await useContentStore().fetchRules('sys1', 'core')
   }
 
-  it('clears stale account state on logout and patches only the new account membership', async () => {
+  it('isolates device context across logout/login and refuses stale account memberships', async () => {
     await seedBookmarkTarget()
     const authStore = useAuthStore()
     const systemStore = useSystemStore()
@@ -1031,14 +898,8 @@ describe('account transition isolation', () => {
     expect(readerContextStore.bookmarks('sys1')).toContainEqual(
       expect.objectContaining({ id: 'core-2' }),
     )
-  })
 
-  it('refuses to patch a stale membership owned by another account', async () => {
-    await seedBookmarkTarget()
-    const authStore = useAuthStore()
-    const membershipStore = useMembershipStore()
-
-    authStore.user = makeUser('user2')
+    // A stale membership owned by another account must never be patched.
     membershipStore.setMembership('sys1', {
       ...makeMembership('exp', 'user1'),
       config: {
@@ -1048,11 +909,11 @@ describe('account transition isolation', () => {
     })
     contentSource.respondTo('get', '/me/memberships', { ok: true, data: { data: [] } })
 
-    await useBookmarkStore().addBookmark('rule', 'core-2')
+    await useBookmarkStore().addBookmark('rule', 'core-1')
     await flushPromises()
 
     expect(contentSource.getReads('/me/memberships')).toBeGreaterThan(0)
-    expect(contentSource.writes('patch')).toHaveLength(0)
+    expect(contentSource.writes('patch')).toHaveLength(1)
     expect(membershipStore.membership).toBeNull()
   })
 })

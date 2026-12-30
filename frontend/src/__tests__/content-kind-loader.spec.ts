@@ -382,6 +382,30 @@ describe.each(kinds)('content-kind loader — $label', (harness) => {
     expect(contentSource.draftReads(harness.kind)).toBe(0)
   })
 
+  it('fetches Released from the manifest URL when the cached copy is from another version', async () => {
+    await seedModule({ 'content.view_released': true })
+    contentSource.seedSavedCopy({
+      source: 'release',
+      kind: harness.kind,
+      versionId: 'v0',
+      items: [harness.makeItem('stale-released')],
+    })
+    contentSource.seedReleasedKind({
+      kind: harness.kind,
+      items: [harness.makeItem('fresh-released')],
+    })
+    const store = useContentStore()
+    await installManifest(store)
+
+    await harness.load(store)
+
+    expect(harness.ids(store)).toEqual(['fresh-released'])
+    expect(contentSource.savedReads('release', harness.kind)).toBe(1)
+    expect(contentSource.releasedReads(harness.kind)).toBe(1)
+    expect(contentSource.calls.request[0]?.url).toBe(harness.manifestUrl)
+    expect(contentSource.draftReads(harness.kind)).toBe(0)
+  })
+
   it('reports a failed Released fetch as a load failure for its own kind', async () => {
     await seedModule({ 'content.view_released': true })
     contentSource.failReleased('mod1', harness.kind)

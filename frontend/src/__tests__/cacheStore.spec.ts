@@ -44,6 +44,15 @@ import { useCacheStore, type CachedSystemMeta } from '@/stores/cacheStore'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import { useOnline } from '@/composables/useOnline'
+import {
+  makeGameDatum,
+  makeIndexEntry,
+  makeManifestEntry as sharedManifestEntry,
+  makeModule as sharedModule,
+  makePermissions,
+  makeRule,
+  makeSystem as sharedSystem,
+} from './helpers/fakeContentSource'
 import type {
   System,
   Module,
@@ -57,58 +66,14 @@ import type {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function makeSystem(id: string): System {
-  return {
-    id,
-    slug: id,
-    name: `System ${id}`,
-    description: null,
-    config: {
-      global_rule_numbers: true,
-      toc_depth: 3,
-      proofread_threshold: 3,
-      cover_image: null,
-      collapse_examples: false,
-      show_images: true,
-    },
-    permissions: { 'system.manage': false, 'membership.manage': false, 'module.create': false },
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makePermissions(overrides: Partial<ModulePermissions> = {}): ModulePermissions {
-  return {
-    'module.update': false,
-    'module.delete': false,
-    'content.view_draft': false,
-    'content.view_released': false,
-    'content.edit': false,
-    'content.proofread': false,
-    'version.publish': false,
-    'version.amend_latest': false,
-    'subscription.manage': false,
-    ...overrides,
-  }
+  return sharedSystem(id)
 }
 
 function makeModule(
   id: string,
   permissions: ModulePermissions = makePermissions({ 'content.view_released': true }),
 ): Module {
-  return {
-    id,
-    system_id: 'sys1',
-    slug: id,
-    name: `Module ${id}`,
-    description: null,
-    config: null,
-    is_core: true,
-    sort_order: 0,
-    draft_revision: 0,
-    permissions,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
+  return sharedModule({ id, permissions, systemId: 'sys1' })
 }
 
 function makeManifestEntry(
@@ -117,18 +82,11 @@ function makeManifestEntry(
   versionId = 'v1',
   revision = 0,
 ): ManifestEntry {
-  return {
-    module_id: moduleId,
-    version_id: versionId,
+  return sharedManifestEntry(moduleId, {
     version_string: versionString,
-    released_at: '2024-01-01T00:00:00Z',
+    version_id: versionId,
     revision,
-    content: {
-      rules: `https://cdn.example.com/${moduleId}/rules.json`,
-      index: `https://cdn.example.com/${moduleId}/index.json`,
-      'game-data': `https://cdn.example.com/${moduleId}/game-data.json`,
-    },
-  }
+  })
 }
 
 function makeCompleteMeta(
@@ -145,47 +103,6 @@ function makeCompleteMeta(
     cachedRevisions: {},
     cachedDraftModules: [],
     ...overrides,
-  }
-}
-
-function makeRule(id: string): Rule {
-  return {
-    id,
-    module_id: 'mod1',
-    parent_id: null,
-    number: `1.${id}`,
-    title: `Rule ${id}`,
-    content: 'text',
-    sort_order: 0,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeIndexEntry(id: string): IndexEntry {
-  return {
-    id,
-    module_id: 'mod1',
-    parent_id: null,
-    term: `Term ${id}`,
-    definition: 'A definition.',
-    notes: null,
-    relations: null,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  }
-}
-
-function makeGameDatum(id: string): GameDatum {
-  return {
-    id,
-    module_id: 'mod1',
-    type: 'table',
-    slug: id,
-    name: `Table ${id}`,
-    content: {},
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
   }
 }
 

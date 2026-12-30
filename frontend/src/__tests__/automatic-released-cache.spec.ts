@@ -113,21 +113,17 @@ describe('useContentStore — automatic Released cache', () => {
     expect(useContentStore().offlineSyncError).toBeNull()
   })
 
-  it('does not request any cache update from a signed-out or offline reader', async () => {
+  it('does not request a cache update from a signed-out or offline reader', async () => {
     const store = useContentStore()
     store.setLocalReader(true)
 
     await store.syncOfflineCopy('sys1')
-
     expect(contentSource.syncCalls).toEqual([])
-  })
 
-  it('does not request a download while offline', async () => {
-    const store = useContentStore()
+    store.setLocalReader(false)
     useOnline().online.value = false
 
     await store.syncOfflineCopy('sys1')
-
     expect(contentSource.syncCalls).toEqual([])
   })
 

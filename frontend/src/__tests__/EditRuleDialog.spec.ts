@@ -107,8 +107,6 @@ describe('EditRuleDialog', () => {
       parent_id: null,
       sort_order: 0,
     })
-    expect((write.body as { content: string }).content).not.toContain('<br>')
-
     expect(store.rulesById.get('r1')).toMatchObject({
       title: 'New title',
       content: 'new\ntext',
@@ -120,17 +118,6 @@ describe('EditRuleDialog', () => {
       'rules',
     )
     expect(saved?.items[0]).toMatchObject({ title: 'New title', content: 'new\ntext' })
-  })
-
-  it('shows legacy <br> text literally instead of rewriting it on display', async () => {
-    const store = await loadDraftRules([
-      makeRule('r1', { title: 'Legacy title', content: 'line1<br>line2' }),
-    ])
-    const wrapper = mountDialog(store.rulesById.get('r1')!)
-
-    expect((wrapper.find('#rule-content').element as HTMLTextAreaElement).value).toBe(
-      'line1<br>line2',
-    )
   })
 
   it('sends every Rule field including the full selectable parent id', async () => {

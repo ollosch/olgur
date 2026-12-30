@@ -77,17 +77,6 @@ describe('useContentStore — fetchRuleComparison', () => {
     expect(contentSource.releasedReads('rules', 'mod1')).toBe(0)
   })
 
-  it('leaves legacy <br> literal in the Released comparison content', async () => {
-    await seedModule({ 'content.view_released': true })
-    const contentStore = useContentStore()
-    await installManifest(contentStore, { versionId: 'v1', revision: 3 })
-    seedReleasedSnapshot([makeSnapshot({ content: 'line1<br>line2' })])
-
-    const comparison = await contentStore.fetchRuleComparison('sys1', 'mod1', 'rule1')
-
-    expect(comparison?.released.content).toBe('line1<br>line2')
-  })
-
   it('falls through to the manifest URL when the cached Released version differs', async () => {
     await seedModule({ 'content.view_released': true })
     const contentStore = useContentStore()

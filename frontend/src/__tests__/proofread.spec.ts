@@ -24,7 +24,6 @@ vi.mock('@/stores/cacheStore', async () => {
 import { useProofreadStore } from '@/stores/proofread'
 import { useContentStore } from '@/stores/content'
 import { useLeftPanelStore } from '@/stores/leftPanel'
-import { useSystemStore } from '@/stores/system'
 import RuleDetailChildren from '@/components/systems/RuleDetailChildren.vue'
 import ProofreadDialog from '@/components/systems/ProofreadDialog.vue'
 import ProofreadToggle from '@/components/systems/ProofreadToggle.vue'
@@ -35,7 +34,7 @@ import {
   makeIndexEntry,
   makeRule,
 } from './helpers/fakeContentSource'
-import type { Module, ModulePermissions, Rule } from '@/types/domain'
+import type { ModulePermissions, Rule } from '@/types/domain'
 
 const draftProofreader: Partial<ModulePermissions> = {
   'content.view_draft': true,
@@ -244,25 +243,6 @@ describe('useProofreadStore', () => {
     })
   })
 
-  describe('canProofread', () => {
-    it('is true when any module grants content.proofread', async () => {
-      await seedSystem(true)
-      expect(useProofreadStore().canProofread).toBe(true)
-    })
-
-    it('is false for a plain player', async () => {
-      await seedSystem(false)
-      expect(useProofreadStore().canProofread).toBe(false)
-    })
-
-    it('is false when a module omits its permissions map', async () => {
-      await seedSystem(true)
-      const module = useSystemStore().modulesBySystem['sys1']![0]!
-      module.permissions = undefined as unknown as Module['permissions']
-
-      expect(useProofreadStore().canProofread).toBe(false)
-    })
-  })
 })
 
 // ─── Component gating tests ───────────────────────────────────────────────────

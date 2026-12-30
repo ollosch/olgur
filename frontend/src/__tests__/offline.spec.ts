@@ -36,36 +36,16 @@ describe('offline boot', () => {
     useOnline().online.value = true
   })
 
-  it('enters offline mode (no user, no login) on a network failure', async () => {
-    mockGet.mockRejectedValue({ type: 'network' })
-
-    const auth = useAuthStore()
-    await auth.bootstrap()
-
-    expect(useOnline().online.value).toBe(false)
-    expect(auth.user).toBeNull()
-    expect(auth.initialized).toBe(true)
-  })
-
-  it('stays online and logged out on an auth failure', async () => {
-    mockGet.mockRejectedValue({ type: 'auth' })
-
-    const auth = useAuthStore()
-    await auth.bootstrap()
-
-    expect(useOnline().online.value).toBe(true)
-    expect(auth.user).toBeNull()
-    expect(auth.initialized).toBe(true)
-  })
-
-  it('marks the session initialized even when the registry load fails', async () => {
+  it('enters offline mode and still initializes when the registry load fails', async () => {
     mockGet.mockRejectedValue({ type: 'network' })
     mockLoadRegistry.mockRejectedValue(new Error('IndexedDB unavailable'))
 
     const auth = useAuthStore()
     await auth.bootstrap()
 
-    expect(auth.initialized).toBe(true)
     expect(useOnline().online.value).toBe(false)
+    expect(auth.user).toBeNull()
+    expect(auth.initialized).toBe(true)
+    expect(mockLoadRegistry).toHaveBeenCalled()
   })
 })
