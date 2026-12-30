@@ -8,6 +8,7 @@
 - Convert "Case A" to a link in the rules and elsewhere.
 
 ## Next Features and Issues
+- **Info Page** when a system is loaded and no rule displayed, that shows the current keyboard shortcuts. Clicking the System name in the upper left corner shows this screen again.
 - **Remove conversion scripts and tests** from commits 31d98019 and the one after it. They were one offs.
 - **Table modifier buckets:** Generic Tables support only modifier buckets (e.g. Firepower, Die Roll Modifier); clicking a modifier adds it to its matching bucket. No other logic beyond UI chrome. Replace/update the outdated `.scratch/semi-smart-tables/spec.md` direction.
 - **Data manifests:** Check if we can Update `data/*/index.json` to a better format. Investigate Holland '44 import/index issues before using its data.
