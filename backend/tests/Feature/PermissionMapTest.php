@@ -89,6 +89,7 @@ test('a system admin without the stored proofreader flag is treated as an automa
         'proofreader' => false,
     ]);
     $module = Module::factory()->for($system)->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs($admin);
 
     $permissions = modulePermissions($system, $module);
@@ -134,7 +135,9 @@ test('an editor reads draft content for every subscribed module but only edits a
     Subscription::factory()->for($editor)->for($subscribed)->create(['editor' => false]);
 
     ModuleVersion::factory()->state(['module_id' => $core->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $assigned->id])->released()->create();
     ModuleVersion::factory()->state(['module_id' => $subscribed->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $unsubscribed->id])->released()->create();
 
     actingAs($editor);
 
@@ -192,6 +195,7 @@ test('a proofreader can proofread content but cannot manage it', function (): vo
     Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
     $module = Module::factory()->for($system)->create();
     Subscription::factory()->for($proofreader)->for($module)->create(['editor' => false]);
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs($proofreader);
 
     $permissions = modulePermissions($system, $module);
@@ -206,6 +210,7 @@ test('a proofreader without a subscription receives no proofread permission', fu
     $proofreader = User::factory()->create();
     Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
     $module = Module::factory()->for($system)->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     actingAs($proofreader);
 
     $permissions = modulePermissions($system, $module);
@@ -221,6 +226,8 @@ test('an editor of another module cannot proofread a subscribed module without t
     $other = Module::factory()->for($system)->create();
     Subscription::factory()->for($editor)->for($module)->create(['editor' => false]);
     Subscription::factory()->for($editor)->for($other)->editor()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $other->id])->released()->create();
     actingAs($editor);
 
     $permissions = modulePermissionsById($system);
@@ -237,6 +244,8 @@ test('an editor granted the proofreader flag can proofread another subscribed mo
     $other = Module::factory()->for($system)->create();
     Subscription::factory()->for($editor)->for($module)->create(['editor' => false]);
     Subscription::factory()->for($editor)->for($other)->editor()->create();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
+    ModuleVersion::factory()->state(['module_id' => $other->id])->released()->create();
     actingAs($editor);
 
     $permissions = modulePermissionsById($system);
@@ -277,7 +286,20 @@ test('a subscriber cannot read released content from a module without a snapshot
     $permissions = modulePermissions($system, $module);
 
     expect($permissions['content.view_draft'])->toBeFalse()
-        ->and($permissions['content.view_released'])->toBeFalse();
+        ->and($permissions['content.view_released'])->toBeFalse()
+        ->and($permissions['content.proofread'])->toBeFalse();
+});
+
+test('an unreleased module projects content.proofread false even for a system admin', function (): void {
+    $system = System::factory()->create();
+    $admin = User::factory()->create();
+    Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->create();
+    actingAs($admin);
+
+    $permissions = modulePermissions($system, $module);
+
+    expect($permissions['content.proofread'])->toBeFalse();
 });
 
 test('a member without a subscription receives no content permissions', function (): void {

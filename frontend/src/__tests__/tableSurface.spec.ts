@@ -1042,10 +1042,13 @@ describe('TableSurface — proofreading', () => {
       await seedProofreadStatus(4, { 'game_datum:table-ambush': { count, me: false } })
       const { wrapper } = mountSurface({ pinia, table: makeAmbushDatum() })
 
-      const button = wrapper.findComponent(ProofreadToggle).find('button')
+      const toggle = wrapper.findComponent(ProofreadToggle)
+      const button = toggle.find('button')
+      const countLabel = toggle.find('span')
       expect(button.text()).toBe(String(count))
       expect(button.attributes('data-proofread-band')).toBe(band)
-      expect(button.classes()).toContain(colorClass)
+      expect(countLabel.classes()).toContain(colorClass)
+      expect(button.classes()).not.toContain(colorClass)
     },
   )
 

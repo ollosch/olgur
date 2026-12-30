@@ -2017,13 +2017,15 @@ describe('Tank Tool Reference proofreading', () => {
         .trigger('click')
       await nextTick()
 
-      const button = wrapper
+      const toggle = wrapper
         .find('[data-test="tank-reference-detail"]')
         .findComponent(ProofreadToggle)
-        .find('button')
+      const button = toggle.find('button')
+      const countLabel = toggle.find('span')
       expect(button.text()).toBe(String(count))
       expect(button.attributes('data-proofread-band')).toBe(band)
-      expect(button.classes()).toContain(colorClass)
+      expect(countLabel.classes()).toContain(colorClass)
+      expect(button.classes()).not.toContain(colorClass)
     },
   )
 })

@@ -381,9 +381,11 @@ describe('ProofreadToggle', () => {
         props: { entityType: 'rule', entityId: 'r1' },
       })
       const button = wrapper.find('button')
+      const countLabel = wrapper.find('span')
 
       expect(button.attributes('data-proofread-band')).toBe(band)
-      expect(button.classes()).toContain(colorClass)
+      expect(countLabel.classes()).toContain(colorClass)
+      expect(button.classes()).not.toContain(colorClass)
     },
   )
 })

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 use App\Models\Membership;
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\Proofread;
 use App\Models\Rule;
 use App\Models\Subscription;
@@ -30,6 +31,7 @@ test('viewAny allows proofreaders', function (): void {
 
 test('viewAny allows system editors', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, module: $module);
     Subscription::query()->where('user_id', $user->id)->update(['editor' => true]);
 
@@ -45,6 +47,7 @@ test('viewAny denies plain members', function (): void {
 
 test('viewAny denies plain subscribers', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, module: $module);
 
     expect((new ProofreadPolicy())->viewAny($user, $system))->toBeFalse();
@@ -52,6 +55,7 @@ test('viewAny denies plain subscribers', function (): void {
 
 test('viewAny requires membership even with an editor subscription', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = User::factory()->create();
     Subscription::factory()->for($user)->for($module)->editor()->create();
 
@@ -60,6 +64,7 @@ test('viewAny requires membership even with an editor subscription', function ()
 
 test('a system admin can proofread a module without a subscription', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, admin: true);
     $policy = new ProofreadPolicy();
 
@@ -69,6 +74,7 @@ test('a system admin can proofread a module without a subscription', function ()
 
 test('a module editor can proofread their module', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, module: $module);
     Subscription::query()->where('user_id', $user->id)->update(['editor' => true]);
 
@@ -78,6 +84,7 @@ test('a module editor can proofread their module', function (): void {
 
 test('create allows a proofreader who can view the module', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
 
     expect((new ProofreadPolicy())->create($user, $system, $module))->toBeTrue();
@@ -85,6 +92,7 @@ test('create allows a proofreader who can view the module', function (): void {
 
 test('a flagged subscriber can proofread a subscribed module even while editing another', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $other = Module::factory()->for($system)->create();
     $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
     Subscription::factory()->for($user)->for($other)->editor()->create();
@@ -94,6 +102,7 @@ test('a flagged subscriber can proofread a subscribed module even while editing 
 
 test('an editor of another module cannot proofread a subscribed module without the flag', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $other = Module::factory()->for($system)->create();
     $user = RoleFixtures::policyUser($system, module: $module);
     Subscription::factory()->for($user)->for($other)->editor()->create();
@@ -105,6 +114,7 @@ test('an editor of another module cannot proofread a subscribed module without t
 
 test('an editor loses implicit proofreading when the editor role is removed without the flag', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, module: $module);
     Subscription::query()->where('user_id', $user->id)->update(['editor' => true]);
     $policy = new ProofreadPolicy();
@@ -118,6 +128,7 @@ test('an editor loses implicit proofreading when the editor role is removed with
 
 test('a demoted editor with the explicit proofreader flag keeps proofreading their subscribed module', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
     $subscription = Subscription::query()->where('user_id', $user->id)->firstOrFail();
     Subscription::query()->whereKey($subscription->id)->update(['editor' => true]);
@@ -135,6 +146,7 @@ test('a demoted editor with the explicit proofreader flag keeps proofreading the
 
 test('an explicit proofreader flag does not grant module access after the subscription is removed', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
     $subscription = Subscription::query()->where('user_id', $user->id)->firstOrFail();
     $policy = new ProofreadPolicy();
@@ -151,6 +163,7 @@ test('an explicit proofreader flag does not grant module access after the subscr
 
 test('a system admin is treated as an automatic proofreader without the stored flag', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, admin: true, proofreader: false);
     $policy = new ProofreadPolicy();
 
@@ -161,6 +174,7 @@ test('a system admin is treated as an automatic proofreader without the stored f
 
 test('an explicit proofreader without a subscription gets no proofread capability', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, proofreader: true);
     $policy = new ProofreadPolicy();
 
@@ -171,6 +185,7 @@ test('an explicit proofreader without a subscription gets no proofread capabilit
 
 test('a plain subscriber cannot proofread', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, module: $module);
     $policy = new ProofreadPolicy();
 
@@ -180,6 +195,7 @@ test('a plain subscriber cannot proofread', function (): void {
 
 test('a non-member with a subscription cannot proofread', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = User::factory()->create();
     Subscription::factory()->for($user)->for($module)->create();
 
@@ -188,13 +204,25 @@ test('a non-member with a subscription cannot proofread', function (): void {
 
 test('create denies a proofreader who cannot view the module', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, proofreader: true);
 
     expect((new ProofreadPolicy())->create($user, $system, $module))->toBeFalse();
 });
 
+test('an unreleased module cannot be proofread even by a system admin', function (): void {
+    [$system, $module] = ModelFixtures::systemWithModule();
+    $admin = RoleFixtures::policyUser($system, admin: true);
+    $policy = new ProofreadPolicy();
+
+    expect($policy->canProofreadModule($admin, $system, $module))->toBeFalse()
+        ->and($policy->create($admin, $system, $module))->toBeFalse()
+        ->and(resolve(PermissionMap::class)->module($admin, $system, $module)['content.proofread'])->toBeFalse();
+});
+
 test('reset allows system admins and denies editors, plain members, and non-members', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $policy = new ProofreadPolicy();
     $admin = RoleFixtures::policyUser($system, admin: true);
     $editor = RoleFixtures::policyUser($system, module: $module);
@@ -210,6 +238,7 @@ test('reset allows system admins and denies editors, plain members, and non-memb
 
 test('super_admin bypasses every proofread policy check through the gate', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
     $superAdmin = ModelFixtures::superAdmin();
     $proofread = Proofread::query()->create([
@@ -227,6 +256,7 @@ test('super_admin bypasses every proofread policy check through the gate', funct
 
 test('create denies a plain member', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $user = RoleFixtures::policyUser($system, module: $module);
 
     expect((new ProofreadPolicy())->create($user, $system, $module))->toBeFalse();
@@ -234,6 +264,7 @@ test('create denies a plain member', function (): void {
 
 test('delete allows a proofreader removing their own proofread', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
     $user = RoleFixtures::policyUser($system, proofreader: true, module: $module);
     $proofread = Proofread::query()->create([
@@ -248,6 +279,7 @@ test('delete allows a proofreader removing their own proofread', function (): vo
 
 test('delete denies removing another user proofread', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
     $owner = RoleFixtures::policyUser($system, proofreader: true, module: $module);
     $intruder = RoleFixtures::policyUser($system, proofreader: true, module: $module);
@@ -263,6 +295,7 @@ test('delete denies removing another user proofread', function (): void {
 
 test('delete denies a plain member', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
     $user = RoleFixtures::policyUser($system, module: $module);
     $proofread = Proofread::query()->create([
@@ -277,6 +310,7 @@ test('delete denies a plain member', function (): void {
 
 test('delete denies a proofreader who cannot view the module', function (): void {
     [$system, $module] = ModelFixtures::systemWithModule();
+    ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
     $rule = Rule::factory()->for($module)->create();
     $user = RoleFixtures::policyUser($system, proofreader: true);
     $proofread = Proofread::query()->create([

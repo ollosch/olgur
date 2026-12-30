@@ -51,7 +51,6 @@ function toggle(): void {
   <button
     type="button"
     class="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] font-mono transition-colors hover:bg-muted/40 shrink-0"
-    :class="bandClass"
     :title="accessibleLabel"
     :aria-label="accessibleLabel"
     :aria-pressed="marked"
@@ -59,6 +58,6 @@ function toggle(): void {
     @click.stop="toggle"
   >
     <Check class="w-3 h-3" />
-    <span>{{ count }}</span>
+    <span :class="bandClass">{{ count }}</span>
   </button>
 </template>

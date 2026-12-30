@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\Module;
+use App\Models\ModuleVersion;
 use App\Models\Proofread;
 use App\Models\System;
 use App\Models\User;
@@ -13,7 +14,7 @@ use App\Services\PermissionInputs;
 final class ProofreadPolicy
 {
     /**
-     * System admins, explicit proofreaders, and system editors can list a
+     * System admins, Proofreaders, and Module editors can list a
      * system's proofreads.
      */
     public function viewAny(User $user, System $system): bool
@@ -23,11 +24,15 @@ final class ProofreadPolicy
 
     /**
      * System admins, editors of the target Module, and explicit proofreaders
-     * can proofread a Module they can view.
+     * can proofread a Module they can view once it has a Released snapshot.
      */
     public function canProofreadModule(User $user, System $system, Module $module, ?PermissionInputs $inputs = null): bool
     {
         if (! $this->isMember($user, $system, $inputs)) {
+            return false;
+        }
+
+        if (! $this->hasReleasedSnapshot($module, $inputs)) {
             return false;
         }
 
@@ -47,8 +52,8 @@ final class ProofreadPolicy
     }
 
     /**
-     * System admins, explicit proofreaders, and module editors can add a
-     * proofread, provided they can view the target entity's module.
+     * System admins, Proofreaders, and Module editors can add a
+     * proofread, provided they can view the target entity's Module.
      */
     public function create(User $user, System $system, Module $module): bool
     {
@@ -119,5 +124,10 @@ final class ProofreadPolicy
         }
 
         return $inputs?->isSubscriber($module->id) ?? $module->isSubscriber($user);
+    }
+
+    private function hasReleasedSnapshot(Module $module, ?PermissionInputs $inputs): bool
+    {
+        return $inputs?->hasReleasedVersion($module->id) ?? $module->latestReleasedVersion() instanceof ModuleVersion;
     }
 }
