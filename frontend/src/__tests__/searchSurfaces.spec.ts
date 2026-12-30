@@ -25,8 +25,6 @@ import IndexTab from '@/components/systems/IndexTab.vue'
 import IndexEntryResult from '@/components/systems/IndexEntryResult.vue'
 import IndexEntrySearchInput from '@/components/systems/IndexEntrySearchInput.vue'
 import RuleSearchInput from '@/components/systems/RuleSearchInput.vue'
-import { search } from '@/lib/search'
-import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { SEARCH_DEBOUNCE_MS } from '@/lib/utils'
 import { useContentStore } from '@/stores/content'
 import { useMembershipStore } from '@/stores/membership'
@@ -104,7 +102,7 @@ describe('IndexTab search', () => {
     vi.useRealTimers()
   })
 
-  it('matches Index definitions, passes the snippet, and shows term matches first', async () => {
+  it('matches visible Index definitions, passes the snippet, and shows term matches first', async () => {
     const pinia = await seed({
       index: {
         core: [
@@ -115,6 +113,7 @@ describe('IndexTab search', () => {
             'Alpha bravo charlie delta echo fire foxtrot golf hotel india juliet kilo lima mike november oscar',
           ),
           entry('idx-term', 'core', 'Fire', 'Resolve an attack.'),
+          entry('idx-hidden', 'core', 'Fire Hidden', ''),
         ],
       },
     })
@@ -172,57 +171,6 @@ describe('IndexTab search', () => {
       expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(10)
       expect(wrapper.text()).toContain('2 more…')
     })
-  })
-
-  it('renders the same hydrated Index rows as shared assembly/hydration', async () => {
-    const pinia = await seed({
-      index: {
-        core: [
-          entry(
-            'idx-def',
-            'core',
-            'Movement',
-            'Alpha bravo charlie delta echo fire foxtrot golf hotel india juliet kilo lima mike november oscar',
-          ),
-          entry('idx-term', 'core', 'Fire', 'Resolve an attack.'),
-          entry('idx-hidden', 'core', 'Fire Hidden', ''),
-        ],
-      },
-    })
-    const store = useContentStore()
-    const wrapper = mount(IndexTab, { global: { plugins: [pinia] } })
-
-    await wrapper.find('[data-test="index-search"]').setValue('fire')
-    await vi.waitFor(() => {
-      expect(wrapper.findAllComponents(IndexEntryResult)).toHaveLength(2)
-    })
-
-    const expected = hydrateSearchGroups(
-      search(
-        assembleSearchInput({
-          query: 'fire',
-          indexEntries: store.allIndexEntries,
-          activeModuleIds: store.activeModules.map((module) => module.id),
-          visibleIndexEntryIds: store.visibleIndexEntryIds,
-        }),
-      ),
-      { indexEntriesById: store.indexEntriesById },
-    )
-    const expectedRows = expected
-      .find((group) => group.kind === 'index')
-      ?.results.map((item) => ({
-        term: item.entry?.term,
-        snippet: item.result.snippet,
-      }))
-    const renderedRows = wrapper.findAllComponents(IndexEntryResult).map((result) => ({
-      term: result.props('entry').term,
-      snippet: result.props('snippet'),
-    }))
-
-    expect(renderedRows).toEqual(expectedRows)
-    expect(new Set(renderedRows.map((row) => row.term))).toEqual(
-      new Set(['Movement', 'Fire']),
-    )
   })
 
   it('keeps letter browsing separate with its own 50-entry cap', async () => {

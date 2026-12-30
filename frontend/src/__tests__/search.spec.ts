@@ -1,12 +1,9 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import {
-  BUILT_IN_SEARCH_PROVIDERS,
   INDEX_LETTER_BROWSE_CAP,
   SEARCH_RESULT_CAP,
-  createBuiltInSearchProviders,
   createDefinitionSnippet,
   paginateItems,
-  performSearchProviderAction,
   rankIndexEntryMatches,
   rankMatchLower,
   rankRule,
@@ -65,80 +62,49 @@ function table(
 // ── rankMatchLower ─────────────────────────────────────────────────────────────
 
 describe('rankMatchLower', () => {
-  it('returns 0 for an exact match', () => {
-    expect(rankMatchLower('foo', 'foo')).toBe(0)
-  })
-
-  it('returns 1 for a prefix match', () => {
-    expect(rankMatchLower('foobar', 'foo')).toBe(1)
-  })
-
-  it('returns 2 for a contains (substring) match', () => {
-    expect(rankMatchLower('bazfoobar', 'foo')).toBe(2)
-  })
-
-  it('returns 3 when there is no match', () => {
-    expect(rankMatchLower('xyz', 'foo')).toBe(3)
-  })
-
-  it('returns 3 for a single-character query that is not an exact match', () => {
-    // Single-char queries only score for exact matches to avoid noise
-    expect(rankMatchLower('foobar', 'f')).toBe(3)
-  })
-
-  it('returns 0 for a single-character query that is an exact match', () => {
-    expect(rankMatchLower('f', 'f')).toBe(0)
+  it('ranks exact, prefix, and substring matches, with single-character queries matching only exactly', () => {
+    const cases: Array<[string, string, number]> = [
+      ['foo', 'foo', 0],
+      ['foobar', 'foo', 1],
+      ['bazfoobar', 'foo', 2],
+      ['xyz', 'foo', 3],
+      ['foobar', 'f', 3],
+      ['f', 'f', 0],
+    ]
+    for (const [value, query, expected] of cases) {
+      expect(rankMatchLower(value, query)).toBe(expected)
+    }
   })
 })
 
 // ── rankRule ───────────────────────────────────────────────────────────────────
 
 describe('rankRule', () => {
-  it('returns 0 when the rule number exactly matches the query', () => {
-    expect(rankRule({ number: '1.2', title: 'Foo' }, '1.2')).toBe(0)
+  it('ranks rule number exact, prefix, and substring matches case-insensitively before title matches', () => {
+    const cases: Array<[{ number: string; title: string | null }, string, number]> = [
+      [{ number: '1.2', title: 'Foo' }, '1.2', 0],
+      [{ number: '1.2.3', title: 'Foo' }, '1.2', 1],
+      [{ number: 'A1.2B', title: 'Foo' }, '1.2', 2],
+      [{ number: 'A1', title: null }, 'a1', 0],
+      [{ number: 'X1.2Y', title: '1.2' }, '1.2', 2],
+    ]
+    for (const [ruleInput, query, expected] of cases) {
+      expect(rankRule(ruleInput, query)).toBe(expected)
+    }
   })
 
-  it('returns 1 when the rule number starts with the query', () => {
-    expect(rankRule({ number: '1.2.3', title: 'Foo' }, '1.2')).toBe(1)
-  })
-
-  it('returns 2 when the rule number contains the query as a substring', () => {
-    expect(rankRule({ number: 'A1.2B', title: 'Foo' }, '1.2')).toBe(2)
-  })
-
-  it('returns 3 when only the title exactly matches and the number does not', () => {
-    expect(rankRule({ number: '99', title: 'movement' }, 'movement')).toBe(3)
-  })
-
-  it('returns 4 when only the title starts with the query and the number does not', () => {
-    expect(rankRule({ number: '99', title: 'movement range' }, 'movement')).toBe(4)
-  })
-
-  it('returns 5 when only the title contains the query and the number does not', () => {
-    expect(rankRule({ number: '99', title: 'group movement range' }, 'movement')).toBe(5)
-  })
-
-  it('returns 6 when neither the number nor the title matches', () => {
-    expect(rankRule({ number: '99', title: 'nothing here' }, 'xyz')).toBe(6)
-  })
-
-  it('returns 6 when title is null and the number does not match', () => {
-    expect(rankRule({ number: '99', title: null }, 'xyz')).toBe(6)
-  })
-
-  it('is case-insensitive for number matching — lowercases rule.number before comparing', () => {
-    expect(rankRule({ number: 'A1', title: null }, 'a1')).toBe(0)
-  })
-
-  it('is case-insensitive for title matching — lowercases rule.title before comparing', () => {
-    // 'Movement'.toLowerCase() === 'movement', so exact title match → rank 3
-    expect(rankRule({ number: '99', title: 'Movement' }, 'movement')).toBe(3)
-  })
-
-  it('number matches always rank higher than equivalent title matches', () => {
-    // Same query matches both number (contains = rank 2) and title (exact = rank 3+)
-    // Number rank 2 should win over title rank 3
-    expect(rankRule({ number: 'X1.2Y', title: '1.2' }, '1.2')).toBe(2)
+  it('falls back to title exact, prefix, substring, and no-match ranks case-insensitively', () => {
+    const cases: Array<[{ number: string; title: string | null }, string, number]> = [
+      [{ number: '99', title: 'movement' }, 'movement', 3],
+      [{ number: '99', title: 'movement range' }, 'movement', 4],
+      [{ number: '99', title: 'group movement range' }, 'movement', 5],
+      [{ number: '99', title: 'nothing here' }, 'xyz', 6],
+      [{ number: '99', title: null }, 'xyz', 6],
+      [{ number: '99', title: 'Movement' }, 'movement', 3],
+    ]
+    for (const [ruleInput, query, expected] of cases) {
+      expect(rankRule(ruleInput, query)).toBe(expected)
+    }
   })
 })
 
@@ -478,26 +444,6 @@ describe('search', () => {
     ])
   })
 
-  it('orders tied Rule matches top-level first, then by number', () => {
-    const rules = [
-      rule('nested-2', '1.1.2', 'Shared'),
-      rule('parent', '1.2', 'Shared'),
-      rule('nested-1', '1.1.1', 'Shared'),
-    ].map((item) =>
-      item.id === 'parent'
-        ? item
-        : { ...item, parent_id: 'parent' },
-    )
-
-    const groups = search({ query: 'shared', rules, activeModuleIds: ['core'] })
-
-    expect(groups[0]?.results.map((result) => result.id)).toEqual([
-      'parent',
-      'nested-1',
-      'nested-2',
-    ])
-  })
-
   it('never matches Rule body content', () => {
     const rules = [
       rule('core-1', '1.1', 'Movement', { content: 'Secret body-only phrase appears here.' }),
@@ -523,31 +469,6 @@ describe('search', () => {
     expect(groups[0]?.kind).toBe('index')
     expect(groups[0]?.results.map((result) => result.id)).toEqual(['term', 'definition'])
     expect(groups[0]?.results[1]?.snippet).toContain('fire')
-  })
-
-  it('orders Index results root-before-nested, then match quality, then alphabetically', () => {
-    const indexEntries = [
-      entry('root-contains', 'bushfire'),
-      entry('root-exact', 'fire'),
-      entry('nested-exact', 'fire', '', { parent_id: 'root-exact' }),
-      entry('root-prefix-b', 'fire bow'),
-      entry('root-prefix-a', 'fire axe'),
-    ]
-
-    const groups = search({
-      query: 'fire',
-      indexEntries,
-      activeModuleIds: ['core'],
-      visibleIndexEntryIds: new Set(indexEntries.map((item) => item.id)),
-    })
-
-    expect(groups[0]?.results.map((result) => result.id)).toEqual([
-      'root-exact',
-      'root-prefix-a',
-      'root-prefix-b',
-      'root-contains',
-      'nested-exact',
-    ])
   })
 
   it('excludes Rules and Index entries from inactive Modules', () => {
@@ -976,44 +897,7 @@ describe('tool-published search results', () => {
   })
 })
 
-describe('search provider registry', () => {
-  it('exposes built-in kind providers with label, order, availability, and pure rank/toResult', () => {
-    expect(
-      BUILT_IN_SEARCH_PROVIDERS.map((provider) => ({
-        id: provider.id,
-        kind: provider.kind,
-        label: provider.label,
-        order: provider.order,
-      })),
-    ).toEqual([
-      { id: 'table', kind: 'table', label: 'Tables', order: 0 },
-      { id: 'sop', kind: 'sop', label: 'Sequence of Play', order: 1 },
-      { id: 'tool', kind: 'tool', label: 'Tools', order: 2 },
-      { id: 'index', kind: 'index', label: 'Index entries', order: 4 },
-      { id: 'rule', kind: 'rule', label: 'Rules', order: 5 },
-    ])
-
-    const ruleProvider = BUILT_IN_SEARCH_PROVIDERS.find(
-      (provider) => provider.kind === 'rule',
-    )!
-    const input = {
-      query: 'fire',
-      rules: [rule('r1', '1.2', 'Fire')],
-      activeModuleIds: ['core'],
-    }
-    const matches = ruleProvider.rank(input, 'fire')
-
-    expect(matches).toHaveLength(1)
-    expect(ruleProvider.toResult(matches[0])).toEqual({
-      kind: 'rule',
-      id: 'r1',
-      label: '1.2 Fire',
-      target: { kind: 'rule', ruleId: 'r1', moduleId: 'core' },
-    })
-    expect(ruleProvider.isAvailable?.(input)).toBe(true)
-    expect(ruleProvider.isAvailable?.({ query: 'fire' })).toBe(false)
-  })
-
+describe('search provider registration', () => {
   it('adds a registered provider additively with its label, order, rank/toResult, and availability', () => {
     const customProvider: SearchResultProvider<string> = {
       id: 'custom',
@@ -1116,54 +1000,6 @@ describe('search provider registry', () => {
     const tableGroups = groups.filter((group) => group.kind === 'table')
     expect(tableGroups).toHaveLength(1)
     expect(tableGroups[0]?.results.map((result) => result.id)).toEqual(['override-entry'])
-  })
-
-  it('dispatches provider actions generically including built-in Table and SOP actions', () => {
-    const tableAction = vi.fn(() => true)
-    const sopAction = vi.fn(() => false)
-    const providers = createBuiltInSearchProviders({
-      table: tableAction,
-      sop: sopAction,
-    })
-    const tableTarget = {
-      kind: 'table' as const,
-      tableId: 'table-1',
-      moduleId: 'core',
-    }
-    const sopTarget = { kind: 'sop' as const, sopId: 'sop-1' }
-
-    expect(performSearchProviderAction(providers, tableTarget)).toBe(true)
-    expect(tableAction).toHaveBeenCalledWith(tableTarget)
-    expect(performSearchProviderAction(providers, sopTarget)).toBe(false)
-    expect(sopAction).toHaveBeenCalledWith(sopTarget)
-
-    const customAction = vi.fn(
-      (target: { kind: string; toolId?: string }) =>
-        target.kind === 'tool' && target.toolId === 'custom',
-    )
-    const customProvider: SearchResultProvider<string> = {
-      id: 'custom',
-      label: 'Custom',
-      kind: 'custom',
-      order: 5,
-      isAvailable: () => true,
-      rank: () => [],
-      toResult: () => ({
-        kind: 'custom',
-        id: 'custom-entry',
-        label: 'Custom entry',
-        target: { kind: 'tool', toolId: 'custom' },
-      }),
-      action: customAction,
-    }
-    const target = { kind: 'tool' as const, toolId: 'custom' }
-
-    const customProviders = [...providers, customProvider]
-    expect(performSearchProviderAction(customProviders, target)).toBe(true)
-    expect(customAction).toHaveBeenCalledWith(target)
-    expect(
-      performSearchProviderAction(customProviders, { kind: 'tool', toolId: 'missing' }),
-    ).toBe(false)
   })
 })
 

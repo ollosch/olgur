@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createBuiltInSearchProviders } from '@/lib/search'
+import {
+  BUILT_IN_SEARCH_PROVIDERS,
+  createBuiltInSearchProviders,
+} from '@/lib/search'
 import {
   createSearchProviderRegistry,
   type SearchToolProvider,
@@ -22,7 +25,7 @@ import {
   createTankToolSearchProvider,
 } from '@/tools/tank/lib/tankToolSearch'
 import type { SearchPublishedGroup } from '@/lib/search'
-import { makeGameDatum } from './helpers/fakeContentSource'
+import { makeGameDatum, makeRule } from './helpers/fakeContentSource'
 
 const table = (id: string, name = `Table ${id}`) =>
   makeGameDatum(id, { module_id: 'core', type: 'table', name, slug: id })
@@ -270,6 +273,43 @@ describe('search tool registry', () => {
 })
 
 describe('search provider registry', () => {
+  it('exposes built-in kind providers with label, order, availability, and pure rank/toResult', () => {
+    expect(
+      BUILT_IN_SEARCH_PROVIDERS.map((provider) => ({
+        id: provider.id,
+        kind: provider.kind,
+        label: provider.label,
+        order: provider.order,
+      })),
+    ).toEqual([
+      { id: 'table', kind: 'table', label: 'Tables', order: 0 },
+      { id: 'sop', kind: 'sop', label: 'Sequence of Play', order: 1 },
+      { id: 'tool', kind: 'tool', label: 'Tools', order: 2 },
+      { id: 'index', kind: 'index', label: 'Index entries', order: 4 },
+      { id: 'rule', kind: 'rule', label: 'Rules', order: 5 },
+    ])
+
+    const ruleProvider = BUILT_IN_SEARCH_PROVIDERS.find(
+      (provider) => provider.kind === 'rule',
+    )!
+    const input = {
+      query: 'fire',
+      rules: [makeRule('r1', { module_id: 'core', number: '1.2', title: 'Fire' })],
+      activeModuleIds: ['core'],
+    }
+    const matches = ruleProvider.rank(input, 'fire')
+
+    expect(matches).toHaveLength(1)
+    expect(ruleProvider.toResult(matches[0])).toEqual({
+      kind: 'rule',
+      id: 'r1',
+      label: '1.2 Fire',
+      target: { kind: 'rule', ruleId: 'r1', moduleId: 'core' },
+    })
+    expect(ruleProvider.isAvailable?.(input)).toBe(true)
+    expect(ruleProvider.isAvailable?.({ query: 'fire' })).toBe(false)
+  })
+
   it('composes result-kind providers and tool providers behind generic actions', () => {
     const tableAction = vi.fn(() => true)
     const toolAction = vi.fn(

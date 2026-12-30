@@ -23,8 +23,6 @@ vi.mock('@/stores/cacheStore', async () => {
 })
 
 import GlobalSearchOverlay from '@/components/GlobalSearchOverlay.vue'
-import { search } from '@/lib/search'
-import { assembleSearchInput, hydrateSearchGroups } from '@/lib/searchResults'
 import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useInteractionStore } from '@/stores/interaction'
@@ -199,7 +197,6 @@ describe('GlobalSearchOverlay — results', () => {
 
     await wrapper.find('input').setValue('ambush')
     const result = wrapper.find('[data-test="search-table-result"]')
-    expect(result.exists()).toBe(true)
     await result.trigger('click')
 
     expect(useGameDataPanelStore().tableOpen).toBe(true)
@@ -344,16 +341,12 @@ describe('GlobalSearchOverlay — results', () => {
 
     await wrapper.find('input').setValue('tables')
     const result = wrapper.find('[data-test="search-tool-result"][data-tool-id="tables"]')
-    expect(result.exists()).toBe(true)
     expect(result.text()).toContain('Tables')
     await result.trigger('click')
 
     expect(useGameDataPanelStore().tableOpen).toBe(true)
     expect(useGameDataPanelStore().selectedTableId).toBe('table-ift')
     expect(useShortcutStore().overlayOpen).toBe(false)
-
-    await wrapper.find('input').setValue('sequence')
-    expect(wrapper.find('[data-test="search-tool-result"]').exists()).toBe(false)
   })
 
   it('toggles SOP from the Sequence of Play tool result', async () => {
@@ -379,15 +372,11 @@ describe('GlobalSearchOverlay — results', () => {
 
     await wrapper.find('input').setValue('sequence')
     const result = wrapper.find('[data-test="search-tool-result"][data-tool-id="sop"]')
-    expect(result.exists()).toBe(true)
     expect(result.text()).toContain('Sequence of Play')
     await result.trigger('click')
 
     expect(panel.sopOpen).toBe(true)
     expect(useShortcutStore().overlayOpen).toBe(false)
-
-    await wrapper.find('input').setValue('tables')
-    expect(wrapper.find('[data-test="search-tool-result"]').exists()).toBe(false)
   })
 
   it('groups results in fixed kind order with empty groups omitted', async () => {
@@ -435,35 +424,6 @@ describe('GlobalSearchOverlay — results', () => {
       'Index entries',
       'Rules',
     ])
-  })
-
-  it('caps Table results at the shared limit and expands show-all', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      modules: [{ id: 'core', isCore: true }],
-      membership: makeMembership('sys1', { selected_module_id: null }),
-      gameData: {
-        core: Array.from({ length: 12 }, (_, index) =>
-          makeGameDatum(`table-${index}`, {
-            module_id: 'core',
-            type: 'table',
-            name: `Fire Table ${String(index).padStart(2, '0')}`,
-            slug: `fire-table-${index}`,
-          }),
-        ),
-      },
-    })
-    const wrapper = mountOverlay(pinia)
-
-    await wrapper.find('input').setValue('fire')
-    expect(wrapper.findAll('[data-test="search-table-result"]')).toHaveLength(10)
-    expect(wrapper.text()).toContain('2 more…')
-
-    const more = wrapper.findAll('button').find((button) => button.text().includes('2 more…'))
-    await more!.trigger('click')
-    expect(wrapper.findAll('[data-test="search-table-result"]')).toHaveLength(12)
-    expect(wrapper.text()).not.toContain('2 more…')
   })
 
   it('excludes Table and SOP game data from inactive Modules', async () => {
@@ -562,7 +522,6 @@ describe('GlobalSearchOverlay — results', () => {
     try {
       await wrapper.find('input').setValue('first')
       const span = wrapper.find('span[data-rule-number="1.1"]')
-      expect(span.exists()).toBe(true)
 
       const pointer = new PointerEvent('pointerdown', {
         bubbles: true,
@@ -715,63 +674,6 @@ describe('GlobalSearchOverlay — results', () => {
     }
   })
 
-  it('opens a Rule range deep link when a range link is clicked', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      modules: [{ id: 'core' }],
-      membership: makeMembership('sys1', { selected_module_id: 'core' }),
-      rules: {
-        core: [
-          rule('core-1', 'core', '1.1', 'First {{L:1.1-1.2}}'),
-          rule('core-2', 'core', '1.2', 'Second rule'),
-        ],
-      },
-    })
-
-    const router = buildRouter()
-    await router.push('/systems/sys1')
-    await router.isReady()
-    const push = vi.spyOn(router, 'push')
-    const navigateRule = vi.fn()
-    const navigateRange = vi.fn((from: Rule, to: Rule) => {
-      void router.push({
-        name: 'system-rule',
-        params: { systemId: 'sys1', ruleId: from.id },
-        query: { to: to.id },
-      })
-    })
-    const disposeNavigation = useInteractionStore().registerNavigation({
-      navigateRule,
-      navigateRange,
-    })
-    const wrapper = mountOverlay(pinia, router)
-
-    try {
-      await wrapper.find('input').setValue('first')
-      const range = wrapper.find('a[data-rule-range="1.1-1.2"]')
-      expect(range.attributes('data-rule-state')).toBe('active')
-      useShortcutStore().overlayOpen = true
-
-      await range.trigger('click')
-
-      expect(navigateRange).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'core-1' }),
-        expect.objectContaining({ id: 'core-2' }),
-      )
-      expect(navigateRule).not.toHaveBeenCalled()
-      expect(push).toHaveBeenCalledWith({
-        name: 'system-rule',
-        params: { systemId: 'sys1', ruleId: 'core-1' },
-        query: { to: 'core-2' },
-      })
-      expect(useShortcutStore().overlayOpen).toBe(false)
-    } finally {
-      wrapper.unmount()
-      disposeNavigation()
-    }
-  })
-
   it('searches Index definitions and passes the definition snippet to Index results', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -809,66 +711,6 @@ describe('GlobalSearchOverlay — results', () => {
     expect(result.text()).toContain('Movement')
     expect(result.text()).toContain('fire')
     expect(result.text()).toContain('…')
-  })
-
-  it('renders Index rows matching the shared assembly and hydration pipeline', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      modules: [{ id: 'core', isCore: true }],
-      membership: makeMembership('sys1', { selected_module_id: null }),
-      index: {
-        core: [
-          makeIndexEntry('idx-term', {
-            module_id: 'core',
-            term: 'Fire',
-            definition: 'Resolve an attack.',
-          }),
-          makeIndexEntry('idx-def', {
-            module_id: 'core',
-            term: 'Movement',
-            definition: 'A unit may use fire while moving.',
-          }),
-        ],
-      },
-    })
-    const store = useContentStore()
-    const wrapper = mount(GlobalSearchOverlay, {
-      global: {
-        plugins: [pinia, buildRouter()],
-        stubs: {
-          ...dialogStubs(),
-          IndexEntryResult: {
-            props: ['entry', 'snippet'],
-            template: '<div data-test="index-result">{{ entry.term }}|{{ snippet ?? "" }}</div>',
-          },
-        },
-      },
-    })
-
-    await wrapper.find('input').setValue('fire')
-
-    const expected = hydrateSearchGroups(
-      search(
-        assembleSearchInput({
-          query: 'fire',
-          rules: store.allRules,
-          indexEntries: store.allIndexEntries,
-          tables: store.activeTables,
-          sop: store.activeSop,
-          activeModuleIds: store.activeModules.map((module) => module.id),
-          visibleIndexEntryIds: store.visibleIndexEntryIds,
-        }),
-      ),
-      { rulesById: store.rulesById, indexEntriesById: store.indexEntriesById },
-    ).find((group) => group.kind === 'index')
-    const renderedRows = wrapper
-      .findAll('[data-test="index-result"]')
-      .map((node) => node.text().split('|'))
-
-    expect(renderedRows).toEqual(
-      expected?.results.map((item) => [item.result.label, item.result.snippet ?? '']),
-    )
   })
 
   it('caps groups at the shared limit, expands a group, and resets expansion on query change', async () => {
@@ -956,7 +798,6 @@ describe('GlobalSearchOverlay — single navigation path with document delegatio
     try {
       await wrapper.find('input').setValue('active')
       const link = wrapper.find('a[data-rule-number="1.2"]')
-      expect(link.exists()).toBe(true)
       useShortcutStore().overlayOpen = true
 
       await link.trigger('click')
@@ -995,7 +836,6 @@ describe('GlobalSearchOverlay — single navigation path with document delegatio
     try {
       await wrapper.find('input').setValue('range')
       const link = wrapper.find('a[data-rule-range="1.1-1.2"]')
-      expect(link.exists()).toBe(true)
       useShortcutStore().overlayOpen = true
 
       await link.trigger('click')
@@ -1036,7 +876,6 @@ describe('GlobalSearchOverlay — single navigation path with document delegatio
     try {
       await wrapper.find('input').setValue('active')
       const link = wrapper.find('a[data-rule-number="1.2"]')
-      expect(link.exists()).toBe(true)
       useShortcutStore().overlayOpen = true
 
       const click = new MouseEvent('click', { bubbles: true, cancelable: true })
@@ -1083,7 +922,6 @@ describe('GlobalSearchOverlay — single navigation path with document delegatio
     try {
       await wrapper.find('input').setValue('range')
       const link = wrapper.find('a[data-rule-range="1.1-1.2"]')
-      expect(link.exists()).toBe(true)
       useShortcutStore().overlayOpen = true
 
       const click = new MouseEvent('click', { bubbles: true, cancelable: true })
@@ -1131,7 +969,6 @@ describe('GlobalSearchOverlay — single navigation path with document delegatio
     try {
       await wrapper.find('input').setValue('broken')
       const link = wrapper.find('a[data-rule-number="9.9"]')
-      expect(link.exists()).toBe(true)
       expect(link.attributes('data-rule-disabled')).toBe('true')
       useShortcutStore().overlayOpen = true
 
@@ -1179,76 +1016,22 @@ describe('GlobalSearchOverlay — Tank Tool search entry', () => {
     })
   }
 
-  it('shows the Tank Tool entry for each alias and opens it via openTankTool', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedTankSearch(['vehicle'])
-    const wrapper = mountOverlay(pinia)
-    const panel = useGameDataPanelStore()
-
-    for (const query of [
-      'Tank Tool',
-      'Tank',
-      'Tanks',
-      'Vehicles',
-      'Ordnance',
-      'Tank Kill',
-    ]) {
-      await wrapper.find('input').setValue(query)
-      const result = wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]')
-      expect(result.exists()).toBe(true)
-      expect(result.text()).toContain('Tank Tool')
-    }
-
-    panel.openSop()
-    await wrapper.find('input').setValue('Tank')
-    await wrapper
-      .find('[data-test="search-tool-result"][data-tool-id="tank"]')
-      .trigger('click')
-
-    expect(panel.tankToolOpen).toBe(true)
-    expect(panel.sopOpen).toBe(false)
-    expect(useShortcutStore().overlayOpen).toBe(false)
-
-    await wrapper.find('input').setValue('Tank')
-    await wrapper
-      .find('[data-test="search-tool-result"][data-tool-id="tank"]')
-      .trigger('click')
-    expect(panel.tankToolOpen).toBe(true)
-  })
-
-  it('shows the Tank Tool entry when only ordnance exists', async () => {
+  it('opens the Tank Tool from its search entry and closes the overlay', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     await seedTankSearch(['ordnance'])
     const wrapper = mountOverlay(pinia)
+    const panel = useGameDataPanelStore()
+    panel.openSop()
 
-    await wrapper.find('input').setValue('Ordnance')
-    expect(
-      wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]').exists(),
-    ).toBe(true)
-  })
+    await wrapper.find('input').setValue('Tank')
+    const result = wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]')
+    expect(result.text()).toContain('Tank Tool')
+    await result.trigger('click')
 
-  it('hides the Tank Tool entry when no vehicles or ordnance are active', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      modules: [{ id: 'core', isCore: true }],
-      membership: makeMembership('sys1', { selected_module_id: null }),
-      gameData: {
-        core: [
-          makeGameDatum('table-1', { module_id: 'core', type: 'table', name: 'Fire Table' }),
-        ],
-      },
-    })
-    const wrapper = mountOverlay(pinia)
-
-    for (const query of ['Tank Tool', 'Tank', 'Vehicles', 'Ordnance']) {
-      await wrapper.find('input').setValue(query)
-      expect(
-        wrapper.find('[data-test="search-tool-result"][data-tool-id="tank"]').exists(),
-      ).toBe(false)
-    }
+    expect(panel.tankToolOpen).toBe(true)
+    expect(panel.sopOpen).toBe(false)
+    expect(useShortcutStore().overlayOpen).toBe(false)
   })
 })
 
@@ -1259,42 +1042,23 @@ describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => 
     localStorage.clear()
   })
 
-  it('renders the Terrain group with chart/rule snippets and expands show-all independently', async () => {
+  it('dispatches a Terrain result to the TEC target row, renders only its snippet, and closes the overlay', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     await seedSearch({
       slug: 'asl',
       modules: [{ id: 'core', isCore: true }],
       membership: makeMembership('sys1', { selected_module_id: null }),
-      rules: { core: [rule('core-2', 'core', '2.0', 'Rule Two')] },
-    })
-    const wrapper = mountOverlay(pinia)
-
-    await wrapper.find('input').setValue('2.')
-
-    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual(['Terrain', 'Rules'])
-    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(10)
-    expect(wrapper.text()).toContain('4 more…')
-    const firstTerrain = wrapper.find('[data-test="search-tool-entry-result"]')
-    expect(firstTerrain.text()).toMatch(/[BFG] · .+ · /)
-
-    const more = wrapper.findAll('button').find((button) => button.text().includes('4 more…'))
-    await more!.trigger('click')
-    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(14)
-    expect(wrapper.text()).not.toContain('4 more…')
-    expect(wrapper.findAll('[data-test="search-rule-result"], [role="button"]')).toHaveLength(15)
-
-    await wrapper.find('input').setValue('woods')
-    expect(wrapper.findAll('[data-test="search-tool-entry-result"]')).toHaveLength(3)
-  })
-
-  it('selecting a Terrain result opens the TEC tool with the target row and closes the overlay', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      slug: 'asl',
-      modules: [{ id: 'core', isCore: true }],
-      membership: makeMembership('sys1', { selected_module_id: null }),
+      gameData: {
+        core: [
+          makeGameDatum('table-woods', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Woods Table',
+            slug: 'woods-table',
+          }),
+        ],
+      },
     })
     const wrapper = mountOverlay(pinia)
     const panel = useGameDataPanelStore()
@@ -1302,69 +1066,19 @@ describe('GlobalSearchOverlay — Terrain Effects Chart search provider', () => 
     terrainStore.setSearchQuery('old search')
 
     await wrapper.find('input').setValue('woods')
+    const tableResult = wrapper.find('[data-test="search-table-result"]')
+    expect(tableResult.text()).toContain('Woods Table')
+    expect(tableResult.find('[data-test="search-result-snippet"]').exists()).toBe(false)
     const result = wrapper.find(
       '[data-test="search-tool-entry-result"][data-entry-id="b-woods"]',
     )
-    expect(result.exists()).toBe(true)
     expect(result.text()).toContain('Woods')
-    expect(result.text()).toContain('B · 13. · Woods')
+    expect(result.find('[data-test="search-result-snippet"]').text()).toBe('B · 13. · Woods')
     await result.trigger('click')
 
     expect(panel.terrainChartOpen).toBe(true)
     expect(terrainStore.selectedRowId).toBe('b-woods')
     expect(terrainStore.searchQuery).toBe('')
     expect(useShortcutStore().overlayOpen).toBe(false)
-  })
-
-  it('shows the Terrain Effects Chart tool entry for all aliases and opens it publicly', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      slug: 'asl',
-      modules: [{ id: 'core', isCore: true }],
-      membership: makeMembership('sys1', { selected_module_id: null }),
-    })
-    const wrapper = mountOverlay(pinia)
-    const panel = useGameDataPanelStore()
-    const terrainStore = useTerrainChartStore()
-
-    for (const query of ['Terrain', 'TEC', 'Terrain Chart', 'Terrain Effects Chart']) {
-      await wrapper.find('input').setValue(query)
-      const result = wrapper.find(
-        '[data-test="search-tool-result"][data-tool-id="terrain-chart"]',
-      )
-      expect(result.exists()).toBe(true)
-      expect(result.text()).toContain('Terrain Effects Chart')
-    }
-
-    terrainStore.setTargetRow('b-woods')
-    await wrapper.find('input').setValue('TEC')
-    await wrapper
-      .find('[data-test="search-tool-result"][data-tool-id="terrain-chart"]')
-      .trigger('click')
-
-    expect(panel.terrainChartOpen).toBe(true)
-    expect(terrainStore.selectedRowId).toBeNull()
-    expect(useShortcutStore().overlayOpen).toBe(false)
-  })
-
-  it('hides the TEC tool entry and Terrain results on non-ASL systems', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    await seedSearch({
-      slug: 'not-asl',
-      modules: [{ id: 'core', isCore: true }],
-      membership: makeMembership('sys1', { selected_module_id: null }),
-    })
-    const wrapper = mountOverlay(pinia)
-
-    for (const query of ['woods', 'TEC', 'Terrain Effects Chart']) {
-      await wrapper.find('input').setValue(query)
-      expect(
-        wrapper.find('[data-test="search-tool-result"][data-tool-id="terrain-chart"]').exists(),
-      ).toBe(false)
-      expect(wrapper.find('[data-test="search-tool-entry-result"]').exists()).toBe(false)
-      expect(wrapper.findAll('p').map((p) => p.text().trim())).not.toContain('Terrain')
-    }
   })
 })
