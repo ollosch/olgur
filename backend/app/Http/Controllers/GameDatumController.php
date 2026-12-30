@@ -42,8 +42,6 @@ final class GameDatumController
      */
     public function store(StoreGameDatumRequest $request, System $system, Module $module, DraftMutation $draftMutation): GameDatumResource
     {
-        Gate::authorize('create', [GameDatum::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 
@@ -72,8 +70,6 @@ final class GameDatumController
         GameDatum $gameDatum,
         DraftMutation $draftMutation,
     ): GameDatumResource {
-        Gate::authorize('update', [GameDatum::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 
@@ -92,8 +88,6 @@ final class GameDatumController
         GameDatum $gameDatum,
         DraftMutation $draftMutation,
     ): Response {
-        Gate::authorize('delete', [GameDatum::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 

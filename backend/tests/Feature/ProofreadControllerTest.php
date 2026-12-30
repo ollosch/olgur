@@ -587,7 +587,7 @@ test('store rejects an entity outside the system', function (): void {
         ->assertJsonValidationErrors(['entity_id']);
 });
 
-test('store rejects an entity the proofreader cannot view', function (): void {
+test('store is forbidden for a proofreader who cannot view the entity module', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $rule = Rule::factory()->for($module)->create();
@@ -598,6 +598,17 @@ test('store rejects an entity the proofreader cannot view', function (): void {
     postJson('/api/systems/'.$system->id.'/proofreads', [
         'entity_type' => 'rule',
         'entity_id' => $rule->id,
+    ])->assertForbidden();
+});
+
+test('store rejects non-string proofread target values', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    actingAs(proofreaderFor($system, $module));
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => ['not-a-string'],
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['entity_id']);
 });
@@ -645,6 +656,24 @@ test('destroy returns 404 when the user has no proofread for the entity', functi
         ->assertNotFound();
 });
 
+test('destroy is forbidden for a proofreader who cannot view the entity module', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $proofreader = User::factory()->create();
+    Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
+    Proofread::query()->create([
+        'user_id' => $proofreader->id,
+        'system_id' => $system->id,
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+    actingAs($proofreader);
+
+    deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$rule->id)
+        ->assertForbidden();
+});
+
 test('destroy validates the route entity type', function (): void {
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -673,4 +702,16 @@ test('resolvedEntity throws when the entity does not exist', function (): void {
 
     expect(fn (): Rule|IndexEntry|GameDatum => $request->resolvedEntity())
         ->toThrow(NotFoundHttpException::class);
+});
+
+test('resolvedEntity returns the resolved entity', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $request = StoreProofreadRequest::create('/api/systems/x/proofreads', 'POST', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ]);
+
+    expect($request->resolvedEntity()->id)->toBe($rule->id);
 });

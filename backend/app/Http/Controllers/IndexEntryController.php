@@ -41,8 +41,6 @@ final class IndexEntryController
      */
     public function store(StoreIndexEntryRequest $request, System $system, Module $module, DraftMutation $draftMutation): IndexEntryResource
     {
-        Gate::authorize('create', [IndexEntry::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 
@@ -66,8 +64,6 @@ final class IndexEntryController
      */
     public function update(UpdateIndexEntryRequest $request, System $system, Module $module, IndexEntry $indexEntry, DraftMutation $draftMutation): IndexEntryResource
     {
-        Gate::authorize('update', [IndexEntry::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 
@@ -90,8 +86,6 @@ final class IndexEntryController
         IndexEntry $indexEntry,
         DraftMutation $draftMutation,
     ): Response {
-        Gate::authorize('delete', [IndexEntry::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 

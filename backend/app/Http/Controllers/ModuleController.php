@@ -44,8 +44,6 @@ final readonly class ModuleController
         System $system,
         ProvisionMembership $provisionMembership,
     ): ModuleResource {
-        Gate::authorize('create', [Module::class, $system]);
-
         $module = $system->modules()->create($request->modulePayload());
 
         /** @var User $creator */
@@ -76,8 +74,6 @@ final readonly class ModuleController
      */
     public function update(UpdateModuleRequest $request, System $system, Module $module): ModuleResource
     {
-        Gate::authorize('update', $module);
-
         $module->update($request->modulePayload($module));
 
         return new ModuleResource($module, null, $system);

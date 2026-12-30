@@ -1,6 +1,6 @@
 # Single Authorization Checks In Form Requests
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: Owner grilling session on 2026-12-30 (question Q1).

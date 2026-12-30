@@ -48,8 +48,6 @@ final readonly class SystemController
         StoreSystemRequest $request,
         ProvisionMembership $provisionMembership,
     ): SystemResource {
-        Gate::authorize('create', System::class);
-
         /** @var User $creator */
         $creator = $request->user();
 
@@ -96,8 +94,6 @@ final readonly class SystemController
      */
     public function update(UpdateSystemRequest $request, System $system): SystemResource
     {
-        Gate::authorize('update', $system);
-
         $system->update($request->systemPayload($system));
 
         return new SystemResource($system);

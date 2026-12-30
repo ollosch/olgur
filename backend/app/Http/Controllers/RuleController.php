@@ -45,8 +45,6 @@ final class RuleController
         Module $module,
         DraftMutation $draftMutation,
     ): RuleResource {
-        Gate::authorize('create', [Rule::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 
@@ -77,8 +75,6 @@ final class RuleController
         Rule $rule,
         DraftMutation $draftMutation,
     ): RuleResource {
-        Gate::authorize('update', [Rule::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 
@@ -101,8 +97,6 @@ final class RuleController
         Rule $rule,
         DraftMutation $draftMutation,
     ): Response {
-        Gate::authorize('delete', [Rule::class, $system, $module]);
-
         /** @var User $user */
         $user = Auth::user();
 

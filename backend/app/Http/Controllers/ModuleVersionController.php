@@ -55,8 +55,6 @@ final class ModuleVersionController
         Module $module,
         PublishModuleVersion $publishModuleVersion
     ): ModuleVersionResource {
-        Gate::authorize('create', [ModuleVersion::class, $module]);
-
         /** @var User $user */
         $user = $request->user();
 
@@ -98,8 +96,6 @@ final class ModuleVersionController
         ModuleVersion $version,
         ApplyModuleVersionBackEdit $applyBackEdit,
     ): ModuleVersionResource {
-        Gate::authorize('amendLatest', [ModuleVersion::class, $module]);
-
         $validated = $request->validated();
 
         /** @var string $entityTypeValue */

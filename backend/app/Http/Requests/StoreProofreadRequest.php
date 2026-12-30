@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ResolvesProofreadEntity;
+use App\Models\Module;
 use App\Models\Proofread;
 use App\Models\System;
 use App\Models\User;
@@ -25,7 +26,13 @@ final class StoreProofreadRequest extends FormRequest
         /** @var User $user */
         $user = $this->user();
 
-        return $user->can('viewAny', [Proofread::class, $system]);
+        $module = $this->proofreadTargetModule();
+
+        if (! $module instanceof Module || $module->system_id !== $system->id) {
+            return $user->can('viewAny', [Proofread::class, $system]);
+        }
+
+        return $user->can('create', [Proofread::class, $system, $module]);
     }
 
     /**

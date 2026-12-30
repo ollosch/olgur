@@ -42,8 +42,6 @@ final class FormationManagerStateController
         System $system,
         Module $module,
     ): ToolStateResource {
-        Gate::authorize('update', [ToolState::class, $module]);
-
         /** @var User $user */
         $user = $request->user();
 

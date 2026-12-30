@@ -54,8 +54,6 @@ final class MembershipController
             unset($validated['admin']);
         }
 
-        Gate::authorize('create', [Membership::class, $system, $member]);
-
         $existing = $system->memberships()->where('user_id', $member->id)->first();
 
         if ($existing !== null) {
@@ -83,8 +81,6 @@ final class MembershipController
      */
     public function update(UpdateMembershipRequest $request, System $system, Membership $membership): AdminMembershipResource
     {
-        Gate::authorize('update', $membership);
-
         $membership->update($request->validated());
 
         return new AdminMembershipResource($membership->loadMissing('user'));

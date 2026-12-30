@@ -9,13 +9,18 @@ use App\Models\Membership;
 use App\Models\Module;
 use App\Models\ModuleDraftChange;
 use App\Models\ModuleVersion;
+use App\Models\Proofread;
 use App\Models\Rule;
+use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
+use Illuminate\Auth\Access\Events\GateEvaluated;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\deleteJson;
@@ -223,6 +228,207 @@ test('unauthorized module version writes with malformed and duplicate payloads a
         'expected_revision' => -1,
         'content' => 'not-an-array',
     ])->assertForbidden();
+});
+
+test('proofread create and delete authorize once with the create and delete abilities', function (): void {
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+    $rule = Rule::factory()->for($module)->create();
+    $proofreader = User::factory()->create();
+    Membership::factory()->for($proofreader)->for($system)->proofreader()->create();
+    Subscription::factory()->for($proofreader)->for($module)->create();
+
+    $abilities = [];
+    Event::listen(GateEvaluated::class, function (GateEvaluated $event) use (&$abilities): void {
+        $abilities[] = $event->ability;
+    });
+
+    actingAs($proofreader);
+
+    postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $rule->id,
+    ])->assertCreated();
+
+    expect($abilities)->toBe(['create']);
+
+    $abilities = [];
+
+    deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$rule->id)
+        ->assertNoContent();
+
+    expect($abilities)->toBe(['delete']);
+});
+
+test('authorized writes evaluate the gate once per request', function (): void {
+    $admin = User::factory()->create();
+    $system = System::factory()->create(['slug' => 'gate-system']);
+    $adminMembership = Membership::factory()->for($admin)->for($system)->admin()->create();
+    $module = Module::factory()->for($system)->create(['slug' => 'gate-module']);
+    $newMember = User::factory()->create();
+    $versionModule = Module::factory()->for($system)->create(['slug' => 'version-module']);
+    $formationModule = Module::factory()->for($system)->create(['slug' => 'formation-module']);
+    ModuleVersion::factory()->for($formationModule)->released()->create();
+
+    actingAs($admin);
+
+    $abilities = [];
+    Event::listen(GateEvaluated::class, function (GateEvaluated $event) use (&$abilities): void {
+        $abilities[] = $event->ability;
+    });
+
+    $evaluate = function (string $ability, Closure $request) use (&$abilities): void {
+        $abilities = [];
+        $request();
+        expect($abilities)->toBe([$ability]);
+    };
+
+    $evaluate('create', fn () => postJson('/api/systems', [
+        'slug' => 'created-system',
+        'name' => 'Created System',
+        'description' => '',
+        'config' => [],
+    ])->assertCreated());
+
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id, [
+        'name' => 'Updated System',
+        'description' => '',
+        'config' => [],
+    ])->assertSuccessful());
+
+    $evaluate('create', fn () => postJson('/api/systems/'.$system->id.'/modules', [
+        'slug' => 'created-module',
+        'name' => 'Created Module',
+        'description' => '',
+        'config' => [],
+        'is_core' => false,
+        'sort_order' => 1,
+    ])->assertCreated());
+
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id, [
+        'name' => 'Updated Module',
+        'description' => '',
+        'config' => [],
+        'sort_order' => 0,
+    ])->assertSuccessful());
+
+    $ruleId = null;
+    $evaluate('create', function () use ($system, $module, &$ruleId): void {
+        $ruleId = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules', [
+            'parent_id' => null,
+            'number' => 'G.1',
+            'title' => 'Gate Rule',
+            'content' => 'Rule content.',
+            'sort_order' => 1,
+        ])->assertCreated()->json('data.id');
+    });
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$ruleId, [
+        'parent_id' => null,
+        'number' => 'G.1',
+        'title' => 'Updated Gate Rule',
+        'content' => 'Rule content.',
+        'sort_order' => 1,
+    ])->assertSuccessful());
+    $evaluate('delete', fn () => deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$ruleId)
+        ->assertNoContent());
+
+    $entryId = null;
+    $evaluate('create', function () use ($system, $module, &$entryId): void {
+        $entryId = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+            'parent_id' => null,
+            'term' => 'Gate Entry',
+            'definition' => 'Definition.',
+            'notes' => 'Notes.',
+            'relations' => ['rule_refs' => [], 'see_also' => []],
+        ])->assertCreated()->json('data.id');
+    });
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entryId, [
+        'parent_id' => null,
+        'term' => 'Gate Entry',
+        'definition' => 'Updated definition.',
+        'notes' => 'Notes.',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])->assertSuccessful());
+    $evaluate('delete', fn () => deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entryId)
+        ->assertNoContent());
+
+    $gameDatumId = null;
+    $evaluate('create', function () use ($system, $module, &$gameDatumId): void {
+        $gameDatumId = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', [
+            'type' => 'table',
+            'slug' => 'gate-table',
+            'name' => 'Gate Table',
+            'content' => ['rows' => []],
+        ])->assertCreated()->json('data.id');
+    });
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatumId, [
+        'type' => 'table',
+        'slug' => 'gate-table',
+        'name' => 'Updated Gate Table',
+        'content' => ['rows' => []],
+    ])->assertSuccessful());
+    $evaluate('delete', fn () => deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatumId)
+        ->assertNoContent());
+
+    $draftChange = ModuleDraftChange::factory()->create([
+        'module_id' => $module->id,
+        'entity_id' => (string) Str::ulid(),
+        'classification' => DraftChangeClassification::Semantic,
+    ]);
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes/'.$draftChange->id, [
+        'classification' => 'typo',
+    ])->assertSuccessful());
+
+    $evaluate('create', fn () => postJson('/api/systems/'.$system->id.'/memberships', [
+        'user_id' => $newMember->id,
+    ])->assertCreated());
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id.'/memberships/'.$adminMembership->id, [
+        'proofreader' => true,
+    ])->assertSuccessful());
+
+    $evaluate('create', fn () => postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/subscriptions', [
+        'user_id' => $newMember->id,
+    ])->assertSuccessful());
+
+    $subscription = Subscription::query()
+        ->where('user_id', $newMember->id)
+        ->where('module_id', $module->id)
+        ->firstOrFail();
+    $evaluate('update', fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/subscriptions/'.$subscription->id, [
+        'editor' => true,
+    ])->assertSuccessful());
+
+    $versionId = null;
+    $evaluate('create', function () use ($system, $versionModule, &$versionId): void {
+        $versionId = postJson('/api/systems/'.$system->id.'/modules/'.$versionModule->id.'/versions', [
+            'version_string' => '1.0.0',
+            'notes' => 'Initial release',
+            'expected_draft_revision' => 0,
+            'release_notes' => [],
+        ])->assertCreated()->json('data.id');
+    });
+
+    $ruleVersion = RuleVersion::factory()->create(['module_version_id' => $versionId]);
+    $evaluate('amendLatest', fn () => patchJson('/api/systems/'.$system->id.'/modules/'.$versionModule->id.'/versions/'.$versionId.'/amend', [
+        'entity_type' => 'rule',
+        'entity_id' => $ruleVersion->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Corrected content.'],
+    ])->assertSuccessful());
+
+    $evaluate('update', fn () => putJson('/api/systems/'.$system->id.'/modules/'.$formationModule->id.'/formation-manager-state', [
+        'content' => ['version' => 1, 'sides' => []],
+    ])->assertSuccessful());
+
+    $proofreadRule = Rule::factory()->for($module)->create();
+    $evaluate('create', fn () => postJson('/api/systems/'.$system->id.'/proofreads', [
+        'entity_type' => 'rule',
+        'entity_id' => $proofreadRule->id,
+    ])->assertCreated());
+    $evaluate('delete', fn () => deleteJson('/api/systems/'.$system->id.'/proofreads/rule/'.$proofreadRule->id)
+        ->assertNoContent());
+
+    expect(Proofread::query()->where('user_id', $admin->id)->count())->toBe(0);
 });
 
 test('ineligible proofread callers are forbidden before entity resolution and validation', function (): void {

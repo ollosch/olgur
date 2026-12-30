@@ -44,13 +44,6 @@ final readonly class ProofreadController
     {
         $validated = $request->validated();
 
-        $entity = $request->resolvedEntity();
-
-        /** @var Module $module */
-        $module = $entity->module()->firstOrFail();
-
-        Gate::authorize('create', [Proofread::class, $system, $module]);
-
         /** @var User $user */
         $user = $request->user();
 
@@ -77,11 +70,6 @@ final readonly class ProofreadController
     ): Response {
         $request->validated();
 
-        $entity = $request->resolvedEntity();
-
-        /** @var Module $module */
-        $module = $entity->module()->firstOrFail();
-
         /** @var User $user */
         $user = $request->user();
 
@@ -91,8 +79,6 @@ final readonly class ProofreadController
             ->where('entity_id', $entityId)
             ->where('user_id', $user->id)
             ->firstOrFail();
-
-        Gate::authorize('delete', [Proofread::class, $proofread, $system, $module]);
 
         $proofread->delete();
 

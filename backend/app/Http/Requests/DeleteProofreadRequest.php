@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ResolvesProofreadEntity;
+use App\Models\Module;
 use App\Models\Proofread;
 use App\Models\System;
 use App\Models\User;
@@ -36,7 +37,24 @@ final class DeleteProofreadRequest extends FormRequest
         /** @var User $user */
         $user = $this->user();
 
-        return $user->can('viewAny', [Proofread::class, $system]);
+        $module = $this->proofreadTargetModule();
+
+        if (! $module instanceof Module || $module->system_id !== $system->id) {
+            return $user->can('viewAny', [Proofread::class, $system]);
+        }
+
+        $proofread = Proofread::query()
+            ->where('system_id', $system->id)
+            ->where('entity_type', $this->string('entity_type')->toString())
+            ->where('entity_id', $this->string('entity_id')->toString())
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (! $proofread instanceof Proofread) {
+            return $user->can('viewAny', [Proofread::class, $system]);
+        }
+
+        return $user->can('delete', [Proofread::class, $proofread, $system, $module]);
     }
 
     /**

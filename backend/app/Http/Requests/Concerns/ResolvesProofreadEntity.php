@@ -7,10 +7,10 @@ namespace App\Http\Requests\Concerns;
 use App\Enums\ContentEntityType;
 use App\Models\GameDatum;
 use App\Models\IndexEntry;
+use App\Models\Module;
 use App\Models\Proofread;
 use App\Models\Rule as RuleModel;
 use App\Models\System;
-use App\Models\User;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -20,6 +20,36 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 trait ResolvesProofreadEntity
 {
+    /**
+     * Resolve the proofread target entity's module, or null when the payload
+     * does not identify an existing content entity.
+     */
+    protected function proofreadTargetModule(): ?Module
+    {
+        $entityTypeValue = $this->input('entity_type');
+        $entityId = $this->input('entity_id');
+
+        if (! is_string($entityTypeValue) || ! is_string($entityId)) {
+            return null;
+        }
+
+        $entityType = ContentEntityType::tryFrom($entityTypeValue);
+
+        if (! $entityType instanceof ContentEntityType) {
+            return null;
+        }
+
+        $entity = $entityType->resolve($entityId);
+
+        if ($entity === null) {
+            return null;
+        }
+
+        $module = $entity->module()->first();
+
+        return $module instanceof Module ? $module : null;
+    }
+
     /**
      * Validation rules for the proofread target.
      *
@@ -34,7 +64,7 @@ trait ResolvesProofreadEntity
     }
 
     /**
-     * Post-validation checks that the target resolves to an entity the user can view.
+     * Post-validation checks that the target resolves to an entity in the system.
      *
      * @return array<int, callable>
      */
@@ -48,9 +78,6 @@ trait ResolvesProofreadEntity
 
                 /** @var System $system */
                 $system = $this->route('system');
-
-                /** @var User $user */
-                $user = $this->user();
 
                 $entity = Proofread::resolveEntity(
                     $this->resolvedEntityType(),
@@ -67,12 +94,6 @@ trait ResolvesProofreadEntity
 
                 if ($module === null || $module->system_id !== $system->id) {
                     $validator->errors()->add('entity_id', 'The selected entity does not belong to this system.');
-
-                    return;
-                }
-
-                if (! $module->isSubscriber($user) && ! $system->isAdmin($user) && ! $user->super_admin) {
-                    $validator->errors()->add('entity_id', 'You do not have access to this entity.');
                 }
             },
         ];
