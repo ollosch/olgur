@@ -281,7 +281,7 @@ async function mountSystem(
       stubs: {
         ...dialogStubs(),
         SystemHeader: SystemHeaderStub,
-        ...(options.realSopSurface ? {} : { SopSurface: true }),
+        ...(options.realSopSurface ? { Teleport: true } : { SopSurface: true }),
       },
     },
   })

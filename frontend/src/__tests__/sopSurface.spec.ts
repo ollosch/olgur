@@ -70,7 +70,7 @@ function mountSurface(options: { pinia?: Pinia; open?: boolean; sop?: GameDatum 
     {
       global: {
         plugins: [pinia],
-        stubs: { ...dialogStubs() },
+        stubs: { ...dialogStubs(), Teleport: true },
       },
     },
   )
@@ -139,7 +139,7 @@ describe('SopSurface — responsive surfaces', () => {
         }),
         template: `<SopSurface :sop="sop" :open="open" :preferences="preferences" :save-preferences="savePreferences" />`,
       }),
-      { global: { plugins: [pinia], stubs: { ...dialogStubs() } } },
+      { global: { plugins: [pinia], stubs: { ...dialogStubs(), Teleport: true } } },
     )
 
     expect(
