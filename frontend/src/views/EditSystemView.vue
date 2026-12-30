@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useSystemStore } from '@/stores/system'
 import { useNonReaderEntryStore } from '@/stores/nonReaderEntry'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import MetadataEditForm from '@/components/systems/MetadataEditForm.vue'
 import {
@@ -23,6 +24,7 @@ const loading = ref(true)
 const formValues = ref<MetadataFormValues>(emptyMetadataFormValues())
 const collapseExamples = ref(false)
 const showImages = ref(true)
+const tocDepth = ref(0)
 
 const system = computed<System | null>(() =>
   systemStore.currentSystem?.id === systemId.value ? systemStore.currentSystem : null,
@@ -61,6 +63,7 @@ function fillForm(sys: System): void {
   }
   collapseExamples.value = sys.config?.collapse_examples ?? false
   showImages.value = sys.config?.show_images ?? true
+  tocDepth.value = sys.config?.toc_depth ?? 0
 }
 
 async function load(): Promise<void> {
@@ -88,7 +91,7 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
     description: values.description,
     config: {
       global_rule_numbers: current.global_rule_numbers,
-      toc_depth: current.toc_depth,
+      toc_depth: tocDepth.value,
       proofread_threshold: current.proofread_threshold,
       cover_image: image === '' ? null : image,
       collapse_examples: collapseExamples.value,
@@ -110,6 +113,18 @@ async function save(values: MetadataFormValues): Promise<ApiResult<unknown>> {
     :save="save"
   >
     <div class="space-y-3">
+      <div class="space-y-1.5">
+        <Label for="system-toc-depth">Table of Contents Depth</Label>
+        <Input
+          id="system-toc-depth"
+          data-test="system-toc-depth"
+          :model-value="tocDepth"
+          type="number"
+          min="0"
+          placeholder="0"
+          @update:model-value="tocDepth = Number($event)"
+        />
+      </div>
       <div class="flex items-center gap-2">
         <Checkbox
           id="system-collapse-examples"

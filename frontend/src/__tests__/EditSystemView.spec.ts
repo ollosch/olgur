@@ -117,6 +117,10 @@ describe('EditSystemView', () => {
       (wrapper.find('[data-test="system-cover-image"]').element as HTMLInputElement).value,
     ).toBe('https://example.com/old.png')
     expect(
+      (wrapper.find('[data-test="system-toc-depth"]').element as HTMLInputElement).value,
+    ).toBe('4')
+    expect(wrapper.find('[data-test="system-toc-depth"]').attributes('min')).toBe('0')
+    expect(
       wrapper.find('[data-test="system-collapse-examples"]').attributes('data-state'),
     ).toBe('unchecked')
     expect(wrapper.find('[data-test="system-show-images"]').attributes('data-state')).toBe(
@@ -206,6 +210,10 @@ describe('EditSystemView', () => {
     mockPut.mockResolvedValue({ ok: true, data: { data: makeSystem() } })
 
     const { wrapper } = await mountView()
+    const tocDepth = wrapper.find('[data-test="system-toc-depth"]')
+    expect((tocDepth.element as HTMLInputElement).value).toBe('0')
+    expect(tocDepth.attributes('min')).toBe('0')
+
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
@@ -217,11 +225,12 @@ describe('EditSystemView', () => {
     )
   })
 
-  it('submits toc_depth 0 for an existing system', async () => {
-    mockEditApi(makeSystem({ config: { ...fullConfig, toc_depth: 0 } }))
+  it('accepts toc_depth 0 from the edit form input', async () => {
+    mockEditApi(makeSystem())
     mockPut.mockResolvedValue({ ok: true, data: { data: makeSystem() } })
 
     const { wrapper } = await mountView()
+    await wrapper.find('[data-test="system-toc-depth"]').setValue('0')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
@@ -229,6 +238,23 @@ describe('EditSystemView', () => {
       '/systems/sys1',
       expect.objectContaining({
         config: expect.objectContaining({ toc_depth: 0 }),
+      }),
+    )
+  })
+
+  it('submits an edited toc_depth value', async () => {
+    mockEditApi(makeSystem())
+    mockPut.mockResolvedValue({ ok: true, data: { data: makeSystem() } })
+
+    const { wrapper } = await mountView()
+    await wrapper.find('[data-test="system-toc-depth"]').setValue('1')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockPut).toHaveBeenCalledWith(
+      '/systems/sys1',
+      expect.objectContaining({
+        config: expect.objectContaining({ toc_depth: 1 }),
       }),
     )
   })

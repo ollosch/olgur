@@ -120,6 +120,21 @@ final readonly class SystemConfig implements Castable
     }
 
     /**
+     * Return a copy with the table-of-contents depth replaced, preserving all other fields.
+     */
+    public function withTocDepth(int $tocDepth): self
+    {
+        return new self(
+            globalRuleNumbers: $this->globalRuleNumbers,
+            tocDepth: $tocDepth,
+            coverImage: $this->coverImage,
+            proofreadThreshold: $this->proofreadThreshold,
+            collapseExamples: $this->collapseExamples,
+            showImages: $this->showImages,
+        );
+    }
+
+    /**
      * Whether rule numbers must be unique across all modules in the system.
      */
     public function hasGlobalRuleNumbers(): bool

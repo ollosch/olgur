@@ -19,8 +19,9 @@ use App\Models\System;
 use App\Models\User;
 use App\Services\Import\GameImporter;
 use App\Services\Import\GameImportManifestLoader;
-use App\Services\Import\ImportReporter;
 use App\Services\TableSourceCompiler;
+use Tests\Support\GameImportTestHelpers;
+use Tests\Support\RecordingImportReporter;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\artisan;
@@ -29,49 +30,6 @@ use function Pest\Laravel\getJson;
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Create a temporary game directory containing an index.json and data files.
- *
- * @param  array<string, mixed>  $manifest
- * @param  array<string, array<int, array<string, mixed>>>  $dataFiles  keyed by relative path
- * @return string The directory path
- */
-function makeGameDir(array $manifest, array $dataFiles = []): string
-{
-    $dir = sys_get_temp_dir().'/game_'.uniqid('', true);
-    mkdir($dir, 0o755, true);
-
-    file_put_contents($dir.'/index.json', json_encode($manifest));
-
-    foreach ($dataFiles as $relPath => $data) {
-        file_put_contents($dir.'/'.$relPath, json_encode($data));
-    }
-
-    return $dir;
-}
-
-function removeGameDir(string $dir): void
-{
-    if (! is_dir($dir)) {
-        return;
-    }
-
-    foreach ((array) scandir($dir) as $entry) {
-        if ($entry === '.') {
-            continue;
-        }
-
-        if ($entry === '..') {
-            continue;
-        }
-
-        $full = $dir.'/'.$entry;
-        is_dir($full) ? removeGameDir($full) : unlink($full);
-    }
-
-    rmdir($dir);
-}
 
 /**
  * @return array<string, mixed>
@@ -225,7 +183,7 @@ $portableSop = [
 // ---------------------------------------------------------------------------
 
 test('manifest loader defaults toc_depth to 0 when omitted', function (): void {
-    $dir = makeGameDir([
+    $dir = GameImportTestHelpers::makeGameDir([
         'name' => 'Default Toc Depth',
         'slug' => 'default-toc-depth',
         'modules' => [],
@@ -235,11 +193,11 @@ test('manifest loader defaults toc_depth to 0 when omitted', function (): void {
 
     expect($manifest->tocDepth)->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('manifest loader reads toc_depth from index.json', function (int $tocDepth): void {
-    $dir = makeGameDir([
+    $dir = GameImportTestHelpers::makeGameDir([
         'name' => 'Explicit Toc Depth',
         'slug' => 'explicit-toc-depth',
         'toc_depth' => $tocDepth,
@@ -250,14 +208,14 @@ test('manifest loader reads toc_depth from index.json', function (int $tocDepth)
 
     expect($manifest->tocDepth)->toBe($tocDepth);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 })->with([
     'zero' => 0,
     'one' => 1,
 ]);
 
 test('manifest loader rejects invalid toc_depth values', function (mixed $tocDepth): void {
-    $dir = makeGameDir([
+    $dir = GameImportTestHelpers::makeGameDir([
         'name' => 'Invalid Toc Depth',
         'slug' => 'invalid-toc-depth',
         'toc_depth' => $tocDepth,
@@ -270,7 +228,7 @@ test('manifest loader rejects invalid toc_depth values', function (mixed $tocDep
     } catch (DomainException $domainException) {
         expect($domainException->getMessage())->toContain('toc_depth');
     } finally {
-        removeGameDir($dir);
+        GameImportTestHelpers::removeGameDir($dir);
     }
 })->with([
     'negative' => -1,
@@ -281,7 +239,7 @@ test('manifest loader rejects invalid toc_depth values', function (mixed $tocDep
 ]);
 
 test('happy path: creates system, modules, rules and index from index.json', function () use ($simpleGameRules, $simpleGameIndex): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Advanced Squad Leader',
             'slug' => 'asl',
@@ -304,11 +262,11 @@ test('happy path: creates system, modules, rules and index from index.json', fun
     expect(Rule::query()->count())->toBe(3);
     expect(IndexEntry::query()->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('system slug falls back to directory basename when absent from index.json', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Battalion Combat Series',
             'modules' => [
@@ -326,11 +284,11 @@ test('system slug falls back to directory basename when absent from index.json',
     $slug = basename($dir);
     expect(System::query()->where('slug', $slug)->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('module slug falls back to type when slug absent from module definition', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Some Game',
             'slug' => 'some-game',
@@ -348,11 +306,11 @@ test('module slug falls back to type when slug absent from module definition', f
 
     expect(Module::query()->where('slug', 'core')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--fresh flag wipes existing rules and index entries before reimporting', function () use ($simpleGameRules, $simpleGameIndex): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Test Game',
             'slug' => 'test-game',
@@ -377,11 +335,11 @@ test('--fresh flag wipes existing rules and index entries before reimporting', f
     expect(Rule::query()->count())->toBe(3);
     expect(IndexEntry::query()->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('missing rules file warns and skips that module without aborting', function () use ($simpleGameRules, $simpleGameIndex): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Partial Game',
             'slug' => 'partial-game',
@@ -404,11 +362,11 @@ test('missing rules file warns and skips that module without aborting', function
     expect(Rule::query()->count())->toBe(3);
     expect(Module::query()->where('slug', 'exp')->exists())->toBeFalse();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('missing index file warns but still imports modules', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'No Index Game',
             'slug' => 'no-index-game',
@@ -428,7 +386,7 @@ test('missing index file warns but still imports modules', function () use ($sim
     expect(Rule::query()->count())->toBe(3);
     expect(IndexEntry::query()->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('non-existent directory exits with failure', function (): void {
@@ -438,7 +396,7 @@ test('non-existent directory exits with failure', function (): void {
 });
 
 test('import writes manifest toc_depth into system config on create', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Import Toc Depth',
             'slug' => 'import-toc-depth',
@@ -462,7 +420,7 @@ test('import writes manifest toc_depth into system config on create', function (
         ->and($system->config?->globalRuleNumbers)->toBeTrue()
         ->and($system->config?->proofreadThreshold)->toBe(3);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('import updates existing system toc_depth while preserving unrelated system config and immutable global_rule_numbers', function () use ($simpleGameRules): void {
@@ -479,7 +437,7 @@ test('import updates existing system toc_depth while preserving unrelated system
         ],
     ]);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Updated System',
             'slug' => 'toc-update',
@@ -508,7 +466,7 @@ test('import updates existing system toc_depth while preserving unrelated system
         'show_images' => false,
     ]);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('import updates existing system with null config using typed defaults', function () use ($simpleGameRules): void {
@@ -518,7 +476,7 @@ test('import updates existing system with null config using typed defaults', fun
         'config' => null,
     ]);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Updated System',
             'slug' => 'null-config-update',
@@ -547,11 +505,11 @@ test('import updates existing system with null config using typed defaults', fun
         'show_images' => true,
     ]);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('system config is not overwritten on second import', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Config Test',
             'slug' => 'config-test',
@@ -572,13 +530,13 @@ test('system config is not overwritten on second import', function () use ($simp
     $system = System::query()->where('slug', 'config-test')->first();
     expect($system->config?->globalRuleNumbers)->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('is_core is set correctly for core and expansion modules', function () use ($simpleGameRules): void {
     $expansionRules = [['number' => 'X1', 'title' => 'X Section', 'content' => null, 'children' => []]];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Multi Module',
             'slug' => 'multi-module',
@@ -602,11 +560,11 @@ test('is_core is set correctly for core and expansion modules', function () use 
     expect($core->is_core)->toBeTrue();
     expect($exp->is_core)->toBeFalse();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('reimporting with a renamed core slug updates the existing core module in place', function () use ($simpleGameRules, $simpleGameIndex): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Renamed Core Game',
             'slug' => 'renamed-core-game',
@@ -644,11 +602,11 @@ test('reimporting with a renamed core slug updates the existing core module in p
         ->and(Rule::query()->where('module_id', $originalCoreId)->count())->toBe(3)
         ->and(IndexEntry::query()->where('module_id', $originalCoreId)->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a declared core takes over an existing module slug instead of renaming the old core', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Core Slug Conflict Game',
             'slug' => 'core-slug-conflict-game',
@@ -682,7 +640,7 @@ test('a declared core takes over an existing module slug instead of renaming the
         ->and($oldCore->is_core)->toBeFalse()
         ->and(Module::query()->whereBelongsTo($system)->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('relative path is resolved relative to Laravel base path', function () use ($simpleGameRules): void {
@@ -705,7 +663,7 @@ test('relative path is resolved relative to Laravel base path', function () use 
 
     expect(System::query()->where('slug', 'relative-game')->exists())->toBeTrue();
 
-    removeGameDir($absDir);
+    GameImportTestHelpers::removeGameDir($absDir);
 });
 
 test('directory exists but has no index.json exits with failure', function (): void {
@@ -720,7 +678,7 @@ test('directory exists but has no index.json exits with failure', function (): v
 });
 
 test('manifest with no name field uses slug as system name', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'slug' => 'nameless-game',
             'modules' => [
@@ -738,11 +696,11 @@ test('manifest with no name field uses slug as system name', function () use ($s
     $system = System::query()->where('slug', 'nameless-game')->first();
     expect($system->name)->toBe('nameless-game');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('module with no name field uses slug as module name', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Named Game',
             'slug' => 'named-game',
@@ -761,11 +719,11 @@ test('module with no name field uses slug as module name', function () use ($sim
     $module = Module::query()->where('slug', 'core')->first();
     expect($module->name)->toBe('core');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('manifest with no index key skips index import with warning', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'No Index Key Game',
             'slug' => 'no-index-key',
@@ -786,7 +744,7 @@ test('manifest with no index key skips index import with warning', function () u
     expect(Rule::query()->count())->toBe(3);
     expect(IndexEntry::query()->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('index entries with references are stored as see_also in relations', function (): void {
@@ -794,7 +752,7 @@ test('index entries with references are stored as see_also in relations', functi
         ['term' => 'APCR', 'definition' => 'A round', 'notes' => null, 'links' => ['C.8.1'], 'references' => ['AP', 'APDS'], 'children' => []],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Refs Game',
             'slug' => 'refs-game',
@@ -814,7 +772,7 @@ test('index entries with references are stored as see_also in relations', functi
     expect($entry->relations['see_also'])->toBe(['AP', 'APDS']);
     expect($entry->relations['rule_refs'])->toBe(['C.8.1']);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('index entries with nested children import correctly with parent_id', function (): void {
@@ -831,7 +789,7 @@ test('index entries with nested children import correctly with parent_id', funct
         ],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Nested Index Game',
             'slug' => 'nested-idx-game',
@@ -852,7 +810,7 @@ test('index entries with nested children import correctly with parent_id', funct
     $child = IndexEntry::query()->where('term', 'Child Term')->first();
     expect($child->parent_id)->toBe($parent->id);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('module-level index entries import into their declared module and keep their scope on reimport', function () use ($simpleGameRules, $simpleGameIndex): void {
@@ -869,7 +827,7 @@ test('module-level index entries import into their declared module and keep thei
         ],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Module Index Game',
             'slug' => 'module-index-game',
@@ -911,11 +869,11 @@ test('module-level index entries import into their declared module and keep thei
     expect(IndexEntry::query()->where('module_id', $arracourt->id)->count())->toBe(2);
     expect(IndexEntry::query()->where('term', 'Arracourt')->firstOrFail()->module_id)->toBe($arracourt->id);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a module that declares only an index is created and indexed without rules', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Index Only Game',
             'slug' => 'index-only-game',
@@ -941,11 +899,11 @@ test('a module that declares only an index is created and indexed without rules'
     expect(Rule::query()->where('module_id', $setting->id)->count())->toBe(0);
     expect(IndexEntry::query()->where('module_id', $setting->id)->where('term', 'Setting Term')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a declared module index that is missing warns and still imports its rules', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Missing Module Index Game',
             'slug' => 'missing-module-index-game',
@@ -970,11 +928,11 @@ test('a declared module index that is missing warns and still imports its rules'
     expect(Rule::query()->where('module_id', $exp->id)->count())->toBe(1);
     expect(IndexEntry::query()->where('module_id', $exp->id)->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a core module index imports across a fresh reimport', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Core Module Index Game',
             'slug' => 'core-module-index-game',
@@ -999,11 +957,11 @@ test('a core module index imports across a fresh reimport', function (): void {
     expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->all())
         ->toBe(['Module Index Term']);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a malformed module index fails a fresh reimport and preserves prior content', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Malformed Module Index Game',
             'slug' => 'malformed-module-index-game',
@@ -1036,11 +994,11 @@ test('a malformed module index fails a fresh reimport and preserves prior conten
         ->toBe($priorEntry->id);
     expect(Rule::query()->where('module_id', $exp->id)->where('number', 'E.1')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a valid empty module index deliberately clears that module on a fresh reimport', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Empty Module Index Game',
             'slug' => 'empty-module-index-game',
@@ -1073,11 +1031,11 @@ test('a valid empty module index deliberately clears that module on a fresh reim
     expect(IndexEntry::query()->where('module_id', $exp->id)->count())->toBe(0);
     expect(IndexEntry::query()->where('module_id', $core->id)->where('term', 'Core Term')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a fresh reimport preserves the core index when its declared file is missing', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Missing Core Index Game',
             'slug' => 'missing-core-index-game',
@@ -1106,11 +1064,11 @@ test('a fresh reimport preserves the core index when its declared file is missin
     expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->all())
         ->toBe(['Module Index Term']);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a malformed core index fails a fresh reimport and preserves prior content', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Malformed Core Index Game',
             'slug' => 'malformed-core-index-game',
@@ -1139,11 +1097,11 @@ test('a malformed core index fails a fresh reimport and preserves prior content'
     expect(IndexEntry::query()->where('module_id', $core->id)->pluck('term')->all())
         ->toBe(['Module Index Term']);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('json files with escaped characters in strings are parsed correctly', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Escape Game',
             'slug' => 'escape-game',
@@ -1161,7 +1119,7 @@ test('json files with escaped characters in strings are parsed correctly', funct
 
     expect(Rule::query()->count())->toBe(1);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('json files with line and block comments are parsed correctly', function (): void {
@@ -1192,7 +1150,7 @@ test('json files with line and block comments are parsed correctly', function ()
     expect(Rule::query()->count())->toBe(1);
     expect(IndexEntry::query()->where('term', 'Alpha')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('json files with line comments, block comments, and trailing commas import', function (): void {
@@ -1236,11 +1194,11 @@ test('json files with line comments, block comments, and trailing commas import'
         ->and($rule->content)->toBe('See http://example.com/a')
         ->and(IndexEntry::query()->where('term', 'Alpha')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('import orchestration is callable without console argument handling', function () use ($simpleGameRules, $simpleGameIndex): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Callable Game',
             'slug' => 'callable-game',
@@ -1254,31 +1212,7 @@ test('import orchestration is callable without console argument handling', funct
         ]
     );
 
-    $reporter = new class implements ImportReporter
-    {
-        /** @var list<string> */
-        public array $messages = [];
-
-        public function line(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function info(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function warn(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function error(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-    };
+    $reporter = new RecordingImportReporter();
 
     $success = resolve(GameImporter::class)->execute($dir, new GameImportOptions(), $reporter);
 
@@ -1288,35 +1222,11 @@ test('import orchestration is callable without console argument handling', funct
         ->and(Rule::query()->count())->toBe(3)
         ->and(IndexEntry::query()->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('callable import reports manifest failures without console argument handling', function (): void {
-    $reporter = new class implements ImportReporter
-    {
-        /** @var list<string> */
-        public array $messages = [];
-
-        public function line(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function info(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function warn(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function error(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-    };
+    $reporter = new RecordingImportReporter();
 
     $success = resolve(GameImporter::class)->execute('/tmp/does-not-exist-olgur-callable', new GameImportOptions(), $reporter);
 
@@ -1326,7 +1236,7 @@ test('callable import reports manifest failures without console argument handlin
 });
 
 test('manifest with no core synthesizes an empty core', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'No Core Game',
             'slug' => 'no-core-game',
@@ -1360,11 +1270,11 @@ test('manifest with no core synthesizes an empty core', function () use ($simple
         ->and($expansion->sort_order)->toBe(1)
         ->and($expansion->rules()->count())->toBe(3);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('manifest with no core but a module slugged core uses it as the core', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Slugged Core Game',
             'slug' => 'slugged-core-game',
@@ -1387,11 +1297,11 @@ test('manifest with no core but a module slugged core uses it as the core', func
         ->and($system->coreModule()?->sort_order)->toBe(0)
         ->and(Rule::query()->where('module_id', $system->coreModule()?->id)->count())->toBe(3);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a declared core with a missing rules file is created empty', function () use ($simpleGameIndex): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Empty Declared Core Game',
             'slug' => 'empty-declared-core-game',
@@ -1414,11 +1324,11 @@ test('a declared core with a missing rules file is created empty', function () u
         ->and($system->coreModule()?->rules()->count())->toBe(0)
         ->and(IndexEntry::query()->where('module_id', $system->coreModule()?->id)->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('manifest with duplicate cores fails without partial writes', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Duplicate Core Game',
             'slug' => 'duplicate-core-game',
@@ -1441,11 +1351,11 @@ test('manifest with duplicate cores fails without partial writes', function () u
         ->and(Module::query()->count())->toBe(0)
         ->and(Rule::query()->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('global rule numbers reject cross-module duplicates without partial writes', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Global Duplicate Game',
             'slug' => 'global-duplicate-game',
@@ -1470,11 +1380,11 @@ test('global rule numbers reject cross-module duplicates without partial writes'
         ->and(Module::query()->count())->toBe(0)
         ->and(Rule::query()->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('global duplicate validation still runs when no index path is defined', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'No Index Duplicate Game',
             'slug' => 'no-index-duplicate-game',
@@ -1495,7 +1405,7 @@ test('global duplicate validation still runs when no index path is defined', fun
     expect(System::query()->count())->toBe(0)
         ->and(Rule::query()->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('global duplicate validation still runs when the index file is missing and preserves prior data', function (): void {
@@ -1505,7 +1415,7 @@ test('global duplicate validation still runs when the index file is missing and 
     Rule::factory()->for($core)->create(['number' => 'A.1']);
     Rule::factory()->for($exp)->create(['number' => 'B.1']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Missing Index Duplicate Game',
             'slug' => 'missing-index-duplicate-game',
@@ -1526,11 +1436,11 @@ test('global duplicate validation still runs when the index file is missing and 
     expect(Rule::query()->whereBelongsTo($core)->pluck('number')->all())->toBe(['A.1'])
         ->and(Rule::query()->whereBelongsTo($exp)->pluck('number')->all())->toBe(['B.1']);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('global import validation skips module definitions without a readable rules file', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Global Skipped Files Game',
             'slug' => 'global-skipped-files-game',
@@ -1551,11 +1461,11 @@ test('global import validation skips module definitions without a readable rules
 
     expect(Rule::query()->count())->toBe(3);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('global rule number conflicts follow the database collation for case variants', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Global Case Game',
             'slug' => 'global-case-game',
@@ -1578,11 +1488,11 @@ test('global rule number conflicts follow the database collation for case varian
 
     expect(Rule::query()->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('local rule numbers allow cross-module duplicates on import', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Local Duplicate Game',
             'slug' => 'local-duplicate-game',
@@ -1603,13 +1513,13 @@ test('local rule numbers allow cross-module duplicates on import', function (): 
 
     expect(Rule::query()->where('number', '1.1')->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('an existing system config overrides the manifest for global number checks', function (): void {
     System::factory()->withGlobalRuleNumbers()->create(['slug' => 'existing-global-game']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Existing Global Game',
             'slug' => 'existing-global-game',
@@ -1630,13 +1540,13 @@ test('an existing system config overrides the manifest for global number checks'
         ->assertFailed()
         ->expectsOutputToContain('A.1');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('an existing local-number config allows duplicates even when the manifest says global', function (): void {
     System::factory()->withoutGlobalRuleNumbers()->create(['slug' => 'existing-local-game']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Existing Local Game',
             'slug' => 'existing-local-game',
@@ -1657,7 +1567,7 @@ test('an existing local-number config allows duplicates even when the manifest s
 
     expect(Rule::query()->where('number', '1.1')->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a failed global duplicate import preserves prior system data', function (): void {
@@ -1667,7 +1577,7 @@ test('a failed global duplicate import preserves prior system data', function ()
     Rule::factory()->for($core)->create(['number' => 'A.1']);
     Rule::factory()->for($exp)->create(['number' => 'B.1']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Preserve Global Game',
             'slug' => 'preserve-global-game',
@@ -1689,7 +1599,7 @@ test('a failed global duplicate import preserves prior system data', function ()
     expect(Rule::query()->whereBelongsTo($core)->pluck('number')->all())->toBe(['A.1'])
         ->and(Rule::query()->whereBelongsTo($exp)->pluck('number')->all())->toBe(['B.1']);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a fresh reimport validates numbers against the final replacement state', function (): void {
@@ -1699,7 +1609,7 @@ test('a fresh reimport validates numbers against the final replacement state', f
     Rule::factory()->for($core)->create(['number' => 'A.1']);
     Rule::factory()->for($exp)->create(['number' => 'B.1']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Swap Global Game',
             'slug' => 'swap-global-game',
@@ -1721,11 +1631,11 @@ test('a fresh reimport validates numbers against the final replacement state', f
     expect(Rule::query()->whereBelongsTo($core)->pluck('number')->all())->toBe(['B.1'])
         ->and(Rule::query()->whereBelongsTo($exp)->pluck('number')->all())->toBe(['A.1']);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('global_rule_numbers key in manifest is used for system config', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Structure Override Game',
             'slug' => 'structure-override',
@@ -1745,13 +1655,13 @@ test('global_rule_numbers key in manifest is used for system config', function (
     $system = System::query()->where('slug', 'structure-override')->first();
     expect($system->config?->globalRuleNumbers)->toBeFalse();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--user option makes the user an admin of the imported system', function () use ($simpleGameRules): void {
     $user = User::factory()->create(['email' => 'admin@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'User Admin Game',
             'slug' => 'user-admin-game',
@@ -1778,13 +1688,13 @@ test('--user option makes the user an admin of the imported system', function ()
     expect($membership)->not->toBeNull();
     expect($membership->admin)->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--user option promotes existing membership to admin', function () use ($simpleGameRules): void {
     $user = User::factory()->create(['email' => 'existing@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Promote Admin Game',
             'slug' => 'promote-admin-game',
@@ -1813,11 +1723,11 @@ test('--user option promotes existing membership to admin', function () use ($si
 
     expect($membership->admin)->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--user option warns when user email is not found', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Unknown User Game',
             'slug' => 'unknown-user-game',
@@ -1835,14 +1745,14 @@ test('--user option warns when user email is not found', function () use ($simpl
         ->assertSuccessful()
         ->expectsOutputToContain('No user found with email');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--user option subscribes user to all modules with editor access', function () use ($simpleGameRules): void {
     $expansionRules = [['number' => 'X1', 'title' => 'X Section', 'content' => null, 'children' => []]];
     $user = User::factory()->create(['email' => 'subscriber@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Subscribe Game',
             'slug' => 'subscribe-game',
@@ -1872,14 +1782,14 @@ test('--user option subscribes user to all modules with editor access', function
         expect($subscription->editor)->toBeTrue();
     });
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--user option subscribes the user to core as editor even when core is not first', function () use ($simpleGameRules): void {
     $expansionRules = [['number' => 'X1', 'title' => 'X Section', 'content' => null, 'children' => []]];
     $user = User::factory()->create(['email' => 'core-order@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Core Order Game',
             'slug' => 'core-order-game',
@@ -1911,7 +1821,7 @@ test('--user option subscribes the user to core as editor even when core is not 
             ->and($subscription->editor)->toBeTrue();
     }
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 // ---------------------------------------------------------------------------
@@ -1924,7 +1834,7 @@ test('vehicles on the core module are imported', function () use ($simpleGameRul
         ['id' => '2002', 'name' => 'PzKpfw IIA', 'nation' => 'german', 'type' => 'Tt'],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Vehicle Game',
             'slug' => 'vehicle-game',
@@ -1950,7 +1860,7 @@ test('vehicles on the core module are imported', function () use ($simpleGameRul
     $datum = GameDatum::query()->where('slug', 'vehicle-2001')->first();
     expect($datum->name)->toBe('PzKpfw IB');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('ordnance on the core module is imported', function () use ($simpleGameRules): void {
@@ -1958,7 +1868,7 @@ test('ordnance on the core module is imported', function () use ($simpleGameRule
         ['id' => '1001', 'name' => '5cm leGrW 36', 'nation' => 'german', 'type' => 'MTR'],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Ordnance Game',
             'slug' => 'ordnance-game',
@@ -1983,7 +1893,7 @@ test('ordnance on the core module is imported', function () use ($simpleGameRule
     $datum = GameDatum::query()->where('slug', 'ordnance-1001')->first();
     expect($datum->name)->toBe('5cm leGrW 36');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--fresh flag deletes and reimports vehicles and ordnance', function () use ($simpleGameRules): void {
@@ -1991,7 +1901,7 @@ test('--fresh flag deletes and reimports vehicles and ordnance', function () use
         ['id' => '2001', 'name' => 'PzKpfw IB', 'nation' => 'german', 'type' => 'Tt'],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Fresh Game Data',
             'slug' => 'fresh-game-data',
@@ -2013,11 +1923,11 @@ test('--fresh flag deletes and reimports vehicles and ordnance', function () use
     artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
     expect(GameDatum::query()->where('type', 'vehicle')->count())->toBe(1);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('missing vehicles file warns and continues without aborting', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Missing Vehicles Game',
             'slug' => 'missing-vehicles-game',
@@ -2038,11 +1948,11 @@ test('missing vehicles file warns and continues without aborting', function () u
     expect(GameDatum::query()->where('type', 'vehicle')->count())->toBe(0);
     expect(Rule::query()->count())->toBe(3);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('missing ordnance file warns and continues without aborting', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Missing Ordnance Game',
             'slug' => 'missing-ordnance-game',
@@ -2062,13 +1972,13 @@ test('missing ordnance file warns and continues without aborting', function () u
 
     expect(GameDatum::query()->where('type', 'ordnance')->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('formations on a module are imported as normalized formation game data', function () use ($simpleGameRules): void {
     $roster = importPortableFormationRoster();
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Formation Game',
             'slug' => 'formation-game',
@@ -2106,7 +2016,7 @@ test('formations on a module are imported as normalized formation game data', fu
         ->and($datum->content)->toBe($roster[0])
         ->and(GameDatum::query()->where('type', 'formation')->count())->toBe(1);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('formation import does not change other game data types', function () use ($simpleGameRules): void {
@@ -2116,7 +2026,7 @@ test('formation import does not change other game data types', function () use (
     $sop = ['title' => 'Portable Sequence of Play', 'phases' => []];
     $tables = [['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => importPortableTableContent()]];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Formation Coexist Game',
             'slug' => 'formation-coexist-game',
@@ -2154,13 +2064,13 @@ test('formation import does not change other game data types', function () use (
         ->and(GameDatum::query()->where('type', 'sop')->where('slug', 'sop-asop')->firstOrFail()->name)->toBe('Portable Sequence of Play')
         ->and(GameDatum::query()->where('type', 'table')->where('slug', 'ift')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--fresh flag deletes and reimports formations', function () use ($simpleGameRules): void {
     $roster = importPortableFormationRoster();
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Fresh Formations Game',
             'slug' => 'fresh-formations-game',
@@ -2186,13 +2096,13 @@ test('--fresh flag deletes and reimports formations', function () use ($simpleGa
     expect(GameDatum::query()->where('type', 'formation')->count())->toBe(1)
         ->and(GameDatum::query()->where('slug', 'formation-arracourt')->firstOrFail()->name)->toBe('Arracourt Revised');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('missing formations file warns and continues without aborting unrelated content', function () use ($simpleGameRules): void {
     $vehicles = [['id' => '2001', 'name' => 'PzKpfw IB', 'nation' => 'german', 'type' => 'Tt']];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Missing Formations Game',
             'slug' => 'missing-formations-game',
@@ -2224,13 +2134,13 @@ test('missing formations file warns and continues without aborting unrelated con
         ->and(GameDatum::query()->where('type', 'vehicle')->count())->toBe(1)
         ->and(Rule::query()->count())->toBe(3);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('sop on the core module is imported and takes its name from the source title', function () use ($simpleGameRules, $portableSop): void {
     $sop = $portableSop;
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'SOP Game',
             'slug' => 'sop-game',
@@ -2257,13 +2167,13 @@ test('sop on the core module is imported and takes its name from the source titl
     expect($datum->content['title'])->toBe('Portable Sequence of Play');
     expect($datum->content['id'])->toBe('asop');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('sop import falls back to a generic name when the source title is absent', function () use ($simpleGameRules, $portableSop): void {
     $sop = [...$portableSop, 'title' => ''];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Untitled SOP Game',
             'slug' => 'untitled-sop-game',
@@ -2285,13 +2195,13 @@ test('sop import falls back to a generic name when the source title is absent', 
     $datum = GameDatum::query()->where('slug', 'sop-asop')->first();
     expect($datum->name)->toBe('Sequence of Play');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--fresh flag deletes and reimports sop', function () use ($simpleGameRules, $portableSop): void {
     $sop = [...$portableSop, 'title' => 'Fresh Sequence of Play'];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'SOP Fresh Game',
             'slug' => 'sop-fresh-game',
@@ -2312,7 +2222,7 @@ test('--fresh flag deletes and reimports sop', function () use ($simpleGameRules
     artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
     expect(GameDatum::query()->where('type', 'sop')->count())->toBe(1);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('tables on the core module are imported', function () use ($simpleGameRules): void {
@@ -2320,7 +2230,7 @@ test('tables on the core module are imported', function () use ($simpleGameRules
         ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => importPortableTableContent()],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Tables Game',
             'slug' => 'tables-game',
@@ -2346,7 +2256,7 @@ test('tables on the core module are imported', function () use ($simpleGameRules
     expect($datum->name)->toBe('Infantry Fire Table');
     expect($datum->content['title'])->toBe('Portable Table');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a compiled Ambush table imports through import:game', function () use ($simpleGameRules): void {
@@ -2354,7 +2264,7 @@ test('a compiled Ambush table imports through import:game', function () use ($si
         base_path('resources/tables/asl/ambush.yaml'),
     );
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Ambush Tables Game',
             'slug' => 'ambush-tables-game',
@@ -2380,7 +2290,7 @@ test('a compiled Ambush table imports through import:game', function () use ($si
         ->and($datum->content['blocks'][0]['kind'])->toBe('modifier_list')
         ->and($datum->content['blocks'][0]['entries'])->toHaveCount(10);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a compiled IFT table imports through import:game', function () use ($simpleGameRules): void {
@@ -2388,7 +2298,7 @@ test('a compiled IFT table imports through import:game', function () use ($simpl
         base_path('resources/tables/asl/ift.yaml'),
     );
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'IFT Tables Game',
             'slug' => 'ift-tables-game',
@@ -2417,7 +2327,7 @@ test('a compiled IFT table imports through import:game', function () use ($simpl
         ->and($datum->content['blocks'][1]['title'])->toBe('IFT FP MODIFIERS')
         ->and($datum->content['blocks'][2]['title'])->toBe('IFT DRM');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('table import accepts nested table JSON without nested validation', function () use ($simpleGameRules): void {
@@ -2455,7 +2365,7 @@ test('table import accepts nested table JSON without nested validation', functio
         ['slug' => 'trusted-table', 'name' => 'Trusted Table', 'content' => $content],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Trusted Tables Game',
             'slug' => 'trusted-tables-game',
@@ -2479,11 +2389,11 @@ test('table import accepts nested table JSON without nested validation', functio
     expect($datum->name)->toBe('Trusted Table')
         ->and($datum->content)->toBe($content);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('table rows without an array content fail the import transaction', function (array $row) use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Malformed Tables Game',
             'slug' => 'malformed-tables-game',
@@ -2505,7 +2415,7 @@ test('table rows without an array content fail the import transaction', function
     expect(GameDatum::query()->where('type', 'table')->count())->toBe(0)
         ->and(System::query()->where('slug', 'malformed-tables-game')->exists())->toBeFalse();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 })->with([
     'missing content' => [['slug' => 'broken-table', 'name' => 'Broken Table']],
     'non-array content' => [['slug' => 'broken-table', 'name' => 'Broken Table', 'content' => 'not an array']],
@@ -2516,7 +2426,7 @@ test('--fresh flag deletes and reimports tables', function () use ($simpleGameRu
         ['slug' => 'ift', 'name' => 'Infantry Fire Table', 'content' => importPortableTableContent()],
     ];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Fresh Tables Game',
             'slug' => 'fresh-tables-game',
@@ -2537,11 +2447,11 @@ test('--fresh flag deletes and reimports tables', function () use ($simpleGameRu
     artisan('import:game', ['path' => $dir, '--fresh' => true])->assertSuccessful();
     expect(GameDatum::query()->where('type', 'table')->count())->toBe(1);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('missing tables file warns and continues without aborting', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Missing Tables Game',
             'slug' => 'missing-tables-game',
@@ -2562,14 +2472,14 @@ test('missing tables file warns and continues without aborting', function () use
     expect(GameDatum::query()->where('type', 'table')->count())->toBe(0);
     expect(Rule::query()->count())->toBe(3);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a non-core module imports its own vehicles, ordnance, sop, and tables', function () use ($portableSop): void {
     $coreSop = [...$portableSop, 'title' => 'Core Sequence of Play'];
     $expSop = [...$portableSop, 'title' => 'Expansion Sequence of Play'];
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Expansion Data Game',
             'slug' => 'expansion-data-game',
@@ -2610,11 +2520,11 @@ test('a non-core module imports its own vehicles, ordnance, sop, and tables', fu
         ->and(GameDatum::query()->whereBelongsTo($arracourt)->where('type', 'table')->where('slug', 'exp-table')->exists())->toBeTrue()
         ->and(GameDatum::query()->whereBelongsTo($core)->where('type', 'sop')->where('name', 'Core Sequence of Play')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('a module that declares only game data is created without rules or an index', function (): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Data Only Module Game',
             'slug' => 'data-only-module-game',
@@ -2638,13 +2548,13 @@ test('a module that declares only game data is created without rules or an index
         ->and($tablesOnly->rules()->count())->toBe(0)
         ->and(GameDatum::query()->whereBelongsTo($tablesOnly)->where('type', 'table')->where('slug', 'only-table')->exists())->toBeTrue();
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--create-version releases module-scoped index entries with intact Rule links', function (): void {
     $user = User::factory()->create(['email' => 'module-index-releaser@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Module Index Release Game',
             'slug' => 'module-index-release-game',
@@ -2703,13 +2613,13 @@ test('--create-version releases module-scoped index entries with intact Rule lin
         ->assertJsonCount(1)
         ->assertJsonFragment(['term' => 'Core Term', 'module_id' => $core->id]);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--create-version releases an existing module with pending draft changes', function () use ($simpleGameRules, $simpleGameIndex): void {
     $user = User::factory()->create(['email' => 'reimport-releaser@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Reimport Release Game',
             'slug' => 'reimport-release-game',
@@ -2754,13 +2664,13 @@ test('--create-version releases an existing module with pending draft changes', 
 
     expect(ModuleDraftChange::query()->where('module_version_id', $version->id)->count())->toBe(1);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--create-version groups pending semantic changes into one release note per entity', function () use ($simpleGameRules, $simpleGameIndex): void {
     $user = User::factory()->create(['email' => 'grouped-releaser@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Grouped Release Game',
             'slug' => 'grouped-release-game',
@@ -2828,13 +2738,13 @@ test('--create-version groups pending semantic changes into one release note per
         ->and($notes->map(fn (ModuleVersionReleaseNote $note): string => $note->entity_type->value.':'.$note->entity_id)->sort()->values()->all())
         ->toBe(collect(['rule:'.$rule->id, 'index_entry:'.$indexEntry->id])->sort()->values()->all());
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--fresh-with-versions deletes releases and pending drafts before reimporting', function () use ($simpleGameRules, $simpleGameIndex): void {
     $user = User::factory()->create(['email' => 'fresh-with-versions@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Fresh With Versions Game',
             'slug' => 'fresh-with-versions-game',
@@ -2881,13 +2791,13 @@ test('--fresh-with-versions deletes releases and pending drafts before reimporti
     expect(ModuleDraftChange::query()->where('module_id', $module->id)->count())->toBe(0);
     expect($module->fresh()->draft_revision)->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--create-version refuses an existing version string before releasing anything', function () use ($simpleGameRules, $simpleGameIndex): void {
     User::factory()->create(['email' => 'duplicate-version@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Duplicate Version Game',
             'slug' => 'duplicate-version-game',
@@ -2920,13 +2830,13 @@ test('--create-version refuses an existing version string before releasing anyth
 
     expect(ModuleVersion::query()->count())->toBe($versionCount);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--create-version=1.0 releases every module with snapshots', function () use ($simpleGameRules, $simpleGameIndex): void {
     $user = User::factory()->create(['email' => 'releaser@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Release Game',
             'slug' => 'release-game',
@@ -2959,13 +2869,13 @@ test('--create-version=1.0 releases every module with snapshots', function () us
     expect(RuleVersion::query()->where('module_version_id', $version->id)->count())->toBe(3);
     expect(IndexEntryVersion::query()->where('module_version_id', $version->id)->count())->toBe(2);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--create-version without a value defaults to "0.1"', function () use ($simpleGameRules, $simpleGameIndex): void {
     $user = User::factory()->create(['email' => 'default-version@example.com']);
 
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'Default Version Game',
             'slug' => 'default-version-game',
@@ -2988,11 +2898,11 @@ test('--create-version without a value defaults to "0.1"', function () use ($sim
     expect(ModuleVersion::query()->count())->toBe(1);
     expect(ModuleVersion::query()->first()->version_string)->toBe('0.1');
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });
 
 test('--create-version without a valid user warns and skips the release', function () use ($simpleGameRules): void {
-    $dir = makeGameDir(
+    $dir = GameImportTestHelpers::makeGameDir(
         [
             'name' => 'No User Release Game',
             'slug' => 'no-user-release-game',
@@ -3012,5 +2922,5 @@ test('--create-version without a valid user warns and skips the release', functi
 
     expect(ModuleVersion::query()->count())->toBe(0);
 
-    removeGameDir($dir);
+    GameImportTestHelpers::removeGameDir($dir);
 });

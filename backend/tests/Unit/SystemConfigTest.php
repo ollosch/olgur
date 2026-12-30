@@ -20,6 +20,29 @@ test('SystemConfig::fromArray uses a provided proofread_threshold', function ():
         ->and($config->proofreadThreshold())->toBe(5);
 });
 
+test('SystemConfig::withTocDepth replaces toc_depth and preserves other fields', function (): void {
+    $config = SystemConfig::fromArray([
+        'global_rule_numbers' => true,
+        'toc_depth' => 3,
+        'cover_image' => 'https://example.com/cover.png',
+        'proofread_threshold' => 5,
+        'collapse_examples' => true,
+        'show_images' => false,
+    ]);
+
+    $updated = $config->withTocDepth(1);
+
+    expect($updated->toArray())->toBe([
+        'global_rule_numbers' => true,
+        'toc_depth' => 1,
+        'cover_image' => 'https://example.com/cover.png',
+        'proofread_threshold' => 5,
+        'collapse_examples' => true,
+        'show_images' => false,
+    ])
+        ->and($config->tocDepth)->toBe(3);
+});
+
 test('system config cover_image rule accepts only http and https urls', function (): void {
     $request = new class
     {

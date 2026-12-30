@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RefusesInProduction;
 use App\Services\TableSourceCompiler;
 use DomainException;
 use Illuminate\Console\Attributes\Description;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\File;
         {--output= : Output JSON path (relative to backend root)}')]
 final class CompileTables extends Command
 {
+    use RefusesInProduction;
+
     public function __construct(private readonly TableSourceCompiler $compiler)
     {
         parent::__construct();
@@ -24,10 +27,10 @@ final class CompileTables extends Command
 
     public function handle(): int
     {
-        if (app()->isProduction()) {
-            $this->error('tables:compile is disabled in production.');
+        $refused = $this->refuseInProduction();
 
-            return self::FAILURE;
+        if ($refused !== null) {
+            return $refused;
         }
 
         $sourceArgument = $this->argument('source');

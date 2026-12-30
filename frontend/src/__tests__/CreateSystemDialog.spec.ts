@@ -72,7 +72,10 @@ describe('CreateSystemDialog', () => {
       .spyOn(systemStore, 'createSystem')
       .mockResolvedValue({ ok: true, data: makeSystem() })
 
-    const wrapper = mountDialog()
+    const wrapper = mountDialog(false)
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
     const tocDepth = wrapper.find('#sys-toc-depth')
 
     expect((tocDepth.element as HTMLInputElement).value).toBe('0')

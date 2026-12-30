@@ -72,7 +72,6 @@ watch(
       })
     }
   },
-  { immediate: true },
 )
 
 const onSubmit = handleSubmit(async (values) => {

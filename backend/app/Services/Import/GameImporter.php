@@ -78,10 +78,9 @@ final readonly class GameImporter
 
                 if (! $isNewSystem) {
                     $config = $system->config instanceof SystemConfig
-                        ? $system->config->toArray()
-                        : SystemConfig::fromArray([])->toArray();
-                    $config['toc_depth'] = $manifest->tocDepth;
-                    $system->config = SystemConfig::fromArray($config);
+                        ? $system->config
+                        : SystemConfig::fromArray([]);
+                    $system->config = $config->withTocDepth($manifest->tocDepth);
                     $system->save();
                 }
 

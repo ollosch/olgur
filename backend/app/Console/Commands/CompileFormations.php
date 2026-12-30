@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RefusesInProduction;
 use App\Services\FormationRosterCompiler;
 use DomainException;
 use Illuminate\Console\Attributes\Description;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\File;
         {--output= : Output roster JSON path (relative to backend root)}')]
 final class CompileFormations extends Command
 {
+    use RefusesInProduction;
+
     public function __construct(private readonly FormationRosterCompiler $compiler)
     {
         parent::__construct();
@@ -24,10 +27,10 @@ final class CompileFormations extends Command
 
     public function handle(): int
     {
-        if (app()->isProduction()) {
-            $this->error('formations:compile is disabled in production.');
+        $refused = $this->refuseInProduction();
 
-            return self::FAILURE;
+        if ($refused !== null) {
+            return $refused;
         }
 
         $manifestArgument = $this->argument('manifest');

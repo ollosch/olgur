@@ -16,8 +16,8 @@ use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
 use App\Services\Import\GameImportVersionPublisher;
-use App\Services\Import\ImportReporter;
 use App\Services\PendingSemanticGroups;
+use Tests\Support\RecordingImportReporter;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseCount;
@@ -619,31 +619,7 @@ test('publishing uses deterministic pending semantic group order for release not
         $createdEntityIds[] = $note->entity_id;
     });
 
-    $reporter = new class implements ImportReporter
-    {
-        /** @var list<string> */
-        public array $messages = [];
-
-        public function line(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function info(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function warn(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-
-        public function error(string $message): void
-        {
-            $this->messages[] = $message;
-        }
-    };
+    $reporter = new RecordingImportReporter();
 
     $published = resolve(GameImportVersionPublisher::class)->publish(
         $system->slug,

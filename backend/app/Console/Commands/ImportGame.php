@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RefusesInProduction;
 use App\Data\GameImportOptions;
 use App\Services\Import\ConsoleImportReporter;
 use App\Services\Import\GameImporter;
@@ -20,6 +21,8 @@ use Illuminate\Console\Command;
         {--create-version= : Release every module in the system as a version. Pass a value (e.g. --create-version=1.0) or omit for "0.1"}')]
 final class ImportGame extends Command
 {
+    use RefusesInProduction;
+
     public function __construct(
         private readonly GameImporter $importer,
     ) {
@@ -28,10 +31,10 @@ final class ImportGame extends Command
 
     public function handle(): int
     {
-        if (app()->isProduction()) {
-            $this->error('import:game is disabled in production.');
+        $refused = $this->refuseInProduction();
 
-            return self::FAILURE;
+        if ($refused !== null) {
+            return $refused;
         }
 
         $rawUserEmail = $this->option('user');
