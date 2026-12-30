@@ -1,9 +1,12 @@
 /**
- * Generic Table content contract rendered by `GameTable`.
+ * Basic Table content contract rendered by `GameTable`.
  *
- * A Table is passive reference content: a display title, top-level notes, and
- * ordered blocks. Presentation styles and note references are presentation-only;
- * note markers are never embedded in display strings.
+ * A Basic Table is Game data: a display title, top-level notes, ordered
+ * Modifier buckets, and ordered reference/modifier blocks. Literal Modifier
+ * entries (amount/factor) toggle on and off, manual entries accept a signed
+ * integer input, and entries without contribution fields remain passive
+ * reference content. Presentation styles and note references are
+ * presentation-only; note markers are never embedded in display strings.
  */
 
 export type TableScalar = string | number

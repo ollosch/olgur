@@ -96,19 +96,19 @@ _Technical encodings_: model `GameDatum` / table `game_data`, released route/man
 _Avoid_: Game item, asset
 
 **Table**:
-A **Module**'s reference table stored as **Game data** and opened as a **System resource**. A **Table** is content; every **Table** is either a **Semi-smart table** or a **Complex table**.
+A **Module**'s reference table stored as **Game data** and opened as a **System resource**. Every **Table** is a **Basic Table**; tables whose logic does not fit a **Basic Table** become **Tools**.
 _Avoid_: Chart, sheet. Exception: the official ASL **Terrain Effects Chart** is a named **Tool**, not a **Table**; "Chart" is part of that proper name.
 
-**Semi-smart table**:
-The default **Table** type: a **Table** stored in the database as **Game data** whose selectable **Modifiers** contribute only through additive buckets/totals. It requires no dedicated **Tool** or bespoke code.
-_Avoid_: Basic table, smart table
+**Basic Table**:
+The only **Table** class. A **Basic Table** is stored as **Game data** and rendered by the generic Table surface. It renders passive reference notes and grid/modifier-list blocks and may declare named **Modifier buckets** whose **Modifiers** are literal toggles or manual reader-supplied values. It has no cross-referencing, column resolution, conditional visibility, auto-selection, or rules evaluation. A table whose logic requires any of those becomes a **Tool**, not a second table class.
+_Avoid_: Semi-smart table, smart table, complex table, advanced table
 
-**Complex table**:
-A **Table** whose logic exceeds additive **Modifier** summing (for example cross-referencing, column resolution, or conditional DRM) and therefore needs its own code. The ASL IFT is a **Complex table**.
-_Avoid_: Advanced table
+**Modifier bucket**:
+A named total declared by a **Basic Table**. An additive bucket sums signed integer **Modifier** amounts from 0; a multiplicative bucket multiplies positive rational factors from 1 and hides the identity 1. Declared buckets show their totals above the Table's blocks, with a Clear action that resets selections and manual inputs.
+_Avoid_: Total group, accumulator
 
 **Modifier**:
-A selectable entry in a **Semi-smart table** whose label and value contribute to a total shown by the **Table**, or by a **Tool** that composes **Table** data.
+An entry in a **Basic Table**'s modifier-list block that contributes to a declared **Modifier bucket**. A literal Modifier toggles a fixed additive `amount` or multiplicative `factor`; a manual Modifier accepts a reader-supplied signed integer for an additive bucket. Manual inputs contribute immediately to their bucket total, while passive entries have no contribution fields and remain plain reference rows. Display strings are guidance only and are never parsed for arithmetic. The Table never cross-references entries, resolves columns, conditionally hides entries, auto-selects them, or evaluates rules.
 _Avoid_: Bonus, adjustment
 
 **Draft content**:
@@ -127,7 +127,7 @@ A capability for working with a **System** or its **Modules**, such as the Forma
 _Avoid_: Widget, plugin
 
 **Tank Tool**:
-The ASL **Tool** for looking up vehicles and ordnance and calculating a shot's To Kill ratios.
+The ASL **Tool** for looking up vehicles and ordnance and calculating a shot's **Given hit** To Kill ratios. It keeps its own static To Kill data independently from the ASL **Basic Table** To Kill table.
 _Avoid_: Tank calculator, vehicle browser
 
 **Given hit**:

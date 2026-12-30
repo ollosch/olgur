@@ -56,6 +56,6 @@ Optional machine-readable review sections:
 ## Commands
 
 - Normalize local source: `python3 backend/data/asl/scripts/normalize_asl_units.py` → writes `asl_vehicles.json` (547), `asl_ordnance.json` (248), `unit_schema_report.json`, slug collision log.
-- Author local tables as per-table JSON files in `backend/data/asl/tables/` (`ambush.json`, `ift.json`); `backend/data/asl/index.json` points `tables` at that folder and import validates every file.
-- Re-import: `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction` (547 vehicles, 248 ordnance, 2 tables).
+- Author local Basic Tables as per-table JSON files in `backend/data/asl/tables/` (`ambush.json`, `ift.json`, `to-hit.json`, `to-kill.json`); `backend/data/asl/index.json` points `tables` at that folder and import validates every file.
+- Re-import: `docker exec olgur-workspace-1 php artisan import:game data/asl --fresh --no-interaction` (547 vehicles, 248 ordnance, 4 tables).
 - `import:game` and `GameImporter::execute()` refuse to run in production, reporting an error and failing before reading inputs or writing database; there is no override flag.

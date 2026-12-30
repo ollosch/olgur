@@ -1,6 +1,6 @@
 # Basic Tables And Slim Tank Tool
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: ADR-0003 and owner direction on Basic Tables, Modifier buckets, literal/manual contributions, and local JSON table data.

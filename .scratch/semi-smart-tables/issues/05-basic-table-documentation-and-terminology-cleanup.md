@@ -4,12 +4,12 @@
 
 **Blocked by:** 01 (Basic Table JSON import and validation), 02 (Basic Table Modifier totals and controls), 03 (To Hit Basic Table), 04 (To Kill Basic Table and Tank Tool independence)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Glossary uses Basic Table as the canonical term, avoids Semi-smart/smart table, and removes the Complex Table class in favor of tables that do not fit Basic Tables becoming Tools.
-- [ ] ADR-0003 records the single Basic Table model, the passive IFT as a Basic Table, and the Tank Tool's independent To Kill data.
-- [ ] Reference docs describe Basic Tables, additive/multiplicative buckets, literal/manual Modifiers, hidden multiplicative identity 1, Clear/reset, session-local state, and preserved grid/note/rule-link behavior.
-- [ ] Reference docs describe the local gitignored per-table JSON folder, folder import with schema validation and error reporting, and removal of the YAML format/compiler/compile command.
-- [ ] Documentation lists the four expected Basic Table slugs and updated import/verification counts.
-- [ ] Documentation removes claims that the To Kill Table is the Tank Tool's canonical source, that the IFT is complex, that To Hit is only planned, or that table YAML compilation exists.
-- [ ] Full frontend unit tests, type-check, lint, backend full suite, and local ASL import verification pass with the updated 4-table count.
+- [x] Glossary uses Basic Table as the canonical term, avoids Semi-smart/smart table, and removes the Complex Table class in favor of tables that do not fit Basic Tables becoming Tools.
+- [x] ADR-0003 records the single Basic Table model, the passive IFT as a Basic Table, and the Tank Tool's independent To Kill data.
+- [x] Reference docs describe Basic Tables, additive/multiplicative buckets, literal/manual Modifiers, hidden multiplicative identity 1, Clear/reset, session-local state, and preserved grid/note/rule-link behavior.
+- [x] Reference docs describe the local gitignored per-table JSON folder, folder import with schema validation and error reporting, and removal of the YAML format/compiler/compile command.
+- [x] Documentation lists the four expected Basic Table slugs and updated import/verification counts.
+- [x] Documentation removes claims that the To Kill Table is the Tank Tool's canonical source, that the IFT is complex, that To Hit is only planned, or that table YAML compilation exists.
+- [x] Full frontend unit tests, type-check, lint, backend full suite, and local ASL import verification pass with the updated 4-table count.
