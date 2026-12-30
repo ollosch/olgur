@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use App\Enums\GameDataType;
 use App\Models\GameDatum;
@@ -308,46 +307,33 @@ test('store allows same slug for different types within module', function (): vo
     ])->assertCreated();
 });
 
-test('store rejects a second sop for a module', function (): void {
+test('store rejects a second singleton game datum for a module', function (
+    GameDataType $type,
+    string $slug,
+    string $name,
+    array $content,
+    string $message,
+): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    GameDatum::factory()->for($module)->create(['type' => GameDataType::Sop, 'slug' => 'asop']);
+    GameDatum::factory()->for($module)->create(['type' => $type, 'slug' => 'existing-'.$type->value]);
 
     actingAs($user);
 
     postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', [
-        'type' => 'sop',
-        'slug' => 'another-sop',
-        'name' => 'Another SOP',
-        'content' => [],
+        'type' => $type->value,
+        'slug' => $slug,
+        'name' => $name,
+        'content' => $content,
     ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['type'])
-        ->assertJsonPath('errors.type.0', 'This module already has a sequence of play.');
-});
-
-test('store rejects a second formation roster for a module', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    GameDatum::factory()->for($module)->create([
-        'type' => GameDataType::Formation,
-        'slug' => 'formation-arracourt',
-    ]);
-
-    actingAs($user);
-
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', [
-        'type' => 'formation',
-        'slug' => 'formation-another',
-        'name' => 'Another Roster',
-        'content' => ['id' => 'another', 'name' => 'Another Roster', 'sides' => []],
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['type'])
-        ->assertJsonPath('errors.type.0', 'This module already has a formation roster.');
-});
+        ->assertJsonPath('errors.type.0', $message);
+})->with([
+    'sop' => [GameDataType::Sop, 'another-sop', 'Another SOP', [], 'This module already has a sequence of play.'],
+    'formation' => [GameDataType::Formation, 'formation-another', 'Another Roster', ['id' => 'another', 'name' => 'Another Roster', 'sides' => []], 'This module already has a formation roster.'],
+]);
 
 test('store allows a formation roster on another module', function (): void {
     $user = User::factory()->superAdmin()->create();
@@ -367,42 +353,6 @@ test('store allows a formation roster on another module', function (): void {
         'name' => 'Other Roster',
         'content' => ['id' => 'other', 'name' => 'Other Roster', 'sides' => []],
     ])->assertCreated()->assertJsonPath('data.type', 'formation');
-});
-
-test('typed game data endpoints record create update and delete draft changes', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-
-    actingAs($user);
-
-    $payload = [
-        'type' => 'table',
-        'slug' => 'ift',
-        'name' => 'Infantry Fire Table',
-        'content' => ['rows' => []],
-    ];
-
-    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data', $payload)
-        ->assertCreated();
-
-    $gameDatumId = $response->json('data.id');
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatumId, [
-        ...$payload,
-        'name' => 'Updated Table',
-    ])->assertSuccessful();
-
-    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatumId)
-        ->assertNoContent();
-
-    $changes = ModuleDraftChange::query()
-        ->where('module_id', $module->id)
-        ->get();
-
-    expect($changes->pluck('change_type')->all())->toEqualCanonicalizing(['create', 'update', 'delete'])
-        ->and($changes->pluck('entity_type')->unique()->all())->toBe([ContentEntityType::GameDatum])
-        ->and($module->refresh()->draft_revision)->toBe(3);
 });
 
 // ── update ───────────────────────────────────────────────────────────────────
@@ -504,56 +454,44 @@ test('update returns 404 for game datum belonging to a different module', functi
         ->assertNotFound();
 });
 
-test('update allows keeping the module sop type', function (): void {
+test('update allows keeping the singleton type of the module row', function (
+    GameDataType $type,
+    string $slug,
+    string $name,
+    array $content,
+): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
     $gameDatum = GameDatum::factory()->for($module)->create([
-        'type' => GameDataType::Sop,
-        'slug' => 'asop',
-        'name' => 'ASOP',
-        'content' => ['phases' => []],
+        'type' => $type,
+        'slug' => $slug,
+        'name' => $name,
+        'content' => $content,
     ]);
 
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
-        'type' => 'sop',
-        'slug' => 'asop',
-        'name' => 'Renamed SOP',
-        'content' => ['phases' => []],
-    ])->assertSuccessful()->assertJsonPath('data.name', 'Renamed SOP');
-});
+        'type' => $type->value,
+        'slug' => $slug,
+        'name' => 'Renamed '.$name,
+        'content' => $content,
+    ])->assertSuccessful()->assertJsonPath('data.name', 'Renamed '.$name);
+})->with([
+    'sop' => [GameDataType::Sop, 'asop', 'ASOP', ['phases' => []]],
+    'formation' => [GameDataType::Formation, 'formation-arracourt', 'Arracourt', ['id' => 'arracourt', 'name' => 'Arracourt', 'sides' => []]],
+]);
 
-test('update allows keeping the module formation type', function (): void {
+test('update rejects changing a non-singleton datum into an existing singleton type', function (
+    GameDataType $type,
+    string $slug,
+    string $message,
+): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
-    $gameDatum = GameDatum::factory()->for($module)->create([
-        'type' => GameDataType::Formation,
-        'slug' => 'formation-arracourt',
-        'name' => 'Arracourt',
-        'content' => ['id' => 'arracourt', 'name' => 'Arracourt', 'sides' => []],
-    ]);
-
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$gameDatum->id, [
-        'type' => 'formation',
-        'slug' => 'formation-arracourt',
-        'name' => 'Renamed Roster',
-        'content' => ['id' => 'arracourt', 'name' => 'Renamed Roster', 'sides' => []],
-    ])->assertSuccessful()->assertJsonPath('data.name', 'Renamed Roster');
-});
-
-test('update rejects changing a non-formation datum into a second formation', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    GameDatum::factory()->for($module)->create([
-        'type' => GameDataType::Formation,
-        'slug' => 'formation-arracourt',
-    ]);
+    GameDatum::factory()->for($module)->create(['type' => $type, 'slug' => 'existing-'.$type->value]);
     $table = GameDatum::factory()->for($module)->create([
         'type' => GameDataType::Table,
         'slug' => 'ift',
@@ -564,15 +502,20 @@ test('update rejects changing a non-formation datum into a second formation', fu
     actingAs($user);
 
     patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
-        'type' => 'formation',
-        'slug' => 'formation-other',
-        'name' => 'Infantry Fire Table',
-        'content' => ['rows' => []],
+        'type' => $type->value,
+        'slug' => $slug,
+        'name' => 'Changed Type',
+        'content' => $type === GameDataType::Formation ? ['sides' => []] : [],
     ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['type'])
-        ->assertJsonPath('errors.type.0', 'This module already has a formation roster.');
-});
+        ->assertJsonPath('errors.type.0', $message);
+
+    assertDatabaseHas('game_data', ['id' => $table->id, 'type' => 'table']);
+})->with([
+    'formation' => [GameDataType::Formation, 'formation-other', 'This module already has a formation roster.'],
+    'sop' => [GameDataType::Sop, 'another-sop', 'This module already has a sequence of play.'],
+]);
 
 test('update rejects a payload without type instead of merging the stored type', function (): void {
     $user = User::factory()->superAdmin()->create();
@@ -671,36 +614,6 @@ test('update allows changing a non-sop datum into the module sop when none exist
     ])->assertSuccessful()->assertJsonPath('data.type', 'sop');
 
     expect($module->sop()?->is($table))->toBeTrue();
-});
-
-test('update rejects changing a non-sop datum into a second sop', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    GameDatum::factory()->for($module)->create([
-        'type' => GameDataType::Sop,
-        'slug' => 'asop',
-        'name' => 'ASOP',
-        'content' => ['phases' => []],
-    ]);
-    $table = GameDatum::factory()->for($module)->create([
-        'type' => GameDataType::Table,
-        'slug' => 'ift',
-        'name' => 'Infantry Fire Table',
-        'content' => ['rows' => []],
-    ]);
-
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/game-data/'.$table->id, [
-        'type' => 'sop',
-        'slug' => 'another-sop',
-        'name' => 'Another SOP',
-        'content' => ['phases' => []],
-    ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['type'])
-        ->assertJsonPath('errors.type.0', 'This module already has a sequence of play.');
 });
 
 test('update allows changing a datum to a non-sop type', function (): void {

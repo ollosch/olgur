@@ -73,6 +73,21 @@ test('lint resolves bare tokens system-wide when rule numbers are global', funct
         ->assertJson(['data' => []]);
 });
 
+test('lint ignores index entries without string rule refs', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $core = Module::factory()->for($system)->create(['slug' => 'core', 'is_core' => true]);
+    Rule::factory()->for($core)->create(['number' => '1.1', 'content' => 'Core.']);
+    IndexEntry::factory()->for($core)->create(['term' => 'Alpha', 'relations' => ['see_also' => ['Beta']]]);
+    IndexEntry::factory()->for($core)->create(['term' => 'Beta', 'relations' => ['rule_refs' => ['1.1', 123]]]);
+
+    actingAs($user);
+
+    getJson(lintUrl($system))
+        ->assertSuccessful()
+        ->assertJson(['data' => []]);
+});
+
 test('lint returns 404 for a missing system', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();

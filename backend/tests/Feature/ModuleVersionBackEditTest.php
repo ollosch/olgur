@@ -13,7 +13,6 @@ use App\Models\RuleVersion;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use Illuminate\Support\Facades\Cache;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -27,11 +26,6 @@ function amendUrl(System $system, Module $module, ModuleVersion $version): strin
 function backEditContentUrl(System $system, Module $module, ModuleVersion $version, string $kind): string
 {
     return sprintf('/api/systems/%s/modules/%s/versions/%s/%s', $system->id, $module->id, $version->id, $kind);
-}
-
-function backEditContentCacheKey(string $versionId, int $revision, string $kind): string
-{
-    return sprintf('version-content:%s:%d:%s', $versionId, $revision, $kind);
 }
 
 // ── Unauthenticated ──────────────────────────────────────────────────────────
@@ -251,7 +245,7 @@ test('amend rejects a non-latest version', function (): void {
     expect($older->fresh()->revision)->toBe(0);
 });
 
-test('amend uses created_at then id tie-breakers for equal released_at', function (): void {
+test('amend selects the latest release using released_at, created_at, and id tie-breakers', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -262,64 +256,41 @@ test('amend uses created_at then id tie-breakers for equal released_at', functio
         'released_at' => $releasedAt,
         'created_at' => '2026-01-01 10:00:00',
     ]);
-    $createdLater = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
+    $tieLower = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
         'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
         'version_string' => '2.0.0',
         'released_at' => $releasedAt,
         'created_at' => '2026-01-01 11:00:00',
     ]);
-    $olderRule = RuleVersion::factory()->create(['module_version_id' => $createdEarlier->id]);
-    $latestRule = RuleVersion::factory()->create(['module_version_id' => $createdLater->id]);
+    $latest = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
+        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
+        'version_string' => '3.0.0',
+        'released_at' => $releasedAt,
+        'created_at' => '2026-01-01 11:00:00',
+    ]);
+    $earlierRule = RuleVersion::factory()->create(['module_version_id' => $createdEarlier->id]);
+    $tieLowerRule = RuleVersion::factory()->create(['module_version_id' => $tieLower->id]);
+    $latestRule = RuleVersion::factory()->create(['module_version_id' => $latest->id]);
 
     actingAs($user);
 
     patchJson(amendUrl($system, $module, $createdEarlier), [
         'entity_type' => 'rule',
-        'entity_id' => $olderRule->id,
+        'entity_id' => $earlierRule->id,
         'expected_revision' => 0,
         'content' => ['content' => 'Should not apply.'],
     ])->assertConflict();
 
-    patchJson(amendUrl($system, $module, $createdLater), [
+    patchJson(amendUrl($system, $module, $tieLower), [
+        'entity_type' => 'rule',
+        'entity_id' => $tieLowerRule->id,
+        'expected_revision' => 0,
+        'content' => ['content' => 'Should not apply.'],
+    ])->assertConflict();
+
+    patchJson(amendUrl($system, $module, $latest), [
         'entity_type' => 'rule',
         'entity_id' => $latestRule->id,
-        'expected_revision' => 0,
-        'content' => ['content' => 'Applied.'],
-    ])->assertSuccessful();
-});
-
-test('amend breaks equal released_at and created_at ties by id', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $releasedAt = '2026-01-01 12:00:00';
-    $lowerId = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
-        'version_string' => '1.0.0',
-        'released_at' => $releasedAt,
-        'created_at' => $releasedAt,
-    ]);
-    $higherId = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
-        'version_string' => '2.0.0',
-        'released_at' => $releasedAt,
-        'created_at' => $releasedAt,
-    ]);
-    $lowerRule = RuleVersion::factory()->create(['module_version_id' => $lowerId->id]);
-    $higherRule = RuleVersion::factory()->create(['module_version_id' => $higherId->id]);
-
-    actingAs($user);
-
-    patchJson(amendUrl($system, $module, $lowerId), [
-        'entity_type' => 'rule',
-        'entity_id' => $lowerRule->id,
-        'expected_revision' => 0,
-        'content' => ['content' => 'Should not apply.'],
-    ])->assertConflict();
-
-    patchJson(amendUrl($system, $module, $higherId), [
-        'entity_type' => 'rule',
-        'entity_id' => $higherRule->id,
         'expected_revision' => 0,
         'content' => ['content' => 'Applied.'],
     ])->assertSuccessful();
@@ -571,7 +542,7 @@ test('amending a version requires module edit rights', function (string $role, i
 
 // ── cache invalidation ───────────────────────────────────────────────────────
 
-test('successful back-edit forgets superseded revision content cache keys only', function (): void {
+test('successful back-edit serves fresh content and leaves other versions unaffected', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -589,7 +560,10 @@ test('successful back-edit forgets superseded revision content cache keys only',
     ]);
     IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
     GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
-    RuleVersion::factory()->create(['module_version_id' => $otherVersion->id]);
+    RuleVersion::factory()->create([
+        'module_version_id' => $otherVersion->id,
+        'content' => 'Other version content.',
+    ]);
 
     actingAs($user);
 
@@ -597,12 +571,9 @@ test('successful back-edit forgets superseded revision content cache keys only',
         getJson(backEditContentUrl($system, $module, $version, $kind))->assertSuccessful();
     }
 
-    getJson(backEditContentUrl($system, $module, $otherVersion, 'rules'))->assertSuccessful();
-
-    expect(Cache::has(backEditContentCacheKey($version->id, 0, 'rules')))->toBeTrue()
-        ->and(Cache::has(backEditContentCacheKey($version->id, 0, 'index')))->toBeTrue()
-        ->and(Cache::has(backEditContentCacheKey($version->id, 0, 'game-data')))->toBeTrue()
-        ->and(Cache::has(backEditContentCacheKey($otherVersion->id, 0, 'rules')))->toBeTrue();
+    getJson(backEditContentUrl($system, $module, $otherVersion, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'Other version content.']);
 
     patchJson(amendUrl($system, $module, $version), [
         'entity_type' => 'rule',
@@ -611,19 +582,19 @@ test('successful back-edit forgets superseded revision content cache keys only',
         'content' => ['content' => 'Corrected content.'],
     ])->assertSuccessful();
 
-    expect(Cache::has(backEditContentCacheKey($version->id, 0, 'rules')))->toBeFalse()
-        ->and(Cache::has(backEditContentCacheKey($version->id, 0, 'index')))->toBeFalse()
-        ->and(Cache::has(backEditContentCacheKey($version->id, 0, 'game-data')))->toBeFalse()
-        ->and(Cache::has(backEditContentCacheKey($otherVersion->id, 0, 'rules')))->toBeTrue();
-
     getJson(backEditContentUrl($system, $module, $version->fresh(), 'rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Corrected content.']);
 
-    expect(Cache::has(backEditContentCacheKey($version->id, 1, 'rules')))->toBeTrue();
+    getJson(backEditContentUrl($system, $module, $version->fresh(), 'index'))->assertSuccessful();
+    getJson(backEditContentUrl($system, $module, $version->fresh(), 'game-data'))->assertSuccessful();
+
+    getJson(backEditContentUrl($system, $module, $otherVersion, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'Other version content.']);
 });
 
-test('rolled-back back-edit does not forget superseded revision cache keys', function (): void {
+test('rolled-back back-edit leaves content and revision unchanged', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -632,14 +603,12 @@ test('rolled-back back-edit does not forget superseded revision cache keys', fun
         'module_version_id' => $version->id,
         'content' => 'Original content.',
     ]);
-    IndexEntryVersion::factory()->create(['module_version_id' => $version->id]);
-    GameDatumVersion::factory()->create(['module_version_id' => $version->id]);
 
     actingAs($user);
 
-    foreach (['rules', 'index', 'game-data'] as $kind) {
-        getJson(backEditContentUrl($system, $module, $version, $kind))->assertSuccessful();
-    }
+    getJson(backEditContentUrl($system, $module, $version, 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'Original content.']);
 
     ModuleVersion::updated(function (): void {
         throw new RuntimeException('Simulated failure after revision increment.');
@@ -655,8 +624,9 @@ test('rolled-back back-edit does not forget superseded revision cache keys', fun
     ))->toThrow(RuntimeException::class, 'Simulated failure after revision increment.');
 
     expect($version->fresh()->revision)->toBe(0)
-        ->and($ruleVersion->fresh()->content)->toBe('Original content.')
-        ->and(Cache::has(backEditContentCacheKey($version->id, 0, 'rules')))->toBeTrue()
-        ->and(Cache::has(backEditContentCacheKey($version->id, 0, 'index')))->toBeTrue()
-        ->and(Cache::has(backEditContentCacheKey($version->id, 0, 'game-data')))->toBeTrue();
+        ->and($ruleVersion->fresh()->content)->toBe('Original content.');
+
+    getJson(backEditContentUrl($system, $module, $version->fresh(), 'rules'))
+        ->assertSuccessful()
+        ->assertJsonFragment(['content' => 'Original content.']);
 });

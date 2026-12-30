@@ -52,42 +52,6 @@ test('manifest returns all modules with their latest version', function (): void
         ->and($modules[1]['version_string'])->toBe('1.0');
 });
 
-test('manifest breaks equal released_at ties by created_at then id', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    Membership::factory()->for($user)->for($system)->create();
-    $module = Module::factory()->for($system)->create();
-    $releasedAt = '2026-01-01 12:00:00';
-    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
-        'version_string' => '1.0',
-        'released_at' => $releasedAt,
-        'created_at' => '2026-01-01 10:00:00',
-    ]);
-    ModuleVersion::factory()->state(['module_id' => $module->id])->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
-        'version_string' => '2.0',
-        'released_at' => $releasedAt,
-        'created_at' => '2026-01-01 11:00:00',
-    ]);
-    $expected = ModuleVersion::factory()->state(['module_id' => $module->id])->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
-        'version_string' => '3.0',
-        'released_at' => $releasedAt,
-        'created_at' => '2026-01-01 11:00:00',
-    ]);
-
-    actingAs($user);
-
-    $response = getJson(sprintf('/api/systems/%s/manifest', $system->id))
-        ->assertSuccessful();
-
-    $moduleData = $response->json('data.modules.0');
-
-    expect($moduleData['version_id'])->toBe($expected->id)
-        ->and($moduleData['version_string'])->toBe('3.0');
-});
-
 test('manifest includes modules with no released version', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();

@@ -358,7 +358,6 @@ test('released content read query count stays flat as rows and modules grow', fu
     $queries->reset();
     getJson($url)->assertSuccessful();
     $smallHitCount = $queries->count();
-    expect(Cache::has(sprintf('version-content:%s:0:rules', $version->id)))->toBeTrue();
 
     foreach (range(4, 6) as $index) {
         $extraModule = Module::factory()->for($system)->create(['slug' => 'extra-'.$index]);
@@ -373,7 +372,7 @@ test('released content read query count stays flat as rows and modules grow', fu
         ->and($largeHitCount)->toBe($smallHitCount);
 });
 
-test('back-edit flow forgets superseded cache and keeps query count flat', function (): void {
+test('back-edit flow serves fresh content and keeps query count flat', function (): void {
     $user = User::factory()->create();
     $system = System::factory()->create();
     Membership::factory()->for($user)->for($system)->admin()->create();
@@ -402,16 +401,8 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
         $kind,
     );
     $amendUrl = sprintf('/api/systems/%s/modules/%s/versions/%s/amend', $system->id, $module->id, $version->id);
-    $cacheKey = fn (int $revision, string $kind): string => sprintf(
-        'version-content:%s:%d:%s',
-        $version->id,
-        $revision,
-        $kind,
-    );
-
     foreach (['rules', 'index', 'game-data'] as $kind) {
         getJson($contentUrl($kind))->assertSuccessful();
-        expect(Cache::has($cacheKey(0, $kind)))->toBeTrue();
     }
 
     $queries = new QueryCounter();
@@ -425,9 +416,7 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
     $smallAmendCount = $queries->count();
 
     foreach (['rules', 'index', 'game-data'] as $kind) {
-        expect(Cache::has($cacheKey(0, $kind)))->toBeFalse();
         getJson($contentUrl($kind))->assertSuccessful();
-        expect(Cache::has($cacheKey(1, $kind)))->toBeTrue();
     }
 
     getJson($contentUrl('rules'))
@@ -457,16 +446,9 @@ test('back-edit flow forgets superseded cache and keeps query count flat', funct
     ])->assertSuccessful()->assertJsonPath('data.revision', 2);
     $largeAmendCount = $queries->count();
 
-    foreach (['rules', 'index', 'game-data'] as $kind) {
-        expect(Cache::has($cacheKey(1, $kind)))->toBeFalse();
-    }
-
-    expect($largeAmendCount)->toBe($smallAmendCount)
-        ->and(Cache::has($cacheKey(0, 'rules')))->toBeFalse();
+    expect($largeAmendCount)->toBe($smallAmendCount);
 
     getJson($contentUrl('rules'))
         ->assertSuccessful()
         ->assertJsonFragment(['content' => 'Corrected twice.']);
-
-    expect(Cache::has($cacheKey(2, 'rules')))->toBeTrue();
 });

@@ -79,9 +79,14 @@ test('shared tree re_parent moves children, records every affected node, and del
         ->and($module->refresh()->draft_revision)->toBe(3);
 
     $deleteChange = $changes->firstWhere('change_type', 'delete');
+    $childUpdate = $changes
+        ->where('change_type', 'update')
+        ->firstWhere('entity_id', $tree['childA']->getKey());
 
     expect($deleteChange?->entity_id)->toBe($tree['node']->getKey())
-        ->and($deleteChange?->content_after)->toBeNull();
+        ->and($deleteChange?->content_after)->toBeNull()
+        ->and($childUpdate?->content_before['parent_id'])->toBe($tree['node']->getKey())
+        ->and($childUpdate?->content_after['parent_id'])->toBe($tree['parent']->getKey());
 })->with([ContentEntityType::Rule, ContentEntityType::IndexEntry]);
 
 test('shared tree recursive delete removes the subtree and records a delete for every node', function (ContentEntityType $type): void {

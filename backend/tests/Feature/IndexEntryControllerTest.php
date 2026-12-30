@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\ContentEntityType;
 use App\Enums\DraftChangeClassification;
 use App\Models\IndexEntry;
 use App\Models\Module;
@@ -794,43 +793,6 @@ test('destroy deletes an index entry', function (): void {
         ->assertNoContent();
 
     assertDatabaseMissing('index_entries', ['id' => $entry->id]);
-});
-
-test('typed index entry endpoints record create update and delete draft changes', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-
-    actingAs($user);
-
-    $payload = [
-        'parent_id' => null,
-        'term' => 'Ambush',
-        'definition' => 'A surprise attack.',
-        'notes' => '',
-        'relations' => ['rule_refs' => [], 'see_also' => []],
-    ];
-
-    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', $payload)
-        ->assertCreated();
-
-    $entryId = $response->json('data.id');
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entryId, [
-        ...$payload,
-        'definition' => 'Updated definition.',
-    ])->assertSuccessful();
-
-    deleteJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries/'.$entryId)
-        ->assertNoContent();
-
-    $changes = ModuleDraftChange::query()
-        ->where('module_id', $module->id)
-        ->get();
-
-    expect($changes->pluck('change_type')->all())->toEqualCanonicalizing(['create', 'update', 'delete'])
-        ->and($changes->pluck('entity_type')->unique()->all())->toBe([ContentEntityType::IndexEntry])
-        ->and($module->refresh()->draft_revision)->toBe(3);
 });
 
 test('destroy returns 404 for index entry belonging to a different module', function (): void {

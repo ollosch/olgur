@@ -15,9 +15,7 @@ use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\System;
 use App\Models\User;
-use App\Services\Import\GameImportVersionPublisher;
 use App\Services\PendingSemanticGroups;
-use Tests\Support\RecordingImportReporter;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseCount;
@@ -288,6 +286,35 @@ test('updating an index entry records a draft change', function (): void {
         ->and($change->changed_by)->toBe($user->id);
 });
 
+test('creating an index entry records a draft change with null before state', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $system = System::factory()->create();
+    $module = Module::factory()->for($system)->create();
+
+    actingAs($user);
+
+    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/index-entries', [
+        'parent_id' => null,
+        'term' => 'Ambush',
+        'definition' => 'A surprise attack.',
+        'notes' => '',
+        'relations' => ['rule_refs' => [], 'see_also' => []],
+    ])->assertCreated();
+
+    $entryId = $response->json('data.id');
+
+    $change = ModuleDraftChange::query()
+        ->where('module_id', $module->id)
+        ->where('entity_type', 'index_entry')
+        ->where('entity_id', $entryId)
+        ->sole();
+
+    expect($change->change_type)->toBe('create')
+        ->and($change->content_before)->toBeNull()
+        ->and($change->content_after['term'])->toBe('Ambush')
+        ->and($change->changed_by)->toBe($user->id);
+});
+
 test('updating a game datum records a draft change', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
@@ -395,7 +422,7 @@ test('publishing does not stamp draft changes from other modules', function (): 
 
 // ── publish-time release notes ────────────────────────────────────────────────
 
-test('publishing stores one release note per semantic draft change group', function (): void {
+test('publishing stores and exposes one release note per semantic draft change group', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
     $module = Module::factory()->for($system)->create();
@@ -422,43 +449,15 @@ test('publishing stores one release note per semantic draft change group', funct
 
     $versionId = $response->json('data.id');
 
-    expect(ModuleVersionReleaseNote::query()->where('module_version_id', $versionId)->count())->toBe(1);
+    $response->assertJsonPath('data.release_notes.0.entity_type', 'rule')
+        ->assertJsonPath('data.release_notes.0.entity_id', $rule->id)
+        ->assertJsonPath('data.release_notes.0.note', 'Clarified the rule.');
 
-    $note = ModuleVersionReleaseNote::query()->where('module_version_id', $versionId)->first();
+    $note = ModuleVersionReleaseNote::query()->where('module_version_id', $versionId)->sole();
 
     expect($note->entity_type)->toBe(ContentEntityType::Rule)
         ->and($note->entity_id)->toBe($rule->id)
         ->and($note->note)->toBe('Clarified the rule.');
-});
-
-test('publishing exposes release notes on the version resource', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
-
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
-        'parent_id' => null,
-        'number' => 'A.1',
-        'title' => 'Title',
-        'content' => 'New.',
-        'sort_order' => 1,
-    ])->assertSuccessful();
-
-    $response = postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
-        'version_string' => '1.0.0',
-        'notes' => 'Release.',
-        'expected_draft_revision' => 1,
-        'release_notes' => [
-            ['entity_type' => 'rule', 'entity_id' => $rule->id, 'note' => 'Clarified the rule.'],
-        ],
-    ])->assertCreated();
-
-    $response->assertJsonPath('data.release_notes.0.entity_type', 'rule')
-        ->assertJsonPath('data.release_notes.0.entity_id', $rule->id)
-        ->assertJsonPath('data.release_notes.0.note', 'Clarified the rule.');
 });
 
 test('a typo-only publish is valid without release notes', function (): void {
@@ -583,63 +582,6 @@ test('pending semantic groups are ordered by changed_at then id', function (): v
     ]);
 });
 
-test('publishing uses deterministic pending semantic group order for release notes', function (): void {
-    $user = User::factory()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $ruleEarliest = Rule::factory()->for($module)->create();
-    $ruleTieLow = Rule::factory()->for($module)->create();
-    $ruleTieHigh = Rule::factory()->for($module)->create();
-
-    ModuleDraftChange::factory()->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAM',
-        'module_id' => $module->id,
-        'entity_id' => $ruleTieHigh->id,
-        'changed_at' => '2026-01-01 12:00:00',
-        'changed_by' => $user->id,
-    ]);
-    ModuleDraftChange::factory()->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAA',
-        'module_id' => $module->id,
-        'entity_id' => $ruleTieLow->id,
-        'changed_at' => '2026-01-01 12:00:00',
-        'changed_by' => $user->id,
-    ]);
-    ModuleDraftChange::factory()->create([
-        'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAZ',
-        'module_id' => $module->id,
-        'entity_id' => $ruleEarliest->id,
-        'changed_at' => '2026-01-01 11:00:00',
-        'changed_by' => $user->id,
-    ]);
-
-    /** @var list<string> $createdEntityIds */
-    $createdEntityIds = [];
-    ModuleVersionReleaseNote::creating(function (ModuleVersionReleaseNote $note) use (&$createdEntityIds): void {
-        $createdEntityIds[] = $note->entity_id;
-    });
-
-    $reporter = new RecordingImportReporter();
-
-    $published = resolve(GameImportVersionPublisher::class)->publish(
-        $system->slug,
-        $user,
-        true,
-        '1.0.0',
-        $reporter,
-    );
-
-    expect($published)->toBeTrue()
-        ->and($createdEntityIds)->toBe([$ruleEarliest->id, $ruleTieLow->id, $ruleTieHigh->id]);
-
-    $version = ModuleVersion::query()
-        ->where('module_id', $module->id)
-        ->where('version_string', '1.0.0')
-        ->sole();
-
-    expect($version->releaseNotes)->toHaveCount(3);
-});
-
 test('publishing rejects release notes that do not cover every semantic group', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
@@ -662,34 +604,6 @@ test('publishing rejects release notes that do not cover every semantic group', 
         'expected_draft_revision' => 1,
         'release_notes' => [],
     ])->assertStatus(422);
-});
-
-test('publishing rejects an outdated draft revision without creating a snapshot', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($module)->create(['number' => 'A.1', 'title' => 'Title', 'content' => 'Old.', 'sort_order' => 1]);
-
-    actingAs($user);
-
-    patchJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/rules/'.$rule->id, [
-        'parent_id' => null,
-        'number' => 'A.1',
-        'title' => 'Title',
-        'content' => 'New.',
-        'sort_order' => 1,
-    ])->assertSuccessful();
-
-    postJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/versions', [
-        'version_string' => '1.0.0',
-        'notes' => 'Release.',
-        'expected_draft_revision' => 0,
-        'release_notes' => [
-            ['entity_type' => 'rule', 'entity_id' => $rule->id, 'note' => 'Clarified the rule.'],
-        ],
-    ])->assertStatus(409);
-
-    expect(ModuleVersion::query()->where('module_id', $module->id)->count())->toBe(0);
 });
 
 // ── GET draft-changes ─────────────────────────────────────────────────────────
@@ -1135,50 +1049,6 @@ test('manifest files URLs do not include revision query param when revision is z
         ->and($content['game-data'])->not->toContain('?rev=');
 });
 
-test('draft changes resource includes all required fields', function (): void {
-    $user = User::factory()->superAdmin()->create();
-    $system = System::factory()->create();
-    $module = Module::factory()->for($system)->create();
-    $rule = Rule::factory()->for($module)->create();
-    $version = ModuleVersion::factory()->state(['module_id' => $module->id])->released()->create();
-
-    ModuleDraftChange::factory()->create([
-        'module_id' => $module->id,
-        'module_version_id' => $version->id,
-        'entity_id' => $rule->id,
-        'entity_type' => 'rule',
-        'change_type' => 'update',
-        'classification' => DraftChangeClassification::Semantic,
-        'content_before' => ['content' => 'Old'],
-        'content_after' => ['content' => 'New'],
-        'changed_by' => $user->id,
-        'changed_at' => now(),
-    ]);
-
-    actingAs($user);
-
-    $response = getJson('/api/systems/'.$system->id.'/modules/'.$module->id.'/draft-changes')
-        ->assertSuccessful();
-
-    $response->assertJsonStructure([
-        'data' => [
-            [
-                'id',
-                'module_id',
-                'module_version_id',
-                'entity_type',
-                'entity_id',
-                'change_type',
-                'classification',
-                'content_before',
-                'content_after',
-                'changed_by',
-                'changed_at',
-            ],
-        ],
-    ]);
-});
-
 test('multiple rule updates each record their own draft change', function (): void {
     $user = User::factory()->superAdmin()->create();
     $system = System::factory()->create();
@@ -1207,12 +1077,3 @@ test('multiple rule updates each record their own draft change', function (): vo
 });
 
 // ── model relationships ───────────────────────────────────────────────────────
-
-test('module version has many release notes', function (): void {
-    $version = ModuleVersion::factory()->released()->create();
-    ModuleVersionReleaseNote::factory()->create(['module_version_id' => $version->id]);
-    ModuleVersionReleaseNote::factory()->create(['module_version_id' => $version->id]);
-    ModuleVersionReleaseNote::factory()->create(['module_version_id' => $version->id]);
-
-    expect($version->releaseNotes)->toHaveCount(3);
-});

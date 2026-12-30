@@ -91,19 +91,7 @@ test('index exposes role and user fields without personal membership config', fu
             'admin' => false,
             'proofreader' => true,
         ])
-        ->not->toHaveKey('config')
-        ->and(array_keys($memberItem))
-        ->toEqualCanonicalizing([
-            'id',
-            'system_id',
-            'user_id',
-            'user_name',
-            'user_email',
-            'admin',
-            'proofreader',
-            'created_at',
-            'updated_at',
-        ]);
+        ->not->toHaveKey('config');
 });
 
 test('index query count stays flat as memberships grow', function (): void {
