@@ -36,10 +36,6 @@ const rootCreateModules = computed(() =>
   contentStore.activeModules.filter((mod) => contentStore.canEditContent(mod.id)),
 )
 
-function canCreateInModule(moduleId: string): boolean {
-  return contentStore.canEditContent(moduleId)
-}
-
 function openCreateRule(moduleId: string): void {
   createModuleId.value = moduleId
   createDialogOpen.value = true
@@ -191,7 +187,7 @@ watch(
                     {{ mod.name }}
                   </span>
                 </button>
-                <button v-if="canCreateInModule(mod.id)" type="button"
+                <button v-if="contentStore.canEditContent(mod.id)" type="button"
                   class="shrink-0 p-1 rounded hover:bg-muted/40 transition-colors"
                   title="Add root rule" :aria-label="`Add root rule to ${mod.name}`"
                   :data-module-id="mod.id" data-test="add-root-rule" @click="openCreateRule(mod.id)">

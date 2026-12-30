@@ -219,6 +219,23 @@ export interface ContentMutationSeam {
 }
 
 export function createContentMutations(deps: ContentMutationDeps): ContentMutationSeam {
+  function draftWriteGuard(
+    moduleId: string,
+  ): { ok: false; errors: { form: string } } | null {
+    if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
+      return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
+    }
+    return null
+  }
+
+  function normalizeSavedRule(responseData: ApiResource<Rule>): Rule {
+    const raw = markRaw(responseData.data)
+    return markRaw({
+      ...raw,
+      content: normalizeOutgoingContent(raw.content),
+    })
+  }
+
   function mirrorSavedCopy<T>(
     systemId: string,
     moduleId: string,
@@ -321,9 +338,8 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
 
   return {
     async createRule(systemId, moduleId, values) {
-      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
-        return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
-      }
+      const guard = draftWriteGuard(moduleId)
+      if (guard) return guard
 
       const result = await deps.post<ApiResource<Rule>, CreateRuleRequest>(
         `/systems/${systemId}/modules/${moduleId}/rules`,
@@ -332,11 +348,7 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
 
       if (!result.ok) return result
 
-      const raw = markRaw(result.data.data)
-      const stored = markRaw({
-        ...raw,
-        content: normalizeOutgoingContent(raw.content),
-      })
+      const stored = normalizeSavedRule(result.data)
       await applyRuleAppend(
         systemId,
         moduleId,
@@ -348,9 +360,8 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
     },
 
     async updateRule(systemId, moduleId, ruleId, values) {
-      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
-        return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
-      }
+      const guard = draftWriteGuard(moduleId)
+      if (guard) return guard
 
       const result = await deps.put<ApiResource<Rule>, UpdateRuleRequest>(
         `/systems/${systemId}/modules/${moduleId}/rules/${ruleId}`,
@@ -359,11 +370,7 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
 
       if (!result.ok) return result
 
-      const raw = markRaw(result.data.data)
-      const stored = markRaw({
-        ...raw,
-        content: normalizeOutgoingContent(raw.content),
-      })
+      const stored = normalizeSavedRule(result.data)
       await applyRuleEdit(
         systemId,
         moduleId,
@@ -388,9 +395,8 @@ export function createContentMutations(deps: ContentMutationDeps): ContentMutati
       content,
       liveRuleId = null,
     ) {
-      if (deps.isReadOnly() || !deps.canViewDraft(moduleId)) {
-        return { ok: false, errors: { form: 'Sign in and reconnect to save changes.' } }
-      }
+      const guard = draftWriteGuard(moduleId)
+      if (guard) return guard
 
       const canonicalContent = normalizeOutgoingContent(content)
       const result = await deps.patch<ApiResource<{ revision: number }>, AmendVersionRequest>(
