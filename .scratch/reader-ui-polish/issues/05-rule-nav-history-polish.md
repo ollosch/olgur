@@ -4,10 +4,10 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] In `RuleDetailView.vue` (single-rule and range bars), replace text Back/Forward with `ArrowLeft`/`ArrowRight` icon buttons carrying accessible `aria-label`/title tooltips.
-- [ ] Derive reactive forward-history availability (for example from Vue Router `history.state.forward` or a small history tracker) and disable/mute the Forward button when there is no next history entry; keep `router.back()`/`router.forward()` behavior.
-- [ ] Enlarge the center breadcrumb navigation (slightly larger text and click padding/hover target for clickable segments; keep current segment non-clickable); adjust range center label similarly if useful.
-- [ ] Add/adjust RuleDetailView tests for icon accessible labels, disabled Forward state at history end/enabled with forward entry, and breadcrumb click navigation/classes.
-- [ ] Update docs if they describe rule nav buttons; run `bun run type-check`, `bun run lint`, and Vitest unit suite.
+- [x] In `RuleDetailView.vue` (single-rule and range bars), replace text Back/Forward with `ArrowLeft`/`ArrowRight` icon buttons carrying accessible `aria-label`/title tooltips.
+- [x] Derive reactive forward-history availability (for example from Vue Router `history.state.forward` or a small history tracker) and disable/mute the Forward button when there is no next history entry; keep `router.back()`/`router.forward()` behavior.
+- [x] Enlarge the center breadcrumb navigation (slightly larger text and click padding/hover target for clickable segments; keep current segment non-clickable); adjust range center label similarly if useful.
+- [x] Add/adjust RuleDetailView tests for icon accessible labels, disabled Forward state at history end/enabled with forward entry, and breadcrumb click navigation/classes.
+- [x] Update docs if they describe rule nav buttons; run `bun run type-check`, `bun run lint`, and Vitest unit suite.

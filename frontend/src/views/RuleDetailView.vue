@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useHistoryNavigation } from '@/composables/useHistoryNavigation'
 import { useContentStore } from '@/stores/content'
 import { useSystemStore } from '@/stores/system'
 import type { Rule } from '@/types/domain'
@@ -12,6 +13,7 @@ import RuleTocView from '@/components/systems/RuleTocView.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { canGoForward, goBack, goForward } = useHistoryNavigation(router)
 const systemStore = useSystemStore()
 const contentStore = useContentStore()
 
@@ -162,17 +164,18 @@ watch(ruleId, () => {
       <div class="flex items-center justify-between mb-4">
         <Button
           variant="ghost"
-          size="sm"
-          class="-ml-2 h-7 text-xs text-muted-foreground hover:text-foreground gap-1.5"
-          @click="router.back()"
+          size="icon-sm"
+          class="-ml-2 h-7 w-7 text-muted-foreground hover:text-foreground"
+          aria-label="Back"
+          title="Back"
+          @click="goBack"
         >
           <ArrowLeft class="w-3.5 h-3.5" />
-          Back
         </Button>
 
         <span
           v-if="rangeValidation.valid && selectedRule && toRule"
-          class="font-mono text-xs text-muted-foreground/60 mx-2"
+          class="font-mono text-sm text-muted-foreground/60 mx-2"
         >
           {{ selectedRule.number }} – {{ toRule.number }}
           <span class="ml-1">({{ rulesInRange.length }} rules)</span>
@@ -180,11 +183,13 @@ watch(ruleId, () => {
 
         <Button
           variant="ghost"
-          size="sm"
-          class="-mr-2 h-7 text-xs text-muted-foreground hover:text-foreground gap-1.5"
-          @click="router.forward()"
+          size="icon-sm"
+          class="-mr-2 h-7 w-7 text-muted-foreground hover:text-foreground"
+          aria-label="Forward"
+          title="Forward"
+          :disabled="!canGoForward"
+          @click="goForward"
         >
-          Forward
           <ArrowRight class="w-3.5 h-3.5" />
         </Button>
       </div>
@@ -217,36 +222,53 @@ watch(ruleId, () => {
       <div class="flex items-center justify-between mb-4">
         <Button
           variant="ghost"
-          size="sm"
-          class="-ml-2 h-7 text-xs text-muted-foreground hover:text-foreground gap-1.5"
-          @click="router.back()"
+          size="icon-sm"
+          class="-ml-2 h-7 w-7 text-muted-foreground hover:text-foreground"
+          aria-label="Back"
+          title="Back"
+          @click="goBack"
         >
           <ArrowLeft class="w-3.5 h-3.5" />
-          Back
         </Button>
 
         <!-- Segmented breadcrumb: A.11.2.3.4 with each prefix clickable -->
-        <nav class="flex items-center font-mono text-xs min-w-0 mx-2">
+        <nav
+          class="flex items-center font-mono text-sm min-w-0 mx-2"
+          aria-label="Rule breadcrumb"
+        >
           <template v-for="(seg, i) in breadcrumbSegments" :key="seg.label">
             <span v-if="i > 0" class="text-muted-foreground/40 select-none">.</span>
             <button
               v-if="!seg.isCurrent && seg.rule"
-              class="text-muted-foreground hover:text-primary transition-colors"
+              type="button"
+              class="rule-breadcrumb-link -mx-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-primary cursor-pointer"
               @click="selectRule(seg.rule)"
             >
               {{ seg.label.split('.').pop() }}
             </button>
-            <span v-else class="text-muted-foreground/40">{{ seg.label.split('.').pop() }}</span>
+            <span
+              v-else
+              :aria-current="seg.isCurrent ? 'page' : undefined"
+              :class="
+                seg.isCurrent
+                  ? 'rule-breadcrumb-current px-1 py-0.5 text-muted-foreground/40'
+                  : 'text-muted-foreground/40'
+              "
+            >
+              {{ seg.label.split('.').pop() }}
+            </span>
           </template>
         </nav>
 
         <Button
           variant="ghost"
-          size="sm"
-          class="-mr-2 h-7 text-xs text-muted-foreground hover:text-foreground gap-1.5"
-          @click="router.forward()"
+          size="icon-sm"
+          class="-mr-2 h-7 w-7 text-muted-foreground hover:text-foreground"
+          aria-label="Forward"
+          title="Forward"
+          :disabled="!canGoForward"
+          @click="goForward"
         >
-          Forward
           <ArrowRight class="w-3.5 h-3.5" />
         </Button>
       </div>

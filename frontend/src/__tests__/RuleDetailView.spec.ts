@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 // ─── Install the fake content source at both read boundaries ─────────────────
 
@@ -50,7 +50,11 @@ function makeRuleFixture(
   })
 }
 
-async function mountAtRule(ruleId: string, tocDepth: number) {
+async function mountAtRule(
+  ruleId: string,
+  tocDepth: number,
+  options: { query?: string; navigate?: (router: Router) => Promise<void> } = {},
+) {
   await contentSource.seedSystem({
     modules,
     config: { global_rule_numbers: false, toc_depth: tocDepth },
@@ -96,7 +100,11 @@ async function mountAtRule(ruleId: string, tocDepth: number) {
       },
     ],
   })
-  await router.push(`/systems/sys1/rule/${ruleId}`)
+  if (options.navigate) {
+    await options.navigate(router)
+  } else {
+    await router.push(`/systems/sys1/rule/${ruleId}${options.query ?? ''}`)
+  }
   await router.isReady()
 
   const wrapper = mount(RuleDetailView, { global: { plugins: [router] } })
@@ -154,6 +162,142 @@ describe('RuleDetailView TOC depth', () => {
 
     expect(wrapper.text()).toContain('Leaf Rule')
     expect(wrapper.text()).toContain('Leaf body')
+  })
+
+})
+
+describe('RuleDetailView history navigation', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contentSource.reset()
+    useOnline().online.value = true
+    Element.prototype.scrollTo = vi.fn()
+  })
+
+  it('renders icon-only Back and Forward controls with accessible names and tooltips', async () => {
+    const { wrapper } = await mountAtRule('child', 0)
+
+    const back = wrapper.find('button[aria-label="Back"]')
+    const forward = wrapper.find('button[aria-label="Forward"]')
+
+    expect(back.exists()).toBe(true)
+    expect(back.attributes('title')).toBe('Back')
+    expect(back.find('svg').exists()).toBe(true)
+    expect(back.text()).toBe('')
+
+    expect(forward.exists()).toBe(true)
+    expect(forward.attributes('title')).toBe('Forward')
+    expect(forward.find('svg').exists()).toBe(true)
+    expect(forward.text()).toBe('')
+  })
+
+  it('renders the same icon-only history controls in range mode', async () => {
+    const { wrapper } = await mountAtRule('root', 0, { query: '?to=leaf' })
+
+    expect(wrapper.text()).toContain('3 rules')
+
+    const back = wrapper.find('button[aria-label="Back"]')
+    const forward = wrapper.find('button[aria-label="Forward"]')
+
+    expect(back.exists()).toBe(true)
+    expect(back.attributes('title')).toBe('Back')
+    expect(back.find('svg').exists()).toBe(true)
+    expect(back.text()).toBe('')
+
+    expect(forward.exists()).toBe(true)
+    expect(forward.attributes('title')).toBe('Forward')
+    expect(forward.find('svg').exists()).toBe(true)
+    expect(forward.text()).toBe('')
+    expect(forward.attributes('disabled')).toBeDefined()
+  })
+
+  it('mutes Forward at the end of history and re-enables it after navigating back', async () => {
+    const { wrapper, router } = await mountAtRule('root', 0)
+    const forward = () => wrapper.find('button[aria-label="Forward"]')
+
+    expect(forward().attributes('disabled')).toBeDefined()
+
+    await router.push('/systems/sys1/rule/child')
+    await flushPromises()
+    expect(forward().attributes('disabled')).toBeDefined()
+
+    await router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/root')
+    expect(forward().attributes('disabled')).toBeUndefined()
+
+    await forward().trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/child')
+    expect(forward().attributes('disabled')).toBeDefined()
+  })
+
+  it('does not navigate when Forward is disabled and clears forward history on a new push', async () => {
+    const { wrapper, router } = await mountAtRule('root', 0)
+    const forward = () => wrapper.find('button[aria-label="Forward"]')
+
+    await forward().trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/root')
+
+    await router.push('/systems/sys1/rule/child')
+    await flushPromises()
+    await router.back()
+    await flushPromises()
+    expect(forward().attributes('disabled')).toBeUndefined()
+
+    await router.push('/systems/sys1/rule/leaf')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/leaf')
+    expect(forward().attributes('disabled')).toBeDefined()
+  })
+
+  it('enlarges breadcrumb links and navigates when a clickable segment is clicked', async () => {
+    const { wrapper, router } = await mountAtRule('leaf', 0)
+    const nav = wrapper.find('nav[aria-label="Rule breadcrumb"]')
+
+    expect(nav.exists()).toBe(true)
+    expect(nav.classes()).toContain('text-sm')
+
+    const links = nav.findAll('button.rule-breadcrumb-link')
+    expect(links).toHaveLength(2)
+    for (const link of links) {
+      expect(link.classes()).toContain('hover:bg-accent')
+      expect(link.classes()).toContain('px-2')
+      expect(link.classes()).toContain('py-1')
+    }
+
+    const current = nav.find('.rule-breadcrumb-current')
+    expect(current.element.tagName).toBe('SPAN')
+    expect(current.attributes('aria-current')).toBe('page')
+    expect(nav.findAll('button')).toHaveLength(2)
+
+    await links[1]!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/child')
+  })
+
+  it('enables Forward after navigating back to a page visited before the view mounted', async () => {
+    const { wrapper, router } = await mountAtRule('child', 0, {
+      navigate: async (r) => {
+        await r.push('/systems/sys1/rule/root')
+        await r.push('/systems/sys1/rule/child')
+      },
+    })
+    const forward = wrapper.find('button[aria-label="Forward"]')
+
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/child')
+    expect(forward.attributes('disabled')).toBeDefined()
+
+    await router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/root')
+    expect(forward.attributes('disabled')).toBeUndefined()
+
+    await forward.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/systems/sys1/rule/child')
+    expect(forward.attributes('disabled')).toBeDefined()
   })
 
 })

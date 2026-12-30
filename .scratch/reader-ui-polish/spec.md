@@ -1,6 +1,6 @@
 # Reader UI Polish: Selection, Formation Pips, Badges, Grid Tables, Rule Nav
 
-Status: ready-for-agent
+Status: complete
 Type: spec
 Date: 2026-12-30
 Source: Owner grilling session on 2026-12-30 (features F02, F04, F07, F09, F11).
