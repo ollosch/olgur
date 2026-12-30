@@ -123,6 +123,11 @@
     @apply bg-background text-foreground;
     font-family: Inter, sans-serif;
   }
+
+  ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
 }
 
 @layer components {
