@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Import;
 
 use App\Enums\GameDataType;
-use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -158,7 +157,7 @@ final readonly class ModuleDataImporter
     /**
      * Import a flat list of game data tables into a module.
      *
-     * @param  array<int, array<string, mixed>>  $items
+     * @param  list<array{slug: string, name: string, content: array<string, mixed>}>  $items
      */
     public function importTables(array $items, string $moduleId): int
     {
@@ -167,21 +166,14 @@ final readonly class ModuleDataImporter
 
         foreach ($items as $item) {
             $now = now()->toDateTimeString();
-            $slug = is_string($item['slug'] ?? null) ? $item['slug'] : '';
-            $name = is_string($item['name'] ?? null) ? $item['name'] : $slug;
-            $content = $item['content'] ?? null;
-
-            if (! is_array($content)) {
-                throw new DomainException(sprintf('Invalid table "%s": content must be an array.', $slug));
-            }
 
             $rows[] = [
                 'id' => Str::lower((string) Str::ulid()),
                 'module_id' => $moduleId,
                 'type' => GameDataType::Table->value,
-                'slug' => $slug,
-                'name' => $name,
-                'content' => json_encode($content) ?: '{}',
+                'slug' => $item['slug'],
+                'name' => $item['name'],
+                'content' => json_encode($item['content']) ?: '{}',
                 'created_at' => $now,
                 'updated_at' => $now,
             ];

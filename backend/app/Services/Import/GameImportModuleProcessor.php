@@ -19,6 +19,7 @@ final readonly class GameImportModuleProcessor
     public function __construct(
         private JsonFileReader $jsonReader,
         private ModuleDataImporter $importer,
+        private TableJsonLoader $tableLoader,
     ) {}
 
     public function process(
@@ -156,25 +157,19 @@ final readonly class GameImportModuleProcessor
 
         if ($tablesRelPath !== '') {
             $tablesPath = $gameDir.'/'.$tablesRelPath;
+            $tablesData = $this->tableLoader->loadFolder($tablesPath);
 
-            if (! file_exists($tablesPath)) {
-                $reporter->warn(sprintf('Tables file not found: %s, skipping.', $tablesPath));
-            } else {
-                if ($fresh) {
-                    $reporter->warn(sprintf('Deleting existing tables for module "%s"...', $moduleSlug));
-                    GameDatum::query()
-                        ->where('module_id', $module->id)
-                        ->where('type', GameDataType::Table->value)
-                        ->delete();
-                }
-
-                /** @var array<int, array<string, mixed>> $tablesData */
-                $tablesData = $this->jsonReader->read($tablesPath) ?? [];
-
-                $reporter->info(sprintf('Importing tables for module "%s"...', $moduleSlug));
-                $count = $this->importer->importTables($tablesData, $module->id);
-                $reporter->info(sprintf('Imported %d tables.', $count));
+            if ($fresh) {
+                $reporter->warn(sprintf('Deleting existing tables for module "%s"...', $moduleSlug));
+                GameDatum::query()
+                    ->where('module_id', $module->id)
+                    ->where('type', GameDataType::Table->value)
+                    ->delete();
             }
+
+            $reporter->info(sprintf('Importing tables for module "%s"...', $moduleSlug));
+            $count = $this->importer->importTables($tablesData, $module->id);
+            $reporter->info(sprintf('Imported %d tables.', $count));
         }
 
         return $module;

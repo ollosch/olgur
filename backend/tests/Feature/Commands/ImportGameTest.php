@@ -19,7 +19,6 @@ use App\Models\System;
 use App\Models\User;
 use App\Services\Import\GameImporter;
 use App\Services\Import\GameImportManifestLoader;
-use App\Services\TableSourceCompiler;
 use Tests\Support\ApiUrls;
 use Tests\Support\GameImportFixture;
 use Tests\Support\GameImportFixtures;
@@ -1406,7 +1405,6 @@ test('--fresh flag deletes and reimports game data', function (
     'vehicles' => ['vehicle', 'vehicles', 'vehicles.json', [GameImportFixtures::vehicle()], 'vehicle-2001'],
     'ordnance' => ['ordnance', 'ordnance', 'ordnance.json', [GameImportFixtures::ordnance()], 'ordnance-1001'],
     'sop' => ['sop', 'sop', 'sop.json', [...GameImportFixtures::portableSop(), 'title' => 'Fresh Sequence of Play'], 'sop-asop'],
-    'tables' => ['table', 'tables', 'tables.json', [GameImportFixtures::table()], 'ift'],
 ]);
 
 test('missing game data file warns and continues without aborting', function (
@@ -1429,7 +1427,6 @@ test('missing game data file warns and continues without aborting', function (
 })->with([
     'vehicles' => ['vehicle', 'vehicles', 'nonexistent_vehicles.json'],
     'ordnance' => ['ordnance', 'ordnance', 'nonexistent_ordnance.json'],
-    'tables' => ['table', 'tables', 'nonexistent.json'],
 ]);
 
 test('formations on a module are imported as normalized formation game data', function (): void {
@@ -1482,7 +1479,7 @@ test('formation import does not change other game data types', function (): void
                 'vehicles' => 'vehicles.json',
                 'ordnance' => 'ordnance.json',
                 'sop' => 'sop.json',
-                'tables' => 'tables.json',
+                'tables' => 'tables',
             ]),
         ],
         [
@@ -1492,7 +1489,7 @@ test('formation import does not change other game data types', function (): void
             'vehicles.json' => [GameImportFixtures::vehicle()],
             'ordnance.json' => [GameImportFixtures::ordnance()],
             'sop.json' => ['title' => 'Portable Sequence of Play', 'phases' => []],
-            'tables.json' => [GameImportFixtures::table()],
+            'tables/ift.json' => GameImportFixtures::table(),
         ],
     );
 
@@ -1590,8 +1587,8 @@ test('tables on the core module are imported', function (): void {
     $game = GameImportFixture::coreGame(
         'Tables Game',
         'tables-game',
-        ['tables.json' => [GameImportFixtures::table()]],
-        ['tables' => 'tables.json'],
+        ['tables/ift.json' => GameImportFixtures::table()],
+        ['tables' => 'tables'],
     );
 
     $game->import()
@@ -1606,104 +1603,17 @@ test('tables on the core module are imported', function (): void {
         ->and($datum->content['title'])->toBe('Portable Table');
 });
 
-test('a compiled Ambush table imports through import:game', function (): void {
-    $tables = resolve(TableSourceCompiler::class)->compilePath(
-        base_path('resources/tables/asl/ambush.yaml'),
-    );
-    $game = GameImportFixture::coreGame(
-        'Ambush Tables Game',
-        'ambush-tables-game',
-        ['tables.json' => $tables],
-        ['tables' => 'tables.json'],
-    );
-
-    $game->import()
-        ->assertSuccessful()
-        ->expectsOutputToContain('Imported 1 tables');
-
-    $datum = GameDatum::query()->where('type', 'table')->where('slug', 'ambush')->firstOrFail();
-
-    expect($datum->name)->toBe('A11.4 Ambush')
-        ->and($datum->content['title'])->toBe('A11.4 Ambush')
-        ->and($datum->content['blocks'][0]['kind'])->toBe('modifier_list')
-        ->and($datum->content['blocks'][0]['entries'])->toHaveCount(10);
-});
-
-test('a compiled IFT table imports through import:game', function (): void {
-    $tables = resolve(TableSourceCompiler::class)->compilePath(
-        base_path('resources/tables/asl/ift.yaml'),
-    );
-    $game = GameImportFixture::coreGame(
-        'IFT Tables Game',
-        'ift-tables-game',
-        ['tables.json' => $tables],
-        ['tables' => 'tables.json'],
-    );
-
-    $game->import()
-        ->assertSuccessful()
-        ->expectsOutputToContain('Imported 1 tables');
-
-    $datum = GameDatum::query()->where('type', 'table')->where('slug', 'ift')->firstOrFail();
-
-    expect($datum->name)->toBe('A7 Infantry Fire Table (IFT)')
-        ->and($datum->content['blocks'])->toHaveCount(3)
-        ->and(array_column($datum->content['blocks'], 'kind'))->toBe(['grid', 'modifier_list', 'modifier_list'])
-        ->and($datum->content['blocks'][0]['columns'])->toHaveCount(11)
-        ->and($datum->content['blocks'][0]['rows'])->toHaveCount(16)
-        ->and($datum->content['blocks'][1]['title'])->toBe('IFT FP MODIFIERS')
-        ->and($datum->content['blocks'][2]['title'])->toBe('IFT DRM');
-});
-
-test('table import accepts nested table JSON without nested validation', function (): void {
-    $content = [
-        'title' => 'Trusted Table',
-        'notes' => [['id' => 'Bad_ID', 'text' => 'See {{L:}}']],
-        'blocks' => [[
-            'id' => 'drm',
-            'kind' => 'modifier_list',
-            'title' => 'Modifiers',
-            'columns' => [
-                ['field' => 'value', 'label' => 'DRM'],
-                ['field' => 'label', 'label' => 'Cause'],
-            ],
-            'entries' => [[
-                'id' => 'one',
-                'label' => 'See {{L:}}',
-                'value' => '+1',
-                'refs' => ['missing'],
-            ]],
-        ]],
-    ];
-
-    $game = GameImportFixture::coreGame(
-        'Trusted Tables Game',
-        'trusted-tables-game',
-        ['tables.json' => [GameImportFixtures::table('trusted-table', 'Trusted Table', $content)]],
-        ['tables' => 'tables.json'],
-    );
-
-    $game->import()
-        ->assertSuccessful()
-        ->expectsOutputToContain('Imported 1 tables');
-
-    $datum = GameDatum::query()->where('type', 'table')->where('slug', 'trusted-table')->firstOrFail();
-
-    expect($datum->name)->toBe('Trusted Table')
-        ->and($datum->content)->toBe($content);
-});
-
 test('table rows without an array content fail the import transaction', function (array $row): void {
     $game = GameImportFixture::coreGame(
         'Malformed Tables Game',
         'malformed-tables-game',
-        ['tables.json' => [$row]],
-        ['tables' => 'tables.json'],
+        ['tables/broken.json' => $row],
+        ['tables' => 'tables'],
     );
 
     $game->import()
         ->assertFailed()
-        ->expectsOutputToContain('Invalid table "broken-table": content must be an array.');
+        ->expectsOutputToContain('Invalid table schema');
 
     expect(GameDatum::query()->where('type', 'table')->count())->toBe(0)
         ->and(System::query()->where('slug', 'malformed-tables-game')->exists())->toBeFalse();
@@ -1727,7 +1637,7 @@ test('a non-core module imports its own vehicles, ordnance, sop, and tables', fu
                 'vehicles' => 'exp_vehicles.json',
                 'ordnance' => 'exp_ordnance.json',
                 'sop' => 'exp_sop.json',
-                'tables' => 'exp_tables.json',
+                'tables' => 'exp_tables',
             ],
         ],
         [
@@ -1737,7 +1647,7 @@ test('a non-core module imports its own vehicles, ordnance, sop, and tables', fu
             'exp_vehicles.json' => [GameImportFixtures::vehicle('2001', ['name' => 'M4 Sherman', 'nation' => 'us'])],
             'exp_ordnance.json' => [GameImportFixtures::ordnance('1001', ['name' => '57mm AT Gun', 'nation' => 'us', 'type' => 'AT'])],
             'exp_sop.json' => [...$sop, 'title' => 'Expansion Sequence of Play'],
-            'exp_tables.json' => [GameImportFixtures::table('exp-table', 'Expansion Table')],
+            'exp_tables/exp-table.json' => GameImportFixtures::table('exp-table', 'Expansion Table'),
         ],
     );
 
@@ -1760,11 +1670,11 @@ test('a module that declares only game data is created without rules or an index
         'data-only-module-game',
         [
             GameImportFixtures::coreModule(['path' => 'core.json', 'index' => null]),
-            ['type' => 'module', 'name' => 'Tables Only', 'slug' => 'tables-only', 'tables' => 'tables.json'],
+            ['type' => 'module', 'name' => 'Tables Only', 'slug' => 'tables-only', 'tables' => 'tables'],
         ],
         [
             'core.json' => [GameImportFixtures::rule('1', ['title' => 'Core Rule'])],
-            'tables.json' => [GameImportFixtures::table('only-table', 'Only Table')],
+            'tables/only-table.json' => GameImportFixtures::table('only-table', 'Only Table'),
         ],
     );
 

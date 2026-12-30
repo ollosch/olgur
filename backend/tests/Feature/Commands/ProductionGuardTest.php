@@ -80,25 +80,6 @@ test('formations:compile refuses to run in production without reading the manife
     expect(is_file($output))->toBeFalse();
 });
 
-test('tables:compile refuses to run in production without reading the source or writing output', function (): void {
-    $directory = TempDirectory::create('production_guard_tables_');
-    $output = $directory->filePath('nested/out.json');
-    $missingSource = $directory->filePath('missing_source.yaml');
-    $source = base_path('resources/tables/asl/ambush.yaml');
-
-    withProductionEnvironment(function () use ($source, $missingSource, $output): void {
-        artisan('tables:compile', ['source' => $source, '--output' => $output])
-            ->assertFailed()
-            ->expectsOutputToContain('production');
-
-        artisan('tables:compile', ['source' => $missingSource, '--output' => $output])
-            ->assertFailed()
-            ->expectsOutputToContain('production');
-    });
-
-    expect(is_file($output))->toBeFalse();
-});
-
 test('GameImporter execute refuses to run in production before loading the manifest and without database writes', function (): void {
     $game = GameImportFixture::create(
         'Production Guard Callable Game',

@@ -143,6 +143,9 @@ final class GameImportFixtures
         return [
             'title' => 'Portable Table',
             'notes' => [],
+            'buckets' => [
+                ['id' => 'drm', 'label' => 'DRM', 'type' => 'additive'],
+            ],
             'blocks' => [
                 [
                     'id' => 'drm',
@@ -153,7 +156,7 @@ final class GameImportFixtures
                         ['field' => 'label', 'label' => 'Cause'],
                     ],
                     'entries' => [
-                        ['id' => 'one', 'label' => 'One', 'value' => '+1'],
+                        ['id' => 'one', 'label' => 'One', 'value' => '+1', 'bucket' => 'drm', 'amount' => 1],
                     ],
                 ],
             ],
