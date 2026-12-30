@@ -1524,6 +1524,33 @@ describe('Tank Tool Reference tab', () => {
     expect(rowNames(wrapper)).toHaveLength(80)
   })
 
+  it('reveals a Super Search target unit in Reference from Calculator with stale filters cleared', async () => {
+    const { wrapper } = await setupSurface()
+    const store = useTankToolStore()
+    await clickTypeFilter(wrapper, 'vehicle')
+    await wrapper.find('[data-test="tank-reference-search"]').setValue('stuart')
+    await wrapper.find('[data-test="tank-reference-nation"]').setValue('british')
+    store.setActiveView('calculator')
+    await nextTick()
+    expect(wrapper.find('[data-test="tank-calculator"]').exists()).toBe(true)
+
+    store.setTargetUnit('o-bazooka')
+    await nextTick()
+
+    expect(store.activeView).toBe('reference')
+    expect(wrapper.find('[data-test="tank-reference"]').exists()).toBe(true)
+    expect((wrapper.find('[data-test="tank-reference-search"]').element as HTMLInputElement).value).toBe(
+      '',
+    )
+    expect(
+      wrapper.find('[data-test="tank-reference-type-vehicle"]').attributes('aria-pressed'),
+    ).toBe('false')
+    expect(
+      (wrapper.find('[data-test="tank-reference-nation"]').element as HTMLSelectElement).value,
+    ).toBe('')
+    expect(wrapper.find('[data-test="tank-reference-detail-name"]').text()).toBe('Bazooka')
+  })
+
   it('persists filters and selection across closing and reopening the tool surface', async () => {
     const { wrapper, open } = await setupSurface()
     const store = useTankToolStore()

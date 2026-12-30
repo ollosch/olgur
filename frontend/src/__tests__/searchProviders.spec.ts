@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   BUILT_IN_SEARCH_PROVIDERS,
   createBuiltInSearchProviders,
+  search,
 } from '@/lib/search'
 import {
   createSearchProviderRegistry,
@@ -26,6 +27,10 @@ import {
 } from '@/tools/tank/lib/tankToolSearch'
 import type { SearchPublishedGroup } from '@/lib/search'
 import { makeGameDatum, makeRule } from './helpers/fakeContentSource'
+import {
+  makeOrdnanceContent,
+  makeVehicleContent,
+} from './helpers/aslUnitFixtures'
 
 const table = (id: string, name = `Table ${id}`) =>
   makeGameDatum(id, { module_id: 'core', type: 'table', name, slug: id })
@@ -600,12 +605,35 @@ describe('Terrain Effects Chart search provider', () => {
 })
 
 describe('Tank Tool search provider', () => {
+  function vehicle(id: string, name: string) {
+    return makeGameDatum(id, {
+      module_id: 'core',
+      type: 'vehicle',
+      slug: id,
+      name: `Datum ${name}`,
+      content: makeVehicleContent({ id, name }) as unknown as Record<string, unknown>,
+    })
+  }
+
+  function ordnance(id: string, name: string) {
+    return makeGameDatum(id, {
+      module_id: 'core',
+      type: 'ordnance',
+      slug: id,
+      name: `Datum ${name}`,
+      content: makeOrdnanceContent({ id, name }) as unknown as Record<string, unknown>,
+    })
+  }
+
   it('is available when tank data exists, preserves aliases, and opens the tool', () => {
-    let hasTankData = true
+    let activeVehicles = [vehicle('v-panther', 'Panther')]
+    let activeOrdnance = [ordnance('o-bazooka', 'Bazooka')]
     const openTankTool = vi.fn()
     const provider = createTankToolSearchProvider({
-      hasTankData: () => hasTankData,
+      activeVehicles: () => activeVehicles,
+      activeOrdnance: () => activeOrdnance,
       openTankTool,
+      setTargetUnit: vi.fn(),
     })
 
     expect(provider.id).toBe(TANK_TOOL_ID)
@@ -620,15 +648,125 @@ describe('Tank Tool search provider', () => {
       'Ordnance',
       'Tank Kill',
     ])
-    expect(provider.publishedGroups).toBeUndefined()
+    expect(provider.searchIntents).toEqual(['units'])
     expect(provider.isAvailable()).toBe(true)
 
     expect(provider.action({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(true)
     expect(openTankTool).toHaveBeenCalledTimes(1)
 
-    hasTankData = false
+    activeVehicles = []
+    activeOrdnance = []
     expect(provider.isAvailable()).toBe(false)
     expect(provider.action({ kind: 'tool', toolId: TANK_TOOL_ID })).toBe(false)
+    expect(provider.action({
+      kind: 'tool-entry',
+      toolId: TANK_TOOL_ID,
+      entryId: 'v-panther',
+    })).toBe(false)
     expect(openTankTool).toHaveBeenCalledTimes(1)
+  })
+
+  it('publishes Vehicles and Ordnance groups from active projections and matches unit names via the shared matcher', () => {
+    const provider = createTankToolSearchProvider({
+      activeVehicles: () => [vehicle('v-panther', 'Panther')],
+      activeOrdnance: () => [ordnance('o-bazooka', 'Bazooka')],
+      openTankTool: vi.fn(),
+      setTargetUnit: vi.fn(),
+    })
+    const groups = provider.publishedGroups?.()
+
+    expect(groups).toEqual([
+      {
+        id: 'vehicles',
+        label: 'Vehicles',
+        entries: [
+          {
+            id: 'v-panther',
+            label: 'Panther',
+            target: { toolId: TANK_TOOL_ID, entryId: 'v-panther' },
+          },
+        ],
+      },
+      {
+        id: 'ordnance',
+        label: 'Ordnance',
+        entries: [
+          {
+            id: 'o-bazooka',
+            label: 'Bazooka',
+            target: { toolId: TANK_TOOL_ID, entryId: 'o-bazooka' },
+          },
+        ],
+      },
+    ])
+
+    const lower = search({ query: 'panther', publishedGroups: groups })
+    expect(lower.map((group) => ({
+      kind: group.kind,
+      key: group.key,
+      label: group.label,
+      ids: group.results.map((result) => result.id),
+    }))).toEqual([
+      {
+        kind: 'tool-entry',
+        key: 'published:vehicles',
+        label: 'Vehicles',
+        ids: ['v-panther'],
+      },
+    ])
+
+    expect(search({ query: 'PANTHER', publishedGroups: groups })).toEqual([])
+    expect(
+      search({ query: 'Panther', publishedGroups: groups })[0]?.results.map(
+        (result) => result.id,
+      ),
+    ).toEqual(['v-panther'])
+  })
+
+  it('registers the units intent and filters published groups by intent', () => {
+    const activeVehicles = [vehicle('v-panther', 'Panther')]
+    const provider = createTankToolSearchProvider({
+      activeVehicles: () => activeVehicles,
+      activeOrdnance: () => [],
+      openTankTool: vi.fn(),
+      setTargetUnit: vi.fn(),
+    })
+    const registry = toolRegistry([provider])
+
+    expect(registry.availableIntents()).toEqual(['units'])
+    expect(
+      registry.publishedGroups({ intent: 'units' }).map((group) => group.id),
+    ).toEqual(['vehicles', 'ordnance'])
+  })
+
+  it('opens the tool and selects the chosen unit for a tool-entry target', () => {
+    const events: string[] = []
+    const provider = createTankToolSearchProvider({
+      activeVehicles: () => [vehicle('v-panther', 'Panther')],
+      activeOrdnance: () => [],
+      openTankTool: () => events.push('open'),
+      setTargetUnit: (unitId) => events.push(`target:${unitId}`),
+    })
+
+    expect(
+      provider.action({
+        kind: 'tool-entry',
+        toolId: TANK_TOOL_ID,
+        entryId: 'v-panther',
+      }),
+    ).toBe(true)
+    expect(events).toEqual(['open', 'target:v-panther'])
+
+    expect(provider.action({ kind: 'tool', toolId: 'other' })).toBe(false)
+    expect(
+      provider.action({
+        kind: 'tool-entry',
+        toolId: 'other',
+        entryId: 'v-panther',
+      }),
+    ).toBe(false)
+    expect(
+      provider.action({ kind: 'rule', ruleId: 'r1', moduleId: 'core' }),
+    ).toBe(false)
   })
 })

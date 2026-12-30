@@ -2,6 +2,7 @@ import { useContentStore } from '@/stores/content'
 import { useGameDataPanelStore } from '@/stores/gameDataPanel'
 import { useSystemStore } from '@/stores/system'
 import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
+import { useTankToolStore } from '@/tools/tank/store/tankTool'
 import { createBuiltInSearchProviders } from '@/lib/search'
 import { createTableSearchProvider } from '@/tools/table/lib/tableSearch'
 import { createSopSearchProvider } from '@/tools/sop/lib/sopSearch'
@@ -22,6 +23,7 @@ export function useSearchToolRegistry(): SearchProviderRegistry {
   const gameDataPanel = useGameDataPanelStore()
   const systemStore = useSystemStore()
   const terrainChartStore = useTerrainChartStore()
+  const tankToolStore = useTankToolStore()
 
   return createSearchProviderRegistry({
     resultProviders: createBuiltInSearchProviders({
@@ -50,8 +52,10 @@ export function useSearchToolRegistry(): SearchProviderRegistry {
         setTargetRow: (entryId) => terrainChartStore.setTargetRow(entryId),
       }),
       createTankToolSearchProvider({
-        hasTankData: () => contentStore.hasTankData,
+        activeVehicles: () => contentStore.activeVehicles,
+        activeOrdnance: () => contentStore.activeOrdnance,
         openTankTool: () => gameDataPanel.openTankTool(),
+        setTargetUnit: (unitId) => tankToolStore.setTargetUnit(unitId),
       }),
     ],
   })

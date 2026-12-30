@@ -20,6 +20,7 @@ import { useInteractionStore } from '@/stores/interaction'
 import { useMembershipStore } from '@/stores/membership'
 import { useShortcutStore } from '@/stores/shortcut'
 import { useTerrainChartStore } from '@/tools/terrain-chart/store/terrainChart'
+import { useTankToolStore } from '@/tools/tank/store/tankTool'
 import { useRuleDelegation } from '@/composables/useRuleDelegation'
 import {
   contentSource,
@@ -30,6 +31,10 @@ import {
   makeRule,
 } from './helpers/fakeContentSource'
 import { makeFormationDatum } from './helpers/formationFixtures'
+import {
+  makeOrdnanceContent,
+  makeVehicleContent,
+} from './helpers/aslUnitFixtures'
 import type { GameDatum, IndexEntry, ModulePermissions, Rule } from '@/types/domain'
 
 const draftReader: Partial<ModulePermissions> = {
@@ -1312,21 +1317,55 @@ describe('GlobalSearchOverlay — Tank Tool search entry', () => {
     localStorage.clear()
   })
 
-  async function seedTankSearch(types: Array<'vehicle' | 'ordnance'>): Promise<void> {
+  interface TankUnitSeed {
+    id: string
+    type: 'vehicle' | 'ordnance'
+    name: string
+  }
+
+  async function seedTankUnits(
+    units: TankUnitSeed[],
+    extras: {
+      rules?: Record<string, Rule[]>
+      index?: Record<string, IndexEntry[]>
+      tables?: GameDatum[]
+    } = {},
+  ): Promise<void> {
     await seedSearch({
       modules: [{ id: 'core', isCore: true }],
       membership: makeMembership('sys1', { selected_module_id: null }),
+      rules: extras.rules,
+      index: extras.index,
       gameData: {
-        core: types.map((type, index) =>
-          makeGameDatum(`${type}-${index}`, {
-            module_id: 'core',
-            type,
-            slug: `${type}-${index}`,
-            name: type === 'vehicle' ? 'PzKpfw V Panther' : '88mm Gun',
-          }),
-        ),
+        core: [
+          ...units.map((unit) =>
+            makeGameDatum(unit.id, {
+              module_id: 'core',
+              type: unit.type,
+              slug: unit.id,
+              name: unit.name,
+              content: (unit.type === 'vehicle'
+                ? makeVehicleContent({ id: unit.id, name: unit.name })
+                : makeOrdnanceContent({ id: unit.id, name: unit.name })) as unknown as Record<
+                string,
+                unknown
+              >,
+            }),
+          ),
+          ...(extras.tables ?? []),
+        ],
       },
     })
+  }
+
+  async function seedTankSearch(types: Array<'vehicle' | 'ordnance'>): Promise<void> {
+    await seedTankUnits(
+      types.map((type, index) => ({
+        id: `${type}-${index}`,
+        type,
+        name: type === 'vehicle' ? 'PzKpfw V Panther' : '88mm Gun',
+      })),
+    )
   }
 
   it('opens the Tank Tool from its search entry and closes the overlay', async () => {
@@ -1344,6 +1383,101 @@ describe('GlobalSearchOverlay — Tank Tool search entry', () => {
 
     expect(panel.tankToolOpen).toBe(true)
     expect(panel.sopOpen).toBe(false)
+    expect(useShortcutStore().overlayOpen).toBe(false)
+  })
+
+  it('shows Vehicles and Ordnance groups in all scope and opens Reference on the chosen unit', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedTankUnits([
+      { id: 'v-panther', type: 'vehicle', name: 'PzKpfw V Panther' },
+      { id: 'o-bazooka', type: 'ordnance', name: 'Bazooka' },
+    ])
+    const wrapper = mountOverlay(pinia)
+    const panel = useGameDataPanelStore()
+    const tankStore = useTankToolStore()
+    tankStore.setActiveView('calculator')
+    tankStore.reference.searchQuery = 'tiger'
+    tankStore.reference.typeFilter = 'ordnance'
+    tankStore.reference.nation = 'German'
+
+    await wrapper.find('input').setValue('panther')
+    expect(wrapper.findAll('p').map((p) => p.text().trim())).toContain('Vehicles')
+    expect(wrapper.text()).not.toContain('Bazooka')
+    const result = wrapper.find(
+      '[data-test="search-tool-entry-result"][data-entry-id="v-panther"]',
+    )
+    expect(result.text()).toContain('PzKpfw V Panther')
+    await result.trigger('click')
+
+    expect(panel.tankToolOpen).toBe(true)
+    expect(tankStore.activeView).toBe('reference')
+    expect(tankStore.reference).toEqual({
+      searchQuery: '',
+      typeFilter: null,
+      nation: null,
+      selectedUnitId: 'v-panther',
+    })
+    expect(useShortcutStore().overlayOpen).toBe(false)
+  })
+
+  it('shows only Vehicles and Ordnance groups in units scope', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    await seedTankUnits(
+      [
+        { id: 'v-panther', type: 'vehicle', name: 'PzKpfw V Panther' },
+        { id: 'o-bazooka', type: 'ordnance', name: 'Bazooka' },
+      ],
+      {
+        rules: { core: [rule('rule-panther', 'core', '1.1', 'Panther Rule')] },
+        index: {
+          core: [
+            makeIndexEntry('idx-panther', {
+              module_id: 'core',
+              term: 'Panther Entry',
+              definition: 'Panther definition.',
+            }),
+          ],
+        },
+        tables: [
+          makeGameDatum('table-panther', {
+            module_id: 'core',
+            type: 'table',
+            name: 'Panther Table',
+            slug: 'panther-table',
+          }),
+        ],
+      },
+    )
+    useShortcutStore().openSearch('units')
+    const wrapper = mountOverlay(pinia)
+
+    expect(wrapper.find('[data-test="search-scope"]').text()).toBe('Units')
+    expect(wrapper.text()).toContain('Type to search units…')
+
+    await wrapper.find('input').setValue('panther')
+    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual(['Vehicles'])
+    expect(
+      wrapper
+        .find('[data-test="search-tool-entry-result"][data-entry-id="v-panther"]')
+        .text(),
+    ).toContain('PzKpfw V Panther')
+    expect(wrapper.text()).not.toContain('Panther Rule')
+    expect(wrapper.text()).not.toContain('Panther Entry')
+    expect(wrapper.text()).not.toContain('Panther Table')
+    expect(wrapper.find('[data-test="search-tool-result"]').exists()).toBe(false)
+
+    await wrapper.find('input').setValue('bazooka')
+    expect(wrapper.findAll('p').map((p) => p.text().trim())).toEqual(['Ordnance'])
+    const ordnance = wrapper.find(
+      '[data-test="search-tool-entry-result"][data-entry-id="o-bazooka"]',
+    )
+    expect(ordnance.text()).toContain('Bazooka')
+    await ordnance.trigger('click')
+
+    expect(useGameDataPanelStore().tankToolOpen).toBe(true)
+    expect(useTankToolStore().reference.selectedUnitId).toBe('o-bazooka')
     expect(useShortcutStore().overlayOpen).toBe(false)
   })
 })

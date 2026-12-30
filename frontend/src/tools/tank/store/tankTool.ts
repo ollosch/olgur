@@ -83,6 +83,27 @@ export const useTankToolStore = defineStore('tankTool', () => {
     calculator.value.targetId = unit ? unit.id : null
   }
 
+  /** Select a Reference unit (or clear the selection) without changing filters. */
+  function setReferenceSelectedUnit(unitId: string | null): void {
+    reference.value.selectedUnitId = unitId
+  }
+
+  /**
+   * Open Reference on a Super Search target unit, clearing in-tool search and
+   * filters so the selected unit is revealed without stale narrowing.
+   */
+  function setTargetUnit(unitId: string | null): void {
+    if (unitId === null) {
+      setReferenceSelectedUnit(null)
+      return
+    }
+    activeView.value = 'reference'
+    reference.value.searchQuery = ''
+    reference.value.typeFilter = null
+    reference.value.nation = null
+    setReferenceSelectedUnit(unitId)
+  }
+
   function reset(): void {
     activeView.value = 'reference'
     reference.value = createReferenceState()
@@ -97,6 +118,8 @@ export const useTankToolStore = defineStore('tankTool', () => {
     toggleCalculator,
     setCalculatorAttacker,
     setCalculatorTarget,
+    setReferenceSelectedUnit,
+    setTargetUnit,
     reset,
   }
 })

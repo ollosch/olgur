@@ -79,6 +79,29 @@ describe('tank tool session store', () => {
     expect(store.calculator.hullDown).toBe(true)
   })
 
+  it('opens Reference on a target unit, clearing in-tool search and filters', () => {
+    const store = useTankToolStore()
+    store.setActiveView('calculator')
+    store.reference.searchQuery = 'tiger'
+    store.reference.typeFilter = 'vehicle'
+    store.reference.nation = 'German'
+    store.reference.selectedUnitId = 'v-tiger'
+
+    store.setTargetUnit('o-bazooka')
+
+    expect(store.activeView).toBe('reference')
+    expect(store.reference).toEqual({
+      searchQuery: '',
+      typeFilter: null,
+      nation: null,
+      selectedUnitId: 'o-bazooka',
+    })
+    expect(localStorage.length).toBe(0)
+
+    store.setTargetUnit(null)
+    expect(store.reference.selectedUnitId).toBeNull()
+  })
+
   it('resets every section back to its defaults', () => {
     const store = useTankToolStore()
     store.setActiveView('calculator')

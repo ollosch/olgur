@@ -47,11 +47,11 @@ const emptyListMessage = computed(() => {
 const listRef = ref<HTMLElement | null>(null)
 
 function selectUnit(unit: AslUnit): void {
-  store.reference.selectedUnitId = unit.id
+  store.setReferenceSelectedUnit(unit.id)
 }
 
 function back(): void {
-  store.reference.selectedUnitId = null
+  store.setReferenceSelectedUnit(null)
 }
 
 function scrollSelectedIntoView(): void {
